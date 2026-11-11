@@ -1,0 +1,119 @@
+-- 1. Custom Enum Types for Job & Item States
+CREATE TYPE job_status AS ENUM (
+    'pending',         -- Job created, waiting to be picked up by worker
+    'submitting',      -- Preparing and submitting batch payload
+    'in_progress',     -- Actively processing
+    'completed',       -- All items processed successfully
+    'partial_success', -- Processing finished, but some items failed after max retries
+    'failed',          -- Job failed completely
+    'cancelled'        -- Job manually cancelled
+);
+
+CREATE TYPE item_status AS ENUM (
+    'pending',     -- Waiting to be processed
+    'processing',  -- In flight
+    'succeeded',   -- Task executed successfully
+    'failed'       -- Failed execution/parsing
+);
+
+-- 2. Core Generalized Job Management Table
+CREATE TABLE lp_jobs (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+
+    -- Entity linkages (optional depending on task type)
+    document_id UUID NULL,
+    study_plan_id UUID NULL,
+
+    -- Job Type & Execution Parameters
+    job_type VARCHAR(64) NOT NULL, -- e.g., 'CONCEPT_EXTRACTION', 'PDF_RENDER', 'OCR_PROCESS'
+    status job_status NOT NULL DEFAULT 'pending',
+    current_attempt INT NOT NULL DEFAULT 1,
+    max_retries INT NOT NULL DEFAULT 3,
+
+    -- Item Metrics Summary
+    total_items INT NOT NULL DEFAULT 0,
+    succeeded_items INT NOT NULL DEFAULT 0,
+    failed_items INT NOT NULL DEFAULT 0,
+
+    -- Metadata & Auditing
+    metadata_payload JSONB DEFAULT '{}'::jsonb,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    started_at TIMESTAMPTZ NULL,
+    completed_at TIMESTAMPTZ NULL,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 3. Execution Batch Tracking (Handles Commercial APIs or Worker Chunks)
+CREATE TABLE lp_job_batches (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    job_id UUID NOT NULL REFERENCES lp_jobs(id) ON DELETE CASCADE,
+
+    batch_index INT NOT NULL DEFAULT 0,
+    external_batch_id VARCHAR(255) NULL, -- Vendor API ID (e.g. Anthropic 'msgbatch_123...')
+    provider VARCHAR(64) NULL,
+    status VARCHAR(64) NOT NULL DEFAULT 'pending',
+
+    item_count INT NOT NULL DEFAULT 0,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 4. Granular Job Item Table (Page, Node, or Chunk Tracking)
+CREATE TABLE lp_job_items (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    job_id UUID NOT NULL REFERENCES lp_jobs(id) ON DELETE CASCADE,
+    batch_id UUID NULL REFERENCES lp_job_batches(id) ON DELETE SET NULL,
+
+    -- Mapping to domain data & positioning
+    node_id VARCHAR(255) NOT NULL,
+    custom_id VARCHAR(255) NOT NULL,
+    item_order INT NOT NULL DEFAULT 0,
+
+    -- Payload & Input Tracking
+    input_payload JSONB NOT NULL,
+
+    -- Status & Retries
+    status item_status NOT NULL DEFAULT 'pending',
+    attempt_count INT NOT NULL DEFAULT 0,
+
+    -- Output Storage
+    raw_response JSONB NULL,
+
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 5. Detailed Error Log for Retry Auditing
+CREATE TABLE lp_job_item_errors (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    job_item_id UUID NOT NULL REFERENCES lp_job_items(id) ON DELETE CASCADE,
+    attempt_number INT NOT NULL,
+
+    error_code VARCHAR(100) NULL, -- e.g., 'JSON_PARSE_ERROR', 'RATE_LIMIT', 'API_TIMEOUT'
+    error_message TEXT NOT NULL,
+
+    logged_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 6. LLM Extension Table (1:1 Sidecar for LLM-Specific Job Configuration & Metrics)
+CREATE TABLE lp_llm_jobs (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    job_id UUID NOT NULL UNIQUE REFERENCES lp_jobs(id) ON DELETE CASCADE,
+
+    provider VARCHAR(64) NOT NULL,    -- e.g., 'anthropic_batch', 'openai_batch', 'local_qwen'
+    model_name VARCHAR(128) NOT NULL,
+    system_prompt TEXT NULL,
+    json_schema TEXT NULL,
+
+    -- Token Usage & Cost Metrics
+    prompt_tokens INT NOT NULL DEFAULT 0,
+    completion_tokens INT NOT NULL DEFAULT 0
+);
+
+-- Performance Indexes
+CREATE INDEX idx_lp_jobs_document ON lp_jobs(document_id);
+CREATE INDEX idx_lp_jobs_status ON lp_jobs(status);
+CREATE INDEX idx_lp_job_items_job_status ON lp_job_items(job_id, status);
+CREATE INDEX idx_lp_job_items_custom_id ON lp_job_items(custom_id);
+CREATE INDEX idx_lp_job_batches_external ON lp_job_batches(external_batch_id);
+CREATE INDEX idx_lp_llm_jobs_job_id ON lp_llm_jobs(job_id);

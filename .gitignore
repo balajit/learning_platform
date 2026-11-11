@@ -25,5 +25,8 @@ test_output.json
 .idea/
 .vscode/
 .DS_Store
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
 # MCP local
 opencode.json
