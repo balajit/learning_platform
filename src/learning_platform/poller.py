@@ -15,7 +15,6 @@ if TYPE_CHECKING:
     from learning_platform.service import LearningPlatformService
 
 from learning_platform.security import InvalidPathError, resolve_safe_path
-from learning_platform.core.text_utils import truncate
 
 _LOG = logging.getLogger(__name__)
 
@@ -549,10 +548,9 @@ class BookProcessPoller:
             if _dpid2 is not None:
                 try:
                     async with self._session_factory() as session:
-                        from learning_platform.infrastructure.persistence.models.pipeline_log import (
-                            PipelineLogRow,
+                        from learning_platform.services.pipeline_run import (
+                            PipelineRunRecorder,
                         )
-                        from pathlib import Path as _Path
 
                         src_label = str(proc.document_id)
                         _src_full: str | None = None
@@ -566,21 +564,21 @@ class BookProcessPoller:
                                 _r = _DPR2(_s)
                                 _rw = await _r.find_by_id(_dpid2)
                                 if _rw is not None:
+                                    from pathlib import Path as _Path
+
                                     src_label = _Path(_rw.abs_path).name if _rw.abs_path else _rw.source
                                     _src_full = _rw.abs_path
                                     _src_type = getattr(_rw, "source_type", None)
                         except Exception:
                             pass
-                        session.add(
-                            PipelineLogRow(
-                                source=src_label,
-                                source_full=_src_full,
-                                source_type=_src_type,
-                                stage="book",
-                                output=truncate(str(_book_exc))[0],
-                                result="error",
-                                document_process_id=_dpid2,
-                            )
+                        await PipelineRunRecorder().record_book_event(
+                            session,
+                            source_label=src_label,
+                            source_full=_src_full,
+                            source_type=_src_type,
+                            document_process_id=_dpid2,
+                            success=False,
+                            output=str(_book_exc),
                         )
                         await session.commit()
                 except Exception:
@@ -675,26 +673,25 @@ class BookProcessPoller:
                     await doc_proc_repo.mark_completed(doc_proc_row)
                     # Persist book success event
                     try:
-                        from learning_platform.infrastructure.persistence.models.pipeline_log import (
-                            PipelineLogRow,
-                        )
                         from pathlib import Path as _Path
+
+                        from learning_platform.services.pipeline_run import (
+                            PipelineRunRecorder,
+                        )
 
                         src_label = (
                             _Path(doc_proc_row.abs_path).name
                             if doc_proc_row.abs_path
                             else doc_proc_row.source
                         )
-                        session.add(
-                            PipelineLogRow(
-                                source=src_label,
-                                source_full=doc_proc_row.abs_path,
-                                source_type=getattr(doc_proc_row, "source_type", None),
-                                stage="book",
-                                output=f"book completed for document {proc.document_id}",
-                                result="success",
-                                document_process_id=doc_proc_row.id,
-                            )
+                        await PipelineRunRecorder().record_book_event(
+                            session,
+                            source_label=src_label,
+                            source_full=doc_proc_row.abs_path,
+                            source_type=getattr(doc_proc_row, "source_type", None),
+                            document_process_id=doc_proc_row.id,
+                            success=True,
+                            output=f"book completed for document {proc.document_id}",
                         )
                     except Exception:
                         _LOG.exception("Failed to persist book success log")

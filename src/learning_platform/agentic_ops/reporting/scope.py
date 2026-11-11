@@ -18,7 +18,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from learning_platform.agentic_ops.contracts.mcp import ReportScope
-from learning_platform.service import stable_doc_id
+from learning_platform.core.source_identity import stable_doc_id
 
 
 @dataclass(frozen=True, slots=True)

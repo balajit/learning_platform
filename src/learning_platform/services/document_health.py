@@ -71,7 +71,7 @@ async def refresh_document_health(
 
 async def refresh_all_document_health(session: AsyncSession) -> int:
     """Nightly reconciliation — refresh all documents. Returns rowcount."""
-    ids = list((await session.execute(text("SELECT id FROM lp_documents"))).scalars().all()))
+    ids = list((await session.execute(text("SELECT id FROM lp_documents"))).scalars().all())
     count = 0
     for raw_id in ids:
         try:

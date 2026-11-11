@@ -28,6 +28,7 @@ import time
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
+from learning_platform.core.telemetry import get_registry
 from learning_platform.models.page_context import build_page_contexts
 from learning_platform.pipeline.event_bus import EventBus, SimpleEventBus
 from learning_platform.pipeline.events import EventType, PipelineEvent
@@ -371,6 +372,8 @@ class DocumentLoop:
         if input_stats:
             _LOG.debug("Stage: %s — input stats: %s", stage_name, input_stats)
         stage_start = time.monotonic()
+        get_registry().increment("stage.started")
+        get_registry().increment(f"stage.{stage_name}.started")
 
         if self._retry_policy is not None and self._retry_policy.max_retries > 0:
             retrier = with_retry(
@@ -408,6 +411,9 @@ class DocumentLoop:
             ctx.pipeline_id,
         )
         _LOG.info("Stage: %s — completed in %.3fs", stage_name, elapsed)
+        get_registry().increment("stage.completed")
+        get_registry().increment(f"stage.{stage_name}.completed")
+        get_registry().record_timing(f"stage.{stage_name}.duration_ms", int(elapsed * 1000))
         _LOG.debug(
             "Stage: %s — output stats: %s",
             stage_name,
@@ -435,6 +441,8 @@ class DocumentLoop:
         if input_stats:
             _LOG.debug("Stage: %s — input stats: %s", stage_name, input_stats)
         stage_start = time.monotonic()
+        get_registry().increment("stage.started")
+        get_registry().increment(f"stage.{stage_name}.started")
 
         if self._retry_policy is not None and self._retry_policy.max_retries > 0:
             retrier = with_retry_async(
@@ -472,6 +480,9 @@ class DocumentLoop:
             ctx.pipeline_id,
         )
         _LOG.info("Stage: %s — completed in %.3fs", stage_name, elapsed)
+        get_registry().increment("stage.completed")
+        get_registry().increment(f"stage.{stage_name}.completed")
+        get_registry().record_timing(f"stage.{stage_name}.duration_ms", int(elapsed * 1000))
         output_stats = _stage_stats(stage_name, value)
         if output_stats:
             _LOG.debug("Stage: %s — output stats: %s", stage_name, output_stats)

@@ -47,7 +47,7 @@ class DocumentRepository(BaseRepository[CanonicalDocumentRow]):
         # Derive source_type from explicit param or URL detection
         inferred_type = source_type
         if inferred_type is None:
-            from learning_platform.service import is_url_source as _is_url
+            from learning_platform.core.source_identity import is_url_source as _is_url
 
             inferred_type = "url" if _is_url(doc.source) else None
 
@@ -90,6 +90,19 @@ class DocumentRepository(BaseRepository[CanonicalDocumentRow]):
         result = await self._session.execute(stmt)
         return result.scalar_one_or_none()
 
+    async def find_id_by_source(self, source: str) -> UUID | None:
+        """Best-effort document ID lookup by exact source (triage correlation)."""
+        stmt = (
+            select(CanonicalDocumentRow.id)
+            .where(CanonicalDocumentRow.source == source)
+            .order_by(CanonicalDocumentRow.created_at.desc())
+            .limit(1)
+        )
+        val = (await self._session.execute(stmt)).scalar_one_or_none()
+        if val is None:
+            return None
+        return val if isinstance(val, UUID) else UUID(str(val))
+
     async def delete_by_id(self, doc_id: UUID) -> bool:
         """Delete a document by ID.  Returns True if found."""
         row = await self.find_by_id(doc_id)
@@ -97,6 +110,59 @@ class DocumentRepository(BaseRepository[CanonicalDocumentRow]):
             return False
         await self.delete(row)
         return True
+
+    async def delete_document_cascade(self, doc_id: UUID) -> None:
+        """Delete all per-document artifacts for *doc_id* (reprocess-safe).
+
+        Removes graph rows, study-plan trees, concepts, units, and
+        annotations.  The document row itself is left intact — callers
+        overwrite it via :meth:`save_document`.
+        """
+        from sqlalchemy import delete
+
+        from learning_platform.infrastructure.persistence.models.annotation import AnnotationRow
+        from learning_platform.infrastructure.persistence.models.concept import (
+            ConceptRelationshipRow,
+            ConceptRow,
+        )
+        from learning_platform.infrastructure.persistence.models.knowledge_graph import (
+            GraphEdgeRow,
+            GraphNodeRow,
+            KnowledgeGraphRow,
+        )
+        from learning_platform.infrastructure.persistence.models.learning_unit import (
+            LearningUnitRow,
+        )
+        from learning_platform.infrastructure.persistence.models.sequence import (
+            CheckpointRow,
+            LessonRow,
+            MilestoneRow,
+            StudyPlanRow,
+        )
+
+        session = self._session
+        graph_ids = select(KnowledgeGraphRow.id).where(KnowledgeGraphRow.document_id == doc_id)
+        study_plan_ids = select(StudyPlanRow.id).where(StudyPlanRow.document_id == doc_id)
+
+        await session.execute(delete(GraphEdgeRow).where(GraphEdgeRow.graph_id.in_(graph_ids)))
+        await session.execute(delete(GraphNodeRow).where(GraphNodeRow.graph_id.in_(graph_ids)))
+        await session.execute(
+            delete(KnowledgeGraphRow).where(KnowledgeGraphRow.document_id == doc_id)
+        )
+        await session.execute(
+            delete(CheckpointRow).where(CheckpointRow.study_plan_id.in_(study_plan_ids))
+        )
+        await session.execute(delete(LessonRow).where(LessonRow.study_plan_id.in_(study_plan_ids)))
+        await session.execute(
+            delete(MilestoneRow).where(MilestoneRow.study_plan_id.in_(study_plan_ids))
+        )
+        await session.execute(delete(StudyPlanRow).where(StudyPlanRow.document_id == doc_id))
+        await session.execute(
+            delete(ConceptRelationshipRow).where(ConceptRelationshipRow.document_id == doc_id)
+        )
+        await session.execute(delete(ConceptRow).where(ConceptRow.document_id == doc_id))
+        await session.execute(delete(LearningUnitRow).where(LearningUnitRow.document_id == doc_id))
+        await session.execute(delete(AnnotationRow).where(AnnotationRow.document_id == doc_id))
 
     # ── internal ─────────────────────────────────────────────────────────
 

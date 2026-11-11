@@ -21,6 +21,26 @@ class BookProcessRepository(BaseRepository[BookProcessRow]):
         stmt = select(BookProcessRow).where(BookProcessRow.document_id == document_id)
         return (await self._session.execute(stmt)).scalars().first()
 
+    async def ensure_entries_for_documents(
+        self,
+        book_doc_ids: set[UUID] | list[UUID],
+        primary_doc_id: UUID,
+        document_process_id: UUID | None,
+    ) -> None:
+        """Enqueue a book job per document (primary + partitions).
+
+        Only the primary document links back to the originating
+        ``document_process``.  Existing entries are reset to pending.
+        Caller owns the transaction (no commit here).
+        """
+        for book_doc_id in book_doc_ids:
+            proc_id_for_book = document_process_id if book_doc_id == primary_doc_id else None
+            existing = await self.find_by_document_id(book_doc_id)
+            if existing is not None:
+                await self.reset_entry(existing, document_process_id=proc_id_for_book)
+            else:
+                await self.create_entry(book_doc_id, document_process_id=proc_id_for_book)
+
     async def find_pending(self, limit: int = 10) -> list[BookProcessRow]:
         stmt = (
             select(BookProcessRow)

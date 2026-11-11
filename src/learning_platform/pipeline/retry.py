@@ -37,12 +37,35 @@ class RetryPolicy:
         Multiplier applied to the delay after each successive failure.
     max_delay : float
         Upper bound on the wait time between retries.
+    jitter_ratio : float
+        Fraction of the computed delay applied as uniform jitter
+        (``0.0`` = deterministic, preserves legacy timing exactly).
     """
 
     max_retries: int = 3
     base_delay: float = 0.1
     backoff_factor: float = 2.0
     max_delay: float = 30.0
+    jitter_ratio: float = 0.0
+
+
+def compute_delay(policy: RetryPolicy, attempt: int) -> float:
+    """Compute the backoff delay before retry *attempt* (1-based).
+
+    Applies exponential backoff capped at ``max_delay``, plus optional
+    uniform jitter.  With the default ``jitter_ratio=0.0`` the result is
+    fully deterministic.
+    """
+    import random
+
+    delay = min(
+        policy.base_delay * (policy.backoff_factor ** (attempt - 1)),
+        policy.max_delay,
+    )
+    if policy.jitter_ratio > 0:
+        delay = delay * (1.0 + random.uniform(-policy.jitter_ratio, policy.jitter_ratio))
+        delay = max(0.0, min(delay, policy.max_delay))
+    return delay
 
 
 @dataclass(frozen=True)
@@ -115,10 +138,7 @@ def with_retry(
                 if attempt > policy.max_retries:
                     break
 
-                delay = min(
-                    policy.base_delay * (policy.backoff_factor ** (attempt - 1)),
-                    policy.max_delay,
-                )
+                delay = compute_delay(policy, attempt)
                 _LOG.warning(
                     "Stage '%s' attempt %d failed: %s — retrying in %.2fs",
                     stage_name,
@@ -190,10 +210,7 @@ def with_retry_async(
                 if attempt > policy.max_retries:
                     break
 
-                delay = min(
-                    policy.base_delay * (policy.backoff_factor ** (attempt - 1)),
-                    policy.max_delay,
-                )
+                delay = compute_delay(policy, attempt)
                 _LOG.warning(
                     "Stage '%s' attempt %d failed: %s — retrying in %.2fs",
                     stage_name,

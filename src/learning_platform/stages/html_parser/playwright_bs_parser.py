@@ -211,7 +211,7 @@ async def fetch_page_html_with_fallback(url: str, timeout_ms: int = 30000) -> st
 # --- Helpers ---
 def _source_doc_id(source: str) -> uuid.UUID:
     """Return a deterministic document ID derived from the source URL."""
-    from learning_platform.service import stable_doc_id  # noqa: TID251
+    from learning_platform.core.source_identity import stable_doc_id
 
     return uuid.UUID(stable_doc_id(source)[:32])
 

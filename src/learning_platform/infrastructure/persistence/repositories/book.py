@@ -140,6 +140,60 @@ class BookRepository:
     # Read
     # ------------------------------------------------------------------
 
+    async def propagate_shelf_links(
+        self, primary_doc_id: UUID, seen_ids: set[UUID]
+    ) -> tuple[int, int]:
+        """Link secondary docs to every shelf the primary doc is on.
+
+        Many-to-many: the primary may be on multiple shelves; each secondary
+        is linked to all of them.  No-op when there are no secondaries or the
+        primary has no shelf links.  Returns ``(secondaries, shelves)``.
+        Caller owns the transaction (no commit here).
+        """
+        if len(seen_ids) <= 1:
+            return 0, 0
+        shelf_rows = (
+            await self._session.execute(
+                select(BookShelfDocumentRow.book_shelf_id).where(
+                    BookShelfDocumentRow.document_id == primary_doc_id
+                )
+            )
+        ).scalars().all()
+        shelf_ids: list[UUID] = list(dict.fromkeys(shelf_rows))
+        if not shelf_ids:
+            return 0, 0
+        secondaries: list[UUID] = [sid for sid in seen_ids if sid != primary_doc_id]
+        if not secondaries:
+            return 0, 0
+        existing = set(
+            (
+                await self._session.execute(
+                    select(
+                        BookShelfDocumentRow.book_shelf_id,
+                        BookShelfDocumentRow.document_id,
+                    ).where(
+                        BookShelfDocumentRow.book_shelf_id.in_(shelf_ids),
+                        BookShelfDocumentRow.document_id.in_(secondaries),
+                    )
+                )
+            ).all()
+        )
+        to_add = [
+            BookShelfDocumentRow(book_shelf_id=sid, document_id=did)
+            for sid in shelf_ids
+            for did in secondaries
+            if (sid, did) not in existing
+        ]
+        if to_add:
+            self._session.add_all(to_add)
+            _LOG.info(
+                "Propagated %d secondary doc(s) to %d shelf(s) for primary %s",
+                len(secondaries),
+                len(shelf_ids),
+                primary_doc_id,
+            )
+        return len(secondaries), len(shelf_ids)
+
     async def find_by_document(self, document_id: UUID) -> CanonicalBook | None:
         """Load the full CanonicalBook for a document."""
         book_row = await self._find_book_row(document_id)
