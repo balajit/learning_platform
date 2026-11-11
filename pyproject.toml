@@ -30,14 +30,16 @@ dependencies = [
     "hvac>=2.4.0",
     "keybert>=0.9.0",
     "pyyaml>=6.0.3",
-    "bs4>=0.0.2",
+    "beautifulsoup4>=4.12.0",
     "docling-core>=2.87.1",
     "httpx2>=2.12.0",
-    "jwt>=1.4.0",
-    "dotenv>=0.9.9",
+    "python-dotenv>=1.0.0",
     "playwright-stealth>=2.0.3",
-    "patchright>=1.62.1",
     "camoufox>=0.4.11",
+    "spacy>=3.8.15",
+    "en-core-web-sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl",
+    "nest-asyncio>=1.6.0",
+    "alembic>=1.14.0",
 ]
 
 [dependency-groups]
@@ -67,8 +69,6 @@ ignore = ["UP047", "UP017", "B008", "E741"]
 ban-relative-imports = "all"
 
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
-"learning_platform".msg = "Import directly from the concrete leaf .py module."
-"learning_platform.*".msg = "Import directly from the concrete leaf .py module."
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["N806"]
@@ -81,11 +81,15 @@ plugins = ["pydantic.mypy"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"
+addopts = ["-m", "not slow and not server"]
 markers = [
     "integration: in-process integration tests (no live server required)",
     "server: requires a live PostgreSQL instance on port 5433",
     "slow: tests that run the full pipeline and are intentionally slow",
 ]
+
+[tool.hatch.metadata]
+allow-direct-references = true
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/learning_platform"]

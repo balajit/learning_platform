@@ -14,9 +14,11 @@ class Base(DeclarativeBase):
 
 
 class JsonType(TypeDecorator[object]):
-    """Portable JSON column — stores dicts/lists as JSON text.
+    """Portable JSON column — stores dicts/lists natively.
 
-    Works identically on SQLite (TEXT) and PostgreSQL (JSONB via dialect).
+    SQLite persists as TEXT, PostgreSQL as JSON (not JSONB — no GIN index).
+    Do not filter on keys inside these columns; query indexed scalar columns
+    and deserialize in Python instead.
     """
 
     impl = JSON

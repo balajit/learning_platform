@@ -74,12 +74,50 @@ class ConceptExtractor:
         settings: Settings,
         strategies: Sequence[ConceptExtractionStrategy] | None = None,
     ) -> ConceptExtractor:
-        """Build extractor with environment-aware failure policy.
+        """Build extractor with environment-aware failure policy and settings-configured strategies.
 
         Policy A:
         - debug=False => fail-fast
         - debug=True  => best-effort
         """
+        if strategies is None:
+            configured_strategies: list[ConceptExtractionStrategy] = []
+
+            # 1. Base annotation-driven extraction
+            if getattr(settings, "enable_annotation_strategy", True):
+                from learning_platform.stages.concept_extractor.annotation_strategy import (
+                    AnnotationStrategy,
+                )
+
+                configured_strategies.append(AnnotationStrategy())
+
+            # 2. Rule-based extraction
+            if getattr(settings, "enable_rule_based_strategy", True):
+                from learning_platform.stages.concept_extractor.text_strategy import (
+                    RuleBasedConceptExtractor,
+                )
+
+                configured_strategies.append(RuleBasedConceptExtractor())
+
+            # 3. NLP spaCy extraction
+            if getattr(settings, "enable_spacy_strategy", True):
+                from learning_platform.stages.concept_extractor.spacy_strategy import (
+                    SpacyConceptStrategy,
+                )
+
+                spacy_model = getattr(settings, "spacy_model_name", "en_core_web_sm")
+                configured_strategies.append(SpacyConceptStrategy(model_name=spacy_model))
+
+            # 4. Optional LLM strategy
+            if getattr(settings, "enable_llm_strategy", False):
+                from learning_platform.stages.concept_extractor.llm_strategy import (
+                    LlmConceptStrategy,
+                )
+
+                configured_strategies.append(LlmConceptStrategy())
+
+            strategies = configured_strategies
+
         return cls(strategies=strategies, fail_fast=not settings.debug)
 
     @property

@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import os
-
 from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings
 
@@ -28,7 +26,7 @@ class Settings(BaseSettings):
     environment: str = "integration"
     db_env: str = Field(default="", validation_alias="DB_ENV")
     debug: bool = False
-    log_dir: str = "config"
+    log_dir: str = "logs"
 
     # --- Database ---
     database_url: str = ""
@@ -51,7 +49,7 @@ class Settings(BaseSettings):
     llm_base_url: str = "http://localhost:11435/v1"
     llm_temperature: float = 0.0
     llm_max_tokens: int = 4096
-    openai_api_key: str = "sk-no-password"
+    openai_api_key: str = ""
     anthropic_api_key: str = ""
 
     # --- Storage ---
@@ -76,13 +74,8 @@ class Settings(BaseSettings):
         env = self.environment.strip().lower()
         if env in {"test", "testing", "ci"}:
             return True
-        # Backward-compat: DB_ENV=testing is used in .env for local dev
         db_env = self.db_env.strip().lower() if isinstance(self.db_env, str) else ""
-        if db_env in {"test", "testing", "ci"}:
-            return True
-        # Also check raw env var in case Settings was instantiated before .env load
-        raw_db_env = os.getenv("DB_ENV", "").strip().lower()
-        return raw_db_env in {"test", "testing", "ci"}
+        return db_env in {"test", "testing", "ci"}
 
     @model_validator(mode="after")
     def _validate_required_secrets(self) -> Settings:

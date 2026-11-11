@@ -12,51 +12,7 @@ from learning_platform.models.annotation import (
     ObjectiveAnnotation,
 )
 from learning_platform.models.concept import Concept, ConceptCategory
-from learning_platform.models.document import CanonicalDocument, DocumentNode
-
-
-def plain_text(node: DocumentNode) -> str:
-    """Extract plain text from any content block."""
-    from learning_platform.models.document import (
-        Callout,
-        CodeBlock,
-        Definition,
-        Equation,
-        Exercise,
-        Figure,
-        Heading,
-        ListBlock,
-        Note,
-        Paragraph,
-        Question,
-        Reference,
-        TableBlock,
-    )
-
-    content = node.content
-    if isinstance(content, (Paragraph, Heading)):
-        return content.text.plain_text
-    if isinstance(content, ListBlock):
-        return "\n".join(item.text.plain_text for item in content.items)
-    if isinstance(content, (Note, Callout)):
-        return content.text.plain_text
-    if isinstance(content, CodeBlock):
-        return content.code
-    if isinstance(content, TableBlock):
-        return " | ".join(content.headers) if content.headers else ""
-    if isinstance(content, Figure):
-        return content.alt_text or content.caption_text
-    if isinstance(content, Equation):
-        return content.latex
-    if isinstance(content, Exercise):
-        return content.question.plain_text
-    if isinstance(content, Question):
-        return content.text.plain_text
-    if isinstance(content, Definition):
-        return f"{content.term}: {content.definition}"
-    if isinstance(content, Reference):
-        return content.text
-    return ""
+from learning_platform.models.document import CanonicalDocument, plain_text as plain_text
 
 
 def all_text(document: CanonicalDocument) -> str:

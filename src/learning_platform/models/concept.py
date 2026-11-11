@@ -93,7 +93,9 @@ class Concept(BaseModel):
     mention_count: int = 0
     source_node_ids: list[UUID] = Field(default_factory=list)
     source_unit_ids: list[UUID] = Field(default_factory=list)
+    page_number: int = 0
     metadata: dict[str, Any] = Field(default_factory=dict)
+    description: str|None = None
 
 
 #TODO: Need to update infrastructure with Row and repository

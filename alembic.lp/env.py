@@ -18,14 +18,18 @@ from alembic import context
 from sqlalchemy import pool, text
 from sqlalchemy.ext.asyncio import async_engine_from_config, create_async_engine
 
-# Ensure project root is on sys.path so all packages are importable
-_project_root = str(Path(__file__).resolve().parent.parent)
-if _project_root not in sys.path:
-    sys.path.insert(0, _project_root)
+# Ensure `src/` layout package is importable (repo uses src/learning_platform).
+_project_root = Path(__file__).resolve().parent.parent
+_src_dir = str(_project_root / "src")
+if _src_dir not in sys.path:
+    sys.path.insert(0, _src_dir)
 
 from learning_platform.infrastructure.persistence.models import Base as LpBase  # noqa: E402
 
-from database.base import Base  # noqa: E402
+try:
+    from database.base import Base  # noqa: E402
+except ImportError:
+    Base = LpBase  # standalone: LP chain only, no core tables
 
 config = context.config
 
@@ -117,7 +121,8 @@ def do_run_migrations(connection) -> None:  # type: ignore[no-untyped-def]
 
 async def run_async_migrations() -> None:
     """Run migrations in 'online' mode with async engine."""
-    await _ensure_database_exists(DATABASE_URL)
+    if not DATABASE_URL.startswith("sqlite"):
+        await _ensure_database_exists(DATABASE_URL)
     configuration = config.get_section(config.config_ini_section, {})
     configuration["sqlalchemy.url"] = DATABASE_URL
     connectable = async_engine_from_config(

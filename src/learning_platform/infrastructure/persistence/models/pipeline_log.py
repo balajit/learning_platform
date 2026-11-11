@@ -15,7 +15,7 @@ class PipelineLogRow(Base):
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     source: Mapped[str] = mapped_column(String(512), default="")
     stage: Mapped[str] = mapped_column(String(128), default="")
-    output: Mapped[str] = mapped_column(String(1024), default="")
+    output: Mapped[str] = mapped_column(Text, default="")
     result: Mapped[str] = mapped_column(String(16), default="success")
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
@@ -31,7 +31,7 @@ class PipelineLogRow(Base):
 
     # Wave 2 — direct document correlation (nullable for legacy)
     document_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey("lp_documents.id", ondelete="SET NULL"), nullable=True
+        ForeignKey("lp_documents.id", ondelete="SET NULL"), nullable=True, index=True
     )
 
     # Wave 3 — error taxonomy + timing window

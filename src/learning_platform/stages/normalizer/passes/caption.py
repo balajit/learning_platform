@@ -55,6 +55,7 @@ class CaptionAssociationPass:
                         mimetype=content.mimetype,
                         storage_key=content.storage_key,
                         size_bytes=content.size_bytes,
+                        image_base64=content.image_base64,
                         metadata=content.metadata,
                     )
                     prev_element = prev_element.model_copy(update={"content": new_content})

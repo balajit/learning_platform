@@ -1,2 +1,29 @@
 node_modules/
 dist/
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+.egg-info/
+src/*.egg-info/
+# Env / secrets - never commit
+.env
+.env.*
+!.env.example
+# Runtime artifacts
+*.db
+*.sqlite3
+uploads/
+logs/
+output/
+created_pdfs/
+tmp/
+debug_output/
+test_output.json
+# IDE / OS
+.idea/
+.vscode/
+.DS_Store
+# MCP local
+opencode.json

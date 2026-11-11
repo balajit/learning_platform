@@ -21,8 +21,8 @@ class KeywordRow(Base):
     __tablename__ = "lp_keywords"
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
-    document_id: Mapped[uuid.UUID] = mapped_column(nullable=False)
-    lesson_id: Mapped[uuid.UUID] = mapped_column(nullable=False)
+    document_id: Mapped[uuid.UUID] = mapped_column(nullable=False, index=True)
+    lesson_id: Mapped[uuid.UUID] = mapped_column(nullable=False, index=True)
     term: Mapped[str] = mapped_column(Text, nullable=False)
     definition: Mapped[str] = mapped_column(Text, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
@@ -34,8 +34,8 @@ class SummaryRow(Base):
     __tablename__ = "lp_summaries"
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
-    document_id: Mapped[uuid.UUID] = mapped_column(nullable=False)
-    lesson_id: Mapped[uuid.UUID] = mapped_column(nullable=False)
+    document_id: Mapped[uuid.UUID] = mapped_column(nullable=False, index=True)
+    lesson_id: Mapped[uuid.UUID] = mapped_column(nullable=False, index=True)
     content: Mapped[str] = mapped_column(Text, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
@@ -50,8 +50,8 @@ class QuizQuestionRow(Base):
     __tablename__ = "lp_quiz_questions"
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
-    document_id: Mapped[uuid.UUID] = mapped_column(nullable=False)
-    lesson_id: Mapped[uuid.UUID] = mapped_column(nullable=False)
+    document_id: Mapped[uuid.UUID] = mapped_column(nullable=False, index=True)
+    lesson_id: Mapped[uuid.UUID] = mapped_column(nullable=False, index=True)
     question: Mapped[str] = mapped_column(Text, nullable=False)
     choices: Mapped[str] = mapped_column(Text, nullable=False)  # JSON array
     correct_index: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
@@ -68,8 +68,8 @@ class PracticeQuestionRow(Base):
     __tablename__ = "lp_practice_questions"
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
-    document_id: Mapped[uuid.UUID] = mapped_column(nullable=False)
-    lesson_id: Mapped[uuid.UUID] = mapped_column(nullable=False)
+    document_id: Mapped[uuid.UUID] = mapped_column(nullable=False, index=True)
+    lesson_id: Mapped[uuid.UUID] = mapped_column(nullable=False, index=True)
     question: Mapped[str] = mapped_column(Text, nullable=False)
     choices: Mapped[str] = mapped_column(Text, nullable=False)  # JSON array
     correct_index: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
@@ -86,8 +86,8 @@ class AgentFlashcardRow(Base):
     __tablename__ = "lp_agent_flashcards"
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
-    document_id: Mapped[uuid.UUID] = mapped_column(nullable=False)
-    lesson_id: Mapped[uuid.UUID] = mapped_column(nullable=False)
+    document_id: Mapped[uuid.UUID] = mapped_column(nullable=False, index=True)
+    lesson_id: Mapped[uuid.UUID] = mapped_column(nullable=False, index=True)
     front: Mapped[str] = mapped_column(Text, nullable=False)
     back: Mapped[str] = mapped_column(Text, nullable=False)
     source_type: Mapped[str] = mapped_column(String(32), nullable=False, default="agent")

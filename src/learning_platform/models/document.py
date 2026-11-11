@@ -975,3 +975,45 @@ class DocumentEnvelope(BaseModel):
 
 # Rebuild forward references
 DocumentNode.model_rebuild()
+
+
+def plain_text(node: DocumentNode) -> str:
+    """Extract plain text from any content block (single canonical implementation).
+
+    Covers every block type: styled-text blocks (paragraph, heading, note,
+    callout, text item), question/exercise prompts, lists, tables (headers
+    plus cell runs), figures, equations, code, definitions and references.
+    Unknown or empty blocks yield ``""``.
+    """
+    content = node.content
+    if isinstance(content, StyledText):
+        return content.plain_text
+    text = getattr(content, "text", None)
+    if isinstance(text, StyledText):
+        return text.plain_text
+    question = getattr(content, "question", None)
+    if isinstance(question, StyledText):
+        return question.plain_text
+    if isinstance(content, ListBlock):
+        return "\n".join(item.text.plain_text for item in content.items if item.text)
+    if isinstance(content, TableBlock):
+        parts = list(content.headers)
+        for row in content.rows:
+            for cell in row.cells:
+                cell_str = "".join(run.text for run in cell.content).strip()
+                if cell_str:
+                    parts.append(cell_str)
+        if content.caption:
+            parts.append(content.caption)
+        return " ".join(parts)
+    if isinstance(content, Figure):
+        return content.caption_text or content.alt_text
+    if isinstance(content, Equation):
+        return content.latex
+    if isinstance(content, CodeBlock):
+        return content.code
+    if isinstance(content, Definition):
+        return f"{content.term}: {content.definition}"
+    if isinstance(content, Reference):
+        return content.text
+    return ""

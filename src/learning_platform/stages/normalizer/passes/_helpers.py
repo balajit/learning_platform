@@ -14,6 +14,7 @@ from learning_platform.models.document import (
     Paragraph,
     StyledText,
     TextRun,
+    plain_text as plain_text,
 )
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -44,39 +45,10 @@ def heading_level(node: DocumentNode) -> int:
 
 
 # ──────────────────────────────────────────────────────────────────────────────
-# Text extraction
+# Text extraction — canonical ``plain_text`` lives in
+# ``learning_platform.models.document`` and is re-exported here so existing
+# ``from ...passes._helpers import plain_text`` call sites keep working.
 # ──────────────────────────────────────────────────────────────────────────────
-
-
-def plain_text(node: DocumentNode) -> str:
-    """Extract the plain-text content of a node, regardless of its type.
-
-    Handles all content block types by extracting the textual representation.
-    """
-    from learning_platform.models.document import (
-        CodeBlock,
-        Equation,
-        Figure,
-        ListBlock,
-        TableBlock,
-    )
-
-    content = node.content
-    if hasattr(content, "text") and isinstance(content.text, StyledText):
-        return content.text.plain_text
-    if hasattr(content, "question") and isinstance(content.question, StyledText):
-        return content.question.plain_text
-    if isinstance(content, Equation):
-        return content.latex
-    if isinstance(content, CodeBlock):
-        return content.code
-    if isinstance(content, Figure):
-        return content.caption_text or content.alt_text
-    if isinstance(content, ListBlock):
-        return " ".join(item.text.plain_text for item in content.items if item.text)
-    if isinstance(content, TableBlock):
-        return content.caption or " ".join(content.headers)
-    return ""
 
 
 # ──────────────────────────────────────────────────────────────────────────────

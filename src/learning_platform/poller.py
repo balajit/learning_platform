@@ -15,6 +15,7 @@ if TYPE_CHECKING:
     from learning_platform.service import LearningPlatformService
 
 from learning_platform.security import InvalidPathError, resolve_safe_path
+from learning_platform.core.text_utils import truncate
 
 _LOG = logging.getLogger(__name__)
 
@@ -576,7 +577,7 @@ class BookProcessPoller:
                                 source_full=_src_full,
                                 source_type=_src_type,
                                 stage="book",
-                                output=str(_book_exc)[:1024],
+                                output=truncate(str(_book_exc))[0],
                                 result="error",
                                 document_process_id=_dpid2,
                             )

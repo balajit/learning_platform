@@ -352,8 +352,10 @@ class DocumentProcessRepository(BaseRepository[DocumentProcessRow]):
         chain: list[DocumentProcessRow] = []
         seen: set[UUID] = set()
         cur: UUID | None = leaf_id
-        while cur is not None and cur not in seen:
+        depth = 0
+        while cur is not None and cur not in seen and depth < 100:
             seen.add(cur)
+            depth += 1
             row = await self.find_by_id(cur)  # type: ignore[attr-defined]
             if row is None:
                 break

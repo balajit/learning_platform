@@ -1461,12 +1461,20 @@ def upgrade() -> None:
             sqlite_where=sa.text("status IN ('pending', 'in_progress')"),
         )
 
-    # ── 7. v_document_health view ────────────────────────────────────────
+    # ── 7. v_document_health view (dialect-portable JSON extraction) ──────
 
     op.execute(sa.text("DROP VIEW IF EXISTS v_document_health"))
+    _bind = op.get_bind()
+    _dialect = _bind.dialect.name if _bind is not None else "postgresql"
+    if _dialect == "sqlite":
+        _books_expr = "CAST(json_extract(d.downstream_counts, '$.books') AS INTEGER)"
+        _units_expr = "CAST(json_extract(d.downstream_counts, '$.units') AS INTEGER)"
+    else:
+        _books_expr = "(d.downstream_counts->>'books')::int"
+        _units_expr = "(d.downstream_counts->>'units')::int"
     op.execute(
         sa.text(
-            """
+            f"""
             CREATE VIEW v_document_health AS
             SELECT
                 d.id AS document_id,
@@ -1481,8 +1489,8 @@ def upgrade() -> None:
                 (SELECT count(*) FROM lp_pipeline_logs pl
                  WHERE pl.document_process_id = dp.id
                    AND pl.result = 'failed') AS failed_stage_count,
-                (d.downstream_counts->>'books')::int AS book_count,
-                (d.downstream_counts->>'units')::int AS unit_count
+                {_books_expr} AS book_count,
+                {_units_expr} AS unit_count
             FROM lp_documents d
             LEFT JOIN lp_document_process dp ON dp.id = d.last_process_id
             """

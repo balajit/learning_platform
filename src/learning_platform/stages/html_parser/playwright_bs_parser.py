@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import io
 import json
 import logging
 import uuid
@@ -17,6 +18,7 @@ from pathlib import Path
 from typing import Any, Optional, List
 from urllib.parse import urljoin, urlparse
 
+from docling.datamodel.backend_options import HTMLBackendOptions
 from docling.datamodel.base_models import InputFormat
 from docling.datamodel.pipeline_options import PaginatedPipelineOptions
 from docling.document_converter import DocumentConverter, HTMLFormatOption
@@ -81,11 +83,24 @@ html_pipeline_options = PaginatedPipelineOptions()
 html_pipeline_options.generate_page_images = True
 html_pipeline_options.images_scale = IMAGE_RESOLUTION_SCALE
 
+# Backend options: without ``fetch_images`` Docling emits placeholder
+# PictureItems with no image data at all, which silently produces empty
+# Figure nodes and zero rows in lp_document_images.
+html_backend_options = HTMLBackendOptions(
+    fetch_images=True,
+    enable_remote_fetch=True,
+)
+
 
 # Global Docling converter instance configured for HTML
 _DOCLING_CONVERTER = DocumentConverter(
     allowed_formats=[InputFormat.HTML],
-    format_options={InputFormat.HTML: HTMLFormatOption(pipeline_options=html_pipeline_options)},
+    format_options={
+        InputFormat.HTML: HTMLFormatOption(
+            pipeline_options=html_pipeline_options,
+            backend_options=html_backend_options,
+        )
+    },
 )
 
 # =====================================================================
@@ -646,6 +661,72 @@ def _extract_composite_text_from_node(item: Any, doc: Any) -> tuple[StyledText, 
 # =====================================================================
 # DOCLING AST TO CANONICAL NODE MAPPER
 # =====================================================================
+_PERSISTABLE_URI_SCHEMES = ("http://", "https://", "file://")
+
+
+def _resolve_picture_caption(item: Any, doc: Any) -> str:
+    """Resolve a Docling picture caption (RefItem or plain text) to a string."""
+    caption = getattr(item, "caption", None)
+    if caption is None:
+        return str(getattr(item, "text", "") or "")
+    if isinstance(caption, str):
+        return caption
+    try:
+        resolved = caption.resolve(doc) if hasattr(caption, "resolve") else None
+        if resolved is not None:
+            return str(getattr(resolved, "text", "") or "")
+    except Exception:
+        pass
+    return ""
+
+
+def _build_figure_content(item: Any, doc: Any) -> Figure:
+    """Map a Docling ``PictureItem`` onto a fully-persistable canonical ``Figure``.
+
+    The persistence contract (see ``DocumentImageRepository.save_for_document``)
+    requires raw bytes on ``Figure.image_base64`` — that is the only field the
+    repository upserts into ``lp_document_images``.  Inline data URIs produced by
+    Docling's image fetching must never leak into ``image_uri`` because nodes are
+    serialized verbatim into ``lp_documents.nodes_json``.
+    """
+    img_uri = ""
+    pil_image = None
+    image_ref = getattr(item, "image", None)
+    if image_ref is not None:
+        img_uri = str(getattr(image_ref, "uri", "") or "")
+        try:
+            pil_image = image_ref.pil_image
+        except Exception as exc:
+            _LOG.warning("Could not decode picture image for persistence: %s", exc)
+
+    caption_txt = _resolve_picture_caption(item, doc)
+
+    figure = Figure(
+        type="figure",
+        caption_text=caption_txt,
+        alt_text=caption_txt,
+    )
+
+    if img_uri.startswith(_PERSISTABLE_URI_SCHEMES):
+        figure.image_uri = img_uri
+
+    if pil_image is not None:
+        try:
+            buf = io.BytesIO()
+            pil_image.save(buf, format="PNG")
+            image_bytes = buf.getvalue()
+            figure.image_base64 = image_bytes
+            figure.format = "PNG"
+            figure.mimetype = "image/png"
+            figure.width = float(pil_image.width)
+            figure.height = float(pil_image.height)
+            figure.size_bytes = len(image_bytes)
+        except Exception as exc:
+            _LOG.warning("Failed to encode picture for persistence: %s", exc)
+
+    return figure
+
+
 def convert_docling_to_nodes(html_content: str, url: str, slug: str = "debug") -> list[DocumentNode]:
     """Parses rendered HTML string using Docling and maps AST hierarchy to DocumentNodes."""
 
@@ -948,23 +1029,10 @@ def convert_docling_to_nodes(html_content: str, url: str, slug: str = "debug") -
             current_list_node = None
             current_list_group_id = None
 
-            img_uri = ""
-            if hasattr(item, "image") and item.image and hasattr(item.image, "uri"):
-                img_uri = str(item.image.uri)
-            elif hasattr(item, "uri"):
-                img_uri = getattr(item, "uri", "")
-
-            caption_txt = getattr(item, "caption", "") or getattr(item, "text", "") or ""
-
             new_node = DocumentNode(
                 id=uuid.uuid4(),
                 parent_id=parent_id,
-                content=Figure(
-                    type="figure",
-                    image_uri=img_uri,
-                    caption_text=caption_txt,
-                    alt_text=caption_txt,
-                ),
+                content=_build_figure_content(item, doc),
                 seq=seq_counter,
                 source=SourceLocation(file=url, element_ref="figure"),
             )
@@ -1249,6 +1317,15 @@ async def _prepare_and_clean_dom(page: Page) -> str:
     await page.evaluate(r"""
         () => {
             const mainContent = document.querySelector('main, article, [role="main"]') || document.body;
+
+            // 0. Absolutize image sources — Docling receives only the serialized
+            // HTML string, so relative src paths would be unresolvable downstream.
+            mainContent.querySelectorAll('img').forEach(img => {
+                const raw = img.getAttribute('src') || '';
+                if (raw && !/^(https?:|data:|blob:|file:)/i.test(raw)) {
+                    try { img.setAttribute('src', new URL(raw, location.href).href); } catch (e) {}
+                }
+            });
 
             // 1. Remove non-content UI elements safely (avoid broad class names like 'action' or 'widget')
             const selectorsToRemove = [

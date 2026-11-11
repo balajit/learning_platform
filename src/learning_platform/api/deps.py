@@ -93,10 +93,14 @@ def get_session_factory(settings: Settings | None = None) -> async_sessionmaker[
 
 
 async def get_session() -> AsyncGenerator[AsyncSession, None]:
-    """Provide an async session per request."""
+    """Provide an async session per request (rollback on error)."""
     factory = get_session_factory()
     async with factory() as session:
-        yield session
+        try:
+            yield session
+        except Exception:
+            await session.rollback()
+            raise
 
 
 # ── Pipeline ────────────────────────────────────────────────────────────────

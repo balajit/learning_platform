@@ -22,16 +22,16 @@ handlers:
 
 # Root logger default configuration
 root:
-  level: INFO
+  level: DEBUG
   handlers: [console, file]
 
 # Package-specific granular log levels (Log4j style)
 loggers:
   # Everything under learning_platform.stages runs in DEBUG
-  learning_platform.stages:
+  learning_platform:
     level: DEBUG
     handlers: [console]
-    propagate: false  # Prevents duplicate output to root handler
+    propagate: true  # Prevents duplicate output to root handler
 
   # External noise reduction: third-party libraries kept at WARNING
   docling:

@@ -2,21 +2,18 @@
 
 from __future__ import annotations
 
-from dotenv import load_dotenv
+import logging
+
 from fastapi import FastAPI
 
 from learning_platform.config import Settings, get_settings
+from learning_platform.core.logging_setup import init_logging
 from learning_platform.poller import AgentProcessPoller, BookProcessPoller, FilePoller
-
-load_dotenv()
 
 _app_instance: FastAPI | None = None
 _poller: FilePoller | None = None
 _book_poller: BookProcessPoller | None = None
 _agent_poller: AgentProcessPoller | None = None
-
-import logging
-from learning_platform.core.logging_setup import init_logging
 
 # 1. Run logging setup ONCE at startup before importing/running app routes
 init_logging()

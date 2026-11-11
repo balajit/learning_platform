@@ -156,6 +156,7 @@ class BatchOnePass:
                                 mimetype=content.mimetype,
                                 storage_key=content.storage_key,
                                 size_bytes=content.size_bytes,
+                                image_base64=content.image_base64,
                                 metadata=content.metadata,
                             )
                             updated = prev_captionable.model_copy(update={"content": new_content})
@@ -199,6 +200,7 @@ class BatchOnePass:
                             mimetype=content.mimetype,
                             storage_key=content.storage_key,
                             size_bytes=content.size_bytes,
+                            image_base64=content.image_base64,
                             metadata=content.metadata,
                         )
                         updated = prev_captionable.model_copy(update={"content": new_content})
