@@ -27,7 +27,6 @@ class KeyTermDetector:
 
     def detect(self, document: CanonicalDocument) -> list[KeyTermAnnotation]:
         annotations: list[KeyTermAnnotation] = []
-        seen_terms: set[str] = set()
 
         for node in document.nodes:
             if not isinstance(node.content, (Paragraph, Heading)):
@@ -36,6 +35,12 @@ class KeyTermDetector:
             text = plain_text(node)
             if not text:
                 continue
+
+            # Dedupe within this node only: the same term on another node
+            # is a separate occurrence with its own node_id, and per-page
+            # consumers rely on seeing it.  (A document-global set here
+            # silently dropped repeat occurrences on later pages.)
+            seen_terms: set[str] = set()
 
             for match in _BOLD_PATTERN.finditer(text):
                 term = match.group(1).strip()

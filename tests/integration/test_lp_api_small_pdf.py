@@ -2,14 +2,14 @@
 
 Covers every endpoint exposed by learning_platform:
   GET  /health
-  POST /api/documents/upload
-  POST /api/documents/{doc_id}/process
-  GET  /api/documents/{doc_id}/tree
-  POST /api/documents/{doc_id}/enrich
-  GET  /api/documents/{doc_id}/units
-  GET  /api/documents/{doc_id}/concepts
-  GET  /api/documents/{doc_id}/study-plan
-  GET  /api/documents/{doc_id}/export/json
+  POST /lp/api/documents/upload
+  POST /lp/api/documents/{doc_id}/process
+  GET  /lp/api/documents/{doc_id}/tree
+  POST /lp/api/documents/{doc_id}/enrich
+  GET  /lp/api/documents/{doc_id}/units
+  GET  /lp/api/documents/{doc_id}/concepts
+  GET  /lp/api/documents/{doc_id}/study-plan
+  GET  /lp/api/documents/{doc_id}/export/json
 
 Strategy
 --------
@@ -17,7 +17,7 @@ Each test class exercises one endpoint.  The heavy pipeline run is shared via
 a module-scoped fixture so the PDF is processed only once per pytest session.
 
 - ``test_process_*`` tests upload ``small.pdf`` first, then send
-  ``POST /api/documents/{doc_id}/process`` with a mocked orchestrator that
+  ``POST /lp/api/documents/{doc_id}/process`` with a mocked orchestrator that
   returns a canned ``PipelineResult``. This isolates HTTP/routing/persistence
   concerns from the actual ML pipeline.
 
@@ -256,17 +256,21 @@ class TestHealth:
         assert "application/json" in resp.headers["content-type"]
 
 
-# ── POST /api/documents/process ───────────────────────────────────────────────
+# ── POST /lp/api/documents/process ───────────────────────────────────────────────
 
 
 class TestProcess:
-    """POST /api/documents/{doc_id}/process"""
+    """POST /lp/api/documents/{doc_id}/process"""
 
     @staticmethod
     async def _upload_doc(client: AsyncClient, data: bytes, filename: str = "small.pdf") -> str:
         upload_resp = await client.post(
-            "/api/documents/upload",
+            "/lp/api/documents/upload",
             files={"file": (filename, data, "application/pdf")},
+            data={
+                "course_name": "Test Course",
+                "course_id": "123e4567-e89b-12d3-a456-426614174000",
+            },
         )
         assert upload_resp.status_code == 201
         return upload_resp.json()["doc_id"]
@@ -288,7 +292,7 @@ class TestProcess:
             transport=ASGITransport(app=lp_app), base_url="http://test"
         ) as client:
             doc_id = await self._upload_doc(client, SMALL_PDF.read_bytes())
-            resp = await client.post(f"/api/documents/{doc_id}/process")
+            resp = await client.post(f"/lp/api/documents/{doc_id}/process")
         lp_app.dependency_overrides.pop(get_pipeline_orchestrator, None)
 
         assert resp.status_code == 200
@@ -320,7 +324,7 @@ class TestProcess:
             transport=ASGITransport(app=lp_app), base_url="http://test"
         ) as client:
             doc_id = await self._upload_doc(client, SMALL_PDF.read_bytes())
-            await client.post(f"/api/documents/{doc_id}/process")
+            await client.post(f"/lp/api/documents/{doc_id}/process")
         lp_app.dependency_overrides.pop(get_pipeline_orchestrator, None)
 
         assert pipeline_cache.get(doc_id) is not None
@@ -331,7 +335,7 @@ class TestProcess:
         async with AsyncClient(
             transport=ASGITransport(app=lp_app), base_url="http://test"
         ) as client:
-            resp = await client.post(f"/api/documents/{uuid4()}/process")
+            resp = await client.post(f"/lp/api/documents/{uuid4()}/process")
         assert resp.status_code == 404
         assert "not found" in resp.json()["detail"].lower()
 
@@ -349,7 +353,7 @@ class TestProcess:
             transport=ASGITransport(app=lp_app), base_url="http://test"
         ) as client:
             doc_id = await self._upload_doc(client, b"not a real pdf", filename="broken.pdf")
-            resp = await client.post(f"/api/documents/{doc_id}/process")
+            resp = await client.post(f"/lp/api/documents/{doc_id}/process")
         lp_app.dependency_overrides.pop(get_pipeline_orchestrator, None)
 
         assert resp.status_code == 500
@@ -367,7 +371,7 @@ class TestProcess:
             transport=ASGITransport(app=lp_app), base_url="http://test"
         ) as client:
             doc_id = await self._upload_doc(client, b"x", filename="small.pdf")
-            resp = await client.post(f"/api/documents/{doc_id}/process", json={})
+            resp = await client.post(f"/lp/api/documents/{doc_id}/process", json={})
         lp_app.dependency_overrides.pop(get_pipeline_orchestrator, None)
 
         assert resp.status_code == 200
@@ -390,7 +394,7 @@ class TestProcess:
             transport=ASGITransport(app=lp_app), base_url="http://test"
         ) as client:
             doc_id = await self._upload_doc(client, SMALL_PDF.read_bytes())
-            resp = await client.post(f"/api/documents/{doc_id}/process")
+            resp = await client.post(f"/lp/api/documents/{doc_id}/process")
         lp_app.dependency_overrides.pop(get_pipeline_orchestrator, None)
 
         returned_id = resp.json()["doc_id"]
@@ -433,7 +437,7 @@ class TestProcess:
             async with AsyncClient(
                 transport=ASGITransport(app=lp_app), base_url="http://test"
             ) as client:
-                resp = await client.post(f"/api/documents/{doc_id}/process")
+                resp = await client.post(f"/lp/api/documents/{doc_id}/process")
 
         lp_app.dependency_overrides.pop(get_service, None)
         lp_app.dependency_overrides.pop(get_pipeline_orchestrator, None)
@@ -479,13 +483,13 @@ class TestSharedProcessPath:
             async with AsyncClient(
                 transport=ASGITransport(app=lp_app), base_url="http://test"
             ) as client:
-                api_resp = await client.post(f"/api/documents/{api_doc_id}/process")
+                api_resp = await client.post(f"/lp/api/documents/{api_doc_id}/process")
 
         assert api_resp.status_code == 200
 
         from learning_platform.poller import FilePoller
 
-        mock_row = SimpleNamespace(id=10, status="pending", abs_path=str(tmp_path / "poller.pdf"))
+        mock_row = SimpleNamespace(id=uuid4(), status="pending", abs_path=str(tmp_path / "poller.pdf"))
         mock_repo = MagicMock()
         mock_repo.find_processing = AsyncMock(return_value=[])
         mock_repo.find_pending = AsyncMock(return_value=[mock_row])
@@ -522,14 +526,14 @@ class TestSharedProcessPath:
         assert first_call.args[0] == str(api_source)
         assert first_call.kwargs["dedupe_by_source"] is False
         assert second_call.args[0] == str(tmp_path / "poller.pdf")
-        assert second_call.kwargs["document_process_id"] == 10
+        assert second_call.kwargs["document_process_id"] == mock_row.id
 
 
-# ── GET /api/documents/{doc_id}/tree ─────────────────────────────────────────
+# ── GET /lp/api/documents/{doc_id}/tree ─────────────────────────────────────────
 
 
 class TestTree:
-    """GET /api/documents/{doc_id}/tree"""
+    """GET /lp/api/documents/{doc_id}/tree"""
 
     def _seed_cache(self, file_path: str) -> tuple[str, str]:
         doc_id_str, result = _make_result(file_path)
@@ -547,7 +551,7 @@ class TestTree:
         async with AsyncClient(
             transport=ASGITransport(app=lp_app), base_url="http://test"
         ) as client:
-            resp = await client.get(f"/api/documents/{doc_id_uuid}/tree")
+            resp = await client.get(f"/lp/api/documents/{doc_id_uuid}/tree")
 
         assert resp.status_code == 200
         data = resp.json()
@@ -566,7 +570,7 @@ class TestTree:
         async with AsyncClient(
             transport=ASGITransport(app=lp_app), base_url="http://test"
         ) as client:
-            resp = await client.get(f"/api/documents/{doc_id_uuid}/tree")
+            resp = await client.get(f"/lp/api/documents/{doc_id_uuid}/tree")
 
         root = resp.json()["root"]
         assert root["type"] == "heading"
@@ -585,7 +589,7 @@ class TestTree:
             async with AsyncClient(
                 transport=ASGITransport(app=lp_app), base_url="http://test"
             ) as client:
-                resp = await client.get(f"/api/documents/{doc_id}/tree")
+                resp = await client.get(f"/lp/api/documents/{doc_id}/tree")
 
         assert resp.status_code == 404
 
@@ -594,7 +598,7 @@ class TestTree:
         async with AsyncClient(
             transport=ASGITransport(app=lp_app), base_url="http://test"
         ) as client:
-            resp = await client.get("/api/documents/not-a-uuid/tree")
+            resp = await client.get("/lp/api/documents/not-a-uuid/tree")
         assert resp.status_code == 422
 
     @pytest.mark.asyncio
@@ -629,18 +633,18 @@ class TestTree:
         async with AsyncClient(
             transport=ASGITransport(app=lp_app), base_url="http://test"
         ) as client:
-            resp = await client.get(f"/api/documents/{doc_id_uuid}/tree")
+            resp = await client.get(f"/lp/api/documents/{doc_id_uuid}/tree")
 
         assert resp.status_code == 200
         assert resp.json()["root"] is None
         assert resp.json()["total_nodes"] == 0
 
 
-# ── POST /api/documents/{doc_id}/enrich ──────────────────────────────────────
+# ── POST /lp/api/documents/{doc_id}/enrich ──────────────────────────────────────
 
 
 class TestEnrich:
-    """POST /api/documents/{doc_id}/enrich"""
+    """POST /lp/api/documents/{doc_id}/enrich"""
 
     @pytest.mark.asyncio
     async def test_enrich_cached_returns_200(self, lp_app, tmp_path: Path) -> None:
@@ -654,7 +658,7 @@ class TestEnrich:
         async with AsyncClient(
             transport=ASGITransport(app=lp_app), base_url="http://test"
         ) as client:
-            resp = await client.post(f"/api/documents/{doc_id_uuid}/enrich")
+            resp = await client.post(f"/lp/api/documents/{doc_id_uuid}/enrich")
 
         assert resp.status_code == 200
         data = resp.json()
@@ -670,7 +674,7 @@ class TestEnrich:
         async with AsyncClient(
             transport=ASGITransport(app=lp_app), base_url="http://test"
         ) as client:
-            resp = await client.post(f"/api/documents/{doc_id}/enrich")
+            resp = await client.post(f"/lp/api/documents/{doc_id}/enrich")
         assert resp.status_code == 404
         assert "not found" in resp.json()["detail"].lower()
 
@@ -686,16 +690,16 @@ class TestEnrich:
         async with AsyncClient(
             transport=ASGITransport(app=lp_app), base_url="http://test"
         ) as client:
-            resp = await client.post(f"/api/documents/{doc_id_uuid}/enrich")
+            resp = await client.post(f"/lp/api/documents/{doc_id_uuid}/enrich")
 
         assert resp.json()["title"] == "Small PDF"
 
 
-# ── GET /api/documents/{doc_id}/units ────────────────────────────────────────
+# ── GET /lp/api/documents/{doc_id}/units ────────────────────────────────────────
 
 
 class TestUnits:
-    """GET /api/documents/{doc_id}/units"""
+    """GET /lp/api/documents/{doc_id}/units"""
 
     @pytest.mark.asyncio
     async def test_units_from_cache_200(self, lp_app, tmp_path: Path) -> None:
@@ -709,7 +713,7 @@ class TestUnits:
         async with AsyncClient(
             transport=ASGITransport(app=lp_app), base_url="http://test"
         ) as client:
-            resp = await client.get(f"/api/documents/{doc_id_uuid}/units")
+            resp = await client.get(f"/lp/api/documents/{doc_id_uuid}/units")
 
         assert resp.status_code == 200
         data = resp.json()
@@ -731,7 +735,7 @@ class TestUnits:
             async with AsyncClient(
                 transport=ASGITransport(app=lp_app), base_url="http://test"
             ) as client:
-                resp = await client.get(f"/api/documents/{doc_id}/units")
+                resp = await client.get(f"/lp/api/documents/{doc_id}/units")
         assert resp.status_code == 404
 
     @pytest.mark.asyncio
@@ -767,7 +771,7 @@ class TestUnits:
         async with AsyncClient(
             transport=ASGITransport(app=lp_app), base_url="http://test"
         ) as client:
-            resp = await client.get(f"/api/documents/{doc_id_uuid}/units")
+            resp = await client.get(f"/lp/api/documents/{doc_id_uuid}/units")
 
         assert resp.status_code == 200
         assert resp.json()["count"] == 0
@@ -784,18 +788,18 @@ class TestUnits:
         async with AsyncClient(
             transport=ASGITransport(app=lp_app), base_url="http://test"
         ) as client:
-            resp = await client.get(f"/api/documents/{doc_id_uuid}/units")
+            resp = await client.get(f"/lp/api/documents/{doc_id_uuid}/units")
 
         unit = resp.json()["units"][0]
         assert "learning_objectives" in unit
         assert "Understand basics" in unit["learning_objectives"]
 
 
-# ── GET /api/documents/{doc_id}/concepts ─────────────────────────────────────
+# ── GET /lp/api/documents/{doc_id}/concepts ─────────────────────────────────────
 
 
 class TestConcepts:
-    """GET /api/documents/{doc_id}/concepts"""
+    """GET /lp/api/documents/{doc_id}/concepts"""
 
     @pytest.mark.asyncio
     async def test_concepts_from_cache_200(self, lp_app, tmp_path: Path) -> None:
@@ -809,7 +813,7 @@ class TestConcepts:
         async with AsyncClient(
             transport=ASGITransport(app=lp_app), base_url="http://test"
         ) as client:
-            resp = await client.get(f"/api/documents/{doc_id_uuid}/concepts")
+            resp = await client.get(f"/lp/api/documents/{doc_id_uuid}/concepts")
 
         assert resp.status_code == 200
         data = resp.json()
@@ -832,7 +836,7 @@ class TestConcepts:
         async with AsyncClient(
             transport=ASGITransport(app=lp_app), base_url="http://test"
         ) as client:
-            resp = await client.get(f"/api/documents/{doc_id_uuid}/concepts")
+            resp = await client.get(f"/lp/api/documents/{doc_id_uuid}/concepts")
 
         for concept in resp.json()["concepts"]:
             assert "importance" in concept
@@ -849,7 +853,7 @@ class TestConcepts:
             async with AsyncClient(
                 transport=ASGITransport(app=lp_app), base_url="http://test"
             ) as client:
-                resp = await client.get(f"/api/documents/{doc_id}/concepts")
+                resp = await client.get(f"/lp/api/documents/{doc_id}/concepts")
         assert resp.status_code == 404
 
     @pytest.mark.asyncio
@@ -885,17 +889,17 @@ class TestConcepts:
         async with AsyncClient(
             transport=ASGITransport(app=lp_app), base_url="http://test"
         ) as client:
-            resp = await client.get(f"/api/documents/{doc_id_uuid}/concepts")
+            resp = await client.get(f"/lp/api/documents/{doc_id_uuid}/concepts")
 
         assert resp.status_code == 200
         assert resp.json()["total_concepts"] == 0
 
 
-# ── GET /api/documents/{doc_id}/study-plan ───────────────────────────────────
+# ── GET /lp/api/documents/{doc_id}/study-plan ───────────────────────────────────
 
 
 class TestStudyPlan:
-    """GET /api/documents/{doc_id}/study-plan"""
+    """GET /lp/api/documents/{doc_id}/study-plan"""
 
     @pytest.mark.asyncio
     async def test_study_plan_from_cache_200(self, lp_app, tmp_path: Path) -> None:
@@ -909,7 +913,7 @@ class TestStudyPlan:
         async with AsyncClient(
             transport=ASGITransport(app=lp_app), base_url="http://test"
         ) as client:
-            resp = await client.get(f"/api/documents/{doc_id_uuid}/study-plan")
+            resp = await client.get(f"/lp/api/documents/{doc_id_uuid}/study-plan")
 
         assert resp.status_code == 200
         data = resp.json()
@@ -933,7 +937,7 @@ class TestStudyPlan:
         async with AsyncClient(
             transport=ASGITransport(app=lp_app), base_url="http://test"
         ) as client:
-            resp = await client.get(f"/api/documents/{doc_id_uuid}/study-plan")
+            resp = await client.get(f"/lp/api/documents/{doc_id_uuid}/study-plan")
 
         lesson = resp.json()["lessons"][0]
         assert lesson["title"] == "Lesson 1"
@@ -953,7 +957,7 @@ class TestStudyPlan:
         async with AsyncClient(
             transport=ASGITransport(app=lp_app), base_url="http://test"
         ) as client:
-            resp = await client.get(f"/api/documents/{doc_id_uuid}/study-plan")
+            resp = await client.get(f"/lp/api/documents/{doc_id_uuid}/study-plan")
 
         milestone = resp.json()["milestones"][0]
         assert milestone["title"] == "M1"
@@ -971,7 +975,7 @@ class TestStudyPlan:
         async with AsyncClient(
             transport=ASGITransport(app=lp_app), base_url="http://test"
         ) as client:
-            resp = await client.get(f"/api/documents/{doc_id_uuid}/study-plan")
+            resp = await client.get(f"/lp/api/documents/{doc_id_uuid}/study-plan")
 
         checkpoint = resp.json()["checkpoints"][0]
         assert checkpoint["title"] == "CP1"
@@ -988,15 +992,15 @@ class TestStudyPlan:
             async with AsyncClient(
                 transport=ASGITransport(app=lp_app), base_url="http://test"
             ) as client:
-                resp = await client.get(f"/api/documents/{doc_id}/study-plan")
+                resp = await client.get(f"/lp/api/documents/{doc_id}/study-plan")
         assert resp.status_code == 404
 
 
-# ── GET /api/documents/{doc_id}/export/json ───────────────────────────────────
+# ── GET /lp/api/documents/{doc_id}/export/json ───────────────────────────────────
 
 
 class TestExportJson:
-    """GET /api/documents/{doc_id}/export/json"""
+    """GET /lp/api/documents/{doc_id}/export/json"""
 
     @pytest.mark.asyncio
     async def test_export_json_200(self, lp_app, tmp_path: Path) -> None:
@@ -1017,7 +1021,7 @@ class TestExportJson:
             async with AsyncClient(
                 transport=ASGITransport(app=lp_app), base_url="http://test"
             ) as client:
-                resp = await client.get(f"/api/documents/{doc_id_uuid}/export/json")
+                resp = await client.get(f"/lp/api/documents/{doc_id_uuid}/export/json")
 
         assert resp.status_code == 200
         data = resp.json()
@@ -1033,7 +1037,7 @@ class TestExportJson:
         async with AsyncClient(
             transport=ASGITransport(app=lp_app), base_url="http://test"
         ) as client:
-            resp = await client.get(f"/api/documents/{doc_id}/export/json")
+            resp = await client.get(f"/lp/api/documents/{doc_id}/export/json")
         assert resp.status_code == 404
 
 
@@ -1061,39 +1065,39 @@ class TestFullFlow:
             transport=ASGITransport(app=lp_app), base_url="http://test"
         ) as client:
             upload = await client.post(
-                "/api/documents/upload",
+                "/lp/api/documents/upload",
                 files={"file": ("small.pdf", SMALL_PDF.read_bytes(), "application/pdf")},
             )
             assert upload.status_code == 201
             doc_id_uuid = upload.json()["doc_id"]
 
             # 1. Process
-            proc = await client.post(f"/api/documents/{doc_id_uuid}/process")
+            proc = await client.post(f"/lp/api/documents/{doc_id_uuid}/process")
             assert proc.status_code == 200
             assert proc.json()["doc_id"] == doc_id_uuid
 
             # 2. Tree
-            tree = await client.get(f"/api/documents/{doc_id_uuid}/tree")
+            tree = await client.get(f"/lp/api/documents/{doc_id_uuid}/tree")
             assert tree.status_code == 200
             assert tree.json()["title"] == "Small PDF"
 
             # 3. Enrich (cached)
-            enrich = await client.post(f"/api/documents/{doc_id_uuid}/enrich")
+            enrich = await client.post(f"/lp/api/documents/{doc_id_uuid}/enrich")
             assert enrich.status_code == 200
             assert enrich.json()["units_count"] == 1
 
             # 4. Units
-            units = await client.get(f"/api/documents/{doc_id_uuid}/units")
+            units = await client.get(f"/lp/api/documents/{doc_id_uuid}/units")
             assert units.status_code == 200
             assert units.json()["count"] == 1
 
             # 5. Concepts
-            concepts = await client.get(f"/api/documents/{doc_id_uuid}/concepts")
+            concepts = await client.get(f"/lp/api/documents/{doc_id_uuid}/concepts")
             assert concepts.status_code == 200
             assert concepts.json()["total_concepts"] == 2
 
             # 6. Study plan
-            plan = await client.get(f"/api/documents/{doc_id_uuid}/study-plan")
+            plan = await client.get(f"/lp/api/documents/{doc_id_uuid}/study-plan")
             assert plan.status_code == 200
             assert plan.json()["total_lessons"] == 1
         lp_app.dependency_overrides.pop(get_pipeline_orchestrator, None)
@@ -1118,12 +1122,12 @@ class TestFullFlow:
             transport=ASGITransport(app=lp_app), base_url="http://test", timeout=120.0
         ) as client:
             upload = await client.post(
-                "/api/documents/upload",
+                "/lp/api/documents/upload",
                 files={"file": ("small.pdf", SMALL_PDF.read_bytes(), "application/pdf")},
             )
             assert upload.status_code == 201
             doc_id = upload.json()["doc_id"]
-            resp = await client.post(f"/api/documents/{doc_id}/process")
+            resp = await client.post(f"/lp/api/documents/{doc_id}/process")
 
         assert resp.status_code == 200
         data = resp.json()

@@ -21,8 +21,9 @@ import logging
 import re
 from collections import defaultdict
 from dataclasses import dataclass, field
-from uuid import UUID, uuid4
+from uuid import UUID
 
+from learning_platform.core.source_identity import stable_doc_id
 from learning_platform.models.book import (
     BookChapter,
     BookLesson,
@@ -150,7 +151,7 @@ class BookAssembler:
 
         if not page_slices:
             return CanonicalBook(
-                document_id=uuid4(),
+                document_id=UUID(stable_doc_id(document.source)[:32]),
                 title=document.title or document.metadata.title or "",
                 chapters=[],
             )
@@ -208,7 +209,7 @@ class BookAssembler:
             )
 
         return CanonicalBook(
-            document_id=uuid4(),
+            document_id=UUID(stable_doc_id(document.source)[:32]),
             title=document.title or document.metadata.title or "",
             chapters=built_chapters,
         )

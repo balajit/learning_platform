@@ -1008,6 +1008,8 @@ class SpacyConceptStrategy(ConceptExtractionStrategy):
                         name=stats.display_name,
                         category=stats.category,
                         source_node_ids=sorted_nodes,
+                        mention_count=stats.occurrences,
+                        importance=1.0,
                     )
                 )
                 continue
@@ -1044,6 +1046,8 @@ class SpacyConceptStrategy(ConceptExtractionStrategy):
                     name=stats.display_name,
                     category=stats.category,
                     source_node_ids=sorted_nodes,
+                    mention_count=stats.occurrences,
+                    importance=round(score, 3),
                 )
             )
 

@@ -43,6 +43,129 @@ class DocumentPersister:
 
         No commit — the caller owns the transaction.
         """
+        from learning_platform.pipeline.document_loop import LoopDocumentOutput
+
+        outputs: list[LoopDocumentOutput] = list(result.documents)
+        if not outputs:
+            outputs = [
+                LoopDocumentOutput(
+                    document=result.document,
+                    pages=result.pages,
+                    units=result.units,
+                    concepts=result.concepts,
+                    graph=result.graph,
+                    study_plan=result.study_plan,
+                    annotations=result.annotations,
+                )
+            ]
+
+        self._align_primary_source(outputs, result, file_path)
+
+        seen_ids = await self._persist_outputs(
+            session, outputs, result, doc_id, owner_sub, document_process_id
+        )
+        return seen_ids
+
+    async def persist_state(
+        self,
+        session: AsyncSession,
+        state: Any,
+        doc_id: UUID,
+        owner_sub: str | None = None,
+        document_process_id: UUID | None = None,
+    ) -> set[UUID]:
+        """Persist artifacts from an executed :class:`DocState` (subset runs).
+
+        Used after targeted reprocessing with cascade: the state holds fresh
+        outputs for re-ran stages and hydrated values for the rest, so a full
+        cascade delete + save-all keeps every table consistent.  No commit —
+        the caller owns the transaction.
+        """
+        from learning_platform.pipeline.document_loop import LoopDocumentOutput
+
+        outputs = [
+            LoopDocumentOutput(
+                document=state.document,
+                pages=list(state.pages),
+                units=list(state.units),
+                concepts=state.concepts,
+                graph=state.graph,
+                study_plan=state.study_plan,
+                annotations=list(state.annotations),
+            )
+        ]
+        return await self._persist_outputs(
+            session, outputs, outputs[0], doc_id, owner_sub, document_process_id
+        )
+
+    async def persist_stage_tables(
+        self,
+        session: AsyncSession,
+        state: Any,
+        doc_id: UUID,
+        stage_names: list[str],
+    ) -> None:
+        """Replace only the tables backing *stage_names* (no-cascade mode).
+
+        Each requested stage's tables are deleted for *doc_id* and rewritten
+        from *state*; all other tables are left untouched.  No commit —
+        the caller owns the transaction.
+        """
+        from learning_platform.infrastructure.persistence.repositories.annotation import (
+            AnnotationRepository,
+        )
+        from learning_platform.infrastructure.persistence.repositories.concept import (
+            ConceptRepository,
+        )
+        from learning_platform.infrastructure.persistence.repositories.document import (
+            DocumentRepository,
+        )
+        from learning_platform.infrastructure.persistence.repositories.knowledge_graph import (
+            KnowledgeGraphRepository,
+        )
+        from learning_platform.infrastructure.persistence.repositories.learning_unit import (
+            LearningUnitRepository,
+        )
+        from learning_platform.infrastructure.persistence.repositories.sequence import (
+            StudyPlanRepository,
+        )
+
+        wanted = set(stage_names)
+        if "normalizer" in wanted:
+            # Upsert — reruns never collide.
+            await DocumentRepository(session).save_document(state.document, doc_id=doc_id)
+        if "enricher" in wanted:
+            ann_repo = AnnotationRepository(session)
+            await ann_repo.delete_by_document(doc_id)
+            await ann_repo.save_all_annotations(list(state.annotations), doc_id)
+        if "unit_builder" in wanted:
+            unit_repo = LearningUnitRepository(session)
+            await unit_repo.delete_by_document(doc_id)
+            await unit_repo.save_all_units(list(state.units), doc_id)
+        if "concept_extractor" in wanted:
+            concept_repo = ConceptRepository(session)
+            await concept_repo.delete_map_by_document(doc_id)
+            await concept_repo.save_concept_map(state.concepts, doc_id)
+        if "graph_builder" in wanted:
+            graph_repo = KnowledgeGraphRepository(session)
+            await graph_repo.delete_by_document(doc_id)
+            await graph_repo.save_graph(state.graph, doc_id)
+        if "sequence_builder" in wanted:
+            plan_repo = StudyPlanRepository(session)
+            await plan_repo.delete_by_document(doc_id)
+            await plan_repo.save_plan(state.study_plan, doc_id)
+        # page_grouping produces no persisted tables (pages are transient).
+
+    async def _persist_outputs(
+        self,
+        session: AsyncSession,
+        outputs: list[Any],
+        result: Any,
+        doc_id: UUID,
+        owner_sub: str | None,
+        document_process_id: UUID | None,
+    ) -> set[UUID]:
+        """Cascade-delete + save-all for *outputs*; propagate shelves; enqueue books."""
         from learning_platform.infrastructure.persistence.repositories.annotation import (
             AnnotationRepository,
         )
@@ -65,7 +188,6 @@ class DocumentPersister:
         from learning_platform.infrastructure.persistence.repositories.sequence import (
             StudyPlanRepository,
         )
-        from learning_platform.pipeline.document_loop import LoopDocumentOutput
 
         doc_repo = DocumentRepository(session)
         unit_repo = LearningUnitRepository(session)
@@ -73,22 +195,6 @@ class DocumentPersister:
         concept_repo = ConceptRepository(session)
         graph_repo = KnowledgeGraphRepository(session)
         plan_repo = StudyPlanRepository(session)
-
-        outputs: list[LoopDocumentOutput] = list(result.documents)
-        if not outputs:
-            outputs = [
-                LoopDocumentOutput(
-                    document=result.document,
-                    pages=result.pages,
-                    units=result.units,
-                    concepts=result.concepts,
-                    graph=result.graph,
-                    study_plan=result.study_plan,
-                    annotations=result.annotations,
-                )
-            ]
-
-        self._align_primary_source(outputs, result, file_path)
 
         seen_ids: set[UUID] = set()
         for output in outputs:

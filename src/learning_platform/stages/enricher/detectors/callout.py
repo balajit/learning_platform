@@ -15,7 +15,7 @@ from learning_platform.models.document import (
 from learning_platform.stages.enricher.detectors._helpers import plain_text
 
 _CALLOUT_PATTERN = re.compile(
-    r"(?:Note|Tip|Warning|Caution|Important|Remember|Info|Danger"
+    r"(?<![A-Za-z])(?:Note|Tip|Warning|Caution|Important|Remember|Info|Danger"
     r"|Key Point|Did you know)\s*"
     r"(?:\d+[\.:)])?\s*"
     r"[:\-–—]?\s*(.*)",

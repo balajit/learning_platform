@@ -26,9 +26,12 @@ def _normalize_url(url: str, base_url: str | None = None) -> str:
         url = urljoin(base_url, url)
     parsed = urlparse(url)
     path = parsed.path.removesuffix("/")
+    # Preserve the query string: ?page=2 and ?page=3 (or ?v=1 vs ?v=2)
+    # are different pages; dropping it silently dedups real content away.
+    query = f"?{parsed.query}" if parsed.query else ""
     if not parsed.netloc:
-        return path
-    return f"{parsed.scheme}://{parsed.netloc.lower()}{path}"
+        return f"{path}{query}"
+    return f"{parsed.scheme}://{parsed.netloc.lower()}{path}{query}"
 
 
 def url_to_filename(url: str) -> str:
@@ -235,6 +238,7 @@ async def scrape_url_to_pdf_bytes(
                 )
 
                 semaphore = asyncio.Semaphore(4)
+                failed_urls: list[str] = []
 
                 async def process_item(item: dict[str, Any]) -> ProcessingResult | None:
                     async with semaphore:
@@ -244,19 +248,38 @@ async def scrape_url_to_pdf_bytes(
                             file_slug = url_to_filename(item_url)
                             return await service.render_and_export(page_data, context, file_slug)
                         except Exception as exc:
-                            _LOG.warning("Failed processing page %s: %s", item["url"], exc)
+                            # Error (not warning): a lost page is data loss.
+                            _LOG.error("Failed processing page %s: %s", item["url"], exc)
+                            failed_urls.append(item["url"])
                             return None
 
                 task_results = await asyncio.gather(
                     *(process_item(item) for item in all_page_items)
                 )
                 results = [r for r in task_results if r is not None]
+                if all_page_items and not results:
+                    raise HtmlScrapingError(
+                        f"All {len(all_page_items)} page(s) failed to process for {url}; "
+                        f"failed URLs: {failed_urls[:10]}",
+                        status_code=502,
+                    )
+                if failed_urls:
+                    _LOG.error(
+                        "Processed %d/%d pages for %s; %d failed: %s",
+                        len(results),
+                        len(all_page_items),
+                        url,
+                        len(failed_urls),
+                        failed_urls[:10],
+                    )
 
             finally:
                 await browser.close()
 
         return results
 
+    except HtmlScrapingError:
+        raise
     except PlaywrightTimeoutError as exc:
         raise HtmlScrapingError(f"Page load timed out for URL: {url}.", status_code=408) from exc
     except PlaywrightError as exc:

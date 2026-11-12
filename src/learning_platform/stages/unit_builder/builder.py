@@ -16,6 +16,7 @@ from __future__ import annotations
 import logging
 import textwrap
 from typing import TYPE_CHECKING
+from uuid import UUID
 
 from collections import Counter
 
@@ -112,6 +113,16 @@ def _word_count(text: str) -> int:
 _SKIP_KINDS: frozenset[str] = frozenset(
     {"PageBreak", "PageHeader", "PageFooter", "TableOfContents", "MetadataBlock"}
 )
+
+
+# Pedagogical rank (NOT alphabetical — StrEnum values sort as
+# course < lesson < module < topic, which inverts MODULE→LESSON nesting).
+_UNIT_RANK: dict[str, int] = {"course": 0, "module": 1, "lesson": 2, "topic": 3}
+
+
+def _unit_rank(unit_type: UnitType) -> int:
+    """Return the nesting rank of *unit_type* (lower = higher in the tree)."""
+    return _UNIT_RANK.get(unit_type.value, len(_UNIT_RANK))
 
 
 # Chapter keywords (case-insensitive, matched as whole words at start of heading)
@@ -339,6 +350,7 @@ class LearningUnitBuilder:
         units: list[LearningUnit] = []
         course_unit: LearningUnit | None = None
         current_unit: LearningUnit | None = None
+        pending_preamble_ids: list[UUID] = []
         current_text_nodes: list[DocumentNode] = []
         current_exercise_nodes: list[DocumentNode] = []
         current_figure_nodes: list[DocumentNode] = []
@@ -383,7 +395,9 @@ class LearningUnitBuilder:
                     course_unit = new_unit
                     heading_stack = [new_unit]
                 else:
-                    while heading_stack and heading_stack[-1].unit_type.value >= unit_type.value:
+                    while heading_stack and _unit_rank(heading_stack[-1].unit_type) >= _unit_rank(
+                        unit_type
+                    ):
                         heading_stack.pop()
                     if heading_stack:
                         parent = heading_stack[-1]
@@ -393,6 +407,10 @@ class LearningUnitBuilder:
 
                 current_unit = new_unit
                 units.append(new_unit)
+                if pending_preamble_ids:
+                    # Adopt nodes seen before the first heading.
+                    new_unit.source_node_ids.extend(pending_preamble_ids)
+                    pending_preamble_ids.clear()
                 continue
 
             # ── Skip non-content node types ──
@@ -404,6 +422,10 @@ class LearningUnitBuilder:
             if current_unit is None:
                 if course_unit is not None:
                     course_unit.source_node_ids.append(node.id)
+                else:
+                    # Buffer preamble nodes (before the first heading) so
+                    # the first created unit can adopt them below.
+                    pending_preamble_ids.append(node.id)
                 continue
 
             current_unit.source_node_ids.append(node.id)
@@ -444,6 +466,11 @@ class LearningUnitBuilder:
                 dict(Counter(u.unit_type.value for u in units).most_common()),
             )
         _LOG.info("Built %d learning units", len(units))
+        if pending_preamble_ids:
+            _LOG.warning(
+                "Dropping %d preamble node(s) with no heading to attach to",
+                len(pending_preamble_ids),
+            )
         return units
 
     def build_pages(self, pages: list[PageContext]) -> list[LearningUnit]:
@@ -461,6 +488,7 @@ class LearningUnitBuilder:
         units: list[LearningUnit] = []
         course_unit: LearningUnit | None = None
         current_unit: LearningUnit | None = None
+        pending_preamble_ids: list[UUID] = []
         current_text_nodes: list[DocumentNode] = []
         current_exercise_nodes: list[DocumentNode] = []
         current_figure_nodes: list[DocumentNode] = []
@@ -512,7 +540,8 @@ class LearningUnitBuilder:
                         heading_stack = [new_unit]
                     else:
                         while (
-                            heading_stack and heading_stack[-1].unit_type.value >= unit_type.value
+                            heading_stack
+                            and _unit_rank(heading_stack[-1].unit_type) >= _unit_rank(unit_type)
                         ):
                             heading_stack.pop()
                         if heading_stack:
@@ -523,6 +552,10 @@ class LearningUnitBuilder:
 
                     current_unit = new_unit
                     units.append(new_unit)
+                    if pending_preamble_ids:
+                        # Adopt nodes seen before the first heading.
+                        new_unit.source_node_ids.extend(pending_preamble_ids)
+                        pending_preamble_ids.clear()
                     continue
 
                 # ── Skip non-content node types ──
@@ -534,6 +567,10 @@ class LearningUnitBuilder:
                 if current_unit is None:
                     if course_unit is not None:
                         course_unit.source_node_ids.append(node.id)
+                    else:
+                        # Buffer preamble nodes (before the first heading) so
+                        # the first created unit can adopt them below.
+                        pending_preamble_ids.append(node.id)
                     continue
 
                 current_unit.source_node_ids.append(node.id)
@@ -606,4 +643,9 @@ class LearningUnitBuilder:
                 dict(Counter(u.unit_type.value for u in units).most_common()),
             )
         _LOG.info("Built %d learning units from pages", len(units))
+        if pending_preamble_ids:
+            _LOG.warning(
+                "Dropping %d preamble node(s) with no heading to attach to",
+                len(pending_preamble_ids),
+            )
         return units

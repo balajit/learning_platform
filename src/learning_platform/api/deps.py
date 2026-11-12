@@ -25,19 +25,8 @@ from learning_platform.infrastructure.persistence.repositories.learning_unit imp
 )
 from learning_platform.infrastructure.persistence.repositories.sequence import StudyPlanRepository
 from learning_platform.pipeline.base import AbstractParser
-from learning_platform.pipeline.event_bus import SimpleEventBus
 from learning_platform.pipeline.orchestrator import PipelineOrchestrator
-from learning_platform.pipeline.plugins import PluginRegistry
 from learning_platform.poller import FilePoller
-from learning_platform.stages.concept_extractor import ConceptExtractor
-from learning_platform.stages.enricher.engine import EnrichmentEngine
-from learning_platform.stages.enricher.semantic import SemanticEnricher
-from learning_platform.stages.graph_builder.graph import NetworkxGraphBuilder
-from learning_platform.stages.normalizer.structural import StructuralNormalizer
-from learning_platform.stages.parser2.docling_pymupdf_adapter import Parser2Adapter
-from learning_platform.stages.parser2.url_aware_parser import UrlAwareParser
-from learning_platform.stages.sequence_builder.sequencer import TopologicalSequenceBuilder
-from learning_platform.stages.unit_builder.builder import LearningUnitBuilder
 
 _LOG = logging.getLogger(__name__)
 
@@ -109,16 +98,12 @@ async def get_session() -> AsyncGenerator[AsyncSession, None]:
 def _create_parser(settings: Settings) -> AbstractParser:
     """Create the parser based on the parser_backend setting.
 
-    Returns UrlAwareParser wrapping Parser2Adapter for file sources and
-    playwright_bs_parser for http(s) URL sources.
+    Delegates to the pipeline composition root
+    (:mod:`learning_platform.pipeline.factory`).
     """
-    backend = settings.parser_backend.strip().lower()
+    from learning_platform.pipeline.factory import create_parser
 
-    if backend != "parser2":
-        _LOG.info("Unknown parser_backend '%s'; defaulting to UrlAwareParser", backend)
-    else:
-        _LOG.info("Using UrlAwareParser (parser_backend='parser2')")
-    return UrlAwareParser()
+    return create_parser(settings)
 
 
 def get_pipeline_orchestrator() -> PipelineOrchestrator:
@@ -135,21 +120,10 @@ def get_pipeline_orchestrator() -> PipelineOrchestrator:
     """
     global _orchestrator
     if _orchestrator is None:
+        from learning_platform.pipeline.factory import build_orchestrator
+
         settings = get_settings()
-        parser = _create_parser(settings)
-        _orchestrator = PipelineOrchestrator(
-            parser=parser,
-            normalizer=StructuralNormalizer(),
-            enricher=SemanticEnricher(
-                engine=EnrichmentEngine.from_settings(settings),
-            ),
-            unit_builder=LearningUnitBuilder(),
-            concept_extractor=ConceptExtractor.from_settings(settings),
-            graph_builder=NetworkxGraphBuilder(),
-            sequence_builder=TopologicalSequenceBuilder(),
-            event_bus=SimpleEventBus(),
-            plugin_registry=PluginRegistry(),
-        )
+        _orchestrator = build_orchestrator(settings, parser=_create_parser(settings))
         _LOG.info("PipelineOrchestrator singleton created")
     return _orchestrator
 

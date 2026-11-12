@@ -89,13 +89,3 @@ class ParentChildRepairPass:
         for node_id, node in list(by_id.items()):
             if node.parent_id is not None and node.parent_id not in by_id:
                 by_id[node_id] = node.model_copy(update={"parent_id": None})
-
-    def _attach_children(self, by_id: dict[UUID, DocumentNode]) -> None:
-        """Rebuild ``children`` lists from ``parent_id`` references."""
-        for node in by_id.values():
-            node.children.clear()
-
-        for node in by_id.values():
-            if node.parent_id is not None and node.parent_id in by_id:
-                parent = by_id[node.parent_id]
-                parent.children.append(node)

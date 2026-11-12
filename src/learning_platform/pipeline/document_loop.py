@@ -29,7 +29,12 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from learning_platform.core.telemetry import get_registry
-from learning_platform.models.page_context import build_page_contexts
+from learning_platform.pipeline.definition import (
+    DocState,
+    PipelineDefinition,
+    default_definition,
+)
+from learning_platform.pipeline.errors import MissingStageInputError
 from learning_platform.pipeline.event_bus import EventBus, SimpleEventBus
 from learning_platform.pipeline.events import EventType, PipelineEvent
 from learning_platform.pipeline.plugins import PluginRegistry
@@ -163,7 +168,14 @@ class LoopDocumentOutput:
 
 
 class DocumentLoop:
-    """Runs the page-based sub-flow once per document in an envelope."""
+    """Runs the page-based sub-flow once per document in an envelope.
+
+    The stage chain is a :class:`PipelineDefinition` (see
+    :mod:`learning_platform.pipeline.definition`) — an ordered tuple of
+    stage specs executed in sequence.  The default definition wires the
+    injected stage implementations; pass a custom ``definition`` to add,
+    remove, or reorder stages without touching the executor.
+    """
 
     def __init__(
         self,
@@ -176,6 +188,7 @@ class DocumentLoop:
         event_bus: EventBus | None = None,
         plugin_registry: PluginRegistry | None = None,
         retry_policy: RetryPolicy | None = None,
+        definition: PipelineDefinition | None = None,
     ) -> None:
         self._normalizer = normalizer
         self._enricher = enricher
@@ -186,6 +199,21 @@ class DocumentLoop:
         self._event_bus = event_bus or SimpleEventBus()
         self._plugin_registry = plugin_registry or PluginRegistry()
         self._retry_policy = retry_policy
+        if definition is None:
+            definition = default_definition(
+                normalizer=normalizer,
+                enricher=enricher,
+                unit_builder=unit_builder,
+                concept_extractor=concept_extractor,
+                graph_builder=graph_builder,
+                sequence_builder=sequence_builder,
+            )
+        self._definition = definition
+
+    @property
+    def definition(self) -> PipelineDefinition:
+        """The stage definition this loop executes."""
+        return self._definition
 
     # ── Public API ──────────────────────────────────────────────────────────
 
@@ -252,106 +280,47 @@ class DocumentLoop:
         normalized ``document``, ``graph_builder`` additionally needs
         ``resume_units``/``resume_concepts``, and ``sequence_builder`` needs a
         ``resume_graph`` too.
+
+        The remainder of the definition (from *start_stage* onward) executes
+        against a pre-filled state — resume only skips stages, never
+        reorders them.
         """
-        pages: list[PageContext] = []
+        if start_stage == "graph_builder" and (
+            resume_units is None or resume_concepts is None
+        ):
+            raise ValueError(
+                "resume_units and resume_concepts are required when start_stage=graph_builder"
+            )
+        if start_stage == "sequence_builder" and (
+            resume_units is None or resume_concepts is None or resume_graph is None
+        ):
+            raise ValueError(
+                "resume_units, resume_concepts, and resume_graph are required when "
+                "start_stage=sequence_builder"
+            )
+        try:
+            remainder = self._definition.slice_from(start_stage)
+        except ValueError:
+            raise ValueError(f"Unsupported start_stage '{start_stage}'") from None
 
-        if start_stage == "page_grouping":
-            pages = await self.run_stage_async("page_grouping", build_page_contexts, ctx, document)
-        elif start_stage == "graph_builder":
-            if resume_units is None or resume_concepts is None:
-                raise ValueError(
-                    "resume_units and resume_concepts are required when start_stage=graph_builder"
-                )
-            units = list(resume_units)
-            concepts = resume_concepts
-            annotations = list(resume_annotations or [])
-        elif start_stage == "sequence_builder":
-            if resume_units is None or resume_concepts is None or resume_graph is None:
-                raise ValueError(
-                    "resume_units, resume_concepts, and resume_graph are required when "
-                    "start_stage=sequence_builder"
-                )
-            units = list(resume_units)
-            concepts = resume_concepts
-            annotations = list(resume_annotations or [])
-        else:
-            raise ValueError(f"Unsupported start_stage '{start_stage}'")
-
-        if start_stage == "page_grouping":
-            pages = await self.run_stage_async("enricher", self._enricher.enrich_pages, ctx, pages)
-            units = await self.run_stage_async(
-                "unit_builder", self._unit_builder.build_pages, ctx, pages
-            )
-            concepts = await self.run_stage_async(
-                "concept_extractor",
-                self._concept_extractor.extract_pages,
-                ctx,
-                pages,
-                units,
-            )
-            annotations = [ann for p in pages for ann in p.annotations]
-            await self._invoke_checkpoint_hook(
-                checkpoint_hook,
-                "concept_extractor",
-                {
-                    "document": document,
-                    "units": units,
-                    "annotations": annotations,
-                    "concepts": concepts,
-                },
-            )
-
-        if start_stage != "sequence_builder":
-            graph = await self.run_stage_async(
-                "graph_builder",
-                self._graph_builder.build,
-                ctx,
-                units,
-                concepts,
-            )
-            await self._invoke_checkpoint_hook(
-                checkpoint_hook,
-                "graph_builder",
-                {
-                    "document": document,
-                    "units": units,
-                    "annotations": annotations,
-                    "concepts": concepts,
-                    "graph": graph,
-                },
-            )
-        else:
-            graph = resume_graph
-            assert graph is not None
-
-        study_plan = await self.run_stage_async(
-            "sequence_builder",
-            self._sequence_builder.build,
-            ctx,
-            graph,
+        state = DocState(
+            document=document,
+            pages=[],
+            units=list(resume_units) if resume_units is not None else [],
+            annotations=list(resume_annotations or []),
+            concepts=resume_concepts,
+            graph=resume_graph,
         )
+        await self.run_stages_async(remainder, state, ctx, checkpoint_hook)
+        output = self.assemble_output(state)
 
         if _LOG.isEnabledFor(logging.DEBUG):
             _LOG.debug(
-                "Document resume complete: start_stage=%s source=%s — %d pages, %d units, "
-                "%d concepts, %d graph nodes, %d lessons",
+                "Document resume complete: start_stage=%s source=%s",
                 start_stage,
                 document.source,
-                len(pages),
-                len(units),
-                len(concepts.concepts),
-                len(graph.nodes),
-                study_plan.total_lessons,
             )
-        return LoopDocumentOutput(
-            document=document,
-            pages=pages,
-            units=units,
-            concepts=concepts,
-            graph=graph,
-            study_plan=study_plan,
-            annotations=annotations,
-        )
+        return output
 
     def run_stage(
         self,
@@ -489,6 +458,116 @@ class DocumentLoop:
 
         return value
 
+    # ── Definition-driven executors ─────────────────────────────────────────
+
+    def _execute_sync(
+        self,
+        definition: PipelineDefinition,
+        state: DocState,
+        ctx: LoopRunContext,
+    ) -> None:
+        """Run every stage in *definition* synchronously, threading *state*."""
+        for spec in definition.stages:
+            args = [getattr(state, name) for name in spec.inputs]
+            value = self.run_stage(spec.name, spec.run, ctx, *args)
+            setattr(state, spec.output, value)
+            if spec.post is not None:
+                spec.post(state)
+
+    async def _execute_async(
+        self,
+        definition: PipelineDefinition,
+        state: DocState,
+        ctx: LoopRunContext,
+        checkpoint_hook: (Callable[[str, dict[str, Any]], Awaitable[None] | None] | None) = None,
+    ) -> None:
+        """Run every stage in *definition* asynchronously, threading *state*."""
+        for spec in definition.stages:
+            self._validate_spec_inputs(spec, state)
+            args = [getattr(state, name) for name in spec.inputs]
+            value = await self.run_stage_async(spec.name, spec.run, ctx, *args)
+            setattr(state, spec.output, value)
+            if spec.post is not None:
+                spec.post(state)
+            if checkpoint_hook is not None and spec.checkpoint_keys:
+                await self._invoke_checkpoint_hook(
+                    checkpoint_hook,
+                    spec.name,
+                    spec.checkpoint_payload(state),
+                )
+
+    async def run_stages_async(
+        self,
+        definition: PipelineDefinition,
+        state: DocState,
+        ctx: LoopRunContext,
+        checkpoint_hook: (Callable[[str, dict[str, Any]], Awaitable[None] | None] | None) = None,
+    ) -> DocState:
+        """Execute an arbitrary sub-*definition* against pre-filled *state*.
+
+        The core primitive for targeted reprocessing: hydrate *state* (e.g.
+        from checkpoints), select stages with
+        :meth:`PipelineDefinition.select`, and run just those.  Returns the
+        same *state* for chaining.  Missing inputs raise
+        :class:`MissingStageInputError` naming the stage, the missing input,
+        and which stage produces it.
+        """
+        await self._execute_async(definition, state, ctx, checkpoint_hook)
+        return state
+
+    def validate_inputs(self, definition: PipelineDefinition, state: DocState) -> None:
+        """Ensure every stage input in *definition* is present in *state*.
+
+        Fail-fast check used before targeted runs; during execution each
+        stage is re-validated just before it runs (so upstream outputs
+        produced mid-run satisfy downstream stages).
+        """
+        for spec in definition.stages:
+            self._validate_spec_inputs(spec, state)
+
+    def _validate_spec_inputs(self, spec: Any, state: DocState) -> None:
+        """Ensure one stage's inputs are present in *state* (fail fast)."""
+        producers: dict[str, str] = {}
+        for candidate in self._definition.stages:
+            # First writer wins: it creates the state slot, later stages
+            # only refresh it in place.
+            producers.setdefault(candidate.output, candidate.name)
+        for name in spec.inputs:
+            value = getattr(state, name, None)
+            if value is None or value == []:
+                producer = producers.get(name, "an earlier stage")
+                raise MissingStageInputError(
+                    f"Stage '{spec.name}' needs input '{name}' "
+                    f"(produced by '{producer}'), but state has none. "
+                    f"Hydrate it from a checkpoint or include '{producer}' "
+                    f"in the requested stages (or enable cascade)."
+                )
+
+    @staticmethod
+    def assemble_output(state: DocState) -> LoopDocumentOutput:
+        """Build the per-document output from executed *state*."""
+        if _LOG.isEnabledFor(logging.DEBUG):
+            _LOG.debug(
+                "Document complete: source=%s — %d pages, %d units, %d concepts, "
+                "%d graph nodes, %d lessons",
+                state.document.source if state.document is not None else "?",
+                len(state.pages),
+                len(state.units),
+                len(state.concepts.concepts) if state.concepts is not None else 0,
+                len(state.graph.nodes) if state.graph is not None else 0,
+                state.study_plan.total_lessons if state.study_plan is not None else 0,
+            )
+        annotations = [ann for p in state.pages for ann in p.annotations]
+        return LoopDocumentOutput(
+            document=state.document,
+            pages=state.pages,
+            units=state.units,
+            concepts=state.concepts,
+            graph=state.graph,
+            study_plan=state.study_plan,
+            annotations=annotations,
+        )
+
     # ── Per-document sub-flow ───────────────────────────────────────────────
 
     def _run_document(
@@ -497,40 +576,9 @@ class DocumentLoop:
         ctx: LoopRunContext,
     ) -> LoopDocumentOutput:
         """Run the full chain synchronously for a single document."""
-        document = self.run_stage("normalizer", self._normalizer.normalize, ctx, document)
-        pages = self.run_stage("page_grouping", build_page_contexts, ctx, document)
-        pages = self.run_stage("enricher", self._enricher.enrich_pages, ctx, pages)
-        units = self.run_stage("unit_builder", self._unit_builder.build_pages, ctx, pages)
-        concepts = self.run_stage(
-            "concept_extractor",
-            self._concept_extractor.extract_pages,
-            ctx,
-            pages,
-            units,
-        )
-        graph = self.run_stage("graph_builder", self._graph_builder.build, ctx, units, concepts)
-        study_plan = self.run_stage("sequence_builder", self._sequence_builder.build, ctx, graph)
-        annotations = [ann for p in pages for ann in p.annotations]
-        if _LOG.isEnabledFor(logging.DEBUG):
-            _LOG.debug(
-                "Document complete: source=%s — %d pages, %d units, %d concepts, "
-                "%d graph nodes, %d lessons",
-                document.source,
-                len(pages),
-                len(units),
-                len(concepts.concepts),
-                len(graph.nodes),
-                study_plan.total_lessons,
-            )
-        return LoopDocumentOutput(
-            document=document,
-            pages=pages,
-            units=units,
-            concepts=concepts,
-            graph=graph,
-            study_plan=study_plan,
-            annotations=annotations,
-        )
+        state = DocState(document=document)
+        self._execute_sync(self._definition, state, ctx)
+        return self.assemble_output(state)
 
     async def _run_document_async(
         self,
@@ -539,85 +587,9 @@ class DocumentLoop:
         checkpoint_hook: (Callable[[str, dict[str, Any]], Awaitable[None] | None] | None) = None,
     ) -> LoopDocumentOutput:
         """Run the full chain asynchronously for a single document."""
-        document = await self.run_stage_async(
-            "normalizer", self._normalizer.normalize, ctx, document
-        )
-        await self._invoke_checkpoint_hook(
-            checkpoint_hook,
-            "normalizer",
-            {"document": document},
-        )
-
-        pages = await self.run_stage_async("page_grouping", build_page_contexts, ctx, document)
-        pages = await self.run_stage_async("enricher", self._enricher.enrich_pages, ctx, pages)
-        units = await self.run_stage_async(
-            "unit_builder", self._unit_builder.build_pages, ctx, pages
-        )
-        concepts = await self.run_stage_async(
-            "concept_extractor",
-            self._concept_extractor.extract_pages,
-            ctx,
-            pages,
-            units,
-        )
-        annotations = [ann for p in pages for ann in p.annotations]
-        await self._invoke_checkpoint_hook(
-            checkpoint_hook,
-            "concept_extractor",
-            {
-                "document": document,
-                "units": units,
-                "annotations": annotations,
-                "concepts": concepts,
-            },
-        )
-
-        graph = await self.run_stage_async(
-            "graph_builder",
-            self._graph_builder.build,
-            ctx,
-            units,
-            concepts,
-        )
-        await self._invoke_checkpoint_hook(
-            checkpoint_hook,
-            "graph_builder",
-            {
-                "document": document,
-                "units": units,
-                "annotations": annotations,
-                "concepts": concepts,
-                "graph": graph,
-            },
-        )
-
-        study_plan = await self.run_stage_async(
-            "sequence_builder",
-            self._sequence_builder.build,
-            ctx,
-            graph,
-        )
-
-        if _LOG.isEnabledFor(logging.DEBUG):
-            _LOG.debug(
-                "Document complete: source=%s — %d pages, %d units, %d concepts, "
-                "%d graph nodes, %d lessons",
-                document.source,
-                len(pages),
-                len(units),
-                len(concepts.concepts),
-                len(graph.nodes),
-                study_plan.total_lessons,
-            )
-        return LoopDocumentOutput(
-            document=document,
-            pages=pages,
-            units=units,
-            concepts=concepts,
-            graph=graph,
-            study_plan=study_plan,
-            annotations=annotations,
-        )
+        state = DocState(document=document)
+        await self._execute_async(self._definition, state, ctx, checkpoint_hook)
+        return self.assemble_output(state)
 
     # ── Internal helpers ────────────────────────────────────────────────────
 

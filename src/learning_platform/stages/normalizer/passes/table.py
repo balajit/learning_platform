@@ -30,7 +30,7 @@ class TableNormalizationPass:
 
             content = node.content
             rows = self._normalize_rows(content.rows)
-            headers = content.headers or self._extract_headers(rows)
+            headers = self._extract_headers(rows, explicit=content.headers or None)
             col_count = max((len(r.cells) for r in rows), default=0)
             row_count = len(rows)
 
@@ -47,18 +47,23 @@ class TableNormalizationPass:
         return result
 
     def _normalize_rows(self, rows: list[TableRow]) -> list[TableRow]:
-        """Ensure every row has at least one cell and mark header rows."""
+        """Ensure every row has at least one cell.
+
+        Header flags are trusted as emitted by the parser — promoting the
+        first data row to a header corrupts headerless tables downstream,
+        so no fabrication happens here.
+        """
         normalized: list[TableRow] = []
-        for i, row in enumerate(rows):
+        for row in rows:
             cells = row.cells or [CanTableCell(content=[TextRun(text="")])]
-            is_header = row.is_header or (i == 0 and len(rows) > 1)
-            normalized.append(TableRow(cells=cells, is_header=is_header, metadata=row.metadata))
+            normalized.append(TableRow(cells=cells, is_header=row.is_header, metadata=row.metadata))
         return normalized
 
     @staticmethod
-    def _extract_headers(rows: list[TableRow]) -> list[str]:
-        """Extract header texts from the first row if available."""
-        if not rows:
-            return []
-        first_row = rows[0]
-        return ["".join(run.text for run in cell.content) for cell in first_row.cells]
+    def _extract_headers(rows: list[TableRow], explicit: list[str] | None = None) -> list[str]:
+        """Return explicit headers, else the first row iff marked as header."""
+        if explicit:
+            return list(explicit)
+        if rows and rows[0].is_header:
+            return ["".join(run.text for run in cell.content) for cell in rows[0].cells]
+        return []

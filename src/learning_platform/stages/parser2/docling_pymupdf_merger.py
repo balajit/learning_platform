@@ -536,6 +536,10 @@ def _infer_container_label(ref: str) -> str:
 class DoclingPyMuPDFMerger:
     """Build a correlated Docling/PyMuPDF bridge tree."""
 
+    #: A line wider than this fraction of the page width never defines a
+    #: column break (it spans columns — typically a title or heading).
+    _FULL_WIDTH_FRACTION = 0.7
+
     def __init__(self, source: str) -> None:
         self.source = source
         self._is_pdf = source.lower().endswith(".pdf")
@@ -597,7 +601,12 @@ class DoclingPyMuPDFMerger:
         if self._is_pdf:
             try:
                 import fitz  # noqa: PLC0415
-
+            except Exception as exc:
+                raise RuntimeError(
+                    "PyMuPDF is required to parse PDFs but could not be imported. "
+                    f"Install pymupdf to parse {source}: {exc}"
+                ) from exc
+            try:
                 self.fitz_doc = fitz.open(source)
                 # Extract PDF outline (bookmarks)
                 self._extract_pdf_outline()
@@ -607,7 +616,12 @@ class DoclingPyMuPDFMerger:
                     int(page.number) + 1: PageStyleCache(page) for page in self.fitz_doc
                 }
             except Exception as exc:
-                _LOG.warning("Failed to open PDF with PyMuPDF: %s", exc)
+                # Do NOT continue with a degraded tree: without fitz there is
+                # no geometry, reading order, images, links, or outline, and
+                # every downstream consumer would silently misbehave.
+                raise RuntimeError(
+                    f"Cannot open PDF with PyMuPDF, refusing degraded parse of {source}: {exc}"
+                ) from exc
 
         body = getattr(self.docling_doc, "body", None)
         body_ref = getattr(body, "self_ref", None)
@@ -668,10 +682,13 @@ class DoclingPyMuPDFMerger:
         self._extract_table_cell_nodes(root)
         self._attach_parent_child(all_nodes, root)
         self._propagate_bounds(root)
-        self._sort_tree_spatially([root])
 
-        # Inject page headers and footers into the tree
+        # Furniture must join the tree BEFORE the spatial sort so page
+        # headers/footers land in visual position (header first, footer last)
+        # instead of being appended after all content.
         self._inject_page_furniture(root)
+
+        self._sort_tree_spatially([root])
 
         # Associate captions with figures
         self._associate_captions_with_figures()
@@ -703,44 +720,121 @@ class DoclingPyMuPDFMerger:
             items_with_levels = list(self.docling_doc.iterate_items())
 
         for doc_item, level in items_with_levels:
-            label = _extract_label(doc_item)
+            self._register_docling_item(doc_item, int(level), all_nodes)
 
-            # Detect page headers and footers by Docling label
-            is_page_header = label.upper() == "PAGE_HEADER"
-            is_page_footer = label.upper() == "PAGE_FOOTER"
+        # Docling's ``iterate_items`` only walks the body tree.  Furniture
+        # items (page headers/footers such as running titles) and any other
+        # prov-bearing items that are unreachable from the body are silently
+        # skipped — which drops real content (e.g. a chapter title that the
+        # layout model classified as a page header) and breaks reading order.
+        # Recover them directly from the document collections so the final
+        # sequence matches the visual order of the PDF.
+        self._recover_orphan_items(all_nodes)
 
-            node = BridgeNode(
-                docling_item=doc_item,
-                self_ref=_extract_self_ref(doc_item),
-                parent_cref=_extract_parent_cref(doc_item),
-                level=int(level),
-                label=_extract_label(doc_item),
-                name=type(doc_item).__name__,
-                text=str(getattr(doc_item, "text", "") or "").strip(),
-            )
-            self._extract_geometry_and_style(node)
+    def _register_docling_item(
+        self, doc_item: Any, level: int, all_nodes: list[BridgeNode]
+    ) -> None:
+        """Build BridgeNode(s) for one Docling item and append them to *all_nodes*."""
+        # The body root itself is already represented by the bridge root
+        # created in ``build_bridge_tree`` — registering it again would add a
+        # duplicate container (and junk text) at the head of the sequence.
+        if _extract_self_ref(doc_item) == self.body_ref:
+            return
 
-            # Collect page headers/footers for later injection
-            if is_page_header and node.page_no > 0:
-                self._page_headers.setdefault(node.page_no, []).append(node)
-            elif is_page_footer and node.page_no > 0:
-                self._page_footers.setdefault(node.page_no, []).append(node)
+        label = _extract_label(doc_item)
+
+        # Detect page headers and footers by Docling label
+        is_page_header = label.upper() == "PAGE_HEADER"
+        is_page_footer = label.upper() == "PAGE_FOOTER"
+        # Detect figure captions (label CAPTION)
+        is_caption = label.upper() == "CAPTION"
+
+        node = BridgeNode(
+            docling_item=doc_item,
+            self_ref=_extract_self_ref(doc_item),
+            parent_cref=_extract_parent_cref(doc_item),
+            level=int(level),
+            label=_extract_label(doc_item),
+            name=type(doc_item).__name__,
+            text=str(getattr(doc_item, "text", "") or "").strip(),
+        )
+        self._extract_geometry_and_style(node)
+
+        expanded_nodes = self._expand_docling_text_node(node)
+        for expanded_node in expanded_nodes:
+            self.nodes_by_id[expanded_node.id] = expanded_node
+            all_nodes.append(expanded_node)
+            if expanded_node.self_ref:
+                self.ref_to_node[expanded_node.self_ref] = expanded_node
+
+            # Classify the nodes that actually enter the tree (post-split
+            # segments), so furniture injection reparents tree members rather
+            # than orphaned pre-split shells that would duplicate text.
+            if is_page_header and expanded_node.page_no > 0:
+                self._page_headers.setdefault(expanded_node.page_no, []).append(
+                    expanded_node
+                )
+            elif is_page_footer and expanded_node.page_no > 0:
+                self._page_footers.setdefault(expanded_node.page_no, []).append(
+                    expanded_node
+                )
 
             # Detect figure captions (label CAPTION)
-            is_caption = label.upper() == "CAPTION"
-            if is_caption and node.page_no > 0:
+            if is_caption and expanded_node.page_no > 0:
                 # Store caption for later association with nearby figure
-                self._figure_captions[node.self_ref or f"caption_{node.id}"] = node
+                self._figure_captions[
+                    expanded_node.self_ref or f"caption_{expanded_node.id}"
+                ] = expanded_node
 
-            for expanded_node in self._expand_docling_text_node(node):
-                self.nodes_by_id[expanded_node.id] = expanded_node
-                all_nodes.append(expanded_node)
-                if expanded_node.self_ref:
-                    self.ref_to_node[expanded_node.self_ref] = expanded_node
+        # Extract PIL image for picture/figure/image nodes
+        if node.label.upper() in {"PICTURE", "IMAGE", "FIGURE"}:
+            self._process_image_item(node, doc_item)
 
-            # Extract PIL image for picture/figure/image nodes
-            if node.label.upper() in {"PICTURE", "IMAGE", "FIGURE"}:
-                self._process_image_item(node, doc_item)
+    def _recover_orphan_items(self, all_nodes: list[BridgeNode]) -> None:
+        """Recover prov-bearing items that ``iterate_items`` never yields.
+
+        Items kept in ``doc.texts``/``doc.tables``/``doc.pictures``/``doc.groups``
+        but unreachable from the body tree (notably furniture such as page
+        headers/footers) would otherwise vanish from the output.  Each unseen
+        item is registered exactly like a directly iterated one, so headers
+        land in visual position via the spatial sort instead of being lost.
+        """
+        seen_refs = {
+            ref for ref in self.ref_to_node if isinstance(ref, str) and ref.startswith("#")
+        }
+        # Segmented nodes reuse the source ref; the source itself counts as seen.
+        for node in all_nodes:
+            source_ref = (node.metadata or {}).get("docling_split_source_ref")
+            if isinstance(source_ref, str):
+                seen_refs.add(_canonicalize_ref(source_ref, self.body_ref))
+
+        candidates: list[Any] = []
+        for collection in ("texts", "tables", "pictures", "groups"):
+            try:
+                items = getattr(self.docling_doc, collection, None) or []
+            except Exception:  # noqa: BLE001 — degraded doc model; skip collection
+                continue
+            candidates.extend(items)
+
+        recovered = 0
+        for doc_item in candidates:
+            ref = _canonicalize_ref(_extract_self_ref(doc_item), self.body_ref)
+            if ref in seen_refs or ref == self.body_ref:
+                continue
+            prov_list = getattr(doc_item, "prov", None)
+            text = str(getattr(doc_item, "text", "") or "").strip()
+            if not prov_list and not text:
+                # Geometry-less empty shell: contributes no content and no
+                # position.  Its children (if any were iterated) reattach via
+                # synthesized containers in _attach_parent_child.
+                continue
+            self._register_docling_item(doc_item, 1, all_nodes)
+            if _extract_self_ref(doc_item):
+                seen_refs.add(ref)
+            recovered += 1
+
+        if recovered:
+            _LOG.debug("Docling merger: recovered %d orphan item(s)", recovered)
 
     @staticmethod
     def _is_text_item_node(node: BridgeNode) -> bool:
@@ -919,12 +1013,28 @@ class DoclingPyMuPDFMerger:
 
         Only nodes with valid bounding boxes are assigned; nodes without
         geometry keep ``column_no = 0``.
+
+        Full-width lines (headings, titles, rules — wider than
+        ``_FULL_WIDTH_FRACTION`` of the page) are excluded from column-start
+        detection: a full-width title sorted first by x would otherwise push
+        ``current_max_right`` across the whole page and suppress every real
+        column break below it, degrading two-column pages to row-wise
+        (zigzag) reading order.  They are still assigned ``column_no = 0`` so
+        they sort by vertical position ahead of the columns they span.
         """
         valid = [n for n in page_nodes if n.norm_left != float("inf") and n.norm_right > 0.0]
         if not valid:
             return
 
-        ordered = sorted(valid, key=lambda n: (n.norm_left, n.norm_top))
+        evidence = [
+            n
+            for n in valid
+            if (n.norm_right - n.norm_left) <= self._FULL_WIDTH_FRACTION
+        ]
+        if not evidence:
+            return
+
+        ordered = sorted(evidence, key=lambda n: (n.norm_left, n.norm_top))
         current_max_right = -float("inf")
         column_starts: list[float] = [ordered[0].norm_left]
         for node in ordered:
@@ -948,8 +1058,11 @@ class DoclingPyMuPDFMerger:
         if hasattr(doc_item, "get_image"):
             try:
                 image_obj = doc_item.get_image(self.docling_doc)
-            except Exception:  # noqa: BLE001
+            except Exception as exc:  # noqa: BLE001
                 image_obj = getattr(doc_item, "image", None)
+                if image_obj is None:
+                    _LOG.warning("Dropped image for item %s: get_image failed: %s",
+                                 getattr(doc_item, "self_ref", "?"), exc)
         else:
             image_obj = getattr(doc_item, "image", None)
 
@@ -1002,7 +1115,9 @@ class DoclingPyMuPDFMerger:
                     try:
                         pix = pdf_page.get_pixmap(clip=rect)
                         pil_image = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
-                    except Exception:  # noqa: BLE001 - skip undecodable raster
+                    except Exception as exc:  # noqa: BLE001 - skip undecodable raster
+                        _LOG.warning("Skipping undecodable raster on page %s: %s",
+                                     page_no, exc)
                         continue
                     pil_image.format = "PNG"
 
@@ -1233,33 +1348,31 @@ class DoclingPyMuPDFMerger:
     def _get_sort_key(node: BridgeNode) -> tuple:
         """Generates a sorting key based on whether the node belongs to a table or standard flow."""
 
-        # 1. Check if the node is a Table, TableRow, or TableCell
-        # (Adjust attribute checks based on your exact schema model)
-        is_table_element = getattr(node, "is_table_element", False) or (
-            hasattr(node, "content")
-            and node.content.__class__.__name__ in ("Table", "TableRow", "TableCell")
-        )
-
-        if is_table_element:
-            # For table elements, ignore column_no completely!
-            # Sort by: Page -> Table Container ID -> Row Index -> Column Index
-            row_idx = getattr(node, "row_index", 0)
-            col_idx = getattr(node, "col_index", 0)
-
-            # Bounding box vertical/horizontal fallbacks if indices aren't explicit
-            top = node.norm_top if node.norm_top != float("inf") else 0.0
-            left = node.norm_left if node.norm_left != float("inf") else 0.0
-
+        # Table rows/cells carry AI-table_* roles in metadata (BridgeNode has
+        # no content/is_table_element attributes — checking those is dead
+        # code).  Rows order by their table row index, cells by column index,
+        # so grid order survives even when bounding boxes are missing.
+        role = str((node.metadata or {}).get("role", ""))
+        if role == "AI-table_row":
             return (
                 node.page_no or 0,
                 0,  # Force column_no to 0 so page columns are bypassed
-                row_idx,  # Primary: Row index
-                top,  # Secondary: Vertical position
-                col_idx,  # Tertiary: Column index inside row
-                left,  # Quaternary: Horizontal position
+                int(node.metadata.get("table_row_index", 0) or 0),
+                node.norm_top if node.norm_top != float("inf") else 0.0,
+                0,
+                node.norm_left if node.norm_left != float("inf") else 0.0,
+            )
+        if role == "AI-table_cell":
+            return (
+                node.page_no or 0,
+                0,
+                0,
+                node.norm_top if node.norm_top != float("inf") else 0.0,
+                int(node.metadata.get("table_col_index", 0) or 0),
+                node.norm_left if node.norm_left != float("inf") else 0.0,
             )
 
-        # 2. Standard multi-column reading flow sorting
+        # Standard multi-column reading flow sorting
         return (
             node.page_no or 0,
             node.column_no or 0,  # Respect layout column offsets for standard text
@@ -1280,37 +1393,15 @@ class DoclingPyMuPDFMerger:
 
         return sorted_nodes
 
-    ## Saved it for reference _sort_tree_spatially_old
-    def _sort_tree_spatially_old(self, node: BridgeNode) -> None:
-        """Sort children by reading order: page → column → y-top → x-left.
-
-        Uses the dynamically assigned ``column_no`` field rather than a
-        fixed column-tolerance bucket.  This avoids the misplacement of
-        figures that occurred when ``norm_left`` varied slightly across
-        columns causing nodes to fall into the wrong rigid bucket.
-        """
-        if not node.children:
-            return
-
-        def sort_key_old(child: BridgeNode) -> tuple[int, int, float, float]:
-            page_no = child.page_no if child.page_no > 0 else 10**9
-            top = child.norm_top if child.norm_top != float("inf") else 0.0
-            left = child.norm_left if child.norm_left != float("inf") else 0.0
-
-            is_table_context = child.label in ["TABLE", "TABLE_ROW", "TABLE_CELL"] or (
-                child.label in ["TABLE", "TABLE_ROW"]
-            )
-            if is_table_context:
-                return (page_no, top, child.column_no, left)
-            else:
-                return (page_no, child.column_no, top, left)
-
-        node.children.sort(key=sort_key_old)
-        for child in node.children:
-            self._sort_tree_spatially(child)
-
     def _inject_page_furniture(self, root: BridgeNode) -> None:
-        """Inject page headers and footers as synthetic nodes in the tree."""
+        """Attach page headers/footers directly under the root in reading position.
+
+        The nodes keep their real Docling geometry, so the spatial sort that
+        runs afterwards places headers at the top of their page and footers
+        at the bottom.  Nodes are detached from any previous parent first —
+        without this they would appear twice in the pre-order flatten
+        (once under their Docling parent, once under the furniture slot).
+        """
         # Group by page
         pages_with_headers = set(self._page_headers.keys())
         pages_with_footers = set(self._page_footers.keys())
@@ -1323,24 +1414,24 @@ class DoclingPyMuPDFMerger:
             if not page_header_nodes and not page_footer_nodes:
                 continue
 
-            # Find or create a page container node
-            page_container = self._get_or_create_page_container(root, page_no)
-
-            # Add header nodes
             for header_node in page_header_nodes:
                 header_node.is_synthetic = True
                 header_node.metadata["role"] = "page_header"
-                header_node.parent_id = page_container.id
-                page_container.children.append(header_node)
-                self.nodes_by_id[header_node.id] = header_node
+                self._reparent_to_root(header_node, root)
 
-            # Add footer nodes
             for footer_node in page_footer_nodes:
                 footer_node.is_synthetic = True
                 footer_node.metadata["role"] = "page_footer"
-                footer_node.parent_id = page_container.id
-                page_container.children.append(footer_node)
-                self.nodes_by_id[footer_node.id] = footer_node
+                self._reparent_to_root(footer_node, root)
+
+    def _reparent_to_root(self, node: BridgeNode, root: BridgeNode) -> None:
+        """Detach *node* from its current parent and attach it to *root*."""
+        old_parent = self.nodes_by_id.get(node.parent_id) if node.parent_id else None
+        if old_parent is not None and old_parent.id != root.id:
+            old_parent.children = [c for c in old_parent.children if c.id != node.id]
+        if all(child.id != node.id for child in root.children):
+            root.children.append(node)
+        node.parent_id = root.id
 
     def _get_or_create_page_container(self, root: BridgeNode, page_no: int) -> BridgeNode:
         """Get or create a synthetic container node for a specific page."""
@@ -1470,24 +1561,37 @@ class DoclingPyMuPDFMerger:
             if not page_figures:
                 continue
 
-            # Find nearest figure by vertical distance (caption usually below figure)
+            # Find nearest figure by vertical distance.  Captions usually sit
+            # below figures, but above-figure captions are common in journals,
+            # so fall back to a tighter above-figure window before orphaning.
             caption_center_y = caption_node.center_y
             best_figure = None
             best_distance = float("inf")
 
             for figure in page_figures:
-                figure_center_y = figure.center_y
-                # Only consider figures above the caption (within reason)
-                distance = caption_center_y - figure_center_y
+                distance = caption_center_y - figure.center_y
                 if 0 <= distance < best_distance and distance < 0.15:  # within 15% of page height
                     best_distance = distance
                     best_figure = figure
+
+            if best_figure is None:
+                for figure in page_figures:
+                    distance = figure.center_y - caption_center_y
+                    if 0 <= distance < best_distance and distance < 0.10:
+                        best_distance = distance
+                        best_figure = figure
 
             if best_figure:
                 # Store caption text in figure metadata for the mapper
                 best_figure.metadata["caption_text"] = caption_node.text
                 best_figure.metadata["caption_node_id"] = caption_ref
                 best_figure.metadata["caption_self_ref"] = caption_node.self_ref
+            else:
+                _LOG.debug(
+                    "Orphan caption on page %s with no figure in window: %r",
+                    caption_node.page_no,
+                    (caption_node.text or "")[:80],
+                )
 
     def _inject_pdf_outline_as_links(self, root: BridgeNode) -> None:
         """Inject PDF outline entries as synthetic Link nodes in the tree."""

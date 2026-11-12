@@ -38,9 +38,26 @@ class _DetectorProtocol(Protocol):
     def detect(self, document: CanonicalDocument) -> list[Annotation]: ...
 
 
-def _annotation_key(annotation: Annotation) -> tuple[str, str]:
-    """Return a deduplication key: ``(type, node_id)``."""
-    return (annotation.type, str(annotation.node_id))
+def _annotation_key(annotation: Annotation) -> tuple[str, str, str]:
+    """Return a deduplication key: ``(type, node_id, content)``.
+
+    The content fingerprint (term/label/title + leading body text) keeps
+    genuinely distinct annotations on the same node — e.g. two different
+    definitions in one paragraph — while still collapsing true duplicates.
+    """
+    term = (
+        getattr(annotation, "term", "")
+        or getattr(annotation, "label", "")
+        or getattr(annotation, "title", "")
+        or ""
+    )
+    body = (
+        getattr(annotation, "body_text", "")
+        or getattr(annotation, "context_text", "")
+        or getattr(annotation, "definition_text", "")
+        or ""
+    )
+    return (annotation.type, str(annotation.node_id), f"{term}\n{body[:128]}")
 
 
 class EnrichmentEngine:
@@ -144,8 +161,8 @@ class EnrichmentEngine:
 
     @staticmethod
     def _deduplicate(annotations: list[Annotation]) -> list[Annotation]:
-        """Keep the highest-confidence annotation for each ``(type, node_id)``."""
-        best: dict[tuple[str, str], Annotation] = {}
+        """Keep the highest-confidence annotation for each ``(type, node_id, content)``."""
+        best: dict[tuple[str, str, str], Annotation] = {}
         for ann in annotations:
             key = _annotation_key(ann)
             existing = best.get(key)

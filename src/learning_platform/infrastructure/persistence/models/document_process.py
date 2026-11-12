@@ -43,6 +43,9 @@ class DocumentProcessRow(Base):
     root_process_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("lp_document_process.id", ondelete="SET NULL"), nullable=True
     )
+    # Targeted reprocessing request (None = full run / legacy resume)
+    target_stages: Mapped[list[str] | None] = mapped_column(JsonType, nullable=True)
+    cascade_downstream: Mapped[bool | None] = mapped_column(nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime, server_default=func.now(), onupdate=func.now()

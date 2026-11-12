@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from collections import defaultdict
 from typing import AsyncGenerator, TYPE_CHECKING
 
@@ -25,6 +26,9 @@ from learning_platform.stages.concept_extractor.two_pass_concept_pipeline import
 
 if TYPE_CHECKING:
     from learning_platform.models.learning_unit import LearningUnit
+
+
+_LOG = logging.getLogger(__name__)
 
 
 class LlmConceptStrategy(ConceptExtractionStrategy):
@@ -92,13 +96,29 @@ class LlmConceptStrategy(ConceptExtractionStrategy):
             )
 
             for item in audited_result.concepts:
+                # Drop hallucinated references: the LLM sometimes invents
+                # node IDs that do not exist in this document.  Keeping them
+                # would orphan the concept downstream (no unit mapping, no
+                # graph references) with no trace of why.
+                valid_ids = [nid for nid in item.source_node_ids if nid in node_map]
+                dropped = len(item.source_node_ids) - len(valid_ids)
+                if dropped:
+                    _LOG.warning(
+                        "Dropping %d hallucinated source_node_id(s) for concept %r",
+                        dropped,
+                        item.name,
+                    )
                 all_concepts.append(
                     Concept(
                         name=item.name,
                         category=item.category,
-                        source_node_ids=item.source_node_ids,
+                        source_node_ids=valid_ids,
                         page_number=page_num,
                         description=item.description,
+                        # Frequency evidence for the global log-normalized
+                        # importance score.  Without this every LLM concept
+                        # scores 0.0 (log(1+0)) regardless of evidence.
+                        mention_count=len(valid_ids),
                     )
                 )
 

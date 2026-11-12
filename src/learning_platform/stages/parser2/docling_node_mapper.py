@@ -191,11 +191,13 @@ def _map_content_node(node: BridgeNode) -> DocumentNode:
     if name == "TextItem" or lowered in {"text", "paragraph", "caption"}:
         return _make_text_node(node)
     elif name == "GroupItem" and lowered == "unspecified":
+        # Unclassified group container: emit an empty structural node, never
+        # debug prose.  Leaking "GroupItem with ..." into canonical text
+        # corrupts reading order and downstream text consumers.
         return DocumentNode(
             id=uuid4(),
-            content=Paragraph(
-                text=StyledText(runs=[TextRun(text=f"GroupItem with {node.label}")])
-            ),
+            content=Paragraph(text=StyledText(runs=[])),
+            metadata={"role": "AI-synthetic_container", "label": node.label or "AI-CONTAINER"},
         )
 
     return _map_missing_node(node)

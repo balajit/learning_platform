@@ -21,6 +21,7 @@ import logging
 from collections import Counter
 from collections import defaultdict, deque
 from typing import TYPE_CHECKING, Any
+from uuid import UUID
 
 from learning_platform.models.knowledge_graph import EdgeType, KnowledgeGraph, NodeType
 from learning_platform.models.sequence import (
@@ -33,7 +34,7 @@ from learning_platform.models.sequence import (
 )
 
 if TYPE_CHECKING:
-    from uuid import UUID
+    pass
 
 _LOG = logging.getLogger(__name__)
 
@@ -61,13 +62,42 @@ class TopologicalSequenceBuilder:
         )
 
         # ── 1. Extract unit subgraph ───────────────────────────────────────
-        unit_nodes = graph.nodes_by_type(NodeType.UNIT)
+        # Only teachable units become lessons.  COURSE/MODULE nodes are
+        # containers, not teachable content — turning them into lessons
+        # inflates total_lessons and pollutes milestone batching.
+        # Nodes without unit_type metadata (tests, legacy graphs) are
+        # treated as teachable for backward compatibility.
+        unit_nodes = [
+            n
+            for n in graph.nodes_by_type(NodeType.UNIT)
+            if n.metadata.get("unit_type", "lesson") in ("lesson", "topic")
+        ]
+        skipped_containers = len(graph.nodes_by_type(NodeType.UNIT)) - len(unit_nodes)
+        if skipped_containers:
+            _LOG.info(
+                "Skipping %d container unit(s) (course/module) for lesson planning",
+                skipped_containers,
+            )
+        if not unit_nodes and graph.nodes_by_type(NodeType.UNIT):
+            raise ValueError(
+                "No teachable units (lesson/topic) found; cannot build a study plan "
+                "from container-only units."
+            )
         unit_ids = {n.id for n in unit_nodes}
         id_to_node = {n.id: n for n in unit_nodes}
+        # Document order (unit_nodes follow graph insertion = unit build
+        # order) breaks balancing ties so unconstrained units follow
+        # reading order instead of hash order.
+        order_index = {n.id: i for i, n in enumerate(unit_nodes)}
 
         # Build adjacency and in-degree for unit→unit edges only
         adj: dict[UUID, list[UUID]] = defaultdict(list)
         in_degree: dict[UUID, int] = {uid: 0 for uid in unit_ids}
+
+        def _link(src: UUID, tgt: UUID) -> None:
+            if src != tgt and tgt not in adj[src]:
+                adj[src].append(tgt)
+                in_degree[tgt] += 1
 
         for edge in graph.edges:
             if (
@@ -75,11 +105,83 @@ class TopologicalSequenceBuilder:
                 and edge.target_id in unit_ids
                 and edge.edge_type in (EdgeType.DEPENDS_ON, EdgeType.PREREQUISITE)
             ):
-                adj[edge.source_id].append(edge.target_id)
-                in_degree[edge.target_id] += 1
+                _link(edge.source_id, edge.target_id)
+
+        # Containment implies order: a parent module is studied before its
+        # children.  The hierarchy is a tree, so these edges cannot cycle.
+        for node in unit_nodes:
+            parent_raw = node.metadata.get("parent_unit_id")
+            if not parent_raw:
+                continue
+            try:
+                parent_id = UUID(str(parent_raw))
+            except ValueError:
+                continue
+            if parent_id in unit_ids and node.id in unit_ids:
+                _link(parent_id, node.id)
+
+        # Concept prerequisites lift to unit order: if concept X (taught in
+        # units UX) must precede concept Y (units UY), order UX before UY.
+        # Derived edges are advisory — any edge that would close a cycle is
+        # skipped (logged) instead of failing the whole plan.
+        unit_concepts: dict[UUID, set[UUID]] = defaultdict(set)
+        for edge in graph.edges:
+            if edge.edge_type == EdgeType.REFERENCES and edge.source_id in unit_ids:
+                unit_concepts[edge.source_id].add(edge.target_id)
+        concept_units: dict[UUID, set[UUID]] = defaultdict(set)
+        for uid, cids in unit_concepts.items():
+            for cid in cids:
+                concept_units[cid].add(uid)
+
+        def _reaches(src: UUID, tgt: UUID) -> bool:
+            seen = {src}
+            stack = [src]
+            while stack:
+                cur = stack.pop()
+                for nxt in adj.get(cur, ()):
+                    if nxt == tgt:
+                        return True
+                    if nxt not in seen:
+                        seen.add(nxt)
+                        stack.append(nxt)
+            return False
+
+        skipped_cyclic = 0
+        for edge in graph.edges:
+            if edge.edge_type != EdgeType.PREREQUISITE:
+                continue
+            prereq_units = concept_units.get(edge.source_id, set())
+            dependent_units = concept_units.get(edge.target_id, set())
+            for ux in prereq_units:
+                if ux not in unit_ids:
+                    continue
+                for uy in dependent_units:
+                    if uy not in unit_ids or ux == uy:
+                        continue
+                    if _reaches(uy, ux):
+                        skipped_cyclic += 1
+                        continue
+                    _link(ux, uy)
+        if skipped_cyclic:
+            _LOG.debug(
+                "Skipped %d concept-derived prerequisite edge(s) that would cycle",
+                skipped_cyclic,
+            )
 
         # ── 2. Topological sort with difficulty balancing ───────────────────
-        ordered_ids = _balanced_topological_sort(unit_ids, adj, in_degree, id_to_node)
+        ordered_ids = _balanced_topological_sort(
+            unit_ids, adj, in_degree, id_to_node, order_index
+        )
+
+        # A short result means the DEPENDS_ON/PREREQUISITE graph has a cycle
+        # (or self-loop): those units would otherwise vanish silently while
+        # total_lessons still claims completeness.  Fail loudly instead.
+        if len(ordered_ids) != len(unit_ids):
+            missing = unit_ids - set(ordered_ids)
+            raise ValueError(
+                f"Cyclic prerequisites involving {len(missing)} unit(s); "
+                f"cannot order study plan (e.g. {sorted(str(u) for u in list(missing)[:3])})"
+            )
 
         # ── 3. Build lessons ──────────────────────────────────────────────
         lessons: list[Lesson] = []
@@ -155,11 +257,15 @@ def _balanced_topological_sort(
     adj: dict[UUID, list[UUID]],
     in_degree: dict[UUID, int],
     id_to_node: dict[UUID, Any],
+    order: dict[UUID, int] | None = None,
 ) -> list[UUID]:
     """Topological sort with greedy difficulty balancing.
 
     When multiple nodes have in-degree 0, pick the one whose difficulty
-    best breaks any existing streak of the same level.
+    best breaks any existing streak of the same level.  *order* optionally
+    maps unit id → document position; equal scores break toward the
+    earlier unit so unconstrained units follow reading order instead of
+    hash order.
     """
     ready = deque(uid for uid, deg in in_degree.items() if deg == 0)
     result: list[UUID] = []
@@ -170,7 +276,7 @@ def _balanced_topological_sort(
         if len(ready) == 1:
             chosen = ready.popleft()
         else:
-            chosen = _pick_best_ready(ready, id_to_node, recent_difficulties)
+            chosen = _pick_best_ready(ready, id_to_node, recent_difficulties, order)
 
         result.append(chosen)
         node = id_to_node[chosen]
@@ -192,10 +298,15 @@ def _pick_best_ready(
     ready: deque[UUID],
     id_to_node: dict[UUID, Any],
     recent: list[str],
+    order: dict[UUID, int] | None = None,
 ) -> UUID:
     """Choose the ready node that best balances recent difficulty streak."""
     if not recent:
-        return ready.popleft()
+        if order is None:
+            return ready.popleft()
+        best = min(ready, key=lambda uid: order.get(uid, 0))
+        ready.remove(best)
+        return best
 
     last_difficulty = recent[-1]
     same_streak = _count_streak(recent)
@@ -220,6 +331,12 @@ def _pick_best_ready(
 
         # Slight preference for easier topics (scaffold)
         score += (2 - diff_rank) * 0.5
+
+        if order is not None:
+            # Document-order tiebreak (small vs the ±10/±5 balancing terms
+            # and the 0.5 scaffold term): equal scores follow reading order
+            # instead of hash order, without disturbing balancing decisions.
+            score += -order.get(uid, 0) * 1e-6
 
         if score > best_score:
             best_score = score

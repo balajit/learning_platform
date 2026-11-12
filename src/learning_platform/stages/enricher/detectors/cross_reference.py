@@ -50,6 +50,11 @@ class CrossReferenceDetector:
             text = plain_text(node)
             for match in _LABEL_PATTERN.finditer(text):
                 full = match.group(0).strip()
+                # Caption-shaped labels ("Table 3: ...") are captions, not
+                # cross-references — the caption passes own them.  Without
+                # this guard every surviving caption is misclassified here.
+                if match.start() == 0 and text[match.end() :].lstrip().startswith(":"):
+                    continue
                 if not any(a.label == full for a in annotations if a.node_id == node.id):
                     annotations.append(
                         CrossReferenceAnnotation(

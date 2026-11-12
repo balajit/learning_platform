@@ -25,6 +25,8 @@ from learning_platform.stages.normalizer.passes.visitor_batch import (
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
+    from learning_platform.models.document import DocumentNode
+
 _LOG = logging.getLogger(__name__)
 
 
@@ -83,8 +85,13 @@ class StructuralNormalizer:
             len(self._passes),
         )
 
-        # Flatten the tree so passes see every node, not just the root.
-        nodes = tree_to_flat(document.nodes[0]) if document.nodes else []
+        # Flatten every root so passes see all content nodes, not just the
+        # first root's subtree.  A flat multi-root list (e.g. after
+        # rebuild_index(), or a parser emitting siblings) must not silently
+        # drop every node outside nodes[0].
+        nodes: list[DocumentNode] = []
+        for root in document.nodes:
+            nodes.extend(tree_to_flat(root))
 
         _LOG.debug("Flattened tree: %d nodes", len(nodes))
 

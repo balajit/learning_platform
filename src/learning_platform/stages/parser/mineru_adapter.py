@@ -11,24 +11,10 @@ mathematical formulae, tables, and multi-column layouts.
 from __future__ import annotations
 
 import logging
-from pathlib import Path
 
-from learning_platform.models.document import (
-    CanonicalDocument,
-    DocumentEnvelope,
-    DocumentMetadata,
-    DocumentNode,
-    Paragraph,
-    SourceLocation,
-    StyledText,
-    TextRun,
-)
+from learning_platform.models.document import DocumentEnvelope
 
 _LOG = logging.getLogger(__name__)
-
-_SUPPORTED_EXTENSIONS: frozenset[str] = frozenset(
-    {".pdf", ".docx", ".html", ".htm", ".md", ".txt"}
-)
 
 
 class MinerUAdapter:
@@ -49,45 +35,29 @@ class MinerUAdapter:
     def parse(self, source: str) -> DocumentEnvelope:
         """Convert *source* into a ``DocumentEnvelope`` via MinerU.
 
-        .. warning::
-            MinerU internals are NOT implemented. This stub returns a
-            placeholder document. Replace the body with actual MinerU
-            integration when the dependency is available.
+        Raises
+        ------
+        NotImplementedError
+            Always — the MinerU integration is not implemented yet.  A
+            previous version of this method returned a ``"[MinerU stub]"``
+            placeholder document, which silently substituted junk for real
+            content; fail-loud is the only safe behavior until wired.
         """
-        _LOG.warning("MinerUAdapter.parse is a stub — returning placeholder for %s", source)
-        root = DocumentNode(
-            content=Paragraph(text=StyledText(runs=[TextRun(text=f"[MinerU stub] {source}")])),
-            source=SourceLocation(file=source),
+        raise NotImplementedError(
+            "MinerUAdapter.parse is not implemented. "
+            f"Refusing to fabricate content for {source}."
         )
-
-        document = CanonicalDocument(
-            source=str(source),
-            title=Path(source).stem,
-            metadata=DocumentMetadata(
-                file_type=Path(source).suffix.lstrip("."),
-            ),
-            nodes=[root],
-        )
-        return DocumentEnvelope(source=str(source), documents=[document])
 
     def supports(self, source: str) -> bool:
-        """Return ``True`` if *source* has a MinerU-supported extension."""
-        return Path(source).suffix.lower() in _SUPPORTED_EXTENSIONS
+        """Return ``False`` — an unimplemented adapter supports nothing.
+
+        Claiming broad extension support would let a confidence-based
+        router prefer this stub over working parsers.
+        """
+        return False
 
     def confidence(self, source: str) -> float:
-        """Return a confidence score for MinerU parsing.
-
-        MinerU excels at academic PDFs with formulae and tables. It has
-        moderate confidence for other PDF layouts and low confidence for
-        non-PDF formats.
-        """
-        ext = Path(source).suffix.lower()
-        if ext == ".pdf":
-            return 0.80
-        if ext in {".docx", ".html", ".htm"}:
-            return 0.40
-        if ext in {".md", ".txt"}:
-            return 0.20
+        """Return ``0.0`` — an unimplemented adapter has no confidence."""
         return 0.0
 
     # ── Internal helpers ──────────────────────────────────────────────────

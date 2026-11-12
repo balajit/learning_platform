@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 from typing import Any
 from uuid import UUID
@@ -11,7 +12,7 @@ from learning_platform.models.document import CanonicalDocument, Exercise
 from learning_platform.models.learning_unit import LearningUnit, UnitType
 from learning_platform.models.page_context import PageContext
 from learning_platform.models.quiz import Quiz
-from learning_platform.models.sequence import Milestone, StudyPlan
+from learning_platform.models.sequence import Checkpoint, Lesson, Milestone, StudyPlan
 from learning_platform.presentation.mappers.configuration import (
     MappingConfiguration,
     SectionGroupingStrategy,
@@ -20,16 +21,23 @@ from learning_platform.presentation.mappers.context import ProgressContext, Prog
 from learning_platform.presentation.mappers.learning_experience_output import PipelineOutput
 from learning_platform.presentation.mappers.protocols import map_learning_objectives
 from learning_platform.presentation.models import (
+    CardStatus,
+    CheckpointCard,
     DifficultyLevel,
     ExerciseOption,
+    KeyConcept,
     LearningObjective,
     MilestoneCard,
     PracticeCard,
     ProgressSummary,
+    QuizAnswerView,
     QuizCard,
+    QuizQuestionView,
     Section,
     UnitCard,
 )
+
+_LOG = logging.getLogger(__name__)
 
 
 class LearningExperienceContentMixin:
@@ -38,6 +46,7 @@ class LearningExperienceContentMixin:
     config: MappingConfiguration
     _units_by_id: dict[UUID, LearningUnit]
     _annotations: list[Annotation]
+    _concepts_by_unit: dict[UUID, list[KeyConcept]]
     _document: CanonicalDocument | None
     _lesson_counts: dict[UUID, int]
     _exercise_counts: dict[UUID, int]
@@ -46,6 +55,20 @@ class LearningExperienceContentMixin:
     _exercises_index: dict[UUID, list[tuple[UUID, str]]]
     _get_children: Callable[[UUID], list[LearningUnit]]
     _find_page_range_for_unit: Callable[[UUID, list[PageContext]], tuple[int, int]]
+
+    def _key_concepts_for(self, unit_id: UUID, limit: int = 12) -> list[KeyConcept]:
+        """Top concepts for a unit subtree, ranked by importance.
+
+        Collects concepts linked to the unit and all its descendants so
+        course/section cards highlight what the student will learn.
+        """
+        descendant_ids = getattr(self, "_descendant_ids", {}).get(unit_id, {unit_id})
+        seen: dict[UUID, KeyConcept] = {}
+        for uid in descendant_ids | {unit_id}:
+            for concept in self._concepts_by_unit.get(uid, []):
+                seen.setdefault(concept.concept_id, concept)
+        ranked = sorted(seen.values(), key=lambda c: c.importance, reverse=True)
+        return ranked[:limit]
 
     def _build_unit_card(
         self,
@@ -68,6 +91,7 @@ class LearningExperienceContentMixin:
             total_lessons=total_lessons,
             course_id=progress.course_id,
             progress_pct=self._calculate_progress_pct(unit_progress),
+            key_concepts=self._key_concepts_for(unit.id),
         )
 
     def _get_section_children(self, unit: LearningUnit) -> list[LearningUnit]:
@@ -223,6 +247,12 @@ class LearningExperienceContentMixin:
         for lesson in study_plan.lessons:
             unit = self._units_by_id.get(lesson.unit_id)
             if unit is None:
+                _LOG.warning(
+                    "Lesson %s (%r) references unknown unit %s — skipping",
+                    lesson.id,
+                    lesson.title,
+                    lesson.unit_id,
+                )
                 continue
 
             section_id = self._find_section_id_for_unit(lesson.unit_id)
@@ -271,6 +301,11 @@ class LearningExperienceContentMixin:
                     duration_minutes=lesson.estimated_minutes,
                     difficulty=self.config.difficulty_mapping.map_difficulty(lesson.difficulty),
                     status=card_status,
+                    lesson_type=lesson.lesson_type.value
+                    if hasattr(lesson.lesson_type, "value")
+                    else str(lesson.lesson_type),
+                    milestone_id=lesson.milestone_id,
+                    prerequisites=list(lesson.prerequisites),
                     learning_objectives=objectives,
                     start_page=start_page,
                     end_page=end_page,
@@ -501,13 +536,28 @@ class LearningExperienceContentMixin:
     def _build_quizzes(
         self,
         quizzes: list[Quiz],
+        lessons: list[Lesson],
         progress: ProgressContext,
     ) -> list[QuizCard]:
-        """Build QuizCards based on configuration."""
+        """Build QuizCards based on configuration.
+
+        ``Quiz.lesson_id`` references a *study-plan lesson*, not a unit, so
+        the unit/section attribution is resolved via the lesson first.  The
+        questions (with answer keys) are carried on the card so the study
+        screen can render and grade the quiz without extra queries.
+        """
+        lesson_by_id = {lesson.id: lesson for lesson in lessons}
         quiz_cards: list[QuizCard] = []
 
         for i, quiz in enumerate(quizzes):
-            section_id = self._find_section_id_for_quiz(quiz)
+            lesson = lesson_by_id.get(quiz.lesson_id) if quiz.lesson_id else None
+            unit_id = lesson.unit_id if lesson is not None else UUID(int=0)
+            if lesson is not None:
+                section_id = self._find_section_id_for_unit(lesson.unit_id)
+            elif quiz.milestone_id is not None:
+                section_id = self._find_section_id_for_unit(quiz.milestone_id)
+            else:
+                section_id = UUID(int=0)
 
             quiz_progress_data = progress.quiz_progress.get(quiz.id)
             card_status = self.config.status_mapping.not_started
@@ -531,7 +581,7 @@ class LearningExperienceContentMixin:
             quiz_cards.append(
                 QuizCard(
                     quiz_id=quiz.id,
-                    unit_id=quiz.lesson_id or UUID(int=0),
+                    unit_id=unit_id,
                     section_id=section_id,
                     title=quiz.title,
                     order=i,
@@ -543,10 +593,36 @@ class LearningExperienceContentMixin:
                     status=card_status,
                     score=score,
                     completed_at=completed_at,
+                    milestone_id=quiz.milestone_id,
+                    questions=[self._map_quiz_question(q) for q in quiz.questions],
                 )
             )
 
         return self._order_quizzes(quiz_cards)
+
+    @staticmethod
+    def _map_quiz_question(question: Any) -> QuizQuestionView:
+        """Map a pipeline quiz question (with answer key) to a view model."""
+        try:
+            question_type = question.question_type.value
+        except AttributeError:
+            question_type = str(getattr(question, "question_type", "multiple_choice"))
+        return QuizQuestionView(
+            question_id=getattr(question, "id", UUID(int=0)),
+            question_type=question_type,
+            text=getattr(question, "text", ""),
+            answers=[
+                QuizAnswerView(
+                    text=getattr(answer, "text", ""),
+                    is_correct=bool(getattr(answer, "is_correct", False)),
+                    explanation=getattr(answer, "explanation", ""),
+                )
+                for answer in getattr(question, "answers", []) or []
+            ],
+            correct_answer=getattr(question, "correct_answer", ""),
+            explanation=getattr(question, "explanation", ""),
+            points=int(getattr(question, "points", 1) or 1),
+        )
 
     def _order_quizzes(self, quizzes: list[QuizCard]) -> list[QuizCard]:
         """Order quizzes based on configuration."""
@@ -558,13 +634,6 @@ class LearningExperienceContentMixin:
             return sorted(quizzes, key=lambda x: x.title)
         else:
             return sorted(quizzes, key=lambda x: x.order)
-
-    def _find_section_id_for_quiz(self, quiz: Quiz) -> UUID:
-        """Find the section ID for a quiz based on its lesson."""
-        if quiz.lesson_id is None:
-            return UUID(int=0)
-
-        return self._find_section_id_for_unit(quiz.lesson_id)
 
     def _build_milestones(
         self,
@@ -609,10 +678,62 @@ class LearningExperienceContentMixin:
                     if self.config.goal.show_completed_count
                     else 0,
                     status=card_status,
+                    lesson_ids=list(milestone.lesson_ids),
                 )
             )
 
         return sorted(milestone_cards, key=lambda x: x.order)
+
+    def _build_checkpoints(
+        self,
+        checkpoints: list[Checkpoint],
+        lessons: list,
+        unit_id: UUID,
+        progress: ProgressContext,
+    ) -> list[CheckpointCard]:
+        """Build CheckpointCards — the assessment points after each milestone."""
+        cards: list[CheckpointCard] = []
+
+        for checkpoint in checkpoints:
+            completed_count = 0
+            for lesson_id in checkpoint.lesson_ids:
+                lesson_status = progress.get_lesson_status(lesson_id)
+                if lesson_status in (
+                    ProgressStatus.COMPLETED,
+                    ProgressStatus.MASTERED,
+                ):
+                    completed_count += 1
+
+            lesson_count = len(checkpoint.lesson_ids)
+            if lesson_count == 0:
+                card_status = self.config.status_mapping.not_started
+            elif completed_count == lesson_count:
+                card_status = self.config.status_mapping.mastered
+            elif completed_count > 0:
+                card_status = self.config.status_mapping.in_progress
+            else:
+                card_status = self.config.status_mapping.not_started
+
+            try:
+                checkpoint_type = checkpoint.checkpoint_type.value
+            except AttributeError:
+                checkpoint_type = str(checkpoint.checkpoint_type)
+
+            cards.append(
+                CheckpointCard(
+                    checkpoint_id=checkpoint.id,
+                    milestone_id=checkpoint.milestone_id,
+                    unit_id=unit_id,
+                    title=checkpoint.title,
+                    checkpoint_type=checkpoint_type,
+                    order=checkpoint.order,
+                    estimated_minutes=checkpoint.estimated_minutes,
+                    lesson_ids=list(checkpoint.lesson_ids),
+                    status=card_status,
+                )
+            )
+
+        return sorted(cards, key=lambda x: x.order)
 
     def _build_progress_summary(
         self,

@@ -85,8 +85,8 @@ class PageGroupingPass:
                         result.append(node)
                         continue
 
-                # Reparent to page container
-                node.parent_id = container.id
+                # Reparent to page container (on a copy — inputs are immutable).
+                node = node.model_copy(update={"parent_id": container.id})
                 result.append(node)
 
         return result

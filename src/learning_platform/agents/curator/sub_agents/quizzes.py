@@ -126,6 +126,7 @@ class QuizzesAgent:
         document_id: UUID,
         agent_process_id: UUID,
         session: AsyncSession,
+        key_concepts: list[str] | None = None,
     ) -> list[QuizQuestion]:
         """Generate MCQ questions for a lesson. Raises on LLM failure."""
         from learning_platform.infrastructure.persistence.repositories.agent_lesson_completions import (
@@ -150,6 +151,12 @@ class QuizzesAgent:
         await output_repo.delete_quiz_questions_for_lesson(document_id_value, lesson_id_value)
 
         user_prompt = USER_PROMPT_TEMPLATE.format(title=lesson_title, content=lesson_text)
+        if key_concepts:
+            focus = "\n".join(f"- {c}" for c in key_concepts[:20])
+            user_prompt += (
+                "\nFocus particularly on these key concepts extracted from "
+                f"the document (prioritise them over incidental details):\n{focus}\n"
+            )
         messages = [SystemMessage(content=SYSTEM_PROMPT), HumanMessage(content=user_prompt)]
         chain = (
             RunnableLambda(lambda _: messages)

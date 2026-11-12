@@ -35,6 +35,7 @@ from urllib.parse import urlparse
 from uuid import UUID, uuid4
 
 from learning_platform.models.document import DocumentEnvelope
+from learning_platform.pipeline.definition import PipelineDefinition
 from learning_platform.pipeline.document_loop import (
     DocumentLoop,
     LoopDocumentOutput,
@@ -134,6 +135,7 @@ class PipelineOrchestrator:
         retry_policy: RetryPolicy | None = None,
         document_loop: DocumentLoop | None = None,
         url_source: Any | None = None,  # deprecated, ignored
+        definition: PipelineDefinition | None = None,
     ) -> None:
         self._parser = parser
         self._normalizer = normalizer
@@ -156,6 +158,7 @@ class PipelineOrchestrator:
             event_bus=self._event_bus,
             plugin_registry=self._plugin_registry,
             retry_policy=retry_policy,
+            definition=definition,
         )
 
     @staticmethod

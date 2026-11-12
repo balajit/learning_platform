@@ -88,3 +88,12 @@ def classify_error(exc: BaseException | str | None) -> PipelineErrorCode:
         if substr in text:
             return code
     return PipelineErrorCode.UNKNOWN
+
+
+class MissingStageInputError(ValueError):
+    """A stage's required input is missing from the threaded state.
+
+    Raised when executing a stage subset whose inputs were never hydrated
+    (e.g. reprocessing ``graph_builder`` without ``units``/``concepts``).
+    The message names the stage, the missing input, and how to fix it.
+    """

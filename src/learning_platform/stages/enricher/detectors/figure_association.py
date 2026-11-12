@@ -29,7 +29,12 @@ class FigureAssociationDetector:
             if i + 1 < len(nodes):
                 next_node = nodes[i + 1]
                 if isinstance(next_node.content, Paragraph):
-                    nearby_text = plain_text(next_node)
+                    candidate = plain_text(next_node)
+                    # Only short, label-like neighbors plausibly caption the
+                    # figure; a full body paragraph is context, not a caption,
+                    # and must not be stored as one.
+                    if candidate and len(candidate) <= 500:
+                        nearby_text = candidate
 
             if not caption and node.content.caption_node_id:
                 caption_node = document.get_node(node.content.caption_node_id)

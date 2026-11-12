@@ -55,6 +55,63 @@ _CAPTION_PATTERN = re.compile(
 )
 
 
+def _absorb_caption(
+    target: DocumentNode, caption_text: str
+) -> DocumentNode | None:
+    """Return *target* with *caption_text* attached, or ``None``.
+
+    Only ``Figure`` and ``Equation`` content can carry captions; anything
+    else (e.g. a table — handled by its own pass) is left untouched so the
+    paragraph survives as body text instead of being silently fused.
+    """
+    content = target.content
+    if isinstance(content, Figure):
+        new_figure_content = Figure(
+            caption_text=caption_text,
+            image_uri=content.image_uri,
+            alt_text=content.alt_text,
+            caption_node_id=content.caption_node_id,
+            width=content.width,
+            height=content.height,
+            format=content.format,
+            mimetype=content.mimetype,
+            storage_key=content.storage_key,
+            size_bytes=content.size_bytes,
+            image_base64=content.image_base64,
+            metadata=content.metadata,
+        )
+        return target.model_copy(update={"content": new_figure_content})
+    if isinstance(content, Equation):
+        new_equation_content = Equation(
+            latex=content.latex,
+            mathml=content.mathml,
+            label=content.label,
+            is_block=content.is_block,
+            metadata={**content.metadata, "caption": caption_text},
+        )
+        return target.model_copy(update={"content": new_equation_content})
+    if isinstance(content, TableBlock):
+        new_table_content = TableBlock(
+            rows=content.rows,
+            headers=content.headers,
+            caption=caption_text,
+            column_count=content.column_count,
+            row_count=content.row_count,
+            metadata=content.metadata,
+        )
+        return target.model_copy(update={"content": new_table_content})
+    return None
+
+
+def _swap_node(result: list[DocumentNode], updated: DocumentNode) -> None:
+    """Replace the node with the same id in *result* (absorption is id-stable)."""
+    for i, existing in enumerate(result):
+        if existing.id == updated.id:
+            result[i] = updated
+            return
+    result.append(updated)
+
+
 # ─────────────────────────────────────────────────────────────────────────────
 # Batch 1: Heading fix + Paragraph merge + Caption association
 # ─────────────────────────────────────────────────────────────────────────────
@@ -98,7 +155,7 @@ class BatchOnePass:
             """Append a fully-processed node to result, updating caption state."""
             nonlocal prev_captionable
             result.append(node)
-            if isinstance(node.content, (Figure, Equation)):
+            if isinstance(node.content, (Figure, Equation, TableBlock)):
                 prev_captionable = node
             elif _helpers.is_heading(node):
                 # A heading between a figure and its caption breaks association.
@@ -136,88 +193,36 @@ class BatchOnePass:
             # ── Step 2: paragraph carry / merge ──────────────────────────────
             if _helpers.is_paragraph(node):
                 if bool(node.metadata.get("boundary_preserved")):
+                    # Save the caption target BEFORE flushing: emit() clears
+                    # prev_captionable for paragraph nodes, which would
+                    # otherwise make the caption check below unreachable.
+                    target = prev_captionable
                     if para_carry is not None:
                         emit(flush_para())  # type: ignore[arg-type]
 
                     is_caption = _CAPTION_PATTERN.match(_helpers.plain_text(node)) is not None
-                    if is_caption and prev_captionable is not None:
-                        caption_text = _helpers.plain_text(node)
-                        content = prev_captionable.content
-
-                        if isinstance(content, Figure):
-                            new_content = Figure(
-                                caption_text=caption_text,
-                                image_uri=content.image_uri,
-                                alt_text=content.alt_text,
-                                caption_node_id=content.caption_node_id,
-                                width=content.width,
-                                height=content.height,
-                                format=content.format,
-                                mimetype=content.mimetype,
-                                storage_key=content.storage_key,
-                                size_bytes=content.size_bytes,
-                                image_base64=content.image_base64,
-                                metadata=content.metadata,
-                            )
-                            updated = prev_captionable.model_copy(update={"content": new_content})
-                            result[-1] = updated
-                            prev_captionable = updated
-                            continue
-
-                        if isinstance(content, Equation):
-                            new_content = Equation(
-                                latex=content.latex,
-                                mathml=content.mathml,
-                                label=content.label,
-                                is_block=content.is_block,
-                                metadata={**content.metadata, "caption": caption_text},
-                            )
-                            updated = prev_captionable.model_copy(update={"content": new_content})
-                            result[-1] = updated
+                    if is_caption and target is not None:
+                        updated = _absorb_caption(target, _helpers.plain_text(node))
+                        if updated is not None:
+                            _swap_node(result, updated)
                             prev_captionable = updated
                             continue
 
                     emit(node)
                     continue
 
-                # Check caption heuristic first.
+                # Check caption heuristic first. A pending paragraph carry is
+                # flushed (not merged) so the caption is absorbed by its
+                # figure/equation instead of being fused into body copy.
                 is_caption = _CAPTION_PATTERN.match(_helpers.plain_text(node)) is not None
 
-                if is_caption and prev_captionable is not None and para_carry is None:
-                    # Absorb as caption — flush carry is empty by guard above.
-                    caption_text = _helpers.plain_text(node)
-                    content = prev_captionable.content
-
-                    if isinstance(content, Figure):
-                        new_content = Figure(
-                            caption_text=caption_text,
-                            image_uri=content.image_uri,
-                            alt_text=content.alt_text,
-                            caption_node_id=content.caption_node_id,
-                            width=content.width,
-                            height=content.height,
-                            format=content.format,
-                            mimetype=content.mimetype,
-                            storage_key=content.storage_key,
-                            size_bytes=content.size_bytes,
-                            image_base64=content.image_base64,
-                            metadata=content.metadata,
-                        )
-                        updated = prev_captionable.model_copy(update={"content": new_content})
-                        result[-1] = updated
-                        prev_captionable = updated
-                        continue
-
-                    if isinstance(content, Equation):
-                        new_content = Equation(
-                            latex=content.latex,
-                            mathml=content.mathml,
-                            label=content.label,
-                            is_block=content.is_block,
-                            metadata={**content.metadata, "caption": caption_text},
-                        )
-                        updated = prev_captionable.model_copy(update={"content": new_content})
-                        result[-1] = updated
+                if is_caption and prev_captionable is not None:
+                    target = prev_captionable
+                    if para_carry is not None:
+                        emit(flush_para())  # type: ignore[arg-type]
+                    updated = _absorb_caption(target, _helpers.plain_text(node))
+                    if updated is not None:
+                        _swap_node(result, updated)
                         prev_captionable = updated
                         continue
 
@@ -232,7 +237,12 @@ class BatchOnePass:
                         text=StyledText(runs=[TextRun(text=merged_text)]),
                         metadata=para_carry.content.metadata,
                     )
-                    para_carry = para_carry.model_copy(update={"content": new_content})
+                    # Adopt the absorbed node's children so nested content is
+                    # not orphaned; the merged node keeps the carry's id.
+                    merged_children = list(para_carry.children) + list(node.children)
+                    para_carry = para_carry.model_copy(
+                        update={"content": new_content, "children": merged_children}
+                    )
                 continue
 
             # ── Non-paragraph, non-heading: flush carry then emit ─────────────
@@ -325,7 +335,7 @@ class BatchTwoPass:
         content = node.content
         assert isinstance(content, TableBlock)
         rows = self._normalize_rows(content.rows)
-        headers = content.headers or self._extract_headers(rows)
+        headers = self._extract_headers(rows, explicit=content.headers or None)
         col_count = max((len(r.cells) for r in rows), default=0)
         row_count = len(rows)
         new_content = TableBlock(
@@ -340,18 +350,23 @@ class BatchTwoPass:
 
     @staticmethod
     def _normalize_rows(rows: list[TableRow]) -> list[TableRow]:
+        """Ensure every row has at least one cell (header flags trusted as-is)."""
         normalized: list[TableRow] = []
-        for i, row in enumerate(rows):
+        for row in rows:
             cells = row.cells or [CanTableCell(content=[TextRun(text="")])]
-            is_header = row.is_header or (i == 0 and len(rows) > 1)
-            normalized.append(TableRow(cells=cells, is_header=is_header, metadata=row.metadata))
+            normalized.append(TableRow(cells=cells, is_header=row.is_header, metadata=row.metadata))
         return normalized
 
     @staticmethod
-    def _extract_headers(rows: list[TableRow]) -> list[str]:
-        if not rows:
-            return []
-        return ["".join(run.text for run in cell.content) for cell in rows[0].cells]
+    def _extract_headers(
+        rows: list[TableRow], explicit: list[str] | None = None
+    ) -> list[str]:
+        """Return explicit headers, else the first row iff marked as header."""
+        if explicit:
+            return list(explicit)
+        if rows and rows[0].is_header:
+            return ["".join(run.text for run in cell.content) for cell in rows[0].cells]
+        return []
 
 
 # ─────────────────────────────────────────────────────────────────────────────

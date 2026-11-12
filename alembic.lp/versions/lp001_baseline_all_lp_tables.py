@@ -1363,104 +1363,6 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("user_id", "quiz_id"),
     )
 
-    op.create_table(
-        "lp_user_flashcards",
-        sa.Column("id", sa.Uuid(), nullable=False),
-        sa.Column("user_id", sa.Integer(), nullable=True),
-        sa.Column("created_by", sa.Integer(), nullable=False),
-        sa.Column("front", sa.Text(), nullable=False),
-        sa.Column("back", sa.Text(), nullable=False),
-        sa.Column("course_id", sa.Integer(), nullable=True),
-        sa.Column("unit_id", sa.Uuid(), nullable=True),
-        sa.Column("lesson_id", sa.Uuid(), nullable=True),
-        sa.Column("is_generated", sa.Boolean(), nullable=False),
-        sa.Column(
-            "created_at",
-            sa.DateTime(timezone=True),
-            server_default=sa.text("now()"),
-            nullable=False,
-        ),
-        sa.Column("updated_at", sa.DateTime(timezone=True), nullable=True),
-        sa.ForeignKeyConstraint(
-            ["course_id"],
-            ["courses.id"],
-        ),
-        sa.ForeignKeyConstraint(
-            ["created_by"],
-            ["users.id"],
-        ),
-        sa.ForeignKeyConstraint(
-            ["user_id"],
-            ["users.id"],
-        ),
-        sa.PrimaryKeyConstraint("id"),
-    )
-    with op.batch_alter_table("lp_user_flashcards", schema=None) as batch_op:
-        batch_op.create_index(
-            "idx_lp_user_flashcards_user_id",
-            ["user_id"],
-            unique=False,
-        )
-        batch_op.create_index(
-            "idx_lp_user_flashcards_created_by",
-            ["created_by"],
-            unique=False,
-        )
-        batch_op.create_index(
-            "idx_lp_user_flashcards_course_id",
-            ["course_id"],
-            unique=False,
-        )
-        batch_op.create_index(
-            "idx_lp_user_flashcards_unit_id",
-            ["unit_id"],
-            unique=False,
-        )
-        batch_op.create_index(
-            "idx_lp_user_flashcards_lesson_id",
-            ["lesson_id"],
-            unique=False,
-        )
-
-    op.create_table(
-        "lp_user_flashcards_request",
-        sa.Column("id", sa.Uuid(), nullable=False),
-        sa.Column("user_id", sa.Integer(), nullable=False),
-        sa.Column("scope", sa.String(), nullable=False),
-        sa.Column("target_id", sa.Uuid(), nullable=False),
-        sa.Column("status", sa.String(), nullable=False),
-        sa.Column(
-            "created_at",
-            sa.DateTime(timezone=True),
-            server_default=sa.text("now()"),
-            nullable=False,
-        ),
-        sa.Column("updated_at", sa.DateTime(timezone=True), nullable=True),
-        sa.ForeignKeyConstraint(
-            ["user_id"],
-            ["users.id"],
-        ),
-        sa.PrimaryKeyConstraint("id"),
-    )
-    with op.batch_alter_table("lp_user_flashcards_request", schema=None) as batch_op:
-        batch_op.create_index(
-            "ix_lp_user_flashcards_request_scope_target",
-            ["scope", "target_id"],
-            unique=False,
-        )
-        batch_op.create_index(
-            "ix_lp_user_flashcards_request_user_id",
-            ["user_id"],
-            unique=False,
-        )
-        batch_op.create_index(
-            "uq_user_flashcards_request_active",
-            ["scope", "target_id"],
-            unique=True,
-            postgresql_where=sa.text("status IN ('pending', 'in_progress')"),
-            sqlite_where=sa.text("status IN ('pending', 'in_progress')"),
-        )
-
     # ── 7. v_document_health view (dialect-portable JSON extraction) ──────
 
     op.execute(sa.text("DROP VIEW IF EXISTS v_document_health"))
@@ -1501,8 +1403,6 @@ def upgrade() -> None:
 def downgrade() -> None:
     op.execute(sa.text("DROP VIEW IF EXISTS v_document_health"))
 
-    op.drop_table("lp_user_flashcards_request")
-    op.drop_table("lp_user_flashcards")
     op.drop_table("lp_user_quiz_progress")
     op.drop_table("lp_user_practice_progress")
     op.drop_table("lp_quizzes")

@@ -30,7 +30,11 @@ class EquationAssociationDetector:
             if not description and i + 1 < len(nodes):
                 next_node = nodes[i + 1]
                 if isinstance(next_node.content, Paragraph):
-                    nearby_text = plain_text(next_node)
+                    candidate = plain_text(next_node)
+                    # Same guard as FigureAssociationDetector: only short,
+                    # label-like neighbors count as descriptions.
+                    if candidate and len(candidate) <= 500:
+                        nearby_text = candidate
 
             if not label:
                 label = f"Eq. {node.id}"

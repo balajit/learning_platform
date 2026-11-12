@@ -44,6 +44,11 @@ class ConceptRepository(BaseRepository[ConceptRow]):
         if relationship_rows:
             await self._rel_repo.save_all(relationship_rows)
 
+    async def delete_map_by_document(self, document_id: UUID) -> None:
+        """Delete all concepts and relationships for a document (replace-safe)."""
+        await self._rel_repo.delete_by_document(document_id)
+        await self.delete_by_document(document_id)
+
     async def find_by_document(self, document_id: UUID) -> ConceptMap:
         """Load all concepts and relationships for a document as a ``ConceptMap``."""
         stmt = select(ConceptRow).where(ConceptRow.document_id == document_id)

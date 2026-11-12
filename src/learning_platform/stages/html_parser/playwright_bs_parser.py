@@ -125,8 +125,13 @@ async def is_cloudflare_blocked(page: Page) -> bool:
         ]
 
         return "blocked" in title or any(sig in body_text for sig in signatures)
-    except Exception:
-        return True
+    except Exception as exc:
+        # An inconclusive probe is not evidence of a block.  Fail open so
+        # the normal path is attempted (and can raise its own error);
+        # returning True here would force the stealth fallback on every
+        # transient evaluation failure, masking the real error.
+        _LOG.warning("Cloudflare probe failed, assuming not blocked: %s", exc)
+        return False
 
 
 
@@ -209,6 +214,39 @@ async def fetch_page_html_with_fallback(url: str, timeout_ms: int = 30000) -> st
 
 
 # --- Helpers ---
+def _debug_dumps_enabled() -> bool:
+    """Opt-in AST/HTML debug dumps (``LP_DEBUG_DUMPS=1``).
+
+    Debug I/O (CWD-relative files, blocking writes) must never run in the
+    production scrape path — gate it explicitly.
+    """
+    import os
+
+    return os.getenv("LP_DEBUG_DUMPS", "").strip().lower() in {"1", "true", "yes"}
+
+
+def _dump_docling_ast(doc: Any, slug: str) -> None:
+    """Write the Docling AST dump (debug only, see ``_debug_dumps_enabled``)."""
+    ast_dump: list[dict[str, Any]] = []
+    for idx, (item, level) in enumerate(doc.iterate_items()):
+        item_text = getattr(item, "text", "") or ""
+        item_label = getattr(item, "label", type(item).__name__)
+        ast_dump.append({
+            "index": idx,
+            "level": level,
+            "type": type(item).__name__,
+            "label": str(item_label),
+            "text_preview": item_text[:100] if isinstance(item_text, str) else "",
+            "has_parent": hasattr(item, "parent") and item.parent is not None,
+        })
+
+    debug_dir = Path("debug_output")
+    debug_dir.mkdir(exist_ok=True)
+    ast_debug_file = debug_dir / f"docling_ast_{slug}.json"
+    with open(ast_debug_file, "w", encoding="utf-8") as f:
+        json.dump(ast_dump, f, indent=2)
+
+
 def _source_doc_id(source: str) -> uuid.UUID:
     """Return a deterministic document ID derived from the source URL."""
     from learning_platform.core.source_identity import stable_doc_id
@@ -240,9 +278,12 @@ def _normalize_url(url: str, base_url: str | None = None) -> str:
         url = urljoin(base_url, url)
     parsed = urlparse(url)
     path = parsed.path.removesuffix("/")
+    # Preserve the query string: ?page=2 and ?page=3 (or ?v=1 vs ?v=2)
+    # are different pages; dropping it silently dedups real content away.
+    query = f"?{parsed.query}" if parsed.query else ""
     if not parsed.netloc:
-        return path
-    return f"{parsed.scheme}://{parsed.netloc.lower()}{path}"
+        return f"{path}{query}"
+    return f"{parsed.scheme}://{parsed.netloc.lower()}{path}{query}"
 
 
 def _is_bad_href(href: str) -> bool:
@@ -675,8 +716,10 @@ def _resolve_picture_caption(item: Any, doc: Any) -> str:
         resolved = caption.resolve(doc) if hasattr(caption, "resolve") else None
         if resolved is not None:
             return str(getattr(resolved, "text", "") or "")
-    except Exception:
-        pass
+    except Exception as exc:
+        # A failed resolve used to vanish silently, leaving an uncaptioned
+        # figure with no trace.  Log it so caption coverage is auditable.
+        _LOG.warning("Failed to resolve picture caption: %s", exc)
     return ""
 
 
@@ -733,25 +776,8 @@ def convert_docling_to_nodes(html_content: str, url: str, slug: str = "debug") -
     result = _DOCLING_CONVERTER.convert_string(content=html_content, format=InputFormat.HTML)
     doc = result.document
 
-    # Save debug AST dump
-    ast_dump: list[dict[str, Any]] = []
-    for idx, (item, level) in enumerate(doc.iterate_items()):
-        item_text = getattr(item, "text", "") or ""
-        item_label = getattr(item, "label", type(item).__name__)
-        ast_dump.append({
-            "index": idx,
-            "level": level,
-            "type": type(item).__name__,
-            "label": str(item_label),
-            "text_preview": item_text[:100] if isinstance(item_text, str) else "",
-            "has_parent": hasattr(item, "parent") and item.parent is not None,
-        })
-
-    debug_dir = Path("debug_output")
-    debug_dir.mkdir(exist_ok=True)
-    ast_debug_file = debug_dir / f"docling_ast_{slug}.json"
-    with open(ast_debug_file, "w", encoding="utf-8") as f:
-        json.dump(ast_dump, f, indent=2)
+    if _debug_dumps_enabled():
+        _dump_docling_ast(doc, slug)
 
 
 
@@ -1458,15 +1484,16 @@ async def scrape_page_to_nodes(url: str) -> list[DocumentNode]:
 
     cleaned_html = await fetch_page_html_with_fallback(url)
 
-    # Save HTML debug dump
-    debug_dir = Path("debug_output")
-    debug_dir.mkdir(exist_ok=True)
+    if _debug_dumps_enabled():
+        # Save HTML debug dump (opt-in via LP_DEBUG_DUMPS=1; never in prod path)
+        debug_dir = Path("debug_output")
+        debug_dir.mkdir(exist_ok=True)
+        slug = urlparse(url).path.replace("/", "_").strip("_") or "index"
+        html_debug_file = debug_dir / f"docling_input_{slug}.html"
+        html_debug_file.write_text(cleaned_html, encoding="utf-8")
+        _LOG.debug("Saved Docling HTML input to: %s", html_debug_file)
+
     slug = urlparse(url).path.replace("/", "_").strip("_") or "index"
-
-    html_debug_file = debug_dir / f"docling_input_{slug}.html"
-    html_debug_file.write_text(cleaned_html, encoding="utf-8")
-    _LOG.debug("Saved Docling HTML input to: %s", html_debug_file)
-
     return await asyncio.to_thread(convert_docling_to_nodes, cleaned_html, url, slug)
 
 
@@ -1513,19 +1540,26 @@ async def scrape_url_to_canonical_document(
     # Fetch structure tree using the fallback engine
     async with async_playwright() as p:
         browser = await p.chromium.launch(headless=True)
-        page = await browser.new_page()
-        tree = await discover_universal_structure(page, url)
-        await browser.close()
+        try:
+            page = await browser.new_page()
+            tree = await discover_universal_structure(page, url)
+        finally:
+            await browser.close()
 
     partition_specs = partitioner.partition_tree(tree, site_title)
     semaphore = asyncio.Semaphore(4)
+    failed_urls: list[str] = []
+    scraped_pages = 0
 
     async def scrape_single_item(item_url: str) -> List[DocumentNode]:
         async with semaphore:
             try:
                 return await scrape_page_to_nodes(item_url)
             except Exception as e:
-                _LOG.warning("Failed to extract nodes from %s: %s", item_url, e)
+                # Error (not warning): a lost page is data loss.  The URL is
+                # recorded so the envelope no longer pretends nothing happened.
+                _LOG.error("Failed to extract nodes from %s: %s", item_url, e)
+                failed_urls.append(item_url)
                 return []
 
 
@@ -1563,6 +1597,7 @@ async def scrape_url_to_canonical_document(
         for pg_info, page_nodes in zip(spec.pages, extracted_pages):
             if not page_nodes:
                 continue
+            scraped_pages += 1
 
             pg_title = pg_info.get("title", "Page")
             page_root = page_nodes[0]
@@ -1608,176 +1643,26 @@ async def scrape_url_to_canonical_document(
         )
 
     # Package into Document Envelope
+    attempted = sum(len(spec.pages) for spec in partition_specs)
+    if attempted and scraped_pages == 0:
+        from learning_platform.stages.html_parser.errors import HtmlScrapingError
+
+        raise HtmlScrapingError(
+            f"All {attempted} page(s) failed to scrape for {url}; "
+            f"failed URLs: {failed_urls[:10]}",
+            status_code=502,
+        )
+    if failed_urls:
+        _LOG.error(
+            "Scraped %d/%d pages for %s; %d failed: %s",
+            scraped_pages,
+            attempted,
+            url,
+            len(failed_urls),
+            failed_urls[:10],
+        )
     return DocumentEnvelope(
         id=uuid.uuid4(),
         source=url,
         documents=canonical_documents,
     )
-
-
-async def scrape_url_to_canonical_document_old(
-    url: str, walk_child_pages: bool = True
-) -> CanonicalDocument:
-    """Scrapes a URL into a unified CanonicalDocument with multi-level TOC generation."""
-    async with async_playwright() as p:
-        browser = await p.chromium.launch(headless=True, args=["--ignore-certificate-errors"])
-        try:
-            page = await browser.new_page()
-            site_title = urlparse(url).netloc or "Documentation"
-
-            # ---------------------------------------------------------
-            # CASE 1: Single Page Mode (No Child Walking)
-            # ---------------------------------------------------------
-            if not walk_child_pages:
-                nodes = await scrape_page_to_nodes(page, url)
-
-                # Insert Single-Entry TOC at top of page root
-                if nodes:
-                    page_root = nodes[0]
-                    single_toc = create_toc_node(
-                        entries=[
-                            TableOfContentsEntry(
-                                label=site_title,
-                                page_number=1,
-                                node_id=page_root.id,
-                                indent_level=0,
-                            )
-                        ],
-                        parent_id=page_root.id,
-                    )
-                    # Insert TOC right after page root
-                    nodes.insert(1, single_toc)
-
-                doc = CanonicalDocument(
-                    source=url,
-                    title=site_title,
-                    metadata=DocumentMetadata(title=site_title, file_type="web_scrape"),
-                    nodes=nodes,
-                )
-                doc.rebuild_index()
-                return doc
-
-            # ---------------------------------------------------------
-            # PHASE 1: Discover Navigation Hierarchy Tree
-            # ---------------------------------------------------------
-            tree = await discover_universal_structure(page, url)
-
-            # Master Root Node for the entire canonical document
-            doc_root_id = uuid.uuid4()
-            root_node = DocumentNode(
-                id=doc_root_id,
-                parent_id=None,
-                content=Paragraph(
-                    type="paragraph",
-                    text=StyledText(runs=[TextRun(text=f"Documentation Root: {site_title}")]),
-                ),
-                level=0,
-                page=1,
-            )
-
-            all_canonical_nodes: list[DocumentNode] = [root_node]
-            master_toc_entries: list[TableOfContentsEntry] = []
-
-            # ---------------------------------------------------------
-            # PHASE 2 & 3: Crawl Child Pages & Build Group Hierarchy
-            # ---------------------------------------------------------
-            semaphore = asyncio.Semaphore(4)
-
-            async def scrape_single_item(item_url: str) -> list[DocumentNode]:
-                async with semaphore:
-                    ctx_page = await browser.new_page()
-                    try:
-                        return await scrape_page_to_nodes(ctx_page, item_url)
-                    except Exception as e:
-                        _LOG.warning("Failed to extract nodes from %s: %s", item_url, e)
-                        return []
-                    finally:
-                        await ctx_page.close()
-
-            # Iterate through discovered Units and Groups
-            for unit in tree.get("units", []):
-                unit_title = unit.get("unit_title", "Unit")
-
-                # Master TOC Unit Header
-                master_toc_entries.append(TableOfContentsEntry(label=unit_title, indent_level=0))
-
-                for group in unit.get("groups", []):
-                    group_title = group.get("group_title", "Group")
-
-                    # Create a Structural Group Container Node
-                    group_node_id = uuid.uuid4()
-                    group_node = DocumentNode(
-                        id=group_node_id,
-                        parent_id=doc_root_id,
-                        content=Paragraph(
-                            type="paragraph",
-                            text=StyledText(runs=[TextRun(text=f"Group: {group_title}")]),
-                        ),
-                        level=1,
-                    )
-                    all_canonical_nodes.append(group_node)
-
-                    # Master TOC Group Header
-                    master_toc_entries.append(
-                        TableOfContentsEntry(label=group_title, indent_level=1)
-                    )
-
-                    group_pages = group.get("pages", [])
-                    group_toc_entries: list[TableOfContentsEntry] = []
-
-                    # Scrape all child pages in this group concurrently
-                    page_tasks = [scrape_single_item(pg["url"]) for pg in group_pages]
-                    extracted_pages = await asyncio.gather(*page_tasks)
-
-                    # Attach extracted page trees to group node
-                    for pg_info, page_nodes in zip(group_pages, extracted_pages):
-                        if not page_nodes:
-                            continue
-
-                        pg_title = pg_info.get("title", "Page")
-                        page_root = page_nodes[0]
-                        page_root.parent_id = group_node_id
-
-                        # Track TOC entries for both Group TOC and Master TOC
-                        entry = TableOfContentsEntry(
-                            label=pg_title,
-                            node_id=page_root.id,
-                            indent_level=2,
-                        )
-                        group_toc_entries.append(
-                            TableOfContentsEntry(
-                                label=pg_title, node_id=page_root.id, indent_level=0
-                            )
-                        )
-                        master_toc_entries.append(entry)
-
-                        all_canonical_nodes.extend(page_nodes)
-
-                    # Insert Per-Group TOC at start of group node
-                    if group_toc_entries:
-                        group_toc_node = create_toc_node(
-                            group_toc_entries, parent_id=group_node_id
-                        )
-                        all_canonical_nodes.append(group_toc_node)
-
-            # ---------------------------------------------------------
-            # CASE 2 & 3 MASTER TOC INJECTION
-            # ---------------------------------------------------------
-            if master_toc_entries:
-                master_toc_node = create_toc_node(master_toc_entries, parent_id=doc_root_id)
-                # Insert master TOC right below the main document root
-                all_canonical_nodes.insert(1, master_toc_node)
-
-            # Reconstruct tree and build node lookup index
-            canonical_doc = CanonicalDocument(
-                source=url,
-                title=site_title,
-                metadata=DocumentMetadata(title=site_title, file_type="web_scrape"),
-                nodes=all_canonical_nodes,
-            )
-
-            canonical_doc.rebuild_index()
-            return canonical_doc
-
-        finally:
-            await browser.close()

@@ -49,6 +49,7 @@ class RuleBasedConceptExtractor(ConceptExtractionStrategy):
                         name=label,
                         category=ConceptCategory.FORMULA,
                         source_node_ids=[node.id],
+                        mention_count=1,
                     )
                 )
 
@@ -60,6 +61,7 @@ class RuleBasedConceptExtractor(ConceptExtractionStrategy):
                             name=term,
                             category=ConceptCategory.DEFINITION,
                             source_node_ids=[node.id],
+                            mention_count=1,
                         )
                     )
 
@@ -72,6 +74,7 @@ class RuleBasedConceptExtractor(ConceptExtractionStrategy):
                         category=ConceptCategory.DEFINITION,
                         importance=ann.confidence,
                         source_node_ids=[ann.node_id],
+                        mention_count=1,
                     )
                 )
 
@@ -82,6 +85,7 @@ class RuleBasedConceptExtractor(ConceptExtractionStrategy):
                         category=ConceptCategory.VOCABULARY,
                         importance=ann.confidence,
                         source_node_ids=[ann.node_id],
+                        mention_count=1,
                     )
                 )
 
@@ -92,6 +96,7 @@ class RuleBasedConceptExtractor(ConceptExtractionStrategy):
                         category=ConceptCategory.SKILL,
                         importance=ann.confidence * 0.8,
                         source_node_ids=[ann.node_id],
+                        mention_count=1,
                     )
                 )
 
@@ -101,6 +106,7 @@ class RuleBasedConceptExtractor(ConceptExtractionStrategy):
                         name=ann.label.strip(),
                         category=ConceptCategory.FORMULA,
                         source_node_ids=[ann.node_id],
+                        mention_count=1,
                     )
                 )
 
@@ -118,6 +124,7 @@ class RuleBasedConceptExtractor(ConceptExtractionStrategy):
                             name=rule_name,
                             category=ConceptCategory.RULE,
                             source_node_ids=[node.id],
+                            mention_count=1,
                         )
                     )
 
@@ -129,6 +136,7 @@ class RuleBasedConceptExtractor(ConceptExtractionStrategy):
                             name=proc_name,
                             category=ConceptCategory.PROCESS,
                             source_node_ids=[node.id],
+                            mention_count=1,
                         )
                     )
 

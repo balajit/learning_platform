@@ -45,8 +45,12 @@ class ParagraphMergePass:
                 text=StyledText(runs=[TextRun(text=merged_text)]),
                 metadata=carry.content.metadata,
             )
+            # Adopt the absorbed node's children so nested content (e.g. a
+            # list under the second paragraph) is not orphaned; the merged
+            # node keeps the carry's id for reference stability.
+            merged_children = list(carry.children) + list(node.children)
             carry = carry.model_copy(
-                update={"content": new_content},
+                update={"content": new_content, "children": merged_children},
             )
 
         if carry is not None:

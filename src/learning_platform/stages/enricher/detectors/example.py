@@ -54,6 +54,14 @@ class ExampleDetector:
 
             pos_match = _POSITIVE_PATTERN.search(text)
             if pos_match:
+                keyword = pos_match.group(0).split()[0].rstrip(":.").lower()
+                if keyword in {"consider", "observe"}:
+                    # Bare verbs are only example markers at a sentence
+                    # start ("Consider a triangle.").  Mid-sentence uses
+                    # ("We must consider the options.") are ordinary prose.
+                    prefix = text[: pos_match.start()].rstrip()
+                    if prefix and prefix[-1] not in ".!?:;":
+                        continue
                 raw = pos_match.group(0)
                 title = raw.split(":")[0].strip() if ":" in raw else "Example"
                 annotations.append(

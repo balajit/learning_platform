@@ -63,26 +63,43 @@ def flat_to_tree(nodes: list[DocumentNode]) -> DocumentNode:
     Nodes with a ``parent_id`` are attached to their parent if found;
     otherwise they also become root children.
 
+    The input nodes are never mutated: the tree is built from shallow
+    copies, so callers' node objects (and any checkpoints referencing
+    them) keep their original ``children``/``parent_id`` intact.
+    Duplicate ids are dropped (first wins) with a warning, since a tree
+    cannot hold two distinct nodes under one id.
+
     Returns a synthetic root ``DocumentNode`` — never ``None``.
     """
-    by_id: dict[UUID, DocumentNode] = {n.id: n for n in nodes}
+    import logging as _logging
 
-    # Clear any pre-existing children before rebuilding the tree.
-    for node in by_id.values():
-        node.children.clear()
+    _LOG = _logging.getLogger(__name__)
+
+    copies: dict[UUID, DocumentNode] = {}
+    for node in nodes:
+        if node.id in copies:
+            _LOG.warning(
+                "flat_to_tree: duplicate node id %s dropped (keeping first occurrence)",
+                node.id,
+            )
+            continue
+        copies[node.id] = node.model_copy(update={"children": []})
 
     root_children: list[DocumentNode] = []
     attached: set[UUID] = set()
 
     for node in nodes:
-        if node.parent_id is not None and node.parent_id in by_id:
-            parent = by_id[node.parent_id]
-            parent.children.append(node)
+        if node.id not in copies:
+            continue  # dropped duplicate
+        copy = copies[node.id]
+        if node.parent_id is not None and node.parent_id in copies:
+            copies[node.parent_id].children.append(copy)
             attached.add(node.id)
 
     for node in nodes:
-        if node.id not in attached:
-            root_children.append(node)
+        if node.id not in copies or node.id in attached:
+            continue
+        root_children.append(copies[node.id])
 
     return DocumentNode(
         content=Paragraph(text=StyledText(runs=[TextRun(text="")])),
@@ -131,12 +148,12 @@ def make_heading(
 
     from learning_platform.models.document import HeadingLevel
 
-    safe = min(level, 4)
-    heading_level_enum = HeadingLevel(safe) if safe in (1, 2, 3, 4) else HeadingLevel.SUBSUBSECTION
+    safe = max(1, min(level, 4))
+    heading_level_enum = HeadingLevel(safe)
     return DocumentNode(
         id=uuid4(),
         content=Heading(level=heading_level_enum, text=StyledText(runs=[TextRun(text=text)])),
-        level=level,
+        level=safe,
         page=source_node.page if source_node else 0,
         source=source_node.source.model_copy() if source_node else Any,
     )

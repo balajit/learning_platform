@@ -216,6 +216,32 @@ class CuratorAgent:
                     parts.extend(str(t) for t in text if str(t).strip())
         return "\n".join(parts)
 
+    @staticmethod
+    async def _load_key_concepts(
+        session: AsyncSession, document_id: UUID, limit: int = 15
+    ) -> list[str]:
+        """Load the document's top concepts for sub-agent focus lists.
+
+        Returns ``"name (category)"`` strings ranked by importance.  Empty
+        when the LP pipeline produced no concepts — sub-agents then behave
+        exactly as before.
+        """
+        from learning_platform.infrastructure.persistence.repositories.concept import (
+            ConceptRepository,
+        )
+
+        try:
+            concept_map = await ConceptRepository(session).find_by_document(document_id)
+        except Exception:
+            _LOG.debug("Key concept lookup failed for %s", document_id, exc_info=True)
+            return []
+        ranked = sorted(
+            concept_map.concepts,
+            key=lambda c: getattr(c, "importance", 0.0) or 0.0,
+            reverse=True,
+        )
+        return [f"{c.name} ({c.category.value})" for c in ranked[:limit] if c.name]
+
     async def _run_sub_agents(
         self,
         lesson_id: UUID,
@@ -225,6 +251,7 @@ class CuratorAgent:
         agent_process_id: UUID,
         session: AsyncSession,
         result: AgentPipelineResult,
+        key_concepts: list[str] | None = None,
     ) -> None:
         """Dispatch all 5 sub-agents for one lesson.
 
@@ -257,6 +284,7 @@ class CuratorAgent:
                     document_id=document_id,
                     agent_process_id=agent_process_id,
                     session=session,
+                    key_concepts=key_concepts,
                 ),
                 self._quizzes_agent.run(
                     lesson_id=lesson_id,
@@ -265,6 +293,7 @@ class CuratorAgent:
                     document_id=document_id,
                     agent_process_id=agent_process_id,
                     session=session,
+                    key_concepts=key_concepts,
                 ),
                 self._practice_agent.run(
                     lesson_id=lesson_id,
@@ -273,6 +302,7 @@ class CuratorAgent:
                     document_id=document_id,
                     agent_process_id=agent_process_id,
                     session=session,
+                    key_concepts=key_concepts,
                 ),
             )
         else:
@@ -299,6 +329,7 @@ class CuratorAgent:
                 document_id=document_id,
                 agent_process_id=agent_process_id,
                 session=session,
+                key_concepts=key_concepts,
             )
             qz: list[QuizQuestion] = await self._quizzes_agent.run(
                 lesson_id=lesson_id,
@@ -307,6 +338,7 @@ class CuratorAgent:
                 document_id=document_id,
                 agent_process_id=agent_process_id,
                 session=session,
+                key_concepts=key_concepts,
             )
             pr: list[PracticeQuestion] = await self._practice_agent.run(
                 lesson_id=lesson_id,
@@ -315,6 +347,7 @@ class CuratorAgent:
                 document_id=document_id,
                 agent_process_id=agent_process_id,
                 session=session,
+                key_concepts=key_concepts,
             )
 
         result.keywords.extend(kw)
@@ -344,6 +377,7 @@ class CuratorAgent:
             agent_process_id = state["agent_process_id"]
             session = state["session"]
             result = state["result"]
+            key_concepts = await self._load_key_concepts(session, document_id)
 
             progress_repo = AgentLessonProgressRepository(session)
             completion_repo = AgentLessonCompletionRepository(session)
@@ -391,6 +425,7 @@ class CuratorAgent:
                             agent_process_id=agent_process_id,
                             session=session,
                             result=result,
+                            key_concepts=key_concepts,
                         )
                     except Exception as exc:
                         _LOG.exception("CuratorAgent: sub-agent failure for lesson %s", lesson.id)

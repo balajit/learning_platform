@@ -91,11 +91,12 @@ class LearningExperienceNavigationPagesMixin:
 
         unit_progress = progress.get_unit_progress(unit.id)
         if self.config.navigation.show_status:
-            card_status = (
-                self.config.status_mapping.mastered
-                if unit_progress.completed_items > 0
-                else self.config.status_mapping.not_started
-            )
+            if unit_progress.completed_items >= max(unit_progress.total_items, 1):
+                card_status = self.config.status_mapping.mastered
+            elif unit_progress.completed_items > 0:
+                card_status = self.config.status_mapping.in_progress
+            else:
+                card_status = self.config.status_mapping.not_started
         else:
             card_status = CardStatus.NOT_STARTED
 
@@ -108,7 +109,7 @@ class LearningExperienceNavigationPagesMixin:
             node_type=node_type,
             title=unit.title,
             parent_id=parent_id,
-            children_ids=unit.children_ids,
+            children_ids=[c for c in unit.children_ids if c in self._units_by_id],
             unit_id=unit.id,
             order=len(nodes),
             is_current=is_current,

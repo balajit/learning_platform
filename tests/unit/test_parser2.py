@@ -375,6 +375,186 @@ class TestBridgeTreeBuilding:
         assert container.norm_right == pytest.approx(0.45)
         assert container.norm_bottom == pytest.approx(0.3)
 
+    def test_full_width_heading_does_not_suppress_columns(self) -> None:
+        """A full-width title must not collapse a two-column page to one column."""
+        merger = DoclingPyMuPDFMerger.__new__(DoclingPyMuPDFMerger)
+
+        heading = _bridge_node(
+            self_ref="#/texts/heading",
+            parent_cref="#/body",
+            label="title",
+            name="TitleItem",
+            text="Full Width Heading",
+            page_no=1,
+            norm_left=0.05,
+            norm_top=0.05,
+            norm_right=0.95,
+            norm_bottom=0.09,
+        )
+        left = _bridge_node(
+            self_ref="#/texts/left",
+            parent_cref="#/body",
+            label="paragraph",
+            name="TextItem",
+            text="left column",
+            page_no=1,
+            norm_left=0.05,
+            norm_top=0.15,
+            norm_right=0.45,
+            norm_bottom=0.20,
+        )
+        right = _bridge_node(
+            self_ref="#/texts/right",
+            parent_cref="#/body",
+            label="paragraph",
+            name="TextItem",
+            text="right column",
+            page_no=1,
+            norm_left=0.55,
+            norm_top=0.15,
+            norm_right=0.95,
+            norm_bottom=0.20,
+        )
+
+        DoclingPyMuPDFMerger._assign_page_columns(merger, [heading, left, right])
+
+        assert heading.column_no == 0
+        assert left.column_no == 0
+        assert right.column_no == 1
+
+    def test_body_root_item_is_not_registered_twice(self) -> None:
+        """The yielded body root must not become a duplicate content node."""
+        from types import SimpleNamespace
+
+        merger = DoclingPyMuPDFMerger.__new__(DoclingPyMuPDFMerger)
+        merger.body_ref = "#/body"
+        merger.ref_to_node = {}
+        merger.nodes_by_id = {}
+        merger.page_style_caches = {}
+        merger.fitz_doc = None
+        merger._page_headers = {}
+        merger._page_footers = {}
+        merger._figure_captions = {}
+
+        body = SimpleNamespace(
+            self_ref="#/body", parent=None, text="", label="unspecified",
+            prov=[], content_layer="body",
+        )
+        child = SimpleNamespace(
+            self_ref="#/texts/1", parent=SimpleNamespace(cref="#/body"),
+            text="hello", label="paragraph",
+            prov=[], content_layer="body",
+        )
+        merger.docling_doc = SimpleNamespace(
+            iterate_items=lambda with_groups=False: [(body, 0), (child, 1)],
+            texts=[],
+            tables=[],
+            pictures=[],
+            groups=[],
+        )
+
+        all_nodes: list[BridgeNode] = []
+        merger._extract_docling_nodes(all_nodes)
+
+        assert [n.self_ref for n in all_nodes] == ["#/texts/1"]
+
+    def test_orphan_furniture_items_are_recovered(self) -> None:
+        """Items in doc.texts but unreachable from the body tree are recovered."""
+        from types import SimpleNamespace
+
+        merger = DoclingPyMuPDFMerger.__new__(DoclingPyMuPDFMerger)
+        merger.body_ref = "#/body"
+        merger.ref_to_node = {}
+        merger.nodes_by_id = {}
+        merger.page_style_caches = {}
+        merger.fitz_doc = None
+        merger._page_headers = {}
+        merger._page_footers = {}
+        merger._figure_captions = {}
+
+        body = SimpleNamespace(
+            self_ref="#/body", parent=None, text="", label="unspecified",
+            prov=[], content_layer="body",
+        )
+        orphan = SimpleNamespace(
+            self_ref="#/texts/0", parent=SimpleNamespace(cref="#/body"),
+            text="Chapter 11 SUMMARY", label="page_header",
+            prov=[], content_layer="furniture",
+        )
+        merger.docling_doc = SimpleNamespace(
+            iterate_items=lambda with_groups=False: [(body, 0)],
+            texts=[orphan],
+            tables=[],
+            pictures=[],
+            groups=[],
+        )
+
+        all_nodes: list[BridgeNode] = []
+        merger._extract_docling_nodes(all_nodes)
+
+        assert len(all_nodes) == 1
+        assert all_nodes[0].text == "Chapter 11 SUMMARY"
+        assert all_nodes[0].label == "page_header"
+
+    def test_furniture_sorts_into_visual_position(self) -> None:
+        """Header first / footer last on the page, not appended at the end."""
+        merger = DoclingPyMuPDFMerger.__new__(DoclingPyMuPDFMerger)
+        merger.body_ref = "#/body"
+        merger.ref_to_node = {}
+        merger.nodes_by_id = {}
+        merger._page_headers = {}
+        merger._page_footers = {}
+        merger._figure_captions = {}
+
+        root = BridgeNode(self_ref="#/body", label="AI-BODY", name="Body")
+        merger.ref_to_node["#/body"] = root
+        merger.nodes_by_id[root.id] = root
+
+        def _furn(ref: str, label: str, text: str, top: float) -> BridgeNode:
+            node = _bridge_node(
+                self_ref=ref,
+                parent_cref="#/body",
+                label=label,
+                name="TextItem",
+                text=text,
+                page_no=1,
+                norm_left=0.1,
+                norm_top=top,
+                norm_right=0.9,
+                norm_bottom=top + 0.02,
+            )
+            merger.nodes_by_id[node.id] = node
+            return node
+
+        # Attach in scrambled order, as Docling hierarchy might yield them.
+        content = _furn("#/texts/c", "paragraph", "body text", 0.30)
+        footer = _furn("#/texts/f", "page_footer", "footer", 0.95)
+        header = _furn("#/texts/h", "page_header", "Chapter 11 SUMMARY", 0.05)
+        all_nodes = [content, footer, header]
+        merger._page_headers = {1: [header]}
+        merger._page_footers = {1: [footer]}
+
+        merger._attach_parent_child(all_nodes, root)
+        merger._propagate_bounds(root)
+        merger._inject_page_furniture(root)
+        merger._sort_tree_spatially([root])
+
+        assert [c.text for c in root.children] == [
+            "Chapter 11 SUMMARY",
+            "body text",
+            "footer",
+        ]
+        # No duplication: each node appears exactly once in the tree.
+        seen: list[str] = []
+
+        def _walk(node: BridgeNode) -> None:
+            seen.append(node.id)
+            for child in node.children:
+                _walk(child)
+
+        _walk(root)
+        assert len(seen) == len(set(seen)) == 4
+
 
 class TestTableCellExtraction:
     def test_extract_table_cell_nodes_uses_bbox_fallback_when_no_prov(self) -> None:
@@ -946,6 +1126,34 @@ class TestBridgeToCanonicalMapping:
         assert group_node.content.style == ListStyle.CHECKBOX
         assert len(group_node.content.items) == 1
         assert group_node.content.items[0].checked is True
+
+    def test_unspecified_group_maps_to_empty_container(self) -> None:
+        """Unclassified groups must not leak debug prose into canonical text."""
+        from learning_platform.models.document import Paragraph
+
+        root = BridgeNode(self_ref="#/body", label="AI-BODY", name="Body")
+        group = _bridge_node(
+            self_ref="#/groups/9",
+            parent_cref="#/body",
+            label="unspecified",
+            name="GroupItem",
+            text="",
+            page_no=1,
+            norm_left=0.1,
+            norm_top=0.1,
+            norm_right=0.9,
+            norm_bottom=0.3,
+        )
+        root.children.append(group)
+
+        canonical_root = build_document_tree(
+            BridgeDocument(root=root, source="test.pdf", title="Test", page_count=1),
+            "test.pdf",
+        )
+        container = canonical_root.children[0]
+        assert isinstance(container.content, Paragraph)
+        assert container.content.text.runs == []
+        assert "GroupItem" not in str(container.content.text)
 
     def test_assigns_global_dfs_seq_on_final_tree(self) -> None:
         root = BridgeNode(self_ref="#/body", label="AI-BODY", name="Body")

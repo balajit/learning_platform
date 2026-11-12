@@ -414,7 +414,7 @@ class TestBuildTreeNodeImages:
         doc_id = uuid.uuid4()
         node = _make_figure_node()
         resp = build_tree_node(node, doc_id=doc_id, figure_image_inline=False)
-        assert f"/api/documents/{doc_id}/nodes/{node.id}/image" == resp.image_url
+        assert f"/lp/api/documents/{doc_id}/nodes/{node.id}/image" == resp.image_url
         assert resp.image_data == ""
 
     def test_figure_inline_mode_returns_image_data(self) -> None:

@@ -26,7 +26,7 @@ from learning_platform.presentation.mappers.learning_experience_output import Pi
 from learning_platform.presentation.mappers.learning_experience_status_legend import (
     build_status_legend_from_config as _build_status_legend_from_config,
 )
-from learning_platform.presentation.models import StudyExperience
+from learning_platform.presentation.models import KeyConcept, StudyExperience
 
 
 @dataclass
@@ -42,6 +42,7 @@ class LearningExperienceMapper(
     _units_by_id: dict[UUID, LearningUnit] = field(default_factory=dict)
     _unit_ids_by_type: dict[UnitType, list[UUID]] = field(default_factory=dict)
     _annotations: list[Annotation] = field(default_factory=list)
+    _concepts_by_unit: dict[UUID, list[KeyConcept]] = field(default_factory=dict)
     _document: CanonicalDocument | None = None
 
     _descendant_ids: dict[UUID, set[UUID]] = field(default_factory=dict)
@@ -58,10 +59,28 @@ class LearningExperienceMapper(
         progress: ProgressContext,
     ) -> StudyExperience:
         """Transform pipeline output into a StudyExperience."""
+        from collections import defaultdict
+
         self._build_indices(pipeline_output.learning_units)
         self._annotations = pipeline_output.annotations
         self._document = pipeline_output.document
         self._compute_memoized_indices(pipeline_output.pages)
+        concepts_by_unit: dict[UUID, list[KeyConcept]] = defaultdict(list)
+        concept_map = getattr(pipeline_output, "concept_map", None)
+        for concept in getattr(concept_map, "concepts", None) or []:
+            try:
+                category = concept.category.value
+            except AttributeError:
+                category = str(concept.category)
+            key = KeyConcept(
+                concept_id=concept.id,
+                name=concept.name,
+                category=category,
+                importance=float(getattr(concept, "importance", 0.0) or 0.0),
+            )
+            for unit_id in getattr(concept, "source_unit_ids", []) or []:
+                concepts_by_unit[unit_id].append(key)
+        self._concepts_by_unit = dict(concepts_by_unit)
 
         root_unit = self._find_root_unit(pipeline_output.learning_units)
         if root_unit is None:
@@ -75,9 +94,19 @@ class LearningExperienceMapper(
             pipeline_output.pages,
         )
         practices = self._build_practices(root_unit, sections, progress)
-        quizzes = self._build_quizzes(pipeline_output.quizzes, progress)
+        quizzes = self._build_quizzes(
+            pipeline_output.quizzes,
+            pipeline_output.study_plan.lessons,
+            progress,
+        )
         milestones = self._build_milestones(
             pipeline_output.study_plan.milestones,
+            pipeline_output.study_plan.lessons,
+            root_unit.id,
+            progress,
+        )
+        checkpoints = self._build_checkpoints(
+            pipeline_output.study_plan.checkpoints,
             pipeline_output.study_plan.lessons,
             root_unit.id,
             progress,
@@ -89,11 +118,16 @@ class LearningExperienceMapper(
 
         return StudyExperience(
             unit=unit_card,
+            plan_title=pipeline_output.study_plan.title,
+            plan_description=pipeline_output.study_plan.description,
+            total_estimated_minutes=pipeline_output.study_plan.total_estimated_minutes,
+            total_lessons=pipeline_output.study_plan.total_lessons,
             sections=sections,
             lessons=lessons,
             practices=practices,
             quizzes=quizzes,
             milestones=milestones,
+            checkpoints=checkpoints,
             pages=pages,
             progress=progress_summary,
             navigation=navigation,

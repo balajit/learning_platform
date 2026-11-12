@@ -398,16 +398,16 @@ class TestRuleBasedExtractionOnPages:
         p1 = _para("Rule: Always check your work.", page=1)
         doc = _doc(p1)
 
-        cmap = RuleBasedConceptExtractor().extract(doc, [], [])
-        rules = [c for c in cmap.concepts if c.category == ConceptCategory.RULE]
+        concepts = RuleBasedConceptExtractor().extract(doc, [], [])
+        rules = [c for c in concepts if c.category == ConceptCategory.RULE]
         assert len(rules) >= 1
 
     def test_process_detected_from_page_text(self) -> None:
         p1 = _para("Step 1: Open the application.", page=1)
         doc = _doc(p1)
 
-        cmap = RuleBasedConceptExtractor().extract(doc, [], [])
-        processes = [c for c in cmap.concepts if c.category == ConceptCategory.PROCESS]
+        concepts = RuleBasedConceptExtractor().extract(doc, [], [])
+        processes = [c for c in concepts if c.category == ConceptCategory.PROCESS]
         assert len(processes) >= 1
 
     def test_definition_node_from_page(self) -> None:
@@ -417,16 +417,16 @@ class TestRuleBasedExtractionOnPages:
         )
         doc = _doc(d)
 
-        cmap = RuleBasedConceptExtractor().extract(doc, [], [])
-        defs = [c for c in cmap.concepts if c.category == ConceptCategory.DEFINITION]
+        concepts = RuleBasedConceptExtractor().extract(doc, [], [])
+        defs = [c for c in concepts if c.category == ConceptCategory.DEFINITION]
         assert len(defs) == 1
         assert defs[0].name == "force"
 
     def test_empty_page_text(self) -> None:
         doc = _doc()
 
-        cmap = RuleBasedConceptExtractor().extract(doc, [], [])
-        assert cmap.concepts == []
+        concepts = RuleBasedConceptExtractor().extract(doc, [], [])
+        assert concepts == []
 
 
 # ──────────────────────────────────────────────────────────────────────────────

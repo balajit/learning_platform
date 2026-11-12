@@ -1,5 +1,6 @@
 # reviewer_agent.py
 import json
+import logging
 from typing import List, Any
 
 from langchain_openai import ChatOpenAI
@@ -7,7 +8,12 @@ from openai import AsyncOpenAI
 
 from learning_platform.models.concept import ConceptCategory
 from learning_platform.stages.concept_extractor.agents.extractor_schemas import ExtractedConcept, ConceptExtractionResult
-from learning_platform.stages.concept_extractor.agents.extractor_prompts import REVIEWER_SYSTEM_PROMPT_v1
+from learning_platform.stages.concept_extractor.agents.extractor_prompts import (
+    REVIEWER_SYSTEM_PROMPT_v1,
+    fence_source_text,
+)
+
+_LOG = logging.getLogger(__name__)
 
 class ConceptReviewerAgent:
     def __init__(self,  model: str = "claude-3-5-sonnet-20241022", api_key: str | None = None,
@@ -31,8 +37,7 @@ class ConceptReviewerAgent:
         pass_through_concepts = [c for c in candidate_concepts if not self.needs_review(c)]
 
         user_prompt = f"""
-SOURCE TEXT:
-{source_text}
+{fence_source_text("SOURCE TEXT", source_text)}
 
 CANDIDATE CONCEPTS:
 {json.dumps([c.model_dump(mode='json') for c in candidates_to_review], indent=2)}
@@ -60,10 +65,7 @@ CANDIDATE CONCEPTS:
 
 
             user_prompt = f"""
-    
-
-    CANDIDATE CONCEPTS WITH SOURCE:
-    {json.dumps([c.model_dump(mode="json") for c in snippets], indent=2)}
+{fence_source_text("CANDIDATE CONCEPTS WITH SOURCE", json.dumps([c.model_dump(mode="json") for c in snippets], indent=2))}
     """
 
             # Example using structured output invocation (e.g., Anthropic/OpenAI JSON response)
@@ -119,9 +121,11 @@ class OptimizedConceptReviewerAgent:
             )
 
             raw_json = json.loads(response.choices[0].message.content)
-            parsed = ExtractedConcept.model_validate(raw_json)
+            parsed = ConceptExtractionResult.model_validate(raw_json)
             return parsed.concepts
         except Exception as e:
             # Fallback: log error and return original unreviewed concepts in batch
-            print(f"[Reviewer Warning] Batch review failed ({e}). Falling back to draft inputs.")
+            _LOG.warning(
+                "Batch review failed (%s). Falling back to draft inputs.", e
+            )
             return [ExtractedConcept.model_validate(item["concept"]) for item in concept_snippets]

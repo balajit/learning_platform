@@ -88,6 +88,8 @@ class DocumentProcessRepository(BaseRepository[DocumentProcessRow]):
         source_type: str | None = None,
         original_process_id: UUID | None = None,
         root_process_id: UUID | None = None,
+        target_stages: list[str] | None = None,
+        cascade_downstream: bool | None = None,
     ) -> DocumentProcessRow:
         # Wave 4 — resolve root for retry chains
         resolved_root: UUID | None = root_process_id
@@ -110,6 +112,8 @@ class DocumentProcessRepository(BaseRepository[DocumentProcessRow]):
             max_retries=MAX_RETRIES,
             original_process_id=original_process_id,
             root_process_id=resolved_root,
+            target_stages=list(target_stages) if target_stages is not None else None,
+            cascade_downstream=cascade_downstream,
         )
         # Use merge so the row is always attached to the current session,
         # even if callers pass detached instances in future refactors.
@@ -323,13 +327,21 @@ class DocumentProcessRepository(BaseRepository[DocumentProcessRow]):
 
         return "parser", {}
 
-    async def create_retry_entry(self, row: DocumentProcessRow) -> DocumentProcessRow:
+    async def create_retry_entry(
+        self,
+        row: DocumentProcessRow,
+        *,
+        target_stages: list[str] | None = None,
+        cascade_downstream: bool | None = None,
+    ) -> DocumentProcessRow:
         retry_row = await self.create_entry(
             source=row.source,
             abs_path=row.abs_path,
             run_mode="retry",
             source_type=getattr(row, "source_type", None),
             original_process_id=row.id,
+            target_stages=target_stages,
+            cascade_downstream=cascade_downstream,
         )
         retry_row.last_completed_stage = row.last_completed_stage
         retry_row.failed_stage = row.failed_stage
@@ -338,13 +350,21 @@ class DocumentProcessRepository(BaseRepository[DocumentProcessRow]):
         await self._session.flush()
         return retry_row
 
-    async def create_reprocess_entry(self, row: DocumentProcessRow) -> DocumentProcessRow:
+    async def create_reprocess_entry(
+        self,
+        row: DocumentProcessRow,
+        *,
+        target_stages: list[str] | None = None,
+        cascade_downstream: bool | None = None,
+    ) -> DocumentProcessRow:
         return await self.create_entry(
             source=row.source,
             abs_path=row.abs_path,
             run_mode="reprocess",
             source_type=getattr(row, "source_type", None),
             original_process_id=row.id,
+            target_stages=target_stages,
+            cascade_downstream=cascade_downstream,
         )
 
     async def get_retry_chain(self, leaf_id: UUID) -> list[DocumentProcessRow]:

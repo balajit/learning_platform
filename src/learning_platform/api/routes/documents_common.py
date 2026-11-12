@@ -105,7 +105,7 @@ def build_tree_node(
                 image_data = base64.b64encode(content.image_base64).decode("ascii")
         else:
             if doc_id is not None:
-                image_url = f"/api/documents/{doc_id}/nodes/{node.id}/image"
+                image_url = f"/lp/api/documents/{doc_id}/nodes/{node.id}/image"
 
     return DocumentTreeNodeResponse(
         id=node.id,

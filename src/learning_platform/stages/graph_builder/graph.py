@@ -83,6 +83,7 @@ class NetworkxGraphBuilder:
                         "unit_type": unit.unit_type.value,
                         "difficulty": unit.difficulty.value,
                         "estimated_minutes": unit.estimated_study_time_minutes,
+                        "parent_unit_id": str(unit.parent_id) if unit.parent_id else None,
                     },
                 )
             )
@@ -132,11 +133,15 @@ class NetworkxGraphBuilder:
         # ── Unit → Concept edges (REFERENCES) ──────────────────────────────
         # Built by inverting Concept.source_unit_ids: each concept knows
         # which units it belongs to, so we create a REFERENCES edge from
-        # each of those units to the concept.
+        # each of those units to the concept.  Concepts whose units are not
+        # in this graph are skipped (counted below) — they stay unreachable.
         unit_ids: set[UUID] = {u.id for u in units}
+        skipped_orphans = 0
         for concept in concepts.concepts:
+            linked = False
             for uid in concept.source_unit_ids:
                 if uid in unit_ids:
+                    linked = True
                     edges.append(
                         GraphEdge(
                             source_id=uid,
@@ -148,6 +153,13 @@ class NetworkxGraphBuilder:
                             },
                         )
                     )
+            if not linked:
+                skipped_orphans += 1
+        if skipped_orphans:
+            _LOG.warning(
+                "Concepts with no units in this graph (unreachable): %d",
+                skipped_orphans,
+            )
 
         # ── Concept → Concept edges ────────────────────────────────────────
         concept_ids: set[UUID] = {c.id for c in concepts.concepts}

@@ -20,6 +20,8 @@ Design Principles
 from __future__ import annotations
 
 import logging
+import math
+import re
 import time
 from collections.abc import Sequence
 from typing import TYPE_CHECKING
@@ -173,9 +175,17 @@ class ConceptExtractor:
                 _LOG.exception("Strategy %s failed", name)
 
         merged = self._deduplicate(raw_concepts)
-        self._score_importance(merged)
+        self._score_importance(merged, document)
         relationships = self._detect_relationships(merged, document)
+        relationships.extend(self._detect_prerequisites(merged, document))
         self._map_to_units(merged, units)
+        orphaned = [c for c in merged if not c.source_unit_ids]
+        if orphaned:
+            _LOG.warning(
+                "Concepts without unit linkage (unreachable in graph/practice): %d, e.g. %s",
+                len(orphaned),
+                [c.name for c in orphaned[:5]],
+            )
 
         _LOG.info(
             "Concept extraction complete: %d raw → %d merged, %d relationships",
@@ -258,7 +268,6 @@ class ConceptExtractor:
                     _LOG.exception("Strategy %s failed on page %d", name, page.page_number)
 
         merged = self._deduplicate(raw_concepts)
-        self._score_importance(merged)
 
         # Build a full document snapshot for relationship detection
         all_nodes = [n for p in pages for n in p.nodes]
@@ -268,8 +277,17 @@ class ConceptExtractor:
             metadata=DocumentMetadata(title="Aggregated"),
             nodes=all_nodes,
         )
+        self._score_importance(merged, full_doc)
         relationships = self._detect_relationships(merged, full_doc)
+        relationships.extend(self._detect_prerequisites(merged, full_doc))
         self._map_to_units(merged, units)
+        orphaned = [c for c in merged if not c.source_unit_ids]
+        if orphaned:
+            _LOG.warning(
+                "Concepts without unit linkage (unreachable in graph/practice): %d, e.g. %s",
+                len(orphaned),
+                [c.name for c in orphaned[:5]],
+            )
 
         _LOG.info(
             "Page-aware concept extraction complete: %d raw → %d merged, %d relationships",
@@ -286,16 +304,18 @@ class ConceptExtractor:
 
     @staticmethod
     def _deduplicate(concepts: list[Concept]) -> list[Concept]:
-        """Merge concepts with the same canonical name.
+        """Merge concepts with the same canonical name *and category*.
 
-        When two concepts share a name (case-insensitive), the merged
-        result keeps the higher importance, sums mention counts, and
-        unions source references and aliases.
+        When two concepts share a name (case-insensitive) within the same
+        category, the merged result keeps the higher importance, sums
+        mention counts, and unions source references and aliases.
+        Cross-category concepts (e.g. a SKILL and a VOCABULARY with the
+        same surface form) are kept separate so category metadata survives.
         """
-        best: dict[str, Concept] = {}
+        best: dict[tuple[str, str], Concept] = {}
 
         for c in concepts:
-            key = c.name.lower()
+            key = (c.name.lower(), str(c.category))
             existing = best.get(key)
             if existing is None:
                 best[key] = c
@@ -320,20 +340,37 @@ class ConceptExtractor:
     # ──────────────────────────────────────────────────────────────────────
 
     @staticmethod
-    def _score_importance(concepts: list[Concept]) -> None:
+    def _score_importance(
+        concepts: list[Concept], document: CanonicalDocument | None = None
+    ) -> None:
         """Recompute importance based on mention frequency.
 
-        Importance is normalised to ``[0.0, 1.0]`` using a log scale
-        so that very frequent terms don't dominate.
+        Mention counts are recounted from the document text (case-insensitive
+        whole-word matches of the concept name and aliases) so importance
+        reflects how often a concept actually appears — not just how many
+        strategies happened to fire.  The recount never lowers a count the
+        strategies already established.  Importance is normalised to
+        ``[0.0, 1.0]`` using a log scale so very frequent terms don't dominate.
         """
         if not concepts:
             return
 
+        if document is not None:
+            from learning_platform.models.document import plain_text
+
+            full_text = "\n".join(plain_text(n) for n in document.nodes)
+            for c in concepts:
+                count = 0
+                for name in [c.name, *c.aliases]:
+                    if name:
+                        count += len(
+                            re.findall(rf"\b{re.escape(name)}\b", full_text, re.IGNORECASE)
+                        )
+                c.mention_count = max(count, c.mention_count, len(c.source_node_ids))
+
         max_mentions = max(c.mention_count for c in concepts) or 1
         for c in concepts:
             # Logarithmic scaling:  log(1 + mentions) / log(1 + max)
-            import math
-
             c.importance = round(
                 math.log(1 + c.mention_count) / math.log(1 + max_mentions),
                 3,
@@ -379,10 +416,19 @@ class ConceptExtractor:
                     edge_key = (str(src), str(tgt), RelationType.RELATES_TO)
                     if edge_key in seen_edges:
                         continue
-                    seen_edges.add(edge_key)
 
-                    # Determine weight from shared node count
+                    # Enforce the documented rule: an edge needs ≥ 2 shared
+                    # source nodes.  A single shared node is guaranteed for
+                    # any two concepts in the same bucket, so without this
+                    # guard every bucket becomes a complete RELATES_TO clique.
+                    # NOTE: only record the edge key when an edge is actually
+                    # created — otherwise a skipped co-occurrence pair would
+                    # shadow the DEF↔VOCAB rule below (same pair, different
+                    # key ordering) depending on UUID sort order.
                     shared = len(set(a.source_node_ids) & set(b.source_node_ids))
+                    if shared < 2:
+                        continue
+                    seen_edges.add(edge_key)
                     weight = min(1.0, shared * 0.25)
 
                     relationships.append(
@@ -394,24 +440,133 @@ class ConceptExtractor:
                         )
                     )
 
-        # DEF → VOCAB "relates_to" edges
-        definitions = [c for c in concepts if c.category.value == "definition"]
-        vocab = [c for c in concepts if c.category.value == "vocab"]
-        for d in definitions:
-            for v in vocab:
-                if d.name.lower() == v.name.lower():
-                    edge_key = (str(d.id), str(v.id), RelationType.RELATES_TO)
-                    if edge_key not in seen_edges:
-                        seen_edges.add(edge_key)
-                        relationships.append(
-                            ConceptRelationship(
-                                source_id=d.id,
-                                target_id=v.id,
-                                relation_type=RelationType.RELATES_TO,
-                                weight=1.0,
-                            )
-                        )
+        # DEF ↔ VOCAB "relates_to" edges (two flavours):
+        #  1. same canonical name in both categories (e.g. "force" defined
+        #     as a DEFINITION and used as VOCABULARY) → weight 1.0;
+        #  2. a DEFINITION that shares a source node with a VOCABULARY term
+        #     contextualises it, even when the names differ → weight 0.8.
+        # Flavour 2 preserves the pre-refactor behaviour where same-node
+        # pairs linked regardless of name (category may be str or enum).
+        def _category_of(concept: Concept) -> str:
+            return str(getattr(concept.category, "value", concept.category)).lower()
 
+        definitions = [c for c in concepts if _category_of(c) == "definition"]
+        vocab = [c for c in concepts if _category_of(c) in ("vocab", "vocabulary")]
+        for d in definitions:
+            d_nodes = {str(n) for n in d.source_node_ids}
+            for v in vocab:
+                if d.id == v.id:
+                    continue
+                same_name = d.name.lower() == v.name.lower()
+                shares_node = bool(d_nodes & {str(n) for n in v.source_node_ids})
+                if not (same_name or shares_node):
+                    continue
+                # Use canonical (sorted) ordering for dedup so this rule
+                # interoperates with the co-occurrence rule above; the
+                # stored direction stays d → v (definition contextualises).
+                s, t = (
+                    (str(d.id), str(v.id))
+                    if str(d.id) < str(v.id)
+                    else (str(v.id), str(d.id))
+                )
+                edge_key = (s, t, RelationType.RELATES_TO)
+                if edge_key in seen_edges:
+                    continue
+                seen_edges.add(edge_key)
+                relationships.append(
+                    ConceptRelationship(
+                        source_id=d.id,
+                        target_id=v.id,
+                        relation_type=RelationType.RELATES_TO,
+                        weight=1.0 if same_name else 0.8,
+                    )
+                )
+
+        return relationships
+
+    # ──────────────────────────────────────────────────────────────────────
+    # Prerequisite mining
+    # ──────────────────────────────────────────────────────────────────────
+
+    @staticmethod
+    def _detect_prerequisites(
+        concepts: list[Concept],
+        document: CanonicalDocument,
+    ) -> list[ConceptRelationship]:
+        """Mine prerequisite edges from concept references in evidence text.
+
+        If concept B is named (by name or alias, whole-word match) inside
+        the evidence nodes of concept A, and B first appears earlier in
+        reading order, then B is a prerequisite of A: edge ``B → A`` with
+        type ``PREREQUISITE`` ("B first").  Pairs are considered once
+        (canonical id ordering) and self-references are ignored.
+        """
+        import re
+
+        node_text: dict[str, str] = {}
+        node_order: dict[str, int] = {}
+        for index, node in enumerate(document.nodes):
+            key = str(node.id)
+            if key not in node_order:
+                node_order[key] = index
+            try:
+                from learning_platform.stages.concept_extractor._helpers import (
+                    plain_text as _plain,
+                )
+
+                node_text[key] = _plain(node)
+            except Exception:  # noqa: BLE001 — one bad node must not kill mining
+                node_text[key] = ""
+
+        def _names(concept: Concept) -> list[str]:
+            seen: list[str] = []
+            for term in [concept.name, *concept.aliases]:
+                term = (term or "").strip()
+                if term and term.lower() not in {t.lower() for t in seen}:
+                    seen.append(term)
+            return seen
+
+        def _first_index(concept: Concept) -> int:
+            positions = [node_order.get(str(nid), -1) for nid in concept.source_node_ids]
+            positions = [p for p in positions if p >= 0]
+            return min(positions) if positions else -1
+
+        relationships: list[ConceptRelationship] = []
+        seen_edges: set[tuple[str, str, str]] = set()
+        lowered_text = {key: text.lower() for key, text in node_text.items()}
+
+        for i, a in enumerate(concepts):
+            for b in concepts[i + 1 :]:
+                if a.id == b.id:
+                    continue
+                first_a = _first_index(a)
+                first_b = _first_index(b)
+                if first_a < 0 or first_b < 0 or first_a == first_b:
+                    continue
+                # Earlier concept is the prerequisite candidate; it must be
+                # *named* in the later concept's evidence (not merely
+                # co-occurring — that is RELATES_TO's job).
+                earlier, later = (b, a) if first_b < first_a else (a, b)
+                patterns = [
+                    rf"\b{re.escape(term.lower())}\b" for term in _names(earlier)
+                ]
+                evidence = " ".join(
+                    lowered_text.get(str(nid), "") for nid in later.source_node_ids
+                )
+                if not any(re.search(pat, evidence) for pat in patterns):
+                    continue
+                edge_key = (str(earlier.id), str(later.id), RelationType.PREREQUISITE)
+                if edge_key in seen_edges:
+                    continue
+                seen_edges.add(edge_key)
+                relationships.append(
+                    ConceptRelationship(
+                        source_id=earlier.id,
+                        target_id=later.id,
+                        relation_type=RelationType.PREREQUISITE,
+                        weight=0.6,
+                    )
+                )
         return relationships
 
     # ──────────────────────────────────────────────────────────────────────

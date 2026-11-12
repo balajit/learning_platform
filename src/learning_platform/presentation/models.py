@@ -97,6 +97,21 @@ class LearningObjective(BaseModel):
     order: int = 0
 
 
+class KeyConcept(BaseModel):
+    """A key concept highlighted for a unit.
+
+    References a pipeline ``Concept`` by ``concept_id`` and carries the
+    display fields the study screen needs without re-querying.
+    """
+
+    model_config = {"frozen": True}
+
+    concept_id: UUID
+    name: str
+    category: str
+    importance: float = 0.0
+
+
 class Metadata(BaseModel):
     """Flexible key-value metadata for presentation models.
 
@@ -131,6 +146,7 @@ class UnitCard(BaseModel):
     total_lessons: int = 0
     course_id: int | None = None
     progress_pct: float = 0.0
+    key_concepts: list[KeyConcept] = Field(default_factory=list)
 
 
 class Section(BaseModel):
@@ -173,6 +189,9 @@ class LessonCard(BaseModel):
     duration_minutes: int = 0
     difficulty: DifficultyLevel = DifficultyLevel.BEGINNER
     status: CardStatus = CardStatus.NOT_STARTED
+    lesson_type: str = "core"
+    milestone_id: UUID | None = None
+    prerequisites: list[UUID] = Field(default_factory=list)
     learning_objectives: list[LearningObjective] = Field(default_factory=list)
     start_page: int = 0
     end_page: int = 0
@@ -229,10 +248,36 @@ class PracticeCard(BaseModel):
     explanation: str = ""
 
 
+class QuizAnswerView(BaseModel):
+    """A single answer option within a presented quiz question."""
+
+    model_config = {"frozen": True}
+
+    text: str
+    is_correct: bool = False
+    explanation: str = ""
+
+
+class QuizQuestionView(BaseModel):
+    """A single question within a presented quiz, with its answer key."""
+
+    model_config = {"frozen": True}
+
+    question_id: UUID
+    question_type: str = "multiple_choice"
+    text: str = ""
+    answers: list[QuizAnswerView] = Field(default_factory=list)
+    correct_answer: str = ""
+    explanation: str = ""
+    points: int = 1
+
+
 class QuizCard(BaseModel):
     """A quiz card shown in the study screen.
 
-    References the pipeline ``Quiz`` by ``quiz_id``.
+    References the pipeline ``Quiz`` by ``quiz_id`` and carries the
+    questions so the study screen can render and grade the quiz without
+    additional out-of-band queries.
     """
 
     model_config = {"frozen": True}
@@ -248,6 +293,28 @@ class QuizCard(BaseModel):
     status: CardStatus = CardStatus.NOT_STARTED
     score: float | None = None
     completed_at: str | None = None
+    milestone_id: UUID | None = None
+    questions: list[QuizQuestionView] = Field(default_factory=list)
+
+
+class CheckpointCard(BaseModel):
+    """An assessment checkpoint shown in the study screen.
+
+    References the pipeline ``Checkpoint`` by ``checkpoint_id``.  A
+    checkpoint follows a milestone and assesses its lessons.
+    """
+
+    model_config = {"frozen": True}
+
+    checkpoint_id: UUID
+    milestone_id: UUID
+    unit_id: UnitId
+    title: str
+    checkpoint_type: str = "self_test"
+    order: int = 0
+    estimated_minutes: int = 0
+    lesson_ids: list[UUID] = Field(default_factory=list)
+    status: CardStatus = CardStatus.NOT_STARTED
 
 
 class MilestoneCard(BaseModel):
@@ -267,6 +334,7 @@ class MilestoneCard(BaseModel):
     lesson_count: int = 0
     completed_lesson_count: int = 0
     status: CardStatus = CardStatus.NOT_STARTED
+    lesson_ids: list[UUID] = Field(default_factory=list)
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -608,11 +676,16 @@ class StudyExperience(BaseModel):
     model_config = {"frozen": True}
 
     unit: UnitCard
+    plan_title: str = ""
+    plan_description: str = ""
+    total_estimated_minutes: int = 0
+    total_lessons: int = 0
     sections: list[Section] = Field(default_factory=list)
     lessons: list[LessonCard] = Field(default_factory=list)
     practices: list[PracticeCard] = Field(default_factory=list)
     quizzes: list[QuizCard] = Field(default_factory=list)
     milestones: list[MilestoneCard] = Field(default_factory=list)
+    checkpoints: list[CheckpointCard] = Field(default_factory=list)
     pages: list[PageView] = Field(default_factory=list)
     progress: ProgressSummary = Field(default_factory=ProgressSummary)
     navigation: list[NavigationNode] = Field(default_factory=list)

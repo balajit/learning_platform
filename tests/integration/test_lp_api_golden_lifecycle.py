@@ -6,7 +6,7 @@ upload -> process -> study-plan.
 Certification assertion:
 - every deterministic marker in ``test_pipeline_e2e.pdf`` (E001..E032)
   must be represented by at least one lesson returned by
-  ``GET /api/documents/{doc_id}/study-plan`` via lesson ``unit_id`` coverage.
+  ``GET /lp/api/documents/{doc_id}/study-plan`` via lesson ``unit_id`` coverage.
 """
 
 from __future__ import annotations
@@ -229,7 +229,7 @@ async def test_golden_lifecycle_upload_process_study_plan_marker_coverage(
         timeout=300.0,
     ) as client:
         upload_response = await client.post(
-            "/api/documents/upload",
+            "/lp/api/documents/upload",
             files={"file": (golden_pdf_path.name, pdf_bytes, "application/pdf")},
         )
         assert upload_response.status_code == 201, upload_response.text
@@ -237,18 +237,18 @@ async def test_golden_lifecycle_upload_process_study_plan_marker_coverage(
         doc_id = str(upload_payload["doc_id"])
         assert upload_payload["filename"] == golden_pdf_path.name
 
-        process_response = await client.post(f"/api/documents/{doc_id}/process")
+        process_response = await client.post(f"/lp/api/documents/{doc_id}/process")
         assert process_response.status_code == 200, process_response.text
         process_payload = process_response.json()
         assert process_payload["doc_id"] == doc_id
         assert int(process_payload["lessons"]) > 0
         assert int(process_payload["milestones"]) > 0
 
-        study_plan_response = await client.get(f"/api/documents/{doc_id}/study-plan")
+        study_plan_response = await client.get(f"/lp/api/documents/{doc_id}/study-plan")
         assert study_plan_response.status_code == 200, study_plan_response.text
         study_plan_payload = study_plan_response.json()
 
-        tree_response = await client.get(f"/api/documents/{doc_id}/tree")
+        tree_response = await client.get(f"/lp/api/documents/{doc_id}/tree")
         assert tree_response.status_code == 200, tree_response.text
         tree_payload = tree_response.json()
 
@@ -293,7 +293,7 @@ async def test_golden_lifecycle_upload_process_study_plan_marker_coverage(
         f"found {len(figure_nodes)} figure node(s), none had image_url set. "
         "Check FIGURE_IMAGE_INLINE setting or DocumentImageRepository."
     )
-    expected_url_prefix = f"/api/documents/{doc_id}/nodes/"
+    expected_url_prefix = f"/lp/api/documents/{doc_id}/nodes/"
     for figure_node in figure_nodes_with_url:
         assert figure_node["image_url"].startswith(expected_url_prefix), (
             f"image_url {figure_node['image_url']!r} must start with {expected_url_prefix!r}"

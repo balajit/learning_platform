@@ -95,6 +95,7 @@ class FlashcardsAgent:
         document_id: UUID,
         agent_process_id: UUID,
         session: AsyncSession,
+        key_concepts: list[str] | None = None,
     ) -> list[AgentFlashcard]:
         """Generate flashcards for a lesson. Raises on LLM failure."""
         from learning_platform.infrastructure.persistence.repositories.agent_lesson_completions import (
@@ -119,6 +120,12 @@ class FlashcardsAgent:
         await output_repo.delete_flashcards_for_lesson(document_id_value, lesson_id_value)
 
         user_prompt = USER_PROMPT_TEMPLATE.format(title=lesson_title, content=lesson_text)
+        if key_concepts:
+            focus = "\n".join(f"- {c}" for c in key_concepts[:20])
+            user_prompt += (
+                "\nCover these key concepts extracted from the document "
+                f"first (prioritise them over incidental details):\n{focus}\n"
+            )
         messages = [SystemMessage(content=SYSTEM_PROMPT), HumanMessage(content=user_prompt)]
         chain = (
             RunnableLambda(lambda _: messages)

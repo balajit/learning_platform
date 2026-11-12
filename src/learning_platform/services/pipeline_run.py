@@ -370,10 +370,13 @@ class PipelineRunRecorder:
         session: AsyncSession,
         document_process_id: UUID | None,
         doc_ids: list[UUID],
+        stages: list[str] | None = None,
     ) -> None:
-        """Mark the process pipeline stage complete, clear resume, refresh health.
+        """Mark stages complete on the process row, clear resume, refresh health.
 
-        Runs in the caller's transaction — no commit here.
+        *stages* lists the stages that actually ran (subset reprocessing);
+        ``None`` means a full run (records ``pipeline`` as before).  Runs in
+        the caller's transaction — no commit here.
         """
         from learning_platform.infrastructure.persistence.repositories.document_process import (
             DocumentProcessRepository,
@@ -384,13 +387,181 @@ class PipelineRunRecorder:
             proc_repo = DocumentProcessRepository(session)
             proc_row = await proc_repo.find_by_id(document_process_id)
             if proc_row is not None:
-                await proc_repo.record_stage_completed(proc_row, "pipeline")
+                for stage in stages or ["pipeline"]:
+                    await proc_repo.record_stage_completed(proc_row, stage)
                 await proc_repo.update_resume_state(proc_row, resume_state=None)
         for doc_id in doc_ids:
             try:
                 await refresh_document_health(session, doc_id)
             except Exception:  # noqa: BLE001 — health denorm must not fail runs
                 _LOG.warning("Health refresh failed for doc %s", doc_id, exc_info=True)
+
+    # ── Targeted reprocessing ───────────────────────────────
+
+    def resolve_target_definition(
+        self,
+        row: Any,
+        full_definition: Any,
+    ) -> Any:
+        """Compute the effective stage definition for a process row.
+
+        * No ``target_stages`` → the full definition (legacy resume path).
+        * With ``target_stages`` → those stages, plus everything downstream
+          of the earliest one when ``cascade_downstream`` is set (default).
+        """
+        target_stages: list[str] | None = getattr(row, "target_stages", None)
+        if not target_stages:
+            return full_definition
+        # Validate names first for a clear error listing available stages.
+        full_definition.select(*target_stages)
+        if getattr(row, "cascade_downstream", True) is False:
+            return full_definition.select(*target_stages)
+        names = full_definition.names()
+        earliest = min(names.index(name) for name in target_stages)
+        return full_definition.slice_from(names[earliest])
+
+    async def hydrate_state(self, session: AsyncSession, row: Any, doc_id: UUID) -> Any:
+        """Build a :class:`DocState` for targeted reprocessing.
+
+        Each slot prefers the row's stored checkpoints (freshest for failed
+        runs) and falls back to persisted ``lp_*`` artifacts (completed
+        runs have their checkpoints cleared on success).  Pages and study
+        plans are never checkpointed: pages are rebuilt by running stages,
+        plans load from the DB.
+        """
+        from learning_platform.infrastructure.persistence.repositories.annotation import (
+            AnnotationRepository,
+        )
+        from learning_platform.infrastructure.persistence.repositories.concept import (
+            ConceptRepository,
+        )
+        from learning_platform.infrastructure.persistence.repositories.document import (
+            DocumentRepository,
+        )
+        from learning_platform.infrastructure.persistence.repositories.knowledge_graph import (
+            KnowledgeGraphRepository,
+        )
+        from learning_platform.infrastructure.persistence.repositories.learning_unit import (
+            LearningUnitRepository,
+        )
+        from learning_platform.infrastructure.persistence.repositories.sequence import (
+            StudyPlanRepository,
+        )
+        from learning_platform.pipeline.definition import DocState
+
+        checkpoint = dict(getattr(row, "resume_state_json", None) or {})
+        document = self._validate_checkpoint_slot(checkpoint, "normalized_document", "document")
+        units = self._validate_checkpoint_slot(checkpoint, "units", "units")
+        annotations = self._validate_checkpoint_slot(checkpoint, "annotations", "annotations")
+        concepts = self._validate_checkpoint_slot(checkpoint, "concepts", "concepts")
+        graph = self._validate_checkpoint_slot(checkpoint, "graph", "graph")
+
+        if document is None:
+            document = await DocumentRepository(session).find_document(doc_id)
+        if not units:
+            units = await LearningUnitRepository(session).find_by_document(doc_id)
+        if not annotations:
+            annotations = await AnnotationRepository(session).find_by_document(doc_id)
+        if concepts is None:
+            concepts = await ConceptRepository(session).find_by_document(doc_id)
+        if graph is None:
+            graph = await KnowledgeGraphRepository(session).find_by_document(doc_id)
+        study_plan = await StudyPlanRepository(session).find_by_document(doc_id)
+
+        return DocState(
+            document=document,
+            pages=[],
+            units=list(units or []),
+            annotations=list(annotations or []),
+            concepts=concepts,
+            graph=graph,
+            study_plan=study_plan,
+        )
+
+    @staticmethod
+    def _validate_checkpoint_slot(payload: dict[str, Any], key: str, kind: str) -> Any | None:
+        """Parse one checkpoint slot; return ``None`` when absent or corrupt."""
+        from pydantic import TypeAdapter
+
+        from learning_platform.models.annotation import Annotation
+        from learning_platform.models.concept import ConceptMap
+        from learning_platform.models.document import CanonicalDocument
+        from learning_platform.models.knowledge_graph import KnowledgeGraph
+        from learning_platform.models.learning_unit import LearningUnit
+
+        data = payload.get(key)
+        if data is None:
+            return None
+        try:
+            if kind == "document":
+                document = CanonicalDocument.model_validate(data)
+                document.rebuild_index()
+                return document
+            if kind == "units":
+                return TypeAdapter(list[LearningUnit]).validate_python(data)
+            if kind == "annotations":
+                return TypeAdapter(list[Annotation]).validate_python(data)
+            if kind == "concepts":
+                return ConceptMap.model_validate(data)
+            if kind == "graph":
+                return KnowledgeGraph.model_validate(data)
+        except Exception:  # noqa: BLE001 — corrupt slots fall back to DB artifacts
+            _LOG.debug("Checkpoint slot %s failed validation; using DB fallback", key)
+        return None
+
+    async def run_requested_stages(
+        self,
+        *,
+        session: AsyncSession,
+        row: Any,
+        loop: Any,
+        file_path: str,
+        doc_id: UUID,
+        pipeline_id: Any,
+        checkpoint_hook: Any | None = None,
+    ) -> tuple[Any, list[str]]:
+        """Execute the stages requested on a ``reprocess`` row.
+
+        Hydrates state from checkpoints/DB artifacts, rebuilds transient
+        pages structurally when needed, runs the effective definition
+        (requested stages ± downstream cascade), and returns the final
+        :class:`DocState` plus the names of stages that actually ran, for
+        persistence.  Raises ``ValueError`` for unknown stages and
+        ``MissingStageInputError`` when inputs cannot be hydrated.
+        """
+        from learning_platform.pipeline.document_loop import LoopRunContext
+
+        definition = self.resolve_target_definition(row, loop.definition)
+        requested = list(getattr(row, "target_stages", None) or definition.names())
+        _LOG.info(
+            "Reprocessing stages %s (cascade=%s) for process %s file %s",
+            requested,
+            getattr(row, "cascade_downstream", True),
+            getattr(row, "id", "?"),
+            file_path,
+        )
+        state = await self.hydrate_state(session, row, doc_id)
+        ctx = LoopRunContext(pipeline_id=pipeline_id)
+        ran_extra: list[str] = []
+        if (
+            state.document is not None
+            and not state.pages
+            and any("pages" in spec.inputs for spec in definition.stages)
+        ):
+            # Pages are transient (never persisted): rebuild them structurally
+            # so downstream stages have content to work on.  This stage is
+            # deterministic and touch-free for the DB.
+            _LOG.info("Rebuilding pages structurally for targeted reprocessing")
+            state = await loop.run_stages_async(
+                loop.definition.select("page_grouping"), state, ctx, checkpoint_hook
+            )
+            ran_extra.append("page_grouping")
+        # Narrow validation to the requested set for a clear early error;
+        # execution re-validates each stage just before it runs.
+        subset = loop.definition.select(*requested)
+        loop.validate_inputs(subset, state)
+        state = await loop.run_stages_async(definition, state, ctx, checkpoint_hook)
+        return state, ran_extra + list(definition.names())
 
 
 # (document, units, annotations, concepts, graph) — Nones when not restorable.
