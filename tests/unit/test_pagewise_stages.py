@@ -1,0 +1,187 @@
+"""Deep-capture, concepts-degrade, and book-attach tests (real PDF + fakes)."""
+
+from __future__ import annotations
+
+import shutil
+import uuid
+
+import pytest
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+
+
+@pytest.fixture
+async def session_factory():
+    from learning_platform.infrastructure.persistence.models import Base
+
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+    factory = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+    yield factory
+    await engine.dispose()
+
+
+@pytest.fixture
+def albert_pdf(tmp_path) -> str:
+    try:
+        return shutil.copy("tmp/albert_50p.pdf", tmp_path / "albert.pdf")
+    except FileNotFoundError:
+        pytest.skip("tmp/albert_50p.pdf fixture not present")
+    raise AssertionError("unreachable")
+
+
+def test_plan_batches_groups_by_need() -> None:
+    from types import SimpleNamespace
+
+    from learning_platform.pipeline.pagewise.deep_capture import plan_batches
+
+    pages = [
+        SimpleNamespace(page_no=1, needs_ocr=False, likely_table=False,
+                        likely_formula=False, image_count=0, has_vector_drawings=False),
+        SimpleNamespace(page_no=2, needs_ocr=False, likely_table=True,
+                        likely_formula=False, image_count=0, has_vector_drawings=False),
+        SimpleNamespace(page_no=3, needs_ocr=False, likely_table=True,
+                        likely_formula=False, image_count=0, has_vector_drawings=False),
+        SimpleNamespace(page_no=4, needs_ocr=False, likely_table=False,
+                        likely_formula=False, image_count=5, has_vector_drawings=False),
+    ]
+    batches = plan_batches(pages, max_batch=5)
+    assert [[p.page_no for p in b] for b in batches] == [[2, 3], [4]]
+
+
+async def test_deep_capture_with_fake_parser(session_factory, albert_pdf) -> None:
+    from learning_platform.infrastructure.persistence.models.document_process import (
+        DocumentProcessRow,
+    )
+    from learning_platform.infrastructure.persistence.repositories.document_units import (
+        DocumentPageRepository,
+    )
+    from learning_platform.models.document import (
+        CanonicalDocument,
+        DocumentEnvelope,
+        DocumentMetadata,
+        DocumentNode,
+        Paragraph,
+        StyledText,
+        TextRun,
+    )
+    from learning_platform.pipeline.pagewise import (
+        deep_capture_unit,
+        prescan_and_plan,
+        scan_unit_pages,
+    )
+
+    class FakeParser:
+        def parse(self, source: str) -> DocumentEnvelope:
+            import pymupdf
+
+            doc = pymupdf.open(source)
+            n = len(doc)
+            doc.close()
+            nodes = [
+                DocumentNode(
+                    content=Paragraph(text=StyledText(runs=[TextRun(text=f"deep p{i}") ])),
+                    page=i,
+                )
+                for i in range(1, n + 1)
+            ]
+            return DocumentEnvelope(
+                documents=[
+                    CanonicalDocument(source=source, title="fake",
+                                      metadata=DocumentMetadata(title="fake"), nodes=nodes)
+                ]
+            )
+
+    async with session_factory() as session:
+        proc = DocumentProcessRow(
+            source="a.pdf", abs_path=str(albert_pdf), status="processing"
+        )
+        session.add(proc)
+        await session.flush()
+        units = await prescan_and_plan(session, proc.id, str(albert_pdf))
+        await session.commit()
+        first = sorted(units, key=lambda u: u.seq)[0]
+        await scan_unit_pages(session, proc.id, first, str(albert_pdf))
+        await session.commit()
+
+        done = await deep_capture_unit(
+            session, proc.id, first, str(albert_pdf), parser=FakeParser()
+        )
+        await session.commit()
+        assert done >= 0  # pure-text batches skip Docling; image/table pages capture
+        rows = await DocumentPageRepository(session).find_by_unit(first.id)
+        full = [r for r in rows if r.depth == "full"]
+        assert len(full) == done
+
+
+async def test_concepts_degraded_without_llm(session_factory, albert_pdf) -> None:
+    from learning_platform.infrastructure.persistence.models.document_process import (
+        DocumentProcessRow,
+    )
+    from learning_platform.infrastructure.persistence.repositories.document_units import (
+        UnitStageStatusRepository,
+    )
+    from learning_platform.pipeline.pagewise import (
+        enrich_unit,
+        extract_unit_concepts,
+        prescan_and_plan,
+        scan_unit_pages,
+    )
+
+    async with session_factory() as session:
+        proc = DocumentProcessRow(
+            source="a.pdf", abs_path=str(albert_pdf), status="processing"
+        )
+        session.add(proc)
+        await session.flush()
+        units = await prescan_and_plan(session, proc.id, str(albert_pdf))
+        await session.commit()
+        first = sorted(units, key=lambda u: u.seq)[0]
+        await scan_unit_pages(session, proc.id, first, str(albert_pdf))
+        await enrich_unit(session, proc.id, first)
+        outcome = await extract_unit_concepts(session, first)
+        await session.commit()
+        # No LLM gateway in test env -> degraded with rule-based concepts.
+        assert outcome == "degraded"
+        statuses = {s.stage: s for s in
+                    await UnitStageStatusRepository(session).find_by_unit(first.id)}
+        assert statuses["concepts"].status == "degraded"
+        assert statuses["concepts"].error_code == "llm_unavailable"
+
+
+async def test_attach_completed_units(session_factory, albert_pdf) -> None:
+    from learning_platform.infrastructure.persistence.models.document_process import (
+        DocumentProcessRow,
+    )
+    from learning_platform.pipeline.pagewise import (
+        attach_completed_units,
+        enrich_unit,
+        prescan_and_plan,
+        scan_unit_pages,
+    )
+
+    async with session_factory() as session:
+        proc = DocumentProcessRow(
+            source="a.pdf", abs_path=str(albert_pdf), status="processing"
+        )
+        session.add(proc)
+        await session.flush()
+        units = await prescan_and_plan(session, proc.id, str(albert_pdf))
+        await session.commit()
+        first = sorted(units, key=lambda u: u.seq)[0]
+        await scan_unit_pages(session, proc.id, first, str(albert_pdf))
+        await enrich_unit(session, proc.id, first)
+        # Promote to full so attach picks it up.
+        from learning_platform.infrastructure.persistence.models.document_units import (
+            UNIT_FULL,
+        )
+        from learning_platform.infrastructure.persistence.repositories.document_units import (
+            DocumentUnitRepository,
+        )
+
+        await DocumentUnitRepository(session).mark_status(first, UNIT_FULL)
+        await session.commit()
+
+        n = await attach_completed_units(session, proc.id, uuid.uuid4())
+        await session.commit()
+        assert n == 1

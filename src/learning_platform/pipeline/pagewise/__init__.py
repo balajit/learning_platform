@@ -5,10 +5,24 @@ this package implements the prescan → plan → scan → enrich → deep-captur
 book-attach flow with per-page commits and degrade-and-backfill semantics.
 """
 
+from learning_platform.pipeline.pagewise.attach import attach_completed_units
+from learning_platform.pipeline.pagewise.backfill import reconcile_degraded_concepts
+from learning_platform.pipeline.pagewise.concepts import extract_unit_concepts
+from learning_platform.pipeline.pagewise.deep_capture import deep_capture_unit
+from learning_platform.pipeline.pagewise.enrich import enrich_unit
 from learning_platform.pipeline.pagewise.worker import (
     prescan_and_plan,
     record_stage_outcome,
     scan_unit_pages,
 )
 
-__all__ = ["prescan_and_plan", "record_stage_outcome", "scan_unit_pages"]
+__all__ = [
+    "attach_completed_units",
+    "deep_capture_unit",
+    "enrich_unit",
+    "extract_unit_concepts",
+    "prescan_and_plan",
+    "reconcile_degraded_concepts",
+    "record_stage_outcome",
+    "scan_unit_pages",
+]

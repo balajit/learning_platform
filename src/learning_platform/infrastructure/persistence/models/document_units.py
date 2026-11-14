@@ -75,6 +75,8 @@ class DocumentUnitRow(Base):
     status: Mapped[str] = mapped_column(String(16), nullable=False, default=UNIT_PENDING)
     content_version: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     content_partial: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    concepts_json: Mapped[dict[str, object] | None] = mapped_column(JsonType, nullable=True)
+    annotations_json: Mapped[list[object] | None] = mapped_column(JsonType, nullable=True)
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
