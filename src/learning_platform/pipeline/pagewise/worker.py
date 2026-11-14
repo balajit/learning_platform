@@ -20,6 +20,7 @@ from learning_platform.infrastructure.persistence.models.document_units import (
     STAGE_PROCESSING,
     STAGE_SCAN,
 )
+from learning_platform.pipeline.pagewise.scripts import recover_line_text
 from learning_platform.stages.division import UnitPlan, plan_from_document
 
 _LOG = logging.getLogger(__name__)
@@ -135,7 +136,10 @@ def _extract_unit_nodes(abs_path: str, page_start: int, page_end: int) -> dict[i
                 if "lines" not in block:
                     continue
                 for line in block["lines"]:
-                    text = "".join(s.get("text", "") for s in line.get("spans", "")).strip()
+                    text = recover_line_text(line) or "".join(
+                        s.get("text", "") for s in line.get("spans", "")
+                    ).strip()
+                    text = text.strip()
                     if not text:
                         continue
                     spans = line.get("spans", [])

@@ -138,16 +138,25 @@ def _run_batch(
             batch_pdf = str(Path(tmpdir) / "batch.pdf")
             tmp.save(batch_pdf)
             envelope = parser.parse(batch_pdf)  # type: ignore[union-attr]
+        from learning_platform.pipeline.pagewise.scripts import polish_page_nodes
+
+        doc = envelope.documents[0]
+        by_page: dict[int, list[dict]] = {pno: [] for pno in page_nos}
+        for node in doc.nodes:
+            idx = int(getattr(node, "page", 0)) - 1
+            if 0 <= idx < len(page_nos):
+                dumped = node.model_dump(mode="json")
+                # Stamp the true PDF page: the parser only saw batch positions.
+                dumped["page"] = page_nos[idx]
+                by_page[page_nos[idx]].append(dumped)
+        polished: dict[int, list[dict]] = {}
+        for batch_idx, pno in enumerate(page_nos):
+            try:
+                polished[pno] = polish_page_nodes(tmp[batch_idx], by_page[pno])
+            except Exception:  # noqa: BLE001 — polish is best-effort
+                _LOG.debug("polish failed for page %s; keeping raw nodes", pno)
+                polished[pno] = by_page[pno]
+        return [polished[pno] for pno in page_nos]
     finally:
         tmp.close()
         src.close()
-    doc = envelope.documents[0]
-    by_page: dict[int, list[dict]] = {pno: [] for pno in page_nos}
-    for node in doc.nodes:
-        idx = int(getattr(node, "page", 0)) - 1
-        if 0 <= idx < len(page_nos):
-            dumped = node.model_dump(mode="json")
-            # Stamp the true PDF page: the parser only saw batch positions.
-            dumped["page"] = page_nos[idx]
-            by_page[page_nos[idx]].append(dumped)
-    return [by_page[pno] for pno in page_nos]
