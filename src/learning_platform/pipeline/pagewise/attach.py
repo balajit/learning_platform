@@ -39,6 +39,10 @@ async def attach_completed_units(
         UnitStageStatusRepository,
     )
     from learning_platform.models.document import CanonicalDocument
+    from learning_platform.models.page_context import PageContext
+    from learning_platform.pipeline.pagewise.images import hydrate_figures
+    from learning_platform.pipeline.pagewise.nodes import pages_from_rows
+    from learning_platform.stages.unit_builder.builder import LearningUnitBuilder
 
     unit_repo = DocumentUnitRepository(session)  # type: ignore[arg-type]
     page_repo = DocumentPageRepository(session)  # type: ignore[arg-type]
@@ -49,10 +53,6 @@ async def attach_completed_units(
     if not ready:
         return 0
 
-    from learning_platform.models.page_context import PageContext
-    from learning_platform.pipeline.pagewise.nodes import pages_from_rows
-    from learning_platform.stages.unit_builder.builder import LearningUnitBuilder
-
     builder = unit_builder or LearningUnitBuilder()
     all_pages: list[PageContext] = []
     for unit in sorted(ready, key=lambda u: u.seq):
@@ -61,6 +61,7 @@ async def attach_completed_units(
     learning_units = builder.build_pages(all_pages)  # type: ignore[union-attr]
 
     nodes = [n for p in all_pages for n in p.nodes]
+    await hydrate_figures(session, document_id, nodes)
     title = f"pagewise:{process_id}"
     document = CanonicalDocument(source=title, title=title, nodes=nodes)
 
