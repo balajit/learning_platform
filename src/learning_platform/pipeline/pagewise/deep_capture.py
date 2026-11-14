@@ -144,6 +144,10 @@ def _run_batch(
     doc = envelope.documents[0]
     by_page: dict[int, list[dict]] = {pno: [] for pno in page_nos}
     for node in doc.nodes:
-        deep_page = page_nos[int(getattr(node, "page", 0)) - 1]
-        by_page[deep_page].append(node.model_dump(mode="json"))
+        idx = int(getattr(node, "page", 0)) - 1
+        if 0 <= idx < len(page_nos):
+            dumped = node.model_dump(mode="json")
+            # Stamp the true PDF page: the parser only saw batch positions.
+            dumped["page"] = page_nos[idx]
+            by_page[page_nos[idx]].append(dumped)
     return [by_page[pno] for pno in page_nos]

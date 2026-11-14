@@ -50,14 +50,14 @@ async def attach_completed_units(
         return 0
 
     from learning_platform.models.page_context import PageContext
-    from learning_platform.pipeline.pagewise.concepts import _pages_from_rows
+    from learning_platform.pipeline.pagewise.nodes import pages_from_rows
     from learning_platform.stages.unit_builder.builder import LearningUnitBuilder
 
     builder = unit_builder or LearningUnitBuilder()
     all_pages: list[PageContext] = []
     for unit in sorted(ready, key=lambda u: u.seq):
         rows = await page_repo.find_by_unit(unit.id)
-        all_pages.extend(_pages_from_rows(rows))
+        all_pages.extend(pages_from_rows(rows))
     learning_units = builder.build_pages(all_pages)  # type: ignore[union-attr]
 
     nodes = [n for p in all_pages for n in p.nodes]

@@ -75,10 +75,11 @@ async def extract_unit_concepts(
     unit_id: UUID = unit.id  # type: ignore[union-attr]
     await statuses.set_status(unit_id, STAGE_CONCEPTS, STAGE_PROCESSING)
     try:
+        from learning_platform.pipeline.pagewise.nodes import pages_from_rows
         from learning_platform.stages.concept_extractor.extractor import ConceptExtractor
 
         rows = await DocumentPageRepository(session).find_by_unit(unit_id)  # type: ignore[arg-type]
-        pages = _pages_from_rows(rows)
+        pages = pages_from_rows(rows)
         llm_ok = force_llm or await _llm_available()
         strategies = _non_llm_strategies()
         if llm_ok:
@@ -118,20 +119,7 @@ async def extract_unit_concepts(
 
 
 def _pages_from_rows(rows: list) -> list:
-    """Rebuild PageContexts from enriched page rows (canonical node dicts)."""
-    from learning_platform.models.document import DocumentNode
-    from learning_platform.models.page_context import PageContext
+    """Deprecated alias of :func:`pipeline.pagewise.nodes.pages_from_rows`."""
+    from learning_platform.pipeline.pagewise.nodes import pages_from_rows
 
-    by_page: dict[int, list] = {}
-    for prow in sorted(rows, key=lambda r: r.page_no):
-        nodes = []
-        for entry in prow.nodes_json or []:
-            if isinstance(entry, dict) and entry.get("content", {}).get("type") == "paragraph":
-                try:
-                    nodes.append(DocumentNode.model_validate(entry))
-                except Exception:  # noqa: BLE001 — skip corrupt node dicts
-                    continue
-        by_page.setdefault(prow.page_no, []).extend(nodes)
-    return [
-        PageContext(page_number=pno, nodes=nodes) for pno, nodes in sorted(by_page.items())
-    ]
+    return pages_from_rows(rows)

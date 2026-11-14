@@ -30,6 +30,43 @@ def albert_pdf(tmp_path) -> str:
     raise AssertionError("unreachable")
 
 
+def test_pages_from_rows_preserves_all_content_types() -> None:
+    from types import SimpleNamespace
+
+    from learning_platform.models.document import (
+        DocumentNode,
+        Heading,
+        HeadingLevel,
+        Paragraph,
+        StyledText,
+        TextRun,
+    )
+    from learning_platform.pipeline.pagewise.nodes import pages_from_rows
+
+    def para(text: str) -> dict:
+        return DocumentNode(
+            content=Paragraph(text=StyledText(runs=[TextRun(text=text)])),
+            page=1,
+        ).model_dump(mode="json")
+
+    def head(text: str) -> dict:
+        return DocumentNode(
+            content=Heading(
+                text=StyledText(runs=[TextRun(text=text)]), level=HeadingLevel.SECTION
+            ),
+            page=1,
+        ).model_dump(mode="json")
+
+    rows = [
+        SimpleNamespace(page_no=1, nodes_json=[para("body"), head("Title"), {"junk": 1}]),
+        SimpleNamespace(page_no=2, nodes_json=[para("more")]),
+    ]
+    pages = pages_from_rows(rows)
+    assert [p.page_number for p in pages] == [1, 2]
+    types = [type(n.content).__name__ for n in pages[0].nodes]
+    assert types == ["Paragraph", "Heading"]
+
+
 def test_plan_batches_groups_by_need() -> None:
     from types import SimpleNamespace
 
