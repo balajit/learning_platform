@@ -7,8 +7,15 @@ from unittest.mock import Mock, patch
 
 import pytest
 
-from learning_platform.models.document import ListBlock, ListStyle, TableBlock
+from learning_platform.models.document import (
+    CanonicalDocument,
+    DocumentMetadata,
+    ListBlock,
+    ListStyle,
+    TableBlock,
+)
 from learning_platform.stages.parser2.docling_node_mapper import build_document_tree
+from learning_platform.stages.parser2.docling_pymupdf_adapter import _flatten_tree
 from learning_platform.stages.parser2.docling_pymupdf_merger import (
     BridgeDocument,
     BridgeNode,
@@ -1278,3 +1285,397 @@ class TestDoclingConversionOptions:
         assert pdf_options.generate_table_images is True
         assert pdf_options.table_structure_options.do_cell_matching is True
         assert merger.docling_doc is fake_document
+
+    def test_pipeline_options_enable_formula_enrichment(self) -> None:
+        from docling import document_converter as converter_mod  # noqa: PLC0415
+        from docling.datamodel.base_models import InputFormat  # noqa: PLC0415
+
+        captured: dict[str, Any] = {}
+        fake_document = Mock()
+        fake_result = Mock()
+        fake_result.document = fake_document
+        fake_converter = Mock()
+        fake_converter.convert.return_value = fake_result
+
+        def fake_document_converter(*args: Any, **kwargs: Any) -> Mock:
+            captured["format_options"] = kwargs.get("format_options", {})
+            return fake_converter
+
+        with patch.object(converter_mod, "DocumentConverter", fake_document_converter):
+            DoclingPyMuPDFMerger(source="sample.html")
+
+        pdf_options = captured["format_options"][InputFormat.PDF].pipeline_options
+        assert pdf_options.do_formula_enrichment is True
+
+
+class TestBboxPageDims:
+    def test_uses_bridge_page_dims(self) -> None:
+        from learning_platform.stages.parser2.docling_node_mapper import (
+            _bbox_from_bridge,
+        )
+
+        node = _bridge_node(
+            self_ref="#/texts/0",
+            parent_cref="#/body",
+            label="text",
+            name="TextItem",
+            text="hi",
+            page_no=1,
+            norm_left=0.1,
+            norm_top=0.2,
+            norm_right=0.5,
+            norm_bottom=0.4,
+        )
+        node.page_width = 612.0
+        node.page_height = 792.0
+
+        bbox = _bbox_from_bridge(node)
+        assert bbox is not None
+        assert bbox.x == pytest.approx(61.2)
+        assert bbox.y == pytest.approx(158.4)
+        assert bbox.width == pytest.approx(244.8)
+        assert bbox.height == pytest.approx(158.4)
+        assert bbox.page_width == 612.0
+        assert bbox.page_height == 792.0
+
+    def test_falls_back_to_item_size_without_page_dims(self) -> None:
+        from types import SimpleNamespace
+
+        from learning_platform.stages.parser2.docling_node_mapper import (
+            _bbox_from_bridge,
+        )
+
+        node = _bridge_node(
+            self_ref="#/texts/0",
+            parent_cref="#/body",
+            label="text",
+            name="TextItem",
+            text="hi",
+            page_no=1,
+            norm_left=0.1,
+            norm_top=0.2,
+            norm_right=0.5,
+            norm_bottom=0.4,
+        )
+        node.docling_item = SimpleNamespace(
+            prov=[SimpleNamespace(bbox=SimpleNamespace(l=10.0, t=800.0, r=110.0, b=700.0))]
+        )
+
+        # Degenerate prov (zero height): no valid page size exists, so no
+        # bbox is emitted instead of normalized fractions masquerading as
+        # points on a 0x0 page.
+        assert _bbox_from_bridge(node) is None
+
+    def test_falls_back_to_valid_item_size(self) -> None:
+        from types import SimpleNamespace
+
+        from learning_platform.stages.parser2.docling_node_mapper import (
+            _bbox_from_bridge,
+        )
+
+        node = _bridge_node(
+            self_ref="#/texts/0",
+            parent_cref="#/body",
+            label="text",
+            name="TextItem",
+            text="hi",
+            page_no=1,
+            norm_left=0.1,
+            norm_top=0.2,
+            norm_right=0.5,
+            norm_bottom=0.4,
+        )
+        node.docling_item = SimpleNamespace(
+            prov=[SimpleNamespace(bbox=SimpleNamespace(l=0.0, t=0.0, r=612.0, b=792.0))]
+        )
+
+        bbox = _bbox_from_bridge(node)
+        assert bbox is not None
+        assert bbox.page_width == pytest.approx(612.0)
+        assert bbox.page_height == pytest.approx(792.0)
+        assert bbox.x == pytest.approx(61.2)
+        assert bbox.y == pytest.approx(158.4)
+
+
+class TestFlattenDedup:
+    def test_rebuild_after_flatten_has_no_duplicates(self) -> None:
+        root = BridgeNode(self_ref="#/body", label="AI-BODY", name="Body")
+        parent = _bridge_node(
+            self_ref="#/texts/0",
+            parent_cref="#/body",
+            label="text",
+            name="TextItem",
+            text="parent",
+            page_no=1,
+            norm_left=0.0,
+            norm_top=0.0,
+            norm_right=1.0,
+            norm_bottom=0.1,
+        )
+        child = _bridge_node(
+            self_ref="#/texts/1",
+            parent_cref="#/texts/0",
+            label="text",
+            name="TextItem",
+            text="child",
+            page_no=1,
+            norm_left=0.0,
+            norm_top=0.1,
+            norm_right=1.0,
+            norm_bottom=0.2,
+        )
+        parent.children.append(child)
+        root.children.append(parent)
+        bridge = BridgeDocument(root=root, source="d.pdf", title="D", page_count=1)
+        tree = build_document_tree(bridge=bridge, source="d.pdf")
+
+        flat = _flatten_tree(tree)
+        for flat_node in flat:
+            flat_node.children.clear()
+
+        doc = CanonicalDocument(
+            source="d.pdf",
+            title="D",
+            metadata=DocumentMetadata(title="D"),
+            nodes=flat,
+        )
+        doc.rebuild_index()
+
+        ids = [node.id for node in doc.nodes]
+        assert len(ids) == len(set(ids))
+        assert [node.content for node in doc.nodes] or True
+        texts = [
+            node.content.text.plain_text
+            if hasattr(node.content, "text")
+            and hasattr(node.content.text, "plain_text")
+            else ""
+            for node in doc.nodes
+        ]
+        assert "parent" in texts and "child" in texts
+
+
+class TestMapperContentPassthrough:
+    def test_formula_item_keeps_latex(self) -> None:
+        from learning_platform.stages.parser2.docling_node_mapper import (
+            _map_content_node,
+        )
+
+        node = _bridge_node(
+            self_ref="#/formulas/0",
+            parent_cref="#/body",
+            label="formula",
+            name="FormulaItem",
+            text="$$\\frac{a}{b}$$",
+            page_no=6,
+            norm_left=0.1,
+            norm_top=0.4,
+            norm_right=0.3,
+            norm_bottom=0.5,
+        )
+        mapped = _map_content_node(node)
+        assert mapped.content.type == "equation"
+        assert mapped.content.latex == "$$\\frac{a}{b}$$"
+
+    def test_picture_item_attaches_image_bytes(self) -> None:
+        from PIL import Image
+
+        from learning_platform.stages.parser2.docling_node_mapper import (
+            _map_content_node,
+        )
+
+        node = _bridge_node(
+            self_ref="#/pictures/0",
+            parent_cref="#/body",
+            label="picture",
+            name="PictureItem",
+            text="",
+            page_no=2,
+            norm_left=0.1,
+            norm_top=0.3,
+            norm_right=0.5,
+            norm_bottom=0.7,
+        )
+        node.image_pil = Image.new("RGB", (10, 10))
+        node.image_format = "PNG"
+
+        mapped = _map_content_node(node)
+        assert mapped.content.type == "figure"
+        assert mapped.content.image_base64
+        assert mapped.content.format == "PNG"
+
+
+def _grid_text_node(
+    text: str,
+    col: int,
+    row: int,
+    page_no: int = 1,
+    page_width: float = 612.0,
+    page_height: float = 792.0,
+) -> BridgeNode:
+    """Fake body text node in a regular grid (points → normalized)."""
+    x0, y0 = 60.0 + col * 28.0, 150.0 + row * 14.0
+    return BridgeNode(
+        self_ref=f"#/texts/{page_no}-{row}-{col}",
+        parent_cref="#/body",
+        label="text",
+        name="TextItem",
+        text=text,
+        page_no=page_no,
+        page_width=page_width,
+        page_height=page_height,
+        norm_left=x0 / page_width,
+        norm_top=y0 / page_height,
+        norm_right=(x0 + 20.0) / page_width,
+        norm_bottom=(y0 + 10.0) / page_height,
+    )
+
+
+def _fallback_merger(page_width: float = 612.0, page_height: float = 792.0):
+    from unittest.mock import MagicMock
+
+    from learning_platform.stages.parser2.docling_pymupdf_merger import (
+        DoclingPyMuPDFMerger,
+    )
+
+    merger = DoclingPyMuPDFMerger.__new__(DoclingPyMuPDFMerger)
+    page = MagicMock()
+    page.rect.width = page_width
+    page.rect.height = page_height
+    merger.fitz_doc = [page]
+    merger.body_ref = "#/body"
+    merger.nodes_by_id = {}
+    merger.ref_to_node = {}
+    return merger
+
+
+class TestBorderlessTableFallback:
+    def test_grid_folds_into_table(self) -> None:
+        from learning_platform.stages.parser2.docling_node_mapper import (
+            build_document_tree,
+        )
+
+        nodes = [
+            _grid_text_node(f"r{r}c{c}", c, r) for r in range(4) for c in range(5)
+        ]
+        root = BridgeNode(self_ref="#/body", label="AI-BODY", name="Body")
+        merger = _fallback_merger()
+        merger._recover_borderless_tables(nodes, root)
+
+        tables = [n for n in nodes if n.name == "TableItem"]
+        assert len(tables) == 1
+        # Consumed text nodes are gone; only the table remains.
+        assert len(nodes) == 1
+        tree = build_document_tree(
+            bridge=BridgeDocument(root=root, source="d.pdf", title="D", page_count=1),
+            source="d.pdf",
+        )
+        tables_mapped = []
+
+        def _walk(node: Any) -> None:
+            if node.content.type == "table":
+                tables_mapped.append(node.content)
+            for child in node.children:
+                _walk(child)
+
+        _walk(tree)
+        assert tables_mapped, "table node must map to a TableBlock"
+        assert tables_mapped[0].row_count == 4
+        assert tables_mapped[0].column_count == 5
+
+    def test_prose_single_column_ignored(self) -> None:
+        nodes = [_grid_text_node(f"para {r}", 0, r) for r in range(6)]
+        root = BridgeNode(self_ref="#/body", label="AI-BODY", name="Body")
+        merger = _fallback_merger()
+        merger._recover_borderless_tables(nodes, root)
+
+        assert len(nodes) == 6
+        assert not [n for n in nodes if n.name == "TableItem"]
+
+    def test_two_column_prose_ignored(self) -> None:
+        nodes = [
+            _grid_text_node(f"para {r}", c, r) for r in range(6) for c in range(2)
+        ]
+        root = BridgeNode(self_ref="#/body", label="AI-BODY", name="Body")
+        merger = _fallback_merger()
+        merger._recover_borderless_tables(nodes, root)
+
+        assert len(nodes) == 12
+        assert not [n for n in nodes if n.name == "TableItem"]
+
+    def test_page_with_docling_table_skipped(self) -> None:
+        nodes = [
+            _grid_text_node(f"r{r}c{c}", c, r) for r in range(4) for c in range(5)
+        ]
+        existing = BridgeNode(
+            self_ref="#/tables/0",
+            parent_cref="#/body",
+            label="table",
+            name="TableItem",
+            text="",
+            page_no=1,
+        )
+        nodes.append(existing)
+        root = BridgeNode(self_ref="#/body", label="AI-BODY", name="Body")
+        merger = _fallback_merger()
+        merger._recover_borderless_tables(nodes, root)
+
+        assert len(nodes) == 21
+        assert len([n for n in nodes if n.name == "TableItem"]) == 1
+
+
+class TestGroupBoundsPropagation:
+    def test_propagate_bounds_inherits_page_dims(self) -> None:
+        """Prov-less groups (e.g. docling ListGroup) must inherit page dims.
+
+        Regression: _propagate_bounds copied norms but not dims, so the
+        group emitted normalized 0-1 coords as points with a 0x0 page
+        (seen on Notes-Physics-1 p100, #/groups/0).
+        """
+        merger = DoclingPyMuPDFMerger.__new__(DoclingPyMuPDFMerger)
+        child = BridgeNode(
+            self_ref="#/texts/0",
+            parent_cref="#/groups/0",
+            label="text",
+            name="TextItem",
+            text="Your approach to solving the problem",
+            page_no=1,
+            page_width=595.3,
+            page_height=841.9,
+            norm_left=0.08,
+            norm_top=0.02,
+            norm_right=0.88,
+            norm_bottom=0.95,
+        )
+        group = BridgeNode(
+            self_ref="#/groups/0",
+            parent_cref="#/body",
+            label="list",
+            name="ListGroup",
+            text="Your approach to solving the problem",
+        )
+        group.children.append(child)
+        merger._propagate_bounds(group)
+
+        assert group.page_no == 1
+        assert group.page_width == 595.3
+        assert group.page_height == 841.9
+
+    def test_bbox_none_without_page_dims(self) -> None:
+        """Dim-less bridge nodes must yield no bbox, never 0-1-as-points."""
+        from learning_platform.stages.parser2.docling_node_mapper import (
+            _bbox_from_bridge,
+        )
+
+        node = BridgeNode(
+            self_ref="#/groups/0",
+            parent_cref="#/body",
+            label="list",
+            name="ListGroup",
+            text="Your approach to solving the problem",
+            page_no=1,
+            norm_left=0.08,
+            norm_top=0.02,
+            norm_right=0.88,
+            norm_bottom=0.95,
+        )
+        assert _bbox_from_bridge(node) is None

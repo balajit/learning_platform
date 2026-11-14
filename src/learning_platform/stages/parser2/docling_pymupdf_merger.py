@@ -36,6 +36,11 @@ class BridgeNode:
     norm_left: float = float("inf")
     norm_bottom: float = 0.0
     norm_right: float = 0.0
+    # True page dimensions in points (from the PDF rect). Used to
+    # un-normalize norm_* into point coordinates. When unknown (0.0),
+    # consumers fall back to legacy behavior.
+    page_width: float = 0.0
+    page_height: float = 0.0
     parent_id: str | None = None
     children: list[BridgeNode] = field(default_factory=list)
     is_synthetic: bool = False
@@ -561,6 +566,7 @@ class DoclingPyMuPDFMerger:
         pdf_options = PdfPipelineOptions()
         pdf_options.do_table_structure = True
         pdf_options.generate_picture_images = True  # populate PictureItem.image for extraction
+        pdf_options.do_formula_enrichment = True  # populate FormulaItem text as LaTeX
         # --- ESSENTIAL ADDITIONS FOR VISUAL/GRID DOCUMENTS ---
         pdf_options.generate_page_images = True
         pdf_options.generate_picture_images = True
@@ -680,6 +686,9 @@ class DoclingPyMuPDFMerger:
             self._assign_page_columns(page_nodes)
 
         self._extract_table_cell_nodes(root)
+        # Borderless grids missed by TableFormer are folded into tables here,
+        # before parent-child linking, so consumed text is not duplicated.
+        self._recover_borderless_tables(all_nodes, root)
         self._attach_parent_child(all_nodes, root)
         self._propagate_bounds(root)
 
@@ -902,6 +911,8 @@ class DoclingPyMuPDFMerger:
                     name=node.name,
                     text=segment_text,
                     page_no=node.page_no,
+                    page_width=node.page_width,
+                    page_height=node.page_height,
                     norm_top=float(segment.get("norm_top", node.norm_top)),
                     norm_left=float(segment.get("norm_left", node.norm_left)),
                     norm_bottom=float(segment.get("norm_bottom", node.norm_bottom)),
@@ -938,6 +949,8 @@ class DoclingPyMuPDFMerger:
             return
 
         pdf_page = self.fitz_doc[page_no - 1]
+        node.page_width = float(pdf_page.rect.width)
+        node.page_height = float(pdf_page.rect.height)
         node.norm_top, node.norm_left, node.norm_bottom, node.norm_right = _normalize_docling_bbox(
             prov,
             float(pdf_page.rect.height),
@@ -1129,6 +1142,8 @@ class DoclingPyMuPDFMerger:
                         name="PictureItem",
                         text="",
                         page_no=page_no,
+                        page_width=page_w,
+                        page_height=page_h,
                         norm_top=norm[1],
                         norm_left=norm[0],
                         norm_bottom=norm[3],
@@ -1286,6 +1301,8 @@ class DoclingPyMuPDFMerger:
                             cell_node.page_no = table_node.page_no or 1
                         if self.fitz_doc is not None and cell_node.page_no > 0:
                             pdf_page = self.fitz_doc[cell_node.page_no - 1]
+                            cell_node.page_width = float(pdf_page.rect.width)
+                            cell_node.page_height = float(pdf_page.rect.height)
                             (
                                 cell_node.norm_top,
                                 cell_node.norm_left,
@@ -1306,6 +1323,268 @@ class DoclingPyMuPDFMerger:
                     row_node.children.append(cell_node)
                     self.nodes_by_id[cell_node.id] = cell_node
                     self.ref_to_node[cell_ref] = cell_node
+
+    # ── Borderless-table fallback (no LLM, no new deps) ──────────────────────
+    # Docling's TableFormer misses borderless grids (e.g. periodic tables).
+    # For pages with no detected TableItem, cluster body text nodes into a
+    # grid by normalized geometry and fold them into AI-table_row/cell
+    # structure, which the mapper already renders as TableBlock. Consumed
+    # text nodes are removed so content is not duplicated.
+
+    _FALLBACK_MIN_ROWS = 3
+    _FALLBACK_MIN_COLS = 3
+    _FALLBACK_MIN_FILL = 0.30
+    _FALLBACK_MIN_CELLS = 12
+
+    def _recover_borderless_tables(
+        self, all_nodes: list[BridgeNode], root: BridgeNode
+    ) -> None:
+        """Fold grid-like body text into tables on pages without tables."""
+        if self.fitz_doc is None:
+            return
+        pages_with_tables = {
+            node.page_no
+            for node in all_nodes
+            if node.label.lower() in {"table"} or node.name == "TableItem"
+        }
+        by_page: dict[int, list[BridgeNode]] = {}
+        for node in all_nodes:
+            if (
+                node.page_no > 0
+                and node.page_no not in pages_with_tables
+                and node.label.lower() in {"text", "text_item"}
+                and node.text.strip()
+                and node.norm_top != float("inf")
+                and not node.is_synthetic
+            ):
+                by_page.setdefault(node.page_no, []).append(node)
+
+        for page_no, candidates in sorted(by_page.items()):
+            for grid_idx, (grid, _) in enumerate(
+                self._cluster_text_grid(candidates) or []
+            ):
+                self._emit_fallback_table(all_nodes, root, page_no, grid, grid_idx)
+
+    @staticmethod
+    def _cluster_text_grid(
+        nodes: list[BridgeNode],
+    ) -> list[tuple[list[list[list[BridgeNode]]], int]]:
+        """Cluster text nodes into grids; [] when nothing is table-like.
+
+        Bands whose cells are all single-column prose split the page into
+        independent runs, so each returned grid covers one dense region and
+        surrounding paragraphs are never absorbed.
+        """
+        if len(nodes) < DoclingPyMuPDFMerger._FALLBACK_MIN_CELLS:
+            return []
+        # Row bands by band-start clustering: a node joins the current band
+        # only if its top is within tolerance of the band's first top.
+        # Tolerance scales with the median candidate height; using the band
+        # start (not its growing bottom edge) prevents chain-merging, and
+        # overlapping number/symbol rows stay separate bands.
+        ordered = sorted(nodes, key=lambda n: (n.norm_top, n.norm_left))
+        heights = sorted(
+            max(n.norm_bottom - n.norm_top, 1e-6) for n in ordered
+        )
+        median_h = heights[len(heights) // 2]
+        tol = max(0.6 * median_h, 4.0 / 792.0)
+        bands: list[list[BridgeNode]] = []
+        band_starts: list[float] = []
+        for node in ordered:
+            if bands and node.norm_top - band_starts[-1] <= tol:
+                bands[-1].append(node)
+            else:
+                bands.append([node])
+                band_starts.append(node.norm_top)
+        # Split each band into cells on horizontal gaps. Bias toward
+        # splitting: merging two columns loses structure, while an over-split
+        # cell still clusters into a real column.
+        row_cells: list[list[list[BridgeNode]]] = []
+        for band in bands:
+            by_x = sorted(band, key=lambda n: n.norm_left)
+            row: list[list[BridgeNode]] = [[by_x[0]]]
+            for node in by_x[1:]:
+                prev = row[-1][-1]
+                gap = node.norm_left - prev.norm_right
+                width = max(prev.norm_right - prev.norm_left, 1e-6)
+                if gap > max(0.3 * width, 0.005):
+                    row.append([node])
+                else:
+                    row[-1].append(node)
+            row_cells.append(row)
+        # Only dense bands (2+ cells) form table runs; single-cell prose
+        # bands split the page so paragraphs are never absorbed. Ragged
+        # edge rows (e.g. logo fragments abutting the grid) are trimmed.
+        runs: list[list[int]] = []
+        current: list[int] = []
+        for idx, row in enumerate(row_cells):
+            if len(row) >= 2:
+                current.append(idx)
+            elif current:
+                runs.append(current)
+                current = []
+        if current:
+            runs.append(current)
+        grids: list[tuple[list[list[list[BridgeNode]]], int]] = []
+        for run in runs:
+            counts = [len(row_cells[i]) for i in run]
+            modal = max(set(counts), key=counts.count)
+            while len(run) >= 2 and len(row_cells[run[0]]) < 0.5 * modal:
+                run = run[1:]
+            while len(run) >= 2 and len(row_cells[run[-1]]) < 0.5 * modal:
+                run = run[:-1]
+            if len(run) < DoclingPyMuPDFMerger._FALLBACK_MIN_ROWS:
+                continue
+            block = [row_cells[i] for i in run]
+            grid = DoclingPyMuPDFMerger._assign_grid_columns(block)
+            if grid is not None:
+                grids.append(grid)
+        return grids
+
+    @staticmethod
+    def _assign_grid_columns(
+        block: list[list[list[BridgeNode]]],
+    ) -> tuple[list[list[list[BridgeNode]]], int] | None:
+        """Map block cells onto global columns; None when not table-like."""
+        centers: list[float] = []
+        for row in block:
+            for cell in row:
+                centers.append(
+                    sum((n.norm_left + n.norm_right) / 2 for n in cell) / len(cell)
+                )
+        col_of_center: dict[int, int] = {}
+        columns: list[float] = []
+        for idx in sorted(range(len(centers)), key=lambda i: centers[i]):
+            placed_col: int | None = None
+            for c_idx, c_center in enumerate(columns):
+                if abs(centers[idx] - c_center) <= 0.01:
+                    placed_col = c_idx
+                    break
+            if placed_col is None:
+                placed_col = len(columns)
+                columns.append(centers[idx])
+            col_of_center[idx] = placed_col
+        n_cols = len(columns)
+        n_rows = len(block)
+        if n_cols < DoclingPyMuPDFMerger._FALLBACK_MIN_COLS:
+            return None
+        filled = sum(1 for row in block for _ in row)
+        if filled < DoclingPyMuPDFMerger._FALLBACK_MIN_CELLS:
+            return None
+        if filled / (n_rows * n_cols) < DoclingPyMuPDFMerger._FALLBACK_MIN_FILL:
+            return None
+        grid: list[list[list[BridgeNode]]] = [
+            [[] for _ in range(n_cols)] for _ in range(n_rows)
+        ]
+        flat_idx = 0
+        for r_idx, row in enumerate(block):
+            for cell in row:
+                grid[r_idx][col_of_center[flat_idx]] = cell
+                flat_idx += 1
+        return grid, n_cols
+
+    def _emit_fallback_table(
+        self,
+        all_nodes: list[BridgeNode],
+        root: BridgeNode,
+        page_no: int,
+        grid: list[list[list[BridgeNode]]],
+        grid_idx: int = 0,
+    ) -> None:
+        """Replace consumed text nodes with an AI-table_row/cell structure."""
+        consumed: set[str] = set()
+        top = min(n.norm_top for r in grid for c in r for n in c)
+        left = min(n.norm_left for r in grid for c in r for n in c)
+        bottom = max(n.norm_bottom for r in grid for c in r for n in c)
+        right = max(n.norm_right for r in grid for c in r for n in c)
+        pdf_page = self.fitz_doc[page_no - 1]
+        page_w = float(pdf_page.rect.width)
+        page_h = float(pdf_page.rect.height)
+        table_ref = f"#/fallback-tables/{page_no}/{grid_idx}"
+        table_node = BridgeNode(
+            self_ref=table_ref,
+            parent_cref=self.body_ref,
+            level=1,
+            label="table",
+            name="TableItem",
+            text="",
+            page_no=page_no,
+            page_width=page_w,
+            page_height=page_h,
+            norm_top=top,
+            norm_left=left,
+            norm_bottom=bottom,
+            norm_right=right,
+            is_synthetic=True,
+            metadata={"role": "AI-fallback_table", "docling_self_ref": table_ref},
+        )
+        table_node.parent_id = root.id
+        root.children.append(table_node)
+        self.nodes_by_id[table_node.id] = table_node
+        self.ref_to_node[table_ref] = table_node
+        all_nodes.append(table_node)
+
+        for r_idx, grid_row in enumerate(grid):
+            row_ref = f"{table_ref}/rows/{r_idx}"
+            row_node = BridgeNode(
+                self_ref=row_ref,
+                parent_cref=table_ref,
+                level=2,
+                label="AI-TABLE_ROW",
+                name="TableRowContainer",
+                is_synthetic=True,
+                page_no=page_no,
+                page_width=page_w,
+                page_height=page_h,
+                metadata={"role": "AI-table_row", "table_row_index": r_idx},
+            )
+            row_node.parent_id = table_node.id
+            table_node.children.append(row_node)
+            self.nodes_by_id[row_node.id] = row_node
+            self.ref_to_node[row_ref] = row_node
+            for c_idx, cell_nodes in enumerate(grid_row):
+                if not cell_nodes:
+                    continue
+                cell_text = " ".join(
+                    n.text.strip()
+                    for n in sorted(cell_nodes, key=lambda n: n.norm_left)
+                )
+                c_top = min(n.norm_top for n in cell_nodes)
+                c_left = min(n.norm_left for n in cell_nodes)
+                c_bottom = max(n.norm_bottom for n in cell_nodes)
+                c_right = max(n.norm_right for n in cell_nodes)
+                cell_node = BridgeNode(
+                    self_ref=f"{row_ref}/cells/{c_idx}",
+                    parent_cref=row_ref,
+                    level=3,
+                    label="AI-TABLE_CELL",
+                    name="TableCell",
+                    text=cell_text,
+                    page_no=page_no,
+                    page_width=page_w,
+                    page_height=page_h,
+                    norm_top=c_top,
+                    norm_left=c_left,
+                    norm_bottom=c_bottom,
+                    norm_right=c_right,
+                    is_synthetic=True,
+                    metadata={
+                        "role": "AI-table_cell",
+                        "table_row_index": r_idx,
+                        "table_col_index": c_idx,
+                        "row_span": 1,
+                        "col_span": 1,
+                        "is_header": r_idx == 0,
+                    },
+                )
+                cell_node.parent_id = row_node.id
+                row_node.children.append(cell_node)
+                self.nodes_by_id[cell_node.id] = cell_node
+                for n in cell_nodes:
+                    consumed.add(n.id)
+        # Drop consumed text nodes so content is not duplicated.
+        remaining = [n for n in all_nodes if n.id not in consumed]
+        all_nodes[:] = remaining
 
     def _attach_parent_child(self, all_nodes: list[BridgeNode], root: BridgeNode) -> None:
         for node in all_nodes:
@@ -1343,6 +1622,13 @@ class DoclingPyMuPDFMerger:
                 node.norm_left = min(node.norm_left, child.norm_left)
                 node.norm_bottom = max(node.norm_bottom, child.norm_bottom)
                 node.norm_right = max(node.norm_right, child.norm_right)
+                # Groups/containers without their own provenance (e.g. docling
+                # ListGroup) inherit bounds but never page dims — without this
+                # they emit normalized 0-1 coords as points with a 0x0 page.
+                if node.page_width <= 0.0 and child.page_width > 0.0:
+                    node.page_width = child.page_width
+                if node.page_height <= 0.0 and child.page_height > 0.0:
+                    node.page_height = child.page_height
 
     @staticmethod
     def _get_sort_key(node: BridgeNode) -> tuple:

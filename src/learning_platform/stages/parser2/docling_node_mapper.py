@@ -124,6 +124,10 @@ def _map_bridge_node(node: BridgeNode, source: str) -> DocumentNode:
         # Synthetic picture nodes carry real image data (e.g. fitz fallback),
         # so they must map to a Figure, not an empty container.
         mapped = _map_content_node(node)
+    elif node.is_synthetic and node.label.lower() == "table":
+        # Synthetic fallback-table nodes carry AI-table_row children, so they
+        # must map to a TableBlock, not an empty container.
+        mapped = _map_content_node(node)
     elif node.is_synthetic:
         mapped = DocumentNode(
             id=uuid4(),
@@ -420,7 +424,19 @@ def _bbox_from_bridge(node: BridgeNode) -> BoundingBox | None:
     if node.norm_top == float("inf") or node.norm_left == float("inf"):
         return None
 
-    page_width, page_height = _page_size_from_item(node.docling_item)
+    # True page dimensions travel on the bridge node (set from the PDF
+    # rect during geometry extraction). Fall back to the item-provenance
+    # size only for nodes that never passed through geometry extraction
+    # (e.g. synthetic containers).
+    if node.page_width > 0.0 and node.page_height > 0.0:
+        page_width, page_height = node.page_width, node.page_height
+    else:
+        page_width, page_height = _page_size_from_item(node.docling_item)
+    if page_width <= 0.0 or page_height <= 0.0:
+        # No usable page dims (e.g. prov-less group): emitting normalized
+        # 0-1 fractions as points with a 0x0 page corrupts downstream
+        # consumers. Callers keep the default empty BoundingBox instead.
+        return None
     x = node.norm_left * page_width if page_width > 0.0 else node.norm_left
     y = node.norm_top * page_height if page_height > 0.0 else node.norm_top
     right = node.norm_right * page_width if page_width > 0.0 else node.norm_right

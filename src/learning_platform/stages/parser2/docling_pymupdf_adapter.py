@@ -121,6 +121,14 @@ class Parser2Adapter:
             nodes=all_nodes,
         )
 
+        # all_nodes is already a pre-order flattening, but each node still
+        # carries its children links — rebuild_index would walk them again
+        # and duplicate every nested node. Drop the links (parent_id
+        # pointers are intact) so rebuild takes the flat path and
+        # reconstructs children exactly once.
+        for flat_node in all_nodes:
+            flat_node.children.clear()
+
         doc.rebuild_index()
 
         if _LOG.isEnabledFor(logging.DEBUG):
