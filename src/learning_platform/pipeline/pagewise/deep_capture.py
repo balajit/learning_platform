@@ -138,6 +138,7 @@ def _run_batch(
             batch_pdf = str(Path(tmpdir) / "batch.pdf")
             tmp.save(batch_pdf)
             envelope = parser.parse(batch_pdf)  # type: ignore[union-attr]
+        from learning_platform.pipeline.pagewise.nodes import flatten_nodes
         from learning_platform.pipeline.pagewise.scripts import polish_page_nodes
 
         doc = envelope.documents[0]
@@ -152,7 +153,7 @@ def _run_batch(
         polished: dict[int, list[dict]] = {}
         for batch_idx, pno in enumerate(page_nos):
             try:
-                polished[pno] = polish_page_nodes(tmp[batch_idx], by_page[pno])
+                polished[pno] = polish_page_nodes(tmp[batch_idx], flatten_nodes(by_page[pno]))
             except Exception:  # noqa: BLE001 — polish is best-effort
                 _LOG.debug("polish failed for page %s; keeping raw nodes", pno)
                 polished[pno] = by_page[pno]

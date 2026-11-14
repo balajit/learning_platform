@@ -159,3 +159,69 @@ def test_safety_check_tolerates_curly_quotes() -> None:
 
     out = recover_node_text(FakePage(), (0, 85, 200, 105), "Let's examine 1s 2")
     assert out == "Let\u2019s examine 1s²"
+
+
+def test_order_columns_two_column_page() -> None:
+    from learning_platform.pipeline.pagewise.scripts import order_columns
+
+    def text_node(text, box):
+        return {
+            "content": {"type": "text_item", "text": {"runs": [{"text": text}]}},
+            "bbox": {
+                "x": box[0],
+                "y": box[1],
+                "width": box[2] - box[0],
+                "height": box[3] - box[1],
+            },
+        }
+
+    # Zigzag input: right-column top, left-column top, right second, left second.
+    nodes = [
+        text_node("R1", (300, 100, 500, 120)),
+        text_node("L1", (50, 100, 250, 120)),
+        text_node("R2", (300, 140, 500, 160)),
+        text_node("L2", (50, 140, 250, 160)),
+        text_node("Title", (50, 50, 500, 80)),
+    ]
+    out = order_columns(nodes)
+    texts = [
+        n["content"]["text"]["runs"][0]["text"] for n in out
+    ]
+    assert texts == ["Title", "L1", "L2", "R1", "R2"]
+
+
+def test_demote_picture_children() -> None:
+    from learning_platform.pipeline.pagewise.scripts import demote_picture_children
+
+    fig = {
+        "content": {"type": "figure"},
+        "bbox": {"x": 0, "y": 0, "width": 200, "height": 200},
+        "metadata": {},
+    }
+    nav = {
+        "content": {"type": "text_item", "text": {"runs": [{"text": "CONTENTS"}]}},
+        "bbox": {"x": 10, "y": 10, "width": 60, "height": 12},
+        "metadata": {"docling_parent_ref": "#/pictures/1"},
+    }
+    prose = {
+        "content": {"type": "text_item", "text": {"runs": [{"text": "Real prose."}]}},
+        "bbox": {"x": 10, "y": 300, "width": 60, "height": 12},
+        "metadata": {"docling_parent_ref": "#/body"},
+    }
+    out = demote_picture_children([nav, prose, fig])
+    assert len(out) == 2
+    assert fig["metadata"]["figure_labels"] == ["CONTENTS"]
+
+
+def test_drop_exact_duplicates() -> None:
+    from learning_platform.pipeline.pagewise.scripts import drop_exact_duplicates
+
+    def text_node(text):
+        return {"content": {"type": "text_item", "text": {"runs": [{"text": text}]}}}
+
+    nodes = [
+        text_node("The overall charge on one formula unit of this compound is zero."),
+        text_node("Something else entirely here."),
+        text_node("The overall charge on one formula unit of this compound is zero."),
+    ]
+    assert len(drop_exact_duplicates(nodes)) == 2

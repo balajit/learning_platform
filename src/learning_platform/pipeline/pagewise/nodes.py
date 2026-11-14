@@ -3,6 +3,32 @@
 from __future__ import annotations
 
 
+def flatten_nodes(nodes: list[dict]) -> list[dict]:
+    """Flatten nested node trees to a top-level list (children emptied).
+
+    Deep-parser output nests bridge children inside canonical nodes; any
+    content hidden in ``children`` escapes per-page passes (enrichment,
+    polish, dedup) yet still reaches the assembler via tree walks.  Pagewise
+    stages operate on flat per-page lists, so persist flattened nodes.
+    ``parent_id`` is retained, so ``rebuild_index()`` can restore the tree
+    whenever pipeline1 code needs it.
+    """
+    flat: list[dict] = []
+
+    def _walk(node: dict) -> None:
+        if not isinstance(node, dict):
+            return
+        children = node.get("children") or []
+        node["children"] = []
+        flat.append(node)
+        for child in children:
+            _walk(child)
+
+    for node in nodes:
+        _walk(node)
+    return flat
+
+
 def pages_from_rows(rows: list) -> list:
     """Rebuild PageContexts from stored page rows.
 

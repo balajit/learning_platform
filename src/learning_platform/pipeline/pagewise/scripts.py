@@ -295,8 +295,20 @@ def polish_page_nodes(page: object, nodes: list[dict]) -> list[dict]:
             table_texts.extend(_table_strings(node["content"]))
     nodes = drop_table_duplicates(nodes, table_texts)
 
+    # 2b. Drop exact-duplicate prose (Docling sometimes emits the same
+    # paragraph twice at different positions).
+    nodes = drop_exact_duplicates(nodes)
+
     # 3. Demote diagram-label fragments onto their figure.
-    return demote_figure_labels(nodes)
+    nodes = demote_figure_labels(nodes)
+
+    # 3b. Demote picture-parented text (graphic-embedded nav buttons like
+    # CONTENTS, equation fragments, diagram labels) onto figures.
+    nodes = demote_picture_children(nodes)
+
+    # 4. Column-major reading order (multi-column pages otherwise
+    # interleave: left-column captions land after right-column prose).
+    return order_columns(nodes)
 
 
 def _recover_content_text(page: object, box: tuple, content: dict) -> None:
@@ -530,6 +542,116 @@ def _node_plain_text(content: dict) -> str:
     return ""
 
 
+def drop_exact_duplicates(nodes: list[dict]) -> list[dict]:
+    """Drop repeated prose nodes with identical text (same page)."""
+    seen: set[str] = set()
+    kept: list[dict] = []
+    for node in nodes:
+        content = node.get("content", {}) if isinstance(node, dict) else {}
+        if content.get("type") in ("text_item", "paragraph", "text"):
+            key = _collapse(_node_plain_text(content))
+            if len(key) > 20 and key in seen:
+                continue
+            seen.add(key)
+        kept.append(node)
+    return kept
+
+
+def demote_picture_children(nodes: list[dict]) -> list[dict]:
+    """Move graphic-embedded text onto the nearest figure.
+
+    Docling parents text found inside graphics under ``#/pictures/*``
+    (nav buttons, diagram labels, equation fragments, sidebar art text).
+    Short fragments join the figure's labels; longer passages stay as
+    prose so sidebars are not lost.
+    """
+    figures = [
+        n
+        for n in nodes
+        if isinstance(n, dict) and n.get("content", {}).get("type") == "figure"
+    ]
+    if not figures:
+        return nodes
+    kept: list[dict] = []
+    for node in nodes:
+        content = node.get("content", {}) if isinstance(node, dict) else {}
+        parent = ""
+        if isinstance(node, dict):
+            parent = str((node.get("metadata", {}) or {}).get("docling_parent_ref", ""))
+        if (
+            content.get("type") in ("text_item", "paragraph", "text")
+            and parent.startswith("#/pictures/")
+        ):
+            text = _node_plain_text(content)
+            if len(text) < 300:
+                box = _node_box(node)
+                owner = node
+                best = -1.0
+                if box is not None:
+                    for fig in figures:
+                        fb = _node_box(fig)
+                        if not fb:
+                            continue
+                        score = _overlap_ratio(box, fb)
+                        if score > best:
+                            best = score
+                            owner = fig
+                else:
+                    owner = figures[0]
+                if owner is not node:
+                    meta = owner.setdefault("metadata", {})
+                    labels = meta.setdefault("figure_labels", [])
+                    if text.strip():
+                        labels.append(text.strip())
+                    continue
+        kept.append(node)
+    return kept
+
+
+def order_columns(nodes: list[dict]) -> list[dict]:
+    """Sort nodes into column-major reading order.
+
+    Nodes cluster by horizontal position; narrow columns sort left to
+    right, each top to bottom.  Full-width nodes (width > 70% of the
+    page) sort in the first column by vertical position.
+    """
+    positioned: list[tuple[dict, tuple | None]] = [
+        (n, _node_box(n) if isinstance(n, dict) else None) for n in nodes
+    ]
+    with_box = [(n, b) for n, b in positioned if b is not None]
+    without_box = [n for n, b in positioned if b is None]
+    if not with_box:
+        return nodes
+    page_w = max(b[2] for _, b in with_box) or 1.0
+    starts: list[float] = []
+    current_max_right = float("-inf")
+    for _, b in sorted(with_box, key=lambda nb: nb[1][0]):
+        if (b[2] - b[0]) > 0.7 * page_w:
+            continue
+        if not starts or b[0] - current_max_right > 0.05 * page_w:
+            starts.append(b[0])
+            current_max_right = b[2]
+        else:
+            current_max_right = max(current_max_right, b[2])
+    starts.sort()
+
+    def column_of(b: tuple) -> int:
+        if (b[2] - b[0]) > 0.7 * page_w:
+            return 0
+        col = 0
+        for s in starts[1:]:
+            if b[0] >= s - 1e-9:
+                col += 1
+        return col
+
+    with_box.sort(key=lambda nb: (column_of(nb[1]), nb[1][1], nb[1][0]))
+    ordered = [n for n, _ in with_box]
+    # Geometry-less nodes keep their relative order at the end.
+    ordered.extend(without_box)
+    # Stable: figures/tables without overlap stay where the sort puts them.
+    return ordered
+
+
 def demote_figure_labels(nodes: list[dict]) -> list[dict]:
     """Move short fragments overlapping figures onto the figure as labels."""
     figures = [
@@ -567,6 +689,17 @@ def demote_figure_labels(nodes: list[dict]) -> list[dict]:
 
 def _node_box(node: dict) -> tuple | None:
     bbox = node.get("bbox") or {}
+    if isinstance(bbox, (list, tuple)) and len(bbox) == 4:
+        # Scan-path form: [x0, y0, x1, y1] in points.
+        try:
+            x0, y0, x1, y1 = (float(v) for v in bbox)
+        except (TypeError, ValueError):
+            return None
+        if x1 <= x0 or y1 <= y0:
+            return None
+        return (x0, y0, x1, y1)
+    if not isinstance(bbox, dict):
+        return None
     try:
         x = float(bbox.get("x", 0))
         y = float(bbox.get("y", 0))

@@ -222,3 +222,20 @@ async def test_attach_completed_units(session_factory, albert_pdf) -> None:
         n = await attach_completed_units(session, proc.id, uuid.uuid4())
         await session.commit()
         assert n == 1
+
+
+def test_flatten_nodes_empties_children() -> None:
+    from learning_platform.pipeline.pagewise.nodes import flatten_nodes
+
+    nodes = [
+        {
+            "id": "a",
+            "content": {"type": "paragraph", "text": {"runs": [{"text": "hi"}]}},
+            "children": [
+                {"id": "b", "content": {"type": "text_item", "text": {"runs": [{"text": "x"}]}}, "children": []},
+            ],
+        }
+    ]
+    flat = flatten_nodes(nodes)
+    assert [n["id"] for n in flat] == ["a", "b"]
+    assert all(n["children"] == [] for n in flat)

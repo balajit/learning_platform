@@ -108,12 +108,14 @@ async def scan_unit_pages(
     )
     count = 0
     for page_no, nodes in nodes_by_page.items():
+        from learning_platform.pipeline.pagewise.scripts import order_columns
+
         await page_repo.upsert_page(
             process_id,
             page_no,
             unit_id=unit.id,  # type: ignore[union-attr]
             depth=PAGE_SCANNED,
-            nodes_json=nodes,
+            nodes_json=order_columns(nodes),
         )
         count += 1
         if commit_each_page:
