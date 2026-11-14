@@ -1504,6 +1504,138 @@ class TestMapperContentPassthrough:
         assert mapped.content.format == "PNG"
 
 
+class TestKeyValueAreaMapping:
+    def _kv_group(self, fragments: list[tuple[str, float, float]]) -> BridgeNode:
+        from learning_platform.stages.parser2.docling_pymupdf_merger import BridgeNode
+
+        group = BridgeNode(
+            self_ref="#/groups/1",
+            parent_cref="#/body",
+            label="key_value_area",
+            name="GroupItem",
+            text="",
+            page_no=1,
+            page_width=612.0,
+            page_height=792.0,
+            norm_left=0.1,
+            norm_top=0.1,
+            norm_right=0.9,
+            norm_bottom=0.5,
+        )
+        for i, (text, x0, y0) in enumerate(fragments):
+            group.children.append(
+                BridgeNode(
+                    self_ref=f"#/texts/{i}",
+                    parent_cref="#/groups/1",
+                    label="text",
+                    name="TextItem",
+                    text=text,
+                    page_no=1,
+                    page_width=612.0,
+                    page_height=792.0,
+                    norm_left=x0 / 612.0,
+                    norm_top=y0 / 792.0,
+                    norm_right=(x0 + 60.0) / 612.0,
+                    norm_bottom=(y0 + 10.0) / 792.0,
+                )
+            )
+        return group
+
+    def test_two_column_pairs_become_table(self) -> None:
+        root = BridgeNode(self_ref="#/body", label="AI-BODY", name="Body")
+        # Two y-bands; each band has left key + right value with a wide gap.
+        group = self._kv_group(
+            [
+                ("NO3", 70.0, 150.0),
+                ("nitrate", 350.0, 150.0),
+                ("SO4", 70.0, 170.0),
+                ("sulfate", 350.0, 170.0),
+            ]
+        )
+        root.children.append(group)
+
+        canonical_root = build_document_tree(
+            BridgeDocument(root=root, source="test.pdf", title="Test", page_count=1),
+            "test.pdf",
+        )
+        assert len(canonical_root.children) == 1
+        kv_node = canonical_root.children[0]
+        assert isinstance(kv_node.content, TableBlock)
+        assert kv_node.content.column_count == 2
+        assert kv_node.content.row_count == 2
+        first_row = ["".join(r.text for r in c.content) for c in kv_node.content.rows[0].cells]
+        assert first_row == ["NO3", "nitrate"]
+
+    def test_each_x_separated_fragment_gets_own_cell(self) -> None:
+        # Matching grid: four formulas on one row, four names on the next.
+        # Fragments must not merge sideways (live chap08 p16 case).
+        root = BridgeNode(self_ref="#/body", label="AI-BODY", name="Body")
+        group = self._kv_group(
+            [
+                ("NO3", 70.0, 150.0),
+                ("NO2", 200.0, 150.0),
+                ("SO4", 330.0, 150.0),
+                ("SO3", 460.0, 150.0),
+                ("nitrate", 70.0, 170.0),
+                ("nitrite", 200.0, 170.0),
+                ("sulfate", 330.0, 170.0),
+                ("sulfite", 460.0, 170.0),
+            ]
+        )
+        root.children.append(group)
+
+        canonical_root = build_document_tree(
+            BridgeDocument(root=root, source="test.pdf", title="Test", page_count=1),
+            "test.pdf",
+        )
+        kv_node = canonical_root.children[0]
+        assert isinstance(kv_node.content, TableBlock)
+        assert kv_node.content.column_count == 4
+        assert kv_node.content.row_count == 2
+        first_row = ["".join(r.text for r in c.content) for c in kv_node.content.rows[0].cells]
+        assert first_row == ["NO3", "NO2", "SO4", "SO3"]
+
+    def test_single_column_list_falls_through_to_children(self) -> None:
+        root = BridgeNode(self_ref="#/body", label="AI-BODY", name="Body")
+        # One fragment per y-band, narrow x: a plain list, not a grid.
+        group = self._kv_group(
+            [
+                ("29. NaBr", 70.0, 150.0),
+                ("30. CaCl2", 70.0, 170.0),
+            ]
+        )
+        root.children.append(group)
+
+        canonical_root = build_document_tree(
+            BridgeDocument(root=root, source="test.pdf", title="Test", page_count=1),
+            "test.pdf",
+        )
+        # Transparent container with 2 nested passthrough text children.
+        assert len(canonical_root.children) == 1
+        container = canonical_root.children[0]
+        assert container.content.type == "paragraph"
+        texts = [
+            n.content.text.plain_text
+            for n in container.children
+            if n.content.type == "text_item"
+        ]
+        assert texts == ["29. NaBr", "30. CaCl2"]
+
+    def test_no_warning_logged_for_key_value_area(self, caplog) -> None:
+        import logging
+
+        root = BridgeNode(self_ref="#/body", label="AI-BODY", name="Body")
+        root.children.append(
+            self._kv_group([("NO3", 70.0, 150.0), ("nitrate", 350.0, 150.0)])
+        )
+        with caplog.at_level(logging.WARNING, logger="learning_platform.stages.parser2.docling_node_mapper"):
+            build_document_tree(
+                BridgeDocument(root=root, source="test.pdf", title="Test", page_count=1),
+                "test.pdf",
+            )
+        assert not any("key_value_area" in r.message for r in caplog.records)
+
+
 def _grid_text_node(
     text: str,
     col: int,

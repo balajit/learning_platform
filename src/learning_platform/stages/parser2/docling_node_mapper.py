@@ -54,12 +54,16 @@ def _build_children(
     id_map: dict[str, DocumentNode],
 ) -> None:
     for child in bridge_parent.children:
-        if (
-            isinstance(parent_node.content, TableBlock)
-            and child.metadata.get("role") == "AI-table_row"
-        ):
-            # Rows/cells are folded into TableBlock.rows by _build_table_block.
-            continue
+        if isinstance(parent_node.content, TableBlock):
+            if child.metadata.get("role") == "AI-table_row":
+                # Rows/cells are folded into TableBlock.rows by _build_table_block.
+                continue
+            if parent_node.metadata.get("role") == "AI-kv_table" and child.id in set(
+                parent_node.metadata.get("AI-kv_child_ids", [])
+            ):
+                # Key/value fragments are folded into the KV table cells
+                # by _map_key_value_node; emitting them again would duplicate.
+                continue
         mapped_child = _map_bridge_node(child, source)
         mapped_child.parent_id = parent_node.id
         parent_node.children.append(mapped_child)
@@ -194,6 +198,19 @@ def _map_content_node(node: BridgeNode) -> DocumentNode:
         return DocumentNode(id=uuid4(), content=figure)
     if name == "TextItem" or lowered in {"text", "paragraph", "caption"}:
         return _make_text_node(node)
+    if lowered == "key_value_area":
+        # Docling layout group of key/value pairs (GroupItem with an empty
+        # own text and TextItem children).  Pair children into a 2-column
+        # table when geometry supports it; otherwise fall through to a
+        # transparent container so the children flow normally (no warning).
+        mapped_kv = _map_key_value_node(node)
+        if mapped_kv is not None:
+            return mapped_kv
+        return DocumentNode(
+            id=uuid4(),
+            content=Paragraph(text=StyledText(runs=[])),
+            metadata={"role": "AI-container", "label": node.label or "AI-CONTAINER"},
+        )
     elif name == "GroupItem" and lowered == "unspecified":
         # Unclassified group container: emit an empty structural node, never
         # debug prose.  Leaking "GroupItem with ..." into canonical text
@@ -206,7 +223,156 @@ def _map_content_node(node: BridgeNode) -> DocumentNode:
 
     return _map_missing_node(node)
 
-def _map_missing_node(node:BridgeNode):
+def _map_key_value_node(node: BridgeNode) -> DocumentNode | None:
+    """Map a Docling ``key_value_area`` group to a 2-column TableBlock.
+
+    The group itself carries no text; its TextItem children hold the
+    fragments.  Children sharing a y-band form (key, value) rows; bands
+    are split on wide x-gaps into cells.  Returns None when no pairable
+    rows exist, letting the caller fall back to a transparent container
+    so children flow normally.
+
+    Consumed children are recorded on the mapped node
+    (``AI-kv_child_ids``) so ``_build_children`` can fold them into the
+    table instead of emitting them twice.
+    """
+    candidates = [
+        c
+        for c in (node.children or [])
+        if isinstance(getattr(c, "text", ""), str) and c.text.strip()
+    ]
+    # Only plain text fragments participate; figures/headings flow through.
+    candidates = [
+        c
+        for c in candidates
+        if type(c).__name__ == "BridgeNode"
+        and (
+            (c.label or "").lower() in {"text", "paragraph", "caption"}
+            or c.name in {"TextItem", "Text", "Paragraph"}
+        )
+    ]
+    candidates = [c for c in candidates if (c.text or "").strip()]
+    if len(candidates) < 2:
+        return None
+
+    import math
+
+    def _has_geometry(n: BridgeNode) -> bool:
+        try:
+            return math.isfinite(float(n.norm_top)) and math.isfinite(float(n.norm_left))
+        except (TypeError, ValueError):
+            return False
+
+    # Without geometry there is no way to pair keys with values; pairing
+    # blindly would scramble content, so fall back to a transparent container.
+    candidates = [c for c in candidates if _has_geometry(c)]
+    if len(candidates) < 2:
+        return None
+
+    def _height(n: BridgeNode) -> float:
+        try:
+            return max(float(n.norm_bottom) - float(n.norm_top), 1e-6)
+        except (TypeError, ValueError):
+            return 1e-6
+
+    heights = sorted(_height(n) for n in candidates)
+    median_h = heights[len(heights) // 2]
+    tol = max(0.6 * median_h, 0.005)
+
+    ordered = sorted(
+        candidates,
+        key=lambda n: (
+            float(n.norm_top) if n.norm_top != float("inf") else float("inf"),
+            float(n.norm_left) if n.norm_left != float("inf") else float("inf"),
+        ),
+    )
+    gap_tol = max(tol, 0.01)
+
+    # Y-band rows; full-width nodes get their own row.
+    bands: list[list[BridgeNode]] = []
+    band_starts: list[float] = []
+    for cand in ordered:
+        top = float(cand.norm_top)
+        if _is_full_width(cand.norm_left, cand.norm_right):
+            bands.append([cand])
+            band_starts.append(top)
+            continue
+        if not bands or top - band_starts[-1] > tol:
+            bands.append([cand])
+            band_starts.append(top)
+        else:
+            bands[-1].append(cand)
+
+    cell_rows: list[list[list[BridgeNode]]] = []
+    for band in bands:
+        by_x = sorted(band, key=lambda n: float(n.norm_left))
+        groups: list[list[BridgeNode]] = [[by_x[0]]]
+        for prev, cur in zip(by_x, by_x[1:]):
+            if _is_full_width(cur.norm_left, cur.norm_right):
+                # Full-width node: its own row, never merged sideways.
+                cell_rows.append([[cur]])
+                groups = []
+                continue
+            gap = float(cur.norm_left) - float(prev.norm_right)
+            if gap > gap_tol:
+                groups.append([cur])
+            elif groups:
+                groups[-1].append(cur)
+            else:
+                groups.append([cur])
+        # One band = one table row; x-groups are its cells.
+        if groups:
+            cell_rows.append(groups)
+    # Keep only non-empty rows; require at least one 2-cell row,
+    # otherwise this is a plain list, not a key/value grid.
+    cell_rows = [r for r in cell_rows if r]
+    if not any(len(r) >= 2 for r in cell_rows):
+        return None
+
+    table_rows: list[TableRow] = []
+    column_count = max(len(r) for r in cell_rows)
+    consumed: list[str] = []
+    for row_groups in cell_rows:
+        cells: list[CanTableCell] = []
+        for col_idx, group in enumerate(row_groups):
+            # Fragments within one x-group are one cell: join with spaces.
+            ordered_group = sorted(group, key=lambda n: float(n.norm_left))
+            text = " ".join((n.text or "").strip() for n in ordered_group).strip()
+            cells.append(
+                CanTableCell(
+                    content=[TextRun(text=text, style=_inline_style(ordered_group[0]))],
+                    row_span=1,
+                    col_span=column_count if len(row_groups) == 1 else 1,
+                    header=False,
+                    metadata={"table_col_index": col_idx},
+                )
+            )
+            consumed.extend(n.id for n in group)
+        table_rows.append(TableRow(cells=cells, is_header=False, metadata={}))
+    return DocumentNode(
+        id=uuid4(),
+        content=TableBlock(rows=table_rows, headers=[], row_count=len(table_rows), column_count=column_count),
+        metadata={
+            "role": "AI-kv_table",
+            "label": node.label or "key_value_area",
+            "AI-kv_child_ids": consumed,
+        },
+    )
+
+
+def _is_full_width(norm_left: float, norm_right: float) -> bool:
+    """True when a node spans most of the page width.
+
+    Bridge geometry is normalized (0..1), so the threshold is a fraction.
+    """
+    try:
+        width = float(norm_right) - float(norm_left)
+    except (TypeError, ValueError):
+        return False
+    return width > 0.7
+
+
+def _map_missing_node(node: BridgeNode):
     # ... existing mapping checks ...
 
     # Fallback for unmapped or custom Docling item types
