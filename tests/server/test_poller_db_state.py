@@ -287,7 +287,7 @@ async def test_process_pending_uses_service_process(
 
     async with session_factory() as session:
         repo = DocumentProcessRepository(session)
-        row = await repo.create_entry(rel_path, str(abs_path))
+        row = await repo.create_entry(rel_path, str(abs_path), run_mode="process")
         row_id = row.id
         await session.commit()
 
@@ -327,7 +327,7 @@ async def test_process_pending_requeues_stuck_processing_rows(
 
     async with session_factory() as session:
         repo = DocumentProcessRepository(session)
-        row = await repo.create_entry(rel_path, str(abs_path))
+        row = await repo.create_entry(rel_path, str(abs_path), run_mode="process")
         await repo.mark_processing(row)
         row_id = row.id
         await session.commit()
@@ -361,7 +361,7 @@ async def test_process_pending_does_not_reprocess_after_initial_run(
 
     async with session_factory() as session:
         repo = DocumentProcessRepository(session)
-        row = await repo.create_entry(rel_path, str(abs_path))
+        row = await repo.create_entry(rel_path, str(abs_path), run_mode="process")
         row_id = row.id
         await session.commit()
 

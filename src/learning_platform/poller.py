@@ -83,13 +83,30 @@ class FilePoller:
 
     async def _run(self) -> None:
         """Main polling loop."""
+        iteration = 0
         while not self._stop_event.is_set():
             try:
                 await self._sync_registry_to_db()
                 await self._process_pending()
+                iteration += 1
+                # Backfill LLM-degraded concept stages when the gateway is
+                # back (probe-gated, ~every 6th iteration to bound latency).
+                if iteration % 6 == 0:
+                    await self._backfill_degraded()
             except Exception:
                 _LOG.exception("Poller iteration failed")
             await asyncio.sleep(self._poll_interval)
+
+    async def _backfill_degraded(self) -> None:
+        """Rerun degraded pagewise stages whose capability recovered."""
+        try:
+            from learning_platform.pipeline.pagewise.runner import backfill_concepts
+
+            fixed = await backfill_concepts(self._session_factory)
+            if fixed:
+                _LOG.info("Backfilled %d degraded unit concept stages", fixed)
+        except Exception:
+            _LOG.exception("Pagewise backfill failed")
 
     # ── registry.txt → lp_document_process ───────────────────────────────────
 
@@ -281,14 +298,15 @@ class FilePoller:
                 if getattr(proc, "run_mode", None) == "pagewise":
                     from learning_platform.pipeline.pagewise.runner import run_pagewise
 
-                    await run_pagewise(proc_id, proc.abs_path, self._session_factory)
-                else:
-                    await self._service.process(
-                        proc.abs_path,
-                        session=session,
-                        document_process_id=proc_id,
-                        dedupe_by_source=False,
-                    )
+                    summary = await run_pagewise(proc_id, proc.abs_path, self._session_factory)
+                    await self._finish_pagewise(proc_id, summary)
+                    return
+                await self._service.process(
+                    proc.abs_path,
+                    session=session,
+                    document_process_id=proc_id,
+                    dedupe_by_source=False,
+                )
         except Exception:
             _LOG.exception("Processing failed: %s", proc.abs_path)
             async with self._session_factory() as session:
@@ -325,6 +343,58 @@ class FilePoller:
             proc_id,
             proc.abs_path,
         )
+
+    async def _finish_pagewise(self, proc_id: UUID, summary: dict[str, int]) -> None:
+        """Mark a pagewise process completed / retry-partial / failed.
+
+        The runner is resume-safe (finished units are skipped), so partial
+        work retries cheaply; max retries still bounds the loop.
+        """
+        from learning_platform.infrastructure.persistence.repositories.document_process import (
+            DocumentProcessRepository,
+        )
+
+        total = summary.get("units_total", 0)
+        failed = summary.get("units_failed", 0)
+        complete = summary.get("units_complete", 0)
+        attached = summary.get("attached", 0)
+        async with self._session_factory() as session:
+            repo = DocumentProcessRepository(session)
+            proc = await repo.find_by_id(proc_id)
+            if proc is None or proc.status != "processing":
+                return
+            if total and failed == 0:
+                await repo.mark_completed(proc)
+                _LOG.info(
+                    "Pagewise completed for process_id=%s (%d units, %d attached)",
+                    proc_id,
+                    total,
+                    attached,
+                )
+            elif complete > 0 or attached > 0:
+                if proc.retry_count + 1 >= proc.max_retries:
+                    await repo.mark_failed(
+                        proc,
+                        f"Pagewise partial: {complete}/{total} units, {attached} attached",
+                    )
+                else:
+                    await repo.mark_retry(
+                        proc,
+                        f"Pagewise partial: {complete}/{total} units, {attached} attached",
+                    )
+                _LOG.info(
+                    "Pagewise partial for process_id=%s (%d/%d units, %d attached)",
+                    proc_id,
+                    complete,
+                    total,
+                    attached,
+                )
+            else:
+                if proc.retry_count + 1 >= proc.max_retries:
+                    await repo.mark_failed(proc, "Pagewise: no units completed")
+                else:
+                    await repo.mark_retry(proc, "Pagewise: no units completed")
+            await session.commit()
 
 
 class BookProcessPoller:

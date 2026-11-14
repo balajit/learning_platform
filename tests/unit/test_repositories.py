@@ -442,7 +442,7 @@ class TestDocumentProcessRepository:
         await repo.requeue_processing_after_restart(row, "Recovered")
 
         assert row.status == "pending"
-        assert row.run_mode == "retry"
+        assert row.run_mode == "pagewise"
         assert row.error_message == "Recovered"
 
     async def test_mark_book_pending_sets_processing(self, session: AsyncSession) -> None:

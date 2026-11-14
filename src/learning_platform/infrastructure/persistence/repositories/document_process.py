@@ -84,7 +84,7 @@ class DocumentProcessRepository(BaseRepository[DocumentProcessRow]):
         source: str,
         abs_path: str,
         *,
-        run_mode: str = "process",
+        run_mode: str = "pagewise",
         source_type: str | None = None,
         original_process_id: UUID | None = None,
         root_process_id: UUID | None = None,
@@ -155,7 +155,10 @@ class DocumentProcessRepository(BaseRepository[DocumentProcessRow]):
     async def mark_retry(self, row: DocumentProcessRow, error_message: str) -> None:
         row = await self._session.merge(row)
         row.status = "pending"
-        row.run_mode = "retry"
+        # Pagewise rows retry through the pagewise runner (which skips
+        # finished units); only legacy rows fall back to resume mode.
+        if row.run_mode != "pagewise":
+            row.run_mode = "retry"
         row.retry_count += 1
         row.error_message = error_message
         try:
@@ -190,6 +193,21 @@ class DocumentProcessRepository(BaseRepository[DocumentProcessRow]):
         row.resume_state_json = None
         row.error_message = None
         row.error_code = None  # Wave 3
+        row.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
+        await self._session.flush()
+
+    async def touch(
+        self, row: DocumentProcessRow, stage: str | None = None
+    ) -> None:
+        """Heartbeat: bump updated_at (and optionally last completed stage).
+
+        Long pagewise runs call this per unit so a live-but-slow process
+        is distinguishable from a stuck one.
+        """
+        row = await self._session.merge(row)
+        if stage is not None:
+            row.last_completed_stage = stage
+            row.failed_stage = None
         row.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
         await self._session.flush()
 
@@ -264,7 +282,9 @@ class DocumentProcessRepository(BaseRepository[DocumentProcessRow]):
     ) -> None:
         row = await self._session.merge(row)
         row.status = "pending"
-        row.run_mode = "retry"
+        # Preserve pagewise routing across restarts; legacy rows resume.
+        if row.run_mode != "pagewise":
+            row.run_mode = "retry"
         row.error_message = message
         try:
             from learning_platform.pipeline.errors import classify_error
