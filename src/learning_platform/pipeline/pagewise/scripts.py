@@ -299,16 +299,27 @@ def polish_page_nodes(page: object, nodes: list[dict]) -> list[dict]:
     # paragraph twice at different positions).
     nodes = drop_exact_duplicates(nodes)
 
-    # 3. Demote diagram-label fragments onto their figure.
+    # 2c. Column-major reading order (multi-column pages otherwise
+    # interleave: left-column captions land after right-column prose).
+    nodes = order_columns(nodes)
+
+    # 3. Layout structure: multi-column regions as tables (order- and
+    # spacing-preserving), ruled/filled boxes as note boxes.  Runs before
+    # demote so note captions are still present as text.
+    from learning_platform.pipeline.pagewise.layout import layout_page
+
+    try:
+        nodes = layout_page(page, nodes)
+    except Exception:  # noqa: BLE001 — layout is best-effort
+        _LOG.debug("layout failed for page; keeping polished nodes")
+
+    # 4. Demote diagram-label fragments onto their figure.
     nodes = demote_figure_labels(nodes)
 
-    # 3b. Demote picture-parented text (graphic-embedded nav buttons like
+    # 5. Demote picture-parented text (graphic-embedded nav buttons like
     # CONTENTS, equation fragments, diagram labels) onto figures.
     nodes = demote_picture_children(nodes)
-
-    # 4. Column-major reading order (multi-column pages otherwise
-    # interleave: left-column captions land after right-column prose).
-    return order_columns(nodes)
+    return nodes
 
 
 def _recover_content_text(page: object, box: tuple, content: dict) -> None:
@@ -544,15 +555,26 @@ def _node_plain_text(content: dict) -> str:
 
 def drop_exact_duplicates(nodes: list[dict]) -> list[dict]:
     """Drop repeated prose nodes with identical text (same page)."""
-    seen: set[str] = set()
+    seen: set[tuple] = set()
     kept: list[dict] = []
     for node in nodes:
         content = node.get("content", {}) if isinstance(node, dict) else {}
-        if content.get("type") in ("text_item", "paragraph", "text"):
-            key = _collapse(_node_plain_text(content))
-            if len(key) > 20 and key in seen:
+        if content.get("type") in ("text_item", "paragraph", "text", "heading", "list"):
+            text = _collapse(_node_plain_text(content))
+            box = _node_box(node)
+            geo = (
+                round(box[0], 1),
+                round(box[1], 1),
+                round(box[2], 1),
+                round(box[3], 1),
+            ) if box else None
+            # Byte-identical repeats (same text + same box) are always
+            # junk, even when short ("Objectives" emitted twice at one spot).
+            key = (content.get("type"), text, geo)
+            if text and key in seen:
                 continue
-            seen.add(key)
+            if text and (geo is not None or len(text) > 20):
+                seen.add(key)
         kept.append(node)
     return kept
 
@@ -601,7 +623,7 @@ def demote_picture_children(nodes: list[dict]) -> list[dict]:
                 if owner is not node:
                     meta = owner.setdefault("metadata", {})
                     labels = meta.setdefault("figure_labels", [])
-                    if text.strip():
+                    if text.strip() and text.strip() not in labels:
                         labels.append(text.strip())
                     continue
         kept.append(node)
@@ -680,7 +702,7 @@ def demote_figure_labels(nodes: list[dict]) -> list[dict]:
                 )
                 meta = owner.setdefault("metadata", {})
                 labels = meta.setdefault("figure_labels", [])
-                if text.strip():
+                if text.strip() and text.strip() not in labels:
                     labels.append(text.strip())
                 continue
         kept.append(node)

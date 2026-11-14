@@ -142,14 +142,25 @@ def _run_batch(
         from learning_platform.pipeline.pagewise.scripts import polish_page_nodes
 
         doc = envelope.documents[0]
+        flat = flatten_nodes(
+            [node.model_dump(mode="json") for node in doc.nodes]
+        )
         by_page: dict[int, list[dict]] = {pno: [] for pno in page_nos}
-        for node in doc.nodes:
-            idx = int(getattr(node, "page", 0)) - 1
+        dropped = 0
+        for dumped in flat:
+            idx = int(dumped.get("page", 0) or 0) - 1
             if 0 <= idx < len(page_nos):
-                dumped = node.model_dump(mode="json")
                 # Stamp the true PDF page: the parser only saw batch positions.
                 dumped["page"] = page_nos[idx]
                 by_page[page_nos[idx]].append(dumped)
+            else:
+                dropped += 1
+        if dropped:
+            _LOG.warning(
+                "deep_capture: dropped %d node(s) with unknown batch page (batch=%s)",
+                dropped,
+                page_nos,
+            )
         polished: dict[int, list[dict]] = {}
         for batch_idx, pno in enumerate(page_nos):
             try:

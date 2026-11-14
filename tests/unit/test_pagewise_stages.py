@@ -67,6 +67,104 @@ def test_pages_from_rows_preserves_all_content_types() -> None:
     assert types == ["Paragraph", "Heading"]
 
 
+def test_run_batch_maps_pages_and_skips_unknown(tmp_path) -> None:
+    import pymupdf
+
+    from learning_platform.models.document import (
+        CanonicalDocument,
+        DocumentEnvelope,
+        DocumentMetadata,
+        DocumentNode,
+        Paragraph,
+        StyledText,
+        TextRun,
+    )
+    from learning_platform.pipeline.pagewise.deep_capture import _run_batch
+
+    src = pymupdf.open()
+    for _ in range(3):
+        src.new_page()
+    pdf = str(tmp_path / "src.pdf")
+    src.save(pdf)
+    src.close()
+
+    def _node(text, page):
+        return DocumentNode(
+            content=Paragraph(text=StyledText(runs=[TextRun(text=text)])),
+            page=page,
+        )
+
+    class FakeParser:
+        def parse(self, source: str):
+            return DocumentEnvelope(documents=[
+                CanonicalDocument(
+                    source=source, title="b",
+                    metadata=DocumentMetadata(title="b"),
+                    nodes=[
+                        _node("p1a", 1), _node("p1b", 1),
+                        _node("p3a", 3),
+                        _node("nopage", 0), _node("far", 99),
+                    ],
+                )
+            ])
+
+    out = _run_batch(FakeParser(), pdf, [10, 20, 30])
+    texts = [
+        [n["content"]["text"]["runs"][0]["text"] for n in page_nodes]
+        for page_nodes in out
+    ]
+    assert texts[0] == ["p1a", "p1b"]
+    assert texts[1] == []
+    assert texts[2] == ["p3a"]
+    assert all(n["page"] in (10, 20, 30) for page_nodes in out for n in page_nodes)
+
+
+def test_run_batch_places_nested_children_on_own_page(tmp_path) -> None:
+    import pymupdf
+
+    from learning_platform.models.document import (
+        CanonicalDocument,
+        DocumentEnvelope,
+        DocumentMetadata,
+        DocumentNode,
+        Paragraph,
+        StyledText,
+        TextRun,
+    )
+    from learning_platform.pipeline.pagewise.deep_capture import _run_batch
+
+    src = pymupdf.open()
+    for _ in range(2):
+        src.new_page()
+    pdf = str(tmp_path / "src.pdf")
+    src.save(pdf)
+    src.close()
+
+    def _para(text):
+        return Paragraph(text=StyledText(runs=[TextRun(text=text)]))
+
+    child = DocumentNode(content=_para("child-on-2"), page=2)
+    parent = DocumentNode(content=_para("parent-on-1"), page=1, children=[child])
+
+    class FakeParser:
+        def parse(self, source: str):
+            return DocumentEnvelope(documents=[
+                CanonicalDocument(
+                    source=source, title="b",
+                    metadata=DocumentMetadata(title="b"), nodes=[parent]
+                )
+            ])
+
+    out = _run_batch(FakeParser(), pdf, [10, 20])
+    texts = [
+        [n["content"]["text"]["runs"][0]["text"] for n in page_nodes]
+        for page_nodes in out
+    ]
+    assert texts[0] == ["parent-on-1"]
+    assert texts[1] == ["child-on-2"]
+    assert all(n["children"] == [] for page_nodes in out for n in page_nodes)
+
+
 def test_plan_batches_groups_by_need() -> None:
     from types import SimpleNamespace
 
@@ -232,7 +330,11 @@ def test_flatten_nodes_empties_children() -> None:
             "id": "a",
             "content": {"type": "paragraph", "text": {"runs": [{"text": "hi"}]}},
             "children": [
-                {"id": "b", "content": {"type": "text_item", "text": {"runs": [{"text": "x"}]}}, "children": []},
+                {
+                    "id": "b",
+                    "content": {"type": "text_item", "text": {"runs": [{"text": "x"}]}},
+                    "children": [],
+                },
             ],
         }
     ]
