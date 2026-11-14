@@ -64,7 +64,9 @@ class TestBase:
             "lp_concepts",
             "lp_courses",
             "lp_document_images",
+            "lp_document_pages",
             "lp_document_process",
+            "lp_document_units",
             "lp_documents",
             "lp_graph_edges",
             "lp_graph_nodes",
@@ -81,11 +83,12 @@ class TestBase:
             "lp_roll_back_agent_action",
             "lp_study_plans",
             "lp_summaries",
+            "lp_unit_stage_status",
         ]
         assert table_names == expected
 
     def test_total_table_count(self) -> None:
-        assert len(Base.metadata.tables) == 35
+        assert len(Base.metadata.tables) == 38
 
 
 class TestCourseRow:

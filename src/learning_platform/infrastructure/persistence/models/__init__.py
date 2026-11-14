@@ -33,6 +33,11 @@ from learning_platform.infrastructure.persistence.models.course import CourseRow
 from learning_platform.infrastructure.persistence.models.document import CanonicalDocumentRow
 from learning_platform.infrastructure.persistence.models.document_image import DocumentImageRow
 from learning_platform.infrastructure.persistence.models.document_process import DocumentProcessRow
+from learning_platform.infrastructure.persistence.models.document_units import (
+    DocumentPageRow,
+    DocumentUnitRow,
+    UnitStageStatusRow,
+)
 from learning_platform.infrastructure.persistence.models.knowledge_graph import (
     GraphEdgeRow,
     GraphNodeRow,
@@ -74,7 +79,9 @@ __all__ = [
     "ConceptRelationshipRow",
     "ConceptRow",
     "CourseRow",
+    "DocumentPageRow",
     "DocumentProcessRow",
+    "DocumentUnitRow",
     "GraphEdgeRow",
     "GraphNodeRow",
     "KnowledgeGraphRow",
@@ -87,6 +94,7 @@ __all__ = [
     "QuizQuestionRow",
     "ReviewerPageResultRow",
     "ReviewerRunRow",
+    "UnitStageStatusRow",
     "RollBackAgentActionRow",
     "StudyPlanRow",
     "SummaryRow",

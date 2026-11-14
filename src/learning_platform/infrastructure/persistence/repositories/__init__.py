@@ -11,6 +11,11 @@ from learning_platform.infrastructure.persistence.repositories.document import D
 from learning_platform.infrastructure.persistence.repositories.document_process import (
     DocumentProcessRepository,
 )
+from learning_platform.infrastructure.persistence.repositories.document_units import (
+    DocumentPageRepository,
+    DocumentUnitRepository,
+    UnitStageStatusRepository,
+)
 from learning_platform.infrastructure.persistence.repositories.knowledge_graph import (
     KnowledgeGraphRepository,
 )
@@ -34,12 +39,15 @@ __all__ = [
     "BookProcessRepository",
     "ConceptRepository",
     "DocumentProcessRepository",
+    "DocumentPageRepository",
+    "DocumentUnitRepository",
     "DocumentRepository",
     "KnowledgeGraphRepository",
     "LearningUnitRepository",
     "PipelineLogRepository",
     "ReviewerPageResultRepository",
     "ReviewerRunRepository",
+    "UnitStageStatusRepository",
     "RollBackAgentActionRepository",
     "StudyPlanRepository",
 ]

@@ -278,12 +278,17 @@ class FilePoller:
 
         try:
             async with self._session_factory() as session:
-                await self._service.process(
-                    proc.abs_path,
-                    session=session,
-                    document_process_id=proc_id,
-                    dedupe_by_source=False,
-                )
+                if getattr(proc, "run_mode", None) == "pagewise":
+                    from learning_platform.pipeline.pagewise.runner import run_pagewise
+
+                    await run_pagewise(proc_id, proc.abs_path, self._session_factory)
+                else:
+                    await self._service.process(
+                        proc.abs_path,
+                        session=session,
+                        document_process_id=proc_id,
+                        dedupe_by_source=False,
+                    )
         except Exception:
             _LOG.exception("Processing failed: %s", proc.abs_path)
             async with self._session_factory() as session:
