@@ -42,15 +42,25 @@ class OllamaProvider(LLMProvider):
 
 
 class OpenAIProvider(LLMProvider):
-    """OpenAI API provider via langchain-openai."""
+    """OpenAI API provider via langchain-openai.
+
+    Also serves OpenAI-compatible endpoints (custom ``base_url``), in which
+    case the key may come from ``MUSE_API_KEY`` instead of ``OPENAI_API_KEY``.
+    """
 
     def create(self, settings: Settings) -> BaseChatModel:
         from langchain_openai import ChatOpenAI
 
+        key = settings.openai_api_key or settings.anthropic_api_key
+        if not key.strip():
+            raise ValueError(
+                "No LLM API key configured: set MUSE_API_KEY or OPENAI_API_KEY "
+                "for LLM_PROVIDER=openai"
+            )
         return ChatOpenAI(
             model=settings.llm_model,
             base_url=settings.llm_base_url,
-            api_key=settings.openai_api_key,
+            api_key=key,
             temperature=settings.llm_temperature,
             max_tokens=settings.llm_max_tokens,
             timeout=120000,
@@ -63,6 +73,11 @@ class AnthropicProvider(LLMProvider):
     def create(self, settings: Settings) -> BaseChatModel:
         from langchain_anthropic import ChatAnthropic
 
+        if not settings.anthropic_api_key.strip():
+            raise ValueError(
+                "No LLM API key configured: set MUSE_API_KEY or ANTHROPIC_API_KEY "
+                "for LLM_PROVIDER=anthropic"
+            )
         return ChatAnthropic(
             model=settings.llm_model,
             api_key=settings.anthropic_api_key,

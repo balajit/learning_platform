@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from pydantic import Field, model_validator
+from pydantic import AliasChoices, Field, model_validator
 from pydantic_settings import BaseSettings
 
 _INSECURE_DB_MARKERS: frozenset[str] = frozenset({"secure_password_here"})
@@ -50,7 +50,10 @@ class Settings(BaseSettings):
     llm_temperature: float = 0.0
     llm_max_tokens: int = 4096
     openai_api_key: str = ""
-    anthropic_api_key: str = ""
+    anthropic_api_key: str = Field(
+        default="",
+        validation_alias=AliasChoices("ANTHROPIC_API_KEY", "MUSE_API_KEY"),
+    )
 
     # --- Storage ---
     s3_endpoint: str = "http://localhost:9000"
@@ -101,10 +104,18 @@ class Settings(BaseSettings):
             errors.append("JWT_SECRET must be provided and cannot use insecure placeholder values")
 
         provider = self.llm_provider.strip().lower()
-        if provider == "openai" and not self.openai_api_key.strip():
-            errors.append("OPENAI_API_KEY is required when LLM_PROVIDER=openai")
+        if provider == "openai" and not (
+            self.openai_api_key.strip() or self.anthropic_api_key.strip()
+        ):
+            errors.append(
+                "OPENAI_API_KEY (or MUSE_API_KEY for OpenAI-compatible "
+                "endpoints) is required when LLM_PROVIDER=openai"
+            )
         if provider == "anthropic" and not self.anthropic_api_key.strip():
-            errors.append("ANTHROPIC_API_KEY is required when LLM_PROVIDER=anthropic")
+            errors.append(
+                "ANTHROPIC_API_KEY (or MUSE_API_KEY) is required "
+                "when LLM_PROVIDER=anthropic"
+            )
 
         if errors:
             joined = "; ".join(errors)

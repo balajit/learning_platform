@@ -19,7 +19,7 @@ Environment variables:
     LLM_MODEL: Model name for the chosen provider
     LLM_BASE_URL: Base URL for Ollama (default: http://localhost:11434)
     OPENAI_API_KEY: API key for OpenAI provider
-    ANTHROPIC_API_KEY: API key for Anthropic provider
+    ANTHROPIC_API_KEY: API key for Anthropic provider (MUSE_API_KEY accepted)
 """
 
 from __future__ import annotations
