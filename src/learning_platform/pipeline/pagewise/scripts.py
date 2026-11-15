@@ -64,6 +64,16 @@ def _span_script_kind(span: dict, line_size: float, line_base: float) -> str | N
         return "super"
     if base - line_base > 0.12 * line_size:
         return "sub"
+    # Bottom-aligned small spans: textbook subscripts are often set small
+    # on the baseline ("P1", "m3") rather than dropped below it.  Small
+    # capitals ("M ass" letterspaced small caps) share this geometry, so
+    # only digit runs qualify — letters keep their case-sensitive meaning.
+    import re
+
+    if base - line_base > -0.05 * line_size and re.fullmatch(
+        r"\d+", str(span.get("text", "") or "").strip()
+    ):
+        return "sub"
     return None
 
 
@@ -149,8 +159,30 @@ def recover_node_text(page: object, bbox_points: tuple, text: str) -> str:
     # versus real word gaps ("2s² 2p²").
     demarked = rebuilt.translate(_DEMARK_MAP)
     if _collapse(demarked) != _collapse(text.translate(_DEMARK_MAP)):
+        # Tolerant path: the region stream carries bullets Docling strips
+        # ("• Flow Rate (m 3 /s)") and phantom spacing around size changes.
+        # When the char sequences match ignoring bullets and all spacing,
+        # the rebuild is the same text with true spacing and scripts.
+        if _nospace_match(demarked, text.translate(_DEMARK_MAP)):
+            return rebuilt
         return text
     return rebuilt
+
+
+def _nospace_match(rebuilt: str, original: str) -> bool:
+    """True when *rebuilt* is *original* up to bullets and spacing.
+
+    Strips leading bullet glyphs (the region stream keeps "•" markers that
+    list items drop) and compares with all whitespace removed.  Character
+    identity is still exact — only bullets and spacing may differ — so a
+    match cannot scramble text, it only adopts the geometry's spacing and
+    script marks.
+    """
+    import re
+
+    stripped = re.sub(r"^[•○●·▪►\-–—\s]+", "", rebuilt)
+    nospace = lambda s: re.sub(r"\s+", "", s)
+    return bool(nospace(stripped)) and nospace(stripped) == nospace(original)
 
 
 def recover_table_cells(
@@ -298,6 +330,11 @@ def polish_page_nodes(page: object, nodes: list[dict]) -> list[dict]:
     # 2b. Drop exact-duplicate prose (Docling sometimes emits the same
     # paragraph twice at different positions).
     nodes = drop_exact_duplicates(nodes)
+
+    # 2b2. Sanitize equations: drop OCR-crumb "equations" (digit-only
+    # fragments Docling split off real math) and collapse dot-leader
+    # filler runs (U_g's 20x "\cdot \quad" pairs) to a single \cdots.
+    nodes = sanitize_equations(nodes)
 
     # 2c. Column-major reading order (multi-column pages otherwise
     # interleave: left-column captions land after right-column prose).
@@ -553,28 +590,113 @@ def _node_plain_text(content: dict) -> str:
     return ""
 
 
+def _dedup_text(content: dict) -> str:
+    """Comparable text for any content type (lists join items, tables join cells)."""
+    ctype = content.get("type")
+    if ctype == "list":
+        parts = []
+        for item in content.get("items", []) or []:
+            if not isinstance(item, dict):
+                continue
+            text = item.get("text", "")
+            if isinstance(text, dict):
+                runs = text.get("runs", [])
+                text = "".join(r.get("text", "") for r in runs if isinstance(r, dict))
+            if text:
+                parts.append(str(text))
+        return " ".join(parts)
+    if ctype == "table":
+        return " ".join(_table_strings(content))
+    return _node_plain_text(content)
+
+
 def drop_exact_duplicates(nodes: list[dict]) -> list[dict]:
-    """Drop repeated prose nodes with identical text (same page)."""
+    """Drop repeated nodes with identical content (same page).
+
+    Adapter output lists every node top-level and relinked under its
+    parent, so pre-polish lists still carry nested copies (flatten dedupes
+    by id, but belt-and-braces here); OCR/shard passes also repeat
+    formulas and figures.  The key covers every content type: prose by
+    collapsed text + box, lists by joined items, equations by collapsed
+    latex, figures by source ref + box.
+    """
     seen: set[tuple] = set()
     kept: list[dict] = []
     for node in nodes:
         content = node.get("content", {}) if isinstance(node, dict) else {}
-        if content.get("type") in ("text_item", "paragraph", "text", "heading", "list"):
-            text = _collapse(_node_plain_text(content))
-            box = _node_box(node)
-            geo = (
-                round(box[0], 1),
-                round(box[1], 1),
-                round(box[2], 1),
-                round(box[3], 1),
-            ) if box else None
+        ctype = content.get("type")
+        box = _node_box(node)
+        geo = (
+            round(box[0], 1),
+            round(box[1], 1),
+            round(box[2], 1),
+            round(box[3], 1),
+        ) if box else None
+        if ctype in ("text_item", "paragraph", "text", "heading", "list", "table"):
+            text = _collapse(_dedup_text(content))
             # Byte-identical repeats (same text + same box) are always
             # junk, even when short ("Objectives" emitted twice at one spot).
-            key = (content.get("type"), text, geo)
+            key = (ctype, text, geo)
             if text and key in seen:
                 continue
             if text and (geo is not None or len(text) > 20):
                 seen.add(key)
+        elif ctype == "equation":
+            latex = _collapse(str(content.get("latex") or ""))
+            key = (ctype, latex, geo)
+            if latex and key in seen:
+                continue
+            if latex:
+                seen.add(key)
+        elif ctype == "figure":
+            meta = node.get("metadata", {}) if isinstance(node, dict) else {}
+            ref = str(meta.get("docling_self_ref") or "")
+            key = (ctype, ref, geo)
+            # Only dedupe when the figure is identifiable; two genuinely
+            # distinct figures without refs or boxes must both survive.
+            if (ref or geo is not None) and key in seen:
+                continue
+            if ref or geo is not None:
+                seen.add(key)
+        elif ctype in ("page_header", "page_footer"):
+            text = _collapse(_dedup_text(content))
+            key = (ctype, text)
+            if text and key in seen:
+                continue
+            if text:
+                seen.add(key)
+        kept.append(node)
+    return kept
+
+
+def sanitize_equations(nodes: list[dict]) -> list[dict]:
+    """Drop OCR-crumb equations and collapse dot-leader filler runs.
+
+    Docling's formula detector fires on page numbers, subscript shards and
+    leader dots inside raster images ("1 1 2 2", "U_g = ... \\cdot \\quad
+    \\cdot \\quad ...").  Crumbs with no letters and no math operators carry
+    no meaning — drop them.  Runs of 4+ ``\\cdot``/``\\quad`` fillers are
+    dot leaders, not math — collapse to one ``\\cdots``.
+    """
+    import re
+
+    kept: list[dict] = []
+    for node in nodes:
+        if not isinstance(node, dict):
+            continue
+        content = node.get("content", {})
+        if content.get("type") != "equation":
+            kept.append(node)
+            continue
+        latex = str(content.get("latex") or "")
+        collapsed = re.sub(r"(?:\\cdot|\\quad)(?:\s*(?:\\cdot|\\quad)){3,}", r"\\cdots", latex)
+        if collapsed != latex:
+            content = dict(content, latex=collapsed)
+            node = dict(node, content=content)
+            latex = collapsed
+        nospace = re.sub(r"\s+", "", latex)
+        if nospace and len(nospace) < 30 and re.fullmatch(r"[\d.,;:'\"()\-+]+", nospace):
+            continue
         kept.append(node)
     return kept
 

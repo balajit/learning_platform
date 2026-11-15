@@ -1504,6 +1504,115 @@ class TestMapperContentPassthrough:
         assert mapped.content.format == "PNG"
 
 
+class TestNestedMarkerStrip:
+    def test_o_prefix_stripped_from_list_item(self) -> None:
+        from learning_platform.stages.parser2.docling_node_mapper import (
+            _strip_nested_marker,
+        )
+
+        assert _strip_nested_marker("o Inertia is the tendency") == "Inertia is the tendency"
+        assert _strip_nested_marker("○ Same marker as glyph") == "Same marker as glyph"
+        # A real sentence starting with "o" keeps it ("o'clock" has no space).
+        assert _strip_nested_marker("o Tannenbaum") == "Tannenbaum"
+
+    def test_list_item_node_strips_marker(self) -> None:
+        from learning_platform.stages.parser2.docling_node_mapper import (
+            _make_list_item_node,
+        )
+
+        node = _bridge_node(
+            self_ref="#/texts/1",
+            parent_cref="#/groups/1",
+            label="list_item",
+            name="ListItem",
+            text="o Acceleration is directly related to force",
+            page_no=1,
+            norm_left=0.1,
+            norm_top=0.1,
+            norm_right=0.4,
+            norm_bottom=0.12,
+        )
+        mapped = _make_list_item_node(node)
+        assert mapped.content.items[0].text.plain_text == (
+            "Acceleration is directly related to force"
+        )
+
+
+class TestProseLatexDetection:
+    @pytest.mark.parametrize(
+        ("latex", "expected"),
+        [
+            ("the hole p2 + \\rho gy2 + 1 ¿Ad = constant . 2", True),
+            ("Which simplifies to v = \\sqrt{2g(y1 - y2)}", True),
+            ("gy1 = gV₂ 十 1 2 Which simplifies", True),
+            ("F l o w \\, R a t e = A _ { 1 } v _ { 1 }", False),
+            ("P _ { 1 } + \\frac { 1 } { 2 } \\rho v _ { 1 } ^ { 2 }", False),
+            ("x _ { c o m } = \\frac { \\sum x \\cdot m } { M }", False),
+            ("U _ { g } = - G \\frac { m M } { r }", False),
+            ("\\circ \\ P _ { 1 } = P _ { 2 }", False),
+        ],
+    )
+    def test_prose_detection(self, latex: str, expected: bool) -> None:
+        from learning_platform.stages.parser2.docling_node_mapper import (
+            _looks_like_prose_latex,
+        )
+
+        assert _looks_like_prose_latex(latex) is expected
+
+    def test_prose_formula_maps_to_text(self) -> None:
+        from learning_platform.stages.parser2.docling_node_mapper import (
+            _map_content_node,
+        )
+
+        node = _bridge_node(
+            self_ref="#/texts/33",
+            parent_cref="#/pictures/0",
+            label="formula",
+            name="FormulaItem",
+            text="the hole p2 + ρgy2 + 1 ¿Ad = constant . 2",
+            page_no=1,
+            norm_left=0.1,
+            norm_top=0.1,
+            norm_right=0.4,
+            norm_bottom=0.12,
+        )
+        mapped = _map_content_node(node)
+        assert mapped.content.type == "text_item"
+
+
+class TestQueryStyleMajorityVote:
+    def test_dominant_span_wins_over_inline_fragment(self) -> None:
+        import fitz
+
+        from learning_platform.stages.parser2.docling_pymupdf_merger import (
+            PageStyleCache,
+        )
+
+        cache = PageStyleCache.__new__(PageStyleCache)
+        cache.page_w = 612.0
+        cache.page_h = 792.0
+        regular = {"font": "Calibri", "size": 12.0, "flags": 0, "color": 0,
+                   "text": "If the pipe is horizontal then the y values cancel "}
+        fragment = {"font": "Calibri-BoldItalic", "size": 12.0, "flags": 18,
+                    "color": 0, "text": "P1 = P2 = Patm"}
+        cache.spans = [
+            (fitz.Rect(108, 150, 550, 165), regular),
+            (fitz.Rect(108, 165, 550, 180), regular),
+            (fitz.Rect(108, 180, 550, 195), regular),
+            (fitz.Rect(200, 158, 330, 172), fragment),
+        ]
+        style = cache.query_style(
+            norm_left=108 / 612.0,
+            norm_top=148 / 792.0,
+            norm_right=552 / 612.0,
+            norm_bottom=248 / 792.0,
+            node_text="If the pipe is horizontal then the y values cancel P1 = P2 = Patm",
+        )
+        assert style["font_name"] == "Calibri"
+        assert style["is_bold"] is False
+        assert style["is_italic"] is False
+
+
 class TestKeyValueAreaMapping:
     def _kv_group(self, fragments: list[tuple[str, float, float]]) -> BridgeNode:
         from learning_platform.stages.parser2.docling_pymupdf_merger import BridgeNode
@@ -1811,3 +1920,22 @@ class TestGroupBoundsPropagation:
             norm_bottom=0.95,
         )
         assert _bbox_from_bridge(node) is None
+
+
+def test_formula_leading_bullet_stripped() -> None:
+    from learning_platform.stages.parser2.docling_node_mapper import (
+        _map_content_node,
+    )
+    from learning_platform.stages.parser2.docling_pymupdf_merger import BridgeNode
+
+    node = BridgeNode(
+        self_ref="#/texts/5",
+        parent_cref="#/groups/1",
+        label="formula",
+        name="FormulaItem",
+        text="\\circ \\\\ P _ { 1 } + x",
+        page_no=1,
+    )
+    mapped = _map_content_node(node)
+    assert mapped.content.type == "equation"
+    assert mapped.content.latex == "P _ { 1 } + x"

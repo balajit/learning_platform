@@ -174,7 +174,18 @@ def _map_content_node(node: BridgeNode) -> DocumentNode:
             content=_build_table_block(node),
         )
     if name == "FormulaItem" or lowered in {"formula", "equation"}:
-        return DocumentNode(id=uuid4(), content=Equation(latex=node.text, is_block=True))
+        # Docling labels OCR'd prose inside raster images as formulas
+        # ("the hole p2 + ... = constant", "Which simplifies to v = ...").
+        # Rendered as math these are garbage; prose-like detections fall
+        # back to text so the content stays readable.
+        if _looks_like_prose_latex(node.text):
+            return _make_text_node(node)
+        import re
+
+        # A leading bullet marker (Docling emits the item bullet as \circ
+        # or ○) is list chrome, not math.
+        latex = re.sub(r"^(?:\\circ|○|•)?\s*(?:\\\\)?\s*", "", node.text or "")
+        return DocumentNode(id=uuid4(), content=Equation(latex=latex, is_block=True))
     if name == "CodeItem" or lowered in {"code", "code_block"}:
         language = str(node.metadata.get("language", "") or "")
         return DocumentNode(id=uuid4(), content=CodeBlock(code=node.text, language=language))
@@ -436,6 +447,20 @@ def _make_text_node(node: BridgeNode, role: str | None = None) -> DocumentNode:
     return mapped
 
 
+def _strip_nested_marker(text: str) -> str:
+    """Strip a leaked nested-bullet glyph from item text.
+
+    Multi-level lists use ○/▪ for sub-bullets; both PyMuPDF (glyph maps to
+    ``o``) and Docling OCR keep the marker in the item text, so rendering
+    shows "• o ..." — the ListBlock already provides the bullet.  Only a
+    lone marker glyph followed by whitespace is stripped; a sentence that
+    merely starts with the letter o keeps it.
+    """
+    import re
+
+    return re.sub(r"^[o○●·▪►]\s+", "", text, count=1)
+
+
 def _make_list_item_node(node: BridgeNode) -> DocumentNode:
     style = _infer_list_style(node.text, node.label)
     return DocumentNode(
@@ -444,7 +469,9 @@ def _make_list_item_node(node: BridgeNode) -> DocumentNode:
             style=style,
             items=[
                 ListItem(
-                    text=StyledText(runs=[TextRun(text=node.text, style=_inline_style(node))]),
+                    text=StyledText(
+                        runs=[TextRun(text=_strip_nested_marker(node.text), style=_inline_style(node))]
+                    ),
                     checked=_list_item_checked(node.text),
                 )
             ],
@@ -653,6 +680,35 @@ def _map_heading_level(docling_level: int) -> HeadingLevel:
     if docling_level == 3:
         return HeadingLevel.SUBSECTION
     return HeadingLevel.SUBSUBSECTION
+
+
+def _looks_like_prose_latex(text: str) -> bool:
+    """True when a formula detection is really OCR'd prose, not math.
+
+    Strips LaTeX commands and braces, then looks for two consecutive bare
+    English words (``the hole``, ``Which simplifies``).  Genuine math —
+    variables, commands, sub/superscripts — never contains those.
+    """
+    import re
+
+    if not text or not text.strip():
+        return False
+    # CJK / kana / control-picture glyphs never occur in physics math; they
+    # are mis-OCRed fraction bars and strikethroughs ("gy1 = gV₂ 十 1 2").
+    if re.search(r"[⺀-⻿぀-ヿ¿¬†]", text):
+        stripped = re.sub(r"[^A-Za-z]+", " ", text)
+        if re.search(r"[A-Za-z]{3,}", stripped):
+            return True
+    scrubbed = re.sub(r"\\text\s*\{[^}]*\}", " ", text)
+    scrubbed = re.sub(r"\\[a-zA-Z]+", " ", scrubbed)
+    scrubbed = re.sub(r"[{}_^$]", " ", scrubbed)
+    # Intentional prose inside \text{...} was removed above: it is
+    # legitimate math annotation, not OCR garbage.
+    words = re.findall(r"[A-Za-z´’‘`¨]+", scrubbed)
+    for a, b in zip(words, words[1:]):
+        if len(a) >= 3 and len(b) >= 3:
+            return True
+    return False
 
 
 def _infer_list_style(text: str, label: str) -> ListStyle:

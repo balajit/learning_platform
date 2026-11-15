@@ -225,3 +225,104 @@ def test_drop_exact_duplicates() -> None:
         text_node("The overall charge on one formula unit of this compound is zero."),
     ]
     assert len(drop_exact_duplicates(nodes)) == 2
+
+
+def _list_node(items, box=None):
+    node = {
+        "content": {
+            "type": "list",
+            "style": "bullet",
+            "items": [{"text": {"runs": [{"text": t}]}} for t in items],
+        },
+        "metadata": {},
+    }
+    if box is not None:
+        x0, y0, x1, y1 = box
+        node["bbox"] = {"x": x0, "y": y0, "width": x1 - x0, "height": y1 - y0}
+    return node
+
+
+def test_drop_exact_duplicates_covers_lists_equations_figures() -> None:
+    from learning_platform.pipeline.pagewise.scripts import drop_exact_duplicates
+
+    box = (72.0, 38.2, 534.7, 109.8)
+    nodes = [
+        _list_node(["Flow Rate (m 3 /s) = Area x Velocity.", "o Second item."], box),
+        _list_node(["Flow Rate (m 3 /s) = Area x Velocity.", "o Second item."], box),
+        {
+            "content": {"type": "equation", "latex": "P _ { 1 } + \\rho v _ { 1 }"},
+            "bbox": {"x": 1, "y": 2, "width": 3, "height": 4},
+            "metadata": {},
+        },
+        {
+            "content": {"type": "equation", "latex": "P _ { 1 } + \\rho v _ { 1 }"},
+            "bbox": {"x": 1, "y": 2, "width": 3, "height": 4},
+            "metadata": {},
+        },
+        {
+            "content": {"type": "equation", "latex": "E = mc^2"},
+            "bbox": {"x": 9, "y": 9, "width": 3, "height": 4},
+            "metadata": {},
+        },
+        {
+            "content": {"type": "figure"},
+            "bbox": {"x": 70, "y": 260, "width": 470, "height": 285},
+            "metadata": {"docling_self_ref": "#/pictures/0"},
+        },
+        {
+            "content": {"type": "figure"},
+            "bbox": {"x": 70, "y": 260, "width": 470, "height": 285},
+            "metadata": {"docling_self_ref": "#/pictures/0"},
+        },
+    ]
+    out = drop_exact_duplicates(nodes)
+    # 2 lists -> 1, 2 identical equations -> 1, distinct equation kept,
+    # 2 identical figures -> 1.
+    assert len(out) == 4
+
+
+def test_sanitize_equations_drops_crumbs_and_collapses_fillers() -> None:
+    from learning_platform.pipeline.pagewise.scripts import sanitize_equations
+
+    def eq_node(latex):
+        return {"content": {"type": "equation", "latex": latex}, "metadata": {}}
+
+    nodes = [
+        eq_node("1 1 2 2"),
+        eq_node(r"U _ { g } = -G " + r"\cdot \quad " * 6 + r" end"),
+        eq_node(r"P _ { 1 } + \rho v _ { 1 } ^ { 2 }"),
+        {"content": {"type": "text_item", "text": {"runs": [{"text": "keep"}]}}},
+    ]
+    out = sanitize_equations(nodes)
+    assert len(out) == 3
+    assert r"\cdots" in out[0]["content"]["latex"]
+    assert r"\cdot \quad" not in out[0]["content"]["latex"]
+    assert out[1]["content"]["latex"].startswith("P _ { 1 }")
+
+
+def test_baseline_aligned_small_digits_become_subscript() -> None:
+    # Textbook subscripts are often set small on the baseline ("P1"),
+    # not dropped below it.  Digits qualify; small-caps letters do not.
+    assert recover_line_text({"spans": [
+        _span("Flow Rate (m", 12.0, 100.0, 0.0),
+        _span("3", 7.9, 96.0, 79.5),
+        _span("/s)", 12.0, 100.0, 84.0),
+    ]}) == "Flow Rate (m³/s)"
+    assert recover_line_text({"spans": [
+        _span("P", 12.0, 100.0, 0.0),
+        _span("1", 7.9, 100.0, 8.0),
+        _span(" = P", 12.0, 100.0, 14.0),
+    ]}) == "P₁ = P"
+    # Small-caps word continuation keeps its letters ("M ass", not "Mₐₛₛ").
+    assert recover_line_text({"spans": [
+        _span("same M", 12.0, 100.0, 0.0),
+        _span("ass", 7.9, 100.0, 39.8),
+    ]}) == "same Mass"
+
+
+def test_nospace_match_tolerates_bullets_and_phantom_spaces() -> None:
+    from learning_platform.pipeline.pagewise.scripts import _nospace_match
+
+    assert _nospace_match("• Flow Rate (m3/s) = Area", "Flow Rate (m 3 /s) = Area") is True
+    assert _nospace_match("• Flow Rate (m3/s) = Area", "Flow Rate (m3/s) = Volume") is False
+    assert _nospace_match("", "x") is False

@@ -303,3 +303,18 @@ def test_expand_legacy_table_synthesizes_text() -> None:
     assert len(out) == 2
     assert out[0]["content"]["text"]["runs"][0]["text"] == "cell one"
     assert out[0]["page"] == 4
+
+
+def test_diagram_label_fragments_excluded_from_notes() -> None:
+    from learning_platform.pipeline.pagewise.layout import _is_diagram_label_fragment
+
+    label = _text_node("y or h", (500, 300, 560, 315), parent="#/pictures/0")
+    assert _is_diagram_label_fragment(label) is True
+    prose = _text_node(
+        "A tube shown in Fig 12.6a has an opening at the top and a hole.",
+        (72, 280, 400, 320),
+        parent="#/pictures/0",
+    )
+    assert _is_diagram_label_fragment(prose) is False
+    body = _text_node("y or h", (500, 300, 560, 315), parent="#/body")
+    assert _is_diagram_label_fragment(body) is False

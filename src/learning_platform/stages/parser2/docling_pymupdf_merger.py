@@ -383,6 +383,12 @@ class PageStyleCache:
         clean_node_text = node_text.strip().lower()
         best_span: dict[str, Any] | None = None
 
+        # Majority vote: a multi-line node's box overlaps many spans, so a
+        # single "best" span leaks inline formatting (a bold-italic equation
+        # fragment styles the whole bullet).  Weight each span's style
+        # signature by overlap area and take the dominant one.
+        votes: dict[tuple, float] = {}
+        span_by_sig: dict[tuple, dict[str, Any]] = {}
         if norm_top != float("inf") and norm_left != float("inf"):
             if norm_right <= norm_left:
                 norm_right = norm_left + 0.05
@@ -396,25 +402,26 @@ class PageStyleCache:
                 norm_bottom * self.page_h,
             )
             search_rect = target_rect + (-3, -3, 3, 3)
-            max_overlap_area = 0.0
 
             for span_rect, span in self.spans:
                 intersection = search_rect & span_rect
                 if intersection.is_empty:
                     continue
-
                 overlap_area = float(intersection.width * intersection.height)
-                span_text = str(span.get("text", "")).strip().lower()
-                if clean_node_text and (
-                    span_text in clean_node_text or clean_node_text in span_text
-                ):
-                    best_span = span
-                    break
-                if overlap_area > max_overlap_area:
-                    max_overlap_area = overlap_area
-                    best_span = span
+                if overlap_area <= 0.0:
+                    continue
+                sig = (
+                    str(span.get("font", "")),
+                    round(float(span.get("size", 0.0)), 2),
+                    int(span.get("flags", 0)),
+                )
+                votes[sig] = votes.get(sig, 0.0) + overlap_area
+                span_by_sig.setdefault(sig, span)
 
-        if best_span is None and clean_node_text:
+        if votes:
+            best_sig = max(votes, key=lambda s: votes[s])
+            best_span = span_by_sig[best_sig]
+        elif clean_node_text:
             for _, span in self.spans:
                 span_text = str(span.get("text", "")).strip().lower()
                 if span_text and (

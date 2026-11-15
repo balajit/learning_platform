@@ -368,6 +368,12 @@ def _extract_note_boxes(page: object, nodes: list[dict]) -> list[dict]:
             continue
         if node.get("content", {}).get("type") not in (*_BODY_TYPES, "list", "heading"):
             continue
+        if _is_diagram_label_fragment(node):
+            # Picture-parented shards are diagram labels ("y or h", "P2",
+            # "Fig 12.6a"), not box prose — the demote passes collect them
+            # onto the figure.  Letting them join the note interleaves
+            # labels into sentences ("ν P2 7 1 Use Bernoulli's Law").
+            continue
         box = _node_box(node)
         if box is None:
             continue
@@ -791,6 +797,23 @@ def _node_box(node: dict) -> tuple | None:
         return (x, y, x + w, y + h)
     except (TypeError, ValueError):
         return None
+
+
+def _is_diagram_label_fragment(node: dict) -> bool:
+    """True for picture-parented shards that are diagram labels, not prose.
+
+    Docling parents graphic-embedded text under ``#/pictures/*``.  Short
+    fragments there ("y or h", "P₂", "Fig 12.6a", "Second y For projectile
+    motion par") annotate the diagram; the demote passes collect them onto
+    the figure as labels.  Longer passages stay eligible for note boxes so
+    text-heavy figures (worked examples rendered as one raster image) keep
+    their prose.
+    """
+    meta = node.get("metadata", {}) if isinstance(node, dict) else {}
+    parent = str(meta.get("docling_parent_ref") or "")
+    if not parent.startswith("#/pictures/"):
+        return False
+    return len(_node_text(node).strip()) < 40
 
 
 def _node_text(node: dict) -> str:

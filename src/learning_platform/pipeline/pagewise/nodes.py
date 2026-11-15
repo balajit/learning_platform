@@ -12,14 +12,26 @@ def flatten_nodes(nodes: list[dict]) -> list[dict]:
     stages operate on flat per-page lists, so persist flattened nodes.
     ``parent_id`` is retained, so ``rebuild_index()`` can restore the tree
     whenever pipeline1 code needs it.
+
+    Idempotent by node id: adapter output lists every node top-level *and*
+    relinked under its parent (``rebuild_index`` restores links without
+    dropping the flat entries), so a naive walk emits nested nodes twice
+    (figure children thrice).  Already-emitted ids are skipped, keeping the
+    first (top-level, reading-order) occurrence.
     """
     flat: list[dict] = []
+    seen: set[object] = set()
 
     def _walk(node: dict) -> None:
         if not isinstance(node, dict):
             return
+        node_id = node.get("id")
         children = node.get("children") or []
         node["children"] = []
+        if node_id is not None:
+            if node_id in seen:
+                return
+            seen.add(node_id)
         flat.append(node)
         for child in children:
             _walk(child)

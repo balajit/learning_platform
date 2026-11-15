@@ -341,3 +341,25 @@ def test_flatten_nodes_empties_children() -> None:
     flat = flatten_nodes(nodes)
     assert [n["id"] for n in flat] == ["a", "b"]
     assert all(n["children"] == [] for n in flat)
+
+
+def test_flatten_nodes_skips_already_emitted_ids() -> None:
+    from learning_platform.pipeline.pagewise.nodes import flatten_nodes
+
+    # Adapter output lists every node top-level AND relinked under its
+    # parent (rebuild_index restores links without dropping flat entries).
+    kid = {
+        "id": "b",
+        "content": {"type": "text_item", "text": {"runs": [{"text": "x"}]}},
+        "children": [],
+    }
+    nodes = [
+        {
+            "id": "a",
+            "content": {"type": "paragraph", "text": {"runs": [{"text": "hi"}]}},
+            "children": [dict(kid)],
+        },
+        dict(kid),
+    ]
+    flat = flatten_nodes(nodes)
+    assert [n["id"] for n in flat] == ["a", "b"]
