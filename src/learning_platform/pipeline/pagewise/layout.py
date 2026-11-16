@@ -813,7 +813,15 @@ def _is_diagram_label_fragment(node: dict) -> bool:
     parent = str(meta.get("docling_parent_ref") or "")
     if not parent.startswith("#/pictures/"):
         return False
-    return len(_node_text(node).strip()) < 40
+    text = _node_text(node).strip()
+    # Math-bearing fragments are derivation steps, not labels — they stay
+    # eligible for note boxes and the reading flow (see _looks_like_math).
+    # Deferred import: scripts imports layout (polish), so no top-level cycle.
+    from learning_platform.pipeline.pagewise.scripts import _looks_like_math
+
+    if _looks_like_math(text):
+        return False
+    return len(text) < 40
 
 
 def _node_text(node: dict) -> str:

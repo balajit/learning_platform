@@ -336,9 +336,21 @@ def polish_page_nodes(page: object, nodes: list[dict]) -> list[dict]:
     # filler runs (U_g's 20x "\cdot \quad" pairs) to a single \cdots.
     nodes = sanitize_equations(nodes)
 
+    # 2b3. Flag vector-struck content (Word strikethroughs, \cancel
+    # slashes) so mis-OCRed cancelled terms are marked, not trusted.
+    try:
+        mark_struck_nodes(page, nodes)
+    except Exception:  # noqa: BLE001 — strike marking is best-effort
+        _LOG.debug("strike marking failed; continuing unmarked")
+
     # 2c. Column-major reading order (multi-column pages otherwise
     # interleave: left-column captions land after right-column prose).
     nodes = order_columns(nodes)
+
+    # 2c2. Rejoin wrapped diagram annotations split across OCR lines
+    # (``Second y`` / ``For`` / ``projectile``) so the demote passes and
+    # note assembly see one fragment, not four.
+    nodes = coalesce_label_fragments(nodes)
 
     # 3. Layout structure: multi-column regions as tables (order- and
     # spacing-preserving), ruled/filled boxes as note boxes.  Runs before
@@ -359,6 +371,174 @@ def polish_page_nodes(page: object, nodes: list[dict]) -> list[dict]:
     return nodes
 
 
+def recover_list_items(page: object, box: tuple, item_texts: list[str]) -> list[str]:
+    """Recover scripts per list item via line-to-item assignment.
+
+    A list box spans many lines (plus occasionally a neighbor's inline
+    equation), so recovering the whole box against one item always fails
+    the identity check and subscripts (``P1``, ``m 3 /s``) survive.  Each
+    item instead claims the contiguous run of region lines it best
+    matches (ratio >= 0.8, each line claimed once) and is recovered from
+    that subset only.  Unmatched items keep their original text — the
+    identity guard still forbids scrambling.
+    """
+    import difflib
+
+    if not item_texts or not any(t.strip() for t in item_texts):
+        return item_texts
+    try:
+        blocks = page.get_text("dict").get("blocks", [])  # type: ignore[union-attr]
+    except Exception:  # noqa: BLE001 — geometry unavailable; keep original
+        return item_texts
+    x0, y0, x1, y1 = box
+    pad = 2.0
+    lines: list[tuple[tuple, str]] = []
+    for block in blocks:
+        for line in block.get("lines", []):
+            lb = line.get("bbox") or [0, 0, 0, 0]
+            if lb[2] < x0 - pad or lb[0] > x1 + pad or lb[3] < y0 - pad or lb[1] > y1 + pad:
+                continue
+            text = "".join(
+                str(s.get("text", "")) for s in line.get("spans", [])
+            )
+            if text.strip():
+                lines.append((tuple(lb), text))
+    lines.sort(key=lambda ln: (ln[0][1], ln[0][0]))
+    if not lines:
+        return item_texts
+
+    def coll(s: str) -> str:
+        return _collapse(s.translate(_DEMARK_MAP))
+
+    claimed = [False] * len(lines)
+    out = list(item_texts)
+    for idx, item in enumerate(item_texts):
+        target = coll(item)
+        if not target:
+            continue
+        best: tuple[float, int, int] | None = None
+        for start in range(len(lines)):
+            if claimed[start]:
+                continue
+            run = ""
+            for end in range(start, len(lines)):
+                if claimed[end]:
+                    break
+                run += (" " if run else "") + coll(lines[end][1])
+                ratio = difflib.SequenceMatcher(None, target, run).ratio()
+                if best is None or ratio > best[0]:
+                    best = (ratio, start, end)
+                if ratio >= 0.99:
+                    break
+        if best is None or best[0] < 0.8:
+            continue
+        _, start, end = best
+        for k in range(start, end + 1):
+            claimed[k] = True
+        boxes = [lines[k][0] for k in range(start, end + 1)]
+        union = (
+            min(b[0] for b in boxes),
+            min(b[1] for b in boxes),
+            max(b[2] for b in boxes),
+            max(b[3] for b in boxes),
+        )
+        marked = recover_node_text(page, union, item)
+        if marked != item and _nospace_match(
+            marked.translate(_DEMARK_MAP), item.translate(_DEMARK_MAP)
+        ):
+            out[idx] = marked
+    return out
+
+
+def _line_angle_deg(items: list) -> float | None:
+    """Angle of a single-segment drawing line in degrees, or None."""
+    import math
+
+    if len(items) != 1:
+        return None
+    first = items[0]
+    if not first or first[0] != "l" or len(first) < 3:
+        return None
+    p0, p1 = first[1], first[2]
+    dx, dy = p1.x - p0.x, p1.y - p0.y
+    if abs(dx) < 1e-9 and abs(dy) < 1e-9:
+        return None
+    return abs(math.degrees(math.atan2(dy, dx)))
+
+
+def mark_struck_nodes(page: object, nodes: list[dict]) -> int:
+    """Flag nodes crossed by strikethrough/cancel strokes.
+
+    Native-digital PDFs draw Word strikethroughs (full-width horizontal
+    mid-band lines) and LaTeX ``\\cancel`` slashes (diagonals) as vector
+    paths.  When such a stroke crosses a text/equation node's middle third
+    the content is struck in the original — OCR typically misreads it
+    (struck ``ρ`` becomes ``R``, ``½`` becomes ``2``), so the node is
+    marked ``struck_through: true`` instead of being silently trusted.
+    Short horizontal rules (fraction vincula, table rules at cell edges)
+    never qualify: horizontals must span most of the node width, and only
+    diagonals of real length count.
+    """
+    try:
+        drawings = page.get_drawings()  # type: ignore[union-attr]
+    except Exception:  # noqa: BLE001 — no vector layer; nothing to mark
+        return 0
+    strokes: list[tuple] = []
+    for d in drawings or []:
+        angle = _line_angle_deg(d.get("items", []))
+        if angle is None:
+            continue
+        r = d.get("rect")
+        if r is None:
+            continue
+        strokes.append((float(r.x0), float(r.y0), float(r.x1), float(r.y1), angle))
+    if not strokes:
+        return 0
+    marked = 0
+    for node in nodes:
+        if not isinstance(node, dict):
+            continue
+        if node.get("content", {}).get("type") not in (
+            "text_item",
+            "paragraph",
+            "text",
+            "heading",
+            "equation",
+            "list",
+        ):
+            continue
+        box = _node_box(node)
+        if box is None:
+            continue
+        x0, y0, x1, y1 = box
+        width = x1 - x0
+        height = y1 - y0
+        if width <= 0 or height <= 0:
+            continue
+        mid_lo, mid_hi = y0 + height / 3.0, y0 + 2.0 * height / 3.0
+        struck = False
+        for sx0, sy0, sx1, sy1, angle in strokes:
+            if sy1 < mid_lo or sy0 > mid_hi:
+                continue
+            if sx1 < x0 or sx0 > x1:
+                continue
+            if angle < 10.0:
+                # Horizontal: only full-width mid-band rules (Word-style
+                # strikethrough).  Fraction bars and cell rules are short
+                # or edge-placed.
+                if (min(sx1, x1) - max(sx0, x0)) > 0.7 * width and y0 + height * 0.4 < (sy0 + sy1) / 2 < y0 + height * 0.6:
+                    struck = True
+                    break
+            elif (sx1 - sx0) > 0.25 * width:
+                # Diagonal cancel slash of real length.
+                struck = True
+                break
+        if struck:
+            node.setdefault("metadata", {})["struck_through"] = True
+            marked += 1
+    return marked
+
+
 def _recover_content_text(page: object, box: tuple, content: dict) -> None:
     if content.get("type") == "equation":
         latex = content.get("latex", "")
@@ -366,14 +546,25 @@ def _recover_content_text(page: object, box: tuple, content: dict) -> None:
             content["latex"] = recover_node_text(page, box, latex)
         return
     if content.get("type") == "list":
-        for item in content.get("items", []):
+        items = content.get("items", [])
+        texts = []
+        for item in items:
             runs = (item.get("text") or {}).get("runs", [])
-            texts = [r.get("text", "") for r in runs if isinstance(r, dict)]
-            if not any(t.strip() for t in texts):
+            texts.append("".join(r.get("text", "") for r in runs if isinstance(r, dict)))
+        if not any(t.strip() for t in texts):
+            return
+        try:
+            recovered = recover_list_items(page, box, texts)
+        except Exception:  # noqa: BLE001 — per-item recovery is best-effort
+            return
+        if recovered == texts:
+            return
+        for item, new_text in zip(items, recovered, strict=False):
+            if new_text == "".join(
+                r.get("text", "") for r in (item.get("text") or {}).get("runs", []) if isinstance(r, dict)
+            ):
                 continue
-            marked = recover_node_text(page, box, "".join(texts))
-            if marked != "".join(texts):
-                _redistribute_runs(runs, marked)
+            _set_node_text({"content": item}, new_text)
         return
     runs = (content.get("text") or {}).get("runs", [])
     texts = [r.get("text", "") for r in runs if isinstance(r, dict)]
@@ -701,6 +892,129 @@ def sanitize_equations(nodes: list[dict]) -> list[dict]:
     return kept
 
 
+def _is_pure_symbol(text: str) -> bool:
+    """Single-letter diagram symbols (``P₂``, ``x``, ``ν``) never merge.
+
+    Wrapped annotations split across OCR lines (``Second y`` / ``For`` /
+    ``projectile``) need rejoining, but stacked point labels must stay
+    distinct — merging ``P₁`` + ``P₂`` would corrupt the diagram key.
+    """
+    import re
+
+    return bool(
+        re.fullmatch(r"[A-Za-zα-ωΑ-ΩνρΔθλμπσφω_][₁₂₃₄₅₆₇₈₉₀¹²³0-9]?", text.strip())
+    )
+
+
+def coalesce_label_fragments(nodes: list[dict]) -> list[dict]:
+    """Join wrapped diagram annotations split across OCR lines.
+
+    Docling OCR emits one text node per visual line, so a right-margin
+    annotation arrives as ``Second y`` / ``For`` / ``projectile`` /
+    ``motion par`` — four labels instead of one.  Picture-parented short
+    fragments that stack vertically with aligned left edges and small gaps
+    are re-joined (space-separated, union box) so the demote passes store
+    one label.  Pure symbols and figure-mismatched pairs never merge.
+    """
+    import re
+
+    def eligible(n: dict) -> bool:
+        if not isinstance(n, dict):
+            return False
+        c = n.get("content", {})
+        if c.get("type") not in ("text_item", "paragraph", "text"):
+            return False
+        meta = n.get("metadata", {}) or {}
+        if not str(meta.get("docling_parent_ref") or "").startswith("#/pictures/"):
+            return False
+        t = _node_plain_text(c).strip()
+        if not t or len(t) >= 25 or _node_box(n) is None:
+            return False
+        return True
+
+    idx = [i for i, n in enumerate(nodes) if eligible(n)]
+    if len(idx) < 2:
+        return nodes
+    figures = [
+        n
+        for n in nodes
+        if isinstance(n, dict) and n.get("content", {}).get("type") == "figure"
+    ]
+    fig_boxes = [_node_box(f) for f in figures]
+
+    def owner(node: dict) -> int:
+        box = _node_box(node)
+        best, best_i = -1.0, -1
+        for i, fb in enumerate(fig_boxes):
+            if not fb or box is None:
+                continue
+            s = _overlap_ratio(box, fb)
+            if s > best:
+                best, best_i = s, i
+        return best_i
+
+    def text_of(n: dict) -> str:
+        return _node_plain_text(n.get("content", {})).strip()
+
+    order = sorted(idx, key=lambda i: ((_node_box(nodes[i]) or (0, 0, 0, 0))[1], (_node_box(nodes[i]) or (0, 0, 0, 0))[0]))
+    groups: list[list[int]] = []
+    for i in order:
+        placed = False
+        if groups:
+            j = groups[-1][-1]
+            bi = _node_box(nodes[i]) or (0, 0, 0, 0)
+            bj = _node_box(nodes[j]) or (0, 0, 0, 0)
+            gap = bi[1] - bj[3]
+            med_h = max(bi[3] - bi[1], bj[3] - bj[1], 1.0)
+            combined = " ".join([text_of(nodes[k]) for k in groups[-1]] + [text_of(nodes[i])])
+            if (
+                owner(nodes[i]) == owner(nodes[j])
+                and abs(bi[0] - bj[0]) <= 20.0
+                and 0.0 <= gap <= 1.5 * med_h
+                and len(combined) < 60
+                and not _is_pure_symbol(text_of(nodes[i]))
+                and not _is_pure_symbol(text_of(nodes[j]))
+                and not re.search(r"[.!?;:]$", text_of(nodes[j]))
+            ):
+                groups[-1].append(i)
+                placed = True
+        if not placed:
+            groups.append([i])
+
+    absorb: set[int] = set()
+    for g in groups:
+        if len(g) < 2:
+            continue
+        first = nodes[g[0]]
+        parts = [text_of(nodes[k]) for k in g]
+        boxes = [_node_box(nodes[k]) or (0, 0, 0, 0) for k in g]
+        union = (
+            min(b[0] for b in boxes),
+            min(b[1] for b in boxes),
+            max(b[2] for b in boxes),
+            max(b[3] for b in boxes),
+        )
+        first["bbox"] = {
+            "x": union[0],
+            "y": union[1],
+            "width": union[2] - union[0],
+            "height": union[3] - union[1],
+        }
+        content = first.get("content", {})
+        text = content.get("text", {})
+        joined = " ".join(parts)
+        if isinstance(text, dict) and isinstance(text.get("runs"), list) and text["runs"]:
+            text["runs"][0]["text"] = joined
+            for r in text["runs"][1:]:
+                r["text"] = ""
+        else:
+            content["text"] = joined
+        absorb.update(g[1:])
+    if not absorb:
+        return nodes
+    return [n for i, n in enumerate(nodes) if i not in absorb]
+
+
 def demote_picture_children(nodes: list[dict]) -> list[dict]:
     """Move graphic-embedded text onto the nearest figure.
 
@@ -727,7 +1041,7 @@ def demote_picture_children(nodes: list[dict]) -> list[dict]:
             and parent.startswith("#/pictures/")
         ):
             text = _node_plain_text(content)
-            if len(text) < 300:
+            if len(text) < 300 and not _looks_like_math(text):
                 box = _node_box(node)
                 owner = node
                 best = -1.0
@@ -796,6 +1110,24 @@ def order_columns(nodes: list[dict]) -> list[dict]:
     return ordered
 
 
+def _looks_like_math(text: str) -> bool:
+    """True when a short fragment is math content, not a diagram label.
+
+    Operator/relation-bearing fragments (``p₁ = p₂``, ``R = 0.20 m``,
+    ``½ρv²``) are derivation steps — demoting them to figure labels
+    hides them from the reading flow.  Bare ``+``/``-`` do not qualify
+    (label cruft like ``k J + e mol``); neither do pure symbols (``P₂``,
+    ``x``) or plain annotations (``y or h``, ``Fig 12.6a``).
+    """
+    import re
+
+    if not text or not text.strip():
+        return False
+    if re.search(r"[=√∫∑∂∏∞^_]|\\(?:frac|sqrt|rho|Delta|cdot|times|div)", text):
+        return True
+    return bool(re.search(r"[½¼¾]", text))
+
+
 def demote_figure_labels(nodes: list[dict]) -> list[dict]:
     """Move short fragments overlapping figures onto the figure as labels."""
     figures = [
@@ -816,6 +1148,7 @@ def demote_figure_labels(nodes: list[dict]) -> list[dict]:
                 box is not None
                 and len(text) < 80
                 and not _SENTENCE_RE.search(text)
+                and not _looks_like_math(text)
                 and any(_overlap_ratio(box, fb) > 0.5 for fb in fig_boxes if fb)
             ):
                 owner = max(

@@ -326,3 +326,131 @@ def test_nospace_match_tolerates_bullets_and_phantom_spaces() -> None:
     assert _nospace_match("• Flow Rate (m3/s) = Area", "Flow Rate (m 3 /s) = Area") is True
     assert _nospace_match("• Flow Rate (m3/s) = Area", "Flow Rate (m3/s) = Volume") is False
     assert _nospace_match("", "x") is False
+
+
+def test_looks_like_math() -> None:
+    from learning_platform.pipeline.pagewise.scripts import _looks_like_math
+
+    assert _looks_like_math("p₁ = p₂") is True
+    assert _looks_like_math("R = 0.20 m") is True
+    assert _looks_like_math("½ρv² + x") is True
+    assert _looks_like_math(r"\frac{x}{y}") is True
+    assert _looks_like_math("y or h") is False
+    assert _looks_like_math("Fig 12.6a") is False
+    assert _looks_like_math("P₂") is False
+    assert _looks_like_math("x") is False
+    assert _looks_like_math("") is False
+
+
+def test_demote_keeps_math_fragments() -> None:
+    from learning_platform.pipeline.pagewise.scripts import demote_picture_children
+
+    def txt_node(text, parent):
+        return {
+            "content": {"type": "text_item", "text": {"runs": [{"text": text}]}},
+            "bbox": {"x": 10, "y": 10, "width": 60, "height": 12},
+            "metadata": {"docling_parent_ref": parent},
+        }
+
+    fig = {
+        "content": {"type": "figure"},
+        "bbox": {"x": 0, "y": 0, "width": 600, "height": 400},
+        "metadata": {"docling_self_ref": "#/pictures/0"},
+    }
+    math_node = txt_node("p₁ = p₂", "#/pictures/0")
+    label_node = txt_node("y or h", "#/pictures/0")
+    out = demote_picture_children([fig, math_node, label_node])
+    # Math stays in flow; plain label demotes onto the figure.
+    assert math_node in out
+    assert label_node not in out
+    assert "y or h" in fig["metadata"]["figure_labels"]
+
+
+def test_coalesce_label_fragments() -> None:
+    from learning_platform.pipeline.pagewise.scripts import coalesce_label_fragments
+
+    def frag(text, y):
+        return {
+            "content": {"type": "text_item", "text": {"runs": [{"text": text}]}},
+            "bbox": {"x": 500, "y": y, "width": 90, "height": 12},
+            "metadata": {"docling_parent_ref": "#/pictures/0"},
+        }
+
+    fig = {
+        "content": {"type": "figure"},
+        "bbox": {"x": 400, "y": 200, "width": 180, "height": 300},
+        "metadata": {"docling_self_ref": "#/pictures/0"},
+    }
+    nodes = [
+        frag("Second y", 300),
+        frag("For", 316),
+        frag("projectile", 332),
+        frag("P₁", 420),
+        frag("P₂", 436),
+        fig,
+    ]
+    out = coalesce_label_fragments(nodes)
+    texts = [
+        n["content"]["text"]["runs"][0]["text"]
+        for n in out
+        if n["content"]["type"] == "text_item"
+    ]
+    assert "Second y For projectile" in texts
+    assert "P₁" in texts and "P₂" in texts
+
+
+def test_recover_list_items_assigns_lines() -> None:
+    from learning_platform.pipeline.pagewise.scripts import recover_list_items
+
+    def span(text, size, y1, x0):
+        w = len(text) * size * 0.55
+        return {"text": text, "size": size, "font": "F", "bbox": [x0, y1 - size, x0 + w, y1]}
+
+    class FakePage:
+        def get_text(self, _kind):
+            return {"blocks": [{"lines": [
+                {"bbox": [10, 88, 300, 102],
+                 "spans": [span("the case that ", 12.0, 100.0, 10.0),
+                           span("P", 12.0, 100.0, 95.0),
+                           span("1", 7.9, 100.0, 103.0),
+                           span(" = P", 12.0, 100.0, 109.0),
+                           span("2", 7.9, 100.0, 136.0)]},
+                {"bbox": [10, 130, 300, 144],
+                 "spans": [span("unrelated crumb 77", 12.0, 142.0, 10.0)]},
+            ]}]}
+
+    items = ["the case that P1 = P2"]
+    out = recover_list_items(FakePage(), (0, 80, 400, 200), items)
+    assert out == ["the case that P₁ = P₂"]
+
+
+def test_mark_struck_nodes() -> None:
+    import fitz
+
+    from learning_platform.pipeline.pagewise.scripts import mark_struck_nodes
+
+    def node(text, box):
+        x0, y0, x1, y1 = box
+        return {
+            "content": {"type": "equation", "latex": text},
+            "bbox": {"x": x0, "y": y0, "width": x1 - x0, "height": y1 - y0},
+            "metadata": {},
+        }
+
+    struck = node("Rv2 = RgV2", (100, 100, 300, 120))
+    clean = node("v = sqrt(2g)", (100, 200, 300, 220))
+
+    class FakePage:
+        def get_drawings(self):
+            return [
+                # Diagonal cancel slash across the struck equation.
+                {"items": [("l", fitz.Point(110, 102), fitz.Point(290, 118))],
+                 "rect": fitz.Rect(110, 102, 290, 118)},
+                # Short horizontal fraction bar inside the clean equation.
+                {"items": [("l", fitz.Point(150, 209), fitz.Point(170, 209))],
+                 "rect": fitz.Rect(150, 208, 170, 210)},
+            ]
+
+    assert mark_struck_nodes(FakePage(), [struck, clean]) == 1
+    assert struck["metadata"].get("struck_through") is True
+    assert "struck_through" not in clean["metadata"]

@@ -101,6 +101,27 @@ async def run_pagewise(
         proc_repo = DocumentProcessRepository(session)
         unit_repo = DocumentUnitRepository(session)
         row = await proc_repo.find_by_id(process_id)
+        # Persist figure images before attach: deep capture strips image
+        # bytes from page rows, and attach hydrates by (document, node id).
+        # Without this call hydrate finds nothing and book figures render
+        # empty — persist was previously only exercised by unit tests.
+        try:
+            from learning_platform.pipeline.pagewise.images import (
+                persist_figure_images,
+            )
+            from learning_platform.infrastructure.persistence.repositories.document_units import (
+                DocumentPageRepository as _PageRepo,
+            )
+
+            page_repo = _PageRepo(session)
+            all_rows: list = []
+            for u in await unit_repo.find_by_process(process_id):
+                all_rows.extend(await page_repo.find_by_unit(u.id))
+            persisted = await persist_figure_images(session, doc_id, abs_path, all_rows)
+            _LOG.info("persisted %d figure images for process %s", persisted, process_id)
+            await session.commit()
+        except Exception:  # noqa: BLE001 — figures are enhancement, never block attach
+            _LOG.exception("figure persistence failed for process %s", process_id)
         attached = await attach_completed_units(session, process_id, doc_id)
         units = await unit_repo.find_by_process(process_id)
         if row is not None:
