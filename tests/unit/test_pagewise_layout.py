@@ -318,3 +318,39 @@ def test_diagram_label_fragments_excluded_from_notes() -> None:
     assert _is_diagram_label_fragment(prose) is False
     body = _text_node("y or h", (500, 300, 560, 315), parent="#/body")
     assert _is_diagram_label_fragment(body) is False
+
+
+def test_math_dominated_columns_rejected() -> None:
+    from learning_platform.pipeline.pagewise.layout import _build_column_table
+
+    def txt(t, x, y):
+        return {
+            "content": {"type": "text_item", "text": {"runs": [{"text": t}]}},
+            "bbox": {"x": x, "y": y, "width": 40, "height": 10},
+            "page": 1,
+        }
+
+    nodes = [txt("slope =", 10, 100), txt("Meterstick", 200, 100), txt("Axle", 10, 120), txt("slope =", 200, 120)]
+    out = _build_column_table(nodes, [(0, 100), (150, 300)], 612.0)
+    assert out is None
+
+
+def test_prose_columns_kept() -> None:
+    from learning_platform.pipeline.pagewise.layout import _build_column_table
+
+    def txt(t, x, y):
+        return {
+            "content": {"type": "text_item", "text": {"runs": [{"text": t}]}},
+            "bbox": {"x": x, "y": y, "width": 60, "height": 10},
+            "page": 1,
+        }
+
+    nodes = [
+        txt("The students measure tension", 10, 100),
+        txt("with a spring scale device", 200, 100),
+        txt("and record values in tables", 10, 120),
+        txt("then plot the data points", 200, 120),
+    ]
+    out = _build_column_table(nodes, [(0, 150), (150, 300)], 612.0)
+    assert out is not None
+    assert out["content"]["type"] == "table"

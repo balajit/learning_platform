@@ -79,10 +79,25 @@ class TopologicalSequenceBuilder:
                 skipped_containers,
             )
         if not unit_nodes and graph.nodes_by_type(NodeType.UNIT):
-            raise ValueError(
-                "No teachable units (lesson/topic) found; cannot build a study plan "
-                "from container-only units."
-            )
+            module_nodes = [
+                n
+                for n in graph.nodes_by_type(NodeType.UNIT)
+                if n.metadata.get("unit_type") == "module"
+            ]
+            if module_nodes:
+                # Degrade gracefully: builders that only emit course/module
+                # granularity (e.g. heading-only docs) still yield a usable
+                # reading-order plan instead of failing the whole pipeline.
+                _LOG.warning(
+                    "No lesson/topic units; planning %d module unit(s) as lessons",
+                    len(module_nodes),
+                )
+                unit_nodes = module_nodes
+            else:
+                raise ValueError(
+                    "No teachable units (lesson/topic) found; cannot build a study plan "
+                    "from container-only units."
+                )
         unit_ids = {n.id for n in unit_nodes}
         id_to_node = {n.id: n for n in unit_nodes}
         # Document order (unit_nodes follow graph insertion = unit build

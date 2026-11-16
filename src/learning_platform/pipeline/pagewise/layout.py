@@ -201,6 +201,18 @@ def _tabularize_columns(
     return out
 
 
+def _cell_looks_math(cell: str) -> bool:
+    """Cell text that is a formula shard, not prose (``slope =``, ``FT``)."""
+    t = (cell or "").strip()
+    if not t or len(t) > 60:
+        return False
+    if "=" in t:
+        return True
+    if re.search(r"\b(sin|cos|tan|slope)\b", t):
+        return True
+    return False
+
+
 def _build_column_table(
     nodes: list[dict], columns: list[tuple[float, float]], page_w: float
 ) -> dict | None:
@@ -251,6 +263,15 @@ def _build_column_table(
             rows.append(cells)
     if not rows:
         return None
+    # Guard: a "table" dominated by formula shards (``slope =`` x-bands
+    # crossed with diagram labels) is a layout accident, not a real
+    # grid — building it interleaves derivations with labels into the
+    # garbage seen on annotated FRQ pages.  Real body tables are prose.
+    filled = [c for r in rows for c in r if c.strip()]
+    if filled:
+        math_hits = sum(1 for c in filled if _cell_looks_math(c))
+        if math_hits / len(filled) > 0.3:
+            return None
     first_page = 0
     for bucket in buckets:
         for n in bucket:

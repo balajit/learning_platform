@@ -350,6 +350,52 @@ class TestTopologicalSequenceBuilder:
         lesson_b = next(lesson for lesson in plan.lessons if lesson.title == "B")
         assert u1 in lesson_b.prerequisites
 
+    def test_module_only_graph_plans_modules_as_lessons(self) -> None:
+        """Regression: container-only graphs degrade instead of raising.
+
+        Builders that emit course/module granularity (e.g. heading-only
+        docs like AP_Physics_1_Review.pdf) must still yield a usable
+        reading-order plan instead of failing the pipeline.
+        """
+        course_id = uuid4()
+        course = GraphNode(
+            id=course_id,
+            node_type=NodeType.UNIT,
+            label="Course",
+            unit_id=course_id,
+            metadata={"unit_type": "course"},
+        )
+        modules: list[GraphNode] = []
+        for title in ("M1", "M2", "M3"):
+            mid = uuid4()
+            modules.append(
+                GraphNode(
+                    id=mid,
+                    node_type=NodeType.UNIT,
+                    label=title,
+                    unit_id=mid,
+                    metadata={"unit_type": "module", "difficulty": "basic"},
+                )
+            )
+        plan = self.builder.build(_graph([course, *modules], []))
+        assert plan.total_lessons == 3
+        assert [lesson.title for lesson in plan.lessons] == ["M1", "M2", "M3"]
+        assert len(plan.milestones) >= 1
+
+    def test_course_only_graph_still_raises(self) -> None:
+        import pytest
+
+        course_id = uuid4()
+        course = GraphNode(
+            id=course_id,
+            node_type=NodeType.UNIT,
+            label="Course",
+            unit_id=course_id,
+            metadata={"unit_type": "course"},
+        )
+        with pytest.raises(ValueError, match="container-only"):
+            self.builder.build(_graph([course], []))
+
     def test_milestones_created(self) -> None:
         nodes = [_unit_node(f"U{i}")[0] for i in range(6)]
         plan = self.builder.build(_graph(nodes, []))

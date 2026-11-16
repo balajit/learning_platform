@@ -148,6 +148,32 @@ def _map_bridge_node(node: BridgeNode, source: str) -> DocumentNode:
     return mapped
 
 
+def _looks_like_math_code(text: str | None) -> bool:
+    """True when a CodeItem is really annotated math, not code.
+
+    Docling's classifier fires on red-ink FRQ derivations (``slope =``,
+    ``y = (slope)x + b``, ``M = 6(slope)/5g``).  Real code has markers
+    math never uses (``def ``, ``import ``, braces, semicolons, ``//``,
+    ``->``); math has relations and functions code rarely uses bare
+    (``=``, ``sin``/``cos``/``slope``).  Short ``name =`` fragments are
+    math — no language assigns bare ``slope =`` with no value.
+    """
+    import re
+
+    if not text or not text.strip():
+        return False
+    t = text.strip()
+    if len(t) > 200:
+        return False
+    if re.search(r"(?m)^\s*(def |import |from |return |class |function |const |let |var |#include|//|->|```)", t):
+        return False
+    if re.search(r"[{};\"]", t):
+        return False
+    if "=" in t:
+        return True
+    return bool(re.search(r"\b(sin|cos|tan|slope)\b", t))
+
+
 def _map_content_node(node: BridgeNode) -> DocumentNode:
     lowered = node.label.lower()
     name = node.name
@@ -188,6 +214,12 @@ def _map_content_node(node: BridgeNode) -> DocumentNode:
         return DocumentNode(id=uuid4(), content=Equation(latex=latex, is_block=True))
     if name == "CodeItem" or lowered in {"code", "code_block"}:
         language = str(node.metadata.get("language", "") or "")
+        if _looks_like_math_code(node.text):
+            # Docling labels handwritten/annotated math (red-ink FRQ
+            # derivations: "y = (slope)x + b", "slope = 19/2.4") as code.
+            # Rendered as CodeBlock they shatter into Copy boxes; as
+            # equations they render as math and rejoin the reading flow.
+            return DocumentNode(id=uuid4(), content=Equation(latex=node.text or "", is_block=True))
         return DocumentNode(id=uuid4(), content=CodeBlock(code=node.text, language=language))
     if name == "PictureItem" or lowered in {"picture", "figure", "image"}:
         # Use associated caption if available, otherwise fall back to node text

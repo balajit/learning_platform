@@ -454,3 +454,98 @@ def test_mark_struck_nodes() -> None:
     assert mark_struck_nodes(FakePage(), [struck, clean]) == 1
     assert struck["metadata"].get("struck_through") is True
     assert "struck_through" not in clean["metadata"]
+
+
+def test_remap_math_code_blocks() -> None:
+    from learning_platform.pipeline.pagewise.scripts import remap_math_code_blocks
+
+    nodes = [
+        {"content": {"type": "code_block", "code": "slope ="}, "bbox": {"x": 0, "y": 0, "width": 50, "height": 10}},
+        {"content": {"type": "code_block", "code": "y = (slope)x + b"}, "bbox": {"x": 0, "y": 20, "width": 50, "height": 10}},
+        {"content": {"type": "code_block", "code": "def solve():"}, "bbox": {"x": 0, "y": 40, "width": 50, "height": 10}},
+    ]
+    out = remap_math_code_blocks(nodes)
+    assert out[0]["content"]["type"] == "equation"
+    assert out[1]["content"]["type"] == "equation"
+    assert out[2]["content"]["type"] == "code_block"
+
+
+def test_drop_cross_type_math_duplicates() -> None:
+    from learning_platform.pipeline.pagewise.scripts import drop_cross_type_math_duplicates
+
+    def txt(t):
+        return {"content": {"type": "text_item", "text": {"runs": [{"text": t}]}}, "bbox": {"x": 0, "y": 0, "width": 40, "height": 10}}
+
+    nodes = [
+        txt("5Mg"),
+        {"content": {"type": "equation", "latex": "5Mg"}, "bbox": {"x": 0, "y": 20, "width": 40, "height": 10}},
+        txt("genuine prose sentence here"),
+    ]
+    out = drop_cross_type_math_duplicates(nodes)
+    assert len(out) == 2
+
+
+def test_coalesce_math_fragments_same_line() -> None:
+    from learning_platform.pipeline.pagewise.scripts import coalesce_math_fragments
+
+    def frag(t, x):
+        return {"content": {"type": "text_item", "text": {"runs": [{"text": t}]}}, "bbox": {"x": x, "y": 100, "width": 20, "height": 10}}
+
+    nodes = [frag("FT", 10), frag("=", 35), frag("5Mg", 60)]
+    out = coalesce_math_fragments(nodes)
+    assert len(out) == 1
+    assert out[0]["content"]["type"] == "equation"
+    assert "FT" in out[0]["content"]["latex"] and "5Mg" in out[0]["content"]["latex"]
+
+
+def test_coalesce_math_fragments_distinct_lines_kept() -> None:
+    from learning_platform.pipeline.pagewise.scripts import coalesce_math_fragments
+
+    def frag(t, x, y):
+        return {"content": {"type": "text_item", "text": {"runs": [{"text": t}]}}, "bbox": {"x": x, "y": y, "width": 30, "height": 10}}
+
+    nodes = [frag("slope =", 10, 100), frag("M =", 10, 200)]
+    out = coalesce_math_fragments(nodes)
+    assert len(out) == 2
+
+
+def test_fallback_math_scripts() -> None:
+    from learning_platform.pipeline.pagewise.scripts import _fallback_math_scripts
+
+    assert _fallback_math_scripts("y2-y1") == "y₂-y₁"
+    assert _fallback_math_scripts("x2-x1") == "x₂-x₁"
+    assert _fallback_math_scripts("3.0-0.6") == "3.0-0.6"
+    assert _fallback_math_scripts("5(10)") == "5(10)"
+    assert _fallback_math_scripts("FT") == "FT"
+    assert _fallback_math_scripts("Mg") == "Mg"
+
+
+def test_assign_block_groups() -> None:
+    from learning_platform.pipeline.pagewise.scripts import assign_block_groups
+
+    def nd(t, y, h=12):
+        return {"content": {"type": t}, "bbox": {"x": 10, "y": y, "width": 100, "height": h}, "metadata": {}}
+
+    nodes = [nd("figure", 0, 100), nd("paragraph", 110), nd("equation", 130), nd("heading", 500), nd("paragraph", 520)]
+    out = assign_block_groups(nodes)
+    g0 = out[0]["metadata"]["block_group"]
+    assert out[1]["metadata"]["block_group"] == g0
+    assert out[2]["metadata"]["block_group"] == g0
+    assert out[3]["metadata"]["block_group"] != g0
+    assert out[4]["metadata"]["block_group"] == out[3]["metadata"]["block_group"]
+    anchors = [n for n in out if n["metadata"].get("block_group_anchor")]
+    assert any(n["content"]["type"] == "figure" for n in anchors)
+
+
+def test_demote_near_figure_callout() -> None:
+    from learning_platform.pipeline.pagewise.scripts import demote_figure_labels
+
+    fig = {"content": {"type": "figure"}, "bbox": {"x": 0, "y": 0, "width": 100, "height": 100}, "metadata": {}}
+    label = {
+        "content": {"type": "text_item", "text": {"runs": [{"text": "Spring Scale"}]}},
+        "bbox": {"x": 90, "y": 40, "width": 20, "height": 10},
+        "metadata": {},
+    }
+    out = demote_figure_labels([fig, label])
+    assert label not in out
+    assert "Spring Scale" in fig["metadata"]["figure_labels"]

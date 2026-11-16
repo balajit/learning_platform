@@ -317,6 +317,14 @@ def polish_page_nodes(page: object, nodes: list[dict]) -> list[dict]:
         ctype = content.get("type")
         if ctype in ("paragraph", "text_item", "text", "heading", "equation", "list"):
             _recover_content_text(page, box, content)
+        elif ctype in ("code", "code_block"):
+            code = _node_code_text(content)
+            if code.strip():
+                marked = recover_node_text(page, box, code)
+                if marked == code:
+                    marked = _fallback_math_scripts(code)
+                if marked != code:
+                    content["code"] = marked
         elif ctype == "table":
             _recover_table_block(page, box, content)
 
@@ -335,6 +343,18 @@ def polish_page_nodes(page: object, nodes: list[dict]) -> list[dict]:
     # fragments Docling split off real math) and collapse dot-leader
     # filler runs (U_g's 20x "\cdot \quad" pairs) to a single \cdots.
     nodes = sanitize_equations(nodes)
+
+    # 2b2b. Remap math-like code blocks (Docling labels red-ink FRQ
+    # derivations as CodeItem: "slope =", "M =").  As CodeBlocks they
+    # render as Copy boxes and shatter formulas; as equations they join
+    # the math flow.  Runs on dumped dicts so re-polish fixes old rows.
+    nodes = remap_math_code_blocks(nodes)
+
+    # 2b2c. Cross-type math dedup ("5Mg" as text + "5Mg" as equation are
+    # the same OCR'd formula twice, not two facts) and same-line math
+    # coalescing ("FT" + "=" + "5Mg/6sin" on one visual line rejoin).
+    nodes = drop_cross_type_math_duplicates(nodes)
+    nodes = coalesce_math_fragments(nodes)
 
     # 2b3. Flag vector-struck content (Word strikethroughs, \cancel
     # slashes) so mis-OCRed cancelled terms are marked, not trusted.
@@ -368,6 +388,14 @@ def polish_page_nodes(page: object, nodes: list[dict]) -> list[dict]:
     # 5. Demote picture-parented text (graphic-embedded nav buttons like
     # CONTENTS, equation fragments, diagram labels) onto figures.
     nodes = demote_picture_children(nodes)
+
+    # 6. Block groups: stamp spatially-coherent content groups (figure +
+    # caption/labels/adjacent equations, derivation chains) so the UI can
+    # render them as one card instead of scattered rows.
+    try:
+        nodes = assign_block_groups(nodes)
+    except Exception:  # noqa: BLE001 — grouping is additive, never blocks
+        _LOG.debug("block grouping failed; continuing ungrouped")
     return nodes
 
 
@@ -539,11 +567,94 @@ def mark_struck_nodes(page: object, nodes: list[dict]) -> int:
     return marked
 
 
+def assign_block_groups(nodes: list[dict]) -> list[dict]:
+    """Stamp spatially-coherent block groups for UI co-rendering.
+
+    The UI renders a flat node list, so a figure, its caption/labels and
+    the adjacent derivation scatter into unrelated rows (diagram words
+    like ``Spring Scale`` land pages away from the diagram).  Nodes that
+    are vertically adjacent (gap under ~2.5 lines) or overlap a common
+    figure region share one ``metadata.block_group`` id; the figure (or
+    first equation/table of the run) is marked ``block_group_anchor``.
+    Headings, tables and figures start a new group after closing the
+    previous one, so groups track the original visual blocks (``Figure
+    2`` + apparatus + ``Table 1`` stay distinct).  Additive metadata
+    only — reading order and content are untouched.
+    """
+    import uuid as _uuid
+
+    if not nodes:
+        return nodes
+    boxes = [_node_box(n) if isinstance(n, dict) else None for n in nodes]
+    heights = sorted(
+        (b[3] - b[1] for b in boxes if b is not None and b[3] > b[1])
+    )
+    med_h = heights[len(heights) // 2] if heights else 12.0
+    med_h = med_h or 12.0
+    gap_tol = 2.5 * med_h
+
+    def anchor_type(node: dict) -> str:
+        return str(node.get("content", {}).get("type", ""))
+
+    group_id: str | None = None
+    group_last_bottom: float | None = None
+    for idx, node in enumerate(nodes):
+        if not isinstance(node, dict):
+            continue
+        ctype = anchor_type(node)
+        box = boxes[idx]
+        if group_id is None or ctype in ("heading", "table", "figure", "page_break"):
+            group_id = f"bg-{_uuid.uuid4().hex[:8]}"
+            group_last_bottom = None
+        else:
+            gap: float | None = None
+            if box is not None and group_last_bottom is not None:
+                gap = box[1] - group_last_bottom
+            if gap is not None and gap > gap_tol:
+                group_id = f"bg-{_uuid.uuid4().hex[:8]}"
+                group_last_bottom = None
+        meta = node.setdefault("metadata", {})
+        if group_id is not None and "block_group" not in meta:
+            meta["block_group"] = group_id
+        if box is not None:
+            group_last_bottom = (
+                box[3] if group_last_bottom is None else max(group_last_bottom, box[3])
+            )
+    # Mark one anchor per group: prefer figure, else table, else equation.
+    by_group: dict[str, list[int]] = {}
+    for idx, node in enumerate(nodes):
+        if not isinstance(node, dict):
+            continue
+        gid = (node.get("metadata", {}) or {}).get("block_group")
+        if isinstance(gid, str):
+            by_group.setdefault(gid, []).append(idx)
+    for gid, members in by_group.items():
+        anchor = members[0]
+        for rank in ("figure", "table", "equation"):
+            for m in members:
+                n = nodes[m]
+                if isinstance(n, dict) and n.get("content", {}).get("type") == rank:
+                    anchor = m
+                    break
+            else:
+                continue
+            break
+        anchor_node = nodes[anchor]
+        if isinstance(anchor_node, dict):
+            anchor_node.setdefault("metadata", {})["block_group_anchor"] = True
+            anchor_node["metadata"].setdefault("block_group_role", "anchor")
+    return nodes
+
+
 def _recover_content_text(page: object, box: tuple, content: dict) -> None:
     if content.get("type") == "equation":
         latex = content.get("latex", "")
         if isinstance(latex, str) and latex.strip():
-            content["latex"] = recover_node_text(page, box, latex)
+            marked = recover_node_text(page, box, latex)
+            if marked == latex:
+                marked = _fallback_math_scripts(latex)
+            if marked != latex:
+                content["latex"] = marked
         return
     if content.get("type") == "list":
         items = content.get("items", [])
@@ -570,8 +681,14 @@ def _recover_content_text(page: object, box: tuple, content: dict) -> None:
     texts = [r.get("text", "") for r in runs if isinstance(r, dict)]
     if not any(t.strip() for t in texts):
         return
-    marked = recover_node_text(page, box, "".join(texts))
-    if marked != "".join(texts):
+    joined = "".join(texts)
+    marked = recover_node_text(page, box, joined)
+    if marked == joined and len(joined.strip()) < 60 and not _SENTENCE_RE.search(joined):
+        # Raster/handwritten math shards ("y2-y1") in plain text nodes:
+        # same-size subscripts defeat geometry, so the digit fallback
+        # owns them.  Prose sentences are excluded above.
+        marked = _fallback_math_scripts(joined)
+    if marked != joined:
         _redistribute_runs(runs, marked)
 
 
@@ -892,6 +1009,217 @@ def sanitize_equations(nodes: list[dict]) -> list[dict]:
     return kept
 
 
+def _node_code_text(content: dict) -> str:
+    code = content.get("code", "")
+    return code if isinstance(code, str) else ""
+
+
+def _looks_like_math_code_text(text: str) -> bool:
+    """Dict-level twin of the mapper's CodeItem heuristic (re-polish path)."""
+    import re
+
+    if not text or not text.strip():
+        return False
+    t = text.strip()
+    if len(t) > 200:
+        return False
+    if re.search(
+        r"(?m)^\s*(def |import |from |return |class |function |const |let |var |#include|//|->|```)",
+        t,
+    ):
+        return False
+    if re.search(r"[{};\"]", t):
+        return False
+    if "=" in t:
+        return True
+    return bool(re.search(r"\b(sin|cos|tan|slope)\b", t))
+
+
+def remap_math_code_blocks(nodes: list[dict]) -> list[dict]:
+    """Convert math-like code dicts to equation dicts (in place shape)."""
+    out = []
+    for node in nodes:
+        if not isinstance(node, dict):
+            out.append(node)
+            continue
+        content = node.get("content", {})
+        if content.get("type") in ("code", "code_block") and _looks_like_math_code_text(
+            _node_code_text(content)
+        ):
+            node = dict(node)
+            node["content"] = {
+                "type": "equation",
+                "latex": _node_code_text(content),
+                "is_block": True,
+            }
+        out.append(node)
+    return out
+
+
+def _is_math_fragment(node: dict) -> bool:
+    if not isinstance(node, dict):
+        return False
+    content = node.get("content", {})
+    ctype = content.get("type")
+    if ctype == "equation":
+        return True
+    if ctype in ("code", "code_block") and _looks_like_math_code_text(
+        _node_code_text(content)
+    ):
+        return True
+    if ctype in ("text_item", "paragraph", "text"):
+        import re
+
+        t = _node_plain_text(content).strip()
+        if not t or len(t) > 60:
+            return False
+        if "=" in t:
+            return True
+        if re.search(r"\b(sin|cos|tan|slope)\b", t):
+            return True
+        # Bare variable+number shards ("FT", "5Mg", "6sin") split off a
+        # formula — letters/digits/operators only, no sentence.
+        if re.fullmatch(r"[A-Za-z0-9α-ωΑ-ΩθμρΔ×·\-+/*^_() .]+", t) and re.search(
+            r"[A-Za-zα-ωΑ-ΩθμρΔ]", t
+        ):
+            return not bool(_SENTENCE_RE.search(t))
+    return False
+
+
+def drop_cross_type_math_duplicates(nodes: list[dict]) -> list[dict]:
+    """Drop same-formula repeats regardless of node type.
+
+    Docling emits one formula several ways (``5Mg`` as text_item *and*
+    as equation); the type-aware exact dedup keeps both, so the UI shows
+    the formula twice.  Collapsed latex/text equality means same formula
+    — keep the first (prefer equation), drop repeats.
+    """
+    seen: set[str] = set()
+    kept: list[dict] = []
+    for node in nodes:
+        if isinstance(node, dict) and _is_math_fragment(node):
+            content = node.get("content", {})
+            raw = (
+                str(content.get("latex", ""))
+                if content.get("type") == "equation"
+                else (
+                    _node_code_text(content)
+                    if content.get("type") in ("code", "code_block")
+                    else _node_plain_text(content)
+                )
+            )
+            key = _collapse(raw.translate(_DEMARK_MAP))
+            if key and key in seen:
+                continue
+            if key:
+                seen.add(key)
+        kept.append(node)
+    return kept
+
+
+def coalesce_math_fragments(nodes: list[dict]) -> list[dict]:
+    """Rejoin one visual line of shattered math into a single equation.
+
+    Handwritten/red-ink formulas OCR as shards (``FT`` / ``=`` /
+    ``5Mg/6sin``) on the same y-band with small x-gaps.  Consecutive
+    math fragments sharing a line merge (space-joined, union box); the
+    survivor becomes an equation.  Distinct lines never merge (different
+    y-bands), and runs without a relation/operator never merge (avoids
+    gluing ``Slope`` + ``Axle`` diagram labels into fake math).
+    """
+    import re
+
+    if len(nodes) < 2:
+        return nodes
+    heights = sorted(
+        (_node_box(n) or (0, 0, 0, 10))[3] - (_node_box(n) or (0, 0, 0, 10))[1]
+        for n in nodes
+        if isinstance(n, dict) and _node_box(n) is not None
+    )
+    med_h = heights[len(heights) // 2] if heights else 10.0
+    med_h = med_h or 10.0
+    out: list[dict] = []
+    i = 0
+    while i < len(nodes):
+        node = nodes[i]
+        if not (isinstance(node, dict) and _is_math_fragment(node)):
+            out.append(node)
+            i += 1
+            continue
+        run = [i]
+        j = i + 1
+        while j < len(nodes):
+            nxt = nodes[j]
+            if not (isinstance(nxt, dict) and _is_math_fragment(nxt)):
+                break
+            prev_box = _node_box(nodes[run[-1]]) or (0, 0, 0, 0)
+            box = _node_box(nxt) or (0, 0, 0, 0)
+            same_line = abs(box[1] - prev_box[1]) <= 0.8 * med_h
+            gap = box[0] - prev_box[2]
+            if not (same_line and -2.0 <= gap <= 3.0 * med_h):
+                break
+            run.append(j)
+            j += 1
+        if len(run) < 2:
+            out.append(node)
+            i += 1
+            continue
+        parts: list[str] = []
+        for k in run:
+            c = nodes[k].get("content", {})
+            if c.get("type") == "equation":
+                parts.append(str(c.get("latex", "")))
+            elif c.get("type") in ("code", "code_block"):
+                parts.append(_node_code_text(c))
+            else:
+                parts.append(_node_plain_text(c))
+        combined = " ".join(p.strip() for p in parts if p.strip()).strip()
+        if not re.search(r"[=<>+\-/*^_]|\\frac|sin|cos|slope", combined):
+            # No relation/operator — probably stacked labels, not math.
+            out.append(node)
+            i += 1
+            continue
+        boxes = [_node_box(nodes[k]) or (0, 0, 0, 0) for k in run]
+        union = (
+            min(b[0] for b in boxes),
+            min(b[1] for b in boxes),
+            max(b[2] for b in boxes),
+            max(b[3] for b in boxes),
+        )
+        first = nodes[run[0]]
+        first["bbox"] = {
+            "x": union[0],
+            "y": union[1],
+            "width": union[2] - union[0],
+            "height": union[3] - union[1],
+        }
+        first["content"] = {"type": "equation", "latex": combined, "is_block": True}
+        out.append(first)
+        i = run[-1] + 1
+    return out
+
+
+def _fallback_math_scripts(text: str) -> str:
+    """Subscript trailing digits after letters inside math fragments.
+
+    Geometry recovery needs PyMuPDF size differences; raster/handwritten
+    subscripts (``y2``, ``x1``) often arrive same-size so geometry keeps
+    them flat.  In math fragments (equations, ``name =`` shards — never
+    prose sentences) ``letter+digits`` is a subscript with overwhelming
+    probability (``y2-y1`` → ``y₂-y₁``); decimals (``3.0``), parens
+    (``5(10)``) and years are untouched (digit runs not led by a letter).
+    Letter-letter pairs (``FT``, ``Mg``, ``kg``) are deliberately left
+    alone — ``Mg`` is magnesium, ``kg`` a unit, and ``FT`` needs baseline
+    evidence to split safely.
+    """
+    import re
+
+    def sub_digits(m: re.Match) -> str:
+        return m.group(1) + m.group(2).translate(_SUB_MAP)
+
+    return re.sub(r"([A-Za-zα-ωΑ-ΩθμρΔ])([0-9]{1,2})", sub_digits, text)
+
+
 def _is_pure_symbol(text: str) -> bool:
     """Single-letter diagram symbols (``P₂``, ``x``, ``ν``) never merge.
 
@@ -1149,17 +1477,38 @@ def demote_figure_labels(nodes: list[dict]) -> list[dict]:
                 and len(text) < 80
                 and not _SENTENCE_RE.search(text)
                 and not _looks_like_math(text)
-                and any(_overlap_ratio(box, fb) > 0.5 for fb in fig_boxes if fb)
             ):
-                owner = max(
-                    figures,
-                    key=lambda f: _overlap_ratio(box, _node_box(f) or (0, 0, 0, 0)),
-                )
-                meta = owner.setdefault("metadata", {})
-                labels = meta.setdefault("figure_labels", [])
-                if text.strip() and text.strip() not in labels:
-                    labels.append(text.strip())
-                continue
+                overlaps = [(_overlap_ratio(box, fb) if fb else 0.0) for fb in fig_boxes]
+                best = max(overlaps) if overlaps else 0.0
+                if best <= 0.5:
+                    # Callouts sit just outside the art (``Spring Scale``,
+                    # ``Meterstick`` with leader lines) — zero overlap but
+                    # inside an expanded frame.  Only short non-sentence
+                    # shards qualify, so body prose never demotes.
+                    best = 0.0
+                    for fb in fig_boxes:
+                        if not fb:
+                            continue
+                        pad = 15.0
+                        if (
+                            box[0] >= fb[0] - pad
+                            and box[1] >= fb[1] - pad
+                            and box[2] <= fb[2] + pad
+                            and box[3] <= fb[3] + pad
+                            and len(text) < 25
+                        ):
+                            best = 0.6
+                            break
+                if best > 0.5:
+                    owner = max(
+                        figures,
+                        key=lambda f: _overlap_ratio(box, _node_box(f) or (0, 0, 0, 0)),
+                    )
+                    meta = owner.setdefault("metadata", {})
+                    labels = meta.setdefault("figure_labels", [])
+                    if text.strip() and text.strip() not in labels:
+                        labels.append(text.strip())
+                    continue
         kept.append(node)
     return kept
 

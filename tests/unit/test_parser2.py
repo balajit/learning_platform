@@ -1939,3 +1939,14 @@ def test_formula_leading_bullet_stripped() -> None:
     mapped = _map_content_node(node)
     assert mapped.content.type == "equation"
     assert mapped.content.latex == "P _ { 1 } + x"
+
+
+def test_codeitem_math_remapped_to_equation() -> None:
+    from learning_platform.stages.parser2.docling_node_mapper import _looks_like_math_code
+
+    assert _looks_like_math_code("slope =") is True
+    assert _looks_like_math_code("y = (slope)x + b") is True
+    assert _looks_like_math_code("M =") is True
+    assert _looks_like_math_code("def solve():") is False
+    assert _looks_like_math_code("import os") is False
+    assert _looks_like_math_code("") is False
