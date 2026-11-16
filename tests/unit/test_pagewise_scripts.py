@@ -549,3 +549,87 @@ def test_demote_near_figure_callout() -> None:
     out = demote_figure_labels([fig, label])
     assert label not in out
     assert "Spring Scale" in fig["metadata"]["figure_labels"]
+
+
+def test_looks_like_math_shards() -> None:
+    from learning_platform.pipeline.pagewise.scripts import _looks_like_math
+
+    assert _looks_like_math("5Mg") is True
+    assert _looks_like_math("6sin0") is True
+    assert _looks_like_math("FT") is True
+    assert _looks_like_math("6 (slope)") is True
+    assert _looks_like_math("slope =") is True
+    assert _looks_like_math("P2") is False
+    assert _looks_like_math("x") is False
+    assert _looks_like_math("y or h") is False
+    assert _looks_like_math("60 cm") is False
+    assert _looks_like_math("Peg") is False
+    assert _looks_like_math("Meterstick") is False
+    assert _looks_like_math("y₂-y₁") is True
+    assert _looks_like_math("Figure₂") is False
+    assert _looks_like_math("6sin₀") is True
+
+
+def test_promote_lone_math_fragments() -> None:
+    from learning_platform.pipeline.pagewise.scripts import promote_lone_math_fragments
+
+    def txt(t):
+        return {"content": {"type": "text_item", "text": {"runs": [{"text": t}]}}, "bbox": {"x": 0, "y": 0, "width": 40, "height": 10}}
+
+    out = promote_lone_math_fragments([txt("slope ="), txt("= 7.9N"), txt("6sin0"), txt("FT"), txt("M"), txt("genuine prose here and more words to make a sentence")])
+    assert out[0]["content"]["type"] == "equation"
+    assert out[1]["content"]["type"] == "equation"
+    assert out[2]["content"]["type"] == "equation"
+    assert out[3]["content"]["type"] == "equation"
+    assert out[4]["content"]["type"] == "text_item"
+    assert out[5]["content"]["type"] == "text_item"
+
+
+def test_drop_spaceless_ocr_blobs() -> None:
+    from learning_platform.pipeline.pagewise.scripts import drop_spaceless_ocr_blobs
+
+    def frag(t, parent):
+        return {
+            "content": {"type": "text_item", "text": {"runs": [{"text": t}]}},
+            "bbox": {"x": 0, "y": 0, "width": 40, "height": 10},
+            "metadata": {"docling_parent_ref": parent},
+        }
+
+    nodes = [
+        frag("Thestudentscreateagraphwith", "#/pictures/2"),
+        frag("massMofthemeterstick.", "#/pictures/2"),
+        frag("Figure2", "#/pictures/2"),  # short: legit label, kept
+        frag("5Mg", "#/pictures/2"),
+        frag("The spaced original stays in flow", "#/body"),
+    ]
+    out = drop_spaceless_ocr_blobs(nodes)
+    texts = [n["content"]["text"]["runs"][0]["text"] for n in out]
+    assert "Thestudentscreateagraphwith" not in texts
+    assert "massMofthemeterstick." not in texts
+    assert "Figure2" in texts
+    assert "5Mg" in texts
+    assert "The spaced original stays in flow" in texts
+
+
+def test_demote_picture_keeps_long_prose() -> None:
+    from learning_platform.pipeline.pagewise.scripts import demote_picture_children
+
+    def txt_node(text, parent="pic"):
+        pref = "#/pictures/0" if parent == "pic" else "#/body"
+        return {
+            "content": {"type": "text_item", "text": {"runs": [{"text": text}]}},
+            "bbox": {"x": 10, "y": 10, "width": 60, "height": 12},
+            "metadata": {"docling_parent_ref": pref},
+        }
+
+    fig = {
+        "content": {"type": "figure"},
+        "bbox": {"x": 0, "y": 0, "width": 600, "height": 400},
+        "metadata": {"docling_self_ref": "#/pictures/0"},
+    }
+    prose = txt_node("Use Table 2 to record the data points that you will plot.")
+    label = txt_node("Spring Scale")
+    out = demote_picture_children([fig, prose, label])
+    assert prose in out
+    assert label not in out
+    assert "Spring Scale" in fig["metadata"]["figure_labels"]

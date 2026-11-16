@@ -350,11 +350,24 @@ def polish_page_nodes(page: object, nodes: list[dict]) -> list[dict]:
     # the math flow.  Runs on dumped dicts so re-polish fixes old rows.
     nodes = remap_math_code_blocks(nodes)
 
-    # 2b2c. Cross-type math dedup ("5Mg" as text + "5Mg" as equation are
-    # the same OCR'd formula twice, not two facts) and same-line math
-    # coalescing ("FT" + "=" + "5Mg/6sin" on one visual line rejoin).
+    # 2b2c. Spaceless OCR blobs: Docling's picture-crop OCR drops spaces
+    # ("Thestudentscreateagraphwith"), duplicating body prose as glued
+    # shards.  Without spaces the sentence check can't recognize prose,
+    # so the demote passes would file them as figure labels, and the
+    # promote pass would mistake slope-bearing blobs for equations.
+    # Drop them FIRST: glued blobs are never good labels, and the spaced
+    # originals stay in the flow.  Restricted to picture-parented
+    # fragments — chemistry tokens ("1s²2s²") and spaced prose untouched.
+    nodes = drop_spaceless_ocr_blobs(nodes)
+
+    # 2b2d. Cross-type math dedup ("5Mg" as text + "5Mg" as equation are
+    # the same OCR'd formula twice, not two facts), same-line math
+    # coalescing ("Fr=" + "6sin₀" on one visual line rejoin) and
+    # lone-fragment promotion ("slope =", "= 7.9N", "6sin₀" render as
+    # math, not scattered prose shards).
     nodes = drop_cross_type_math_duplicates(nodes)
     nodes = coalesce_math_fragments(nodes)
+    nodes = promote_lone_math_fragments(nodes)
 
     # 2b3. Flag vector-struck content (Word strikethroughs, \cancel
     # slashes) so mis-OCRed cancelled terms are marked, not trusted.
@@ -1164,6 +1177,10 @@ def coalesce_math_fragments(nodes: list[dict]) -> list[dict]:
             out.append(node)
             i += 1
             continue
+        # Docling emits same-line shards out of x-order ("5Mg" before
+        # "Fr="); sort by left edge so the joined equation reads correctly.
+        last = run[-1]
+        run = sorted(run, key=lambda k: ((_node_box(nodes[k]) or (0, 0, 0, 0))[0]))
         parts: list[str] = []
         for k in run:
             c = nodes[k].get("content", {})
@@ -1195,8 +1212,64 @@ def coalesce_math_fragments(nodes: list[dict]) -> list[dict]:
         }
         first["content"] = {"type": "equation", "latex": combined, "is_block": True}
         out.append(first)
-        i = run[-1] + 1
+        i = last + 1
     return out
+
+
+def promote_lone_math_fragments(nodes: list[dict]) -> list[dict]:
+    """Promote lone ``name =`` shards to equations.
+
+    Annotated derivations stack one relation per visual line (``slope =``
+    over its fraction, ``M =``, ``= 7.9N``).  Same-line coalescing can't
+    join those, leaving derivation steps as scattered prose shards that
+    the UI renders as stray paragraphs.  Any short non-sentence math
+    shard (``=``, ``sin``/``slope``, digit-led ``5Mg``, ``FT``,
+    subscript-bearing ``y₂-y₁`` — captions excluded) promotes to an
+    equation so it renders as math in the reading flow.
+    """
+    out = []
+    for node in nodes:
+        if isinstance(node, dict) and node.get("content", {}).get("type") in (
+            "text_item",
+            "paragraph",
+            "text",
+        ):
+            t = _node_plain_text(node.get("content", {})).strip()
+            if (
+                len(t) < 80
+                and not _SENTENCE_RE.search(t)
+                and _node_box(node) is not None
+                and _looks_like_math(t)
+            ):
+                node = dict(node)
+                node["content"] = {"type": "equation", "latex": t, "is_block": True}
+        out.append(node)
+    return out
+
+
+def drop_spaceless_ocr_blobs(nodes: list[dict]) -> list[dict]:
+    """Drop glued picture-OCR duplicates (no spaces, too long for a label).
+
+    Picture-crop OCR sometimes emits body prose with all spaces missing
+    (``Thestudentscreateagraphwith``, ``massMofthemeterstick.``) alongside
+    the spaced originals.  A spaceless fragment longer than a real label
+    is never a diagram annotation — it is a duplicate that the sentence
+    check cannot recognize (no spaces) and the demote passes would file
+    as a figure label.  Only picture-parented fragments qualify, so
+    chemistry tokens and flow prose are untouched.
+    """
+    kept = []
+    for node in nodes:
+        if isinstance(node, dict):
+            meta = node.get("metadata", {}) or {}
+            if str(meta.get("docling_parent_ref") or "").startswith("#/pictures/"):
+                ctype = node.get("content", {}).get("type")
+                if ctype in ("text_item", "paragraph", "text"):
+                    t = _node_plain_text(node.get("content", {})).strip()
+                    if len(t) > 10 and " " not in t:
+                        continue
+        kept.append(node)
+    return kept
 
 
 def _fallback_math_scripts(text: str) -> str:
@@ -1349,7 +1422,11 @@ def demote_picture_children(nodes: list[dict]) -> list[dict]:
     Docling parents text found inside graphics under ``#/pictures/*``
     (nav buttons, diagram labels, equation fragments, sidebar art text).
     Short fragments join the figure's labels; longer passages stay as
-    prose so sidebars are not lost.
+    prose so sidebars are not lost.  The cutoff is 40 chars: real labels
+    ("Spring Scale", "Horizontal axis:") are far shorter, while lesson
+    prose that happens to be picture-parented on scanned pages
+    ("Use Table 2 to record ...", 60+ chars) stays in the reading flow.
+    Math shards never demote — derivation steps belong to the flow.
     """
     figures = [
         n
@@ -1369,7 +1446,7 @@ def demote_picture_children(nodes: list[dict]) -> list[dict]:
             and parent.startswith("#/pictures/")
         ):
             text = _node_plain_text(content)
-            if len(text) < 300 and not _looks_like_math(text):
+            if len(text) < 40 and not _looks_like_math(text):
                 box = _node_box(node)
                 owner = node
                 best = -1.0
@@ -1441,19 +1518,44 @@ def order_columns(nodes: list[dict]) -> list[dict]:
 def _looks_like_math(text: str) -> bool:
     """True when a short fragment is math content, not a diagram label.
 
-    Operator/relation-bearing fragments (``p₁ = p₂``, ``R = 0.20 m``,
+    Relation/operator-bearing fragments (``p₁ = p₂``, ``R = 0.20 m``,
     ``½ρv²``) are derivation steps — demoting them to figure labels
     hides them from the reading flow.  Bare ``+``/``-`` do not qualify
     (label cruft like ``k J + e mol``); neither do pure symbols (``P₂``,
     ``x``) or plain annotations (``y or h``, ``Fig 12.6a``).
+
+    Annotated-derivation pages also split equations into bare shards
+    (``5Mg``, ``6sinθ``, ``FT``) that carry no ``=``.  Function words
+    (``sin``/``slope``), digit-led glued tokens (``5Mg`` — diagram
+    measures like ``60 cm`` always have a space) and bare capital pairs
+    (``FT`` = flattened ``F_T``) are math, not labels.
     """
     import re
 
     if not text or not text.strip():
         return False
-    if re.search(r"[=√∫∑∂∏∞^_]|\\(?:frac|sqrt|rho|Delta|cdot|times|div)", text):
+    t = text.strip()
+    if _is_pure_symbol(t):
+        # Single-letter diagram symbols ("P₂", "x") are labels, even
+        # though recovery marks them with subscripts.
+        return False
+    if re.search(r"[=√∫∑∂∏∞^_]|\\(?:frac|sqrt|rho|Delta|cdot|times|div)", t):
         return True
-    return bool(re.search(r"[½¼¾]", text))
+    if re.search(r"[½¼¾]", t):
+        return True
+    if re.search(r"(?i)(sin|cos|tan|slope)", t):
+        return True
+    if re.fullmatch(r"\d+[A-Za-zα-ωΑ-ΩθμρΔ]+[0-9₁₂₃₄₅₆₇₈₉₀¹²³]*", t):
+        return True
+    if re.fullmatch(r"[A-Z]{2}", t):
+        return True
+    # Sub/superscript-bearing shards ("y₂-y₁", "x₂-x₁", "sin₀") only
+    # exist because script recovery marked them — they are math that was
+    # flattened in the source.  Captions ("Figure₂", "Table₁") excluded.
+    if re.search(r"[₀₁₂₃₄₅₆₇₈₉₁₂₃⁴⁵⁶⁷⁸⁹⁰⁺⁻₌₊₋₍₎ₐₑₒₕₖₗₘₙₚₛₜₓ]", t):
+        if not re.match(r"(?i)^(figure|table)\s*.?$", t):
+            return True
+    return False
 
 
 def demote_figure_labels(nodes: list[dict]) -> list[dict]:
