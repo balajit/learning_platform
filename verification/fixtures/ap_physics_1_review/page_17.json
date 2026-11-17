@@ -1,0 +1,81 @@
+{
+  "document": "AP_Physics_1_Review.pdf",
+  "pipeline": "pipeline2",
+  "page": 17,
+  "checks": {
+    "attribution": {
+      "status": "pass",
+      "score": 1.0,
+      "evidence": [],
+      "action": "none"
+    },
+    "recall": {
+      "status": "degraded",
+      "score": 0.9412,
+      "evidence": [
+        "token recall 0.941 (288/306)",
+        "6 low-match native lines, e.g. '\ud835\udc7d='"
+      ],
+      "action": "flagged"
+    },
+    "columns": {
+      "status": "degraded",
+      "score": 0.5,
+      "evidence": [
+        "native major bands=4 node major bands=1",
+        "order inversions=1"
+      ],
+      "action": "flagged"
+    },
+    "equations": {
+      "status": "fail",
+      "score": 0.5,
+      "evidence": [
+        "equations=9 drifted=9 uncovered_math_lines=6",
+        "drifted: ('\u03a3F = Fs \u2211F =0 g', 454.8)",
+        "drifted: ('\u03a3F = Fs \u2211F =0 g', 454.8)",
+        "drifted: ('\u03a3F = Fs \u2211F =0 g', 454.8)",
+        "uncovered: '\ud835\udc7d='",
+        "uncovered: '\ud835\udc7d\ud835\udc90\ud835\udc8d\ud835\udc96\ud835\udc8e\ud835\udc86 (\ud835\udc8e\ud835\udfd1) and \ud835\udc77='",
+        "uncovered: '\ud835\udc68='"
+      ],
+      "action": "flagged"
+    },
+    "lists": {
+      "status": "pass",
+      "score": 1.0,
+      "evidence": [
+        "native bullets=7 canonical items=24 double_bullets=0"
+      ],
+      "action": "none"
+    },
+    "scripts": {
+      "status": "pass",
+      "score": 1.0,
+      "evidence": [
+        "script marks 13/13 recovered"
+      ],
+      "action": "none"
+    },
+    "figures_tables_labels": {
+      "status": "pass",
+      "score": 1.0,
+      "evidence": [
+        "figures=4 tables=2 native_art=3 native_grids=2"
+      ],
+      "action": "none"
+    },
+    "duplicates": {
+      "status": "degraded",
+      "score": 0.5,
+      "evidence": [
+        "duplicate groups=6",
+        "x2 list: 'two formulas lead the way, density and pressure, \u03c1 = m v = m'",
+        "x2 table: 'f g f g g g +f n \u4e8c g f g f g g g +f n \u4e8c g \u03c1obj < \u03c1fluid \u03c1obj'",
+        "x3 equation: '\u03c3f = fs \u2211f =0 g'"
+      ],
+      "action": "flagged"
+    }
+  },
+  "page_verdict": "fail"
+}

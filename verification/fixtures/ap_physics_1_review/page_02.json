@@ -1,0 +1,74 @@
+{
+  "document": "AP_Physics_1_Review.pdf",
+  "pipeline": "pipeline2",
+  "page": 2,
+  "checks": {
+    "attribution": {
+      "status": "pass",
+      "score": 1.0,
+      "evidence": [],
+      "action": "none"
+    },
+    "recall": {
+      "status": "pass",
+      "score": 0.972,
+      "evidence": [
+        "token recall 0.972 (139/143)"
+      ],
+      "action": "none"
+    },
+    "columns": {
+      "status": "pass",
+      "score": 1.0,
+      "evidence": [
+        "native major bands=1 node major bands=1",
+        "order inversions=0"
+      ],
+      "action": "none"
+    },
+    "equations": {
+      "status": "pass",
+      "score": 1.0,
+      "evidence": [
+        "equations=0 drifted=0 uncovered_math_lines=0"
+      ],
+      "action": "none"
+    },
+    "lists": {
+      "status": "pass",
+      "score": 1.0,
+      "evidence": [
+        "native bullets=7 canonical items=14 double_bullets=0"
+      ],
+      "action": "none"
+    },
+    "scripts": {
+      "status": "pass",
+      "score": 1.0,
+      "evidence": [
+        "script marks 1/1 recovered"
+      ],
+      "action": "none"
+    },
+    "figures_tables_labels": {
+      "status": "pass",
+      "score": 1.0,
+      "evidence": [
+        "figures=4 tables=4 native_art=2 native_grids=0"
+      ],
+      "action": "none"
+    },
+    "duplicates": {
+      "status": "degraded",
+      "score": 0.5,
+      "evidence": [
+        "duplicate groups=3",
+        "x2 table: 'section type of questions number of questions weighting timi'",
+        "x2 table: 'units of instruction exam weighting units of instruction exa'",
+        "x2 list: 'there will always be four answer choices. no penalty for gue'"
+      ],
+      "action": "flagged"
+    }
+  },
+  "page_verdict": "fail"
+}

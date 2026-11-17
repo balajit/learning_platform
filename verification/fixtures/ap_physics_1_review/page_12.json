@@ -1,0 +1,79 @@
+{
+  "document": "AP_Physics_1_Review.pdf",
+  "pipeline": "pipeline2",
+  "page": 12,
+  "checks": {
+    "attribution": {
+      "status": "pass",
+      "score": 1.0,
+      "evidence": [],
+      "action": "none"
+    },
+    "recall": {
+      "status": "degraded",
+      "score": 0.8763,
+      "evidence": [
+        "token recall 0.876 (163/186)",
+        "7 low-match native lines, e.g. '\ud835\udc91= \ud835\udc8e\ud835\udc97'"
+      ],
+      "action": "flagged"
+    },
+    "columns": {
+      "status": "pass",
+      "score": 1.0,
+      "evidence": [
+        "native major bands=2 node major bands=3",
+        "order inversions=1"
+      ],
+      "action": "none"
+    },
+    "equations": {
+      "status": "fail",
+      "score": 0.5,
+      "evidence": [
+        "equations=25 drifted=15 uncovered_math_lines=1",
+        "drifted: ('m1v1i + m2V2i = m1v1f + m2V2f (2)(4) +(2)(0) =(2)v1f +(2)(4)', 244.3)",
+        "drifted: ('m1v1i + m2V2i = m1v1f + m2V2f (2)(4) +(2)(0) =(2)v1f +(2)(4)', 244.3)",
+        "drifted: ('m1v1i + m2V2i = m1v1f + m2V2f (2)(4) +(2)(0) =(2)v1f +(2)(4)', 244.3)",
+        "uncovered: 'o \ud835\udc71= \ud835\udeba\ud835\udc6d\ud835\udeab\ud835\udc95= \ud835\udeab\ud835\udc91= \ud835\udc8e\ud835\udc97\ud835\udc87= \ud835\udc8e\ud835\udc97\ud835\udc8a'"
+      ],
+      "action": "flagged"
+    },
+    "lists": {
+      "status": "pass",
+      "score": 1.0,
+      "evidence": [
+        "native bullets=4 canonical items=34 double_bullets=0"
+      ],
+      "action": "none"
+    },
+    "scripts": {
+      "status": "fail",
+      "score": 0.3793,
+      "evidence": [
+        "script marks 11/29 recovered"
+      ],
+      "action": "flagged"
+    },
+    "figures_tables_labels": {
+      "status": "pass",
+      "score": 1.0,
+      "evidence": [
+        "figures=2 tables=0 native_art=1 native_grids=1"
+      ],
+      "action": "none"
+    },
+    "duplicates": {
+      "status": "degraded",
+      "score": 0.5,
+      "evidence": [
+        "duplicate groups=14",
+        "x2 list: 'linear momentum (kg \\uf0d7 m/s) is a vector o depends on an objec'",
+        "x2 equation: 'p = m v'",
+        "x2 list: \"o it's really important to make one direction positive and t\""
+      ],
+      "action": "flagged"
+    }
+  },
+  "page_verdict": "fail"
+}

@@ -5,8 +5,16 @@ from __future__ import annotations
 from uuid import UUID, uuid4
 
 from learning_platform.models.book import FormAreaItem as BookFormAreaItem
+from learning_platform.models.book import HeadingItem as BookHeadingItem
 from learning_platform.models.book import TextItem as BookTextItem
-from learning_platform.models.document import DocumentNode, FormAreaBlock, StyledText, TextRun
+from learning_platform.models.document import (
+    DocumentNode,
+    FormAreaBlock,
+    Heading,
+    HeadingLevel,
+    StyledText,
+    TextRun,
+)
 from learning_platform.models.document import TextItem as CanonicalTextItem
 from learning_platform.stages.book_assembler.assembler import BookAssembler
 
@@ -51,3 +59,25 @@ def test_nodes_to_items_maps_form_area_and_skips_child_text_nodes() -> None:
     assert isinstance(items[0], BookFormAreaItem)
     assert items[0].items == ["alpha", "beta"]
     assert items[0].metadata.get("display_hint") == "word_bank"
+
+
+def test_node_to_item_heading_keeps_block_group() -> None:
+    """Headings open new block groups; their node metadata (block_group)
+    must survive into the book item like every other item type."""
+    assembler = BookAssembler()
+    node = DocumentNode(
+        id=uuid4(),
+        page=2,
+        seq=0,
+        content=Heading(
+            level=HeadingLevel.SECTION,
+            text=StyledText(runs=[TextRun(text="Torque")]),
+        ),
+        metadata={"block_group": "bg-9f8a1b2c"},
+    )
+
+    mapped = assembler._node_to_item(node, order=0)
+
+    assert isinstance(mapped, BookHeadingItem)
+    assert mapped.content == "Torque"
+    assert mapped.metadata.get("block_group") == "bg-9f8a1b2c"

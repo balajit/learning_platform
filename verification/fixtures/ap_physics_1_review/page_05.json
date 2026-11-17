@@ -1,0 +1,78 @@
+{
+  "document": "AP_Physics_1_Review.pdf",
+  "pipeline": "pipeline2",
+  "page": 5,
+  "checks": {
+    "attribution": {
+      "status": "pass",
+      "score": 1.0,
+      "evidence": [],
+      "action": "none"
+    },
+    "recall": {
+      "status": "degraded",
+      "score": 0.9392,
+      "evidence": [
+        "token recall 0.939 (355/378)",
+        "1 low-match native lines, e.g. 'no y-intercept (b = 0).'"
+      ],
+      "action": "flagged"
+    },
+    "columns": {
+      "status": "pass",
+      "score": 1.0,
+      "evidence": [
+        "native major bands=1 node major bands=2",
+        "order inversions=0"
+      ],
+      "action": "none"
+    },
+    "equations": {
+      "status": "degraded",
+      "score": 0.5,
+      "evidence": [
+        "equations=0 drifted=0 uncovered_math_lines=1",
+        "uncovered: 'no y-intercept (b = 0).'"
+      ],
+      "action": "flagged"
+    },
+    "lists": {
+      "status": "pass",
+      "score": 1.0,
+      "evidence": [
+        "native bullets=7 canonical items=14 double_bullets=0"
+      ],
+      "action": "none"
+    },
+    "scripts": {
+      "status": "pass",
+      "score": 1.0,
+      "evidence": [
+        "script marks 0/0 recovered"
+      ],
+      "action": "none"
+    },
+    "figures_tables_labels": {
+      "status": "degraded",
+      "score": 0.5,
+      "evidence": [
+        "figures=4 tables=2 native_art=1 native_grids=0",
+        "60 labels on one figure (cap 15)",
+        "label looks like prose: 'The students correctly determine that the relationship betwe'"
+      ],
+      "action": "flagged"
+    },
+    "duplicates": {
+      "status": "degraded",
+      "score": 0.5,
+      "evidence": [
+        "duplicate groups=3",
+        "x2 table: 'meterstick slope = meterstick slope = axle \u03b8 20 3.0-0.6 -60 '",
+        "x2 list: 'look at the equation in the upper right corner of the image.'",
+        "x2 page_footer: '5'"
+      ],
+      "action": "flagged"
+    }
+  },
+  "page_verdict": "fail"
+}

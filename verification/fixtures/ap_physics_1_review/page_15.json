@@ -1,0 +1,73 @@
+{
+  "document": "AP_Physics_1_Review.pdf",
+  "pipeline": "pipeline2",
+  "page": 15,
+  "checks": {
+    "attribution": {
+      "status": "pass",
+      "score": 1.0,
+      "evidence": [],
+      "action": "none"
+    },
+    "recall": {
+      "status": "pass",
+      "score": 1.0,
+      "evidence": [
+        "token recall 1.000 (41/41)"
+      ],
+      "action": "none"
+    },
+    "columns": {
+      "status": "pass",
+      "score": 1.0,
+      "evidence": [
+        "native major bands=1 node major bands=1",
+        "order inversions=0"
+      ],
+      "action": "none"
+    },
+    "equations": {
+      "status": "pass",
+      "score": 1.0,
+      "evidence": [
+        "equations=0 drifted=0 uncovered_math_lines=0"
+      ],
+      "action": "none"
+    },
+    "lists": {
+      "status": "pass",
+      "score": 1.0,
+      "evidence": [
+        "native bullets=0 canonical items=0 double_bullets=0"
+      ],
+      "action": "none"
+    },
+    "scripts": {
+      "status": "pass",
+      "score": 1.0,
+      "evidence": [
+        "script marks 0/0 recovered"
+      ],
+      "action": "none"
+    },
+    "figures_tables_labels": {
+      "status": "pass",
+      "score": 1.0,
+      "evidence": [
+        "figures=8 tables=2 native_art=4 native_grids=0"
+      ],
+      "action": "none"
+    },
+    "duplicates": {
+      "status": "degraded",
+      "score": 0.5,
+      "evidence": [
+        "duplicate groups=2",
+        "x2 table: 'angular linear angular linear position arc length \u03b8 = r x di'",
+        "x2 page_footer: '15'"
+      ],
+      "action": "flagged"
+    }
+  },
+  "page_verdict": "fail"
+}

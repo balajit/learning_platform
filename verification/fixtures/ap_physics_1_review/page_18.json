@@ -1,0 +1,78 @@
+{
+  "document": "AP_Physics_1_Review.pdf",
+  "pipeline": "pipeline2",
+  "page": 18,
+  "checks": {
+    "attribution": {
+      "status": "pass",
+      "score": 1.0,
+      "evidence": [],
+      "action": "none"
+    },
+    "recall": {
+      "status": "degraded",
+      "score": 0.9433,
+      "evidence": [
+        "token recall 0.943 (183/194)",
+        "6 low-match native lines, e.g. '\ud835\udc6d\ud835\udc8d\ud835\udc90\ud835\udc98 \ud835\udc79\ud835\udc82\ud835\udc95\ud835\udc86= \ud835\udc68\ud835\udfcf\ud835\udc97\ud835\udfcf= \ud835\udc68\ud835\udfd0\ud835\udc97\ud835\udfd0'"
+      ],
+      "action": "flagged"
+    },
+    "columns": {
+      "status": "pass",
+      "score": 1.0,
+      "evidence": [
+        "native major bands=2 node major bands=1",
+        "order inversions=1"
+      ],
+      "action": "none"
+    },
+    "equations": {
+      "status": "fail",
+      "score": 0.5,
+      "evidence": [
+        "equations=16 drifted=12 uncovered_math_lines=0",
+        "drifted: ('the hole p2 + \u03c1gy2 + 1 \u00bfAd = constant . 2', 291.9)",
+        "drifted: ('the hole p2 + \u03c1gy2 + 1 \u00bfAd = constant . 2', 291.9)",
+        "drifted: ('the hole p2 + \u03c1gy2 + 1 \u00bfAd = constant . 2', 291.9)"
+      ],
+      "action": "flagged"
+    },
+    "lists": {
+      "status": "pass",
+      "score": 1.0,
+      "evidence": [
+        "native bullets=2 canonical items=14 double_bullets=0"
+      ],
+      "action": "none"
+    },
+    "scripts": {
+      "status": "fail",
+      "score": 0.1429,
+      "evidence": [
+        "script marks 1/7 recovered"
+      ],
+      "action": "flagged"
+    },
+    "figures_tables_labels": {
+      "status": "pass",
+      "score": 1.0,
+      "evidence": [
+        "figures=2 tables=0 native_art=1 native_grids=1"
+      ],
+      "action": "none"
+    },
+    "duplicates": {
+      "status": "degraded",
+      "score": 0.5,
+      "evidence": [
+        "duplicate groups=10",
+        "x2 list: 'flow rate (m 3 /s) = area x velocity represents the volume o'",
+        "x2 equation: 'f l o w \\\\, r a t e = a _ { 1 } v _ { 1 } = a _ { 2 } v _ { 2'",
+        "x2 list: \"bernoulli's equation has to do with pressure, velocity and h\""
+      ],
+      "action": "flagged"
+    }
+  },
+  "page_verdict": "fail"
+}

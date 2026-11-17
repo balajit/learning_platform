@@ -1,0 +1,83 @@
+{
+  "document": "AP_Physics_1_Review.pdf",
+  "pipeline": "pipeline2",
+  "page": 14,
+  "checks": {
+    "attribution": {
+      "status": "pass",
+      "score": 1.0,
+      "evidence": [],
+      "action": "none"
+    },
+    "recall": {
+      "status": "degraded",
+      "score": 0.9178,
+      "evidence": [
+        "token recall 0.918 (279/304)",
+        "11 low-match native lines, e.g. 'o \ud835\udc73\ud835\udc8a= \ud835\udc73\ud835\udc87'"
+      ],
+      "action": "flagged"
+    },
+    "columns": {
+      "status": "pass",
+      "score": 1.0,
+      "evidence": [
+        "native major bands=2 node major bands=2",
+        "order inversions=0"
+      ],
+      "action": "none"
+    },
+    "equations": {
+      "status": "fail",
+      "score": 0.5,
+      "evidence": [
+        "equations=10 drifted=6 uncovered_math_lines=3",
+        "drifted: ('K K + K, total translation rotation 1 K total \u4e8c 2 -Mv\u00b2 + 2 I', 175.0)",
+        "drifted: ('K K + K, total translation rotation 1 K total \u4e8c 2 -Mv\u00b2 + 2 I', 175.0)",
+        "drifted: ('K K + K, total translation rotation 1 K total \u4e8c 2 -Mv\u00b2 + 2 I', 175.0)",
+        "uncovered: 'o \ud835\udc73\ud835\udc8a= \ud835\udc73\ud835\udc87'",
+        "uncovered: 'o \ud835\udc70\ud835\udc8a\ud835\udf4e\ud835\udc8a= \ud835\udc70\ud835\udc87\ud835\udf4e\ud835\udc87'",
+        "uncovered: 'o \ud835\udc97='"
+      ],
+      "action": "flagged"
+    },
+    "lists": {
+      "status": "pass",
+      "score": 1.0,
+      "evidence": [
+        "native bullets=8 canonical items=42 double_bullets=0"
+      ],
+      "action": "none"
+    },
+    "scripts": {
+      "status": "degraded",
+      "score": 0.7895,
+      "evidence": [
+        "script marks 15/19 recovered"
+      ],
+      "action": "flagged"
+    },
+    "figures_tables_labels": {
+      "status": "degraded",
+      "score": 0.5,
+      "evidence": [
+        "figures=2 tables=2 native_art=3 native_grids=1",
+        "19 labels on one figure (cap 15)",
+        "label looks like prose: 'the incline? The sphere is translating and rotating at the s'"
+      ],
+      "action": "flagged"
+    },
+    "duplicates": {
+      "status": "degraded",
+      "score": 0.5,
+      "evidence": [
+        "duplicate groups=9",
+        "x2 list: 'rotational kinetic energy is a lot like translational kineti'",
+        "x2 figure: 'fig 11.3a'",
+        "x3 equation: 'k k + k, total translation rotation 1 k total \u4e8c 2 -mv2 + 2 i'"
+      ],
+      "action": "flagged"
+    }
+  },
+  "page_verdict": "fail"
+}

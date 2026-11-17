@@ -1,0 +1,80 @@
+{
+  "document": "AP_Physics_1_Review.pdf",
+  "pipeline": "pipeline2",
+  "page": 11,
+  "checks": {
+    "attribution": {
+      "status": "pass",
+      "score": 1.0,
+      "evidence": [],
+      "action": "none"
+    },
+    "recall": {
+      "status": "degraded",
+      "score": 0.8502,
+      "evidence": [
+        "token recall 0.850 (193/227)",
+        "15 low-match native lines, e.g. '\ud835\udc72='"
+      ],
+      "action": "flagged"
+    },
+    "columns": {
+      "status": "pass",
+      "score": 1.0,
+      "evidence": [
+        "native major bands=3 node major bands=2",
+        "order inversions=1"
+      ],
+      "action": "none"
+    },
+    "equations": {
+      "status": "fail",
+      "score": 0.5,
+      "evidence": [
+        "equations=16 drifted=2 uncovered_math_lines=3",
+        "drifted: ('\\\\boxed { m g h _ { i } + \\\\frac { 1 } { 2 } m v _ { i } ^ { 2', 179.7)",
+        "drifted: ('\\\\boxed { m g h _ { i } + \\\\frac { 1 } { 2 } m v _ { i } ^ { 2', 179.7)",
+        "uncovered: 'o \ud835\udc7e= \ud835\udeab\ud835\udc72='",
+        "uncovered: '\ud835\udfd0\ud835\udc8e\ud835\udc97\ud835\udc87'",
+        "uncovered: '\ud835\udfd0\ud835\udc8e\ud835\udc97\ud835\udc8a'"
+      ],
+      "action": "flagged"
+    },
+    "lists": {
+      "status": "pass",
+      "score": 1.0,
+      "evidence": [
+        "native bullets=8 canonical items=52 double_bullets=0"
+      ],
+      "action": "none"
+    },
+    "scripts": {
+      "status": "degraded",
+      "score": 0.7143,
+      "evidence": [
+        "script marks 10/14 recovered"
+      ],
+      "action": "flagged"
+    },
+    "figures_tables_labels": {
+      "status": "pass",
+      "score": 1.0,
+      "evidence": [
+        "figures=4 tables=0 native_art=1 native_grids=1"
+      ],
+      "action": "none"
+    },
+    "duplicates": {
+      "status": "degraded",
+      "score": 0.5,
+      "evidence": [
+        "duplicate groups=14",
+        "x2 list: 'work, energy and power are all scalar quantities work (joule'",
+        "x2 equation: 'k = \\\\frac { 1 } { 2 } m v ^ { 2 }'",
+        "x2 list: 'o if w > 0, object is speeding up o if w < 0, object is slow'"
+      ],
+      "action": "flagged"
+    }
+  },
+  "page_verdict": "fail"
+}

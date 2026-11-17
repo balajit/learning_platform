@@ -1,0 +1,79 @@
+{
+  "document": "AP_Physics_1_Review.pdf",
+  "pipeline": "pipeline2",
+  "page": 9,
+  "checks": {
+    "attribution": {
+      "status": "pass",
+      "score": 1.0,
+      "evidence": [],
+      "action": "none"
+    },
+    "recall": {
+      "status": "degraded",
+      "score": 0.9341,
+      "evidence": [
+        "token recall 0.934 (156/167)",
+        "3 low-match native lines, e.g. 'o Constant G = 6.67 x 10-11 N\u00b7m2/kg2 \u2260 9.8 m/s2!'"
+      ],
+      "action": "flagged"
+    },
+    "columns": {
+      "status": "degraded",
+      "score": 0.5,
+      "evidence": [
+        "native major bands=1 node major bands=4",
+        "order inversions=1"
+      ],
+      "action": "flagged"
+    },
+    "equations": {
+      "status": "fail",
+      "score": 0.5,
+      "evidence": [
+        "equations=35 drifted=33 uncovered_math_lines=1",
+        "drifted: ('\u03a3FA (mA+mB)a=mBg AB \u4e8c F gB', 171.9)",
+        "drifted: ('\u03a3FA (mA+mB)a=mBg AB \u4e8c F gB', 171.9)",
+        "drifted: ('\u03a3FA (mA+mB)a=mBg AB \u4e8c F gB', 171.9)",
+        "uncovered: 'o Constant G = 6.67 x 10-11 N\u00b7m2/kg2 \u2260 9.8 m/s2!'"
+      ],
+      "action": "flagged"
+    },
+    "lists": {
+      "status": "pass",
+      "score": 1.0,
+      "evidence": [
+        "native bullets=8 canonical items=26 double_bullets=0"
+      ],
+      "action": "none"
+    },
+    "scripts": {
+      "status": "degraded",
+      "score": 0.875,
+      "evidence": [
+        "script marks 14/16 recovered"
+      ],
+      "action": "flagged"
+    },
+    "figures_tables_labels": {
+      "status": "pass",
+      "score": 1.0,
+      "evidence": [
+        "figures=2 tables=0 native_art=2 native_grids=2"
+      ],
+      "action": "none"
+    },
+    "duplicates": {
+      "status": "degraded",
+      "score": 0.5,
+      "evidence": [
+        "duplicate groups=13",
+        "x2 list: \"kepler's laws of planetary motion o 1 st law -all planets mo\"",
+        "x2 equation: 'f _ { g } = g \\\\frac { m m } { r ^ { 2 } }'",
+        "x3 equation: '\u03c3fa (ma+mb)a=mbg ab \u4e8c f gb'"
+      ],
+      "action": "flagged"
+    }
+  },
+  "page_verdict": "fail"
+}

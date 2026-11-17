@@ -1,0 +1,79 @@
+{
+  "document": "AP_Physics_1_Review.pdf",
+  "pipeline": "pipeline2",
+  "page": 16,
+  "checks": {
+    "attribution": {
+      "status": "pass",
+      "score": 1.0,
+      "evidence": [],
+      "action": "none"
+    },
+    "recall": {
+      "status": "degraded",
+      "score": 0.9247,
+      "evidence": [
+        "token recall 0.925 (344/372)",
+        "4 low-match native lines, e.g. '\ud835\udc7b='"
+      ],
+      "action": "flagged"
+    },
+    "columns": {
+      "status": "pass",
+      "score": 1.0,
+      "evidence": [
+        "native major bands=3 node major bands=3",
+        "order inversions=0"
+      ],
+      "action": "none"
+    },
+    "equations": {
+      "status": "fail",
+      "score": 0.5,
+      "evidence": [
+        "equations=5 drifted=3 uncovered_math_lines=0",
+        "drifted: ('\ud835\udc7b = \ud835\udfd0\ud835\udf45\u221a \ud835\udc73 \ud835\udc88', 192.1)",
+        "drifted: ('\ud835\udc7b = \ud835\udfd0\ud835\udf45\u221a \ud835\udc73 \ud835\udc88', 192.1)",
+        "drifted: ('\ud835\udc7b = \ud835\udfd0\ud835\udf45\u221a \ud835\udc73 \ud835\udc88', 192.1)"
+      ],
+      "action": "flagged"
+    },
+    "lists": {
+      "status": "pass",
+      "score": 1.0,
+      "evidence": [
+        "native bullets=22 canonical items=76 double_bullets=0"
+      ],
+      "action": "none"
+    },
+    "scripts": {
+      "status": "degraded",
+      "score": 0.875,
+      "evidence": [
+        "script marks 7/8 recovered"
+      ],
+      "action": "flagged"
+    },
+    "figures_tables_labels": {
+      "status": "degraded",
+      "score": 0.5,
+      "evidence": [
+        "figures=10 tables=4 native_art=4 native_grids=0",
+        "figure box overlaps no art (raster or vector)"
+      ],
+      "action": "flagged"
+    },
+    "duplicates": {
+      "status": "degraded",
+      "score": 0.5,
+      "evidence": [
+        "duplicate groups=8",
+        "x2 list: 'shm requires a restoring force (towards equilibrium) directl'",
+        "x2 equation: 'f'",
+        "x2 list: 'frequency is number of revolutions, vibrations, oscillations'"
+      ],
+      "action": "flagged"
+    }
+  },
+  "page_verdict": "fail"
+}

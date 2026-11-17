@@ -1,0 +1,79 @@
+{
+  "document": "AP_Physics_1_Review.pdf",
+  "pipeline": "pipeline2",
+  "page": 7,
+  "checks": {
+    "attribution": {
+      "status": "pass",
+      "score": 1.0,
+      "evidence": [],
+      "action": "none"
+    },
+    "recall": {
+      "status": "degraded",
+      "score": 0.9111,
+      "evidence": [
+        "token recall 0.911 (164/180)",
+        "2 low-match native lines, e.g. 'o Vertical (\ud835\udeab\ud835\udc9a      \ud835\udc97\ud835\udc9a\ud835\udc8a= \ud835\udfce      \ud835\udc82\ud835\udc9a= \u2212\ud835\udfcf\ud835\udfce \ud835\udc8e/\ud835\udc94\ud835\udfd0) and Horizontal (\ud835\udeab\ud835\udc99      \ud835\udc97\ud835\udc99\ud835\udc8a= \ud835\udc97\ud835\udc8a   '"
+      ],
+      "action": "flagged"
+    },
+    "columns": {
+      "status": "pass",
+      "score": 1.0,
+      "evidence": [
+        "native major bands=1 node major bands=2",
+        "order inversions=0"
+      ],
+      "action": "none"
+    },
+    "equations": {
+      "status": "degraded",
+      "score": 0.5,
+      "evidence": [
+        "equations=0 drifted=0 uncovered_math_lines=2",
+        "uncovered: 'o Vertical (\ud835\udeab\ud835\udc9a      \ud835\udc97\ud835\udc9a\ud835\udc8a= \ud835\udfce      \ud835\udc82\ud835\udc9a= \u2212\ud835\udfcf\ud835\udfce \ud835\udc8e/\ud835\udc94\ud835\udfd0) and Horizontal (\ud835\udeab\ud835\udc99      \ud835\udc97\ud835\udc99\ud835\udc8a= \ud835\udc97\ud835\udc8a   '",
+        "uncovered: 'o Given launch velocity (v) and angle with horiz (\\uf071 ), \ud835\udc97\ud835\udc9a\ud835\udc8a= \ud835\udc97 \ud835\udc2c\ud835\udc22\ud835\udc27\ud835\udf3d and \ud835\udc97\ud835\udc99\ud835\udc8a= \ud835\udc97 \ud835\udc1c\ud835\udc28'"
+      ],
+      "action": "flagged"
+    },
+    "lists": {
+      "status": "pass",
+      "score": 1.0,
+      "evidence": [
+        "native bullets=6 canonical items=36 double_bullets=0"
+      ],
+      "action": "none"
+    },
+    "scripts": {
+      "status": "pass",
+      "score": 1.0,
+      "evidence": [
+        "script marks 24/24 recovered"
+      ],
+      "action": "none"
+    },
+    "figures_tables_labels": {
+      "status": "degraded",
+      "score": 0.5,
+      "evidence": [
+        "figures=2 tables=2 native_art=1 native_grids=0",
+        "61 labels on one figure (cap 15)",
+        "label looks like prose: '(At the top vx = vo and vy = 0)'"
+      ],
+      "action": "flagged"
+    },
+    "duplicates": {
+      "status": "degraded",
+      "score": 0.5,
+      "evidence": [
+        "duplicate groups=4",
+        "x2 list: 'draw a quick sketch this motion is parabolic, and the path i'",
+        "x2 table: 'fig 3.5 fig 3.6 fig 3.7 fig 3.5 fig 3.6 fig 3.7 initial disp'",
+        "x4 list: 'or the easy way. start at the top and pretend it is a fallin'"
+      ],
+      "action": "flagged"
+    }
+  },
+  "page_verdict": "fail"
+}

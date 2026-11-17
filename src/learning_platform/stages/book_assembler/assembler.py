@@ -830,7 +830,10 @@ class BookAssembler:
         style = self._style(node)
 
         if isinstance(content, Heading):
-            heading_metadata: dict[str, object] = dict(content.metadata or {})
+            heading_metadata: dict[str, object] = {
+                **(content.metadata or {}),
+                **(node.metadata or {}),
+            }
             if content.number:
                 heading_metadata.setdefault("number", content.number)
             heading_metadata.setdefault("heading_level", int(content.level))
