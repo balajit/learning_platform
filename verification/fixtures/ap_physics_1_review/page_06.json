@@ -11,30 +11,30 @@
     },
     "recall": {
       "status": "degraded",
-      "score": 0.8969,
+      "score": 0.8925,
       "evidence": [
-        "token recall 0.897 (200/223)",
+        "token recall 0.893 (191/214)",
         "14 low-match native lines, e.g. '\u2206\ud835\udc99= \ud835\udc99\ud835\udc87\u2212\ud835\udc99\ud835\udc8a'"
       ],
       "action": "flagged"
     },
     "columns": {
-      "status": "pass",
-      "score": 1.0,
+      "status": "degraded",
+      "score": 0.5,
       "evidence": [
-        "native major bands=3 node major bands=2",
+        "native major bands=1 node major bands=3",
         "order inversions=0"
       ],
-      "action": "none"
+      "action": "flagged"
     },
     "equations": {
       "status": "degraded",
       "score": 0.5,
       "evidence": [
-        "equations=9 drifted=0 uncovered_math_lines=6",
-        "uncovered: 'o \ud835\udc97\ud835\udc87= \ud835\udc97\ud835\udc8a+ \ud835\udc82\ud835\udc95'",
+        "equations=9 drifted=0 uncovered_math_lines=4",
         "uncovered: '\ud835\udfd0= \ud835\udc97\ud835\udc8a'",
-        "uncovered: 'o \u2206\ud835\udc99= \ud835\udc97\ud835\udc8a\ud835\udc95+'"
+        "uncovered: '\ud835\udfd0+ \ud835\udfd0\ud835\udc82\u2206\ud835\udc99'",
+        "uncovered: '\ud835\udfd0\ud835\udc82\ud835\udc95\ud835\udfd0'"
       ],
       "action": "flagged"
     },
@@ -42,7 +42,7 @@
       "status": "pass",
       "score": 1.0,
       "evidence": [
-        "native bullets=9 canonical items=37 double_bullets=0"
+        "native bullets=17 canonical items=37 double_bullets=0"
       ],
       "action": "none"
     },

@@ -13,7 +13,7 @@
       "status": "pass",
       "score": 1.0,
       "evidence": [
-        "token recall 1.000 (41/41)"
+        "token recall 1.000 (40/40)"
       ],
       "action": "none"
     },
@@ -21,7 +21,7 @@
       "status": "pass",
       "score": 1.0,
       "evidence": [
-        "native major bands=1 node major bands=1",
+        "native major bands=1 node major bands=0",
         "order inversions=0"
       ],
       "action": "none"

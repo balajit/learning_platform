@@ -11,9 +11,9 @@
     },
     "recall": {
       "status": "degraded",
-      "score": 0.9341,
+      "score": 0.9317,
       "evidence": [
-        "token recall 0.934 (156/167)",
+        "token recall 0.932 (150/161)",
         "3 low-match native lines, e.g. 'o Constant G = 6.67 x 10-11 N\u00b7m2/kg2 \u2260 9.8 m/s2!'"
       ],
       "action": "flagged"
@@ -22,7 +22,7 @@
       "status": "degraded",
       "score": 0.5,
       "evidence": [
-        "native major bands=1 node major bands=4",
+        "native major bands=1 node major bands=3",
         "order inversions=1"
       ],
       "action": "flagged"
@@ -31,11 +31,10 @@
       "status": "fail",
       "score": 0.5,
       "evidence": [
-        "equations=35 drifted=33 uncovered_math_lines=1",
+        "equations=35 drifted=33 uncovered_math_lines=0",
         "drifted: ('\u03a3FA (mA+mB)a=mBg AB \u4e8c F gB', 171.9)",
         "drifted: ('\u03a3FA (mA+mB)a=mBg AB \u4e8c F gB', 171.9)",
-        "drifted: ('\u03a3FA (mA+mB)a=mBg AB \u4e8c F gB', 171.9)",
-        "uncovered: 'o Constant G = 6.67 x 10-11 N\u00b7m2/kg2 \u2260 9.8 m/s2!'"
+        "drifted: ('\u03a3FA (mA+mB)a=mBg AB \u4e8c F gB', 171.9)"
       ],
       "action": "flagged"
     },
@@ -43,7 +42,7 @@
       "status": "pass",
       "score": 1.0,
       "evidence": [
-        "native bullets=8 canonical items=26 double_bullets=0"
+        "native bullets=13 canonical items=26 double_bullets=0"
       ],
       "action": "none"
     },

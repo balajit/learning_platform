@@ -11,30 +11,30 @@
     },
     "recall": {
       "status": "degraded",
-      "score": 0.9219,
+      "score": 0.9182,
       "evidence": [
-        "token recall 0.922 (413/448)",
-        "12 low-match native lines, e.g. '\u2206\ud835\udf3d= \ud835\udf3d\ud835\udc87\u2212\ud835\udf3d\ud835\udc8a'"
+        "token recall 0.918 (393/428)",
+        "13 low-match native lines, e.g. '\u2206\ud835\udf3d= \ud835\udf3d\ud835\udc87\u2212\ud835\udf3d\ud835\udc8a'"
       ],
       "action": "flagged"
     },
     "columns": {
-      "status": "pass",
-      "score": 1.0,
+      "status": "degraded",
+      "score": 0.5,
       "evidence": [
-        "native major bands=3 node major bands=2",
+        "native major bands=1 node major bands=3",
         "order inversions=1"
       ],
-      "action": "none"
+      "action": "flagged"
     },
     "equations": {
       "status": "degraded",
       "score": 0.5,
       "evidence": [
-        "equations=3 drifted=0 uncovered_math_lines=7",
+        "equations=3 drifted=0 uncovered_math_lines=6",
         "uncovered: '\u2206\ud835\udf3d= \ud835\udf3d\ud835\udc87\u2212\ud835\udf3d\ud835\udc8a'",
-        "uncovered: 'o Angular acceleration (rad/s2)'",
-        "uncovered: '\ud835\udf36='"
+        "uncovered: '\ud835\udf36='",
+        "uncovered: '\ud835\udc82= \u2206\ud835\udf36\u2219\ud835\udc93'"
       ],
       "action": "flagged"
     },
@@ -42,7 +42,7 @@
       "status": "pass",
       "score": 1.0,
       "evidence": [
-        "native bullets=7 canonical items=54 double_bullets=0"
+        "native bullets=26 canonical items=54 double_bullets=0"
       ],
       "action": "none"
     },
@@ -66,10 +66,10 @@
       "status": "degraded",
       "score": 0.5,
       "evidence": [
-        "duplicate groups=7",
+        "duplicate groups=6",
         "x2 list: 'different points on a rotating object have different tangent'",
-        "x2 text_item: '\u2206t'",
-        "x2 list: 'angular acceleration (rad/s 2 ) \u03b1 = \u2206\u03c9 a = \u2206\u03b1 \u2219 r'"
+        "x2 list: 'angular acceleration (rad/s 2 ) \u03b1 = \u2206\u03c9 a = \u2206\u03b1 \u2219 r'",
+        "x2 list: 'center of mass is the point where an object will balance o c'"
       ],
       "action": "flagged"
     }

@@ -11,9 +11,9 @@
     },
     "recall": {
       "status": "pass",
-      "score": 0.9691,
+      "score": 0.9674,
       "evidence": [
-        "token recall 0.969 (439/453)",
+        "token recall 0.967 (415/429)",
         "4 low-match native lines, e.g. '\u2022 Newton\u2019s 2nd Law \u2013 \ud835\udeba\ud835\udc6d= \ud835\udc8e\ud835\udc82'"
       ],
       "action": "none"
@@ -31,8 +31,7 @@
       "status": "degraded",
       "score": 0.5,
       "evidence": [
-        "equations=0 drifted=0 uncovered_math_lines=2",
-        "uncovered: 'o \ud835\udc6d\ud835\udc88= \ud835\udc8e\ud835\udc88'",
+        "equations=0 drifted=0 uncovered_math_lines=1",
         "uncovered: '\ud835\udc8e\ud835\udc97\ud835\udfd0'"
       ],
       "action": "flagged"
@@ -41,7 +40,7 @@
       "status": "pass",
       "score": 1.0,
       "evidence": [
-        "native bullets=12 canonical items=70 double_bullets=0"
+        "native bullets=35 canonical items=70 double_bullets=0"
       ],
       "action": "none"
     },

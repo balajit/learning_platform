@@ -1,0 +1,174 @@
+"""Shared line-marker patterns (bullets, numbers, font-mapped glyphs).
+
+Single source of truth for every classifier that asks "does this line start
+with a list marker?" — segment, emit, ground truth, and harness strips.
+
+Marker classes (ASCII only — private-use codepoints are NEVER markers):
+- Print bullets: • ○ ● ▪ ► – -
+- The letter ``o`` + space: PyMuPDF maps the ○ glyph to ``o`` (NOT English
+  words — those never match because a space must follow the lone ``o``).
+- Numbered: short markers only — digits or a single letter + ``.``/``)``.
+  Long ``word. `` sentence starts are NOT markers (p4 mega-list bug).
+
+Rationale: a font-private codepoint cannot carry list meaning. The same
+PUA (e.g. Calibri U+F072) renders as a bullet substitute, a vector arrow,
+and a wrapped-tail glyph in one document — position and font, not the
+codepoint, decide, and the pipeline reads those at segment time (indent
+subordination) instead of trusting the glyph. PUA is stripped by
+clean_span_text before any classifier runs, so the PUA alternative below
+exists only for comparison-time stripping of native text, never for
+pipeline classification.
+"""
+
+from __future__ import annotations
+
+import re
+
+PUA_RE = re.compile(r"[\ue000-\uf8ff\U000F0000-\U0010FFFF]")
+
+# Fonts whose glyphs are symbols, never list markers or prose. A PUA
+# codepoint here is formula typography (Greek/math), not a bullet.
+SYMBOL_FONTS = ("symbol", "zapfdingbats", "wingdings", "webdings")
+
+# Adobe Symbol encoding: byte -> Unicode for A-Z/a-z (Greek alphabet).
+# Digits and ASCII punctuation map to themselves; bytes >= 0x80 are
+# unmappable diagram fragments (dropped, math flag kept).
+_SYMBOL_GREEK = {
+    0x41: "Α", 0x42: "Β", 0x43: "Χ", 0x44: "Δ", 0x45: "Ε", 0x46: "Φ",
+    0x47: "Γ", 0x48: "Η", 0x49: "Ι", 0x4A: "ϑ", 0x4B: "Κ", 0x4C: "Λ",
+    0x4D: "Μ", 0x4E: "Ν", 0x4F: "Ο", 0x50: "Π", 0x51: "Θ", 0x52: "Ρ",
+    0x53: "Σ", 0x54: "Τ", 0x55: "Υ", 0x56: "ς", 0x57: "Ω", 0x58: "Ξ",
+    0x59: "Ψ", 0x5A: "Ζ",
+    0x61: "α", 0x62: "β", 0x63: "χ", 0x64: "δ", 0x65: "ε", 0x66: "φ",
+    0x67: "γ", 0x68: "η", 0x69: "ι", 0x6A: "ϕ", 0x6B: "κ", 0x6C: "λ",
+    0x6D: "μ", 0x6E: "ν", 0x6F: "ο", 0x70: "π", 0x71: "θ", 0x72: "ρ",
+    0x73: "σ", 0x74: "τ", 0x75: "υ", 0x76: "ϖ", 0x77: "ω", 0x78: "ξ",
+    0x79: "ψ", 0x7A: "ζ",
+}
+
+def is_stacked_suffix(a_box: tuple, b_box: tuple, b_len: int) -> bool:
+    """True when tiny line b is stacked onto a's end region (fraction
+    denominator 's' under sentence-ending '...10m', stacked 'm'/'s').
+
+    Pure overlap geometry, no fonts or content: b short (≤4 chars),
+    starting at/before a's end (+4pt touch tolerance), x-overlapping,
+    y-overlapping. The end gate matters: a denominator 150pt right of
+    a's end belongs to another fraction ('s#2' must not append to a
+    sentence ending 150pt left of it). Shared by segment (block
+    membership) and detect (pair merging) so both stages agree.
+    """
+    if b_len > 4:
+        return False
+    if b_box[0] > a_box[2] + 4.0:
+        return False
+    narrow = b_box[2] - b_box[0]
+    if narrow <= 0:
+        return False
+    x_ov = min(a_box[2], b_box[2]) - max(a_box[0], b_box[0])
+    if x_ov < 0.5 * narrow:
+        return False
+    h = b_box[3] - b_box[1]
+    if h <= 0:
+        return False
+    y_ov = min(a_box[3], b_box[3]) - max(a_box[1], b_box[1])
+    return y_ov > 0.3 * h
+
+
+def is_symbol_font(font: str | None) -> bool:
+    lowered = (font or "").lower()
+    return any(key in lowered for key in SYMBOL_FONTS)
+
+
+def clean_span_text(text: str, font: str | None) -> tuple[str, bool]:
+    """Strip font-private codepoints; remap where the font role allows.
+
+    Returns (cleaned text, symbol_ink): symbol_ink is True when a dropped
+    or remapped glyph carried formula meaning (symbol-font PUA, text-font
+    arrow glyph). Structural rule — private-use codepoints have no Unicode
+    meaning: remap by font role or drop, never serve raw.
+    """
+    if not PUA_RE.search(text or ""):
+        return text, False
+    if is_symbol_font(font):
+        out: list[str] = []
+        for ch in text:
+            o = ord(ch)
+            if 0xE000 <= o <= 0xF8FF:
+                byte = o - 0xF000
+                if byte in _SYMBOL_GREEK:
+                    out.append(_SYMBOL_GREEK[byte])
+                elif 0x20 <= byte <= 0x7E:
+                    out.append(chr(byte))
+                # else: unmappable fragment — dropped, flag kept below
+            else:
+                out.append(ch)
+        return "".join(out), True
+    # Text font: PUA is a mis-mapped glyph (arrow, bullet substitute).
+    # Content position decides marker vs math at the line level; the char
+    # itself is never servable.
+    return PUA_RE.sub("", text), True
+
+_BULLET = r"[•○●▪►–-]|o(?=\s)|[\ue000-\uf8ff][.)]{0,2}|\(?(?:\d+|[a-zA-Z])[.)]"
+# Dotted section codes ('2.1.A.5:', '1.1.A.3,', '2.2.A '): curriculum and
+# textbook numbered heads. Digit-led with 2+ dot groups; figure refs
+# ('Fig. 1.2') never match (letter-led). Long 'word. ' sentence starts
+# are NOT markers (p4 mega-list bug) — the digit lead plus multi-dot
+# shape separates codes from prose.
+_DOTTED_CODE = r"\d[\w]*(?:\.\w+){2,}[.,:;]?\s"
+BULLET_RE = re.compile(rf"^\s*(?:(?:{_BULLET})\s+|{_DOTTED_CODE})")
+SUB_BULLET_RE = re.compile(r"^\s*[○▪►o]\s+")
+STRIP_RE = re.compile(rf"^\s*(?:(?:{_BULLET})\s+|{_DOTTED_CODE})")
+
+
+def strip_marker(text: str) -> str:
+    return STRIP_RE.sub("", text, count=1)
+
+
+def _is_o_marker_debris(text: str) -> bool:
+    """True when a bare 'o' marker line is math debris, not a list item.
+
+    The 'o + space' marker exists because PyMuPDF maps ○ to 'o'. A real
+    ○ sub-bullet carries a phrase ('o Direction is correct: ...'); a
+    shattered subscript ('o x' from v_ox, 'o y' from v_oy) carries a
+    single glyph plus optional punctuation. Length of the remainder
+    decides — structural, no content words.
+    """
+    m = re.match(r"^\s*o\s+(.*)$", text)
+    if not m:
+        return False
+    rest = re.sub(r"[\s,.;:]+$", "", m.group(1).strip())
+    rest = re.sub(r"^[\s,.;:]+", "", rest)
+    if rest and not re.search(r"[A-Za-z]", re.sub(r"\s+", "", rest)):
+        # Pure operator/digit shard ('o = 2', 'o 5N'): formula debris,
+        # never an item — a real sub-bullet carries words.
+        return True
+    if re.match(r"^[=+\-−×÷*/^_<>≤≥≠≈]", rest):
+        # Leading-operator rest ('o = 2ad'): the 'o' is a subscript or
+        # operand of the formula that follows, not a list marker. Real
+        # items open with words, never with a relation.
+        return True
+    return len(rest) <= 2
+
+
+def is_bullet_line(text: str) -> bool:
+    stripped = text.lstrip()
+    if stripped[:1] and "\ue000" <= stripped[0] <= "\uf8ff":
+        return False  # font-private glyphs are never markers
+    if _is_o_marker_debris(text):
+        return False  # shattered subscript ('o x' from v_ox) is debris, not a list
+    return BULLET_RE.match(text) is not None
+
+
+def is_glyph_image(info) -> bool:
+    """True when an image XObject is a glyph substitute, not a figure.
+
+    Some PDFs render symbols (vector arrows, special glyphs) as tiny
+    rasters placed inline (e.g. 2×2 px scaled up). A sub-10px raster cannot
+    be a figure; treating it as one spawns junk figure blocks around
+    equation text. Structural (pixel dims), font-independent.
+    """
+    try:
+        w, h = int(info[2]), int(info[3])
+    except Exception:  # noqa: BLE001 — malformed entry: keep it, don't drop
+        return False
+    return w < 10 and h < 10

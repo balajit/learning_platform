@@ -11,10 +11,10 @@
     },
     "recall": {
       "status": "degraded",
-      "score": 0.9111,
+      "score": 0.9112,
       "evidence": [
-        "token recall 0.911 (164/180)",
-        "2 low-match native lines, e.g. 'o Vertical (\ud835\udeab\ud835\udc9a      \ud835\udc97\ud835\udc9a\ud835\udc8a= \ud835\udfce      \ud835\udc82\ud835\udc9a= \u2212\ud835\udfcf\ud835\udfce \ud835\udc8e/\ud835\udc94\ud835\udfd0) and Horizontal (\ud835\udeab\ud835\udc99      \ud835\udc97\ud835\udc99\ud835\udc8a= \ud835\udc97\ud835\udc8a   '"
+        "token recall 0.911 (154/169)",
+        "1 low-match native lines, e.g. 'o Vertical (\ud835\udeab\ud835\udc9a      \ud835\udc97\ud835\udc9a\ud835\udc8a= \ud835\udfce      \ud835\udc82\ud835\udc9a= \u2212\ud835\udfcf\ud835\udfce \ud835\udc8e/\ud835\udc94\ud835\udfd0) and Horizontal (\ud835\udeab\ud835\udc99      \ud835\udc97\ud835\udc99\ud835\udc8a= \ud835\udc97\ud835\udc8a   '"
       ],
       "action": "flagged"
     },
@@ -28,20 +28,18 @@
       "action": "none"
     },
     "equations": {
-      "status": "degraded",
-      "score": 0.5,
+      "status": "pass",
+      "score": 1.0,
       "evidence": [
-        "equations=0 drifted=0 uncovered_math_lines=2",
-        "uncovered: 'o Vertical (\ud835\udeab\ud835\udc9a      \ud835\udc97\ud835\udc9a\ud835\udc8a= \ud835\udfce      \ud835\udc82\ud835\udc9a= \u2212\ud835\udfcf\ud835\udfce \ud835\udc8e/\ud835\udc94\ud835\udfd0) and Horizontal (\ud835\udeab\ud835\udc99      \ud835\udc97\ud835\udc99\ud835\udc8a= \ud835\udc97\ud835\udc8a   '",
-        "uncovered: 'o Given launch velocity (v) and angle with horiz (\\uf071 ), \ud835\udc97\ud835\udc9a\ud835\udc8a= \ud835\udc97 \ud835\udc2c\ud835\udc22\ud835\udc27\ud835\udf3d and \ud835\udc97\ud835\udc99\ud835\udc8a= \ud835\udc97 \ud835\udc1c\ud835\udc28'"
+        "equations=0 drifted=0 uncovered_math_lines=0"
       ],
-      "action": "flagged"
+      "action": "none"
     },
     "lists": {
       "status": "pass",
       "score": 1.0,
       "evidence": [
-        "native bullets=6 canonical items=36 double_bullets=0"
+        "native bullets=16 canonical items=36 double_bullets=0"
       ],
       "action": "none"
     },

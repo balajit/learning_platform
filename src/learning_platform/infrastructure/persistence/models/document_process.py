@@ -26,7 +26,7 @@ class DocumentProcessRow(Base):
     abs_path: Mapped[str] = mapped_column(String(1024), nullable=False)
     source_type: Mapped[str | None] = mapped_column(String(16), nullable=True, default=None)
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending")
-    run_mode: Mapped[str] = mapped_column(String(16), nullable=False, default="pagewise")
+    run_mode: Mapped[str] = mapped_column(String(16), nullable=False, default="pipeline3")
     retry_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     max_retries: Mapped[int] = mapped_column(Integer, nullable=False, default=3)
     last_completed_stage: Mapped[str | None] = mapped_column(String(64), nullable=True)

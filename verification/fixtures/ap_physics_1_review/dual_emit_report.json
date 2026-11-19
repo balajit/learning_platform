@@ -1,0 +1,155 @@
+{
+  "pages": {
+    "1": {
+      "p2": "pass",
+      "p3": "pass",
+      "promoted": false,
+      "regressed": false,
+      "p3_failing_checks": {}
+    },
+    "2": {
+      "p2": "fail",
+      "p3": "pass",
+      "promoted": true,
+      "regressed": false,
+      "p3_failing_checks": {}
+    },
+    "3": {
+      "p2": "fail",
+      "p3": "pass",
+      "promoted": true,
+      "regressed": false,
+      "p3_failing_checks": {}
+    },
+    "4": {
+      "p2": "fail",
+      "p3": "pass",
+      "promoted": true,
+      "regressed": false,
+      "p3_failing_checks": {}
+    },
+    "5": {
+      "p2": "fail",
+      "p3": "pass",
+      "promoted": true,
+      "regressed": false,
+      "p3_failing_checks": {}
+    },
+    "6": {
+      "p2": "fail",
+      "p3": "pass",
+      "promoted": true,
+      "regressed": false,
+      "p3_failing_checks": {}
+    },
+    "7": {
+      "p2": "fail",
+      "p3": "pass",
+      "promoted": true,
+      "regressed": false,
+      "p3_failing_checks": {}
+    },
+    "8": {
+      "p2": "fail",
+      "p3": "pass",
+      "promoted": true,
+      "regressed": false,
+      "p3_failing_checks": {}
+    },
+    "9": {
+      "p2": "fail",
+      "p3": "pass",
+      "promoted": true,
+      "regressed": false,
+      "p3_failing_checks": {}
+    },
+    "10": {
+      "p2": "fail",
+      "p3": "pass",
+      "promoted": true,
+      "regressed": false,
+      "p3_failing_checks": {}
+    },
+    "11": {
+      "p2": "fail",
+      "p3": "fail",
+      "promoted": false,
+      "regressed": false,
+      "p3_failing_checks": {
+        "shatter": [
+          "shattered_blocks=1",
+          "native block 12 (3 lines) over 3 homes"
+        ]
+      }
+    },
+    "12": {
+      "p2": "fail",
+      "p3": "pass",
+      "promoted": true,
+      "regressed": false,
+      "p3_failing_checks": {}
+    },
+    "13": {
+      "p2": "fail",
+      "p3": "pass",
+      "promoted": true,
+      "regressed": false,
+      "p3_failing_checks": {}
+    },
+    "14": {
+      "p2": "fail",
+      "p3": "pass",
+      "promoted": true,
+      "regressed": false,
+      "p3_failing_checks": {}
+    },
+    "15": {
+      "p2": "fail",
+      "p3": "pass",
+      "promoted": true,
+      "regressed": false,
+      "p3_failing_checks": {}
+    },
+    "16": {
+      "p2": "fail",
+      "p3": "pass",
+      "promoted": true,
+      "regressed": false,
+      "p3_failing_checks": {}
+    },
+    "17": {
+      "p2": "fail",
+      "p3": "pass",
+      "promoted": true,
+      "regressed": false,
+      "p3_failing_checks": {}
+    },
+    "18": {
+      "p2": "fail",
+      "p3": "pass",
+      "promoted": true,
+      "regressed": false,
+      "p3_failing_checks": {}
+    }
+  },
+  "promote": [
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18
+  ],
+  "regressions": [],
+  "verdict": "fail"
+}

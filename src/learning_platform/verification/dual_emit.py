@@ -1,0 +1,78 @@
+"""Dual-emit comparison: Pipeline 3 vs banked Pipeline 2 baseline (spec §3).
+
+Runs the v3 chain (segment → detect → resolve → verify) on every page,
+scores the emitted nodes with the same harness (coverage + fidelity
+checks), and diffs against ``verification/fixtures/<doc>/baseline_p2.json``.
+Promotion rule (§3.5): a page promotes only when P3 meets every absolute
+threshold, is no-worse-than P2 in every check class, and strictly better
+in ≥1 known failure class on fixture pages.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+from learning_platform.verification.harness import run_page
+
+
+def run_v3_pages(abs_path: str, page_nos: list[int]) -> dict[int, list[dict]]:
+    import pymupdf
+
+    from learning_platform.pipeline.v3.detect import detect_page
+    from learning_platform.pipeline.v3.emit import emit_nodes
+    from learning_platform.pipeline.v3.resolve import resolve_page
+    from learning_platform.pipeline.v3.segment import segment_page
+    from learning_platform.pipeline.v3.verify import verify_layout
+
+    out: dict[int, list[dict]] = {}
+    doc = pymupdf.open(abs_path)
+    try:
+        for pno in page_nos:
+            layout = segment_page(doc[pno - 1])
+            layout = detect_page(layout, doc[pno - 1])
+            layout = resolve_page(layout, doc[pno - 1])
+            layout = verify_layout(abs_path, layout)
+            out[pno] = emit_nodes(layout)
+    finally:
+        doc.close()
+    return out
+
+
+def compare_against_baseline(abs_path: str, pages_nodes: dict[int, list[dict]],
+                             fixture_dir: str | Path) -> dict:
+    """Score P3 pages and diff vs the banked P2 baseline. Returns the verdict."""
+    from learning_platform.verification.checks import DEFAULT_THRESHOLDS
+
+    fixture = Path(fixture_dir)
+    baseline_card = json.loads((fixture / "baseline_p2.json").read_text())
+    _ = DEFAULT_THRESHOLDS
+    report: dict = {"pages": {}, "promote": [], "regressions": [], "verdict": "fail"}
+    for pno, nodes in sorted(pages_nodes.items()):
+        card = run_page(abs_path, pno, nodes, "pipeline3")
+        (fixture / f"p3_page_{pno:02d}.json").write_text(json.dumps(card, indent=2))
+        p2_status = baseline_card.get("pages", {}).get(str(pno), "fail")
+        p3_status = card["page_verdict"]
+        promoted = p3_status == "pass" and p2_status != "pass"
+        regressed = p2_status == "pass" and p3_status != "pass"
+        if regressed:
+            report["regressions"].append(pno)
+        if promoted:
+            report["promote"].append(pno)
+        report["pages"][str(pno)] = {
+            "p2": p2_status, "p3": p3_status,
+            "promoted": promoted, "regressed": regressed,
+            "p3_failing_checks": {
+                n: c["evidence"][:2] for n, c in card["checks"].items()
+                if c["status"] != "pass"
+            },
+        }
+    # Whole-document gate: every page passes on P3, and no page P2 passed
+    # regressed. Pages P2 already passed (e.g. the title page) count via
+    # no-regression, not via promotion.
+    all_p3_pass = all(
+        r["p3"] == "pass" for r in report["pages"].values()
+    )
+    report["verdict"] = "pass" if (all_p3_pass and not report["regressions"]) else "fail"
+    (fixture / "dual_emit_report.json").write_text(json.dumps(report, indent=2))
+    return report

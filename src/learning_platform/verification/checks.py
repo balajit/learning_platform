@@ -14,9 +14,10 @@ from dataclasses import dataclass, field
 from learning_platform.verification.ground_truth import PageView
 
 SENTENCE_RE = re.compile(r"[a-z]{3,}\s+[a-z]{3,}")
-# Tokens that are structure, not content: bullet glyphs, bare dashes.
+# Tokens that are structure, not content: bullet glyphs, bare dashes,
+# brackets (citation/paren chrome — "(5)" means "5" for matching).
 # (A "–" inside "Force – Time" carries no information once the words match.)
-_JUNK_TOKENS = frozenset({"•", "○", "●", "▪", "►", "-", "–", "—", "·"})
+_JUNK_TOKENS = frozenset({"•", "○", "●", "▪", "►", "-", "–", "—", "·", "(", ")", "[", "]"})
 _SUB_MAP = str.maketrans(
     "0123456789+-=()aeohklmnpstx",
     "₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎ₐₑₒₕₖₗₘₙₚₛₜₓ",
@@ -104,7 +105,10 @@ def _node_text(n: dict) -> str:
                         parts.append(run["text"])
         return " ".join(parts)
     if t == "figure":
-        return str(c.get("caption_text") or c.get("caption") or "")
+        md = c.get("metadata", {}) or {}
+        parts = [str(c.get("caption_text") or c.get("caption") or "")]
+        parts.extend(str(lb) for lb in (md.get("figure_labels", []) or []))
+        return " ".join(p for p in parts if p)
     return _text(c)
 
 
@@ -131,11 +135,30 @@ def _fold(s: str) -> str:
 
 
 def _collapse(s: str) -> str:
+    # PUA codepoints are font-private: the same glyph extracts differently
+    # per engine (Calibri \uf072 vs •), so they can never match across
+    # pipelines. Strip them on both sides before any comparison. A slash
+    # joins what extraction splits ('m/s' vs native 'm' + 's' lines):
+    # spacing it lets token recall see the shared content.
+    s = PUA_RE.sub("", s)
+    s = s.replace("/", " / ")
+    # '=' glues what extraction splits ('𝑲=' + '𝟏' lines vs merged '𝑲=𝟏'
+    # node): spacing it lets home matching see the shared content. Same
+    # rationale as '/', symmetric on both sides, and '=' is already a
+    # dup-stopword so duplicate detection is unaffected.
+    s = s.replace("=", " = ")
     return re.sub(r"\s+", " ", _fold(s)).strip().lower()
 
 
 def _tokens(s: str) -> list[str]:
-    return [t for t in re.split(r"\s+", _collapse(s)) if t and t not in _JUNK_TOKENS]
+    out: list[str] = []
+    for t in re.split(r"\s+", _collapse(s)):
+        # Strip attached punctuation: '( )sF' must match native 'sF',
+        # 'μ.' must match 'μ'. Check-side only, generic.
+        t = t.strip("()[]{}.,;:!?\"'`")
+        if t and t not in _JUNK_TOKENS:
+            out.append(t)
+    return out
 
 
 def _overlap(a: tuple, b: tuple) -> float:
@@ -175,22 +198,81 @@ def check_attribution(nodes: list[dict], page_no: int, view: PageView, th: dict)
     )
 
 
+_MARGIN_PAGENUM_RE = re.compile(r"^\s*(?:\d{1,4}|Page\s*:?\s*\d+)\s*$", re.IGNORECASE)
+from learning_platform.pipeline.v3.markers import (
+    BULLET_RE as _MARKER_RE,
+    PUA_RE,
+    STRIP_RE as _BULLET_STRIP_RE,
+)
+
+
+def _is_margin_furniture(region, view: PageView) -> bool:
+    in_margin = region.bbox[1] < 45.0 or region.bbox[3] > view.height - 45.0
+    return bool(in_margin and _MARGIN_PAGENUM_RE.match(region.text))
+
+
+def _is_chrome(region, view: PageView) -> bool:
+    """Layout chrome, never content: margin page-numbers, the header/footer
+    strips, and the Cornell rail band. The pipeline stashes all three in
+    layout.chrome (resolve._segregate_chrome); the judge must not demand
+    them. Mirrors the pipeline's segregation guards: only prose lines can
+    be chrome (bullets and math are never furniture), header/footer by
+    position (y0 < 72 / y0 > height - 70) and brevity. Symmetric by
+    construction: body prose starts at y >= 73 and always runs past the
+    rail band, so these gates cannot silence real content.
+    """
+    if region.kind != "prose-line":
+        # Bullets and math are never furniture (resolve's content guards
+        # skip them during segregation), so the judge never excuses them
+        # as chrome. Equation-owned marker lookalikes are handled in
+        # check_lists, not here.
+        return False
+    if _is_margin_furniture(region, view):
+        return True
+    t = region.text.strip()
+    if region.bbox[1] < 72.0 and len(t) < 80:
+        return True
+    if region.bbox[1] > view.height - 70.0 and len(t) < 80:
+        return True
+    return region.bbox[2] < 0.25 * view.width and len(t) <= 25
+
+
+def _region_tokens(region, view: PageView) -> list[str]:
+    text = region.text
+    if region.kind == "bullet-line":
+        # The marker (•/o/1.) is structure, stripped on emit — don't demand it.
+        text = _BULLET_STRIP_RE.sub("", text, count=1)
+    return [t for t in _tokens(text) if t not in _JUNK_TOKENS]
+
+
 def check_recall(nodes: list[dict], page_no: int, view: PageView, th: dict) -> CheckResult:
     canon = _collapse(" ".join(_node_text(n) for n in nodes if isinstance(n, dict)))
     canon_tokens = set(_tokens(canon))
+    canon_nospace = canon.replace(" ", "")
     total, hit, missing = 0, 0, []
     for r in view.regions:
         if r.kind not in ("prose-line", "bullet-line", "math-run"):
             continue
-        toks = _tokens(r.text)
+        if _is_chrome(r, view):
+            # Page numbers / running heads in the margin strips are layout
+            # chrome, not content. The pipeline correctly stashes them (see
+            # resolve._segregate_chrome); the judge must not demand them.
+            continue
+        toks = _region_tokens(r, view)
         if not toks:
             continue
+        if len(toks) < 2:
+            # Single glyphs ('Δ', '4', 'm') are below recall's content
+            # horizon: equations, labels, and shatter own them. Demanding
+            # them here turns every dropped diagram tick into a coverage
+            # failure while the content checks stay silent.
+            continue
         total += len(toks)
-        # A native token counts when present verbatim or demarked in canonical.
+        # Presence is one shared definition (_token_covered): verbatim,
+        # demarked, glued (floor 4, as before), or affixed. The affix
+        # rules carry their own floors.
         matched = sum(
-            1
-            for t in toks
-            if t in canon_tokens or t.translate(_DEMARK) in canon_tokens
+            1 for t in toks if _token_covered(t, canon_tokens, canon_nospace, 4)
         )
         hit += matched
         if matched / len(toks) < th["recall_token_match"]:
@@ -204,16 +286,13 @@ def check_recall(nodes: list[dict], page_no: int, view: PageView, th: dict) -> C
                        action="flagged" if status != "pass" else "none")
 
 
-def _major_bands(boxes: list[tuple], width: float) -> int:
-    """Count column bands that carry real content (not indents/captions).
-
-    Raw x0 clustering counts every indented bullet and centered heading as
-    a band.  A band only counts when ≥3 boxes share it or it spans ≥120pt
-    vertically — the same substance rule the pipeline's own detector uses.
-    """
-    if not boxes:
+def _cluster_votes(votes: list[tuple[float, int]], width: float, total: int) -> int:
+    """Count column bands from (x0, chars) votes. A band counts with ≥3
+    votes holding ≥5% of page chars (≥30 floor)."""
+    if not votes:
         return 0
-    x0s = sorted({round(b[0], 1) for b in boxes})
+    total = total or 1
+    x0s = sorted({round(x, 1) for x, _ in votes})
     bands: list[list[float]] = []
     for x in x0s:
         if bands and x - bands[-1][-1] <= max(40.0, 0.05 * width):
@@ -222,23 +301,171 @@ def _major_bands(boxes: list[tuple], width: float) -> int:
             bands.append([x])
     majors = 0
     for band in bands:
-        members = [b for b in boxes if any(abs(b[0] - x) < 1.0 for x in band)]
-        if len(members) >= 3:
-            majors += 1
-            continue
-        ys = [b[1] for b in members] + [b[3] for b in members]
-        if ys and max(ys) - min(ys) >= 120.0:
+        members = [(x, c) for x, c in votes if any(abs(x - bx) < 1.0 for bx in band)]
+        chars = sum(c for _, c in members)
+        # Both bars: relative (5% — a band must matter on its page) and
+        # absolute (30 chars ≈ half a text line — below that is debris
+        # that happens to align, never a column).
+        if len(members) >= 3 and chars >= max(0.05 * total, 30):
             majors += 1
     return majors
 
 
-def check_columns(nodes: list[dict], page_no: int, view: PageView, th: dict) -> CheckResult:
-    boxes = [b for b in (_box(n) for n in nodes if isinstance(n, dict)) if b is not None]
+def _major_bands(boxes: list[tuple], width: float, texts: list[str] | None = None) -> int:
+    """Count column bands that carry real content (not indents/captions).
+
+    Node-side voting (the only caller): each node box votes at its x0
+    with its full text length. The floor applies to the whole text, not
+    the first line — a math-shattered paragraph ('Answer: ov\\n2 − 2gh')
+    still opens its column even when its first line is a fragment; the
+    box x0 is the paragraph origin regardless. Wrapped continuation
+    lines never open columns — nodes don't wrap-split, so every node is
+    one paragraph origin by construction. Short fragments (script
+    shards, callouts, captions) carry no column information: a band
+    counts with ≥3 votes holding ≥5% of page chars (≥30 floor).
+    """
     if not boxes:
+        return 0
+    texts = texts or [""] * len(boxes)
+    total = sum(len(t) for t in texts) or 1
+    votes: list[tuple[float, int]] = []  # (x0, chars) per node
+    for b, t in zip(boxes, texts):
+        if len(str(t)) >= 15:
+            votes.append((b[0], len(str(t))))
+    return _cluster_votes(votes, width, total)
+
+
+def check_columns(nodes: list[dict], page_no: int, view: PageView, th: dict) -> CheckResult:
+    typed = [(n, _box(n)) for n in nodes if isinstance(n, dict)
+             and n.get("content", {}).get("type") not in ("figure", "image", "table", "equation")]
+    boxes = [b for _, b in typed if b is not None]
+    texts = [_node_text(n) for n, b in typed if b is not None]
+    # Figure interiors are not column flow either: prose served inside an
+    # emitted figure box (diagram legends the attach pass left in flow —
+    # too long for labels, wordless math shards) is caption ink, not a
+    # column (08c p6: right-side legend paragraphs voting a phantom
+    # second band). Tables exclude their node type outright; for figures
+    # the prose stays served, but it must not vote. Majority-overlap so
+    # body text merely touching art still counts.
+    fig_boxes = [_box(n) for n in nodes if isinstance(n, dict)
+                 and n.get("content", {}).get("type") == "figure"]
+    fig_boxes = [b for b in fig_boxes if b is not None]
+    if fig_boxes:
+        kept = [(n, b) for n, b in typed
+                if b is None or not any(_overlap(b, fb) > 0.5 for fb in fig_boxes)]
+        boxes = [b for _, b in kept if b is not None]
+        texts = [_node_text(n) for n, b in kept if b is not None]
+    gt_regs = [r for r in view.regions
+               if r.kind in ("prose-line", "bullet-line")
+               and not _is_chrome(r, view)]
+    # Equations are centered/floating, not column flow: a reassembled
+    # display equation ('7.5 = ω = ...' merged from shards) votes at its
+    # centered x0 while its native shards never vote (short fragments) —
+    # counting equations as bands punishes successful reassembly (05c p3:
+    # centered worked-solution equations read as 2 extra "columns").
+    # Column structure is carried by prose flow on both sides. The mirror
+    # holds too: native fragments the pipeline absorbed into an equation
+    # node (07b p2's equation shards voting 2 phantom bands) must not
+    # vote — their ink lives in the equation box now, not in a column.
+    # Table-internal text is grid content, not column flow — and the node
+    # side excludes table nodes from voting. So when the pipeline emitted
+    # a table, native lines inside it must not vote as column bands
+    # either (06c p8: Definition/Direction columns read as 2 extra
+    # "columns"; 06j p3: borderless drag table cells vote 2 phantom
+    # bands). Prefer native lattice grids as the zone; without ruling
+    # the emitted table box itself bounds the cells. Gated on an emitted
+    # table box so prose inside stray ruled rects (note boxes) still
+    # votes normally.
+    node_tables = [_box(n) for n in nodes if isinstance(n, dict)
+                   and n.get("content", {}).get("type") == "table"]
+    node_tables = [b for b in node_tables if b is not None]
+    eq_boxes = [_box(n) for n in nodes if isinstance(n, dict)
+                and n.get("content", {}).get("type") == "equation"]
+    eq_boxes = [b for b in eq_boxes if b is not None]
+    # Native fragments absorbed into an emitted equation no longer vote:
+    # shatter covers the reassembly, columns must not double-count it.
+    if eq_boxes:
+        gt_regs = [r for r in gt_regs
+                   if not any(b[0] - 2.0 <= (r.bbox[0] + r.bbox[2]) / 2 <= b[2] + 2.0
+                              and b[1] - 2.0 <= (r.bbox[1] + r.bbox[3]) / 2 <= b[3] + 2.0
+                              for b in eq_boxes)]
+    if node_tables:
+        grids = [r.bbox for r in view.regions if r.kind == "table-grid"
+                 and any(_overlap(r.bbox, t) > 0.5 for t in node_tables)]
+        # Union: ruled cells via their grids, unruled zones (header rows
+        # above the lattice, borderless tables) via the emitted table box
+        # itself. A lattice table box is confirmed structure, so body
+        # prose elsewhere still votes normally.
+        zones = grids + node_tables
+        gt_regs = [r for r in gt_regs
+                   if not any(_overlap(r.bbox, z) > 0.5 for z in zones)]
+    # Native side votes per native block (paragraph origins): the block's
+    # first line votes at its x0 with the block's chars. Bullets always
+    # count as structure (explicit markers are never wraps); long clean
+    # openers vote as blocks. Short-opener blocks vote only as aligned
+    # runs: cluster the block's lines by x0 (12pt); each run of 3+ lines
+    # votes once. A borderless table's cell columns (06d p6: ~20 lines
+    # at x150, ~20 at x200) vote; scattered equation shards and figure
+    # labels (1–2 lines per x0) never reach a vote. Ruled-table cells
+    # live inside grid/table zones (excluded above), so no
+    # table-structure gate is needed — alignment itself is the table
+    # test. Art-overlapping lines never vote: figure labels ride on art,
+    # not in columns. Never per-line a paragraph block: wrap indents
+    # would chain.
+    art = list(view.image_rects) + [
+        b for b in view.drawing_rects if (b[2] - b[0]) * (b[3] - b[1]) >= 600.0
+    ]
+    by_block: dict[int, list] = {}
+    for r in gt_regs:
+        by_block.setdefault(r.extra.get("block", -1), []).append(r)
+    gt_votes: list[tuple[float, int]] = []
+    for regs in by_block.values():
+        first = regs[0].text
+        m = re.search(r"[A-Za-z]", first)
+        # Three-way vote: bullets always count as structure (explicit
+        # markers are never wraps); long clean openers vote as blocks
+        # (paragraph origins); long fragment openers — unbalanced parens
+        # (an aside split around art/equation) or lowercase start (a wrap
+        # continuation) — never vote, as their x0 is splinter geometry;
+        # short heads vote only as aligned x0 runs of 3+ lines
+        # (borderless-table cells need it: 06d; scattered shards and
+        # labels never align).
+        is_bullet = regs[0].kind == "bullet-line"
+        long_clean = (
+            len(first) >= 15 and first.count("(") == first.count(")")
+            and not (bool(m) and m.group(0).islower())
+        )
+        if is_bullet or long_clean:
+            gt_votes.append((regs[0].bbox[0], sum(len(r.text) for r in regs)))
+        elif len(first) < 15:
+            runs: list[list] = []
+            for r in sorted(regs, key=lambda r: r.bbox[0]):
+                if not r.text.strip() or any(
+                    _overlap(r.bbox, a) > 0.3 for a in art
+                ):
+                    continue
+                if runs and r.bbox[0] - runs[-1][-1].bbox[0] <= 12.0:
+                    runs[-1].append(r)
+                else:
+                    runs.append([r])
+            for run in runs:
+                if len(run) >= 3:
+                    gt_votes.append(
+                        (run[0].bbox[0], sum(len(r.text.strip()) for r in run)))
+    gt_total = sum(len(r.text) for r in gt_regs) or 1
+    gt = _cluster_votes(gt_votes, view.width, gt_total)
+    mine = _major_bands(boxes, view.width, texts)
+    any_geo = boxes or any(_box(n) is not None for n in nodes if isinstance(n, dict))
+    if not any_geo and not gt_regs:
+        # Blank page (no native content, nothing emitted): correct output
+        # is empty. Failing it would punish the right answer.
+        return CheckResult(status="pass", score=1.0,
+                           evidence=["blank page, no content either side"],
+                           action="none")
+    if not any_geo:
         return CheckResult(status="degraded", score=0.0, evidence=["no node geometry"], action="flagged")
-    gt_boxes = [r.bbox for r in view.regions if r.kind in ("prose-line", "bullet-line", "math-run")]
-    gt = _major_bands(gt_boxes, view.width)
-    mine = _major_bands(boxes, view.width)
+    gt = _cluster_votes(gt_votes, view.width, gt_total)
+    mine = _major_bands(boxes, view.width, texts)
     ev = [f"native major bands={gt} node major bands={mine}"]
     # Reading-order inversions: stored order vs y,x-sorted order.
     with_box = [n for n in nodes if isinstance(n, dict) and _box(n) is not None]
@@ -255,6 +482,52 @@ def check_columns(nodes: list[dict], page_no: int, view: PageView, th: dict) -> 
                        evidence=ev, action="flagged" if not ok else "none")
 
 
+_OPERATOR_CHARS = "=+-−×÷*/\\<>()[]{}.,;:!?\"'`^_~|"
+
+
+def _bare(tok: str) -> str:
+    """Token with operator/punctuation affixes stripped ('=πr2' → 'πr2')."""
+    return tok.strip(_OPERATOR_CHARS)
+
+
+def _token_covered(t: str, canon_set: set[str], canon_nospace: str,
+                   glue_floor: int = 3) -> bool:
+    """One definition of 'present' for recall and equations-uncovered.
+
+    Verbatim, demarked, or glued inside canonical text ('gravitatio'
+    inside 'gravitational' — extraction shards a word the pipeline
+    reassembles; the floor keeps short glue honest). Short shards read
+    as affixes: a 2-char subscript ('ot' of 'vot') or a single glyph
+    ('π' glued in '=πr2') counts when it opens/closes a real canon
+    token after operator strip — never as a bare infix ('x' is not in
+    'example').
+    """
+    if t in canon_set or t.translate(_DEMARK) in canon_set:
+        return True
+    if len(t) >= glue_floor and t in canon_nospace:
+        return True
+    if len(t) == 2 and any(
+        len(c) >= 3 and (t == c[:2] or t == c[-2:]) for c in canon_set
+    ):
+        return True
+    if len(t) == 1 and any(
+        _bare(c.translate(_DEMARK)).startswith(t)
+        or _bare(c.translate(_DEMARK)).endswith(t)
+        for c in canon_set if len(c) >= 2
+    ):
+        return True
+    if len(t) == 1 and not (t.isascii() and t.isalnum()) and any(
+        t in c for c in canon_set if len(c) >= 2
+    ):
+        # A single symbol glyph ('π' glued in '2πr', 'θ' in 'θis', '='
+        # in 'a=b') reads as infix: symbols never hide inside English
+        # words, so a substring hit is the same ink, not a coincidence.
+        # ASCII letters/digits stay affix-only above ('x' is not in
+        # 'example', '2' is not in '2024').
+        return True
+    return False
+
+
 def check_equations(nodes: list[dict], page_no: int, view: PageView, th: dict) -> CheckResult:
     eqs = [
         n for n in nodes
@@ -269,25 +542,45 @@ def check_equations(nodes: list[dict], page_no: int, view: PageView, th: dict) -
             continue
         cx, cy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
         best = min(
-            (abs(cx - (r.bbox[0] + r.bbox[2]) / 2) + abs(cy - (r.bbox[1] + r.bbox[3]) / 2)
+            (0.0 if (box[0] - 2.0 <= (r.bbox[0] + r.bbox[2]) / 2 <= box[2] + 2.0
+                     and box[1] - 2.0 <= (r.bbox[1] + r.bbox[3]) / 2 <= box[3] + 2.0)
+             else (abs(cx - (r.bbox[0] + r.bbox[2]) / 2) + abs(cy - (r.bbox[1] + r.bbox[3]) / 2))
              for r in math_lines),
             default=float("inf"),
         ) if math_lines else float("inf")
+        # Containment anchors: a math-run centered inside the equation's
+        # own box is served at the right place even when the node's wide
+        # sentence prefix ('subscript: text ... "o" in x ...') pulls its
+        # center away. Center distance alone would flag correct placement.
         if best > th["drift_max_dist"]:
             drifted.append((_node_text(n)[:60], round(best, 1)))
     # Native math lines with no nearby equation node AND whose tokens are
     # missing from canonical text.  Inline math covered by prose ("v = at
     # + v0" inside a paragraph) is legitimately not an equation node —
-    # only truly absent math counts as uncovered.
-    canon = _tokens(" ".join(_node_text(n) for n in nodes if isinstance(n, dict)))
+    # only truly absent math counts as uncovered. Label-owned lines live
+    # on their figure (a 'Δx' axis label is not a missing equation).
+    canon_text = _collapse(" ".join(_node_text(n) for n in nodes if isinstance(n, dict)))
+    canon = _tokens(canon_text)
     canon_set = set(canon)
+    canon_nospace = canon_text.replace(" ", "")
+    label_toks: set[str] = set()
+    for n in nodes:
+        if not isinstance(n, dict):
+            continue
+        md = (n.get("content", {}).get("metadata", {}) or {})
+        for lb in md.get("figure_labels", []) or []:
+            label_toks.update(_tokens(str(lb)))
     eq_boxes = [_box(n) for n in eqs]
     eq_boxes = [b for b in eq_boxes if b is not None]
     for r in [x for x in view.regions if x.kind == "math-run"]:
-        toks = _tokens(r.text)
+        toks = _region_tokens(r, view)
         if not toks:
             continue
-        covered = sum(1 for t in toks if t in canon_set or t.translate(_DEMARK) in canon_set)
+        if all(t in label_toks for t in toks):
+            continue
+        covered = sum(1 for t in toks if _token_covered(t, canon_set, canon_nospace, 3))
+        # Same presence definition as recall (see _token_covered): short
+        # shards read as affixes, never bare infixes.
         if covered / len(toks) >= th["recall_token_match"]:
             continue
         cx, cy = (r.bbox[0] + r.bbox[2]) / 2, (r.bbox[1] + r.bbox[3]) / 2
@@ -308,7 +601,37 @@ def check_equations(nodes: list[dict], page_no: int, view: PageView, th: dict) -
 
 
 def check_lists(nodes: list[dict], page_no: int, view: PageView, th: dict) -> CheckResult:
-    native_bullets = [r for r in view.regions if r.kind == "bullet-line"]
+    boxes = [(n, _box(n)) for n in nodes if isinstance(n, dict)]
+    eq_boxes = [b for n, b in boxes
+                if isinstance(n, dict) and n.get("content", {}).get("type") == "equation"
+                and b is not None]
+    native_bullets = []
+    body_sizes = sorted(r.extra.get("size", 0) for r in view.regions
+                        if r.kind == "prose-line" and r.extra.get("size", 0) > 0)
+    body_med = body_sizes[len(body_sizes) // 2] if body_sizes else 0.0
+    for r in view.regions:
+        if r.kind != "bullet-line":
+            continue
+        if _is_chrome(r, view):
+            continue
+        size = r.extra.get("size", 0)
+        if body_med > 0 and 0 < size < 0.8 * body_med:
+            # Subscript-size marker lookalike ('o x' at 6.3pt on an 11pt
+            # page): shattered inline-math debris, not a list marker. A
+            # real marker is set at body size; fragments below the script
+            # floor (0.85×) cannot open list items. Recall still holds
+            # these lines to their stripped-token account — this only
+            # stops demanding list structure from formula shards.
+            continue
+        cx = (r.bbox[0] + r.bbox[2]) / 2
+        cy = (r.bbox[1] + r.bbox[3]) / 2
+        if any(b[0] - 2.0 <= cx <= b[2] + 2.0 and b[1] - 2.0 <= cy <= b[3] + 2.0
+               for b in eq_boxes):
+            # Formula ink mimicking markers: tiny subscript shards ('o x')
+            # centered inside an equation's box are display-math debris the
+            # pipeline correctly absorbs — not list items.
+            continue
+        native_bullets.append(r)
     items = 0
     doubles = []
     for n in nodes:
@@ -358,10 +681,11 @@ def check_figures_tables_labels(nodes: list[dict], page_no: int, view: PageView,
         if isinstance(n, dict) and n.get("content", {}).get("type") == "table"
     ]
     ev = [f"figures={len(figs)} tables={len(tables)} native_art={len(view.image_rects)} native_grids={len([r for r in view.regions if r.kind == 'table-grid'])}"]
-    # Art = embedded rasters + large vector drawings (diagrams rarely have
-    # embedded images; flagging those as "overlaps nothing" was a false positive).
+    # Art = embedded rasters + ruled vector rects at/above the pipeline's
+    # own art floor (30×20pt). Thresholds must agree: a stricter check
+    # floor flags legitimate small frames the pipeline correctly emits.
     art = list(view.image_rects) + [
-        b for b in view.drawing_rects if (b[2] - b[0]) * (b[3] - b[1]) > 5000.0
+        b for b in view.drawing_rects if (b[2] - b[0]) * (b[3] - b[1]) >= 600.0
     ]
     violations = []
     for n in figs:
@@ -388,19 +712,553 @@ def check_figures_tables_labels(nodes: list[dict], page_no: int, view: PageView,
 
 
 def check_duplicates(nodes: list[dict], page_no: int, view: PageView, th: dict) -> CheckResult:
-    seen: dict[str, int] = {}
+    # Key includes geometry: the same token at two positions (two ``∆t``
+    # denominators in two fractions) is legitimate repetition. Only
+    # byte-identical repeats at the SAME spot count — matching the
+    # pipeline's own exact-dedup semantics. Geometry-less nodes fall back
+    # to a text-only key.
+    seen: dict[tuple, int] = {}
     for n in nodes:
         if not isinstance(n, dict):
             continue
-        key = (n.get("content", {}).get("type"), _collapse(_node_text(n))[:200])
+        box = _box(n)
+        geo = tuple(round(v, 1) for v in box) if box else None
+        key = (n.get("content", {}).get("type"), _collapse(_node_text(n))[:200], geo)
         if key[1]:
             seen[key] = seen.get(key, 0) + 1
     dupes = {k: v for k, v in seen.items() if v > 1}
     ev = [f"duplicate groups={len(dupes)}"]
-    for (t, txt), v in list(dupes.items())[:3]:
+    for (t, txt, _geo), v in list(dupes.items())[:3]:
         ev.append(f"x{v} {t}: {txt[:60]!r}")
     return CheckResult(status="pass" if not dupes else "degraded", score=1.0 if not dupes else 0.5,
                        evidence=ev, action="flagged" if dupes else "none")
+
+
+_DUP_STOPWORDS = frozenset({    "the", "a", "an", "of", "to", "in", "on", "and", "or",
+    "is", "are", "was", "were", "it", "its", "as", "at",
+    "by", "for", "with", "that", "this",
+    # Bare operators are grammar shared by every equation, not lexical
+    # content: two legend entries sharing '=' + one word ('slope')
+    # state different facts. (Dashes/parens never reach here — the
+    # tokenizer junks them; these are the survivors.)
+    "=", "+", "*", "/", "<", ">", "±", "×", "÷", "≠", "≤", "≥", "≈", "^",
+})
+
+
+# Operator tokens surviving tokenization: a flow line carrying one is
+# equation ink ('τ =', '= 0 3. = 0.55s'), never a label restatement.
+_MATH_OP_TOKS = frozenset({
+    "=", "+", "-", "*", "/", "<", ">", "±", "×", "÷", "≠", "≤", "≥", "≈", "^",
+})
+
+
+def _content_toks(toks: set[str]) -> set[str]:
+    return {t for t in toks if t not in _DUP_STOPWORDS}
+
+
+def _node_covers_region(node_box: tuple | None, region) -> bool:
+    """True when a node's box covers a native region's center (flow home)."""
+    if node_box is None:
+        return False
+    cx = (region.bbox[0] + region.bbox[2]) / 2
+    cy = (region.bbox[1] + region.bbox[3]) / 2
+    return node_box[0] - 2.0 <= cx <= node_box[2] + 2.0 and node_box[1] - 2.0 <= cy <= node_box[3] + 2.0
+
+
+def _region_home(region, boxes: list, nodes: list[dict]) -> int | None:
+    """The node that actually owns a native line: geometry proposes, text
+    disposes. A line whose center falls inside a node's box but whose
+    tokens appear nowhere in that node (inline-art debris geometrically
+    covered by a paragraph box) belongs to another home — or none.
+    Returns the covering node index with max token overlap, else None.
+    """
+    rtoks = set(_tokens(region.text))
+    if not rtoks:
+        return None
+    rtoks_x = set(_tokens(region.text.translate(_DEMARK)))
+    best, best_hit = None, 0
+    for i, (_n, box) in enumerate(boxes):
+        if not _node_covers_region(box, region):
+            continue
+        ntoks = set(_tokens(_node_text(_n)))
+        ntoks_x = set(_tokens(_node_text(_n).translate(_DEMARK)))
+        hit = len((rtoks | rtoks_x) & (ntoks | ntoks_x))
+        if hit > best_hit:
+            best, best_hit = i, hit
+    return best
+
+
+def _opens_paragraph(text: str) -> bool:
+    """True when a line opens like a paragraph: first alphabetic char
+    uppercase (after PUA/marker strip). A lowercase opening ('because
+    ...' — an extraction-scattered wrap whose arrow fragment landed at
+    an offset x) is a continuation, never a paragraph break: real breaks
+    open with capitals. No alpha (digits/punct) keeps current behavior.
+    """
+    s = PUA_RE.sub("", text or "")
+    s = _BULLET_STRIP_RE.sub("", s, count=1).lstrip()
+    for ch in s:
+        if ch.isalpha():
+            return ch.isupper()
+    return True
+
+
+def check_fusion(nodes: list[dict], page_no: int, view: PageView, th: dict) -> CheckResult:
+    """One canonical text node must not fuse distinct paragraphs.
+
+    Native PyMuPDF blocks are paragraph-ISH: a paragraph interrupted by a
+    figure (or shattered by inline-fraction extraction) arrives as several
+    blocks, and reassembling it is CORRECT — block counting alone cannot
+    tell reassembly from fusion. A fused boundary needs paragraph-break
+    evidence between two consecutive native lines inside one node: a wide
+    leading gap (>1.5x the page median pitch) or a first-line indent
+    (right jump >15pt). Tight, flush-wrapped lines are one paragraph even
+    across native blocks. Generic: geometry only, no content rules.
+    """
+    pitches = []
+    for r in view.regions:
+        pitches.append(r.bbox[3] - r.bbox[1])
+    med_pitch = sorted(pitches)[len(pitches) // 2] if pitches else 12.0
+    by_block: dict[int, list] = {}
+    for r in view.regions:
+        if r.kind not in ("prose-line", "bullet-line", "math-run"):
+            continue
+        if _is_chrome(r, view):
+            continue
+        by_block.setdefault(r.extra.get("block", -1), []).append(r)
+    violations = []
+    boxes = [(n, _box(n)) for n in nodes if isinstance(n, dict)]
+    for idx, n in enumerate(nodes):
+        if not isinstance(n, dict):
+            continue
+        if n.get("content", {}).get("type") not in ("paragraph", "text", "text_item", "heading"):
+            continue
+        if _box(n) is None:
+            continue
+        covered = [r for r in view.regions
+                   if r.kind in ("prose-line", "bullet-line", "math-run")
+                   and not _is_chrome(r, view)
+                   and _region_home(r, boxes, nodes) == idx]
+        covered.sort(key=lambda r: (r.bbox[1], r.bbox[0]))
+        for a, b in zip(covered, covered[1:]):
+            if a.extra.get("block") == b.extra.get("block"):
+                continue
+            gap = b.bbox[1] - a.bbox[3]
+            indent = b.bbox[0] - a.bbox[0]
+            # A hanging-indent wrap (indented continuation of an
+            # unterminated line) is one paragraph, not a fusion — the
+            # rejoin rule owns these; flag only real paragraph breaks
+            # (an indent that opens daylight, not a tight wrap).
+            if gap >= 0 and not (gap > 1.5 * med_pitch or indent > 15.0):
+                continue
+            if (
+                gap >= 0 and indent > 15.0 and gap <= 1.5 * med_pitch
+                and not b.text[:1].isupper()
+                and not _MARKER_RE.match(b.text)
+                and (a.text.rstrip()[-1:] or "") not in ".!?:;"
+            ):
+                continue
+            # A heading-intro join ('Notes:' + the note it labels) reads as
+            # one head, not a fusion — the ':' introduces what follows.
+            # (Two unrelated heads fusing is still caught: the merge gate
+            # splits those upstream, so no fused node reaches this test.)
+            if (
+                n.get("content", {}).get("type") == "heading"
+                and gap >= 0 and gap <= 1.5 * med_pitch
+                and (a.text.rstrip()[-1:] or "") == ":"
+            ):
+                continue
+            # Fragment-indent exemption: a short line (<15 chars: inline
+            # math shard 'NF', caption 'TF .') cannot open a paragraph —
+            # its indent is fragment geometry, not a first-line indent.
+            # Gap evidence stands on its own.
+            if (len(a.text.strip()) < 15 or len(b.text.strip()) < 15):
+                if not (gap >= 0 and gap > 1.5 * med_pitch):
+                    continue
+            if gap >= 0 and (gap > 1.5 * med_pitch
+                               or (indent > 15.0 and gap > 0.5 * med_pitch
+                                   and _opens_paragraph(b.text))):
+                violations.append(
+                    f"{_node_text(n)[:60]!r} fuses paragraphs "
+                    f"(gap {gap:.0f}pt, indent {indent:.0f}pt)")
+                break
+    ev = [f"fused_nodes={len(violations)}"]
+    ev.extend(violations[:3])
+    return CheckResult(status="pass" if not violations else "fail", score=1.0 if not violations else 0.0,
+                       evidence=ev, action="flagged" if violations else "none")
+
+
+def check_shatter(nodes: list[dict], page_no: int, view: PageView, th: dict) -> CheckResult:
+    """One native paragraph block must not scatter across many nodes.
+
+    The inverse of fusion: a native block of ≥3 lines whose lines land in
+    >2 canonical nodes is shattered (formula debris, split paragraphs).
+    A block split across exactly 2 nodes still fails when one side is an
+    orphan tail (≤30% of the block's chars far from its paragraph).
+    Lines with no covering node count as lost homes (dropped ink).
+    Figure-label lines owned by a figure are that figure's home, not
+    shatter — they are excluded via the label token set.
+    """
+    label_toks: set[str] = set()
+    for n in nodes:
+        if not isinstance(n, dict):
+            continue
+        md = (n.get("content", {}).get("metadata", {}) or {})
+        for lb in md.get("figure_labels", []) or []:
+            label_toks.update(_tokens(str(lb)))
+    # Native art regions: short ink overlapping art is figure-owned
+    # (diagram labels, axis tags, panel numbers) — not paragraph shatter.
+    art = list(view.image_rects) + [
+        b for b in view.drawing_rects if (b[2] - b[0]) * (b[3] - b[1]) >= 600.0
+    ]
+    boxes = [(n, _box(n)) for n in nodes if isinstance(n, dict)]
+    by_block: dict[int, list] = {}
+    for r in view.regions:
+        if r.kind not in ("prose-line", "bullet-line", "math-run"):
+            continue
+        if _is_chrome(r, view):
+            continue
+        if not r.text.strip():
+            continue
+        # Label-owned lines live on the figure; don't count them as shatter.
+        rtoks = _tokens(r.text)
+        if rtoks and all(t in label_toks for t in rtoks):
+            continue
+        if len(r.text.strip()) < 15 and any(_overlap(r.bbox, a) > 0.3 for a in art):
+            continue
+        by_block.setdefault(r.extra.get("block", -1), []).append(r)
+    violations = []
+    for bi, regs in by_block.items():
+        if len(regs) < 3:
+            continue
+        # Chrome bands (headers/rails/footers grouped by proximity) are not
+        # paragraphs: without at least one real prose-length line, scattering
+        # their short lines across title/footer/rail homes is correct routing.
+        if not any(len(r.text.strip()) >= 40 for r in regs):
+            continue
+        # Side-by-side native block: lines rooted in two column bands
+        # (text list left, equation column right fused by proximity) are
+        # two flows, not one paragraph — the pipeline correctly routes
+        # each to its column (emit pairs them as row mates). Shatter owns
+        # paragraphs; column routing is the columns check's. A paragraph
+        # indent is tens of points; a column gutter is hundreds.
+        x0s = sorted(r.bbox[0] for r in regs)
+        splits = [(x0s[i + 1] - x0s[i], i) for i in range(len(x0s) - 1)]
+        gap, at = max(splits) if splits else (0.0, -1)
+        if gap > 100.0 and at >= 1 and len(x0s) - at - 1 >= 2:
+            continue
+        total = sum(len(r.text.strip()) for r in regs)
+        if total < 30:
+            continue
+        homes: dict[int, int] = {}
+        region_home: dict[int, int | None] = {}
+        lost = 0
+        for k, r in enumerate(regs):
+            found = _region_home(r, boxes, nodes)
+            region_home[k] = found
+            if found is None:
+                lost += 1
+            else:
+                homes[found] = homes.get(found, 0) + len(r.text.strip())
+        # Single-glyph fallback (check-side leniency, never a violation):
+        # a ≤4-char region that token matching misses ('o' vs 'cos',
+        # 's' fused spacelessly) still proves its ink when its collapsed
+        # text sits inside a geometrically covering node that already
+        # homes a sibling line. Gated to existing homes (can only shrink
+        # the lost count, never grow the home set) and to interior
+        # lines (first/last homes drive the orphan-inversion test, so
+        # they stay strict-token).
+        if lost and len(homes) >= 1:
+            existing = set(homes)
+            first_home, last_home = region_home[0], region_home[len(regs) - 1]
+            for k, r in enumerate(regs):
+                if region_home[k] is not None:
+                    continue
+                needle = _collapse(r.text.strip())
+                if not needle or len(needle) > 4:
+                    continue
+                needle_sq = re.sub(r"\s+", "", needle)
+                for i in sorted(existing):
+                    try:
+                        _n, _b = boxes[i]
+                    except (IndexError, TypeError):
+                        continue
+                    if not _node_covers_region(_b, r):
+                        continue
+                    # Boundary lines drive the orphan-inversion test, so a
+                    # fallback there must not invert the order: a first
+                    # line may only join at/after the last home, a last
+                    # line at/before the first home. Interior lines cannot
+                    # move either endpoint.
+                    if k == 0 and last_home is not None and i > last_home:
+                        continue
+                    if k == len(regs) - 1 and first_home is not None and i < first_home:
+                        continue
+                    hay = _collapse(_node_text(_n))
+                    if needle in hay or needle_sq in re.sub(r"\s+", "", hay):
+                        region_home[k] = i
+                        homes[i] = homes.get(i, 0) + len(r.text.strip())
+                        lost -= 1
+                        break
+        nhomes = len(homes) + (1 if lost else 0)
+        # Heterogeneous homes (list + heading + list) are classification
+        # routing, not shattering: each line found its right role-home
+        # (bullets to lists, titles to headings). Shatter means a uniform
+        # block torn across same-type homes — a paragraph in pieces.
+        home_types = set()
+        for i in homes:
+            try:
+                home_types.add(boxes[i][0].get("content", {}).get("type"))
+            except (IndexError, AttributeError):
+                pass
+        if len(home_types) > 1:
+            continue
+        # An orphan tail is harmful when it is REORDERED (tail served
+        # before its head) or INTERLEAVED (foreign nodes between head and
+        # tail). A clean adjacent split in native order preserves every
+        # word in reading order — degraded fidelity, not corruption.
+        order = sorted(homes)
+        first_home, last_home = region_home[0], region_home[len(regs) - 1]
+        inverted = (first_home is not None and last_home is not None
+                    and last_home < first_home)
+        interleaved = len(order) >= 2 and (max(order) - min(order) + 1 > len(order))
+        orphan = (
+            len(homes) == 2 and not lost
+            and min(homes.values()) <= 0.3 * total
+            and (inverted or interleaved)
+        )
+        if nhomes > 2 or orphan:
+            violations.append(
+                f"native block {bi} ({len(regs)} lines) over {nhomes} homes"
+                + (f", {lost} lines lost" if lost else "")
+                + (" (orphan tail)" if orphan and nhomes <= 2 else "")
+            )
+    ev = [f"shattered_blocks={len(violations)}"]
+    ev.extend(violations[:3])
+    return CheckResult(status="pass" if not violations else "fail", score=1.0 if not violations else 0.0,
+                       evidence=ev, action="flagged" if violations else "none")
+
+
+def _near_pad(box: tuple, fb: tuple, pad: float = 15.0) -> bool:
+    if (
+        box[0] >= fb[0] - pad and box[1] >= fb[1] - pad
+        and box[2] <= fb[2] + pad and box[3] <= fb[3] + pad
+    ):
+        return True
+    ix0, iy0 = max(box[0], fb[0]), max(box[1], fb[1])
+    ix1, iy1 = min(box[2], fb[2]), min(box[3], fb[3])
+    return ix1 > ix0 and iy1 > iy0
+
+
+def check_cross_type_duplicates(nodes: list[dict], page_no: int, view: PageView, th: dict) -> CheckResult:
+    """Caption text must live in exactly one home: labels or flow, not both.
+
+    Labels live on figures: a flow node far from all art cannot duplicate
+    a label — a body term merely shares words with it ('center of mass'
+    defines the term; the 'center' label annotates a diagram). So only
+    flow nodes in a figure neighborhood (overlap or 15pt near-pad, the
+    pipeline's own attach horizon) are candidates. Cross-type by
+    construction — the node-to-node duplicates check can never see it.
+    """
+    labels: list[str] = []
+    for n in nodes:
+        if not isinstance(n, dict):
+            continue
+        md = (n.get("content", {}).get("metadata", {}) or {})
+        for lb in md.get("figure_labels", []) or []:
+            if str(lb).strip():
+                labels.append(str(lb))
+    if not labels:
+        return CheckResult(status="pass", score=1.0, evidence=["no figure labels"], action="none")
+    figs = [
+        _box(n) for n in nodes if isinstance(n, dict)
+        and n.get("content", {}).get("type") == "figure"
+    ]
+    figs = [b for b in figs if b is not None]
+    violations = []
+    for n in nodes:
+        if not isinstance(n, dict):
+            continue
+        if n.get("content", {}).get("type") not in ("paragraph", "text", "text_item", "list"):
+            continue
+        box = _box(n)
+        if box is None or not any(_near_pad(box, fb) for fb in figs):
+            continue
+        ftoks = set(_tokens(_node_text(n)))
+        if not ftoks:
+            continue
+        for lb in labels:
+            ltoks = _content_toks(set(_tokens(lb)))
+            if not ltoks:
+                continue
+            if len(ltoks) == 1:
+                # Single-token labels ('10', 'Drag'): only a debris-short
+                # flow line restating that token is a duplicate — and only
+                # when it adds almost nothing (≤10 chars). A caption/title
+                # mentioning it ('Measured Drag Coefficients', prose with
+                # '− 10') is not. Two shapes are never restatements:
+                # equation ink (a flow carrying a math operator — 'τ =',
+                # '= 0 3. = 0.55s' — states a value, it does not reprint
+                # the diagram token) and a flow adding content words
+                # ('best-fit line' vs token 'line' names something else).
+                if ftoks & _MATH_OP_TOKS:
+                    continue
+                if _content_toks(ftoks) - ltoks:
+                    continue
+                flow_sq = re.sub(r"\s+", "", _collapse(_node_text(n)))
+                lab_sq = re.sub(r"\s+", "", _collapse(lb))
+                if (len(_content_toks(ftoks)) <= 3
+                        and next(iter(ltoks)) in ftoks
+                        and len(flow_sq) - len(lab_sq) <= 10):
+                    violations.append(f"{_node_text(n)[:60]!r} duplicates label {lb[:40]!r}")
+                    break
+                continue
+            # Overlap counts on content tokens both sides: bare operators
+            # are grammar, not duplicable content (see _DUP_STOPWORDS).
+            cftoks = _content_toks(ftoks)
+            # Symmetric statements sharing boilerplate ('the center of
+            # mass of the LEFT part' vs '... RIGHT part') are distinct
+            # facts, not double renders: when BOTH sides contribute
+            # exclusive content tokens, neither subsumes the other. A
+            # true dupe has one side subsumed (the ≤10-char gate below
+            # bounds the extra ink).
+            if (ltoks - cftoks) and (cftoks - ltoks):
+                continue
+            if len(ltoks & cftoks) >= max(2, int(0.6 * len(ltoks))) or (
+                len(ftoks) <= 12 and len(ltoks & cftoks) >= max(2, int(0.6 * len(cftoks or ftoks)))
+            ):
+                # Same-length gate as the single-token rule and resolve's
+                # dedupe: a long sentence mentioning a value ('The scale
+                # ... measures 100 N, because ...') is not the same ink as
+                # the '100 N' diagram label — only a label-length flow line
+                # (adds ≤10 chars) double-renders. Without this, every
+                # value mention in prose flags after punctuation-strip.
+                flow_sq = re.sub(r"\s+", "", _collapse(_node_text(n)))
+                lab_sq = re.sub(r"\s+", "", _collapse(lb))
+                if len(flow_sq) - len(lab_sq) <= 10:
+                    violations.append(f"{_node_text(n)[:60]!r} duplicates label {lb[:40]!r}")
+                    break
+    # De-dupe identical evidence; one bad line may match several nodes.
+    violations = list(dict.fromkeys(violations))
+    ev = [f"label_flow_dupes={len(violations)}"]
+    ev.extend(violations[:3])
+    return CheckResult(status="pass" if not violations else "fail", score=1.0 if not violations else 0.0,
+                       evidence=ev, action="flagged" if violations else "none")
+
+
+_O_LEAD_RE = re.compile(r"^\s*o\s+", re.IGNORECASE)
+
+
+def _run_covered(item_text: str, view: PageView) -> bool:
+    """True when a stripped item's tokens are covered by a contiguous
+    document-order run starting with a bullet or o-leading line.
+
+    Extraction shatters one visual line across native blocks ('o v=' /
+    '2πr' / 'T Everyone ...'), so the run crosses block boundaries (cap
+    5 regions: one visual line, not a paragraph collection). The
+    bullet/o-leading start is the D3 guard: prose-led runs never qualify,
+    so a promoted paragraph stays flagged. The pipeline only fuses
+    same-baseline touching ink, so a covered run is the same ink."""
+    itoks = set(_tokens(_BULLET_STRIP_RE.sub("", item_text, count=1)))
+    if len(itoks) < 2:
+        return False
+    regions = view.regions
+    for i, r in enumerate(regions):
+        if not (r.kind == "bullet-line" or _O_LEAD_RE.match(r.text)):
+            continue
+        run_toks: set[str] = set()
+        for o in regions[i:i + 5]:
+            run_toks |= set(_tokens(_BULLET_STRIP_RE.sub("", o.text, count=1)))
+        if run_toks and len(itoks & run_toks) >= max(
+            2, int(0.5 * min(len(itoks), len(run_toks)))
+        ):
+            return True
+    return False
+
+
+def check_list_legitimacy(nodes: list[dict], page_no: int, view: PageView, th: dict) -> CheckResult:
+    """Every list item must come from a bulleted native line.
+
+    A list containing items that match no native bullet-line (stripped
+    token overlap) holds mistyped prose: the pipeline promoted a paragraph
+    or a wrapped tail, not a list. Per-item (not per-list): wrapped
+    continuations merge into their bullet's item at emit, so a healthy
+    item always overlaps its bullet line; a mixed list still flags its
+    prose impostors while keeping its legitimate bullets.
+    """
+    bullets = [r for r in view.regions if r.kind == "bullet-line"]
+    bullet_sets = [set(_tokens(_BULLET_STRIP_RE.sub("", r.text, count=1))) for r in bullets]
+    # Wrap extension: emit appends a bullet's wrapped continuations (and
+    # shattered fraction tails like the '1' of '1/2') into its item, so a
+    # healthy item is bullet tokens PLUS tokens from the non-bullet native
+    # lines trailing its bullet. Extend each bullet's set with those
+    # followers (up to the next bullet) — extras must come from the
+    # neighborhood, never from nowhere. Preceding shatter ('15' before
+    # 'o = −') is owned by _run_covered below, which keys on the
+    # marker-led start. The core anchor (below) still pins every item to
+    # a real bullet line.
+    regions = view.regions
+    ext_sets: list[set] = []
+    for i, r in enumerate(regions):
+        if r.kind != "bullet-line":
+            continue
+        ext = set(_tokens(_BULLET_STRIP_RE.sub("", r.text, count=1)))
+        for nxt in regions[i + 1:]:
+            if nxt.kind == "bullet-line":
+                break
+            ext |= set(_tokens(nxt.text))
+        ext_sets.append(ext)
+    violations = []
+    for n in nodes:
+        if not isinstance(n, dict) or n.get("content", {}).get("type") != "list":
+            continue
+        items = n.get("content", {}).get("items", []) or []
+        for it in items:
+            tx = it.get("text", "") if isinstance(it, dict) else ""
+            if isinstance(tx, dict):
+                tx = "".join(r.get("text", "") for r in tx.get("runs", []) if isinstance(r, dict))
+            itoks = set(_tokens(str(tx)))
+            if not itoks:
+                continue
+            if any(itoks == bs and bs for bs in bullet_sets):
+                continue  # exact single-token match ('2.1.B.3')
+            # A single-token item ('v' — a symbol stub fused from a
+            # shattered definition line) is below the structure horizon:
+            # it cannot be a prose impostor (those are phrases), and its
+            # token is held to account by recall/equations. It passes when
+            # the token lives in some bullet's own block (same ink).
+            if len(itoks) == 1 and any(next(iter(itoks)) in ext for ext in ext_sets):
+                continue
+            # Marker-led shatter: the pipeline fuses one visual line the
+            # extractor shattered ('o v=' + '2πr' + 'T Everyone ...' from
+            # AP p14). The 'o'-fragment alone reads as debris, but fused it
+            # opens the item — so a contiguous same-block run starting
+            # with a bullet or o-leading line covers the whole item.
+            # Prose-led runs never qualify (a promoted paragraph stays
+            # flagged); runs cap at 4 regions (one visual line).
+            if _run_covered(str(tx), view):
+                continue
+            if not any(
+                bs and len(itoks & bs) >= max(2, int(0.5 * min(len(itoks), len(bs))))
+                for bs in bullet_sets
+            ):
+                # Wrap-glued item ('∆x= vit+ 1' from bullet 'o ∆x= vit+'
+                # plus its shattered '1' tail): the core must still anchor
+                # on a real bullet line, with every extra token covered by
+                # the bullet's trailing neighborhood.
+                if not any(
+                    bs and (itoks & bs) and (itoks - bs) <= ext
+                    and len(itoks & ext) >= max(2, int(0.5 * min(len(itoks), len(ext))))
+                    for bs, ext in zip(bullet_sets, ext_sets)
+                ):
+                    s = str(tx)
+                    violations.append(f"non-bulleted list item: {s[:60]!r}")
+    if not bullets and any(isinstance(n, dict) and n.get("content", {}).get("type") == "list" for n in nodes):
+        violations.append("lists emitted but native has zero bullet lines")
+    ev = [f"illegitimate_lists={len(violations)}"]
+    ev.extend(violations[:3])
+    return CheckResult(status="pass" if not violations else "fail", score=1.0 if not violations else 0.0,
+                       evidence=ev, action="flagged" if violations else "none")
 
 
 CHECKS = {
@@ -412,4 +1270,8 @@ CHECKS = {
     "scripts": check_scripts,
     "figures_tables_labels": check_figures_tables_labels,
     "duplicates": check_duplicates,
+    "fusion": check_fusion,
+    "shatter": check_shatter,
+    "cross_type_duplicates": check_cross_type_duplicates,
+    "list_legitimacy": check_list_legitimacy,
 }

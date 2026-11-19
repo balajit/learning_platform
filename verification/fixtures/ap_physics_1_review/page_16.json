@@ -11,9 +11,9 @@
     },
     "recall": {
       "status": "degraded",
-      "score": 0.9247,
+      "score": 0.9211,
       "evidence": [
-        "token recall 0.925 (344/372)",
+        "token recall 0.921 (327/355)",
         "4 low-match native lines, e.g. '\ud835\udc7b='"
       ],
       "action": "flagged"
@@ -22,27 +22,24 @@
       "status": "pass",
       "score": 1.0,
       "evidence": [
-        "native major bands=3 node major bands=3",
+        "native major bands=1 node major bands=1",
         "order inversions=0"
       ],
       "action": "none"
     },
     "equations": {
-      "status": "fail",
-      "score": 0.5,
+      "status": "pass",
+      "score": 1.0,
       "evidence": [
-        "equations=5 drifted=3 uncovered_math_lines=0",
-        "drifted: ('\ud835\udc7b = \ud835\udfd0\ud835\udf45\u221a \ud835\udc73 \ud835\udc88', 192.1)",
-        "drifted: ('\ud835\udc7b = \ud835\udfd0\ud835\udf45\u221a \ud835\udc73 \ud835\udc88', 192.1)",
-        "drifted: ('\ud835\udc7b = \ud835\udfd0\ud835\udf45\u221a \ud835\udc73 \ud835\udc88', 192.1)"
+        "equations=5 drifted=0 uncovered_math_lines=0"
       ],
-      "action": "flagged"
+      "action": "none"
     },
     "lists": {
       "status": "pass",
       "score": 1.0,
       "evidence": [
-        "native bullets=22 canonical items=76 double_bullets=0"
+        "native bullets=38 canonical items=76 double_bullets=0"
       ],
       "action": "none"
     },

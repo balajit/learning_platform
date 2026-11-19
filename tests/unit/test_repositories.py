@@ -437,7 +437,7 @@ class TestDocumentProcessRepository:
         )
 
         repo = DocumentProcessRepository(session)
-        row = await repo.create_entry("source.pdf", "/tmp/source.pdf")
+        row = await repo.create_entry("source.pdf", "/tmp/source.pdf", run_mode="pagewise")
         await repo.mark_processing(row)
         await repo.requeue_processing_after_restart(row, "Recovered")
 

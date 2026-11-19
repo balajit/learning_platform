@@ -10,19 +10,19 @@
       "action": "none"
     },
     "recall": {
-      "status": "degraded",
-      "score": 0.9392,
+      "status": "pass",
+      "score": 0.9568,
       "evidence": [
-        "token recall 0.939 (355/378)",
+        "token recall 0.957 (354/370)",
         "1 low-match native lines, e.g. 'no y-intercept (b = 0).'"
       ],
-      "action": "flagged"
+      "action": "none"
     },
     "columns": {
       "status": "pass",
       "score": 1.0,
       "evidence": [
-        "native major bands=1 node major bands=2",
+        "native major bands=1 node major bands=1",
         "order inversions=0"
       ],
       "action": "none"

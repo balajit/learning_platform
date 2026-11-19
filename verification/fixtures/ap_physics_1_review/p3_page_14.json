@@ -1,0 +1,104 @@
+{
+  "document": "AP_Physics_1_Review.pdf",
+  "pipeline": "pipeline3",
+  "page": 14,
+  "checks": {
+    "attribution": {
+      "status": "pass",
+      "score": 1.0,
+      "evidence": [],
+      "action": "none"
+    },
+    "recall": {
+      "status": "pass",
+      "score": 0.9964,
+      "evidence": [
+        "token recall 0.996 (276/277)",
+        "1 low-match native lines, e.g. '\ud835\udc7b\ud835\udfd0= \ud835\udfd2\ud835\udf45\ud835\udfd0'"
+      ],
+      "action": "none"
+    },
+    "columns": {
+      "status": "pass",
+      "score": 1.0,
+      "evidence": [
+        "native major bands=1 node major bands=1",
+        "order inversions=4"
+      ],
+      "action": "none"
+    },
+    "equations": {
+      "status": "pass",
+      "score": 1.0,
+      "evidence": [
+        "equations=6 drifted=0 uncovered_math_lines=0"
+      ],
+      "action": "none"
+    },
+    "lists": {
+      "status": "pass",
+      "score": 1.0,
+      "evidence": [
+        "native bullets=17 canonical items=19 double_bullets=0"
+      ],
+      "action": "none"
+    },
+    "scripts": {
+      "status": "pass",
+      "score": 1.0,
+      "evidence": [
+        "script marks 19/19 recovered"
+      ],
+      "action": "none"
+    },
+    "figures_tables_labels": {
+      "status": "pass",
+      "score": 1.0,
+      "evidence": [
+        "figures=1 tables=0 native_art=3 native_grids=1"
+      ],
+      "action": "none"
+    },
+    "duplicates": {
+      "status": "pass",
+      "score": 1.0,
+      "evidence": [
+        "duplicate groups=0"
+      ],
+      "action": "none"
+    },
+    "fusion": {
+      "status": "pass",
+      "score": 1.0,
+      "evidence": [
+        "fused_nodes=0"
+      ],
+      "action": "none"
+    },
+    "shatter": {
+      "status": "pass",
+      "score": 1.0,
+      "evidence": [
+        "shattered_blocks=0"
+      ],
+      "action": "none"
+    },
+    "cross_type_duplicates": {
+      "status": "pass",
+      "score": 1.0,
+      "evidence": [
+        "label_flow_dupes=0"
+      ],
+      "action": "none"
+    },
+    "list_legitimacy": {
+      "status": "pass",
+      "score": 1.0,
+      "evidence": [
+        "illegitimate_lists=0"
+      ],
+      "action": "none"
+    }
+  },
+  "page_verdict": "pass"
+}

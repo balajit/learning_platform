@@ -1,0 +1,103 @@
+{
+  "document": "AP_Physics_1_Review.pdf",
+  "pipeline": "pipeline3",
+  "page": 18,
+  "checks": {
+    "attribution": {
+      "status": "pass",
+      "score": 1.0,
+      "evidence": [],
+      "action": "none"
+    },
+    "recall": {
+      "status": "pass",
+      "score": 1.0,
+      "evidence": [
+        "token recall 1.000 (178/178)"
+      ],
+      "action": "none"
+    },
+    "columns": {
+      "status": "pass",
+      "score": 1.0,
+      "evidence": [
+        "native major bands=1 node major bands=1",
+        "order inversions=1"
+      ],
+      "action": "none"
+    },
+    "equations": {
+      "status": "pass",
+      "score": 1.0,
+      "evidence": [
+        "equations=2 drifted=0 uncovered_math_lines=0"
+      ],
+      "action": "none"
+    },
+    "lists": {
+      "status": "pass",
+      "score": 1.0,
+      "evidence": [
+        "native bullets=7 canonical items=7 double_bullets=0"
+      ],
+      "action": "none"
+    },
+    "scripts": {
+      "status": "pass",
+      "score": 1.0,
+      "evidence": [
+        "script marks 7/7 recovered"
+      ],
+      "action": "none"
+    },
+    "figures_tables_labels": {
+      "status": "pass",
+      "score": 1.0,
+      "evidence": [
+        "figures=1 tables=0 native_art=1 native_grids=1"
+      ],
+      "action": "none"
+    },
+    "duplicates": {
+      "status": "pass",
+      "score": 1.0,
+      "evidence": [
+        "duplicate groups=0"
+      ],
+      "action": "none"
+    },
+    "fusion": {
+      "status": "pass",
+      "score": 1.0,
+      "evidence": [
+        "fused_nodes=0"
+      ],
+      "action": "none"
+    },
+    "shatter": {
+      "status": "pass",
+      "score": 1.0,
+      "evidence": [
+        "shattered_blocks=0"
+      ],
+      "action": "none"
+    },
+    "cross_type_duplicates": {
+      "status": "pass",
+      "score": 1.0,
+      "evidence": [
+        "label_flow_dupes=0"
+      ],
+      "action": "none"
+    },
+    "list_legitimacy": {
+      "status": "pass",
+      "score": 1.0,
+      "evidence": [
+        "illegitimate_lists=0"
+      ],
+      "action": "none"
+    }
+  },
+  "page_verdict": "pass"
+}

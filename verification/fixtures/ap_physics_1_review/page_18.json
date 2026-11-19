@@ -11,9 +11,9 @@
     },
     "recall": {
       "status": "degraded",
-      "score": 0.9433,
+      "score": 0.9412,
       "evidence": [
-        "token recall 0.943 (183/194)",
+        "token recall 0.941 (176/187)",
         "6 low-match native lines, e.g. '\ud835\udc6d\ud835\udc8d\ud835\udc90\ud835\udc98 \ud835\udc79\ud835\udc82\ud835\udc95\ud835\udc86= \ud835\udc68\ud835\udfcf\ud835\udc97\ud835\udfcf= \ud835\udc68\ud835\udfd0\ud835\udc97\ud835\udfd0'"
       ],
       "action": "flagged"
@@ -22,7 +22,7 @@
       "status": "pass",
       "score": 1.0,
       "evidence": [
-        "native major bands=2 node major bands=1",
+        "native major bands=1 node major bands=1",
         "order inversions=1"
       ],
       "action": "none"
@@ -42,7 +42,7 @@
       "status": "pass",
       "score": 1.0,
       "evidence": [
-        "native bullets=2 canonical items=14 double_bullets=0"
+        "native bullets=8 canonical items=14 double_bullets=0"
       ],
       "action": "none"
     },

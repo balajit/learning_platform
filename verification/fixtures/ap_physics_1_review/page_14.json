@@ -11,9 +11,9 @@
     },
     "recall": {
       "status": "degraded",
-      "score": 0.9178,
+      "score": 0.9135,
       "evidence": [
-        "token recall 0.918 (279/304)",
+        "token recall 0.913 (264/289)",
         "11 low-match native lines, e.g. 'o \ud835\udc73\ud835\udc8a= \ud835\udc73\ud835\udc87'"
       ],
       "action": "flagged"
@@ -22,7 +22,7 @@
       "status": "pass",
       "score": 1.0,
       "evidence": [
-        "native major bands=2 node major bands=2",
+        "native major bands=1 node major bands=1",
         "order inversions=0"
       ],
       "action": "none"
@@ -31,13 +31,10 @@
       "status": "fail",
       "score": 0.5,
       "evidence": [
-        "equations=10 drifted=6 uncovered_math_lines=3",
+        "equations=10 drifted=6 uncovered_math_lines=0",
         "drifted: ('K K + K, total translation rotation 1 K total \u4e8c 2 -Mv\u00b2 + 2 I', 175.0)",
         "drifted: ('K K + K, total translation rotation 1 K total \u4e8c 2 -Mv\u00b2 + 2 I', 175.0)",
-        "drifted: ('K K + K, total translation rotation 1 K total \u4e8c 2 -Mv\u00b2 + 2 I', 175.0)",
-        "uncovered: 'o \ud835\udc73\ud835\udc8a= \ud835\udc73\ud835\udc87'",
-        "uncovered: 'o \ud835\udc70\ud835\udc8a\ud835\udf4e\ud835\udc8a= \ud835\udc70\ud835\udc87\ud835\udf4e\ud835\udc87'",
-        "uncovered: 'o \ud835\udc97='"
+        "drifted: ('K K + K, total translation rotation 1 K total \u4e8c 2 -Mv\u00b2 + 2 I', 175.0)"
       ],
       "action": "flagged"
     },
@@ -45,7 +42,7 @@
       "status": "pass",
       "score": 1.0,
       "evidence": [
-        "native bullets=8 canonical items=42 double_bullets=0"
+        "native bullets=21 canonical items=42 double_bullets=0"
       ],
       "action": "none"
     },

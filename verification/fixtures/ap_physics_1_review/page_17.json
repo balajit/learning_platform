@@ -11,27 +11,27 @@
     },
     "recall": {
       "status": "degraded",
-      "score": 0.9412,
+      "score": 0.94,
       "evidence": [
-        "token recall 0.941 (288/306)",
+        "token recall 0.940 (282/300)",
         "6 low-match native lines, e.g. '\ud835\udc7d='"
       ],
       "action": "flagged"
     },
     "columns": {
-      "status": "degraded",
-      "score": 0.5,
+      "status": "pass",
+      "score": 1.0,
       "evidence": [
-        "native major bands=4 node major bands=1",
+        "native major bands=1 node major bands=1",
         "order inversions=1"
       ],
-      "action": "flagged"
+      "action": "none"
     },
     "equations": {
       "status": "fail",
       "score": 0.5,
       "evidence": [
-        "equations=9 drifted=9 uncovered_math_lines=6",
+        "equations=9 drifted=9 uncovered_math_lines=5",
         "drifted: ('\u03a3F = Fs \u2211F =0 g', 454.8)",
         "drifted: ('\u03a3F = Fs \u2211F =0 g', 454.8)",
         "drifted: ('\u03a3F = Fs \u2211F =0 g', 454.8)",
@@ -45,7 +45,7 @@
       "status": "pass",
       "score": 1.0,
       "evidence": [
-        "native bullets=7 canonical items=24 double_bullets=0"
+        "native bullets=12 canonical items=24 double_bullets=0"
       ],
       "action": "none"
     },

@@ -81,3 +81,57 @@ def test_node_to_item_heading_keeps_block_group() -> None:
     assert isinstance(mapped, BookHeadingItem)
     assert mapped.content == "Torque"
     assert mapped.metadata.get("block_group") == "bg-9f8a1b2c"
+
+
+def test_list_item_levels_land_in_metadata() -> None:
+    from learning_platform.models.book import ListItem as BookListItem
+    from learning_platform.models.document import ListBlock
+    from learning_platform.models.document import ListItem as CanonicalListItem
+
+    assembler = BookAssembler()
+    node = DocumentNode(
+        id=uuid4(),
+        page=1,
+        seq=0,
+        content=ListBlock(
+            items=[
+                CanonicalListItem(
+                    text=StyledText(runs=[TextRun(text="parent")]),
+                    metadata={"level": 0},
+                ),
+                CanonicalListItem(
+                    text=StyledText(runs=[TextRun(text="child")]),
+                    metadata={"level": 1},
+                ),
+            ]
+        ),
+    )
+
+    mapped = assembler._node_to_item(node, order=0)
+
+    assert isinstance(mapped, BookListItem)
+    assert mapped.metadata["item_levels"] == [0, 1]
+
+
+def test_list_without_levels_defaults_flat() -> None:
+    from learning_platform.models.book import ListItem as BookListItem
+    from learning_platform.models.document import ListBlock
+    from learning_platform.models.document import ListItem as CanonicalListItem
+
+    assembler = BookAssembler()
+    node = DocumentNode(
+        id=uuid4(),
+        page=1,
+        seq=0,
+        content=ListBlock(
+            items=[
+                CanonicalListItem(text=StyledText(runs=[TextRun(text="a")])),
+                CanonicalListItem(text=StyledText(runs=[TextRun(text="b")])),
+            ]
+        ),
+    )
+
+    mapped = assembler._node_to_item(node, order=0)
+
+    assert isinstance(mapped, BookListItem)
+    assert mapped.metadata["item_levels"] == [0, 0]

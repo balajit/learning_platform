@@ -21,7 +21,7 @@
       "status": "pass",
       "score": 1.0,
       "evidence": [
-        "native major bands=1 node major bands=2",
+        "native major bands=1 node major bands=1",
         "order inversions=0"
       ],
       "action": "none"
@@ -38,7 +38,7 @@
       "status": "pass",
       "score": 1.0,
       "evidence": [
-        "native bullets=5 canonical items=8 double_bullets=0"
+        "native bullets=4 canonical items=8 double_bullets=0"
       ],
       "action": "none"
     },

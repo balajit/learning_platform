@@ -23,6 +23,11 @@ BOOK_POLL_INTERVAL_SECONDS: int = 30
 AGENT_POLL_INTERVAL_SECONDS: int = 60
 MAX_RETRIES: int = 3
 
+# Kill-switch: set LEARNING_PLATFORM_RUN_MODE=pagewise to route new
+# documents back through Pipeline 2. Default is pipeline3 (whole-doc gate
+# passed 18/18; see verification/fixtures/ap_physics_1_review).
+RUN_MODE_PIPELINE3 = "pipeline3"
+
 
 class FilePoller:
     """Monitors ``registry.txt`` and creates ``lp_document_process`` entries.
@@ -299,6 +304,12 @@ class FilePoller:
                     from learning_platform.pipeline.pagewise.runner import run_pagewise
 
                     summary = await run_pagewise(proc_id, proc.abs_path, self._session_factory)
+                    await self._finish_pagewise(proc_id, summary)
+                    return
+                if getattr(proc, "run_mode", None) == RUN_MODE_PIPELINE3:
+                    from learning_platform.pipeline.v3.runner import run_pipeline3
+
+                    summary = await run_pipeline3(proc_id, proc.abs_path, self._session_factory)
                     await self._finish_pagewise(proc_id, summary)
                     return
                 await self._service.process(

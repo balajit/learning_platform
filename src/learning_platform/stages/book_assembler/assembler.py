@@ -1065,6 +1065,12 @@ class BookAssembler:
                 item_runs.append(run_meta)
             if has_runs:
                 list_metadata["item_text_runs"] = item_runs
+            # Nesting levels, parallel to items (P3 stamps metadata.level;
+            # P2 items carry none and default to 0 = flat). The UI nests
+            # <ul> inside the parent <li> from this array.
+            list_metadata["item_levels"] = [
+                BookAssembler._list_item_level(it) for it in content.items
+            ]
             return ListItem(
                 order=order,
                 ordered=content.ordered if hasattr(content, "ordered") else False,
@@ -1255,6 +1261,18 @@ class BookAssembler:
         if not isinstance(runs, list) or not runs:
             return None
         return BookAssembler._runs_metadata(runs)
+
+    @staticmethod
+    def _list_item_level(list_item: object) -> int:
+        """Nesting level of one list item (0 = top). Non-int or missing → 0."""
+        meta = getattr(list_item, "metadata", None)
+        if isinstance(meta, dict):
+            level = meta.get("level", 0)
+            if isinstance(level, bool):
+                return 0
+            if isinstance(level, int) and level >= 0:
+                return level
+        return 0
 
     @staticmethod
     def _runs_metadata(runs: list[object]) -> list[dict[str, object]] | None:
