@@ -126,6 +126,25 @@ def _line_sort_key(lines: list[Line]):
     return ordered
 
 
+def _letter_top_band(bottom: float, span) -> bool:
+    """Whether a ghost bottom sits in the target letter's top band.
+
+    Relative gate: the band scales with the TARGET letter's own height
+    (no absolute points). An arrow hovering just above its letter falls
+    within the top half-height; same-band debris (bullets, tails) sits
+    ~a full height down and never matches. Replaces the old ±pt window,
+    which missed by fractions of a point on some sizes (03h p5: 0.25pt).
+    """
+    try:
+        top = float(span.bbox[1])
+        h = float(span.bbox[3]) - float(span.bbox[1])
+        if h <= 0:
+            return False
+        return (top - 0.8 * h) <= float(bottom) <= (top + 0.5 * h)
+    except Exception:
+        return False
+
+
 def _fold_vector_arrows(lines: list[Line]) -> None:
     """Fold text-font PUA marks onto the letter below (D2/D5).
 
@@ -161,7 +180,7 @@ def _fold_vector_arrows(lines: list[Line]) -> None:
                 st = s.text.strip()
                 if len(st) != 1 or not st.isalpha():
                     continue
-                if not (s.bbox[1] - 8.0 <= a.bbox[3] <= s.bbox[1] + 4.0):
+                if not _letter_top_band(a.bbox[3], s):
                     continue
                 ov = min(a.bbox[2], s.bbox[2]) - max(a.bbox[0], s.bbox[0])
                 if ov >= 0.4 * aw and ov > best_ov:
@@ -193,7 +212,7 @@ def _fold_ghost_arrows(ghosts: list, lines: list[Line]) -> int:
                 st = s.text.strip().replace("\u20d7", "")
                 if len(st) != 1 or not st.isalpha():
                     continue
-                if not (s.bbox[1] - 8.0 <= gb[3] <= s.bbox[1] + 4.0):
+                if not _letter_top_band(gb[3], s):
                     continue
                 ov = min(gb[2], s.bbox[2]) - max(gb[0], s.bbox[0])
                 if ov >= 0.4 * aw and ov > best_ov:
@@ -229,7 +248,7 @@ def _fold_marked_arrows(lines: list[Line]) -> int:
                     st = t.text.strip().replace("\u20d7", "")
                     if len(st) != 1 or not st.isalpha():
                         continue
-                    if not (t.bbox[1] - 8.0 <= s.bbox[3] <= t.bbox[1] + 4.0):
+                    if not _letter_top_band(s.bbox[3], t):
                         continue
                     ov = min(s.bbox[2], t.bbox[2]) - max(s.bbox[0], t.bbox[0])
                     if ov >= 0.4 * aw and ov > best_ov:

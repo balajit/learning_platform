@@ -14,6 +14,36 @@ from learning_platform.models.document import DocumentNode, Figure
 _LOG = logging.getLogger(__name__)
 
 
+def _png_dims(data: bytes) -> tuple[int, int] | None:
+    """Rendered pixel size from a PNG IHDR (stdlib-only, no PIL)."""
+    try:
+        import struct
+
+        if len(data) >= 24 and data[:8] == b"\x89PNG\r\n\x1a\n" and data[12:16] == b"IHDR":
+            w, h = struct.unpack(">II", data[16:24])
+            return (w, h) if w > 0 and h > 0 else None
+    except Exception:  # noqa: BLE001 — corrupt header means no dims
+        pass
+    return None
+
+
+def stamp_figure_dims(content: Figure, data: bytes) -> None:
+    """Stamp rendered pixel size + byte size onto a Figure node.
+
+    The UI's decorative-image filter keys on rendered pixels (never
+    PDF points): zeroed dims drop genuine small figures. Idempotent.
+    """
+    dims = _png_dims(data)
+    if dims is not None:
+        content.width = float(dims[0])
+        content.height = float(dims[1])
+    content.size_bytes = len(data)
+    if not content.mimetype:
+        content.mimetype = "image/png"
+    if not content.format:
+        content.format = "PNG"
+
+
 def _walk_nodes(nodes: list[DocumentNode]):
     """Yield every node in the tree via depth-first traversal."""
     for node in nodes:
@@ -108,6 +138,7 @@ class DocumentImageRepository:
                 continue
             # Assign raw bytes — ImageBytes validator accepts bytes directly
             node.content.image_base64 = row.image_data
+            stamp_figure_dims(node.content, bytes(row.image_data))
             count += 1
 
         _LOG.debug(

@@ -94,6 +94,14 @@ async def persist_figure_images(
                 continue
             node.content.image_base64 = data
             node.content.format = "PNG"
+            try:
+                from learning_platform.infrastructure.persistence.repositories.document_image import (
+                    stamp_figure_dims,
+                )
+
+                stamp_figure_dims(node.content, data)
+            except Exception:  # noqa: BLE001 — dims never block persist
+                pass
             rendered += 1
     finally:
         doc.close()

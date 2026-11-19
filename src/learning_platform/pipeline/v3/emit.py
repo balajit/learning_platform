@@ -276,11 +276,11 @@ def _block_runs(block: Block, sep: str = "\n") -> list[dict]:
     for li, ln in enumerate(block.lines):
         if li and sep:
             runs.append({"text": sep})
-        for s in ln.spans:
+        for s in _order_shards_after_base(list(ln.spans)):
             if not s.text:
                 continue
             style = _span_style(s)
-            md = {"math": True} if _span_is_math(s) else {}
+            md = {"math": True} if (_span_is_math(s) or _span_has_math_ink(s)) else {}
             if runs and runs[-1].get("text") not in ("", "\n", " "):
                 prev = runs[-1]
                 if prev.get("style") == style and prev.get("metadata", {}) == md:
@@ -291,6 +291,65 @@ def _block_runs(block: Block, sep: str = "\n") -> list[dict]:
                 run["metadata"] = md
             runs.append(run)
     return [r for r in runs if r.get("text")] or [{"text": ""}]
+
+
+def _is_script_shard(span) -> bool:
+    """Pass-0 SUB/SUPER shard (relative size/position proven, never points)."""
+    return getattr(span, "script_role", "none") in ("sub", "super")
+
+
+def _order_shards_after_base(spans: list) -> list:
+    """Seat script shards after the base they belong to (reading order).
+
+    Generic positional rule: a marked SUB/SUPER shard that sits fully
+    right of an unmarked neighbor but precedes it in stream order is
+    reseated after that neighbor (native extraction often lists the
+    shard first: 'x,v' for v_x). Shards left of their base (prescripts),
+    unmarked pairs ('yd'), and anything overlapping are untouched —
+    only strictly-right, strictly-before shards move, stably.
+    """
+    spans = list(spans)
+    for _ in range(max(1, len(spans))):
+        moved = False
+        for i in range(len(spans) - 1):
+            a, b = spans[i], spans[i + 1]
+            try:
+                ta = str(getattr(a, "text", "") or "")
+                tb = str(getattr(b, "text", "") or "")
+                if not ta.strip() or not tb.strip():
+                    continue
+                if not _is_script_shard(a) or _is_script_shard(b):
+                    continue
+                ab, bb = a.bbox, b.bbox
+                if ab[0] >= bb[2] - 0.5:
+                    spans[i], spans[i + 1] = b, a
+                    moved = True
+            except Exception:
+                continue
+        if not moved:
+            break
+    return spans
+
+
+def _span_has_math_ink(span) -> bool:
+    """Inline math evidence for the UI routing flag.
+
+    Combining vector arrows, Pass-0 script marks, and row-relative
+    baseline shifts are structural math ink (never font points or
+    content words): the frontend renders flagged runs through KaTeX
+    instead of raw HTML, where body fonts cannot place the marks.
+    """
+    try:
+        t = str(getattr(span, "text", "") or "")
+        if "\u20d7" in t:
+            return True
+        if getattr(span, "script_role", "none") in ("sub", "super", "arrow"):
+            return True
+        if abs(float(getattr(span, "baseline_shift", 0.0) or 0.0)) > 0.05:
+            return True
+    except Exception:
+        pass
+    return False
 
 
 def _paragraph_node(layout: PageLayout, block: Block, group: str, anchor: bool, order: int, text: str | None = None, column_no: int = 0) -> dict:
