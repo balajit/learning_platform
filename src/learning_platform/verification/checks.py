@@ -147,6 +147,13 @@ def _collapse(s: str) -> str:
     # rationale as '/', symmetric on both sides, and '=' is already a
     # dup-stopword so duplicate detection is unaffected.
     s = s.replace("=", " = ")
+    # LaTeX structure is not content: strip commands but keep their args
+    # ('\frac{8}{6}' → '86', 'v_{o}' → 'vo'), so equation nodes built as
+    # LaTeX still match native shard tokens. Native text never carries
+    # backslashes, so this only ever adds coverage, never violations.
+    s = re.sub(r"\\[a-zA-Z]+", "", s)
+    for _ch in ("{", "}", "_", "^"):
+        s = s.replace(_ch, "")
     return re.sub(r"\s+", " ", _fold(s)).strip().lower()
 
 

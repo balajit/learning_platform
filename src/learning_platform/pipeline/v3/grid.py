@@ -1,0 +1,251 @@
+"""Pipeline 3 page grid — pure bbox structure, zero text reads.
+
+Stage-1 helper (segment): projects line bboxes onto x/y bands, assigns
+each line a (col_id, row_id) cell, and answers relation queries the
+rest of the pipeline can use instead of per-case gates:
+
+- same_row / stacked / contains / left_of / gaps / overlaps
+
+No text, font, size, or symbol flags are read here. Text is only read
+*after* the grid answers "where", to label cells.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+
+Box = tuple[float, float, float, float]
+
+COL_GAP = 40.0      # x-start gap that opens a new column band
+ROW_OVERLAP = 0.4   # y-overlap fraction of min height that shares a row
+STACK_GAP_FACTOR = 0.8  # stacked touch: y-gap <= factor * med_h
+ROW_GUTTER = 25.0   # same-row x gutter (matches proof census)
+
+
+def _w(b: Box) -> float:
+    return b[2] - b[0]
+
+
+def _h(b: Box) -> float:
+    return b[3] - b[1]
+
+
+def _x_overlap(a: Box, b: Box) -> float:
+    return min(a[2], b[2]) - max(a[0], b[0])
+
+
+def _y_overlap(a: Box, b: Box) -> float:
+    return min(a[3], b[3]) - max(a[1], b[1])
+
+
+def column_bands(boxes: list[Box]) -> list[list[float]]:
+    """Cluster line left-edges into column bands. Pure x geometry."""
+    xs = sorted({round(b[0]) for b in boxes if b[2] > b[0] and b[3] > b[1]})
+    bands: list[list[float]] = []
+    cur: list[float] = []
+    for x in xs:
+        if not cur:
+            cur = [float(x)]
+        elif x - cur[-1] > COL_GAP:
+            bands.append(cur)
+            cur = [float(x)]
+        else:
+            cur.append(float(x))
+    if cur:
+        bands.append(cur)
+    return bands
+
+
+def band_of(x0: float, bands: list[list[float]]) -> int:
+    for i, b in enumerate(bands):
+        if b[0] - 12.0 <= x0 <= b[-1] + 2.0:
+            return i
+    return len(bands) - 1 if bands else 0
+
+
+def row_bands(boxes: list[Box]) -> list[list[int]]:
+    """Group box indices into row bands by y-overlap. Pure y geometry."""
+    order = sorted(range(len(boxes)), key=lambda i: (boxes[i][1], boxes[i][0]))
+    bands: list[list[int]] = []
+    cur: list[int] = []
+    cur_max = -1.0
+    for i in order:
+        y0, y1 = boxes[i][1], boxes[i][3]
+        h = y1 - y0
+        if not cur:
+            cur, cur_max = [i], y1
+            continue
+        first = boxes[cur[0]]
+        href = min(h, first[3] - first[1])
+        ov = min(cur_max, y1) - max(first[1], y0)
+        if href > 0 and ov > ROW_OVERLAP * href:
+            cur.append(i)
+            cur_max = max(cur_max, y1)
+        else:
+            bands.append(cur)
+            cur, cur_max = [i], y1
+    if cur:
+        bands.append(cur)
+    return bands
+
+
+@dataclass
+class PageGrid:
+    boxes: list[Box] = field(default_factory=list)
+    col_bands: list[list[float]] = field(default_factory=list)
+    rows: list[list[int]] = field(default_factory=list)
+    col_id: list[int] = field(default_factory=list)
+    row_id: list[int] = field(default_factory=list)
+    med_h: float = 10.0
+
+    def same_row(self, a: int, b: int) -> bool:
+        return self.row_id[a] == self.row_id[b]
+
+    def x_gap(self, a: int, b: int) -> float:
+        lo, hi = (a, b) if self.boxes[a][0] <= self.boxes[b][0] else (b, a)
+        return self.boxes[hi][0] - self.boxes[lo][2]
+
+    def y_gap(self, a: int, b: int) -> float:
+        lo, hi = (a, b) if self.boxes[a][1] <= self.boxes[b][1] else (b, a)
+        return self.boxes[hi][1] - self.boxes[lo][3]
+
+    def stacked(self, a: int, b: int) -> bool:
+        """Vertical pair with x-overlap >= half the narrow width."""
+        lo, hi = (a, b) if self.boxes[a][1] <= self.boxes[b][1] else (b, a)
+        if not -1.0 <= self.boxes[hi][1] - self.boxes[lo][3] <= STACK_GAP_FACTOR * self.med_h:
+            return False
+        narrow = min(_w(self.boxes[lo]), _w(self.boxes[hi]))
+        if narrow <= 0:
+            return False
+        return _x_overlap(self.boxes[lo], self.boxes[hi]) >= 0.5 * narrow
+
+    def row_adjacent(self, a: int, b: int) -> bool:
+        """Same row band with gutter-reachable x gap (naive join rule)."""
+        if not self.same_row(a, b):
+            return False
+        return self.x_gap(a, b) <= ROW_GUTTER
+
+    def contains(self, outer: int, inner: int) -> bool:
+        o, i = self.boxes[outer], self.boxes[inner]
+        return o[0] <= i[0] and o[1] <= i[1] and i[2] <= o[2] and i[3] <= o[3]
+
+    def grid_linked(self, a: int, b: int) -> bool:
+        """Naive join proposal: row-adjacent or stacked. No text."""
+        return self.row_adjacent(a, b) or self.stacked(a, b)
+
+
+def refresh_block_grid(block) -> None:
+    """Recompute a block's grid extent from its lines. No text read."""
+    try:
+        lines = list(getattr(block, "lines", []) or [])
+        if not lines:
+            return
+        cols = [int(getattr(ln, "grid_col", -1)) for ln in lines]
+        rows = [int(getattr(ln, "grid_row", -1)) for ln in lines]
+        if any(c >= 0 for c in cols):
+            block.grid_col = max(set(c for c in cols if c >= 0), key=cols.count)
+        if any(r >= 0 for r in rows):
+            block.grid_row0 = min(r for r in rows if r >= 0)
+            block.grid_row1 = max(r for r in rows if r >= 0)
+    except Exception:  # noqa: BLE001 — grid never blocks flow
+        pass
+
+
+def refresh_layout_grid(layout) -> None:
+    for col in getattr(layout, "columns", []):
+        for b in getattr(col, "blocks", []):
+            refresh_block_grid(b)
+
+
+def build_page_grid(boxes: list[Box]) -> PageGrid:
+    boxes = [(float(b[0]), float(b[1]), float(b[2]), float(b[3])) for b in boxes]
+    bands = column_bands(boxes)
+    rows = row_bands(boxes)
+    hs = sorted(_h(b) for b in boxes if _h(b) > 0)
+    med_h = hs[len(hs) // 2] if hs else 10.0
+    col_id = [band_of(b[0], bands) for b in boxes]
+    row_id = [-1] * len(boxes)
+    for ri, r in enumerate(rows):
+        for i in r:
+            row_id[i] = ri
+    return PageGrid(boxes=boxes, col_bands=bands, rows=rows,
+                    col_id=col_id, row_id=row_id, med_h=med_h)
+
+
+def _box(ln) -> Box:
+    b = getattr(ln, "bbox", (0, 0, 0, 0))
+    return (float(b[0]), float(b[1]), float(b[2]), float(b[3]))
+
+
+def same_row_join(a, b, gutter: float = ROW_GUTTER) -> bool:
+    """Grid-first same-visual-line test. Pure placement + role-free geometry."""
+    if int(getattr(a, "grid_row", -1)) < 0 or int(getattr(b, "grid_row", -1)) < 0:
+        return False
+    if int(getattr(a, "grid_row", -1)) != int(getattr(b, "grid_row", -1)):
+        return False
+    ba, bb = _box(a), _box(b)
+    lo, hi = (ba, bb) if ba[0] <= bb[0] else (bb, ba)
+    return (hi[0] - lo[2]) <= gutter
+
+
+def wrap_candidate(prev, ln, med_h: float) -> bool:
+    """Grid-first wrap candidacy: same column, next row(s), x within measure."""
+    if int(getattr(prev, "grid_col", -1)) < 0 or int(getattr(ln, "grid_col", -1)) < 0:
+        return False
+    if int(getattr(prev, "grid_col", -1)) != int(getattr(ln, "grid_col", -1)):
+        return False
+    dr = int(getattr(ln, "grid_row", -1)) - int(getattr(prev, "grid_row", -1))
+    if dr < 1 or dr > 3:
+        return False
+    ba, bb = _box(prev), _box(ln)
+    gap = bb[1] - ba[3]
+    # Same cap as the legacy wrap gate: a 20pt gulf at 11pt leading is
+    # a new paragraph, never a wrap (03h p6 'components.' fusion).
+    # The grid contributes column + row-step, not a looser pitch.
+    if not -0.5 * med_h <= gap <= 1.5 * med_h:
+        return False
+    return (ba[0] - 40.0 <= bb[0] <= ba[2] + 10.0)
+
+
+def stacked_pair(a, b, med_h: float) -> bool:
+    """Grid-first stacked test: consecutive rows, x-overlap of narrow side."""
+    if int(getattr(a, "grid_row", -1)) < 0 or int(getattr(b, "grid_row", -1)) < 0:
+        return False
+    lo, hi = (a, b) if _box(a)[1] <= _box(b)[1] else (b, a)
+    ba, bb = _box(lo), _box(hi)
+    if abs(int(getattr(hi, "grid_row", -1)) - int(getattr(lo, "grid_row", -1))) > 2:
+        return False
+    if not -1.0 <= bb[1] - ba[3] <= STACK_GAP_FACTOR * med_h:
+        return False
+    narrow = min(ba[2] - ba[0], bb[2] - bb[0])
+    if narrow <= 0:
+        return False
+    return min(ba[2], bb[2]) - max(ba[0], bb[0]) >= 0.5 * narrow
+
+
+def grid_block_break(prev, ln, med_h: float) -> bool:
+    """Grid-first block-break test for segment bucket grouping.
+
+    True when placement alone splits the paragraph: different grid
+    columns (a vote-band/grid-band seam), a row jump with no rows in
+    between (>3), or a vertical gulf (>2 line pitches). Same-band
+    y-overlapping lines never break here (wrap around art is the old
+    y-overlap branch's call). Unplaced lines never break here.
+    """
+    try:
+        pc, lc = int(getattr(prev, "grid_col", -1)), int(getattr(ln, "grid_col", -1))
+        pr, lr = int(getattr(prev, "grid_row", -1)), int(getattr(ln, "grid_row", -1))
+    except Exception:
+        return False
+    if pc < 0 or lc < 0 or pr < 0 or lr < 0:
+        return False
+    ba, bb = _box(prev), _box(ln)
+    if min(ba[3], bb[3]) - max(ba[1], bb[1]) > 0:
+        return False
+    if pc != lc:
+        return True
+    if lr - pr > 3:
+        return True
+    if bb[1] - ba[3] > 2.0 * med_h:
+        return True
+    return False

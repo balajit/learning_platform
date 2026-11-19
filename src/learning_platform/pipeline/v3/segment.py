@@ -12,6 +12,8 @@ from __future__ import annotations
 import logging
 import re
 
+from learning_platform.pipeline.v3.analytics import record as _arec
+from learning_platform.pipeline.v3.grid import grid_block_break as _grid_block_break
 from learning_platform.pipeline.v3.models import (
     Block,
     BlockKind,
@@ -122,6 +124,120 @@ def _line_sort_key(lines: list[Line]):
         if not moved:
             break
     return ordered
+
+
+def _fold_vector_arrows(lines: list[Line]) -> None:
+    """Fold text-font PUA marks onto the letter below (D2/D5).
+
+    Calibri U+F072 extracts as a bullet substitute, a vector arrow, and a
+    wrapped-tail glyph — position decides. A dropped PUA span overlapping
+    a single letter just below it (arrow bottom within the letter's top
+    band) is the vector arrow over that letter ('d'/'a' in "that d and a
+    need to have" carry the arrows as F072 ghosts in neighboring lines):
+    append combining U+20D7 (right arrow above) to the letter, so vectors
+    survive as ink instead of vanishing (and stranding 'need to have' as
+    fake math via symbol_ink, 04d p9). Bullets (line-start, same-band
+    followers) and tails never match: the target must be a single
+    letter, not the first span of its line, with real x-overlap.
+    """
+    dropped: list = []
+    for ln in lines:
+        for s in ln.spans:
+            if (s.text == "" and s.bbox[2] > s.bbox[0]
+                    and not is_symbol_font(s.font)):
+                dropped.append(s)
+    if not dropped:
+        return
+    for a in dropped:
+        aw = a.bbox[2] - a.bbox[0]
+        if aw <= 0:
+            continue
+        best = None
+        best_ov = 0.0
+        for ln in lines:
+            for si, s in enumerate(ln.spans):
+                if si == 0:
+                    continue
+                st = s.text.strip()
+                if len(st) != 1 or not st.isalpha():
+                    continue
+                if not (s.bbox[1] - 8.0 <= a.bbox[3] <= s.bbox[1] + 4.0):
+                    continue
+                ov = min(a.bbox[2], s.bbox[2]) - max(a.bbox[0], s.bbox[0])
+                if ov >= 0.4 * aw and ov > best_ov:
+                    best, best_ov = s, ov
+        if best is not None and not best.text.endswith("\u20d7"):
+            best.text = best.text + "\u20d7"
+
+
+def _fold_ghost_arrows(ghosts: list, lines: list[Line]) -> int:
+    """Attach PUA-dropped arrow boxes to the letter below (no line stream).
+
+    Ghost-only lines never enter the line stream (they bridge merges and
+    scramble order), so their boxes are collected at build and attached
+    here positionally: a ghost overlapping a single alpha letter just
+    below it (ghost bottom within the letter-top band) is that letter's
+    vector arrow (combining U+20D7). Bullets never match: same-band
+    marker ghosts sit beside their text, not above a letter's top band
+    with x-overlap — and multi-span lines keep the not-first-span rule
+    in the legacy fold above. Returns the attach count.
+    """
+    attached = 0
+    for gb in ghosts:
+        aw = gb[2] - gb[0]
+        if aw <= 0:
+            continue
+        best, best_ov = None, 0.0
+        for ln in lines:
+            for s in ln.spans:
+                st = s.text.strip().replace("\u20d7", "")
+                if len(st) != 1 or not st.isalpha():
+                    continue
+                if not (s.bbox[1] - 8.0 <= gb[3] <= s.bbox[1] + 4.0):
+                    continue
+                ov = min(gb[2], s.bbox[2]) - max(gb[0], s.bbox[0])
+                if ov >= 0.4 * aw and ov > best_ov:
+                    best, best_ov = s, ov
+        if best is not None and not best.text.endswith("\u20d7"):
+            best.text = best.text + "\u20d7"
+            attached += 1
+    return attached
+
+
+def _fold_marked_arrows(lines: list[Line]) -> int:
+    """Attach Pass-0 ARROW spans to the letter below (scripts-first arrows).
+
+    The legacy fold only sees dropped (emptied) PUA ghosts; detached
+    arrows that survive as their own marked lines (vector arrows over
+    'd'/'v'/'a') never fold. Marks already proved arrow-ness, so the
+    target gate drops the not-first-span rule: any single alpha letter
+    below with real x-overlap in the letter-top band owns the arrow
+    (combining U+20D7, the established vector mechanism).
+    Returns the attach count.
+    """
+    attached = 0
+    for ln in lines:
+        for s in ln.spans:
+            if getattr(s, "script_role", "none") != "arrow" or not s.text.strip():
+                continue
+            aw = s.bbox[2] - s.bbox[0]
+            if aw <= 0:
+                continue
+            best, best_ov = None, 0.0
+            for tln in lines:
+                for t in tln.spans:
+                    st = t.text.strip().replace("\u20d7", "")
+                    if len(st) != 1 or not st.isalpha():
+                        continue
+                    if not (t.bbox[1] - 8.0 <= s.bbox[3] <= t.bbox[1] + 4.0):
+                        continue
+                    ov = min(s.bbox[2], t.bbox[2]) - max(s.bbox[0], t.bbox[0])
+                    if ov >= 0.4 * aw and ov > best_ov:
+                        best, best_ov = t, ov
+            if best is not None and not best.text.endswith("\u20d7"):
+                best.text = best.text + "\u20d7"
+                attached += 1
+    return attached
 
 
 def _merge_visual_lines(lines: list[Line]) -> list[Line]:
@@ -395,6 +511,7 @@ def segment_page(page) -> PageLayout:
     columns = _merge_bands(starts, width)
 
     lines: list[Line] = []
+    ghost_boxes: list[tuple] = []  # PUA-dropped arrow/bullet boxes (never lines)
     for bi, b in enumerate(text_blocks):
         for li, ln in enumerate(b.get("lines", [])):
             spans = [s for s in ln.get("spans", []) if str(s.get("text", ""))]
@@ -410,7 +527,15 @@ def segment_page(page) -> PageLayout:
                 sb = s.get("bbox") or [0, 0, 0, 0]
                 bold, italic = _font_flags(s.get("font"))
                 cleaned, had_symbol = clean_span_text(str(s.get("text", "")), s.get("font"))
-                symbol_ink = symbol_ink or had_symbol or is_symbol_font(s.get("font"))
+                # A private-use codepoint in a TEXT font (Calibri U+F072:
+                # bullet substitute, vector arrow, wrapped-tail glyph) is
+                # not math evidence by itself — position decides later
+                # (_fold_vector_arrows reattaches arrows to their letter).
+                # Symbol-font ink still counts (formula typography).
+                if is_symbol_font(s.get("font")):
+                    symbol_ink = True
+                elif had_symbol and cleaned:
+                    symbol_ink = True
                 out_spans.append(
                     Span(
                         text=cleaned,
@@ -420,12 +545,17 @@ def segment_page(page) -> PageLayout:
                         is_italic=italic,
                         baseline_shift=line_base - float(sb[3]),
                         font=str(s.get("font") or ""),
+                        origin_y=float((s.get("origin") or [0, 0])[1]),
                         provenance=SpanProvenance(
                             block_index=bi, line_index=li, span_index=si,
                             detector=Detector.PYMUPDF, confidence=1.0,
                         ),
                     )
                 )
+                if not cleaned and had_symbol and not is_symbol_font(s.get("font")):
+                    gb = (float(sb[0]), float(sb[1]), float(sb[2]), float(sb[3]))
+                    if gb[2] > gb[0] and gb[3] > gb[1]:
+                        ghost_boxes.append(gb)
             text = "".join(s.text for s in out_spans)
             if not text.strip():
                 continue  # whitespace-only lines (blank spacers) carry no ink
@@ -434,7 +564,61 @@ def segment_page(page) -> PageLayout:
                               symbol_ink=symbol_ink,
                               stream_index=len(lines)))
 
+    _n0 = len(lines)
     lines = _merge_visual_lines(lines)
+    try:
+        _arec("merge_visual_lines", "calls")
+        _arec("merge_visual_lines", "line_delta", len(lines) - _n0)
+    except Exception:  # noqa: BLE001
+        pass
+
+    _n0 = len(lines)
+    # Fold runs BEFORE marks exist (it feeds them nothing); the
+    # mark-driven arrow pass runs after Pass 0 below.
+    _fold_vector_arrows(lines)
+    _n_ghost = _fold_ghost_arrows(ghost_boxes, lines)
+    # Ghost leftovers (unattached PUA spans, blank spacers that rode
+    # along) carry no readable ink past the fold — drop them before
+    # grid placement so they never found bands or blocks.
+    lines = [ln for ln in lines if ln.text.strip()]
+    try:
+        _arec("fold_vector_arrows", "calls")
+        _arec("fold_vector_arrows", "line_delta", len(lines) - _n0)
+        _arec("fold_vector_arrows", "ghost_attached", _n_ghost)
+    except Exception:  # noqa: BLE001
+        pass
+
+    # Pure-bbox grid placement: every line gets a (col, row) cell from
+    # geometry alone. Stored on the models; no behavior change yet —
+    # protection layer for the grid-first rewrite.
+    try:
+        from learning_platform.pipeline.v3.grid import build_page_grid as _build_grid
+        _g = _build_grid([ln.bbox for ln in lines])
+        for _i, _ln in enumerate(lines):
+            _ln.grid_col = int(_g.col_id[_i]) if _i < len(_g.col_id) else -1
+            _ln.grid_row = int(_g.row_id[_i]) if _i < len(_g.row_id) else -1
+        _grid_bands = [(float(b[0]), float(b[-1])) for b in _g.col_bands]
+        _grid_n_rows, _grid_med_h = len(_g.rows), float(_g.med_h)
+    except Exception:  # noqa: BLE001 — grid never blocks segmentation
+        _grid_bands, _grid_n_rows, _grid_med_h = [], 0, 10.0
+
+    # Pass 0 — row-relative script marking (scripts first): every span
+    # is marked sub/super/arrow/none from row-baseline displacement and
+    # size ratio only. Downstream consumes marks; nothing recomputes them.
+    # Detached arrows attach right after (marks prove arrow-ness).
+    try:
+        from learning_platform.pipeline.v3.scripts import mark_row_scripts as _mark_scripts
+        _script_ev = _mark_scripts(lines)
+        try:
+            _arec("mark_row_scripts", "calls")
+            _arec("mark_row_scripts", "marked",
+                  sum(1 for _ln in lines for _s in _ln.spans
+                      if getattr(_s, "script_role", "none") != "none"))
+            _arec("fold_marked_arrows", "attached", _fold_marked_arrows(lines))
+        except Exception:  # noqa: BLE001
+            pass
+    except Exception:  # noqa: BLE001 — scripts never block segmentation
+        pass
 
     if not lines:
         layout = PageLayout(page_no=pno, width=width, height=height,
@@ -529,7 +713,9 @@ def segment_page(page) -> PageLayout:
     for (x0, x1), bucket in zip(columns, per_col):
         blocks = _to_blocks(bucket, med_h, med_size)
         cols.append(Column(x0=x0, x1=x1, blocks=blocks))
-    layout = PageLayout(page_no=pno, width=width, height=height, columns=cols)
+    layout = PageLayout(page_no=pno, width=width, height=height, columns=cols,
+                      grid_col_bands=_grid_bands, grid_n_rows=_grid_n_rows,
+                      grid_med_h=_grid_med_h)
     _add_art_blocks(page, layout, width, height, table_regions, art_kept)
     layout.census = _take_census(layout)
     _finish_census(layout, table_regions, text_blocks)
@@ -817,7 +1003,10 @@ def _break_native(prev: Line, ln: Line, gap: float, med_h: float, med_gap: float
 
 
 def _size_class(line: Line) -> float:
-    sizes = sorted(s.size for s in line.spans if s.size > 0)
+    # Dropped-PUA ghost spans (empty text, stale size) carry no
+    # typography: a 9.1pt ghost median-blocks a body line from merging
+    # its same-size visual continuation ('and a' + 'need to have').
+    sizes = sorted(s.size for s in line.spans if s.size > 0 and s.text != "")
     return sizes[len(sizes) // 2] if sizes else 0.0
 
 
@@ -946,19 +1135,17 @@ def _break_style(prev: Line, ln: Line, med_h: float) -> bool:
 
 
 def _demote_subscript_markers(lines: list[Line], med_size: float) -> None:
-    """A marker whose content is subscript-scale is diagram ink, not a list.
+    """A marker whose content Pass 0 marked sub/super is diagram ink, not a list.
 
-    Force labels ('• gF' with F_g at 7.7pt on an 11pt page) and shattered
-    subscripts ('• v' with a 6.3pt 'v') fuse a real '•' with formula
-    debris — serving them as list items invents structure native never
-    had (no bullet-lines) and strands the ink from its figure. A real
-    item's text is body-size; when every non-blank span past the marker
-    sits below the script floor (0.8x), the marker cannot open an item.
-    Same-size marker+text ('• e' at 11pt) is untouched.
+    Force labels ('• gF') and shattered subscripts ('• v') fuse a real
+    '•' with formula debris — serving them as list items invents
+    structure native never had and strands the ink from its figure.
+    Relative only: when every content span past the marker carries a
+    Pass-0 script mark, the marker cannot open an item. Unmarked
+    content ('• e' at body size) is untouched. med_size is kept as a
+    fallback for lines Pass 0 never saw (unplaced rows).
     """
-    if not med_size:
-        return
-    floor = 0.8 * med_size
+    floor = 0.8 * med_size if med_size else 0.0
     for ln in lines:
         if ln.bullet == "none":
             continue
@@ -973,7 +1160,9 @@ def _demote_subscript_markers(lines: list[Line], med_size: float) -> None:
             end = pos + len(s.text)
             if end > rest_start and s.text.strip():
                 saw_ink = True
-                if s.size >= floor:
+                marked = getattr(s, "script_role", "none") in ("sub", "super")
+                unplaced = int(getattr(ln, "grid_row", -1)) < 0
+                if not marked and (unplaced or not floor or s.size >= floor):
                     rest_small = False
                     break
             pos = end
@@ -1007,6 +1196,13 @@ def _is_heading_like(line: Line, med_size: float) -> bool:
     if text and not strip_marker(line.text).strip():
         if re.fullmatch(r"[\w.():\- ]*\d[\w.():\- ]*", text):
             return True
+    # A bare colon label ('Answer:', 'Note:') is a label head, not prose:
+    # short, single term, nothing after the colon. Term-with-definition
+    # lines ('Unit: Mathematics', 'vector: ...') stay prose — the content
+    # after the colon proves body text. Labels stay transparent to wrap
+    # rejoins (the sentence flows around them); definitions never do.
+    if re.fullmatch(r"[A-Z][A-Za-z]{0,24}:", text):
+        return True
     sizes = [s.size for s in line.spans if s.size > 0]
     if not sizes:
         return False
@@ -1033,7 +1229,10 @@ def _make_block(lines: list[Line], med_size: float) -> Block:
         kind = BlockKind.HEADING
     else:
         kind = BlockKind.PROSE
-    return Block(kind=kind, lines=list(lines), bbox=(x0, y0, x1, y1))
+    return Block(kind=kind, lines=list(lines), bbox=(x0, y0, x1, y1),
+                 grid_col=min(getattr(ln, "grid_col", -1) for ln in lines),
+                 grid_row0=min(getattr(ln, "grid_row", -1) for ln in lines),
+                 grid_row1=max(getattr(ln, "grid_row", -1) for ln in lines))
 
 
 def _collect_art_boxes(page, width: float, height: float,

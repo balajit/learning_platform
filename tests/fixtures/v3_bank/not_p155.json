@@ -1,0 +1,1931 @@
+{
+ "doc": "Notes-Physics-1.pdf",
+ "page": 155,
+ "lines": [
+  {
+   "bbox": [
+    54.0,
+    43.0,
+    56.5,
+    54.0
+   ],
+   "spans": [
+    {
+     "text": " ",
+     "bbox": [
+      54.0,
+      43.0,
+      56.5,
+      54.0
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      54.0,
+      51.2
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    272.3,
+    39.3,
+    324.3,
+    55.2
+   ],
+   "spans": [
+    {
+     "text": "Vectors",
+     "bbox": [
+      272.3,
+      39.3,
+      321.6,
+      55.2
+     ],
+     "size": 16.0,
+     "font": "Calibri",
+     "origin": [
+      272.3,
+      51.2
+     ]
+    },
+    {
+     "text": " ",
+     "bbox": [
+      321.8,
+      43.0,
+      324.3,
+      54.0
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      321.8,
+      51.2
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    478.3,
+    43.0,
+    524.6,
+    54.0
+   ],
+   "spans": [
+    {
+     "text": "Page: 155 ",
+     "bbox": [
+      478.3,
+      43.0,
+      524.6,
+      54.0
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      478.3,
+      51.2
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    54.0,
+    57.7,
+    56.5,
+    68.8
+   ],
+   "spans": [
+    {
+     "text": " ",
+     "bbox": [
+      54.0,
+      57.7,
+      56.5,
+      68.8
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      54.0,
+      66.0
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    74.7,
+    57.7,
+    116.9,
+    68.8
+   ],
+   "spans": [
+    {
+     "text": "Big Ideas ",
+     "bbox": [
+      74.7,
+      57.7,
+      116.9,
+      68.8
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      74.7,
+      66.0
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    144.0,
+    57.7,
+    177.1,
+    68.8
+   ],
+   "spans": [
+    {
+     "text": "Details ",
+     "bbox": [
+      144.0,
+      57.7,
+      177.1,
+      68.8
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      144.0,
+      66.0
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    438.8,
+    57.7,
+    524.6,
+    68.8
+   ],
+   "spans": [
+    {
+     "text": "Unit: Mathematics ",
+     "bbox": [
+      438.8,
+      57.7,
+      524.6,
+      68.8
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      438.8,
+      66.0
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    144.0,
+    706.3,
+    380.9,
+    717.3
+   ],
+   "spans": [
+    {
+     "text": "Use this space for summary and/or additional notes: ",
+     "bbox": [
+      144.0,
+      706.3,
+      380.9,
+      717.3
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      144.0,
+      714.6
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    72.0,
+    794.8,
+    317.6,
+    805.8
+   ],
+   "spans": [
+    {
+     "text": "Class Notes For Physics 1: Mechanics In Plain English  ",
+     "bbox": [
+      72.0,
+      794.8,
+      317.6,
+      805.8
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      72.0,
+      803.0
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    478.4,
+    794.8,
+    524.6,
+    805.8
+   ],
+   "spans": [
+    {
+     "text": "Jeff Bigler ",
+     "bbox": [
+      478.4,
+      794.8,
+      524.6,
+      805.8
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      478.4,
+      803.0
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    302.2,
+    75.0,
+    369.8,
+    95.0
+   ],
+   "spans": [
+    {
+     "text": "Vectors ",
+     "bbox": [
+      302.2,
+      75.0,
+      369.8,
+      95.0
+     ],
+     "size": 20.0,
+     "font": "Calibri-Bold",
+     "origin": [
+      302.2,
+      90.0
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    144.0,
+    100.6,
+    230.5,
+    111.6
+   ],
+   "spans": [
+    {
+     "text": "Unit:",
+     "bbox": [
+      144.0,
+      100.6,
+      166.7,
+      111.6
+     ],
+     "size": 11.0,
+     "font": "Calibri-Bold",
+     "origin": [
+      144.0,
+      108.9
+     ]
+    },
+    {
+     "text": " Mathematics",
+     "bbox": [
+      166.7,
+      100.6,
+      228.1,
+      111.6
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      166.7,
+      108.9
+     ]
+    },
+    {
+     "text": " ",
+     "bbox": [
+      228.1,
+      100.6,
+      230.5,
+      111.6
+     ],
+     "size": 11.0,
+     "font": "Calibri-Bold",
+     "origin": [
+      228.1,
+      108.9
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    144.0,
+    115.9,
+    408.4,
+    127.0
+   ],
+   "spans": [
+    {
+     "text": "NGSS Standards/MA Curriculum Frameworks (2016):",
+     "bbox": [
+      144.0,
+      115.9,
+      384.8,
+      127.0
+     ],
+     "size": 11.0,
+     "font": "Calibri-Bold",
+     "origin": [
+      144.0,
+      124.2
+     ]
+    },
+    {
+     "text": "  SP5 ",
+     "bbox": [
+      384.7,
+      115.9,
+      408.4,
+      127.0
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      384.7,
+      124.2
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    144.0,
+    131.4,
+    509.0,
+    142.5
+   ],
+   "spans": [
+    {
+     "text": "AP\u00ae Physics 1 Learning Objectives/Essential Knowledge (2024)",
+     "bbox": [
+      144.0,
+      131.4,
+      427.9,
+      142.5
+     ],
+     "size": 11.0,
+     "font": "Calibri-Bold",
+     "origin": [
+      144.0,
+      139.7
+     ]
+    },
+    {
+     "text": ":  1.1.A.1, 1.1.A.2, ",
+     "bbox": [
+      428.0,
+      131.4,
+      509.0,
+      142.5
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      428.0,
+      139.7
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    162.0,
+    144.9,
+    457.0,
+    155.9
+   ],
+   "spans": [
+    {
+     "text": "1.1.A.3, 1.1.A.3.i, 1.1.A.3.ii, 1.1.B.1, 1.5.A, 1.5.A.1, 1.5.A.2, 1.5.A.3 ",
+     "bbox": [
+      162.0,
+      144.9,
+      457.0,
+      155.9
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      162.0,
+      153.1
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    144.0,
+    160.2,
+    368.8,
+    171.3
+   ],
+   "spans": [
+    {
+     "text": "Mastery Objective(s):  ",
+     "bbox": [
+      144.0,
+      160.2,
+      247.2,
+      171.3
+     ],
+     "size": 11.0,
+     "font": "Calibri-Bold",
+     "origin": [
+      144.0,
+      168.5
+     ]
+    },
+    {
+     "text": "(Students will be able to\u2026) ",
+     "bbox": [
+      247.4,
+      160.2,
+      368.8,
+      171.3
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      247.4,
+      168.5
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    162.0,
+    173.6,
+    391.0,
+    188.4
+   ],
+   "spans": [
+    {
+     "text": "\u2022",
+     "bbox": [
+      162.0,
+      173.6,
+      167.5,
+      188.3
+     ],
+     "size": 12.0,
+     "font": "SymbolMT",
+     "origin": [
+      162.0,
+      185.7
+     ]
+    },
+    {
+     "text": " ",
+     "bbox": [
+      167.5,
+      174.8,
+      170.9,
+      188.2
+     ],
+     "size": 12.0,
+     "font": "ArialMT",
+     "origin": [
+      167.5,
+      185.7
+     ]
+    },
+    {
+     "text": "Identify the magnitude and direction of a vector. ",
+     "bbox": [
+      171.0,
+      177.4,
+      391.0,
+      188.4
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      171.0,
+      185.7
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    162.0,
+    190.6,
+    494.1,
+    205.5
+   ],
+   "spans": [
+    {
+     "text": "\u2022",
+     "bbox": [
+      162.0,
+      190.6,
+      167.5,
+      205.3
+     ],
+     "size": 12.0,
+     "font": "SymbolMT",
+     "origin": [
+      162.0,
+      202.7
+     ]
+    },
+    {
+     "text": " ",
+     "bbox": [
+      167.5,
+      191.8,
+      170.9,
+      205.2
+     ],
+     "size": 12.0,
+     "font": "ArialMT",
+     "origin": [
+      167.5,
+      202.7
+     ]
+    },
+    {
+     "text": "Combine vectors graphically and calculate the magnitude and direction. ",
+     "bbox": [
+      171.0,
+      194.4,
+      494.1,
+      205.5
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      171.0,
+      202.7
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    144.0,
+    209.8,
+    220.5,
+    220.8
+   ],
+   "spans": [
+    {
+     "text": "Success Criteria: ",
+     "bbox": [
+      144.0,
+      209.8,
+      220.5,
+      220.8
+     ],
+     "size": 11.0,
+     "font": "Calibri-Bold",
+     "origin": [
+      144.0,
+      218.1
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    144.0,
+    222.9,
+    415.6,
+    236.8
+   ],
+   "spans": [
+    {
+     "text": "\u2022",
+     "bbox": [
+      144.0,
+      222.9,
+      149.1,
+      236.4
+     ],
+     "size": 11.0,
+     "font": "SymbolMT",
+     "origin": [
+      144.0,
+      234.0
+     ]
+    },
+    {
+     "text": " ",
+     "bbox": [
+      149.1,
+      224.0,
+      152.1,
+      236.3
+     ],
+     "size": 11.0,
+     "font": "ArialMT",
+     "origin": [
+      149.1,
+      234.0
+     ]
+    },
+    {
+     "text": "Magnitude is calculated correctly (Pythagorean theorem). ",
+     "bbox": [
+      154.8,
+      225.7,
+      415.6,
+      236.8
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      154.8,
+      234.0
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    162.0,
+    238.9,
+    518.7,
+    252.8
+   ],
+   "spans": [
+    {
+     "text": "\u2022",
+     "bbox": [
+      162.0,
+      238.9,
+      167.1,
+      252.4
+     ],
+     "size": 11.0,
+     "font": "SymbolMT",
+     "origin": [
+      162.0,
+      250.0
+     ]
+    },
+    {
+     "text": " ",
+     "bbox": [
+      167.1,
+      240.0,
+      170.1,
+      252.3
+     ],
+     "size": 11.0,
+     "font": "ArialMT",
+     "origin": [
+      167.1,
+      250.0
+     ]
+    },
+    {
+     "text": "Direction is correct: angle (using trigonometry) or direction (",
+     "bbox": [
+      171.0,
+      241.7,
+      440.7,
+      252.8
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      171.0,
+      250.0
+     ]
+    },
+    {
+     "text": "e.g.,",
+     "bbox": [
+      440.6,
+      241.7,
+      459.8,
+      252.8
+     ],
+     "size": 11.0,
+     "font": "Calibri-Italic",
+     "origin": [
+      440.6,
+      250.0
+     ]
+    },
+    {
+     "text": " \u201csouth\u201d, \u201cto ",
+     "bbox": [
+      459.8,
+      241.7,
+      518.7,
+      252.8
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      459.8,
+      250.0
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    171.4,
+    255.2,
+    365.3,
+    266.2
+   ],
+   "spans": [
+    {
+     "text": "the right\u201d, \u201cin the negative direction\u201d, ",
+     "bbox": [
+      171.4,
+      255.2,
+      343.3,
+      266.2
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      171.4,
+      263.5
+     ]
+    },
+    {
+     "text": "etc.",
+     "bbox": [
+      343.4,
+      255.2,
+      359.6,
+      266.2
+     ],
+     "size": 11.0,
+     "font": "Calibri-Italic",
+     "origin": [
+      343.4,
+      263.5
+     ]
+    },
+    {
+     "text": ") ",
+     "bbox": [
+      359.6,
+      255.2,
+      365.3,
+      266.2
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      359.6,
+      263.5
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    144.0,
+    270.6,
+    243.3,
+    281.7
+   ],
+   "spans": [
+    {
+     "text": "Language Objectives: ",
+     "bbox": [
+      144.0,
+      270.6,
+      243.3,
+      281.7
+     ],
+     "size": 11.0,
+     "font": "Calibri-Bold",
+     "origin": [
+      144.0,
+      278.9
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    162.0,
+    283.8,
+    381.2,
+    297.6
+   ],
+   "spans": [
+    {
+     "text": "\u2022",
+     "bbox": [
+      162.0,
+      283.8,
+      167.1,
+      297.3
+     ],
+     "size": 11.0,
+     "font": "SymbolMT",
+     "origin": [
+      162.0,
+      294.9
+     ]
+    },
+    {
+     "text": " ",
+     "bbox": [
+      167.1,
+      284.9,
+      170.1,
+      297.2
+     ],
+     "size": 11.0,
+     "font": "ArialMT",
+     "origin": [
+      167.1,
+      294.9
+     ]
+    },
+    {
+     "text": "Explain what a vector is and what its parts are. ",
+     "bbox": [
+      171.0,
+      286.6,
+      381.2,
+      297.6
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      171.0,
+      294.9
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    144.0,
+    302.1,
+    327.8,
+    313.1
+   ],
+   "spans": [
+    {
+     "text": "Tier 2 Vocabulary:",
+     "bbox": [
+      144.0,
+      302.1,
+      226.8,
+      313.1
+     ],
+     "size": 11.0,
+     "font": "Calibri-Bold",
+     "origin": [
+      144.0,
+      310.4
+     ]
+    },
+    {
+     "text": "  magnitude, direction ",
+     "bbox": [
+      226.9,
+      302.1,
+      327.8,
+      313.1
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      226.9,
+      310.4
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    523.4,
+    318.1,
+    524.8,
+    324.1
+   ],
+   "spans": [
+    {
+     "text": " ",
+     "bbox": [
+      523.4,
+      318.1,
+      524.8,
+      324.1
+     ],
+     "size": 6.0,
+     "font": "Calibri-Bold",
+     "origin": [
+      523.4,
+      322.6
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    144.0,
+    327.3,
+    182.3,
+    340.2
+   ],
+   "spans": [
+    {
+     "text": "Notes: ",
+     "bbox": [
+      144.0,
+      327.3,
+      182.3,
+      340.2
+     ],
+     "size": 13.0,
+     "font": "Calibri-Bold",
+     "origin": [
+      144.0,
+      337.0
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    144.0,
+    345.6,
+    495.9,
+    356.7
+   ],
+   "spans": [
+    {
+     "text": "vector: a quantity that has a direction as well as a magnitude (value/quantity). ",
+     "bbox": [
+      144.0,
+      345.6,
+      495.9,
+      356.7
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      144.0,
+      353.9
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    162.0,
+    372.6,
+    265.1,
+    383.7
+   ],
+   "spans": [
+    {
+     "text": "E.g.,",
+     "bbox": [
+      162.0,
+      372.6,
+      181.4,
+      383.7
+     ],
+     "size": 11.0,
+     "font": "Calibri-Italic",
+     "origin": [
+      162.0,
+      380.9
+     ]
+    },
+    {
+     "text": " if you are walking ",
+     "bbox": [
+      181.3,
+      372.6,
+      265.1,
+      383.7
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      181.3,
+      380.9
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    273.6,
+    371.7,
+    279.5,
+    378.8
+   ],
+   "spans": [
+    {
+     "text": "m",
+     "bbox": [
+      273.6,
+      371.7,
+      279.5,
+      378.8
+     ],
+     "size": 7.3,
+     "font": "Calibri",
+     "origin": [
+      273.6,
+      377.0
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    275.1,
+    379.4,
+    278.0,
+    386.4
+   ],
+   "spans": [
+    {
+     "text": "s",
+     "bbox": [
+      275.1,
+      379.4,
+      278.0,
+      386.4
+     ],
+     "size": 7.3,
+     "font": "Calibri",
+     "origin": [
+      275.1,
+      384.7
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    266.2,
+    372.7,
+    272.1,
+    383.6
+   ],
+   "spans": [
+    {
+     "text": "1",
+     "bbox": [
+      266.2,
+      372.7,
+      272.1,
+      383.6
+     ],
+     "size": 11.2,
+     "font": "Calibri",
+     "origin": [
+      266.2,
+      380.9
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    283.0,
+    372.6,
+    422.6,
+    383.7
+   ],
+   "spans": [
+    {
+     "text": " to the north, the magnitude is ",
+     "bbox": [
+      283.0,
+      372.6,
+      422.6,
+      383.7
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      283.0,
+      380.9
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    431.0,
+    371.7,
+    437.0,
+    378.8
+   ],
+   "spans": [
+    {
+     "text": "m",
+     "bbox": [
+      431.0,
+      371.7,
+      437.0,
+      378.8
+     ],
+     "size": 7.3,
+     "font": "Calibri",
+     "origin": [
+      431.0,
+      377.0
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    432.5,
+    379.4,
+    435.5,
+    386.4
+   ],
+   "spans": [
+    {
+     "text": "s",
+     "bbox": [
+      432.5,
+      379.4,
+      435.5,
+      386.4
+     ],
+     "size": 7.3,
+     "font": "Calibri",
+     "origin": [
+      432.5,
+      384.7
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    423.7,
+    372.7,
+    429.5,
+    383.6
+   ],
+   "spans": [
+    {
+     "text": "1",
+     "bbox": [
+      423.7,
+      372.7,
+      429.5,
+      383.6
+     ],
+     "size": 11.2,
+     "font": "Calibri",
+     "origin": [
+      423.7,
+      380.9
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    440.5,
+    372.6,
+    522.3,
+    383.7
+   ],
+   "spans": [
+    {
+     "text": " and the direction ",
+     "bbox": [
+      440.5,
+      372.6,
+      522.3,
+      383.7
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      440.5,
+      380.9
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    162.0,
+    389.1,
+    201.5,
+    400.1
+   ],
+   "spans": [
+    {
+     "text": "is north. ",
+     "bbox": [
+      162.0,
+      389.1,
+      201.5,
+      400.1
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      162.0,
+      397.4
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    144.0,
+    414.5,
+    517.3,
+    425.6
+   ],
+   "spans": [
+    {
+     "text": "scalar: a quantity that has a value/quantity but does not have a direction.  (A scalar ",
+     "bbox": [
+      144.0,
+      414.5,
+      517.3,
+      425.6
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      144.0,
+      422.8
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    162.0,
+    428.0,
+    438.8,
+    439.0
+   ],
+   "spans": [
+    {
+     "text": "is what you think of as a \u201cregular\u201d number, including its unit.) ",
+     "bbox": [
+      162.0,
+      428.0,
+      438.8,
+      439.0
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      162.0,
+      436.3
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    144.0,
+    453.4,
+    516.4,
+    464.5
+   ],
+   "spans": [
+    {
+     "text": "magnitude: the part of a vector that is not the direction (",
+     "bbox": [
+      144.0,
+      453.4,
+      397.9,
+      464.5
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      144.0,
+      461.7
+     ]
+    },
+    {
+     "text": "i.e.,",
+     "bbox": [
+      397.9,
+      453.4,
+      414.0,
+      464.5
+     ],
+     "size": 11.0,
+     "font": "Calibri-Italic",
+     "origin": [
+      397.9,
+      461.7
+     ]
+    },
+    {
+     "text": " the value including its ",
+     "bbox": [
+      414.0,
+      453.4,
+      516.4,
+      464.5
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      414.0,
+      461.7
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    162.0,
+    466.9,
+    500.7,
+    477.9
+   ],
+   "spans": [
+    {
+     "text": "units).  If you have a force of 25 N to the east, the magnitude of the force is ",
+     "bbox": [
+      162.0,
+      466.9,
+      500.7,
+      477.9
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      162.0,
+      475.1
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    162.0,
+    480.3,
+    188.0,
+    491.4
+   ],
+   "spans": [
+    {
+     "text": "25 N. ",
+     "bbox": [
+      162.0,
+      480.3,
+      188.0,
+      491.4
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      162.0,
+      488.6
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    162.0,
+    505.7,
+    518.6,
+    516.8
+   ],
+   "spans": [
+    {
+     "text": "The mathematical operation of taking the magnitude of a vector is represented ",
+     "bbox": [
+      162.0,
+      505.7,
+      518.6,
+      516.8
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      162.0,
+      514.0
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    162.0,
+    519.2,
+    521.6,
+    530.2
+   ],
+   "spans": [
+    {
+     "text": "by two double vertical bars (like double absolute value bars) around the vector.  ",
+     "bbox": [
+      162.0,
+      519.2,
+      521.6,
+      530.2
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      162.0,
+      527.5
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    162.0,
+    533.2,
+    238.7,
+    544.3
+   ],
+   "spans": [
+    {
+     "text": "For example, if ",
+     "bbox": [
+      162.0,
+      533.2,
+      231.0,
+      544.3
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      162.0,
+      541.5
+     ]
+    },
+    {
+     "text": "F",
+     "bbox": [
+      233.0,
+      534.8,
+      238.7,
+      544.0
+     ],
+     "size": 10.7,
+     "font": "Calibri-BoldItalic",
+     "origin": [
+      233.0,
+      541.7
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    234.7,
+    527.4,
+    354.6,
+    544.3
+   ],
+   "spans": [
+    {
+     "text": "\uf072",
+     "bbox": [
+      234.7,
+      527.4,
+      240.9,
+      536.6
+     ],
+     "size": 10.7,
+     "font": "Calibri",
+     "origin": [
+      234.7,
+      534.3
+     ]
+    },
+    {
+     "text": " is 25 N to the east, then ",
+     "bbox": [
+      242.9,
+      533.2,
+      354.6,
+      544.3
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      242.9,
+      541.5
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    380.4,
+    534.7,
+    400.8,
+    544.5
+   ],
+   "spans": [
+    {
+     "text": "25N",
+     "bbox": [
+      380.4,
+      534.7,
+      400.8,
+      544.5
+     ],
+     "size": 10.7,
+     "font": "Calibri",
+     "origin": [
+      380.4,
+      542.1
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    372.2,
+    532.2,
+    378.6,
+    544.2
+   ],
+   "spans": [
+    {
+     "text": "=",
+     "bbox": [
+      372.2,
+      532.2,
+      378.6,
+      544.2
+     ],
+     "size": 10.7,
+     "font": "SymbolMT",
+     "origin": [
+      372.2,
+      542.1
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    359.8,
+    534.7,
+    365.2,
+    544.5
+   ],
+   "spans": [
+    {
+     "text": "F",
+     "bbox": [
+      359.8,
+      534.7,
+      365.2,
+      544.5
+     ],
+     "size": 10.7,
+     "font": "Calibri-BoldItalic",
+     "origin": [
+      359.8,
+      542.1
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    361.3,
+    526.9,
+    367.2,
+    536.7
+   ],
+   "spans": [
+    {
+     "text": "\uf072",
+     "bbox": [
+      361.3,
+      526.9,
+      367.2,
+      536.7
+     ],
+     "size": 10.7,
+     "font": "Calibri",
+     "origin": [
+      361.3,
+      534.3
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    402.5,
+    533.2,
+    494.8,
+    544.3
+   ],
+   "spans": [
+    {
+     "text": ".  However, to make ",
+     "bbox": [
+      402.5,
+      533.2,
+      494.8,
+      544.3
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      402.5,
+      541.5
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    162.0,
+    550.5,
+    520.9,
+    561.5
+   ],
+   "spans": [
+    {
+     "text": "typesetting easier, it is common to use regular absolute value bars instead, ",
+     "bbox": [
+      162.0,
+      550.5,
+      499.0,
+      561.5
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      162.0,
+      558.8
+     ]
+    },
+    {
+     "text": "e.g.,",
+     "bbox": [
+      499.2,
+      550.5,
+      518.4,
+      561.5
+     ],
+     "size": 11.0,
+     "font": "Calibri-Italic",
+     "origin": [
+      499.2,
+      558.8
+     ]
+    },
+    {
+     "text": " ",
+     "bbox": [
+      518.4,
+      550.5,
+      520.9,
+      561.5
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      518.4,
+      558.8
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    183.3,
+    566.0,
+    202.5,
+    575.8
+   ],
+   "spans": [
+    {
+     "text": "25N",
+     "bbox": [
+      183.3,
+      566.0,
+      202.5,
+      575.8
+     ],
+     "size": 10.4,
+     "font": "Calibri",
+     "origin": [
+      183.3,
+      573.4
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    165.4,
+    563.5,
+    181.7,
+    575.8
+   ],
+   "spans": [
+    {
+     "text": "F",
+     "bbox": [
+      165.4,
+      566.0,
+      170.4,
+      575.8
+     ],
+     "size": 10.4,
+     "font": "Calibri-Italic",
+     "origin": [
+      165.4,
+      573.4
+     ]
+    },
+    {
+     "text": " ",
+     "bbox": [
+      170.4,
+      563.5,
+      175.7,
+      575.5
+     ],
+     "size": 10.4,
+     "font": "SymbolMT",
+     "origin": [
+      170.4,
+      573.4
+     ]
+    },
+    {
+     "text": "=",
+     "bbox": [
+      175.7,
+      563.5,
+      181.7,
+      575.5
+     ],
+     "size": 10.4,
+     "font": "SymbolMT",
+     "origin": [
+      175.7,
+      573.4
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    166.9,
+    558.2,
+    172.4,
+    568.0
+   ],
+   "spans": [
+    {
+     "text": "\uf072",
+     "bbox": [
+      166.9,
+      558.2,
+      172.4,
+      568.0
+     ],
+     "size": 10.4,
+     "font": "Calibri",
+     "origin": [
+      166.9,
+      565.6
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    204.1,
+    564.6,
+    209.3,
+    575.6
+   ],
+   "spans": [
+    {
+     "text": ". ",
+     "bbox": [
+      204.1,
+      564.6,
+      209.3,
+      575.6
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      204.1,
+      572.9
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    144.0,
+    594.0,
+    490.0,
+    605.0
+   ],
+   "spans": [
+    {
+     "text": "resultant: a vector that is the result of a mathematical operation (such as the ",
+     "bbox": [
+      144.0,
+      594.0,
+      490.0,
+      605.0
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      144.0,
+      602.3
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    162.0,
+    607.4,
+    274.5,
+    618.5
+   ],
+   "spans": [
+    {
+     "text": "addition of two vectors). ",
+     "bbox": [
+      162.0,
+      607.4,
+      274.5,
+      618.5
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      162.0,
+      615.7
+     ]
+    }
+   ]
+  }
+ ]
+}

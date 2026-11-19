@@ -49,6 +49,10 @@ class Span(BaseModel):
     baseline_shift: float = 0.0  # +above baseline (super), -below (sub), points
     font: str = ""  # native font name: drives PUA remap + bullet legitimacy
     provenance: SpanProvenance = Field(default_factory=SpanProvenance)
+    script_role: Literal["none", "sub", "super", "arrow"] = "none"  # Pass-0 row-relative mark
+    script_dy: float = 0.0  # displacement in row-dominant units (ratio, never points)
+    script_r: float = 1.0  # size relative to the row dominant (ratio, never points)
+    origin_y: float = 0.0  # native text origin-y (baseline anchor for Pass 0)
 
 
 class Line(BaseModel):
@@ -59,6 +63,8 @@ class Line(BaseModel):
     symbol_ink: bool = False  # font-private/symbol glyphs were cleaned here
     reading_index: int = -1  # seat in the global band sort; frozen at segment
     stream_index: int = -1  # native yield position (PyMuPDF dict order)
+    grid_col: int = -1  # pure-bbox grid column cell; assigned at segment
+    grid_row: int = -1  # pure-bbox grid row cell; assigned at segment
     reorder_reason: Literal["none", "wrap_merge", "equation_row",
                             "column_assign", "native_scramble"] = "none"
 
@@ -86,6 +92,9 @@ class Block(BaseModel):
     kind: BlockKind = BlockKind.PROSE
     lines: list[Line] = Field(default_factory=list)
     bbox: tuple[float, float, float, float] = (0.0, 0.0, 0.0, 0.0)
+    grid_col: int = -1  # pure-bbox grid column of the block's lines
+    grid_row0: int = -1  # first grid row spanned
+    grid_row1: int = -1  # last grid row spanned
     # Page furniture (header/footer/rail chrome) is never lesson content,
     # but it is never dropped either: resolve moves it here and emit only
     # reads body blocks. "body" flows to the book; anything else is
@@ -144,6 +153,9 @@ class PageLayout(BaseModel):
     columns: list[Column] = Field(default_factory=list)
     findings: list[RegionFinding] = Field(default_factory=list)
     census: PageCensus | None = None
+    grid_col_bands: list[tuple[float, float]] = Field(default_factory=list)
+    grid_n_rows: int = 0
+    grid_med_h: float = 10.0
     # Stashed page furniture (header/footer/rail blocks, section-tagged).
     # Persisted with the canonical layout, never emitted to the book:
     # chrome is kept, but it is not lesson content and ships nowhere.

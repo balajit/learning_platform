@@ -16,6 +16,7 @@ import logging
 import re
 from typing import Protocol
 
+from learning_platform.pipeline.v3.analytics import record as _arec
 from learning_platform.pipeline.v3.markers import is_stacked_suffix, is_symbol_font
 from learning_platform.pipeline.v3.models import (
     Block,
@@ -122,10 +123,27 @@ def detect_page(
 ) -> PageLayout:
     """Annotate math candidacy + confirm art blocks. Never moves lines."""
     tables = tables or FindTablesProvider()
-    _mark_math_lines(layout)
-    _mark_stacked_fractions(layout)
-    _flag_math_debris(layout)
-    _flag_lone_symbol_shards(layout)
+    for _name, _fn in (
+        ("mark_math_lines", _mark_math_lines),
+        ("mark_stacked_fractions", _mark_stacked_fractions),
+        ("flag_math_debris", _flag_math_debris),
+        ("flag_lone_symbol_shards", _flag_lone_symbol_shards),
+        ("flag_subscript_shards", _flag_subscript_shards),
+    ):
+        _before = sum(
+            1 for b in layout.blocks_in_order() for ln in b.lines
+            if getattr(ln, "is_display_math", False)
+        )
+        _fn(layout)
+        try:
+            _arec(_name, "calls")
+            _after = sum(
+                1 for b in layout.blocks_in_order() for ln in b.lines
+                if getattr(ln, "is_display_math", False)
+            )
+            _arec(_name, "math_delta", _after - _before)
+        except Exception:  # noqa: BLE001 — analytics never blocks
+            pass
     _confirm_art_blocks(layout, page, tables)
     _ocr_textless_pages(layout, page, ocr)
     return layout
@@ -281,6 +299,65 @@ def _flag_lone_symbol_shards(layout: PageLayout) -> None:
                         )
 
 
+def _flag_subscript_shards(layout: PageLayout) -> None:
+    """Flag Pass-0-marked single glyphs sitting in an equation row as math.
+
+    A subscript shard ('o' of a_o stranded below its equation, 04d p9)
+    extracts as its own line. Relative only: every span carries a
+    Pass-0 sub/super mark, the text is one glyph, and the line shares
+    its grid row with a display-math line. No size ratios, no overlap
+    fractions. Figure-overlapping glyphs stay labels (diagram callouts
+    live on art). Detected once, after stacked pairing had its chance.
+    """
+    figs = [b.bbox for b in layout.blocks_in_order()
+            if b.kind == BlockKind.FIGURE]
+    math_lines = [ln for b in layout.blocks_in_order()
+                  if b.kind not in (BlockKind.FIGURE, BlockKind.TABLE, BlockKind.HEADING)
+                  for ln in b.lines
+                  if ln.is_display_math and ln.bullet == "none"]
+    if not math_lines:
+        return
+    for b in layout.blocks_in_order():
+        if b.kind in (BlockKind.FIGURE, BlockKind.TABLE, BlockKind.HEADING):
+            continue
+        for ln in b.lines:
+            if ln.is_display_math or ln.bullet != "none":
+                continue
+            t = ln.text.strip()
+            if not re.fullmatch(r"[A-Za-z0-9][,.;:]?", t):
+                continue
+            spans = [s for s in ln.spans if s.text.strip()]
+            if not spans or not all(
+                getattr(s, "script_role", "none") in ("sub", "super") for s in spans
+            ):
+                continue  # full-size singles are prose ('a', 'I'); marks decide
+            hit = False
+            for ml in math_lines:
+                if ml is ln:
+                    continue
+                h = min(ln.bbox[3] - ln.bbox[1], ml.bbox[3] - ml.bbox[1])
+                if h <= 0:
+                    continue
+                if min(ln.bbox[3], ml.bbox[3]) - max(ln.bbox[1], ml.bbox[1]) <= 0.3 * h:
+                    continue  # must share the equation band
+                gap = ln.bbox[0] - ml.bbox[2]
+                if ln.bbox[0] >= ml.bbox[0] and ln.bbox[2] <= ml.bbox[2] + 12.0:
+                    gap = 0.0  # inside or at the edge counts as touching
+                if gap < -2.0 or gap > 12.0:
+                    continue
+                hit = True
+                break
+            if hit and any(_overlap(ln.bbox, fb) > 0.3 for fb in figs):
+                continue  # diagram callout, not a shard
+            if hit:
+                ln.is_display_math = True
+                for s in ln.spans:
+                    if s.provenance.detector == Detector.PYMUPDF:
+                        s.provenance = s.provenance.model_copy(
+                            update={"detector": Detector.MATH, "confidence": 0.55}
+                        )
+
+
 def _overlap(a: tuple, b: tuple) -> float:
     ix0, iy0 = max(a[0], b[0]), max(a[1], b[1])
     ix1, iy1 = min(a[2], b[2]), min(a[3], b[3])
@@ -310,10 +387,15 @@ def _mark_stacked_fractions(layout: PageLayout) -> None:
             continue
         heights = sorted(ln.bbox[3] - ln.bbox[1] for ln in block.lines if ln.bbox[3] > ln.bbox[1])
         med_h = (heights[len(heights) // 2] or 10.0) if heights else 10.0
+        sizes = sorted(_size_of(ln) for ln in block.lines if _size_of(ln) > 0)
+        med_size = (sizes[len(sizes) // 2] or 10.0) if sizes else 10.0
         merged: list = [block.lines[0]]
         for ln in block.lines[1:]:
             prev = merged[-1]
-            if _stacked_pair(prev, ln, med_h, figs):
+            if _subscript_cluster(layout.blocks_in_order(), ln, ln.bbox[0]):
+                merged.append(ln)
+                continue
+            if _stacked_pair(prev, ln, med_h, figs, med_size):
                 from learning_platform.pipeline.v3.models import Span as _Span
 
                 slash = _Span(text="/", bbox=ln.bbox, size=_size_of(prev))
@@ -329,43 +411,146 @@ def _mark_stacked_fractions(layout: PageLayout) -> None:
         # Rewrite texts: stacked pieces join with '/' (vinculum = division).
         block.lines[:] = merged
     # Cross-block pairs: sliver banding strands numerator and denominator
-    # in adjacent blocks ('2' | 's', 'd' | 't'). Same gates, same '/'
-    # join — a fraction split by a column seam is still a fraction.
-    # Pairs only (last line of one block + first line of the next);
-    # emptied blocks drop downstream with the other clears. The sweep is
-    # page-wide (not per-column): a seam can strand the halves in
-    # different sliver bands ('2 m' in one band, stacked 's' in the
-    # next). Real columns never stack-align (no x-overlap across a
-    # ~40pt gutter), so the pair geometry itself is the column proof.
+    # in different blocks — often NON-adjacent in reading order (an
+    # equation row shatters across sliver bands: 'θ= 8' | '→' | 'θ=' |
+    # '8' | '6' each land apart). Same gates, same '/' join — a fraction
+    # split by a column seam is still a fraction. Band-wide search: any
+    # short line (≤8 chars, one side is always a fragment) seeks its
+    # stacked partner in any other block within the line pitch. Real
+    # columns never stack-align (no x-overlap across a ~40pt gutter), so
+    # the pair geometry itself is the column proof. Each line joins at
+    # most one pair; emptied blocks drop downstream with the other clears.
     order = layout.blocks_in_order()
     cheights = sorted(ln.bbox[3] - ln.bbox[1]
                       for b in order for ln in b.lines
                       if ln.bbox[3] > ln.bbox[1])
     cmed = (cheights[len(cheights) // 2] or 10.0) if cheights else 10.0
-    for a, b in zip(order, order[1:]):
-        if not a.lines or not b.lines:
-            continue
-        if a.kind in (BlockKind.FIGURE, BlockKind.TABLE, BlockKind.HEADING):
-            continue
+    # Span-level numerators: segment may fuse an equation row into one
+    # line ('d = v t + 1 a t2'), stranding the numerator as an inline
+    # SUPER span while the denominator extracts below as its own SUB
+    # line. Merge the denominator into the host line right after its
+    # numerator span (slash = division). Demand-driven: only when a
+    # SUB single-glyph line shares the row and x0 with a SUPER span —
+    # marks and grid decide, never sizes. No line is split or reordered.
+    from learning_platform.pipeline.v3.models import Span as _Span
+    for b in order:
         if b.kind in (BlockKind.FIGURE, BlockKind.TABLE, BlockKind.HEADING):
             continue
-        if _stacked_pair(a.lines[-1], b.lines[0], cmed, figs):
-                prev = a.lines[-1]
-                ln = b.lines[0]
-                from learning_platform.pipeline.v3.models import Span as _Span
+        for ln in list(b.lines):
+            if len(ln.text.strip()) > 8:
+                continue
+            dspans = [s for s in ln.spans if s.text.strip()]
+            if not dspans or not all(
+                getattr(s, "script_role", "none") == "sub" for s in dspans
+            ):
+                continue
+            dx0 = ln.bbox[0]
+            drow = int(getattr(ln, "grid_row", -1))
+            if drow < 0:
+                continue
+            for ob in order:
+                if ob.kind in (BlockKind.FIGURE, BlockKind.TABLE, BlockKind.HEADING):
+                    continue
+                for oln in list(ob.lines):
+                    if oln is ln:
+                        continue
+                    orow = int(getattr(oln, "grid_row", -1))
+                    if orow < 0 or abs(orow - drow) > 1:
+                        continue  # adjacent rows: a hanging denominator
+                    # overlaps the next band; the marks carry the relation
+                    for si, s in enumerate(list(oln.spans)):
+                        if not s.text.strip() or getattr(s, "script_role", "none") != "super":
+                            continue
+                        if abs(s.bbox[0] - dx0) > 1.5:
+                            continue
+                        if not (s.bbox[1] <= ln.bbox[1] + 1.0 and s.bbox[3] >= ln.bbox[1] - 3.0):
+                            continue  # numerator sits above, touching the denominator
+                        # Fraction-shaped only: single glyphs on both sides,
+                        # with a digit in the pair or an equation host ('='
+                        # or math-flagged). A prose SUPER glyph over a
+                        # subscript ('m' over 's2') is never division.
+                        if len(s.text.strip()) != 1 or len(ln.text.strip()) != 1:
+                            continue
+                        if not (re.search(r"[0-9]", s.text + ln.text)
+                                or "=" in oln.text or oln.is_display_math):
+                            continue
+                        # A stack glued to a base letter is that letter's
+                        # script cluster (v_o^2), never a standalone
+                        # fraction — the shared cluster veto decides.
+                        if _subscript_cluster(order, ln, s.bbox[0]):
+                            continue
+                        if any(_overlap(ln.bbox, fb) > 0.3 for fb in figs):
+                            continue
+                        slash = _Span(text="/", bbox=ln.bbox, size=s.size)
+                        oln.spans[si + 1:si + 1] = [slash, *ln.spans]
+                        x0 = min(oln.bbox[0], ln.bbox[0]); y0 = min(oln.bbox[1], ln.bbox[1])
+                        x1 = max(oln.bbox[2], ln.bbox[2]); y1 = max(oln.bbox[3], ln.bbox[3])
+                        oln.bbox = (x0, y0, x1, y1)
+                        oln.is_display_math = True
+                        oln.symbol_ink = True
+                        b.lines.remove(ln)
+                        break
+                    else:
+                        continue
+                    break
+    csizes = sorted(_size_of(ln) for b in order for ln in b.lines
+                    if _size_of(ln) > 0)
+    cmed_size = (csizes[len(csizes) // 2] or 10.0) if csizes else 10.0
+    cands: list = []
+    shorts: list = []
+    for b in order:
+        if b.kind in (BlockKind.FIGURE, BlockKind.TABLE, BlockKind.HEADING):
+            continue
+        for ln in b.lines:
+            if not ln.text.strip():
+                continue
+            cands.append((b, ln))
+            if len(ln.text.strip()) <= 8:
+                shorts.append((b, ln))
+    consumed: set = set()
+    for b, ln in cands:
+        if id(ln) in consumed or not ln.text.strip():
+            continue
+        if len(ln.text.strip()) > 25:
+            # Long sentences pair only as suffix denominators onto them
+            # (is_stacked_suffix inside _stacked_pair); the daylight path
+            # already rejects prose. Skip the scan, keep it cheap.
+            pass
+        best = None
+        for ob, oln in shorts:
+            if ob is b or id(oln) in consumed or oln is ln:
+                continue
+            if not oln.text.strip():
+                continue
+            # b below a only: the denominator sits under its numerator.
+            if oln.bbox[1] < ln.bbox[1] - 1.0:
+                continue
+            if oln.bbox[1] - ln.bbox[3] > cmed:
+                continue
+            if _subscript_cluster(order, oln, oln.bbox[0]):
+                continue
+            if _stacked_pair(ln, oln, cmed, figs, cmed_size):
+                best = (ob, oln)
+                break
+        if best is None:
+            continue
+        ob, oln = best
+        from learning_platform.pipeline.v3.models import Span as _Span
 
-                slash = _Span(text="/", bbox=ln.bbox, size=_size_of(prev))
-                prev.spans.extend([slash, *ln.spans])
-                x0 = min(prev.bbox[0], ln.bbox[0]); y0 = min(prev.bbox[1], ln.bbox[1])
-                x1 = max(prev.bbox[2], ln.bbox[2]); y1 = max(prev.bbox[3], ln.bbox[3])
-                prev.bbox = (x0, y0, x1, y1)
-                prev.is_display_math = True
-                prev.symbol_ink = True
-                a.bbox = (
-                    min(a.bbox[0], b.bbox[0]), min(a.bbox[1], b.bbox[1]),
-                    max(a.bbox[2], b.bbox[2]), max(a.bbox[3], b.bbox[3]),
-                )
-                del b.lines[0]
+        slash = _Span(text="/", bbox=oln.bbox, size=_size_of(ln))
+        ln.spans.extend([slash, *oln.spans])
+        x0 = min(ln.bbox[0], oln.bbox[0]); y0 = min(ln.bbox[1], oln.bbox[1])
+        x1 = max(ln.bbox[2], oln.bbox[2]); y1 = max(ln.bbox[3], oln.bbox[3])
+        ln.bbox = (x0, y0, x1, y1)
+        ln.is_display_math = True
+        ln.symbol_ink = True
+        b.bbox = (
+            min(b.bbox[0], ob.bbox[0]), min(b.bbox[1], ob.bbox[1]),
+            max(b.bbox[2], ob.bbox[2]), max(b.bbox[3], ob.bbox[3]),
+        )
+        ob.lines.remove(oln)
+        consumed.add(id(ln))
+        consumed.add(id(oln))
 
 
 def _absorb_fraction_base(merged: list, frac) -> None:
@@ -405,42 +590,172 @@ def _size_of(line) -> float:
     return sizes[len(sizes) // 2] if sizes else 10.0
 
 
-def _stacked_pair(a, b, med_h: float, figs: list) -> bool:
-    if a.bullet != "none" or b.bullet != "none":
+def _line_med_size_nonnempty(ln) -> float:
+    sizes = sorted(s.size for s in ln.spans if s.size > 0 and s.text.strip())
+    return sizes[len(sizes) // 2] if sizes else 0.0
+
+
+def _pass0_fraction_stack(a, b) -> bool:
+    """SUPER-over-SUB same-x0 pair from Pass-0 marks. Relative only.
+
+    The numerator rides above its row baseline, the denominator hangs
+    below it, sharing x0 with vertical touch. Sizes never consulted:
+    6.3pt and 8.9pt halves mark identically. Same-level pairs ('o'
+    over 'x' subscript clusters, both SUB) are never fractions.
+    """
+    try:
+        sa = [s for s in a.spans if s.text.strip()]
+        sb = [s for s in b.spans if s.text.strip()]
+        if not sa or not sb:
+            return False
+        if not all(getattr(s, "script_role", "none") == "super" for s in sa):
+            return False
+        if not all(getattr(s, "script_role", "none") == "sub" for s in sb):
+            return False
+        narrow = min(a.bbox[2] - a.bbox[0], b.bbox[2] - b.bbox[0])
+        if narrow <= 0:
+            return False
+        if min(a.bbox[2], b.bbox[2]) - max(a.bbox[0], b.bbox[0]) < 0.5 * narrow:
+            return False
+        if a.bbox[1] > b.bbox[1]:
+            return False
+        tall = max(a.bbox[3] - a.bbox[1], b.bbox[3] - b.bbox[1])
+        return (b.bbox[1] - a.bbox[3]) <= 1.0 * tall
+    except Exception:  # noqa: BLE001 — marks never break detection
         return False
-    if a.is_display_math or b.is_display_math:
+
+
+def _subscript_cluster(order, denom, stack_x0: float) -> bool:
+    """True when a marked-SUB denominator line is a script cluster, not a
+    fraction half: a full-size single letter sits left-adjacent in its
+    own band (v_o^2 — the 'o' hangs under 'v', the SUPER '2' rides the
+    same base). Standalone stacks ('1' over '2' between operators) have
+    no base letter and still pair. Pure position + marks, never sizes:
+    the base must share the denominator's band and touch its left.
+    """
+    dspans = [s for s in denom.spans if s.text.strip()]
+    if len(dspans) != 1:
+        return False
+    if getattr(dspans[0], "script_role", "none") != "sub":
+        return False
+    y0 = min(s.bbox[1] for s in dspans)
+    y1 = max(s.bbox[3] for s in dspans)
+    if y1 <= y0:
+        return False
+    for ob in order:
+        if ob.kind in (BlockKind.FIGURE, BlockKind.TABLE, BlockKind.HEADING):
+            continue
+        for oln in ob.lines:
+            for q in oln.spans:
+                qt = q.text.strip().replace("\u20d7", "")
+                if not qt or getattr(q, "script_role", "none") != "none":
+                    continue
+                if len(qt) != 1 or not qt.isalpha():
+                    continue
+                if q.bbox[2] > stack_x0:
+                    continue
+                qh = q.bbox[3] - q.bbox[1]
+                if qh <= 0 or stack_x0 - q.bbox[2] > 0.5 * qh:
+                    continue
+                if min(q.bbox[3], y1) - max(q.bbox[1], y0) <= 0.4 * min(qh, y1 - y0):
+                    continue
+                return True
+    return False
+
+
+def _stacked_pair(a, b, med_h: float, figs: list, med_size: float = 0.0) -> bool:
+    """Stacked fraction halves: SUPER-over-SUB at the same x0 with touch.
+
+    Geometry first (Pass-0 marks when present, legacy gap/x-overlap
+    otherwise — never absolute sizes); text labels (relation veto,
+    length, prose, combo) and the figure guard still dispose.
+    """
+    if a.bullet != "none" or b.bullet != "none":
         return False
     ta, tb = a.text.strip(), b.text.strip()
     if not ta or not tb:
         return False
-    # Suffix form first: a denominator stacked onto a fused sentence line
-    # has a meaningless union-box gap — overlap geometry is the signal.
-    # (Tight-gap form is computed after the gap guard below.)
-    if is_stacked_suffix(a.bbox, b.bbox, len(tb)):
-        for fb in figs:
-            if _overlap(a.bbox, fb) > 0.3 or _overlap(b.bbox, fb) > 0.3:
-                return False
-        return True
-    gap = b.bbox[1] - a.bbox[3]
-    if not -1.0 <= gap <= 0.8 * med_h:
+    # A denominator is a term, never a complete equation: refuse to glue
+    # a stacked display row underneath as a fraction half ('dx = vxt'
+    # under an x-dir equation). Numerators keep their looser gates (a
+    # stacked numerator may itself carry '=' en route to its own '/').
+    _rel = re.search(r"[=→<>≤≥]", tb)
+    if _rel and re.search(r"[A-Za-z0-9]", tb[:_rel.start()]) and re.search(r"[A-Za-z0-9]", tb[_rel.end():]):
         return False
-    narrow = min(a.bbox[2] - a.bbox[0], b.bbox[2] - b.bbox[0])
-    if narrow <= 0:
-        return False
-    x_ov = min(a.bbox[2], b.bbox[2]) - max(a.bbox[0], b.bbox[0])
-    if x_ov < 0.5 * narrow:
-        return False
+    # Pass-0 marks prove the stack at any size: a SUPER numerator over a
+    # SUB denominator at the same x0 with vertical touch is a fraction.
+    # Skips the suffix/fullsize/math-flag/gap gates below; the text
+    # labels and the figure guard still apply.
+    _marked = _pass0_fraction_stack(a, b)
+    _suffix, fullsize = False, False
+    if _marked:
+        narrow = min(a.bbox[2] - a.bbox[0], b.bbox[2] - b.bbox[0])
+        if narrow <= 0:
+            return False
+        x_ov = min(a.bbox[2], b.bbox[2]) - max(a.bbox[0], b.bbox[0])
+        gap = b.bbox[1] - a.bbox[3]
+    else:
+        # Suffix form first: a denominator stacked onto a fused sentence
+        # line has a meaningless union-box gap — overlap geometry is the
+        # signal. Suffix pairs are full-size ink; small stacks are
+        # super/subscripts owned by inline assembly, never division.
+        sa, sb = _line_med_size_nonnempty(a), _line_med_size_nonnempty(b)
+        fullsize = (
+            med_size > 0 and sa >= 0.7 * med_size and sb >= 0.7 * med_size
+        )
+        _suffix = is_stacked_suffix(a.bbox, b.bbox, len(tb))
+        if _suffix and fullsize:
+            for fb in figs:
+                if _overlap(a.bbox, fb) > 0.3 or _overlap(b.bbox, fb) > 0.3:
+                    return False
+            return True
+        # Math flags gate daylight pairs (equation debris must not fuse),
+        # but not full-size touching stacks. Small stacks stay gated.
+        if (a.is_display_math or b.is_display_math) and not fullsize:
+            return False
+        gap = b.bbox[1] - a.bbox[3]
+        narrow = min(a.bbox[2] - a.bbox[0], b.bbox[2] - b.bbox[0])
+        if narrow <= 0:
+            return False
+        x_ov = min(a.bbox[2], b.bbox[2]) - max(a.bbox[0], b.bbox[0])
+        # Overlap-tolerant floor: a denominator hanging mostly below its
+        # row overlaps it deeply (gap < -1). Same-band side-by-side lines
+        # are x-disjoint (or long/prose-guarded) — x-overlap plus the
+        # tight/combo gates below stay the real guards.
+        if not -0.5 * med_h <= gap <= 0.8 * med_h:
+            return False
+        if x_ov < 0.5 * narrow:
+            return False
+        # Same-band interleave is not stacking: a denominator candidate
+        # deep inside its numerator's band at shifted x-centers is a
+        # subscript shard in the same row (subscript clusters share the
+        # sentence band), never a stacked half. True stacks share
+        # x-centers or stand clear below; suffix geometry already
+        # proved stacking. Relative to the pair's own width, never points.
+        _ca = (a.bbox[0] + a.bbox[2]) / 2.0
+        _cb = (b.bbox[0] + b.bbox[2]) / 2.0
+        _ah = a.bbox[3] - a.bbox[1]
+        _bh = b.bbox[3] - b.bbox[1]
+        if (not _suffix and gap < 0.0
+                and min(a.bbox[3], b.bbox[3]) - max(a.bbox[1], b.bbox[1]) > 0.3 * min(_ah, _bh)
+                and abs(_ca - _cb) > 0.5 * narrow):
+            return False
     # A stacked single glyph ('s' under sentence-ending '...10m') is a
     # fraction denominator, not a caption — even when its partner is a
-    # prose line. Length and prose guards lift for touching stacks (gap ≤
-    # 0; the figure guard below still applies); a glyph floating below
+    # prose line. Length and prose guards lift for touching stacks (gap
+    # ≤ 0; the figure guard below still applies); a glyph floating below
     # with daylight ('Second'/'y') is a caption stack and still routes to
-    # labels. Suffix form covers denominators stacked onto a fused
-    # sentence line (union boxes hide the original gap).
+    # labels.
+    # Same-band shards share y with their host (a stacked suffix hangs
+    # below its row); true halves only touch. Relative to the pair's
+    # own height, never points.
+    y_ovl = min(a.bbox[3], b.bbox[3]) - max(a.bbox[1], b.bbox[1])
+    y_tol = 0.15 * min(a.bbox[3] - a.bbox[1], b.bbox[3] - b.bbox[1])
     tight_suffix = (
         min(len(ta), len(tb)) <= 4 and x_ov >= 0.5 * narrow
         and gap <= 0.0 and b.bbox[0] <= a.bbox[2] + 4.0
-    ) or is_stacked_suffix(a.bbox, b.bbox, len(tb))
+        and (y_ovl <= y_tol or _suffix)
+    )
     if tight_suffix:
         pass
     elif len(ta) > 25 or len(tb) > 25:

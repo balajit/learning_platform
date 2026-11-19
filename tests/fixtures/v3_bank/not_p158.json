@@ -1,0 +1,1626 @@
+{
+ "doc": "Notes-Physics-1.pdf",
+ "page": 158,
+ "lines": [
+  {
+   "bbox": [
+    54.0,
+    43.0,
+    56.5,
+    54.0
+   ],
+   "spans": [
+    {
+     "text": " ",
+     "bbox": [
+      54.0,
+      43.0,
+      56.5,
+      54.0
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      54.0,
+      51.2
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    272.3,
+    39.3,
+    324.3,
+    55.2
+   ],
+   "spans": [
+    {
+     "text": "Vectors",
+     "bbox": [
+      272.3,
+      39.3,
+      321.6,
+      55.2
+     ],
+     "size": 16.0,
+     "font": "Calibri",
+     "origin": [
+      272.3,
+      51.2
+     ]
+    },
+    {
+     "text": " ",
+     "bbox": [
+      321.8,
+      43.0,
+      324.3,
+      54.0
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      321.8,
+      51.2
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    478.3,
+    43.0,
+    524.6,
+    54.0
+   ],
+   "spans": [
+    {
+     "text": "Page: 158 ",
+     "bbox": [
+      478.3,
+      43.0,
+      524.6,
+      54.0
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      478.3,
+      51.2
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    54.0,
+    57.7,
+    56.5,
+    68.8
+   ],
+   "spans": [
+    {
+     "text": " ",
+     "bbox": [
+      54.0,
+      57.7,
+      56.5,
+      68.8
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      54.0,
+      66.0
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    74.7,
+    57.7,
+    116.9,
+    68.8
+   ],
+   "spans": [
+    {
+     "text": "Big Ideas ",
+     "bbox": [
+      74.7,
+      57.7,
+      116.9,
+      68.8
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      74.7,
+      66.0
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    144.0,
+    57.7,
+    177.1,
+    68.8
+   ],
+   "spans": [
+    {
+     "text": "Details ",
+     "bbox": [
+      144.0,
+      57.7,
+      177.1,
+      68.8
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      144.0,
+      66.0
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    438.8,
+    57.7,
+    524.6,
+    68.8
+   ],
+   "spans": [
+    {
+     "text": "Unit: Mathematics ",
+     "bbox": [
+      438.8,
+      57.7,
+      524.6,
+      68.8
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      438.8,
+      66.0
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    144.0,
+    706.3,
+    380.9,
+    717.3
+   ],
+   "spans": [
+    {
+     "text": "Use this space for summary and/or additional notes: ",
+     "bbox": [
+      144.0,
+      706.3,
+      380.9,
+      717.3
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      144.0,
+      714.6
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    72.0,
+    794.8,
+    317.6,
+    805.8
+   ],
+   "spans": [
+    {
+     "text": "Class Notes For Physics 1: Mechanics In Plain English  ",
+     "bbox": [
+      72.0,
+      794.8,
+      317.6,
+      805.8
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      72.0,
+      803.0
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    478.4,
+    794.8,
+    524.6,
+    805.8
+   ],
+   "spans": [
+    {
+     "text": "Jeff Bigler ",
+     "bbox": [
+      478.4,
+      794.8,
+      524.6,
+      805.8
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      478.4,
+      803.0
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    219.4,
+    74.2,
+    451.7,
+    90.2
+   ],
+   "spans": [
+    {
+     "text": "Adding vectors in Two Dimensions ",
+     "bbox": [
+      219.4,
+      74.2,
+      451.7,
+      90.2
+     ],
+     "size": 16.0,
+     "font": "Calibri-Bold",
+     "origin": [
+      219.4,
+      86.2
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    144.0,
+    95.7,
+    499.4,
+    106.7
+   ],
+   "spans": [
+    {
+     "text": "If the vectors are not in the same direction, we translate (slide) them until they ",
+     "bbox": [
+      144.0,
+      95.7,
+      499.4,
+      106.7
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      144.0,
+      103.9
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    144.0,
+    109.1,
+    457.0,
+    120.1
+   ],
+   "spans": [
+    {
+     "text": "meet, either tail-to-tail or tip-to-tail, and complete the parallelogram. ",
+     "bbox": [
+      144.0,
+      109.1,
+      457.0,
+      120.1
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      144.0,
+      117.4
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    144.0,
+    134.5,
+    523.3,
+    145.6
+   ],
+   "spans": [
+    {
+     "text": "If the vectors are at right angles to one another, the parallelogram is a rectangle and ",
+     "bbox": [
+      144.0,
+      134.5,
+      523.3,
+      145.6
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      144.0,
+      142.8
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    144.0,
+    148.0,
+    489.1,
+    159.0
+   ],
+   "spans": [
+    {
+     "text": "we can use the Pythagorean theorem to find the magnitude of the resultant: ",
+     "bbox": [
+      144.0,
+      148.0,
+      489.1,
+      159.0
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      144.0,
+      156.3
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    447.7,
+    319.0,
+    450.2,
+    330.0
+   ],
+   "spans": [
+    {
+     "text": " ",
+     "bbox": [
+      447.7,
+      319.0,
+      450.2,
+      330.0
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      447.7,
+      327.3
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    144.0,
+    335.4,
+    496.9,
+    346.5
+   ],
+   "spans": [
+    {
+     "text": "Note that the sum of these two vectors has a magnitude (length) of 10, not 14; ",
+     "bbox": [
+      144.0,
+      335.4,
+      496.9,
+      346.5
+     ],
+     "size": 11.0,
+     "font": "Calibri-Italic",
+     "origin": [
+      144.0,
+      343.7
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    144.0,
+    348.9,
+    404.4,
+    359.9
+   ],
+   "spans": [
+    {
+     "text": "\u201cAdding\u201d vectors means combining them using geometry. ",
+     "bbox": [
+      144.0,
+      348.9,
+      404.4,
+      359.9
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      144.0,
+      357.2
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    144.0,
+    374.2,
+    520.8,
+    385.2
+   ],
+   "spans": [
+    {
+     "text": "The vector sum comes out the same whether you combine the vectors tail-to-tail or ",
+     "bbox": [
+      144.0,
+      374.2,
+      520.8,
+      385.2
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      144.0,
+      382.5
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    144.0,
+    387.6,
+    510.7,
+    398.7
+   ],
+   "spans": [
+    {
+     "text": "tip-to-tail.  The decision of how to represent the vectors depends on the situation ",
+     "bbox": [
+      144.0,
+      387.6,
+      510.7,
+      398.7
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      144.0,
+      395.9
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    144.0,
+    401.1,
+    296.9,
+    412.1
+   ],
+   "spans": [
+    {
+     "text": "that you are modeling with them: ",
+     "bbox": [
+      144.0,
+      401.1,
+      296.9,
+      412.1
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      144.0,
+      409.4
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    162.0,
+    418.3,
+    510.0,
+    432.2
+   ],
+   "spans": [
+    {
+     "text": "\u2022",
+     "bbox": [
+      162.0,
+      418.3,
+      167.1,
+      431.8
+     ],
+     "size": 11.0,
+     "font": "SymbolMT",
+     "origin": [
+      162.0,
+      429.4
+     ]
+    },
+    {
+     "text": " ",
+     "bbox": [
+      167.1,
+      419.4,
+      170.1,
+      431.7
+     ],
+     "size": 11.0,
+     "font": "ArialMT",
+     "origin": [
+      167.1,
+      429.4
+     ]
+    },
+    {
+     "text": "Two forces pulling on the same object (think of two ropes connected to the ",
+     "bbox": [
+      171.0,
+      421.1,
+      510.0,
+      432.2
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      171.0,
+      429.4
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    171.0,
+    434.6,
+    469.3,
+    445.6
+   ],
+   "spans": [
+    {
+     "text": "same point) is best represented by drawing the vectors tail-to-tail. ",
+     "bbox": [
+      171.0,
+      434.6,
+      469.3,
+      445.6
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      171.0,
+      442.9
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    162.0,
+    451.8,
+    525.2,
+    465.7
+   ],
+   "spans": [
+    {
+     "text": "\u2022",
+     "bbox": [
+      162.0,
+      451.8,
+      167.1,
+      465.3
+     ],
+     "size": 11.0,
+     "font": "SymbolMT",
+     "origin": [
+      162.0,
+      462.9
+     ]
+    },
+    {
+     "text": " ",
+     "bbox": [
+      167.1,
+      452.9,
+      170.1,
+      465.2
+     ],
+     "size": 11.0,
+     "font": "ArialMT",
+     "origin": [
+      167.1,
+      462.9
+     ]
+    },
+    {
+     "text": "The displacement",
+     "bbox": [
+      171.4,
+      454.6,
+      250.5,
+      465.7
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      171.4,
+      462.9
+     ]
+    },
+    {
+     "text": "*",
+     "bbox": [
+      250.5,
+      453.7,
+      254.0,
+      460.7
+     ],
+     "size": 7.0,
+     "font": "Calibri",
+     "origin": [
+      250.5,
+      458.9
+     ]
+    },
+    {
+     "text": " of a walking path that starts in one direction and then turns ",
+     "bbox": [
+      254.0,
+      454.6,
+      525.2,
+      465.7
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      254.0,
+      462.9
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    171.4,
+    468.1,
+    411.9,
+    479.1
+   ],
+   "spans": [
+    {
+     "text": "is best represented by drawing the vectors tip-to-tail. ",
+     "bbox": [
+      171.4,
+      468.1,
+      411.9,
+      479.1
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      171.4,
+      476.3
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    144.0,
+    493.4,
+    525.8,
+    504.4
+   ],
+   "spans": [
+    {
+     "text": "When working with vectors in multiple dimensions, we can use positive and negative ",
+     "bbox": [
+      144.0,
+      493.4,
+      525.8,
+      504.4
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      144.0,
+      501.7
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    144.0,
+    506.8,
+    525.0,
+    517.9
+   ],
+   "spans": [
+    {
+     "text": "numbers if the vectors are along the ",
+     "bbox": [
+      144.0,
+      506.8,
+      308.9,
+      517.9
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      144.0,
+      515.1
+     ]
+    },
+    {
+     "text": "x",
+     "bbox": [
+      308.8,
+      506.8,
+      313.6,
+      517.9
+     ],
+     "size": 11.0,
+     "font": "Calibri-Italic",
+     "origin": [
+      308.8,
+      515.1
+     ]
+    },
+    {
+     "text": "-axis or the ",
+     "bbox": [
+      313.6,
+      506.8,
+      365.9,
+      517.9
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      313.6,
+      515.1
+     ]
+    },
+    {
+     "text": "y",
+     "bbox": [
+      366.0,
+      506.8,
+      370.9,
+      517.9
+     ],
+     "size": 11.0,
+     "font": "Calibri-Italic",
+     "origin": [
+      366.0,
+      515.1
+     ]
+    },
+    {
+     "text": "-axis, but we need to use an angle ",
+     "bbox": [
+      370.9,
+      506.8,
+      525.0,
+      517.9
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      370.9,
+      515.1
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    144.0,
+    520.3,
+    499.9,
+    531.3
+   ],
+   "spans": [
+    {
+     "text": "to specify any other direction.  To calculate the direction of the resultant of the ",
+     "bbox": [
+      144.0,
+      520.3,
+      499.9,
+      531.3
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      144.0,
+      528.5
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    144.0,
+    533.7,
+    389.6,
+    544.8
+   ],
+   "spans": [
+    {
+     "text": "vector operation above, we need to use trigonometry: ",
+     "bbox": [
+      144.0,
+      533.7,
+      389.6,
+      544.8
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      144.0,
+      542.0
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    282.6,
+    577.8,
+    300.1,
+    588.8
+   ],
+   "spans": [
+    {
+     "text": "       ",
+     "bbox": [
+      282.6,
+      577.8,
+      300.1,
+      588.8
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      282.6,
+      586.1
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    409.5,
+    577.7,
+    412.8,
+    583.7
+   ],
+   "spans": [
+    {
+     "text": "1",
+     "bbox": [
+      409.5,
+      577.7,
+      412.8,
+      583.7
+     ],
+     "size": 6.2,
+     "font": "Calibri",
+     "origin": [
+      409.5,
+      582.2
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    301.9,
+    579.1,
+    305.6,
+    589.4
+   ],
+   "spans": [
+    {
+     "text": "t",
+     "bbox": [
+      301.9,
+      579.1,
+      305.6,
+      589.4
+     ],
+     "size": 10.7,
+     "font": "Calibri",
+     "origin": [
+      301.9,
+      586.8
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    421.0,
+    572.5,
+    426.6,
+    582.9
+   ],
+   "spans": [
+    {
+     "text": "8",
+     "bbox": [
+      421.0,
+      572.5,
+      426.6,
+      582.9
+     ],
+     "size": 10.7,
+     "font": "Calibri",
+     "origin": [
+      421.0,
+      580.3
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    305.4,
+    579.1,
+    316.5,
+    589.4
+   ],
+   "spans": [
+    {
+     "text": "an",
+     "bbox": [
+      305.4,
+      579.1,
+      316.5,
+      589.4
+     ],
+     "size": 10.7,
+     "font": "Calibri",
+     "origin": [
+      305.4,
+      586.8
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    333.9,
+    572.5,
+    339.5,
+    582.9
+   ],
+   "spans": [
+    {
+     "text": "8",
+     "bbox": [
+      333.9,
+      572.5,
+      339.5,
+      582.9
+     ],
+     "size": 10.7,
+     "font": "Calibri",
+     "origin": [
+      333.9,
+      580.3
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    391.6,
+    579.1,
+    406.2,
+    589.4
+   ],
+   "spans": [
+    {
+     "text": "tan",
+     "bbox": [
+      391.6,
+      579.1,
+      406.2,
+      589.4
+     ],
+     "size": 10.7,
+     "font": "Calibri",
+     "origin": [
+      391.6,
+      586.8
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    442.5,
+    579.1,
+    461.8,
+    589.4
+   ],
+   "spans": [
+    {
+     "text": "53.1",
+     "bbox": [
+      442.5,
+      579.1,
+      461.8,
+      589.4
+     ],
+     "size": 10.7,
+     "font": "Calibri",
+     "origin": [
+      442.5,
+      586.8
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    333.9,
+    587.2,
+    339.5,
+    597.5
+   ],
+   "spans": [
+    {
+     "text": "6",
+     "bbox": [
+      333.9,
+      587.2,
+      339.5,
+      597.5
+     ],
+     "size": 10.7,
+     "font": "Calibri",
+     "origin": [
+      333.9,
+      594.9
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    421.0,
+    587.2,
+    426.6,
+    597.5
+   ],
+   "spans": [
+    {
+     "text": "6",
+     "bbox": [
+      421.0,
+      587.2,
+      426.6,
+      597.5
+     ],
+     "size": 10.7,
+     "font": "Calibri",
+     "origin": [
+      421.0,
+      594.9
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    315.5,
+    576.5,
+    325.8,
+    589.1
+   ],
+   "spans": [
+    {
+     "text": "\uf071",
+     "bbox": [
+      315.5,
+      576.5,
+      325.8,
+      589.1
+     ],
+     "size": 10.7,
+     "font": "SymbolMT",
+     "origin": [
+      316.3,
+      586.8
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    373.7,
+    576.5,
+    384.0,
+    589.1
+   ],
+   "spans": [
+    {
+     "text": "\uf071",
+     "bbox": [
+      373.7,
+      576.5,
+      384.0,
+      589.1
+     ],
+     "size": 10.7,
+     "font": "SymbolMT",
+     "origin": [
+      374.5,
+      586.8
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    406.1,
+    570.7,
+    419.0,
+    583.5
+   ],
+   "spans": [
+    {
+     "text": "\u2212",
+     "bbox": [
+      406.1,
+      576.2,
+      409.6,
+      583.5
+     ],
+     "size": 6.2,
+     "font": "SymbolMT",
+     "origin": [
+      406.1,
+      582.2
+     ]
+    },
+    {
+     "text": "\uf0e6",
+     "bbox": [
+      414.8,
+      570.7,
+      419.0,
+      583.3
+     ],
+     "size": 10.7,
+     "font": "SymbolMT",
+     "origin": [
+      414.8,
+      581.1
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    428.5,
+    570.7,
+    432.8,
+    583.3
+   ],
+   "spans": [
+    {
+     "text": "\uf0f6",
+     "bbox": [
+      428.5,
+      570.7,
+      432.8,
+      583.3
+     ],
+     "size": 10.7,
+     "font": "SymbolMT",
+     "origin": [
+      428.5,
+      581.1
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    325.3,
+    576.5,
+    331.4,
+    589.1
+   ],
+   "spans": [
+    {
+     "text": "=",
+     "bbox": [
+      325.3,
+      576.5,
+      331.4,
+      589.1
+     ],
+     "size": 10.7,
+     "font": "SymbolMT",
+     "origin": [
+      325.3,
+      586.8
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    352.5,
+    576.5,
+    363.4,
+    589.1
+   ],
+   "spans": [
+    {
+     "text": "\u2192",
+     "bbox": [
+      352.5,
+      576.5,
+      363.4,
+      589.1
+     ],
+     "size": 10.7,
+     "font": "SymbolMT",
+     "origin": [
+      352.5,
+      586.8
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    383.6,
+    576.5,
+    389.6,
+    589.1
+   ],
+   "spans": [
+    {
+     "text": "=",
+     "bbox": [
+      383.6,
+      576.5,
+      389.6,
+      589.1
+     ],
+     "size": 10.7,
+     "font": "SymbolMT",
+     "origin": [
+      383.6,
+      586.8
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    434.7,
+    576.5,
+    440.7,
+    589.1
+   ],
+   "spans": [
+    {
+     "text": "=",
+     "bbox": [
+      434.7,
+      576.5,
+      440.7,
+      589.1
+     ],
+     "size": 10.7,
+     "font": "SymbolMT",
+     "origin": [
+      434.7,
+      586.8
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    461.5,
+    576.5,
+    466.0,
+    589.1
+   ],
+   "spans": [
+    {
+     "text": "\uf0b0",
+     "bbox": [
+      461.5,
+      576.5,
+      466.0,
+      589.1
+     ],
+     "size": 10.7,
+     "font": "SymbolMT",
+     "origin": [
+      461.5,
+      586.8
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    414.8,
+    579.3,
+    419.0,
+    591.9
+   ],
+   "spans": [
+    {
+     "text": "\uf0e7",
+     "bbox": [
+      414.8,
+      579.3,
+      419.0,
+      591.9
+     ],
+     "size": 10.7,
+     "font": "SymbolMT",
+     "origin": [
+      414.8,
+      589.7
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    428.5,
+    579.3,
+    432.8,
+    591.9
+   ],
+   "spans": [
+    {
+     "text": "\uf0f7",
+     "bbox": [
+      428.5,
+      579.3,
+      432.8,
+      591.9
+     ],
+     "size": 10.7,
+     "font": "SymbolMT",
+     "origin": [
+      428.5,
+      589.7
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    414.8,
+    585.8,
+    419.0,
+    598.4
+   ],
+   "spans": [
+    {
+     "text": "\uf0e8",
+     "bbox": [
+      414.8,
+      585.8,
+      419.0,
+      598.4
+     ],
+     "size": 10.7,
+     "font": "SymbolMT",
+     "origin": [
+      414.8,
+      596.1
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    428.5,
+    585.8,
+    432.8,
+    598.4
+   ],
+   "spans": [
+    {
+     "text": "\uf0f8",
+     "bbox": [
+      428.5,
+      585.8,
+      432.8,
+      598.4
+     ],
+     "size": 10.7,
+     "font": "SymbolMT",
+     "origin": [
+      428.5,
+      596.1
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    468.1,
+    577.8,
+    470.6,
+    588.8
+   ],
+   "spans": [
+    {
+     "text": " ",
+     "bbox": [
+      468.1,
+      577.8,
+      470.6,
+      588.8
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      468.1,
+      586.1
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    288.0,
+    664.1,
+    288.9,
+    668.0
+   ],
+   "spans": [
+    {
+     "text": " ",
+     "bbox": [
+      288.0,
+      664.1,
+      288.9,
+      668.0
+     ],
+     "size": 4.0,
+     "font": "Calibri",
+     "origin": [
+      288.0,
+      667.1
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    144.0,
+    671.6,
+    526.8,
+    680.8
+   ],
+   "spans": [
+    {
+     "text": "*",
+     "bbox": [
+      144.0,
+      671.6,
+      147.0,
+      677.6
+     ],
+     "size": 6.0,
+     "font": "Calibri",
+     "origin": [
+      144.0,
+      676.1
+     ]
+    },
+    {
+     "text": " Displacement is a vector quantity that represents the straight-line distance from one point to another.  ",
+     "bbox": [
+      147.0,
+      671.8,
+      526.8,
+      680.8
+     ],
+     "size": 9.0,
+     "font": "Calibri",
+     "origin": [
+      147.0,
+      678.6
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    151.2,
+    682.9,
+    413.7,
+    691.9
+   ],
+   "spans": [
+    {
+     "text": "Displacement is covered in the next unit, Kinematics in One Dimension. ",
+     "bbox": [
+      151.2,
+      682.9,
+      413.7,
+      691.9
+     ],
+     "size": 9.0,
+     "font": "Calibri",
+     "origin": [
+      151.2,
+      689.6
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    65.9,
+    497.0,
+    129.1,
+    508.0
+   ],
+   "spans": [
+    {
+     "text": "honors & AP\u00ae ",
+     "bbox": [
+      65.9,
+      497.0,
+      129.1,
+      508.0
+     ],
+     "size": 11.0,
+     "font": "Calibri-Italic",
+     "origin": [
+      65.9,
+      505.3
+     ]
+    }
+   ]
+  }
+ ]
+}

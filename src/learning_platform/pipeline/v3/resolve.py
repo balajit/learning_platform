@@ -335,15 +335,29 @@ def _join_inline_fragments(layout: PageLayout) -> None:
                         gx = ((frag.bbox[0] + host_line.bbox[2]) / 2
                               if frag.bbox[0] >= host_line.bbox[0]
                               else (host_line.bbox[0] + frag.bbox[2]) / 2)
-                        host_line.spans.append(_Span(
+                        _gap_span = _Span(
                             text=" ",
                             bbox=(gx, frag.bbox[1], gx, frag.bbox[3]),
                             size=fmed, baseline_shift=0.0, font="",
                             provenance=frag.spans[0].provenance
                             if frag.spans else host_line.spans[0].provenance,
-                        ))
-                    host_line.spans.extend(frag.spans)
-                    host_line.spans.sort(key=lambda s: (s.bbox[0], s.bbox[1]))
+                        )
+                    else:
+                        _gap_span = None
+                    # Positional interleave (never a global re-sort): the
+                    # host's span order is resolved reading order — keep
+                    # it. Each frag span slots in after the last span at
+                    # or below its x0 (0.5pt tolerance keeps touching
+                    # spans like native-order 'yd' in place while still
+                    # seating genuinely displaced shards like 'v'+'ave').
+                    incoming = list(frag.spans)
+                    if _gap_span is not None:
+                        incoming.append(_gap_span)
+                    for s in incoming:
+                        k = len(host_line.spans)
+                        while k > 0 and host_line.spans[k - 1].bbox[0] > s.bbox[0] + 0.5:
+                            k -= 1
+                        host_line.spans.insert(k, s)
                     host_line.bbox = (
                         min(host_line.bbox[0], frag.bbox[0]),
                         min(host_line.bbox[1], frag.bbox[1]),
@@ -953,8 +967,11 @@ def _rejoin_continuations(layout: PageLayout) -> None:
                     # ('= d = ...') are equation debris, never wraps: only
                     # wrapping punct is skipped, never operators. Numbered
                     # heads ('1. ...') are tested on the raw start above
-                    # and never reach here.
-                    _m = re.match(r"[,;:'\"()\[\]]*(\w)", ln.text.strip(), re.UNICODE)
+                    # and never reach here. The class includes whitespace
+                    # so ', word' tails match (a comma alone never starts
+                    # a wrap; the first alnum past wrapping punctuation
+                    # plus whitespace is what continues the sentence).
+                    _m = re.match(r"[,;:'\"()\[\]\s]*(\w)", ln.text.strip(), re.UNICODE)
                     tail_start = _m.group(1) if _m else ""
                     prev_end = plast.text.rstrip()[-1:] if plast.text else ""
                     # A line ending in ':' is a term head ('magnitude:'),
@@ -1183,73 +1200,169 @@ def _coalesce_formula_blocks(layout: PageLayout) -> None:
 
 
 def _merge_math_groups(layout: PageLayout) -> None:
-    """Merge adjacent display-math candidates; gate on a relation.
+    """Assemble display equations across sliver bands (D5).
 
-    A typeset fraction's numerator/denominator (or a wrapped equation) are
-    separate text lines; emitting one equation per line shatters them into
-    drifting fragments ('∆t', '='). Adjacent candidates (gap ≤ 0.6 median
-    line height) merge into one equation whose text joins with newlines.
-    A group without any relation operator is not a displayed equation —
-    its lines drop back (prose/labels), killing singleton '=' callouts
-    and unit phrases. Block kinds are re-derived for affected blocks.
+    A typeset equation row shatters across sliver bands ('tan\u03b8 = 8/6 \u2192
+    \u03b8 = tan\u207b\u00b9(8/6) = 53.1\u00b0' extracts as a dozen shard lines in four
+    blocks): emitting one equation per shard drifts fragments. Assembly is
+    geometric, two phases:
+
+    * rows: math lines sharing a y-band (y-overlap) read left-to-right
+      (x-sorted). An x-gutter (>25pt) splits the band into separate runs.
+    * stacks: row groups stacked with a tiny gap (\u22640.6 line pitch) and
+      x-overlap are wrapped equations; a dangling operator at the break
+      bridges wider gaps (\u22642 pitches). Order stays top-to-bottom.
+
+    A group without a relation operator (or without operands on both
+    sides) is not a displayed equation — its lines drop back
+    (prose/labels), killing singleton '=' callouts and unit phrases.
+    Only math lines move; prose lines and block membership of demoted
+    lines never change. Merged lines land in the leftmost member's
+    block; emptied blocks drop downstream.
     """
-    for col in layout.columns:
-        for block in col.blocks:
-            if block.kind in (BlockKind.FIGURE, BlockKind.TABLE, BlockKind.HEADING):
-                continue
-            if not any(ln.is_display_math for ln in block.lines):
-                continue
-            med_h = _median_line_height(block.lines)
-            merged: list[Line] = []
-            group: list = []
-            prev = None
-            def flush_group() -> None:
-                if not group:
-                    return
-                joined = "\n".join(ln.text for ln in group)
-                if _RELATION_RE.search(joined) and _has_operands_both_sides(joined):
-                    first, last = group[0], group[-1]
-                    spans = [s for ln in group for s in ln.spans]
-                    x0 = min(ln.bbox[0] for ln in group)
-                    y0 = min(ln.bbox[1] for ln in group)
-                    x1 = max(ln.bbox[2] for ln in group)
-                    y1 = max(ln.bbox[3] for ln in group)
-                    nl = Line(spans=spans, bbox=(x0, y0, x1, y1),
-                              bullet="none", is_display_math=True)
-                    merged.append(nl)
+    cand_blocks = [b for b in layout.blocks_in_order()
+                   if b.kind not in (BlockKind.FIGURE, BlockKind.TABLE, BlockKind.HEADING)]
+    items: list = []  # (block, line)
+    for b in cand_blocks:
+        for ln in b.lines:
+            if ln.bullet == "none" and ln.is_display_math:
+                items.append((b, ln))
+    if not items:
+        return
+    med_h = _median_line_height([ln for _, ln in items])
+    parent = list(range(len(items)))
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    def union(i, j):
+        ri, rj = find(i), find(j)
+        if ri != rj:
+            parent[ri] = rj
+
+    def band(a, b) -> bool:
+        h = min(a.bbox[3] - a.bbox[1], b.bbox[3] - b.bbox[1])
+        if h <= 0:
+            return False
+        return min(a.bbox[3], b.bbox[3]) - max(a.bbox[1], b.bbox[1]) > 0.5 * h
+
+    def stacked(same_block: bool, a, b) -> bool:
+        # b below a. Cross-block vertical merges fuse separate display
+        # equations stacked in consecutive blocks (05a p4): segment blocks
+        # already encode those boundaries, so stacking stays within a
+        # block. Cross-block assembly is rows only (same band, x-sorted).
+        if not same_block:
+            return False
+        gap = b.bbox[1] - a.bbox[3]
+        narrow = min(a.bbox[2] - a.bbox[0], b.bbox[2] - b.bbox[0])
+        if narrow <= 0:
+            return False
+        x_ov = min(a.bbox[2], b.bbox[2]) - max(a.bbox[0], b.bbox[0])
+        if x_ov < 0.5 * narrow:
+            return False
+        if 0.0 <= gap <= 0.6 * med_h:
+            return True
+        if gap <= 2.0 * med_h and (
+                _OPERATOR_EDGE_RE.search(_strip_text(a))
+                or _OPERATOR_START_RE.search(_strip_text(b))):
+            return True
+        return False
+
+    for i in range(len(items)):
+        for j in range(i + 1, len(items)):
+            bi, a = items[i]
+            bj, c = items[j]
+            lo, hi = (a, c) if a.bbox[1] <= c.bbox[1] else (c, a)
+            if band(a, c) or stacked(bi is bj, lo, hi):
+                union(i, j)
+    groups: dict = {}
+    for i in range(len(items)):
+        groups.setdefault(find(i), []).append(i)
+    touched: set = set()
+    for members in groups.values():
+        members.sort(key=lambda i: items[i][1].bbox[1])
+        ys = [items[i][1].bbox[1] for i in members]
+        if max(ys) - min(ys) <= 1.0 * med_h:
+            # One visual row (superscripts rise, denominators hang, but a
+            # wrapped equation starts a full line lower): left-to-right;
+            # gutters split columns.
+            members.sort(key=lambda i: items[i][1].bbox[0])
+            runs: list = [[members[0]]]
+            for i in members[1:]:
+                prev = items[runs[-1][-1]][1]
+                cur = items[i][1]
+                if cur.bbox[0] - prev.bbox[2] > 25.0:
+                    runs.append([i])
                 else:
-                    for ln in group:
-                        ln.is_display_math = False
-                        merged.append(ln)
-            for ln in block.lines:
-                gap = (ln.bbox[1] - prev.bbox[3]) if prev is not None else 0.0
-                tight = prev is not None and prev.is_display_math and gap <= 0.6 * med_h
-                # A dangling operator at the boundary continues the equation
-                # across a wider gap (wrapped "Fs =" / "= kx" lines).
-                dangles = (
-                    prev is not None and prev.is_display_math
-                    and group and gap <= 2.0 * med_h
-                    and (
-                        _OPERATOR_EDGE_RE.search(_strip_text(group[-1]))
-                        or _OPERATOR_START_RE.search(_strip_text(ln))
-                    )
+                    runs[-1].append(i)
+        else:
+            # Stacked rows read top-to-bottom; a new run opens only when
+            # both the accumulated text and the current line are complete
+            # equations (relation + operands on both sides) — stacked
+            # display rows never glue as fraction halves.
+            members.sort(key=lambda i: items[i][1].bbox[1])
+            runs = [[members[0]]]
+            acc = [members[0]]
+            for i in members[1:]:
+                cur = items[i][1]
+                acc_text = "\n".join(items[k][1].text for k in acc)
+                rest_text = _strip_text(cur)
+                if (_RELATION_RE.search(acc_text) and _has_operands_both_sides(acc_text)
+                        and _RELATION_RE.search(rest_text) and _has_operands_both_sides(rest_text)):
+                    runs.append([i])
+                    acc = [i]
+                    continue
+                runs[-1].append(i)
+                acc.append(i)
+        for run in runs:
+            run_lines = [items[i] for i in run]
+            joined = "\n".join(ln.text for _, ln in run_lines)
+            if _RELATION_RE.search(joined) and _has_operands_both_sides(joined):
+                first_b, first_ln = run_lines[0]
+                # Positional interleave: shard lines overlap the host in
+                # x, so line-append order strands subscripts at the tail.
+                # Insert each span after the last span at/below its x0
+                # (0.5pt tolerance keeps ties like '1'/'/' stable).
+                spans = []
+                for _, ln in run_lines:
+                    for s in ln.spans:
+                        k = len(spans)
+                        while k > 0 and spans[k - 1].bbox[0] > s.bbox[0] + 0.5:
+                            k -= 1
+                        spans.insert(k, s)
+                x0 = min(ln.bbox[0] for _, ln in run_lines)
+                y0 = min(ln.bbox[1] for _, ln in run_lines)
+                x1 = max(ln.bbox[2] for _, ln in run_lines)
+                y1 = max(ln.bbox[3] for _, ln in run_lines)
+                nl = Line(spans=spans, bbox=(x0, y0, x1, y1),
+                          bullet="none", is_display_math=True,
+                          grid_col=int(getattr(first_ln, "grid_col", -1)),
+                          grid_row=int(getattr(first_ln, "grid_row", -1)))
+                first_b.lines[first_b.lines.index(first_ln)] = nl
+                first_b.bbox = (
+                    min(first_b.bbox[0], x0), min(first_b.bbox[1], y0),
+                    max(first_b.bbox[2], x1), max(first_b.bbox[3], y1),
                 )
-                if ln.is_display_math and (tight or dangles):
-                    group.append(ln)
-                else:
-                    flush_group()
-                    group = [ln] if ln.is_display_math else []
-                    if not ln.is_display_math:
-                        merged.append(ln)
-                prev = ln
-            flush_group()
-            block.lines[:] = merged
-            if block.kind == BlockKind.EQUATION_SET and not all(
-                ln.is_display_math for ln in block.lines
-            ):
-                block.kind = BlockKind.BULLET_LIST if any(
-                    ln.bullet != "none" for ln in block.lines
-                ) else BlockKind.PROSE
+                touched.add(id(first_b))
+                for ob, oln in run_lines[1:]:
+                    ob.lines.remove(oln)
+                    touched.add(id(ob))
+            else:
+                for ob, oln in run_lines:
+                    oln.is_display_math = False
+                    touched.add(id(ob))
+    for b in layout.blocks_in_order():
+        if id(b) not in touched:
+            continue
+        if b.kind == BlockKind.EQUATION_SET and not all(
+            ln.is_display_math for ln in b.lines
+        ):
+            b.kind = BlockKind.BULLET_LIST if any(
+                ln.bullet != "none" for ln in b.lines
+            ) else BlockKind.PROSE
 
 
 def _segregate_chrome(layout: PageLayout) -> None:

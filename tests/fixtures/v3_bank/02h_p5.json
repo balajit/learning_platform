@@ -1,0 +1,776 @@
+{
+ "doc": "02h_Graphical Solutions & Linearization.pdf",
+ "page": 5,
+ "lines": [
+  {
+   "bbox": [
+    54.0,
+    43.0,
+    56.5,
+    54.0
+   ],
+   "spans": [
+    {
+     "text": " ",
+     "bbox": [
+      54.0,
+      43.0,
+      56.5,
+      54.0
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      54.0,
+      51.2
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    183.4,
+    39.3,
+    413.2,
+    55.2
+   ],
+   "spans": [
+    {
+     "text": "Graphical Solutions & Linearization",
+     "bbox": [
+      183.4,
+      39.3,
+      410.5,
+      55.2
+     ],
+     "size": 16.0,
+     "font": "Calibri",
+     "origin": [
+      183.4,
+      51.2
+     ]
+    },
+    {
+     "text": " ",
+     "bbox": [
+      410.7,
+      43.0,
+      413.2,
+      54.0
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      410.7,
+      51.2
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    483.9,
+    43.0,
+    524.6,
+    54.0
+   ],
+   "spans": [
+    {
+     "text": "Page: 87 ",
+     "bbox": [
+      483.9,
+      43.0,
+      524.6,
+      54.0
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      483.9,
+      51.2
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    54.0,
+    57.7,
+    56.5,
+    68.8
+   ],
+   "spans": [
+    {
+     "text": " ",
+     "bbox": [
+      54.0,
+      57.7,
+      56.5,
+      68.8
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      54.0,
+      66.0
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    74.7,
+    57.7,
+    116.9,
+    68.8
+   ],
+   "spans": [
+    {
+     "text": "Big Ideas ",
+     "bbox": [
+      74.7,
+      57.7,
+      116.9,
+      68.8
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      74.7,
+      66.0
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    144.0,
+    57.7,
+    177.1,
+    68.8
+   ],
+   "spans": [
+    {
+     "text": "Details ",
+     "bbox": [
+      144.0,
+      57.7,
+      177.1,
+      68.8
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      144.0,
+      66.0
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    373.0,
+    57.7,
+    524.6,
+    68.8
+   ],
+   "spans": [
+    {
+     "text": "Unit: Laboratory & Measurement ",
+     "bbox": [
+      373.0,
+      57.7,
+      524.6,
+      68.8
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      373.0,
+      66.0
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    144.0,
+    706.3,
+    380.9,
+    717.3
+   ],
+   "spans": [
+    {
+     "text": "Use this space for summary and/or additional notes: ",
+     "bbox": [
+      144.0,
+      706.3,
+      380.9,
+      717.3
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      144.0,
+      714.6
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    72.0,
+    794.8,
+    317.6,
+    805.8
+   ],
+   "spans": [
+    {
+     "text": "Class Notes For Physics 1: Mechanics In Plain English  ",
+     "bbox": [
+      72.0,
+      794.8,
+      317.6,
+      805.8
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      72.0,
+      803.0
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    478.4,
+    794.8,
+    524.6,
+    805.8
+   ],
+   "spans": [
+    {
+     "text": "Jeff Bigler ",
+     "bbox": [
+      478.4,
+      794.8,
+      524.6,
+      805.8
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      478.4,
+      803.0
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    144.0,
+    73.1,
+    496.6,
+    84.1
+   ],
+   "spans": [
+    {
+     "text": "Calculating the uncertainty of a value that was calculated from a best-fit line is ",
+     "bbox": [
+      144.0,
+      73.1,
+      496.6,
+      84.1
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      144.0,
+      81.4
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    144.0,
+    86.5,
+    497.5,
+    97.6
+   ],
+   "spans": [
+    {
+     "text": "difficult.  The largest possible value is the line with maximum slope that passes ",
+     "bbox": [
+      144.0,
+      86.5,
+      497.5,
+      97.6
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      144.0,
+      94.8
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    144.0,
+    100.0,
+    517.2,
+    111.0
+   ],
+   "spans": [
+    {
+     "text": "through all of the error bars (shown in green below).  The smallest possible value is ",
+     "bbox": [
+      144.0,
+      100.0,
+      517.2,
+      111.0
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      144.0,
+      108.3
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    144.0,
+    113.4,
+    500.5,
+    124.5
+   ],
+   "spans": [
+    {
+     "text": "the line with minimum slope that passes through all of the error bars (shown in ",
+     "bbox": [
+      144.0,
+      113.4,
+      500.5,
+      124.5
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      144.0,
+      121.7
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    144.0,
+    126.9,
+    181.8,
+    137.9
+   ],
+   "spans": [
+    {
+     "text": "purple). ",
+     "bbox": [
+      144.0,
+      126.9,
+      181.8,
+      137.9
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      144.0,
+      135.1
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    500.3,
+    335.6,
+    502.8,
+    346.6
+   ],
+   "spans": [
+    {
+     "text": " ",
+     "bbox": [
+      500.3,
+      335.6,
+      502.8,
+      346.6
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      500.3,
+      343.8
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    144.0,
+    358.0,
+    515.9,
+    369.0
+   ],
+   "spans": [
+    {
+     "text": "(Note that because zero force must result in zero displacement, the intercept of all ",
+     "bbox": [
+      144.0,
+      358.0,
+      515.9,
+      369.0
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      144.0,
+      366.3
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    144.0,
+    371.4,
+    313.8,
+    382.5
+   ],
+   "spans": [
+    {
+     "text": "of the lines was forced through zero.) ",
+     "bbox": [
+      144.0,
+      371.4,
+      313.8,
+      382.5
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      144.0,
+      379.7
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    144.0,
+    396.9,
+    513.2,
+    407.9
+   ],
+   "spans": [
+    {
+     "text": "Manipulating the equations of the two \u201cworst-fit\u201d lines is tedious, and beyond the ",
+     "bbox": [
+      144.0,
+      396.9,
+      513.2,
+      407.9
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      144.0,
+      405.2
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    144.0,
+    410.3,
+    280.2,
+    421.4
+   ],
+   "spans": [
+    {
+     "text": "scope of a high school course. ",
+     "bbox": [
+      144.0,
+      410.3,
+      280.2,
+      421.4
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      144.0,
+      418.6
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    144.0,
+    436.3,
+    473.2,
+    449.2
+   ],
+   "spans": [
+    {
+     "text": "A Simple Approximation of the Uncertainty of a Best-Fit Line ",
+     "bbox": [
+      144.0,
+      436.3,
+      473.2,
+      449.2
+     ],
+     "size": 13.0,
+     "font": "Calibri-Bold",
+     "origin": [
+      144.0,
+      446.0
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    144.0,
+    454.6,
+    516.3,
+    465.7
+   ],
+   "spans": [
+    {
+     "text": "In this course, you will simply use relative error to propagate your uncertainties, as ",
+     "bbox": [
+      144.0,
+      454.6,
+      516.3,
+      465.7
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      144.0,
+      462.9
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    144.0,
+    468.1,
+    465.9,
+    479.1
+   ],
+   "spans": [
+    {
+     "text": "described in the ",
+     "bbox": [
+      144.0,
+      468.1,
+      218.4,
+      479.1
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      144.0,
+      476.3
+     ]
+    },
+    {
+     "text": "Uncertainty & Error Analysis",
+     "bbox": [
+      218.4,
+      468.1,
+      344.4,
+      479.1
+     ],
+     "size": 11.0,
+     "font": "Calibri-Italic",
+     "origin": [
+      218.4,
+      476.3
+     ]
+    },
+    {
+     "text": " topic, starting on page 57. ",
+     "bbox": [
+      344.4,
+      468.1,
+      465.9,
+      479.1
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      344.4,
+      476.3
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    144.0,
+    493.5,
+    500.2,
+    504.5
+   ],
+   "spans": [
+    {
+     "text": "Choose the data point with the largest relative error for each of your measured ",
+     "bbox": [
+      144.0,
+      493.5,
+      500.2,
+      504.5
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      144.0,
+      501.8
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    144.0,
+    506.8,
+    520.8,
+    517.9
+   ],
+   "spans": [
+    {
+     "text": "quantities, and calculate the total relative error and absolute error of the calculated ",
+     "bbox": [
+      144.0,
+      506.8,
+      520.8,
+      517.9
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      144.0,
+      515.1
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    144.0,
+    520.3,
+    514.0,
+    531.3
+   ],
+   "spans": [
+    {
+     "text": "result from those.  Note that the largest relative error for each quantity may come ",
+     "bbox": [
+      144.0,
+      520.3,
+      514.0,
+      531.3
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      144.0,
+      528.5
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    144.0,
+    533.7,
+    265.7,
+    544.8
+   ],
+   "spans": [
+    {
+     "text": "from different data points. ",
+     "bbox": [
+      144.0,
+      533.7,
+      265.7,
+      544.8
+     ],
+     "size": 11.0,
+     "font": "Calibri",
+     "origin": [
+      144.0,
+      542.0
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    96.5,
+    77.1,
+    129.6,
+    88.1
+   ],
+   "spans": [
+    {
+     "text": "honors ",
+     "bbox": [
+      96.5,
+      77.1,
+      129.6,
+      88.1
+     ],
+     "size": 11.0,
+     "font": "Calibri-Italic",
+     "origin": [
+      96.5,
+      85.3
+     ]
+    }
+   ]
+  },
+  {
+   "bbox": [
+    85.3,
+    90.5,
+    129.6,
+    101.5
+   ],
+   "spans": [
+    {
+     "text": "(not AP\u00ae) ",
+     "bbox": [
+      85.3,
+      90.5,
+      129.6,
+      101.5
+     ],
+     "size": 11.0,
+     "font": "Calibri-Italic",
+     "origin": [
+      85.3,
+      98.8
+     ]
+    }
+   ]
+  }
+ ]
+}
