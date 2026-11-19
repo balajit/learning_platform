@@ -99,6 +99,21 @@ async def attach_book(
     await BookRepository(session).save_book(book)  # type: ignore[arg-type]
     await session.commit()  # type: ignore[union-attr]
 
+    # Agent outputs (flashcards, quiz/practice questions, keywords,
+    # summaries) are produced by AgentPipeline off lp_agent_process rows.
+    # Enqueue one so single-pipeline books get the same downstream
+    # processing. The agent poller dedups by latest row per document,
+    # so re-attaches safely supersede.
+    try:
+        from learning_platform.infrastructure.persistence.repositories.agent_process import (
+            AgentProcessRepository,
+        )
+
+        await AgentProcessRepository(session).create_entry(document_id, process_id)  # type: ignore[arg-type]
+        await session.commit()  # type: ignore[union-attr]
+    except Exception:  # noqa: BLE001 — agent enrichment never blocks attach
+        _LOG.exception("pipeline3 agent enqueue failed for process %s", process_id)
+
     # Mark v3 units complete-ish: stages already recorded per-page; attach
     # itself is recorded by the caller.
     _ = (DocumentPageRepository, DocumentUnitRepository)

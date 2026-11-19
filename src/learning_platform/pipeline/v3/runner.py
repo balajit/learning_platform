@@ -40,6 +40,7 @@ async def run_pipeline3(
     from learning_platform.infrastructure.persistence.models.document_units import (
         STAGE_COMPLETE,
         STAGE_DEGRADED,
+        UNIT_COMPLETE,
     )
     from learning_platform.infrastructure.persistence.repositories.document_process import (
         DocumentProcessRepository,
@@ -62,6 +63,17 @@ async def run_pipeline3(
     complete = failed = 0
     for unit in sorted(units, key=lambda u: u.seq):
         try:
+            # Resume-safety: a unit already complete for this process keeps
+            # its persisted layouts — reload them instead of re-running the
+            # page chain (retry after partial failure stays cheap).
+            if getattr(unit, "status", None) == UNIT_COMPLETE:
+                reloaded = await _load_unit_layouts(
+                    session_factory, process_id, unit
+                )
+                if reloaded:
+                    all_layouts.extend(reloaded)
+                    complete += 1
+                    continue
             async with session_factory() as session:
                 page_repo = DocumentPageRepository(session)  # type: ignore[arg-type]
                 statuses = UnitStageStatusRepository(session)  # type: ignore[arg-type]
@@ -115,6 +127,36 @@ async def run_pipeline3(
     _ = RUN_MODE
     return {"units_total": len(units), "units_complete": complete,
             "units_failed": failed, "attached": attached}
+
+
+async def _load_unit_layouts(
+    session_factory: async_sessionmaker,
+    process_id: UUID,
+    unit: object,
+) -> list[PageLayout]:
+    """Reload persisted v3 layouts for an already-complete unit.
+
+    Returns [] when any page lacks a valid pipeline-3 envelope, in which
+    case the caller re-runs the unit instead of trusting partial state.
+    """
+    from learning_platform.infrastructure.persistence.repositories.document_units import (
+        DocumentPageRepository,
+    )
+
+    async with session_factory() as session:
+        page_repo = DocumentPageRepository(session)  # type: ignore[arg-type]
+        rows = await page_repo.find_by_unit(unit.id)  # type: ignore[union-attr]
+    layouts: list[PageLayout] = []
+    for row in sorted(rows, key=lambda r: r.page_no):
+        env = getattr(row, "nodes_json", None)
+        layout_dict = env.get("layout") if isinstance(env, dict) else None
+        if not isinstance(layout_dict, dict) or env.get("pipeline") != 3:
+            return []
+        try:
+            layouts.append(PageLayout.model_validate(layout_dict))
+        except Exception:  # noqa: BLE001 — corrupt envelope means re-run
+            return []
+    return layouts
 
 
 async def _process_unit_pages(

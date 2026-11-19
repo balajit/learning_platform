@@ -14,7 +14,7 @@ from httpx import ASGITransport, AsyncClient
 
 from learning_platform.api.app import create_app
 from learning_platform.api.auth import get_current_user
-from learning_platform.api.deps import get_pipeline_orchestrator, get_session
+from learning_platform.api.deps import get_session
 from learning_platform.cache import pipeline_cache
 from learning_platform.config import Settings
 from learning_platform.models.annotation import (
@@ -54,7 +54,6 @@ from learning_platform.models.sequence import (
     StudyPlan,
 )
 from learning_platform.pipeline.orchestrator import PipelineResult
-from learning_platform.service import get_service
 
 # ── Fixtures ────────────────────────────────────────────────────────────────
 
@@ -403,105 +402,123 @@ class TestDocumentUpload:
 # ══════════════════════════════════════════════════════════════════════════════
 
 
+def _test_settings_with_uploads(tmp_path: Path) -> Settings:
+    """Settings pointing uploads at tmp_path."""
+    return Settings(
+        environment="test",
+        database_url="sqlite+aiosqlite:///:memory:",
+        debug=True,
+        s3_access_key="minioadmin",
+        s3_secret_key="minioadmin",
+        jwt_secret="test-jwt-secret",
+        upload_path=str(tmp_path / "uploads"),
+    )
+
+
+async def _sqlite_factory(tmp_path: Path | None = None):
+    """Create an in-memory sqlite session factory with LP tables."""
+    from sqlalchemy.ext.asyncio import (
+        AsyncSession,
+        async_sessionmaker,
+        create_async_engine,
+    )
+
+    from learning_platform.infrastructure.persistence.models import Base
+
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+    return async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False), engine
+
+
+def _enqueue_test_app(tmp_path: Path):
+    """App whose uploads and DB session both live under tmp_path."""
+    application = create_app(_test_settings_with_uploads(tmp_path))
+    application.dependency_overrides[get_current_user] = lambda: {
+        "id": 1,
+        "email": "test@test.com",
+    }
+    return application
+
+
 class TestDocumentProcess:
-    """POST /api/documents/{doc_id}/process"""
+    """POST /lp/api/documents/{doc_id}/process — single-pipeline enqueue (202)."""
 
     @pytest.mark.asyncio
-    async def test_process_success(self, app, tmp_path: Path) -> None:
+    async def test_process_enqueues_pipeline(self, tmp_path: Path) -> None:
         doc_id = uuid4()
-        result = _make_pipeline_result(doc_id)
-
         upload_dir = tmp_path / "uploads" / str(doc_id)
         upload_dir.mkdir(parents=True)
         (upload_dir / "test.pdf").write_bytes(b"fake")
 
-        mock_session = AsyncMock()
-        mock_service = MagicMock()
-        mock_service.process = AsyncMock(return_value=result)
-        mock_orchestrator = MagicMock()
+        application = _enqueue_test_app(tmp_path)
+        factory, engine = await _sqlite_factory()
+        try:
 
-        async def _mock_session_gen() -> AsyncGenerator[AsyncMock, None]:
-            yield mock_session
+            async def _session_gen():
+                async with factory() as session:
+                    yield session
 
-        app.dependency_overrides[get_session] = _mock_session_gen
-        app.dependency_overrides[get_service] = lambda: mock_service
-        app.dependency_overrides[get_pipeline_orchestrator] = lambda: mock_orchestrator
-
-        with patch("learning_platform.api.routes.documents.Path") as mock_path_cls:
-            original_path = Path
-
-            def _path_factory(p: str | Path) -> Path:
-                if isinstance(p, original_path):
-                    return p
-                if p == "uploads":
-                    return tmp_path / "uploads"
-                return original_path(p)
-
-            mock_path_cls.side_effect = _path_factory
-
+            application.dependency_overrides[get_session] = _session_gen
             async with AsyncClient(
-                transport=ASGITransport(app=app), base_url="http://test"
+                transport=ASGITransport(app=application), base_url="http://test"
             ) as client:
                 resp = await client.post(f"/lp/api/documents/{doc_id}/process")
 
-        assert resp.status_code == 200
-        data = resp.json()
-        assert data["doc_id"] == str(doc_id)
-        assert data["title"] == "Test Document"
-        assert data["units_count"] == 1
-        assert data["concepts_count"] == 2
-        assert data["graph_nodes"] == 2
-        assert data["graph_edges"] == 1
-        assert data["lessons"] == 1
-        assert data["milestones"] == 1
+            assert resp.status_code == 202
+            data = resp.json()
+            assert data["doc_id"] == str(doc_id)
+            assert data["run_mode"] == "default"
+            assert UUID(data["process_id"])
+
+            async with factory() as session:
+                from learning_platform.infrastructure.persistence.repositories.document_process import (
+                    DocumentProcessRepository,
+                )
+
+                repo = DocumentProcessRepository(session)
+                row = await repo.find_active_by_abs_path(
+                    str((upload_dir / "test.pdf").resolve())
+                )
+                assert row is not None
+                assert row.run_mode == "default"
+                assert row.status == "pending"
+        finally:
+            await engine.dispose()
 
     @pytest.mark.asyncio
-    async def test_process_uses_service_path(self, app, tmp_path: Path) -> None:
+    async def test_process_conflict_when_active(self, tmp_path: Path) -> None:
         doc_id = uuid4()
-        result = _make_pipeline_result(doc_id)
-
         upload_dir = tmp_path / "uploads" / str(doc_id)
         upload_dir.mkdir(parents=True)
         (upload_dir / "test.pdf").write_bytes(b"fake")
 
-        mock_session = AsyncMock()
-        mock_service = MagicMock()
-        mock_service.process = AsyncMock(return_value=result)
-        mock_orchestrator = MagicMock()
+        application = _enqueue_test_app(tmp_path)
+        factory, engine = await _sqlite_factory()
+        try:
 
-        async def _mock_session_gen() -> AsyncGenerator[AsyncMock, None]:
-            yield mock_session
+            async def _session_gen():
+                async with factory() as session:
+                    yield session
 
-        app.dependency_overrides[get_session] = _mock_session_gen
-        app.dependency_overrides[get_service] = lambda: mock_service
-        app.dependency_overrides[get_pipeline_orchestrator] = lambda: mock_orchestrator
+            application.dependency_overrides[get_session] = _session_gen
+            abs_path = str((upload_dir / "test.pdf").resolve())
+            async with factory() as session:
+                from learning_platform.infrastructure.persistence.repositories.document_process import (
+                    DocumentProcessRepository,
+                )
 
-        with patch("learning_platform.api.routes.documents.Path") as mock_path_cls:
-            original_path = Path
-
-            def _path_factory(p: str | Path) -> Path:
-                if isinstance(p, original_path):
-                    return p
-                if p == "uploads":
-                    return tmp_path / "uploads"
-                return original_path(p)
-
-            mock_path_cls.side_effect = _path_factory
+                await DocumentProcessRepository(session).create_entry("test.pdf", abs_path)
+                await session.commit()
 
             async with AsyncClient(
-                transport=ASGITransport(app=app), base_url="http://test"
+                transport=ASGITransport(app=application), base_url="http://test"
             ) as client:
                 resp = await client.post(f"/lp/api/documents/{doc_id}/process")
 
-        assert resp.status_code == 200
-        mock_service.process.assert_awaited_once()
-        call_args = mock_service.process.call_args
-        assert call_args.args[0] == str(upload_dir / "test.pdf")
-        assert call_args.kwargs["session"] is mock_session
-        assert call_args.kwargs["orchestrator"] is mock_orchestrator
-        assert call_args.kwargs["doc_id"] == doc_id
-        assert call_args.kwargs["owner_sub"] == "1"
-        assert call_args.kwargs["dedupe_by_source"] is False
+            assert resp.status_code == 409
+        finally:
+            await engine.dispose()
 
     @pytest.mark.asyncio
     async def test_process_missing_document_returns_404(self, app, tmp_path: Path) -> None:
@@ -666,44 +683,35 @@ class TestDocumentEnrich:
         assert resp.json()["message"] == "Document already processed (cached result)"
 
     @pytest.mark.asyncio
-    async def test_enrich_runs_pipeline_when_not_cached(self, app, tmp_path: Path) -> None:
+    async def test_enrich_enqueues_pipeline_when_not_cached(
+        self, tmp_path: Path
+    ) -> None:
         doc_id = uuid4()
-        result = _make_pipeline_result(doc_id)
         upload_dir = tmp_path / "uploads" / str(doc_id)
         upload_dir.mkdir(parents=True)
         (upload_dir / "test.pdf").write_bytes(b"fake")
 
-        mock_session = AsyncMock()
-        mock_service = MagicMock()
-        mock_service.process = AsyncMock(return_value=result)
-        mock_orchestrator = MagicMock()
+        application = _enqueue_test_app(tmp_path)
+        factory, engine = await _sqlite_factory()
+        try:
 
-        async def _mock_session_gen() -> AsyncGenerator[AsyncMock, None]:
-            yield mock_session
+            async def _session_gen():
+                async with factory() as session:
+                    yield session
 
-        app.dependency_overrides[get_session] = _mock_session_gen
-        app.dependency_overrides[get_service] = lambda: mock_service
-        app.dependency_overrides[get_pipeline_orchestrator] = lambda: mock_orchestrator
-
-        with patch("learning_platform.api.routes.documents.Path") as mock_path_cls:
-            original_path = Path
-
-            def _path_factory(p: str | Path) -> Path:
-                if isinstance(p, original_path):
-                    return p
-                if p == "uploads":
-                    return tmp_path / "uploads"
-                return original_path(p)
-
-            mock_path_cls.side_effect = _path_factory
-
+            application.dependency_overrides[get_session] = _session_gen
             async with AsyncClient(
-                transport=ASGITransport(app=app), base_url="http://test"
+                transport=ASGITransport(app=application), base_url="http://test"
             ) as client:
                 resp = await client.post(f"/lp/api/documents/{doc_id}/enrich")
 
-        assert resp.status_code == 200
-        assert resp.json()["units_count"] == 1
+            assert resp.status_code == 202
+            data = resp.json()
+            assert data["doc_id"] == str(doc_id)
+            assert data["run_mode"] == "default"
+            assert UUID(data["process_id"])
+        finally:
+            await engine.dispose()
 
     @pytest.mark.asyncio
     async def test_enrich_forbidden_when_owner_mismatch(self, app, _clear_cache: None) -> None:
@@ -733,52 +741,38 @@ class TestDocumentEnrich:
         assert resp.status_code == 403
 
     @pytest.mark.asyncio
-    async def test_enrich_uses_service_path_when_not_cached(self, app, tmp_path: Path) -> None:
+    async def test_enrich_enqueue_conflict_when_active(self, tmp_path: Path) -> None:
         doc_id = uuid4()
-        result = _make_pipeline_result(doc_id)
-
         upload_dir = tmp_path / "uploads" / str(doc_id)
         upload_dir.mkdir(parents=True)
         (upload_dir / "test.pdf").write_bytes(b"fake")
 
-        mock_session = AsyncMock()
-        mock_service = MagicMock()
-        mock_service.process = AsyncMock(return_value=result)
-        mock_orchestrator = MagicMock()
+        application = _enqueue_test_app(tmp_path)
+        factory, engine = await _sqlite_factory()
+        try:
 
-        async def _mock_session_gen() -> AsyncGenerator[AsyncMock, None]:
-            yield mock_session
+            async def _session_gen():
+                async with factory() as session:
+                    yield session
 
-        app.dependency_overrides[get_session] = _mock_session_gen
-        app.dependency_overrides[get_service] = lambda: mock_service
-        app.dependency_overrides[get_pipeline_orchestrator] = lambda: mock_orchestrator
+            application.dependency_overrides[get_session] = _session_gen
+            abs_path = str((upload_dir / "test.pdf").resolve())
+            async with factory() as session:
+                from learning_platform.infrastructure.persistence.repositories.document_process import (
+                    DocumentProcessRepository,
+                )
 
-        with patch("learning_platform.api.routes.documents.Path") as mock_path_cls:
-            original_path = Path
-
-            def _path_factory(p: str | Path) -> Path:
-                if isinstance(p, original_path):
-                    return p
-                if p == "uploads":
-                    return tmp_path / "uploads"
-                return original_path(p)
-
-            mock_path_cls.side_effect = _path_factory
+                await DocumentProcessRepository(session).create_entry("test.pdf", abs_path)
+                await session.commit()
 
             async with AsyncClient(
-                transport=ASGITransport(app=app), base_url="http://test"
+                transport=ASGITransport(app=application), base_url="http://test"
             ) as client:
                 resp = await client.post(f"/lp/api/documents/{doc_id}/enrich")
 
-        assert resp.status_code == 200
-        mock_service.process.assert_awaited_once()
-        call_args = mock_service.process.call_args
-        assert call_args.args[0] == str(upload_dir / "test.pdf")
-        assert call_args.kwargs["session"] is mock_session
-        assert call_args.kwargs["orchestrator"] is mock_orchestrator
-        assert call_args.kwargs["doc_id"] == doc_id
-        assert call_args.kwargs["owner_sub"] == "1"
-        assert call_args.kwargs["dedupe_by_source"] is False
+            assert resp.status_code == 409
+        finally:
+            await engine.dispose()
 
 
 # ══════════════════════════════════════════════════════════════════════════════

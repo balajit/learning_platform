@@ -17,18 +17,14 @@ _LOG = logging.getLogger(__name__)
 MAX_RETRIES: int = 3
 ACTIVE_STATUSES: tuple[str, str] = ("pending", "processing")
 
-# Default pipeline for NEW documents. Whole-document gate passed 18/18
-# (verification/fixtures/ap_physics_1_review). Set
-# LEARNING_PLATFORM_RUN_MODE=pagewise to send new documents back through
-# Pipeline 2; explicit run_mode arguments (retries, reprocess) always win.
-DEFAULT_RUN_MODE = "pipeline3"
+# Single pipeline: every row — new, retry, reprocess — runs through it.
+# The run_mode column is kept so a future pipeline version can use it;
+# all rows written today carry the neutral "default" value.
+DEFAULT_RUN_MODE = "default"
 
 
 def default_run_mode() -> str:
-    import os
-
-    mode = os.environ.get("LEARNING_PLATFORM_RUN_MODE", DEFAULT_RUN_MODE).strip()
-    return mode if mode in ("pipeline3", "pagewise") else DEFAULT_RUN_MODE
+    return DEFAULT_RUN_MODE
 
 
 class DocumentProcessRepository(BaseRepository[DocumentProcessRow]):
@@ -168,10 +164,8 @@ class DocumentProcessRepository(BaseRepository[DocumentProcessRow]):
     async def mark_retry(self, row: DocumentProcessRow, error_message: str) -> None:
         row = await self._session.merge(row)
         row.status = "pending"
-        # Pagewise/pipeline3 rows retry through their own runner (which skips
-        # finished units); only legacy rows fall back to resume mode.
-        if row.run_mode not in ("pagewise", "pipeline3"):
-            row.run_mode = "retry"
+        # Single pipeline: every retry re-enters it.
+        row.run_mode = DEFAULT_RUN_MODE
         row.retry_count += 1
         row.error_message = error_message
         try:
@@ -199,7 +193,7 @@ class DocumentProcessRepository(BaseRepository[DocumentProcessRow]):
     async def reset_entry(self, row: DocumentProcessRow) -> None:
         row = await self._session.merge(row)
         row.status = "pending"
-        row.run_mode = "reprocess"
+        row.run_mode = DEFAULT_RUN_MODE
         row.retry_count = 0
         row.last_completed_stage = None
         row.failed_stage = None
@@ -295,9 +289,8 @@ class DocumentProcessRepository(BaseRepository[DocumentProcessRow]):
     ) -> None:
         row = await self._session.merge(row)
         row.status = "pending"
-        # Preserve staged routing across restarts; legacy rows resume.
-        if row.run_mode not in ("pagewise", "pipeline3"):
-            row.run_mode = "retry"
+        # All rows re-enter the single pipeline after a restart.
+        row.run_mode = DEFAULT_RUN_MODE
         row.error_message = message
         try:
             from learning_platform.pipeline.errors import classify_error
@@ -370,7 +363,7 @@ class DocumentProcessRepository(BaseRepository[DocumentProcessRow]):
         retry_row = await self.create_entry(
             source=row.source,
             abs_path=row.abs_path,
-            run_mode="retry",
+            run_mode=DEFAULT_RUN_MODE,
             source_type=getattr(row, "source_type", None),
             original_process_id=row.id,
             target_stages=target_stages,
@@ -393,7 +386,7 @@ class DocumentProcessRepository(BaseRepository[DocumentProcessRow]):
         return await self.create_entry(
             source=row.source,
             abs_path=row.abs_path,
-            run_mode="reprocess",
+            run_mode=DEFAULT_RUN_MODE,
             source_type=getattr(row, "source_type", None),
             original_process_id=row.id,
             target_stages=target_stages,

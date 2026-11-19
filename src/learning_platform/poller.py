@@ -23,10 +23,11 @@ BOOK_POLL_INTERVAL_SECONDS: int = 30
 AGENT_POLL_INTERVAL_SECONDS: int = 60
 MAX_RETRIES: int = 3
 
-# Kill-switch: set LEARNING_PLATFORM_RUN_MODE=pagewise to route new
-# documents back through Pipeline 2. Default is pipeline3 (whole-doc gate
-# passed 18/18; see verification/fixtures/ap_physics_1_review).
-RUN_MODE_PIPELINE3 = "pipeline3"
+# Single pipeline: the v3 chain (segment → detect → resolve → verify →
+# structure → attach) is the only document pipeline. All rows — new,
+# retry, reprocess — run through it. Pipeline 1 (orchestrator) and
+# Pipeline 2 (pagewise) execution paths are deleted.
+RUN_MODE_SINGLE = "default"
 
 
 class FilePoller:
@@ -88,30 +89,13 @@ class FilePoller:
 
     async def _run(self) -> None:
         """Main polling loop."""
-        iteration = 0
         while not self._stop_event.is_set():
             try:
                 await self._sync_registry_to_db()
                 await self._process_pending()
-                iteration += 1
-                # Backfill LLM-degraded concept stages when the gateway is
-                # back (probe-gated, ~every 6th iteration to bound latency).
-                if iteration % 6 == 0:
-                    await self._backfill_degraded()
             except Exception:
                 _LOG.exception("Poller iteration failed")
             await asyncio.sleep(self._poll_interval)
-
-    async def _backfill_degraded(self) -> None:
-        """Rerun degraded pagewise stages whose capability recovered."""
-        try:
-            from learning_platform.pipeline.pagewise.runner import backfill_concepts
-
-            fixed = await backfill_concepts(self._session_factory)
-            if fixed:
-                _LOG.info("Backfilled %d degraded unit concept stages", fixed)
-        except Exception:
-            _LOG.exception("Pagewise backfill failed")
 
     # ── registry.txt → lp_document_process ───────────────────────────────────
 
@@ -300,24 +284,11 @@ class FilePoller:
 
         try:
             async with self._session_factory() as session:
-                if getattr(proc, "run_mode", None) == "pagewise":
-                    from learning_platform.pipeline.pagewise.runner import run_pagewise
+                from learning_platform.pipeline.v3.runner import run_pipeline3
 
-                    summary = await run_pagewise(proc_id, proc.abs_path, self._session_factory)
-                    await self._finish_pagewise(proc_id, summary)
-                    return
-                if getattr(proc, "run_mode", None) == RUN_MODE_PIPELINE3:
-                    from learning_platform.pipeline.v3.runner import run_pipeline3
-
-                    summary = await run_pipeline3(proc_id, proc.abs_path, self._session_factory)
-                    await self._finish_pagewise(proc_id, summary)
-                    return
-                await self._service.process(
-                    proc.abs_path,
-                    session=session,
-                    document_process_id=proc_id,
-                    dedupe_by_source=False,
-                )
+                summary = await run_pipeline3(proc_id, proc.abs_path, self._session_factory)
+                await self._finish_single(proc_id, summary)
+                return
         except Exception:
             _LOG.exception("Processing failed: %s", proc.abs_path)
             async with self._session_factory() as session:
@@ -349,14 +320,8 @@ class FilePoller:
                 await session.commit()
             return
 
-        _LOG.info(
-            "Primary pipeline completed for process_id=%s path=%s; awaiting book pipeline",
-            proc_id,
-            proc.abs_path,
-        )
-
-    async def _finish_pagewise(self, proc_id: UUID, summary: dict[str, int]) -> None:
-        """Mark a pagewise process completed / retry-partial / failed.
+    async def _finish_single(self, proc_id: UUID, summary: dict[str, int]) -> None:
+        """Mark a single-pipeline process completed / retry-partial / failed.
 
         The runner is resume-safe (finished units are skipped), so partial
         work retries cheaply; max retries still bounds the loop.
@@ -377,7 +342,7 @@ class FilePoller:
             if total and failed == 0:
                 await repo.mark_completed(proc)
                 _LOG.info(
-                    "Pagewise completed for process_id=%s (%d units, %d attached)",
+                    "Pipeline completed for process_id=%s (%d units, %d attached)",
                     proc_id,
                     total,
                     attached,
@@ -386,15 +351,15 @@ class FilePoller:
                 if proc.retry_count + 1 >= proc.max_retries:
                     await repo.mark_failed(
                         proc,
-                        f"Pagewise partial: {complete}/{total} units, {attached} attached",
+                        f"Pipeline partial: {complete}/{total} units, {attached} attached",
                     )
                 else:
                     await repo.mark_retry(
                         proc,
-                        f"Pagewise partial: {complete}/{total} units, {attached} attached",
+                        f"Pipeline partial: {complete}/{total} units, {attached} attached",
                     )
                 _LOG.info(
-                    "Pagewise partial for process_id=%s (%d/%d units, %d attached)",
+                    "Pipeline partial for process_id=%s (%d/%d units, %d attached)",
                     proc_id,
                     complete,
                     total,
@@ -402,9 +367,9 @@ class FilePoller:
                 )
             else:
                 if proc.retry_count + 1 >= proc.max_retries:
-                    await repo.mark_failed(proc, "Pagewise: no units completed")
+                    await repo.mark_failed(proc, "Pipeline: no units completed")
                 else:
-                    await repo.mark_retry(proc, "Pagewise: no units completed")
+                    await repo.mark_retry(proc, "Pipeline: no units completed")
             await session.commit()
 
 

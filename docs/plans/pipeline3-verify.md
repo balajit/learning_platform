@@ -187,9 +187,9 @@ panels (P2 engine reads `Fq`, P3 engine reads `Fp`, truth is `FT`) — §9.
 2. Namespace gate + enforcement test. DONE.
 3. Pipeline 3 stages in order; each promoted internally only when fixture diffs improve. DONE (18/18, 0 regressions).
 4. Dual-run → per-page promotion → whole-PDF gate → cutover → UI contract (typed
-   groups/labels) as the last step. GATE PASSED; default flipped to P3 with
-   `pagewise` kill-switch (`LEARNING_PLATFORM_RUN_MODE`); study-plan reads
-   v3-first with P2 fallback. UI contract still last.
+   groups/labels) as the last step. CUT OVER: single pipeline (the v3 chain);
+   `run_mode` carries neutral "default", kill-switch removed; the run is
+   enqueue → poller → attach → agent-enqueue. UI contract still last.
 5. Census/ledger phase (§9): p5 raster region as proving ground, then general
    census tooling; OCR CER bake-off; equation-integrity check. Gate extension
    for lab-FRQ pages before cutover claims extend to them.

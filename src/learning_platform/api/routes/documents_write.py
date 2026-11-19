@@ -6,21 +6,19 @@ from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, Form, HTTPException, UploadFile
 from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from learning_platform.api.auth import get_current_user
 from learning_platform.api.deps import (
-    get_pipeline_orchestrator,
     get_session,
     get_settings_dependency,
 )
 from learning_platform.api.schemas import DocumentProcessResponse, ErrorResponse
 from learning_platform.cache import pipeline_cache
 from learning_platform.config import Settings
-from learning_platform.pipeline.orchestrator import PipelineOrchestrator
 from learning_platform.security import InvalidPathError, sanitize_filename
-from learning_platform.service import LearningPlatformService, get_service
 
 from learning_platform.infrastructure.persistence.models.book import BookShelfRow
 
@@ -127,31 +125,67 @@ async def upload_document(
     return UploadResponse(doc_id=doc_id, filename=safe_filename)
 
 
+class ProcessAcceptedResponse(BaseModel):
+    """Response after a document is queued for the single-pipeline run."""
+
+    doc_id: UUID
+    process_id: UUID
+    run_mode: str = "default"
+    message: str = "Document queued for processing"
+
+
+async def _enqueue_pipeline3(
+    session: AsyncSession, doc_id: UUID, source: str
+) -> UUID:
+    """Create a process row for an upload-resolved file.
+
+    Rejects when a row for the same file is already pending/processing.
+    """
+    from pathlib import Path
+
+    from learning_platform.infrastructure.persistence.repositories.document_process import (
+        DocumentProcessRepository,
+    )
+
+    repo = DocumentProcessRepository(session)
+    abs_path = str(Path(source).resolve())
+    active = await repo.find_active_by_abs_path(abs_path)
+    if active is not None:
+        raise HTTPException(
+            status_code=409,
+            detail="Document processing is already pending or in progress",
+        )
+    row = await repo.create_entry(
+        source=Path(source).name,
+        abs_path=abs_path,
+    )
+    await session.commit()
+    return row.id  # type: ignore[return-value]
+
+
 @router.post(
     "/{doc_id}/process",
-    response_model=DocumentProcessResponse,
-    status_code=200,
-    summary="Process a document through the full pipeline",
+    response_model=ProcessAcceptedResponse,
+    status_code=202,
+    summary="Queue a document for processing",
     description=(
-        "Run the complete processing pipeline on a previously uploaded document "
-        "(parse, normalize, enrich, build learning units, extract concepts, build "
-        "knowledge graph, generate study plan), persist the canonical document, "
-        "and return summary counts."
+        "Enqueue the file previously uploaded under *doc_id* for the full "
+        "pipeline run (segment, detect, resolve, verify, structure, "
+        "attach, agent enrichment). The file poller picks the row up; poll "
+        "process state for completion."
     ),
     responses={
         404: {"model": ErrorResponse, "description": "Uploaded file not found"},
-        500: {"model": ErrorResponse, "description": "Pipeline error"},
+        409: {"model": ErrorResponse, "description": "Already pending or in progress"},
     },
 )
 async def process_document(
     doc_id: UUID,
     session: AsyncSession = Depends(get_session),  # type: ignore[assignment]
     user: dict = Depends(get_current_user),
-    service: LearningPlatformService = Depends(get_service),
-    orchestrator: PipelineOrchestrator = Depends(get_pipeline_orchestrator),  # type: ignore[assignment]
     settings: Settings = Depends(get_settings_dependency),
-) -> DocumentProcessResponse:
-    """Run the full pipeline on the file previously uploaded under *doc_id*."""
+) -> ProcessAcceptedResponse:
+    """Queue the full pipeline run for the file uploaded under *doc_id*."""
     path_class = get_path_class()
     upload_base_dir = path_class(settings.upload_path)
     upload_dir = upload_base_dir / str(doc_id)
@@ -163,52 +197,29 @@ async def process_document(
     source_path = await run_in_threadpool(resolve_uploaded_source, upload_dir, doc_id)
     source = str(source_path)
 
-    try:
-        result = await service.process(
-            source,
-            session=session,
-            orchestrator=orchestrator,
-            doc_id=doc_id,
-            owner_sub=user_subject(user),
-            dedupe_by_source=False,
-        )
-    except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"Pipeline failed: {exc}") from exc
-
-    return DocumentProcessResponse(
-        doc_id=doc_id,
-        title=result.document.title,
-        units_count=len(result.units),
-        concepts_count=len(result.concepts.concepts),
-        graph_nodes=len(result.graph.nodes),
-        graph_edges=len(result.graph.edges),
-        lessons=result.study_plan.total_lessons,
-        milestones=len(result.study_plan.milestones),
-    )
+    process_id = await _enqueue_pipeline3(session, doc_id, source)
+    return ProcessAcceptedResponse(doc_id=doc_id, process_id=process_id)
 
 
 @router.post(
     "/{doc_id}/enrich",
-    response_model=DocumentProcessResponse,
-    summary="Run enrichment on a document",
+    summary="Queue enrichment for a document",
     description=(
-        "Run the processing pipeline. If the document has already been "
-        "processed, returns the cached result."
+        "Enqueue the pipeline run for a document. If the document is "
+        "already processed, the cached summary is returned instead."
     ),
     responses={
         404: {"model": ErrorResponse, "description": "Document not found"},
-        500: {"model": ErrorResponse, "description": "Pipeline error"},
+        409: {"model": ErrorResponse, "description": "Already pending or in progress"},
     },
 )
 async def enrich_document(
     doc_id: UUID,
     session: AsyncSession = Depends(get_session),  # type: ignore[assignment]
     user: dict = Depends(get_current_user),
-    service: LearningPlatformService = Depends(get_service),
-    orchestrator: PipelineOrchestrator = Depends(get_pipeline_orchestrator),  # type: ignore[assignment]
     settings: Settings = Depends(get_settings_dependency),
-) -> DocumentProcessResponse:
-    """Return cached result if available, otherwise run the full pipeline."""
+) -> ProcessAcceptedResponse | DocumentProcessResponse:
+    """Return cached result if available, otherwise queue a pipeline run."""
     await authorize_persisted_document_owner(session, doc_id, user)
 
     cached = pipeline_cache.get(str(doc_id))
@@ -236,27 +247,15 @@ async def enrich_document(
     source_path = await run_in_threadpool(resolve_uploaded_source, upload_dir, doc_id)
     source = str(source_path)
 
-    try:
-        result = await service.process(
-            source,
-            session=session,
-            orchestrator=orchestrator,
-            doc_id=doc_id,
-            owner_sub=user_subject(user),
-            dedupe_by_source=False,
-        )
-    except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"Pipeline failed: {exc}") from exc
-
-    return DocumentProcessResponse(
-        doc_id=doc_id,
-        title=result.document.title,
-        units_count=len(result.units),
-        concepts_count=len(result.concepts.concepts),
-        graph_nodes=len(result.graph.nodes),
-        graph_edges=len(result.graph.edges),
-        lessons=result.study_plan.total_lessons,
-        milestones=len(result.study_plan.milestones),
+    process_id = await _enqueue_pipeline3(session, doc_id, source)
+    return JSONResponse(
+        status_code=202,
+        content={
+            "doc_id": str(doc_id),
+            "process_id": str(process_id),
+            "run_mode": "default",
+            "message": "Document queued for processing",
+        },
     )
 
 

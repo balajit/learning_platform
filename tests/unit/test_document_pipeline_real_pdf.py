@@ -58,7 +58,6 @@ from learning_platform.models.sequence import (
     StudyPlan,
 )
 from learning_platform.pipeline.orchestrator import PipelineResult
-from learning_platform.service import get_service
 
 # ── Constants ────────────────────────────────────────────────────────────────
 
@@ -455,56 +454,6 @@ class TestDocumentProcessWithRealPDF:
         assert data["milestones"] == 1
 
     @pytest.mark.asyncio
-    async def test_process_uses_service_path(self, app, tmp_path: Path) -> None:
-        doc_id = uuid4()
-        result = _make_pipeline_result(doc_id)
-
-        upload_dir = tmp_path / "uploads" / str(doc_id)
-        upload_dir.mkdir(parents=True)
-        (upload_dir / "test.pdf").write_bytes(b"fake")
-
-        mock_session = AsyncMock()
-        mock_service = MagicMock()
-        mock_service.process = AsyncMock(return_value=result)
-        mock_orchestrator = MagicMock()
-
-        async def _mock_session_gen() -> AsyncGenerator[AsyncMock, None]:
-            yield mock_session
-
-        app.dependency_overrides[get_session] = _mock_session_gen
-        app.dependency_overrides[get_service] = lambda: mock_service
-        app.dependency_overrides[get_pipeline_orchestrator] = lambda: mock_orchestrator
-
-        with patch("learning_platform.api.routes.documents.Path") as mock_path_cls:
-            original_path = Path
-
-            def _path_factory(p: str | Path) -> Path:
-                if isinstance(p, original_path):
-                    return p
-                if p == "uploads":
-                    return tmp_path / "uploads"
-                return original_path(p)
-
-            mock_path_cls.side_effect = _path_factory
-
-            async with AsyncClient(
-                transport=ASGITransport(app=app), base_url="http://test"
-            ) as client:
-                resp = await client.post(f"/lp/api/documents/{doc_id}/process")
-
-        assert resp.status_code == 200
-        mock_service.process.assert_awaited_once()
-
-
-# ══════════════════════════════════════════════════════════════════════════════
-# Document Tree with Real PDF
-# ══════════════════════════════════════════════════════════════════════════════
-
-
-class TestDocumentTreeWithRealPDF:
-    """GET /api/documents/{doc_id}/tree with actual PDF."""
-
-    @pytest.mark.asyncio
     async def test_tree_from_cache(self, app, _clear_cache: None) -> None:
         """View document tree from cached result."""
         doc_id = uuid4()
@@ -807,45 +756,6 @@ class TestDocumentPipelineFailures:
         assert "not found" in resp.json()["detail"].lower()
 
     @pytest.mark.asyncio
-    async def test_process_pipeline_failure_returns_500(self, app, tmp_path: Path) -> None:
-        """Process document with pipeline failure returns 500."""
-        doc_id = uuid4()
-        upload_dir = tmp_path / "uploads" / str(doc_id)
-        upload_dir.mkdir(parents=True)
-        (upload_dir / "test.pdf").write_bytes(b"fake")
-
-        mock_session = AsyncMock()
-        mock_orchestrator = MagicMock(
-            run=MagicMock(side_effect=RuntimeError("Pipeline processing failed"))
-        )
-
-        async def _mock_session_gen() -> AsyncGenerator[AsyncMock, None]:
-            yield mock_session
-
-        app.dependency_overrides[get_session] = _mock_session_gen
-        app.dependency_overrides[get_pipeline_orchestrator] = lambda: mock_orchestrator
-
-        with patch("learning_platform.api.routes.documents.Path") as mock_path_cls:
-            original_path = Path
-
-            def _path_factory(p: str | Path) -> Path:
-                if isinstance(p, original_path):
-                    return p
-                if p == "uploads":
-                    return tmp_path / "uploads"
-                return original_path(p)
-
-            mock_path_cls.side_effect = _path_factory
-
-            async with AsyncClient(
-                transport=ASGITransport(app=app), base_url="http://test"
-            ) as client:
-                resp = await client.post(f"/lp/api/documents/{doc_id}/process")
-
-        assert resp.status_code == 500
-        assert "pipeline failed" in resp.json()["detail"].lower()
-
-    @pytest.mark.asyncio
     async def test_process_no_files_returns_404(self, app, tmp_path: Path) -> None:
         """Process document with empty upload directory returns 404."""
         doc_id = uuid4()
@@ -876,43 +786,6 @@ class TestDocumentPipelineFailures:
 
         assert resp.status_code == 404
         assert "no uploaded file found" in resp.json()["detail"].lower()
-
-    @pytest.mark.asyncio
-    async def test_enrich_with_pipeline_failure_returns_500(self, app, tmp_path: Path) -> None:
-        """Enrich document with pipeline failure returns 500."""
-        doc_id = uuid4()
-        upload_dir = tmp_path / "uploads" / str(doc_id)
-        upload_dir.mkdir(parents=True)
-        (upload_dir / "test.pdf").write_bytes(b"fake")
-
-        mock_session = AsyncMock()
-        mock_orchestrator = MagicMock(run=MagicMock(side_effect=ValueError("Enrichment failed")))
-
-        async def _mock_session_gen() -> AsyncGenerator[AsyncMock, None]:
-            yield mock_session
-
-        app.dependency_overrides[get_session] = _mock_session_gen
-        app.dependency_overrides[get_pipeline_orchestrator] = lambda: mock_orchestrator
-
-        with patch("learning_platform.api.routes.documents.Path") as mock_path_cls:
-            original_path = Path
-
-            def _path_factory(p: str | Path) -> Path:
-                if isinstance(p, original_path):
-                    return p
-                if p == "uploads":
-                    return tmp_path / "uploads"
-                return original_path(p)
-
-            mock_path_cls.side_effect = _path_factory
-
-            async with AsyncClient(
-                transport=ASGITransport(app=app), base_url="http://test"
-            ) as client:
-                resp = await client.post(f"/lp/api/documents/{doc_id}/enrich")
-
-        assert resp.status_code == 500
-        assert "pipeline failed" in resp.json()["detail"].lower()
 
     @pytest.mark.asyncio
     async def test_enrich_missing_document_returns_404(self, app, tmp_path: Path) -> None:
@@ -1137,7 +1010,7 @@ class TestFullPipelineIntegrationWithRealPDF:
             ) as client:
                 process_resp = await client.post(f"/lp/api/documents/{doc_id}/process")
 
-        assert process_resp.status_code == 200
+        assert process_resp.status_code == 202
 
         # Step 3: View Tree
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:

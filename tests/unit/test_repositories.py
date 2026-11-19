@@ -393,7 +393,7 @@ class TestDocumentProcessRepository:
 
         retry = await repo.create_retry_entry(base)
 
-        assert retry.run_mode == "retry"
+        assert retry.run_mode == "default"
         assert retry.retry_count == base.retry_count
         assert retry.last_completed_stage == "concept_extractor"
         assert retry.failed_stage == "graph_builder"
@@ -442,7 +442,7 @@ class TestDocumentProcessRepository:
         await repo.requeue_processing_after_restart(row, "Recovered")
 
         assert row.status == "pending"
-        assert row.run_mode == "pagewise"
+        assert row.run_mode == "default"
         assert row.error_message == "Recovered"
 
     async def test_mark_book_pending_sets_processing(self, session: AsyncSession) -> None:
