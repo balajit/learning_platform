@@ -187,6 +187,38 @@ async def test_load_unit_layouts_empty_without_pages(session_factory) -> None:
     assert reloaded == []
 
 
+async def test_create_entry_run_agents_defaults_off(session_factory) -> None:
+    from learning_platform.infrastructure.persistence.repositories.document_process import (
+        DocumentProcessRepository,
+    )
+
+    async with session_factory() as session:
+        repo = DocumentProcessRepository(session)
+        off = await repo.create_entry("a.pdf", "/tmp/a.pdf")
+        assert off.run_agents is False
+        on = await repo.create_entry("b.pdf", "/tmp/b.pdf", run_agents=True)
+        assert on.run_agents is True
+
+
+async def test_agents_requested_follows_process_flag(session_factory) -> None:
+    from learning_platform.infrastructure.persistence.repositories.document_process import (
+        DocumentProcessRepository,
+    )
+    from learning_platform.pipeline.v3.structure import _agents_requested
+
+    async with session_factory() as session:
+        repo = DocumentProcessRepository(session)
+        off = await repo.create_entry("a.pdf", "/tmp/a.pdf")
+        await session.commit()
+        on = await repo.create_entry("b.pdf", "/tmp/b.pdf", run_agents=True)
+        await session.commit()
+        assert await _agents_requested(session, off.id) is False
+        assert await _agents_requested(session, on.id) is True
+        from uuid import uuid4
+
+        assert await _agents_requested(session, uuid4()) is False
+
+
 async def _processing_row(session_factory, row_id):  # type: ignore[no-untyped-def]
     from learning_platform.infrastructure.persistence.repositories.document_process import (
         DocumentProcessRepository,

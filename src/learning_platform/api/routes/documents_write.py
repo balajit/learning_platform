@@ -134,8 +134,50 @@ class ProcessAcceptedResponse(BaseModel):
     message: str = "Document queued for processing"
 
 
-async def _enqueue_pipeline3(
+async def _enqueue_agents_only(
     session: AsyncSession, doc_id: UUID, source: str
+) -> UUID:
+    """Enqueue just the agent pipeline for an already-attached book.
+
+    Rejects when no book exists yet (404) or a document run is still
+    active (409). The agent poller dedups by latest row per document.
+    """
+    from pathlib import Path
+
+    from learning_platform.infrastructure.persistence.repositories.agent_process import (
+        AgentProcessRepository,
+    )
+    from learning_platform.infrastructure.persistence.repositories.book import (
+        BookRepository,
+    )
+    from learning_platform.infrastructure.persistence.repositories.document_process import (
+        DocumentProcessRepository,
+    )
+    from learning_platform.pipeline.v3.identity import pipeline_doc_id
+
+    abs_path = str(Path(source).resolve())
+    book = await BookRepository(session).find_by_document(pipeline_doc_id(abs_path))
+    if book is None:
+        raise HTTPException(
+            status_code=404,
+            detail="No book found — process the document first",
+        )
+    proc_repo = DocumentProcessRepository(session)
+    if await proc_repo.find_active_by_abs_path(abs_path) is not None:
+        raise HTTPException(
+            status_code=409,
+            detail="Document processing is in progress",
+        )
+    latest = await proc_repo.find_latest_by_abs_path(abs_path)
+    row = await AgentProcessRepository(session).create_entry(
+        pipeline_doc_id(abs_path), latest.id if latest is not None else None
+    )
+    await session.commit()
+    return row.id  # type: ignore[return-value]
+
+
+async def _enqueue_pipeline3(
+    session: AsyncSession, doc_id: UUID, source: str, run_agents: bool = False
 ) -> UUID:
     """Create a process row for an upload-resolved file.
 
@@ -158,6 +200,7 @@ async def _enqueue_pipeline3(
     row = await repo.create_entry(
         source=Path(source).name,
         abs_path=abs_path,
+        run_agents=run_agents,
     )
     await session.commit()
     return row.id  # type: ignore[return-value]
@@ -184,8 +227,15 @@ async def process_document(
     session: AsyncSession = Depends(get_session),  # type: ignore[assignment]
     user: dict = Depends(get_current_user),
     settings: Settings = Depends(get_settings_dependency),
+    run_agents: bool = False,
+    agents_only: bool = False,
 ) -> ProcessAcceptedResponse:
-    """Queue the full pipeline run for the file uploaded under *doc_id*."""
+    """Queue the full pipeline run for the file uploaded under *doc_id*.
+
+    ``run_agents`` also runs agents after attach (off by default).
+    ``agents_only`` skips the document run and queues just the agent
+    pipeline for the existing book (404 when no book exists yet).
+    """
     path_class = get_path_class()
     upload_base_dir = path_class(settings.upload_path)
     upload_dir = upload_base_dir / str(doc_id)
@@ -197,7 +247,18 @@ async def process_document(
     source_path = await run_in_threadpool(resolve_uploaded_source, upload_dir, doc_id)
     source = str(source_path)
 
-    process_id = await _enqueue_pipeline3(session, doc_id, source)
+    if agents_only:
+        agent_id = await _enqueue_agents_only(session, doc_id, source)
+        return JSONResponse(  # type: ignore[return-value]
+            status_code=202,
+            content={
+                "doc_id": str(doc_id),
+                "agent_process_id": str(agent_id),
+                "message": "Agent pipeline queued",
+            },
+        )
+
+    process_id = await _enqueue_pipeline3(session, doc_id, source, run_agents)
     return ProcessAcceptedResponse(doc_id=doc_id, process_id=process_id)
 
 
@@ -218,9 +279,33 @@ async def enrich_document(
     session: AsyncSession = Depends(get_session),  # type: ignore[assignment]
     user: dict = Depends(get_current_user),
     settings: Settings = Depends(get_settings_dependency),
+    run_agents: bool = False,
+    agents_only: bool = False,
 ) -> ProcessAcceptedResponse | DocumentProcessResponse:
-    """Return cached result if available, otherwise queue a pipeline run."""
+    """Return cached result if available, otherwise queue a pipeline run.
+
+    ``agents_only`` skips the document run and queues just the agent
+    pipeline for the existing book (404 when no book exists yet).
+    """
     await authorize_persisted_document_owner(session, doc_id, user)
+
+    if agents_only:
+        path_class = get_path_class()
+        upload_base_dir = path_class(settings.upload_path)
+        upload_dir = upload_base_dir / str(doc_id)
+        if not await run_in_threadpool(upload_dir.exists):
+            raise HTTPException(status_code=404, detail=f"Document {doc_id} not found")
+        await run_in_threadpool(authorize_upload_owner, upload_dir, user)
+        source_path = await run_in_threadpool(resolve_uploaded_source, upload_dir, doc_id)
+        agent_id = await _enqueue_agents_only(session, doc_id, str(source_path))
+        return JSONResponse(  # type: ignore[return-value]
+            status_code=202,
+            content={
+                "doc_id": str(doc_id),
+                "agent_process_id": str(agent_id),
+                "message": "Agent pipeline queued",
+            },
+        )
 
     cached = pipeline_cache.get(str(doc_id))
     if cached is not None:
@@ -247,7 +332,7 @@ async def enrich_document(
     source_path = await run_in_threadpool(resolve_uploaded_source, upload_dir, doc_id)
     source = str(source_path)
 
-    process_id = await _enqueue_pipeline3(session, doc_id, source)
+    process_id = await _enqueue_pipeline3(session, doc_id, source, run_agents)
     return JSONResponse(
         status_code=202,
         content={

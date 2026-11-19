@@ -487,6 +487,34 @@ class TestDocumentProcess:
             await engine.dispose()
 
     @pytest.mark.asyncio
+    async def test_agents_only_without_book_returns_404(self, tmp_path: Path) -> None:
+        doc_id = uuid4()
+        upload_dir = tmp_path / "uploads" / str(doc_id)
+        upload_dir.mkdir(parents=True)
+        (upload_dir / "test.pdf").write_bytes(b"fake")
+
+        application = _enqueue_test_app(tmp_path)
+        factory, engine = await _sqlite_factory()
+        try:
+
+            async def _session_gen():
+                async with factory() as session:
+                    yield session
+
+            application.dependency_overrides[get_session] = _session_gen
+            async with AsyncClient(
+                transport=ASGITransport(app=application), base_url="http://test"
+            ) as client:
+                resp = await client.post(
+                    f"/lp/api/documents/{doc_id}/process", params={"agents_only": "true"}
+                )
+
+            assert resp.status_code == 404
+            assert "no book" in resp.json()["detail"].lower()
+        finally:
+            await engine.dispose()
+
+    @pytest.mark.asyncio
     async def test_process_conflict_when_active(self, tmp_path: Path) -> None:
         doc_id = uuid4()
         upload_dir = tmp_path / "uploads" / str(doc_id)

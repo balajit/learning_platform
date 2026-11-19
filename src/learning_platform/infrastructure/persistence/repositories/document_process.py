@@ -99,6 +99,7 @@ class DocumentProcessRepository(BaseRepository[DocumentProcessRow]):
         root_process_id: UUID | None = None,
         target_stages: list[str] | None = None,
         cascade_downstream: bool | None = None,
+        run_agents: bool = False,
     ) -> DocumentProcessRow:
         # Wave 4 — resolve root for retry chains
         resolved_root: UUID | None = root_process_id
@@ -123,6 +124,7 @@ class DocumentProcessRepository(BaseRepository[DocumentProcessRow]):
             root_process_id=resolved_root,
             target_stages=list(target_stages) if target_stages is not None else None,
             cascade_downstream=cascade_downstream,
+            run_agents=run_agents,
         )
         # Use merge so the row is always attached to the current session,
         # even if callers pass detached instances in future refactors.

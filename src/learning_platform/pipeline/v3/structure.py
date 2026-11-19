@@ -30,6 +30,19 @@ def layouts_to_nodes(layouts: list[PageLayout]) -> list[dict]:
     return out
 
 
+async def _agents_requested(session: object, process_id: UUID) -> bool:
+    """Whether the process row opts into the agent pipeline (default off)."""
+    try:
+        from learning_platform.infrastructure.persistence.repositories.document_process import (
+            DocumentProcessRepository,
+        )
+
+        row = await DocumentProcessRepository(session).find_by_id(process_id)  # type: ignore[arg-type]
+        return bool(row is not None and getattr(row, "run_agents", False))
+    except Exception:  # noqa: BLE001 — any lookup failure means no agents
+        return False
+
+
 async def attach_book(
     session: object,
     process_id: UUID,
@@ -100,19 +113,18 @@ async def attach_book(
     await session.commit()  # type: ignore[union-attr]
 
     # Agent outputs (flashcards, quiz/practice questions, keywords,
-    # summaries) are produced by AgentPipeline off lp_agent_process rows.
-    # Enqueue one so single-pipeline books get the same downstream
-    # processing. The agent poller dedups by latest row per document,
-    # so re-attaches safely supersede.
-    try:
-        from learning_platform.infrastructure.persistence.repositories.agent_process import (
-            AgentProcessRepository,
-        )
+    # summaries) run only when the process row opts in (run_agents=True,
+    # off by default). The agent poller loop stays up to serve opted-in rows.
+    if await _agents_requested(session, process_id):
+        try:
+            from learning_platform.infrastructure.persistence.repositories.agent_process import (
+                AgentProcessRepository,
+            )
 
-        await AgentProcessRepository(session).create_entry(document_id, process_id)  # type: ignore[arg-type]
-        await session.commit()  # type: ignore[union-attr]
-    except Exception:  # noqa: BLE001 — agent enrichment never blocks attach
-        _LOG.exception("pipeline3 agent enqueue failed for process %s", process_id)
+            await AgentProcessRepository(session).create_entry(document_id, process_id)  # type: ignore[arg-type]
+            await session.commit()  # type: ignore[union-attr]
+        except Exception:  # noqa: BLE001 — agent enrichment never blocks attach
+            _LOG.exception("pipeline agent enqueue failed for process %s", process_id)
 
     # Mark v3 units complete-ish: stages already recorded per-page; attach
     # itself is recorded by the caller.
