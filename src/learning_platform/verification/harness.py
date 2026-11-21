@@ -1,4 +1,4 @@
-"""Scorecards + harness runner (Pipeline 2 vs 3 vs native, per spec §3)."""
+"""Scorecards + harness runner (pipeline vs native)."""
 
 from __future__ import annotations
 

@@ -206,7 +206,7 @@ def check_attribution(nodes: list[dict], page_no: int, view: PageView, th: dict)
 
 
 _MARGIN_PAGENUM_RE = re.compile(r"^\s*(?:\d{1,4}|Page\s*:?\s*\d+)\s*$", re.IGNORECASE)
-from learning_platform.pipeline.v3.markers import (
+from learning_platform.pipeline.document.markers import (
     BULLET_RE as _MARKER_RE,
     PUA_RE,
     STRIP_RE as _BULLET_STRIP_RE,

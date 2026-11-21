@@ -23,10 +23,9 @@ BOOK_POLL_INTERVAL_SECONDS: int = 30
 AGENT_POLL_INTERVAL_SECONDS: int = 60
 MAX_RETRIES: int = 3
 
-# Single pipeline: the v3 chain (segment → detect → resolve → verify →
-# structure → attach) is the only document pipeline. All rows — new,
-# retry, reprocess — run through it. Pipeline 1 (orchestrator) and
-# Pipeline 2 (pagewise) execution paths are deleted.
+# Single pipeline: the document chain (prescan → segment → detect →
+# resolve → verify → structure → attach) processes every row — new,
+# retry, reprocess. run_mode stays "default" for all rows.
 RUN_MODE_SINGLE = "default"
 
 
@@ -284,9 +283,9 @@ class FilePoller:
 
         try:
             async with self._session_factory() as session:
-                from learning_platform.pipeline.v3.runner import run_pipeline3
+                from learning_platform.pipeline.document.runner import run_pipeline
 
-                summary = await run_pipeline3(proc_id, proc.abs_path, self._session_factory)
+                summary = await run_pipeline(proc_id, proc.abs_path, self._session_factory)
                 await self._finish_single(proc_id, summary)
                 return
         except Exception:
@@ -339,6 +338,7 @@ class FilePoller:
             proc = await repo.find_by_id(proc_id)
             if proc is None or proc.status != "processing":
                 return
+            abs_path = proc.abs_path
             if total and failed == 0:
                 await repo.mark_completed(proc)
                 _LOG.info(
@@ -370,6 +370,19 @@ class FilePoller:
                     await repo.mark_failed(proc, "Pipeline: no units completed")
                 else:
                     await repo.mark_retry(proc, "Pipeline: no units completed")
+            if complete > 0 or attached > 0:
+                # New content landed in persistence (full or partial): drop
+                # any cached full result so study-plan reads reload from the
+                # DB instead of serving the pre-reprocess object until the
+                # 1h TTL lapses. Both key forms readers try are cleared.
+                from learning_platform.cache import pipeline_cache
+                from learning_platform.core.source_identity import (
+                    document_id_for_path,
+                    stable_doc_id,
+                )
+
+                pipeline_cache.invalidate(stable_doc_id(abs_path))
+                pipeline_cache.invalidate(str(document_id_for_path(abs_path)))
             await session.commit()
 
 

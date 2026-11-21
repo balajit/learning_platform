@@ -1,4 +1,4 @@
-"""Curator Agent — orchestrates the Agent Pipeline (Pipeline 3).
+"""Curator Agent — orchestrates the agent pipeline.
 
 CuratorAgent is the entry point for all lesson-level AI content generation.
 It coordinates five sub-agents (keywords, summaries, flashcards, quizzes,

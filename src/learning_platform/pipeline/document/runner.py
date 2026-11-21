@@ -1,13 +1,10 @@
-"""Pipeline 3 runner — prescan → segment → detect → resolve → verify → structure → attach.
+"""Document pipeline runner — prescan → segment → detect → resolve → verify → structure → attach.
 
-Mirrors the Pipeline 2 staged/checkpoint shape (per-unit durability, degraded
-semantics) so ops tooling transfers. Differences:
-
-* Stages operate on the unified layout model (Page → Column → Block → Line),
-  persisted as ``{"pipeline": 3, "layout": {...}}`` envelopes in page rows.
-  Pipeline 2 code never reads Pipeline 3 process rows (poller routes by
-  run_mode; books/images key off the namespaced document id).
-* VERIFY findings ride on the layout; a failing page degrades its unit.
+Per-unit durability with degraded semantics: a unit failure marks only
+that unit (siblings continue), every page commit is durable, and reruns
+skip finished work. Stages operate on the unified layout model
+(Page → Column → Block → Line), persisted as ``{"layout": {...}}``
+envelopes in page rows.
 """
 
 from __future__ import annotations
@@ -17,9 +14,8 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
-from learning_platform.pipeline.v3 import RUN_MODE
-from learning_platform.pipeline.v3.identity import pipeline_doc_id
-from learning_platform.pipeline.v3.models import PageLayout
+from learning_platform.core.source_identity import document_id_for_path
+from learning_platform.pipeline.document.models import PageLayout
 
 _LOG = logging.getLogger(__name__)
 
@@ -31,12 +27,12 @@ STAGE_STRUCTURE = "structure"
 STAGE_ATTACH = "attach"
 
 
-async def run_pipeline3(
+async def run_pipeline(
     process_id: UUID,
     abs_path: str,
     session_factory: async_sessionmaker,
 ) -> dict[str, int]:
-    """Execute the Pipeline 3 chain for one document process row."""
+    """Execute the document pipeline chain for one document process row."""
     from learning_platform.infrastructure.persistence.models.document_units import (
         STAGE_COMPLETE,
         STAGE_DEGRADED,
@@ -56,8 +52,8 @@ async def run_pipeline3(
         units = await prescan_and_plan(session, process_id, abs_path)
         await session.commit()
 
-    doc_id = pipeline_doc_id(abs_path)
-    _LOG.info("pipeline3: process %s -> namespaced document %s", process_id, doc_id)
+    doc_id = document_id_for_path(abs_path)
+    _LOG.info("pipeline: process %s -> document %s", process_id, doc_id)
 
     all_layouts: list[PageLayout] = []
     complete = failed = 0
@@ -96,7 +92,7 @@ async def run_pipeline3(
             all_layouts.extend(layouts)
             complete += 1
         except Exception:  # noqa: BLE001 — per-unit failure, siblings continue
-            _LOG.exception("pipeline3: unit %s failed", unit.id)
+            _LOG.exception("pipeline: unit %s failed", unit.id)
             try:
                 async with session_factory() as session:
                     unit_repo = DocumentUnitRepository(session)  # type: ignore[arg-type]
@@ -105,14 +101,14 @@ async def run_pipeline3(
                         await unit_repo.mark_failed(failed_row, "unit processing raised")
                     await session.commit()  # type: ignore[union-attr]
             except Exception:  # noqa: BLE001 — status bookkeeping never blocks
-                _LOG.exception("pipeline3: unit failure bookkeeping failed")
+                _LOG.exception("pipeline: unit failure bookkeeping failed")
             failed += 1
 
     attached = 0
     if all_layouts:
         try:
             async with session_factory() as session:
-                from learning_platform.pipeline.v3.structure import attach_book
+                from learning_platform.pipeline.document.structure import attach_book
 
                 attached = await attach_book(session, process_id, doc_id, all_layouts, abs_path)
                 statuses = UnitStageStatusRepository(session)  # type: ignore[arg-type]
@@ -123,8 +119,7 @@ async def run_pipeline3(
                     )
                 await session.commit()  # type: ignore[union-attr]
         except Exception:  # noqa: BLE001 — attach failure must not lose page work
-            _LOG.exception("pipeline3: attach failed for process %s", process_id)
-    _ = RUN_MODE
+            _LOG.exception("pipeline: attach failed for process %s", process_id)
     return {"units_total": len(units), "units_complete": complete,
             "units_failed": failed, "attached": attached}
 
@@ -134,9 +129,9 @@ async def _load_unit_layouts(
     process_id: UUID,
     unit: object,
 ) -> list[PageLayout]:
-    """Reload persisted v3 layouts for an already-complete unit.
+    """Reload persisted layouts for an already-complete unit.
 
-    Returns [] when any page lacks a valid pipeline-3 envelope, in which
+    Returns [] when any page lacks a valid layout envelope, in which
     case the caller re-runs the unit instead of trusting partial state.
     """
     from learning_platform.infrastructure.persistence.repositories.document_units import (
@@ -150,7 +145,7 @@ async def _load_unit_layouts(
     for row in sorted(rows, key=lambda r: r.page_no):
         env = getattr(row, "nodes_json", None)
         layout_dict = env.get("layout") if isinstance(env, dict) else None
-        if not isinstance(layout_dict, dict) or env.get("pipeline") != 3:
+        if not isinstance(layout_dict, dict):
             return []
         try:
             layouts.append(PageLayout.model_validate(layout_dict))
@@ -168,10 +163,10 @@ async def _process_unit_pages(
     import pymupdf
 
     from learning_platform.infrastructure.persistence.models.document_units import PAGE_FULL
-    from learning_platform.pipeline.v3.detect import detect_page
-    from learning_platform.pipeline.v3.resolve import resolve_page
-    from learning_platform.pipeline.v3.segment import segment_page
-    from learning_platform.pipeline.v3.verify import verify_layout
+    from learning_platform.pipeline.document.detect import detect_page
+    from learning_platform.pipeline.document.resolve import resolve_page
+    from learning_platform.pipeline.document.segment import segment_page
+    from learning_platform.pipeline.document.verify import verify_layout
 
     start, end = int(unit.page_start), int(unit.page_end)  # type: ignore[attr-defined]
 
@@ -190,6 +185,6 @@ async def _process_unit_pages(
             layout.page_no,
             unit_id=unit.id,  # type: ignore[union-attr]
             depth=PAGE_FULL,
-            nodes_json={"pipeline": 3, "layout": layout.model_dump(mode="json")},  # type: ignore[arg-type]
+            nodes_json={"layout": layout.model_dump(mode="json")},  # type: ignore[arg-type]
         )
     return list(layouts)

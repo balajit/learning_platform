@@ -1,11 +1,7 @@
 """Shared document division — prescan + unit planning.
 
-Used by pipeline2 (prescan → units → per-unit processing) and available to
-pipeline1 via :func:`plan_from_document` output fed to the unit builder as an
-optional ``unit_plan`` (opt-in; pipeline1 defaults unchanged).
-
-Only dependency is PyMuPDF structures — never pipeline2 tables — so both
-pipelines can share this module.
+Produces the per-unit work plan (prescan → units → per-unit processing)
+consumed by the document pipeline.
 """
 
 from __future__ import annotations

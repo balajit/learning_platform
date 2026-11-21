@@ -1,8 +1,8 @@
 """Single-pipeline routing tests: everything runs through one pipeline.
 
-Covers: default run mode ("default", env kill-switch removed),
+Covers: default run mode ("default"),
 reprocess/retry/reset/requeue normalization, poller dispatch of every
-run_mode to the v3 runner, and the unit-layout reload fallback contract.
+run_mode to the document runner, and the unit-layout reload fallback contract.
 """
 
 from __future__ import annotations
@@ -42,7 +42,7 @@ async def test_default_run_mode_ignores_env(session_factory, monkeypatch) -> Non
         default_run_mode,
     )
 
-    for value in ("pagewise", "pipeline3", "bogus", ""):
+    for value in ("pagewise", "pipeline", "bogus", ""):
         monkeypatch.setenv("LEARNING_PLATFORM_RUN_MODE", value)
         assert default_run_mode() == "default"
         async with session_factory() as session:
@@ -79,7 +79,7 @@ async def test_mark_retry_reset_requeue_normalize_to_default(session_factory) ->
 
     async with session_factory() as session:
         repo = DocumentProcessRepository(session)
-        for mode in ("default", "pipeline3", "pagewise", "process", "retry", "reprocess"):
+        for mode in ("default", "pipeline", "pagewise", "process", "retry", "reprocess"):
             row = await repo.create_entry("c.pdf", f"/tmp/{mode}.pdf", run_mode=mode)
             await repo.mark_retry(row, "boom")
             assert row.run_mode == "default"
@@ -90,7 +90,7 @@ async def test_mark_retry_reset_requeue_normalize_to_default(session_factory) ->
         assert reset.run_mode == "default"
 
 
-async def test_poller_routes_everything_to_v3_runner(session_factory, tmp_path) -> None:
+async def test_poller_routes_everything_to_document_runner(session_factory, tmp_path) -> None:
     from learning_platform.infrastructure.persistence.repositories.document_process import (
         DocumentProcessRepository,
     )
@@ -112,7 +112,7 @@ async def test_poller_routes_everything_to_v3_runner(session_factory, tmp_path) 
         )
         summary = {"units_total": 2, "units_complete": 2, "units_failed": 0, "attached": 1}
         with patch(
-            "learning_platform.pipeline.v3.runner.run_pipeline3",
+            "learning_platform.pipeline.document.runner.run_pipeline",
             new=AsyncMock(return_value=summary),
         ):
             await poller._try_process(
@@ -145,7 +145,7 @@ async def test_poller_partial_marks_default_retry(session_factory, tmp_path) -> 
     )
     summary = {"units_total": 3, "units_complete": 2, "units_failed": 1, "attached": 2}
     with patch(
-        "learning_platform.pipeline.v3.runner.run_pipeline3",
+        "learning_platform.pipeline.document.runner.run_pipeline",
         new=AsyncMock(return_value=summary),
     ):
         await poller._try_process(
@@ -167,7 +167,7 @@ async def test_load_unit_layouts_empty_without_pages(session_factory) -> None:
     from learning_platform.infrastructure.persistence.repositories.document_units import (
         DocumentUnitRepository,
     )
-    from learning_platform.pipeline.v3.runner import _load_unit_layouts
+    from learning_platform.pipeline.document.runner import _load_unit_layouts
 
     async with session_factory() as session:
         proc_repo = DocumentProcessRepository(session)
@@ -204,7 +204,7 @@ async def test_agents_requested_follows_process_flag(session_factory) -> None:
     from learning_platform.infrastructure.persistence.repositories.document_process import (
         DocumentProcessRepository,
     )
-    from learning_platform.pipeline.v3.structure import _agents_requested
+    from learning_platform.pipeline.document.structure import _agents_requested
 
     async with session_factory() as session:
         repo = DocumentProcessRepository(session)
@@ -229,3 +229,99 @@ async def _processing_row(session_factory, row_id):  # type: ignore[no-untyped-d
         row = await repo.find_by_id(row_id)
         assert row is not None and row.status == "pending"
         return row
+
+
+async def test_poller_completion_invalidates_cached_result(session_factory, tmp_path) -> None:
+    """Reprocessed docs must not keep serving the stale cached result.
+
+    Regression: the poller path never touched pipeline_cache, so
+    study-plan endpoints (cache-first with 1h TTL) kept returning the
+    pre-reprocess PipelineResult after a poller-driven reprocess landed
+    fresh rows. _finish_single must clear both key forms readers try.
+    """
+    from learning_platform.cache import pipeline_cache
+    from learning_platform.core.source_identity import document_id_for_path, stable_doc_id
+    from learning_platform.infrastructure.persistence.repositories.document_process import (
+        DocumentProcessRepository,
+    )
+    from learning_platform.poller import FilePoller
+
+    abs_path = "/tmp/cache_inv.pdf"
+    hex_key = stable_doc_id(abs_path)
+    uuid_key = str(document_id_for_path(abs_path))
+    assert hex_key != uuid_key  # the two reader key forms really differ
+    sentinel, control = object(), object()
+    pipeline_cache.set(hex_key, sentinel)
+    pipeline_cache.set(uuid_key, sentinel)
+    pipeline_cache.set("unrelated-doc", control)
+    try:
+        async with session_factory() as session:
+            repo = DocumentProcessRepository(session)
+            row = await repo.create_entry("p.pdf", abs_path, run_mode="default")
+            await session.commit()
+            row_id = row.id
+
+        poller = FilePoller(
+            upload_path=str(tmp_path),
+            session_factory=session_factory,
+            service=object(),
+        )
+        summary = {"units_total": 2, "units_complete": 2, "units_failed": 0, "attached": 1}
+        with patch(
+            "learning_platform.pipeline.document.runner.run_pipeline",
+            new=AsyncMock(return_value=summary),
+        ):
+            await poller._try_process(
+                await _processing_row(session_factory, row_id),
+            )
+
+        assert pipeline_cache.get(hex_key) is None
+        assert pipeline_cache.get(uuid_key) is None
+        assert pipeline_cache.get("unrelated-doc") is control
+        async with session_factory() as session:
+            repo = DocumentProcessRepository(session)
+            done = await repo.find_by_id(row_id)
+            assert done is not None and done.status == "completed"
+    finally:
+        pipeline_cache.invalidate(hex_key)
+        pipeline_cache.invalidate(uuid_key)
+        pipeline_cache.invalidate("unrelated-doc")
+
+
+async def test_poller_total_failure_preserves_cache(session_factory, tmp_path) -> None:
+    """No progress landed => the last good cached result stays (best available)."""
+    from learning_platform.cache import pipeline_cache
+    from learning_platform.core.source_identity import stable_doc_id
+    from learning_platform.infrastructure.persistence.repositories.document_process import (
+        DocumentProcessRepository,
+    )
+    from learning_platform.poller import FilePoller
+
+    abs_path = "/tmp/cache_keep.pdf"
+    hex_key = stable_doc_id(abs_path)
+    sentinel = object()
+    pipeline_cache.set(hex_key, sentinel)
+    try:
+        async with session_factory() as session:
+            repo = DocumentProcessRepository(session)
+            row = await repo.create_entry("p.pdf", abs_path, run_mode="default")
+            await session.commit()
+            row_id = row.id
+
+        poller = FilePoller(
+            upload_path=str(tmp_path),
+            session_factory=session_factory,
+            service=object(),
+        )
+        summary = {"units_total": 2, "units_complete": 0, "units_failed": 2, "attached": 0}
+        with patch(
+            "learning_platform.pipeline.document.runner.run_pipeline",
+            new=AsyncMock(return_value=summary),
+        ):
+            await poller._try_process(
+                await _processing_row(session_factory, row_id),
+            )
+
+        assert pipeline_cache.get(hex_key) is sentinel
+    finally:
+        pipeline_cache.invalidate(hex_key)

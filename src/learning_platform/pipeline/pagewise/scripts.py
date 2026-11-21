@@ -1539,6 +1539,18 @@ def _looks_like_math(text: str) -> bool:
         # Single-letter diagram symbols ("P₂", "x") are labels, even
         # though recovery marks them with subscripts.
         return False
+    # Sentence veto (generic typography, not content): a fragment reading
+    # as a sentence — 3+ letter-words and terminal period — is prose even
+    # when it embeds a relation ("no y-intercept (b = 0)."). Equations
+    # don't narrate. Stripped of the trailing period first so parenthetical
+    # closers ("…0).") still count.
+    _tail = t.rstrip(")]}'\"")
+    if _tail.endswith("."):
+        core = _tail[:-1].strip()
+        # 2+ letter-words: equations rarely narrate ("F = kx" has one);
+        # sentences do ("no y-intercept (b = 0)" has no+intercept).
+        if len(re.findall(r"[A-Za-z]{2,}", core)) >= 2:
+            return False
     if re.search(r"[=√∫∑∂∏∞^_]|\\(?:frac|sqrt|rho|Delta|cdot|times|div)", t):
         return True
     if re.search(r"[½¼¾]", t):

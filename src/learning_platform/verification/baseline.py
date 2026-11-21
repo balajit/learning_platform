@@ -1,10 +1,10 @@
-"""Step-0 calibration: bank the Pipeline 2 baseline scorecard (spec §3.2).
+"""Step-0 calibration: bank the pipeline baseline scorecard.
 
-Reads stored page rows for a completed Pipeline 2 process and runs the
+Reads stored page rows for a completed process and runs the
 harness against native ground truth. Usage:
 
     .venv/bin/python -m learning_platform.verification.baseline \\
-        /path/to/doc.pdf <process-uuid> <out-dir> [--pipeline pipeline2]
+        /path/to/doc.pdf <process-uuid> <out-dir> [--pipeline pipeline]
 """
 
 from __future__ import annotations
@@ -44,13 +44,13 @@ def main(argv: list[str]) -> int:
         print(__doc__)
         return 2
     abs_path, process_id, out_dir = argv[1], argv[2], argv[3]
-    pipeline = argv[4] if len(argv) > 4 else "pipeline2"
+    pipeline = argv[4] if len(argv) > 4 else "pipeline"
     from learning_platform.verification.harness import run_document
 
     pages = asyncio.run(_fetch_pages(process_id))
     print(f"pages: {len(pages)}")
     whole = run_document(abs_path, pages, pipeline, out_dir)
-    Path(out_dir, "baseline_p2.json").write_text(json.dumps(whole, indent=2))
+    Path(out_dir, "baseline.json").write_text(json.dumps(whole, indent=2))
     print(f"verdict: {whole['verdict']} "
           f"({whole['pages_passed']}/{whole['pages_total']} pages pass)")
     return 0

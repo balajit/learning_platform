@@ -1,4 +1,4 @@
-"""Unit tests for the Agent Pipeline (Pipeline 3).
+"""Unit tests for the agent pipeline.
 
 Tests cover:
 - AgentPipeline.run() — happy path with mocked CuratorAgent and BookRepository

@@ -1,4 +1,4 @@
-"""Pipeline 3 page grid — pure bbox structure, zero text reads.
+"""Document pipeline page grid — pure bbox structure, zero text reads.
 
 Stage-1 helper (segment): projects line bboxes onto x/y bands, assigns
 each line a (col_id, row_id) cell, and answers relation queries the

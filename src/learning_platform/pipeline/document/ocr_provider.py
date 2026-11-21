@@ -1,4 +1,4 @@
-"""Pipeline 3 OCR provider — torch-backed RapidOCR (spec §4, DETECT).
+"""Document pipeline OCR provider — torch-backed RapidOCR.
 
 Fenced behind the ``OcrProvider`` protocol in ``detect.py``: the stage calls
 ``ocr_region``; this module owns engine construction. Torch backend (not
@@ -41,7 +41,7 @@ def _get_engine():
             "Cls.engine_type": EngineType.TORCH,
             "Rec.engine_type": EngineType.TORCH,
         })
-        _LOG.info("pipeline3: RapidOCR torch engine initialized")
+        _LOG.info("pipeline: RapidOCR torch engine initialized")
         return _engine
 
 

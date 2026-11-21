@@ -10,7 +10,7 @@ from learning_platform.infrastructure.persistence.models.base import Base
 
 
 class AgentProcessRow(Base):
-    """Job queue row for Pipeline 3 (Agent Pipeline).
+    """Job queue row for the agent pipeline.
 
     Created by BookPipeline when book assembly succeeds.
     Consumed by AgentProcessPoller.

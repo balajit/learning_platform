@@ -1,6 +1,6 @@
 """Canonical Book model — structured representation of a processed document.
 
-A CanonicalBook is produced by the Book Assembler pipeline (Pipeline 2).
+A CanonicalBook is produced by the book assembler stage.
 It organises LearningUnit nodes into a hierarchy:
 
     Chapter  (≈ LearningUnit MODULE/COURSE)

@@ -1,4 +1,4 @@
-"""ORM models for Agent Pipeline (Pipeline 3) output tables.
+"""ORM models for agent pipeline output tables.
 
 Each row type corresponds to the output of one sub-agent and maps to
 a dedicated ``lp_`` prefixed table.

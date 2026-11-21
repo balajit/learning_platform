@@ -1,9 +1,9 @@
-"""Pipeline 2 — Book Assembly Pipeline.
+"""Book assembly pipeline.
 
-Reads persisted Pipeline 1 artifacts (LearningUnits, CanonicalDocument)
+Reads persisted document artifacts (CanonicalDocument, learning units)
 for a given document_id, assembles a CanonicalBook, and persists it.
 
-This pipeline is independent of Pipeline 1 and can be re-run when the
+This stage is independent of the document pipeline and can be re-run when the
 book assembly logic changes without re-parsing the original document.
 """
 
@@ -110,7 +110,7 @@ class BookPipeline:
             len(book.chapters),
         )
 
-        # Enqueue Pipeline 3 (Agent Pipeline)
+        # Enqueue the agent pipeline
         await self._agent_process_repo.create_entry(
             str(document_id), document_process_id=document_process_id
         )

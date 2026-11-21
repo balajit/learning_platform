@@ -88,7 +88,7 @@ def native_census(page) -> dict:
         if _MATH_HINT_RE.search(t) and not _CJK_RE.search(t):
             math_lines += 1
 
-    from learning_platform.pipeline.v3.markers import is_glyph_image
+    from learning_platform.pipeline.document.markers import is_glyph_image
 
     images = [i for i in (page.get_images(full=True) or []) if not is_glyph_image(i)]
     img_area = 0.0

@@ -144,6 +144,7 @@ async def _enqueue_agents_only(
     """
     from pathlib import Path
 
+    from learning_platform.core.source_identity import document_id_for_path
     from learning_platform.infrastructure.persistence.repositories.agent_process import (
         AgentProcessRepository,
     )
@@ -153,10 +154,9 @@ async def _enqueue_agents_only(
     from learning_platform.infrastructure.persistence.repositories.document_process import (
         DocumentProcessRepository,
     )
-    from learning_platform.pipeline.v3.identity import pipeline_doc_id
 
     abs_path = str(Path(source).resolve())
-    book = await BookRepository(session).find_by_document(pipeline_doc_id(abs_path))
+    book = await BookRepository(session).find_by_document(document_id_for_path(abs_path))
     if book is None:
         raise HTTPException(
             status_code=404,
@@ -170,13 +170,13 @@ async def _enqueue_agents_only(
         )
     latest = await proc_repo.find_latest_by_abs_path(abs_path)
     row = await AgentProcessRepository(session).create_entry(
-        pipeline_doc_id(abs_path), latest.id if latest is not None else None
+        document_id_for_path(abs_path), latest.id if latest is not None else None
     )
     await session.commit()
     return row.id  # type: ignore[return-value]
 
 
-async def _enqueue_pipeline3(
+async def _enqueue_document(
     session: AsyncSession, doc_id: UUID, source: str, run_agents: bool = False
 ) -> UUID:
     """Create a process row for an upload-resolved file.
@@ -258,7 +258,7 @@ async def process_document(
             },
         )
 
-    process_id = await _enqueue_pipeline3(session, doc_id, source, run_agents)
+    process_id = await _enqueue_document(session, doc_id, source, run_agents)
     return ProcessAcceptedResponse(doc_id=doc_id, process_id=process_id)
 
 
@@ -332,7 +332,7 @@ async def enrich_document(
     source_path = await run_in_threadpool(resolve_uploaded_source, upload_dir, doc_id)
     source = str(source_path)
 
-    process_id = await _enqueue_pipeline3(session, doc_id, source, run_agents)
+    process_id = await _enqueue_document(session, doc_id, source, run_agents)
     return JSONResponse(
         status_code=202,
         content={

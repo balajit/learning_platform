@@ -1,4 +1,4 @@
-"""Domain models for the Agent Pipeline (Pipeline 3).
+"""Domain models for the agent pipeline.
 
 These Pydantic models represent the structured output produced by the
 CuratorAgent orchestrator and its sub-agents after book assembly completes.

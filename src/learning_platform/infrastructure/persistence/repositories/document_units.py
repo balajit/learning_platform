@@ -1,4 +1,4 @@
-"""Repositories for pipeline2 unit/page tracking rows."""
+"""Repositories for unit/page tracking rows."""
 
 from __future__ import annotations
 

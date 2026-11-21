@@ -1,4 +1,4 @@
-"""Repository tests for pipeline2 unit/page tracking rows (sqlite in-memory)."""
+"""Repository tests for unit/page tracking rows (sqlite in-memory)."""
 
 from __future__ import annotations
 
@@ -26,7 +26,7 @@ async def _process_id(session) -> uuid.UUID:
     )
 
     row = DocumentProcessRow(
-        source="796/x.pdf", abs_path="/tmp/x.pdf", status="pending", run_mode="pagewise"
+        source="796/x.pdf", abs_path="/tmp/x.pdf", status="pending", run_mode="default"
     )
     session.add(row)
     await session.flush()

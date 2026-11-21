@@ -1,24 +1,24 @@
 """Pass-0 tests over the real-document fixture bank (no synthetic lines).
 
-Bank: tests/fixtures/v3_bank/*.json — raw native spans from 10
+Bank: tests/fixtures/span_bank/*.json — raw native spans from 10
 math-bearing pages. Assertions are structural properties, never
 golden outputs, so they generalize instead of freezing behavior.
 """
 import json
 from pathlib import Path
 
-from learning_platform.pipeline.v3.grid import build_page_grid
-from learning_platform.pipeline.v3.models import Line, Span
-from learning_platform.pipeline.v3.scripts import mark_row_scripts
+from learning_platform.pipeline.document.grid import build_page_grid
+from learning_platform.pipeline.document.models import Line, Span
+from learning_platform.pipeline.document.scripts import mark_row_scripts
 
-BANK = Path(__file__).resolve().parents[1] / "fixtures" / "v3_bank"
+BANK = Path(__file__).resolve().parents[1] / "fixtures" / "span_bank"
 
 
 def load_bank():
     pages = []
     for f in sorted(BANK.glob("*.json")):
         pages.append((f.name, json.loads(f.read_text())))
-    assert pages, "fixture bank is empty — run scripts/build_v3_bank.py"
+    assert pages, "fixture bank is empty — run scripts/build_span_bank.py"
     return pages
 
 
@@ -102,7 +102,7 @@ def test_bank_subscripts_are_small_and_low():
 
 
 def _as_block(lines):
-    from learning_platform.pipeline.v3.models import Block, BlockKind
+    from learning_platform.pipeline.document.models import Block, BlockKind
     x0 = min(ln.bbox[0] for ln in lines)
     y0 = min(ln.bbox[1] for ln in lines)
     x1 = max(ln.bbox[2] for ln in lines)
@@ -114,7 +114,7 @@ def test_bank_cluster_veto_has_base_letter():
     """Every cluster veto must name a real base: re-derive the base
     letter independently (plain boxes, no marks) for each vetoed line.
     """
-    from learning_platform.pipeline.v3.detect import _subscript_cluster
+    from learning_platform.pipeline.document.detect import _subscript_cluster
     checked = 0
     for name, page in load_bank():
         lines, _ = run_pass0(page)

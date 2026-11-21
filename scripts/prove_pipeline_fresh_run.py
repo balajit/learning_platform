@@ -1,8 +1,8 @@
-"""Fresh P3 proof run: new path identity -> pipeline3 -> attach -> verify rows.
+"""Fresh proof run: path identity -> pipeline -> attach -> verify rows.
 
-Usage: DATABASE_URL=... .venv/bin/python scripts/prove_p3_fresh_run.py <abs_pdf_path>
+Usage: DATABASE_URL=... .venv/bin/python scripts/prove_pipeline_fresh_run.py <abs_pdf_path>
 Asserts: run completes, exactly 1 book attached, units complete, served
-rows carry v3_kind/item_levels/layout_row and no raw PUA.
+rows carry layout roles/item_levels/layout_row and no raw PUA.
 """
 
 from __future__ import annotations
@@ -32,9 +32,9 @@ async def main(abs_path: str) -> dict:
         DocumentPageRepository,
         DocumentUnitRepository,
     )
-    from learning_platform.pipeline.v3.identity import pipeline_doc_id
-    from learning_platform.pipeline.v3.runner import run_pipeline3
-    from learning_platform.pipeline.v3.markers import PUA_RE
+    from learning_platform.core.source_identity import document_id_for_path
+    from learning_platform.pipeline.document.runner import run_pipeline
+    from learning_platform.pipeline.document.markers import PUA_RE
 
     from pathlib import Path
 
@@ -58,17 +58,17 @@ async def main(abs_path: str) -> dict:
         pid = row.id
     print("process:", pid, flush=True)
 
-    summary = await run_pipeline3(uuid.UUID(str(pid)), resolved, factory)
+    summary = await run_pipeline(uuid.UUID(str(pid)), resolved, factory)
     print("summary:", summary, flush=True)
     assert summary.get("attached") == 1, summary
     assert summary.get("units_total", 0) >= 1, summary
     assert summary.get("units_failed", 1) == 0, summary
     assert summary.get("units_complete") == summary.get("units_total"), summary
 
-    doc_id = pipeline_doc_id(resolved)
+    doc_id = document_id_for_path(resolved)
     async with factory() as session:
         book = await BookRepository(session).find_by_document(doc_id)
-        assert book is not None, "no book attached for fresh P3 doc"
+        assert book is not None, "no book attached for fresh doc"
         units = await DocumentUnitRepository(session).find_by_process(
             uuid.UUID(str(pid))
         )

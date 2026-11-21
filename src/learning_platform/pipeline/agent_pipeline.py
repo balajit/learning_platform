@@ -1,10 +1,10 @@
-"""Pipeline 3 — Agent Pipeline.
+"""Agent pipeline.
 
 Reads the persisted CanonicalBook for a given document_id, runs the
 CuratorAgent orchestrator over all lessons, and delegates all DB writes
 to the sub-agents (output rows) and repositories (lesson progress/completion).
 
-This pipeline is independent of Pipeline 2 (BookPipeline) and can be
+This stage is independent of book assembly and can be
 re-run without re-assembling the book.
 """
 

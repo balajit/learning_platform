@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
-from learning_platform.pipeline.v3.markers import (
+from learning_platform.pipeline.document.markers import (
     BULLET_RE,
     PUA_RE,
     SUB_BULLET_RE,
@@ -255,7 +255,7 @@ def extract_page_view(abs_path: str, page_no: int):
                 view.columns.append((min(band), max(band) + 60.0))
 
         # Figure art: embedded image rects (glyph-substitute rasters excluded).
-        from learning_platform.pipeline.v3.markers import is_glyph_image
+        from learning_platform.pipeline.document.markers import is_glyph_image
 
         for info in page.get_images(full=True):
             if is_glyph_image(info):

@@ -40,7 +40,7 @@ PAGE_SCANNED = "scanned"  # PyMuPDF text captured
 PAGE_ENRICHED = "enriched"  # normalizer + enricher applied
 PAGE_FULL = "full"  # deep capture merged (images/formulas/tables)
 
-# ── Stage names (pipeline2 vocabulary) ─────────────────────────────────────
+# ── Stage names (per-unit pipeline stages) ─────────────────────────────────
 STAGE_PRESCAN = "prescan"
 STAGE_SCAN = "scan"
 STAGE_ENRICH = "enrich"
@@ -57,7 +57,7 @@ STAGE_FAILED = "failed"
 
 
 class DocumentUnitRow(Base):
-    """One division-plan entry for a pipeline2 (pagewise) run."""
+    """One division-plan entry for a document pipeline run."""
 
     __tablename__ = "lp_document_units"
 
@@ -85,7 +85,7 @@ class DocumentUnitRow(Base):
 
 
 class DocumentPageRow(Base):
-    """Per-page scan output + needs-catalog flags for a pipeline2 run."""
+    """Per-page scan output + needs-catalog flags for a pipeline run."""
 
     __tablename__ = "lp_document_pages"
     __table_args__ = (
@@ -123,7 +123,7 @@ class DocumentPageRow(Base):
 
 
 class UnitStageStatusRow(Base):
-    """Per-unit, per-stage outcome for pipeline2 runs (incl. degraded)."""
+    """Per-unit, per-stage outcome for pipeline runs (incl. degraded)."""
 
     __tablename__ = "lp_unit_stage_status"
     __table_args__ = (

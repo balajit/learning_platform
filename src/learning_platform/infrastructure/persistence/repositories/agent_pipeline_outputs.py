@@ -1,4 +1,4 @@
-"""Repository for Agent Pipeline (Pipeline 3) output tables.
+"""Repository for agent pipeline output tables.
 
 Provides bulk-insert and per-lesson cleanup helpers for each sub-agent's output type.
 """

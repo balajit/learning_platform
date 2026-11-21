@@ -43,7 +43,7 @@ def test_recall_pass(tmp_path) -> None:
     _pdf_with_text(pdf, ["The quick brown fox jumps.", "Second line here."])
     nodes = [_node("paragraph", "The quick brown fox jumps."),
              _node("paragraph", "Second line here.")]
-    card = run_page(pdf, 1, nodes, "pipeline2")
+    card = run_page(pdf, 1, nodes, "pipeline")
     assert card["checks"]["recall"]["status"] == "pass"
     assert card["checks"]["attribution"]["status"] == "pass"
 
@@ -54,7 +54,7 @@ def test_recall_fail_on_missing(tmp_path) -> None:
     pdf = str(tmp_path / "t.pdf")
     _pdf_with_text(pdf, ["Alpha beta gamma delta.", "Epsilon zeta eta theta."])
     nodes = [_node("paragraph", "Alpha beta gamma delta.")]
-    card = run_page(pdf, 1, nodes, "pipeline2")
+    card = run_page(pdf, 1, nodes, "pipeline")
     assert card["checks"]["recall"]["status"] in ("degraded", "fail")
 
 
@@ -64,7 +64,7 @@ def test_attribution_wrong_page(tmp_path) -> None:
     pdf = str(tmp_path / "t.pdf")
     _pdf_with_text(pdf, ["Hello world."])
     nodes = [_node("paragraph", "Hello world.", page=7)]
-    card = run_page(pdf, 1, nodes, "pipeline2")
+    card = run_page(pdf, 1, nodes, "pipeline")
     assert card["checks"]["attribution"]["status"] == "fail"
 
 
@@ -79,7 +79,7 @@ def test_equation_drift_flagged(tmp_path) -> None:
         _node("equation", "v = x/t",
               box={"x": 72, "y": 700, "width": 100, "height": 12}),
     ]
-    card = run_page(pdf, 1, nodes, "pipeline2")
+    card = run_page(pdf, 1, nodes, "pipeline")
     assert card["checks"]["equations"]["status"] in ("degraded", "fail")
 
 
@@ -91,7 +91,7 @@ def test_label_hygiene_violations(tmp_path) -> None:
     labels = [f"label{i}" for i in range(20)] + [
         "This is a full sentence that should never be a figure label at all"]
     nodes = [_node("figure", "", meta={"figure_labels": labels})]
-    card = run_page(pdf, 1, nodes, "pipeline2")
+    card = run_page(pdf, 1, nodes, "pipeline")
     assert card["checks"]["figures_tables_labels"]["status"] == "degraded"
 
 
@@ -102,5 +102,5 @@ def test_duplicates_flagged(tmp_path) -> None:
     _pdf_with_text(pdf, ["Same line twice."])
     nodes = [_node("paragraph", "Same line twice."),
              _node("paragraph", "Same line twice.")]
-    card = run_page(pdf, 1, nodes, "pipeline2")
+    card = run_page(pdf, 1, nodes, "pipeline")
     assert card["checks"]["duplicates"]["status"] == "degraded"
