@@ -74,6 +74,7 @@ def resolve_page(layout: PageLayout, page=None) -> PageLayout:
     # only when the prose gates accept them, never by position.
     _rejoin_continuations(layout)
     _coalesce_formula_blocks(layout)
+    _split_math_anchors(layout)
     _merge_math_groups(layout)
     _split_mixed_blocks(layout)
     # Inline shards cluster AFTER math roles settle: sub/superscripts and
@@ -92,6 +93,9 @@ def resolve_page(layout: PageLayout, page=None) -> PageLayout:
     _enforce_list_heads(layout)
     _merge_list_runs(layout)
     _split_ink_row_bullets(layout)
+    # Straddle cut has the final say on block shape: list-run merging
+    # would otherwise re-glue a head/tail split across equation rows.
+    _split_straddling_blocks(layout)
     _segregate_chrome(layout)
     _fold_table_text(layout, page)
     _attach_labels(layout)
@@ -486,6 +490,59 @@ def _join_same_line_splits(layout: PageLayout) -> None:
             if not joined:
                 merged.append(block)
         col.blocks[:] = merged
+
+
+def _split_straddling_blocks(layout: PageLayout) -> None:
+    """Cut prose/bullet blocks spanning an emitted equation band.
+
+    Grid is ground truth: a block whose lines lie both above and below an
+    equation y-band in an overlapping x-range straddles placed math. Emit
+    order would read the whole block before the equations. Split into
+    head/tail blocks so natural y-order interleaves correctly. Only
+    splits around equation bands with x-overlap; short blocks and
+    non-overlapping bands never qualify.
+    """
+    for col in layout.columns:
+        eq_bands = [(b.bbox[0], b.bbox[1], b.bbox[2], b.bbox[3])
+                    for b in col.blocks
+                    if b.kind == BlockKind.EQUATION_SET and b.lines]
+        if not eq_bands:
+            continue
+        out: list = []
+        for block in col.blocks:
+            if block.kind not in (BlockKind.PROSE, BlockKind.BULLET_LIST) or len(block.lines) < 3:
+                out.append(block)
+                continue
+            cut = None
+            for (ex0, ey0, ex1, ey1) in eq_bands:
+                above = [ln for ln in block.lines if ln.bbox[3] <= ey0]
+                below = [ln for ln in block.lines if ln.bbox[1] >= ey1]
+                if not above or not below:
+                    continue
+                bx0 = min(ln.bbox[0] for ln in block.lines)
+                bx1 = max(ln.bbox[2] for ln in block.lines)
+                if min(bx1, ex1) - max(bx0, ex0) <= 0:
+                    continue
+                # Split at the first below-band line; lines overlapping the
+                # band stay with the head (never cut inside a line).
+                idx = next(i for i, ln in enumerate(block.lines) if ln.bbox[1] >= ey1)
+                if 0 < idx < len(block.lines):
+                    cut = idx
+                    break
+            if cut is None:
+                out.append(block)
+                continue
+            from learning_platform.pipeline.document.models import Block as _Block
+            for run in (block.lines[:cut], block.lines[cut:]):
+                x0 = min(ln.bbox[0] for ln in run)
+                y0 = min(ln.bbox[1] for ln in run)
+                x1 = max(ln.bbox[2] for ln in run)
+                y1 = max(ln.bbox[3] for ln in run)
+                out.append(_Block(kind=block.kind, lines=list(run), bbox=(x0, y0, x1, y1),
+                                  grid_col=block.grid_col, grid_row0=block.grid_row0,
+                                  grid_row1=block.grid_row1, section=block.section,
+                                  role_confidence=block.role_confidence))
+        col.blocks[:] = out
 
 
 def _split_mixed_blocks(layout: PageLayout) -> None:
@@ -964,6 +1021,19 @@ def _reclaim_orphan_stubs(layout: PageLayout) -> None:
                 continue
             if len(stub.text.strip()) > 8 or not stub.text.strip():
                 continue
+            # Figure-edge words stay with their band: a stub overlapping
+            # figure art (expanded by half its own height, never points)
+            # is art-adjacent ink, not a stranded sentence fragment.
+            _sh = max(stub.bbox[3] - stub.bbox[1], 0.1)
+            _hit = False
+            for _fb in [b.bbox for b in layout.blocks_in_order()
+                        if b.kind == BlockKind.FIGURE]:
+                if (stub.bbox[0] < _fb[2] + 0.5 * _sh and stub.bbox[2] > _fb[0] - 0.5 * _sh
+                        and stub.bbox[1] < _fb[3] + 0.5 * _sh and stub.bbox[3] > _fb[1] - 0.5 * _sh):
+                    _hit = True
+                    break
+            if _hit:
+                continue
             head = stub.text.strip()[:1]
             head_ok = not head.isalpha() or head.islower()
             best: tuple = (None, None, float("inf"))
@@ -1399,6 +1469,153 @@ def _coalesce_formula_blocks(layout: PageLayout) -> None:
             ln.is_display_math = True
 
 
+def _split_math_anchors(layout: PageLayout) -> None:
+    """Split equation ink off prose lines (preserve-or-promote).
+
+    A math symbol (= etc.) is definite evidence — rescan neighbors for
+    slipped math ink instead of demanding the whole line prove math.
+    Absorb rule is ink-only: script-marked, small-size, symbol-font, or
+    relation/operator spans; single text-font letters only when bridged
+    between absorbed tokens. Stop at multi-letter text words and sentence
+    punctuation. The absorbed run splits out as its own math line (same
+    grid cell) and joins normal D5 assembly; remnants stay prose.
+    False alarms (anchor with no math ink around it) dissolve.
+    """
+    import re as _re
+    _anchor = _re.compile(r"[=≠≤≥≈∝+\-−×÷*/→]")
+    for col in layout.columns:
+        for block in col.blocks:
+            if block.kind in (BlockKind.FIGURE, BlockKind.TABLE, BlockKind.HEADING):
+                continue
+            new_lines: list = []
+            for ln in list(block.lines):
+                if ln.is_display_math or not ln.spans:
+                    new_lines.append(ln)
+                    continue
+                if not _anchor.search(ln.text or ""):
+                    new_lines.append(ln)
+                    continue
+                if _is_sentence(ln.text or ""):
+                    # A narrating sentence keeps its inline callout;
+                    # trailing-head rescue handles non-sentences (p8).
+                    # Still allow a trailing equation tail after a comma.
+                    if not _re.search(r",\s*\S{1,8}\s*=?\s*$", ln.text or ""):
+                        new_lines.append(ln)
+                        continue
+                try:
+                    body = max((s.size for s in ln.spans if s.text.strip()), default=0.0)
+                except Exception:
+                    body = 0.0
+                spans = list(ln.spans)
+
+                def _core(i: int) -> bool:
+                    s = spans[i]
+                    t = str(getattr(s, "text", ""))
+                    if not t.strip():
+                        return False
+                    if _anchor.search(t):
+                        return True
+                    if str(getattr(s, "script_role", "none")) in ("sub", "super", "arrow"):
+                        return True
+                    try:
+                        if body and float(s.size or 0) < body - 0.5:
+                            return True
+                    except Exception:
+                        pass
+                    f = str(getattr(s, "font", "") or "")
+                    if "Symbol" in f or "Math" in f or "Cambria" in f:
+                        return True
+                    bare = t.strip()
+                    if len(bare) == 1 and not bare.isalnum():
+                        return True
+                    return False
+
+                # Locate anchor spans; expand each into a run.
+                done = False
+                for ai in range(len(spans)):
+                    if not _anchor.search(str(getattr(spans[ai], "text", ""))):
+                        continue
+                    lo, hi = ai, ai
+                    while lo - 1 >= 0:
+                        t = str(getattr(spans[lo - 1], "text", ""))
+                        bare = t.strip()
+                        if _core(lo - 1):
+                            lo -= 1
+                            continue
+                        if len(bare) == 1 and bare.isalpha() and lo - 2 >= 0 and _core(lo - 2):
+                            lo -= 1
+                            continue
+                        break
+                    while hi + 1 < len(spans):
+                        t = str(getattr(spans[hi + 1], "text", ""))
+                        bare = t.strip()
+                        if _core(hi + 1):
+                            hi += 1
+                            continue
+                        if len(bare) == 1 and bare.isalpha() and hi + 2 < len(spans) and _core(hi + 2):
+                            hi += 1
+                            continue
+                        break
+                    run = spans[lo:hi + 1]
+                    run_text = "".join(s.text for s in run)
+                    if not _RELATION_RE.search(run_text):
+                        continue
+                    words = _re.findall(r"[A-Za-z]{3,}", run_text)
+                    if len(words) >= 2:
+                        continue
+                    if not any(_core(k) for k in range(lo, hi + 1)):
+                        continue
+                    # Trailing-head only: the math run must reach the line
+                    # end (modulo closing punct). Mid-line inline mentions
+                    # ('p=mv is linear ...', 'Ug=mgh, is useful ...') stay
+                    # inline — splitting them shatters narration into
+                    # display equations plus fragments.
+                    tail = spans[hi + 1:]
+                    if tail and _re.search(r"[A-Za-z0-9]", "".join(s.text for s in tail)):
+                        continue
+                    # Split: head | math run | tail.
+                    from learning_platform.pipeline.document.models import Line as _Line
+                    y0, y1 = ln.bbox[1], ln.bbox[3]
+                    def _mk(ss, math: bool):
+                        if not ss:
+                            return None
+                        xs = [s.bbox[0] for s in ss] + [s.bbox[2] for s in ss]
+                        nl = _Line(spans=list(ss), bbox=(min(xs), y0, max(xs), y1),
+                                  bullet="none" if math else ln.bullet,
+                                  is_display_math=bool(math),
+                                  symbol_ink=ln.symbol_ink,
+                                  reading_index=ln.reading_index,
+                                  stream_index=ln.stream_index,
+                                  grid_col=int(getattr(ln, "grid_col", -1)),
+                                  grid_row=int(getattr(ln, "grid_row", -1)))
+                        return nl
+                    head, tail = spans[:lo], spans[hi + 1:]
+                    # Head keeps prose only when it holds words; stray
+                    # markers/operators ride with the math.
+                    if head and not _re.search(r"[A-Za-z0-9]", "".join(s.text for s in head)):
+                        head = []
+                    if head:
+                        h = _mk(head, False)
+                        if h:
+                            new_lines.append(h)
+                    m = _mk(run, True)
+                    if m:
+                        new_lines.append(m)
+                    if tail and _re.search(r"[A-Za-z0-9]", "".join(s.text for s in tail)):
+                        tln = _mk(tail, False)
+                        if tln:
+                            new_lines.append(tln)
+                    elif tail:
+                        # Trailing punct/operators rejoin the math run.
+                        if m is not None:
+                            m.spans.extend(list(tail))
+                    done = True
+                    break
+                if not done:
+                    new_lines.append(ln)
+            block.lines[:] = new_lines
+
+
 def _merge_math_groups(layout: PageLayout) -> None:
     """Assemble display equations across sliver bands (D5).
 
@@ -1653,17 +1870,32 @@ def _segregate_chrome(layout: PageLayout) -> None:
         t = ln.text.strip()
         if not t:
             return None
+        # Title rescue: a one-off chapter title is not a repeating header.
+        # Running heads are regular-weight body size; titles are bold or
+        # oversize relative to the page's own median. Never stash those.
+        try:
+            _sizes = [s.size for s in ln.spans if s.text.strip() and s.size > 0]
+            _med = sorted(s.size for b in layout.blocks_in_order() for l in b.lines for s in l.spans if s.size > 0)
+            _med = _med[len(_med) // 2] if _med else 0.0
+            _all_bold = bool(_sizes) and all(s.is_bold for s in ln.spans if s.text.strip())
+            _big = bool(_med) and max(_sizes) > 1.2 * _med
+            if _all_bold or _big:
+                return None
+        except Exception:
+            pass
         x0, y0, x1, y1 = ln.bbox
+        _ph = float(getattr(layout, "height", 0.0) or 792.0)
         # Margin page numbers: digits-only ('Page: N') in the strips.
-        in_margin = y0 < 45.0 or y1 > layout.height - 45.0
+        # Strip depth is page-relative (was fixed 45pt).
+        in_margin = y0 < 0.06 * _ph or y1 > _ph - 0.06 * _ph
         if in_margin and _PAGE_NUMBER_RE.match(ln.text) and len(t) < 40:
-            return "footer" if y0 > layout.height / 2 else "header"
+            return "footer" if y0 > _ph / 2 else "header"
         # Header strip: short furniture above the body start. Headings
-        # (titles) and math stay; body prose starts at y >= 73.
-        if y0 < 72.0 and len(t) < 80:
+        # (titles) and math stay; body prose starts near the top tenth.
+        if y0 < 0.09 * _ph and len(t) < 80:
             return "header"
         # Footer strip: bottom-of-page furniture.
-        if y0 > layout.height - 70.0 and len(t) < 80:
+        if y0 > _ph - 0.09 * _ph and len(t) < 80:
             return "footer"
         # Rail band: short lines living in a census rail band. Without a
         # rail band there is no rail furniture: narrow left content

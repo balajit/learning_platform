@@ -43,3 +43,58 @@ def calibrate_gaps(gaps: list[float], med_h: float) -> dict:
     wrap = min(mlo, 1.0 * med_h)
     break_gap = min(max((mlo + mhi) / 2.0, 0.6 * med_h), 3.0 * med_h)
     return {"wrap_gap": wrap, "break_gap": break_gap, "sparse": False, "method": "calibrated"}
+
+
+def calibrate_sizes(sizes: list[float]) -> dict:
+    """Split a page's type sizes into body vs small classes.
+
+    Uses the largest relative gap in sorted unique sizes. Bimodal pages
+    (12pt + 7.92pt like Review2 p5) split themselves; uniform pages yield
+    no small class. No fixed ratio.
+    Returns {"body_size", "small_size" (0.0 when none), "method"}.
+    """
+    vals = sorted({round(float(s), 1) for s in sizes if s and s > 0})
+    if len(vals) < 2:
+        body = vals[0] if vals else 0.0
+        return {"body_size": body, "small_size": 0.0, "method": "fallback"}
+    best_i, best_gap = -1, 0.0
+    for i in range(len(vals) - 1):
+        lo = vals[i]
+        if lo <= 0:
+            continue
+        gap = (vals[i + 1] - lo) / lo
+        if gap > best_gap:
+            best_gap, best_i = gap, i
+    # Inseparable (continuous sizes): no small class.
+    if best_i < 0 or best_gap < 0.08:
+        return {"body_size": vals[-1], "small_size": 0.0, "method": "legacy"}
+    small = vals[best_i]
+    body = vals[-1]
+    return {"body_size": body, "small_size": small, "method": "calibrated"}
+
+
+def calibrate_indent(marker_x0s: list[float], width: float) -> dict:
+    """Derive indent/col-snap steps from the page's own marker columns.
+
+    Clusters marker x0s; the smallest positive inter-cluster step owns the
+    indent threshold. Sparse pages fall back (0.0 = unset → legacy).
+    """
+    xs = sorted(float(x) for x in marker_x0s)
+    if len(xs) < 4:
+        return {"indent_step": 0.0, "col_snap": 0.0, "method": "fallback"}
+    clusters: list[list[float]] = [[xs[0]]]
+    for x in xs[1:]:
+        if x - clusters[-1][-1] <= max(8.0, 0.01 * (width or 612.0)):
+            clusters[-1].append(x)
+        else:
+            clusters.append([x])
+    centers = sorted(sum(c) / len(c) for c in clusters if c)
+    if len(centers) < 2:
+        return {"indent_step": 0.0, "col_snap": 0.0, "method": "fallback"}
+    steps = sorted(b - a for a, b in zip(centers, centers[1:]) if b > a)
+    steps = [s for s in steps if s > 1.0]
+    if not steps:
+        return {"indent_step": 0.0, "col_snap": 0.0, "method": "fallback"}
+    indent = steps[0]
+    return {"indent_step": float(indent), "col_snap": float(min(indent / 2.0, 12.0)),
+            "method": "calibrated"}

@@ -98,7 +98,11 @@ class FindTablesProvider:
             if r is None:
                 continue
             w, h = float(r.x1 - r.x0), float(r.y1 - r.y0)
-            if w > 30.0 and h > 20.0:
+            try:
+                _pw, _ph = float(page.rect.width), float(page.rect.height)
+            except Exception:
+                _pw, _ph = 612.0, 792.0
+            if w > 0.04 * _pw and h > 0.025 * _ph:
                 rects.append((float(r.x0), float(r.y0), float(r.x1), float(r.y1)))
         # Merge overlapping rects into grid regions (cells share borders).
         merged: list[list[float]] = []

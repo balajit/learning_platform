@@ -182,15 +182,17 @@ def _assign_layout_rows(page_no: int, nodes: list[dict]) -> None:
         # Exception: an equation overlapping same-band text is the middle
         # of its row (W between its label and right-column bullets), not
         # a non-peer. Equation↔text only; figures, tables, headings, and
-        # stacked equations still never peer through overlap.
+        # stacked equations still never peer through overlap. Straddle
+        # veto: a tall list spanning the equation's band is stacked
+        # content, not a row-mate — both must substantially share the band.
         x_ov = min(r[2], s[2]) - max(r[0], s[0])
         if x_ov <= 5.0:
             return True
         ti, tj = _kind_of(i), _kind_of(j)
         if ti == "equation" and tj in ("paragraph", "list", "caption"):
-            return True
+            return y_ov >= 0.4 * max(r[3] - r[1], s[3] - s[1])
         if tj == "equation" and ti in ("paragraph", "list", "caption"):
-            return True
+            return y_ov >= 0.4 * max(r[3] - r[1], s[3] - s[1])
         return False
 
     order = sorted(
@@ -435,14 +437,26 @@ def _block_runs(block: Block, sep: str = "\n") -> list[dict]:
     same-style spans coalesce, so clean prose still emits ~1 run/line.
     """
     runs: list[dict] = []
+    import re as _re
+    _slash = _re.compile(r"^\(?[A-Za-z0-9µθωαβγδλρσφχ\.]+/[A-Za-z0-9µθωαβγδλρσφχ\.]+\)?$")
     for li, ln in enumerate(block.lines):
         if li and sep:
             runs.append({"text": sep})
+        _line_math = any(_span_is_math(s) or _span_has_math_ink(s) for s in ln.spans)
         for s in _order_shards_after_base(list(ln.spans)):
             if not s.text:
                 continue
             style = _span_style(s)
-            md = {"math": True} if (_span_is_math(s) or _span_has_math_ink(s)) else {}
+            _math = _span_is_math(s) or _span_has_math_ink(s)
+            if not _math and _line_math and "/" in (s.text or ""):
+                # Inline slash fraction in a math-bearing sentence
+                # ('5Mg/6', '1/sin'): same ink the display passes never
+                # see. Flagged for KaTeX routing; prose lines without math
+                # ink elsewhere never qualify (dates, and/or stay text).
+                _parts = (s.text or "").strip().split()
+                if any(_slash.match(p) for p in _parts if "/" in p):
+                    _math = True
+            md = {"math": True} if _math else {}
             if runs and runs[-1].get("text") not in ("", "\n", " "):
                 prev = runs[-1]
                 if prev.get("style") == style and prev.get("metadata", {}) == md:
@@ -678,11 +692,37 @@ def _equation_latex(ln) -> str:
             continue
         toks.append({"text": t, "bbox": s.bbox, "size": s.size or 0.0,
                      "role": getattr(s, "script_role", "none"),
+                     "font": str(getattr(s, "font", "") or ""),
                      "grow": int(getattr(s, "grid_row", getattr(ln, "grid_row", -1))),
                      "gcol": int(getattr(s, "grid_col", getattr(ln, "grid_col", -1))),
                      "marker": bool(getattr(s, "is_marker", False))})
     if not toks:
         return ""
+    # Zero/letter disambiguation (font role + math neighborhood, never
+    # content): a lone text-font 'o'/'O' inside a math-font/script-bearing
+    # line, adjacent to relation/digit/paren ink, is a mis-mapped zero.
+    try:
+        _has_math_sib = any("symbol" in str(t.get("font", "")).lower()
+                            or "math" in str(t.get("font", "")).lower()
+                            or "cambria" in str(t.get("font", "")).lower()
+                            or t.get("role", "none") in ("sub", "super")
+                            for t in toks)
+        if _has_math_sib:
+            for _i, _tk in enumerate(toks):
+                if _tk.get("text", "").strip() not in ("o", "O"):
+                    continue
+                _f = str(_tk.get("font", "") or "")
+                if "symbol" in _f.lower() or "math" in _f.lower() or "cambria" in _f.lower():
+                    continue  # genuine math-italic letter
+                _neigh = ""
+                if _i > 0:
+                    _neigh += toks[_i - 1].get("text", "")
+                if _i + 1 < len(toks):
+                    _neigh += toks[_i + 1].get("text", "")
+                if re.search(r"[=0-9()\[\]<>≤≥≠≈∝+\-×÷*/]", _neigh):
+                    _tk["text"] = "0"
+    except Exception:
+        pass
     # Relation split: a relation glued inside one native span ('K=')
     # defeats whole-token guards downstream (REL_STOP membership, the
     # base-owner veto). Relations are never inside a math token, so cut
@@ -702,6 +742,7 @@ def _equation_latex(ln) -> str:
             w = (bx1 - bx0) * len(p) / total
             _rel_split.append({"text": p, "bbox": (x, by0, x + w, by1),
                                "size": tk["size"], "role": tk["role"],
+                               "font": tk.get("font", ""),
                                "grow": tk.get("grow", -1), "gcol": tk.get("gcol", -1),
                                "marker": tk.get("marker", False)})
             x += w
@@ -980,6 +1021,73 @@ def _equation_latex(ln) -> str:
             fracs[i] = {"num": [i], "den": [j]}
             break
 
+    # Pass 1b: drawn vincula split band-merged rows ('mv²/r' whose halves
+    # overlap one y-band, so no stacked pair ever forms). Runs BEFORE
+    # scripts so a numerator script ('2' above the bar) joins its own
+    # side instead of being consumed first and left outside the frac.
+    # A hairline bar with ink tight above AND below at overlapping x is
+    # near-certain division: the bar's own x-range scopes the join (same
+    # column by construction, never reaches across strangers).
+    for _bx0, _by, _bx1, _bth in sorted(getattr(ln, "bars", []) or [],
+                                        key=lambda r: (r[1], r[0])):
+        _bw = _bx1 - _bx0
+        if _bw <= 0:
+            continue
+
+        def _bar_side(_above: bool) -> list:
+            _idx: list = []
+            for _j, _t in enumerate(toks):
+                if _j in consumed or not _t["text"].strip():
+                    continue
+                if _t.get("marker"):
+                    continue
+                # Marked scripts attach to their base in Pass 2 — they ride
+                # inside the frac side, never as halves themselves.
+                if _t.get("role", "none") in ("sub", "super"):
+                    continue
+                _tx = _t["text"].strip()
+                if _tx in REL_STOP or _tx in ("/", ",", ";", ":"):
+                    continue
+                _tb = _t["bbox"]
+                _tw = _tb[2] - _tb[0]
+                _th2 = max(_tb[3] - _tb[1], 0.1)
+                if _tw <= 0:
+                    continue
+                if min(_tb[2], _bx1) - max(_tb[0], _bx0) < 0.5 * min(_tw, _bw):
+                    continue
+                if _above:
+                    if not (_tb[3] <= _by + 1.0 and 0 <= _by - _tb[3] <= 0.6 * _th2):
+                        continue
+                elif not (_tb[1] >= _by - 1.0 and 0 <= _tb[1] - _by <= 0.6 * _th2):
+                    continue
+                _idx.append(_j)
+            return _idx
+
+        _num = _bar_side(True)
+        _den = _bar_side(False)
+        if not _num or not _den:
+            continue
+        _ntext = "".join(toks[_j]["text"] for _j in _num)
+        _dtext = "".join(toks[_j]["text"] for _j in _den)
+        if len(_ntext) > 25 or len(_dtext) > 25:
+            continue
+        if any(c in REL_STOP for c in _ntext + _dtext):
+            continue  # terms only; relations stay literal outside
+        _combo = _ntext + _dtext
+        if not re.search(r"[\d+\-×÷*/^()]", _combo):
+            # Tiny alpha stacks ('m'/'s' unit fractions): Unicode-aware —
+            # physics ink arrives as math alphanumerics (U+1D400 block),
+            # which ASCII [A-Za-z] cannot see.
+            if not (len(_ntext) <= 3 and len(_dtext) <= 3
+                    and _combo and all(c.isalpha() for c in _combo)):
+                continue
+        _key = min(_num)
+        if _key in fracs:
+            continue
+        for _j in _num + _den:
+            consumed.add(_j)
+        fracs[_key] = {"num": sorted(_num), "den": sorted(_den)}
+
     # Pass 2: scripts attach to the nearest full-size base (scripts follow
     # their base; fraction parts group with their own side).
     group_of: dict = {}
@@ -1002,15 +1110,29 @@ def _equation_latex(ln) -> str:
     def base_of(k):
         best, best_score = None, None
         for m, t in enumerate(toks):
-            if m in consumed or m == k or script_small(t):
+            if m == k:
                 continue
+            # Script-marked ink can still own a strictly smaller script
+            # (numerator 'mv' rides above the row baseline, but owns its
+            # own '2' above it). Size-ladder only; same-size or larger
+            # scripts never stack.
+            if script_small(t) and not (
+                    float(t.get("size", 0) or 0) > float(toks[k].get("size", 0) or 0) + 0.05):
+                continue
+            # Consumed ink can own only same-side scripts (numerator '2'
+            # rides 'v' inside the frac); other consumed ink cannot.
+            # Geometric checks below filter the rest.
+            if m in consumed:
+                _gm, _gk = group_of.get(m), group_of.get(k)
+                if _gm is None:
+                    continue
+                if _gk is not None and _gm != _gk:
+                    continue
             if not t["text"].strip():
                 continue
             if t.get("marker") or toks[k].get("marker"):
                 continue  # markers never own or ride as scripts
             if t["text"].strip() in REL_STOP or t["text"].strip() in ("/", ",", ";", ":"):
-                continue
-            if group_of.get(m, (None,))[0] is not None and group_of.get(m) != group_of.get(k):
                 continue
             if toks[k]["bbox"][0] > t["bbox"][2] + 8.0 or t["bbox"][0] > toks[k]["bbox"][2] + 2.0:
                 continue
@@ -1094,73 +1216,6 @@ def _equation_latex(ln) -> str:
             group_of[j] = (key, "num")
         for j in fr["den"]:
             group_of[j] = (key, "den")
-
-    # Pass 4: drawn vincula split band-merged rows ('mv²/r' whose halves
-    # overlap one y-band, so no stacked pair ever forms). A hairline bar
-    # with ink tight above AND below at overlapping x is near-certain
-    # division: the bar's own x-range scopes the join (same column by
-    # construction, never reaches across strangers). Runs after scripts
-    # so script units (r²) stay whole, and after slash walks so an
-    # inferred '/' wins ties (its tokens are consumed — auto-skip).
-    for _bx0, _by, _bx1, _bth in sorted(getattr(ln, "bars", []) or [],
-                                        key=lambda r: (r[1], r[0])):
-        _bw = _bx1 - _bx0
-        if _bw <= 0:
-            continue
-
-        def _bar_side(_above: bool) -> list:
-            _idx: list = []
-            for _j, _t in enumerate(toks):
-                if _j in consumed or not _t["text"].strip():
-                    continue
-                if _t.get("marker"):
-                    continue
-                _tx = _t["text"].strip()
-                if _tx in REL_STOP or _tx in ("/", ",", ";", ":"):
-                    continue
-                _tb = _t["bbox"]
-                _tw = _tb[2] - _tb[0]
-                _th2 = max(_tb[3] - _tb[1], 0.1)
-                if _tw <= 0:
-                    continue
-                if min(_tb[2], _bx1) - max(_tb[0], _bx0) < 0.5 * min(_tw, _bw):
-                    continue
-                if _above:
-                    if not (_tb[3] <= _by + 1.0 and 0 <= _by - _tb[3] <= 0.6 * _th2):
-                        continue
-                elif not (_tb[1] >= _by - 1.0 and 0 <= _tb[1] - _by <= 0.6 * _th2):
-                    continue
-                _idx.append(_j)
-            return _idx
-
-        _num = _bar_side(True)
-        _den = _bar_side(False)
-        if not _num or not _den:
-            continue
-        _ntext = "".join(toks[_j]["text"] for _j in _num)
-        _dtext = "".join(toks[_j]["text"] for _j in _den)
-        if len(_ntext) > 25 or len(_dtext) > 25:
-            continue
-        if any(c in REL_STOP for c in _ntext + _dtext):
-            continue  # terms only; relations stay literal outside
-        _combo = _ntext + _dtext
-        if not re.search(r"[\d+\-×÷*/^()]", _combo):
-            # Tiny alpha stacks ('m'/'s' unit fractions): Unicode-aware —
-            # physics ink arrives as math alphanumerics (U+1D400 block),
-            # which ASCII [A-Za-z] cannot see.
-            if not (len(_ntext) <= 3 and len(_dtext) <= 3
-                    and _combo and all(c.isalpha() for c in _combo)):
-                continue
-        _key = min(_num)
-        if _key in fracs:
-            continue
-        for _j in _num + _den:
-            consumed.add(_j)
-        fracs[_key] = {"num": sorted(_num), "den": sorted(_den)}
-        for _j in _num:
-            group_of[_j] = (_key, "num")
-        for _j in _den:
-            group_of[_j] = (_key, "den")
 
     # Pass 5: radical scope from drawn overbars ('√(GM/r)' whose bar
     # sits ABOVE the radicand, never between). For an unconsumed √

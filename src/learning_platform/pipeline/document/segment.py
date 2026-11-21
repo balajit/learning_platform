@@ -766,11 +766,11 @@ def segment_page(page) -> PageLayout:
         return False
 
     def _inside_table(x0: float, y0: float, x1: float, y1: float) -> bool:
-        # Padded: title/caption rows attached to the lattice (±30pt) are
-        # grid content too — without the pad they vote a phantom band
-        # (06c p8 'Summary of Common Forces' title above the lattice).
+        # Padded: title/caption rows attached to the lattice are grid
+        # content too — without the pad they vote a phantom band.
+        # Page-relative (was a fixed 30pt).
         cx, cy = (x0 + x1) / 2.0, (y0 + y1) / 2.0
-        pad = 30.0
+        pad = 0.04 * height
         return any(rb[0] - pad <= cx <= rb[2] + pad and rb[1] - pad <= cy <= rb[3] + pad
                    for rb in region_boxes)
 
@@ -781,7 +781,7 @@ def segment_page(page) -> PageLayout:
     fig_zones = [b for b, k in art_kept if k == BlockKind.FIGURE]
 
     def _near_figure(lb) -> bool:
-        pad = 14.0
+        pad = 0.018 * height
         return any(not (lb[2] < fb[0] - pad or lb[0] > fb[2] + pad
                         or lb[3] < fb[1] - pad or lb[1] > fb[3] + pad)
                    for fb in fig_zones)
@@ -1082,6 +1082,8 @@ def segment_page(page) -> PageLayout:
     # Per-page calibration: the page's own gap valley owns the break
     # threshold (bounded); sparse/unimodal pages fall back to legacy.
     from learning_platform.pipeline.document.profile import calibrate_gaps as _calibrate
+    from learning_platform.pipeline.document.profile import calibrate_indent as _cal_indent
+    from learning_platform.pipeline.document.profile import calibrate_sizes as _cal_sizes
 
     _ordered = _line_sort_key(lines)
     _pg_gaps = [b.bbox[1] - a.bbox[3] for a, b in zip(_ordered, _ordered[1:])]
@@ -1089,6 +1091,11 @@ def segment_page(page) -> PageLayout:
     _break_override: float | None = None
     if _prof.get("method") == "calibrated":
         _break_override = float(_prof["break_gap"])
+    _size_prof = _cal_sizes([s.size for ln in lines for s in ln.spans])
+    _marker_x0s = [ln.bbox[0] for ln in lines if ln.bullet != "none"]
+    _indent_prof = _cal_indent(_marker_x0s, width)
+    _indent_step = float(_indent_prof.get("indent_step", 0.0) or 0.0) or None
+    _col_snap = float(_indent_prof.get("col_snap", 0.0) or 0.0) or None
 
     # Assign columns; full-width lines read in column 0 at their y position.
     # Short lines prefer the band they START in: a stub ('Details',
@@ -1101,8 +1108,9 @@ def segment_page(page) -> PageLayout:
     def col_of(box: tuple) -> int:
         if (box[2] - box[0]) > _FULL_WIDTH_FRACTION * width:
             return 0
+        _snap = _col_snap if _col_snap else 12.0
         for i, (x0, x1) in enumerate(columns):
-            if abs(box[0] - x0) <= 12.0:
+            if abs(box[0] - x0) <= _snap:
                 return i
         for i, (x0, x1) in enumerate(columns):
             if x0 - 2.0 <= box[0] <= x1 + 2.0:
@@ -1161,7 +1169,8 @@ def segment_page(page) -> PageLayout:
 
     cols = []
     for (x0, x1), bucket in zip(columns, per_col):
-        blocks = _to_blocks(bucket, med_h, med_size, _break_override)
+        blocks = _to_blocks(bucket, med_h, med_size, _break_override,
+                            _indent_step=_indent_step)
         cols.append(Column(x0=x0, x1=x1, blocks=blocks))
     layout = PageLayout(page_no=pno, width=width, height=height, columns=cols,
                       grid_col_bands=_grid_bands, grid_n_rows=_grid_n_rows,
@@ -1169,7 +1178,13 @@ def segment_page(page) -> PageLayout:
                       profile_break_gap=float(_prof.get("break_gap", 0.0) or 0.0),
                       profile_wrap_gap=float(_prof.get("wrap_gap", 0.0) or 0.0),
                       profile_method=str(_prof.get("method", "")),
-                      profile_sparse=bool(_prof.get("sparse", False)))
+                      profile_sparse=bool(_prof.get("sparse", False)),
+                      profile_body_size=float(_size_prof.get("body_size", 0.0) or 0.0),
+                      profile_small_size=float(_size_prof.get("small_size", 0.0) or 0.0),
+                      profile_size_method=str(_size_prof.get("method", "")),
+                      profile_indent_step=float(_indent_prof.get("indent_step", 0.0) or 0.0),
+                      profile_col_snap=float(_indent_prof.get("col_snap", 0.0) or 0.0),
+                      profile_indent_method=str(_indent_prof.get("method", "")))
     _add_art_blocks(page, layout, width, height, table_regions, art_kept)
     layout.census = _take_census(layout)
     _finish_census(layout, table_regions, text_blocks)
@@ -1359,7 +1374,7 @@ def _merge_bands(starts: list[float], width: float) -> list[tuple[float, float]]
     return clamped
 
 
-def _to_blocks(bucket: list[Line], med_h: float, med_size: float, break_override: float | None = None) -> list[Block]:
+def _to_blocks(bucket: list[Line], med_h: float, med_size: float, break_override: float | None = None, _indent_step: float | None = None) -> list[Block]:
     # Bucket-local reading order: the global sort interleaves other
     # columns' lines between wrap fragments, breaking the adjacency the
     # x-priority bubble needs. Re-sort within the column.
@@ -1405,7 +1420,7 @@ def _to_blocks(bucket: list[Line], med_h: float, med_size: float, break_override
             current.append(ln)
         elif (
             _break_gap(gap, med_h, med_gap, break_override)
-            or _break_indent(prev, ln)
+            or _break_indent(prev, ln, _indent_step)
             or _break_marker(prev, ln, med_h)
             or _break_style(prev, ln, med_h)
             or _break_native(prev, ln, gap, med_h, med_gap, break_override)
@@ -1541,10 +1556,12 @@ def _break_gap(gap: float, med_h: float, med_gap: float, break_override: float |
     return gap > max(1.5 * med_gap, 0.6 * med_h)
 
 
-def _break_indent(prev: Line, ln: Line) -> bool:
+def _break_indent(prev: Line, ln: Line, _indent_step: float | None = None) -> bool:
     # A first-line indent (right jump) opens a new paragraph; a hanging
     # outdent does not by itself (wrapped math, captions).
-    return ln.bbox[0] - prev.bbox[0] > 15.0
+    # Calibrated when the page offers marker columns, else legacy 15.0.
+    _step = _indent_step if _indent_step else 15.0
+    return ln.bbox[0] - prev.bbox[0] > _step
 
 
 def _break_marker(prev: Line, ln: Line, med_h: float) -> bool:
@@ -1714,7 +1731,7 @@ def _collect_art_boxes(page, width: float, height: float,
             continue
         box = (float(r.x0), float(r.y0), float(r.x1), float(r.y1))
         w, h = box[2] - box[0], box[3] - box[1]
-        if w > 30.0 and h > 20.0 and w < 0.95 * width and h < 0.95 * height:
+        if w > 0.04 * width and h > 0.025 * height and w < 0.95 * width and h < 0.95 * height:
             boxes.append(box)
 
     def strictly_contains(outer: tuple, inner: tuple) -> bool:

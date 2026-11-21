@@ -172,6 +172,16 @@ class PageLayout(BaseModel):
     profile_wrap_gap: float = 0.0
     profile_method: str = ""
     profile_sparse: bool = False
+    # Size-class split from the page's own largest relative size gap
+    # (0.0 = unset → legacy ratios). Body vs small script classes.
+    profile_body_size: float = 0.0
+    profile_small_size: float = 0.0
+    profile_size_method: str = ""
+    # Indent/col-snap steps from the page's own marker columns
+    # (0.0 = unset → legacy 15.0/12.0).
+    profile_indent_step: float = 0.0
+    profile_col_snap: float = 0.0
+    profile_indent_method: str = ""
     # Stashed page furniture (header/footer/rail blocks, section-tagged).
     # Persisted with the canonical layout, never emitted to the book:
     # chrome is kept, but it is not lesson content and ships nowhere.
