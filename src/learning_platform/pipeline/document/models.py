@@ -1,0 +1,189 @@
+"""Document pipeline unified layout model.
+
+Page → Column → Block → Line → Span. Ordering is structural (list order),
+never a stored field. No ``dict[str, Any]`` metadata bags: labels, captions,
+provenance and findings are typed. Spans carry source refs so every node
+can point at the ink it came from.
+"""
+
+from __future__ import annotations
+
+from enum import StrEnum
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+
+class BlockKind(StrEnum):
+    PROSE = "prose"
+    BULLET_LIST = "bullet-list"
+    EQUATION_SET = "equation-set"
+    FIGURE = "figure"
+    TABLE = "table"
+    CAPTION = "caption"
+    HEADING = "heading"
+
+
+class Detector(StrEnum):
+    PYMUPDF = "pymupdf"
+    OCR = "ocr"
+    TABLE_PROVIDER = "table-provider"
+    FIGURE = "figure"
+    MATH = "math"
+
+
+class SpanProvenance(BaseModel):
+    block_index: int = 0
+    line_index: int = 0
+    span_index: int = 0
+    detector: Detector = Detector.PYMUPDF
+    confidence: float = 1.0
+
+
+class Span(BaseModel):
+    text: str = ""
+    bbox: tuple[float, float, float, float] = (0.0, 0.0, 0.0, 0.0)
+    size: float = 0.0
+    is_bold: bool = False
+    is_italic: bool = False
+    # Display-only decoration from vector rules (never branches layout logic).
+    is_underline: bool = False
+    is_strikethrough: bool = False
+    baseline_shift: float = 0.0  # +above baseline (super), -below (sub), points
+    font: str = ""  # native font name: drives PUA remap + bullet legitimacy
+    color: str = ""  # display-only hex (#RRGGBB); never branches layout logic
+    provenance: SpanProvenance = Field(default_factory=SpanProvenance)
+    script_role: Literal["none", "sub", "super", "arrow"] = "none"  # Pass-0 row-relative mark
+    script_dy: float = 0.0  # displacement in row-dominant units (ratio, never points)
+    script_r: float = 1.0  # size relative to the row dominant (ratio, never points)
+    origin_y: float = 0.0  # native text origin-y (baseline anchor for Pass 0)
+    grid_row: int = -1  # grid cell row of the parent line (stamped at segment)
+    grid_col: int = -1  # grid cell column of the parent line (stamped at segment)
+    is_marker: bool = False  # leading list-marker glyph: never math ink
+
+
+class Line(BaseModel):
+    spans: list[Span] = Field(default_factory=list)
+    bbox: tuple[float, float, float, float] = (0.0, 0.0, 0.0, 0.0)
+    bullet: Literal["none", "bullet", "sub"] = "none"
+    is_display_math: bool = False
+    symbol_ink: bool = False  # font-private/symbol glyphs were cleaned here
+    reading_index: int = -1  # seat in the global band sort; frozen at segment
+    stream_index: int = -1  # native yield position (PyMuPDF dict order)
+    grid_col: int = -1  # pure-bbox grid column cell; assigned at segment
+    grid_row: int = -1  # pure-bbox grid row cell; assigned at segment
+    bars: list[tuple[float, float, float, float]] = Field(default_factory=list)  # drawn vincula bound to this line (segment; grid-safe division evidence)
+    keep_cluster: int = -1  # keep-together cluster id (math ink only, segment)
+    reorder_reason: Literal["none", "wrap_merge", "equation_row",
+                            "column_assign", "native_scramble",
+                            "grid_fallback"] = "none"
+
+    @property
+    def text(self) -> str:
+        return "".join(s.text for s in self.spans)
+
+    @property
+    def dominant_font(self) -> str:
+        """Font of the longest span (the line's voice for marker legitimacy)."""
+        best, best_len = "", -1
+        for s in self.spans:
+            if len(s.text) > best_len:
+                best, best_len = s.font, len(s.text)
+        return best
+
+
+class FigureLabel(BaseModel):
+    text: str = ""
+    bbox: tuple[float, float, float, float] = (0.0, 0.0, 0.0, 0.0)
+    overlap: float = 0.0  # fraction of label area inside figure art
+
+
+class Block(BaseModel):
+    kind: BlockKind = BlockKind.PROSE
+    lines: list[Line] = Field(default_factory=list)
+    bbox: tuple[float, float, float, float] = (0.0, 0.0, 0.0, 0.0)
+    grid_col: int = -1  # pure-bbox grid column of the block's lines
+    grid_row0: int = -1  # first grid row spanned
+    grid_row1: int = -1  # last grid row spanned
+    # Page furniture (header/footer/rail chrome) is never lesson content,
+    # but it is never dropped either: resolve moves it here and emit only
+    # reads body blocks. "body" flows to the book; anything else is
+    # stashed in the canonical layout, invisible outside it.
+    section: str = "body"
+    labels: list[FigureLabel] = Field(default_factory=list)  # figure blocks only
+    caption: str = ""
+    role_confidence: float = 1.0
+    unresolved: bool = False  # True when detectors conflicted and both kept
+    table_rows: int = 0  # TABLE blocks only: grid rows from the rule lattice
+    table_cols: int = 0  # TABLE blocks only: grid cols from the rule lattice
+    table_cells: list[list[str]] = Field(default_factory=list)  # row-major cleaned cell text
+
+
+class Column(BaseModel):
+    x0: float = 0.0
+    x1: float = 0.0
+    blocks: list[Block] = Field(default_factory=list)
+
+
+class RegionFinding(BaseModel):
+    check: str = ""
+    severity: Literal["info", "degraded", "fail"] = "info"
+    evidence: str = ""
+    action: Literal["none", "repaired", "flagged"] = "none"
+    block_index: int = -1
+
+
+class PageCensus(BaseModel):
+    """First-class page census, written once at segment end.
+
+    Counts are stored, not recomputed per check: every later stage and
+    the PNG overlay verify against this instead of recounting the tree.
+    """
+    n_columns: int = 0
+    lines_per_column: list[int] = Field(default_factory=list)
+    blocks_per_column: list[int] = Field(default_factory=list)
+    n_text_lines: int = 0
+    n_blocks: int = 0
+    n_figures: int = 0
+    n_tables: int = 0
+    n_bullets: int = 0
+    n_symbol_lines: int = 0
+    n_reordered: int = 0  # lines where stream_index != reading_index
+    reorder_reasons: dict[str, int] = Field(default_factory=dict)
+    n_tables_verified: int = 0  # lattice regions passing the ink check
+    table_checks: list[dict] = Field(default_factory=list)
+    band_roles: list[str] = Field(default_factory=list)  # rail/body/table/figure/unexplained
+    column_bands: list[tuple[float, float]] = Field(default_factory=list)
+
+
+class PageLayout(BaseModel):
+    page_no: int = 0
+    width: float = 0.0
+    height: float = 0.0
+    columns: list[Column] = Field(default_factory=list)
+    findings: list[RegionFinding] = Field(default_factory=list)
+    census: PageCensus | None = None
+    grid_col_bands: list[tuple[float, float]] = Field(default_factory=list)
+    grid_n_rows: int = 0
+    grid_med_h: float = 10.0
+    # Per-page calibration (preprocessing owns the numbers; 0/""/False =
+    # unset → legacy formula). Recorded for audit; stages read these.
+    profile_break_gap: float = 0.0
+    profile_wrap_gap: float = 0.0
+    profile_method: str = ""
+    profile_sparse: bool = False
+    # Stashed page furniture (header/footer/rail blocks, section-tagged).
+    # Persisted with the canonical layout, never emitted to the book:
+    # chrome is kept, but it is not lesson content and ships nowhere.
+    chrome: list[Block] = Field(default_factory=list)
+
+    def blocks_in_order(self) -> list[Block]:
+        return [b for c in self.columns for b in c.blocks]
+
+    @property
+    def verdict(self) -> str:
+        if any(f.severity == "fail" for f in self.findings):
+            return "fail"
+        if any(f.severity == "degraded" for f in self.findings):
+            return "degraded"
+        return "pass"
