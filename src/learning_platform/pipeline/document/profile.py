@@ -73,6 +73,9 @@ def calibrate_sizes(sizes: list[float]) -> dict:
     return {"body_size": body, "small_size": small, "method": "calibrated"}
 
 
+FURNITURE_TOP_FRACTION = 0.12  # Top margin for repeating header furniture (page-height relative)
+
+
 def calibrate_indent(marker_x0s: list[float], width: float) -> dict:
     """Derive indent/col-snap steps from the page's own marker columns.
 
@@ -80,7 +83,7 @@ def calibrate_indent(marker_x0s: list[float], width: float) -> dict:
     indent threshold. Sparse pages fall back (0.0 = unset → legacy).
     """
     xs = sorted(float(x) for x in marker_x0s)
-    if len(xs) < 4:
+    if len(xs) < 3:
         return {"indent_step": 0.0, "col_snap": 0.0, "method": "fallback"}
     clusters: list[list[float]] = [[xs[0]]]
     for x in xs[1:]:

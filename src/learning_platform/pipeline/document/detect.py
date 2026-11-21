@@ -168,7 +168,7 @@ def _is_prose_with_inline_math(text: str) -> bool:
 
 def _mark_math_lines(layout: PageLayout) -> None:
     for block in layout.blocks_in_order():
-        if block.kind in (BlockKind.FIGURE, BlockKind.TABLE):
+        if block.kind in (BlockKind.FIGURE, BlockKind.TABLE, BlockKind.MATRIXED_GROUP):
             continue
         for line in block.lines:
             if line.bullet != "none" or not line.spans:
@@ -271,7 +271,7 @@ def _flag_math_debris(layout: PageLayout) -> None:
     >120-char lines never reach debris candidacy.
     """
     for block in layout.blocks_in_order():
-        if block.kind in (BlockKind.FIGURE, BlockKind.TABLE, BlockKind.HEADING):
+        if block.kind in (BlockKind.FIGURE, BlockKind.TABLE, BlockKind.HEADING, BlockKind.MATRIXED_GROUP):
             continue
         for line in block.lines:
             if line.is_display_math or line.bullet != "none" or not line.spans:
@@ -300,7 +300,7 @@ def _flag_lone_symbol_shards(layout: PageLayout) -> None:
     no cascade.
     """
     blocks = [b for b in layout.blocks_in_order()
-              if b.kind not in (BlockKind.FIGURE, BlockKind.TABLE, BlockKind.HEADING)]
+              if b.kind not in (BlockKind.FIGURE, BlockKind.TABLE, BlockKind.HEADING, BlockKind.MATRIXED_GROUP)]
     has_math = [any(ln.is_display_math for ln in b.lines) for b in blocks]
     for bi, block in enumerate(blocks):
         # Neighbor context: a shattered subscript often sits in its own
@@ -336,13 +336,13 @@ def _flag_subscript_shards(layout: PageLayout) -> None:
     figs = [b.bbox for b in layout.blocks_in_order()
             if b.kind == BlockKind.FIGURE]
     math_lines = [ln for b in layout.blocks_in_order()
-                  if b.kind not in (BlockKind.FIGURE, BlockKind.TABLE, BlockKind.HEADING)
+                  if b.kind not in (BlockKind.FIGURE, BlockKind.TABLE, BlockKind.HEADING, BlockKind.MATRIXED_GROUP)
                   for ln in b.lines
                   if ln.is_display_math and ln.bullet == "none"]
     if not math_lines:
         return
     for b in layout.blocks_in_order():
-        if b.kind in (BlockKind.FIGURE, BlockKind.TABLE, BlockKind.HEADING):
+        if b.kind in (BlockKind.FIGURE, BlockKind.TABLE, BlockKind.HEADING, BlockKind.MATRIXED_GROUP):
             continue
         for ln in b.lines:
             if ln.is_display_math or ln.bullet != "none":
@@ -413,7 +413,7 @@ def _mark_stacked_fractions(layout: PageLayout) -> None:
                 _row_rel[(int(getattr(_ln, "grid_col", -1)),
                           int(getattr(_ln, "grid_row", -1)))] = True
     for block in layout.blocks_in_order():
-        if block.kind in (BlockKind.FIGURE, BlockKind.TABLE, BlockKind.HEADING):
+        if block.kind in (BlockKind.FIGURE, BlockKind.TABLE, BlockKind.HEADING, BlockKind.MATRIXED_GROUP):
             continue
         if len(block.lines) < 2:
             continue
@@ -474,7 +474,7 @@ def _mark_stacked_fractions(layout: PageLayout) -> None:
     # marks and grid decide, never sizes. No line is split or reordered.
     from learning_platform.pipeline.document.models import Span as _Span
     for b in order:
-        if b.kind in (BlockKind.FIGURE, BlockKind.TABLE, BlockKind.HEADING):
+        if b.kind in (BlockKind.FIGURE, BlockKind.TABLE, BlockKind.HEADING, BlockKind.MATRIXED_GROUP):
             continue
         for ln in list(b.lines):
             if len(ln.text.strip()) > 8:
@@ -489,7 +489,7 @@ def _mark_stacked_fractions(layout: PageLayout) -> None:
             if drow < 0:
                 continue
             for ob in order:
-                if ob.kind in (BlockKind.FIGURE, BlockKind.TABLE, BlockKind.HEADING):
+                if ob.kind in (BlockKind.FIGURE, BlockKind.TABLE, BlockKind.HEADING, BlockKind.MATRIXED_GROUP):
                     continue
                 for oln in list(ob.lines):
                     if oln is ln:
@@ -553,7 +553,7 @@ def _mark_stacked_fractions(layout: PageLayout) -> None:
     cands: list = []
     shorts: list = []
     for b in order:
-        if b.kind in (BlockKind.FIGURE, BlockKind.TABLE, BlockKind.HEADING):
+        if b.kind in (BlockKind.FIGURE, BlockKind.TABLE, BlockKind.HEADING, BlockKind.MATRIXED_GROUP):
             continue
         for ln in b.lines:
             if not ln.text.strip():
@@ -711,7 +711,7 @@ def _subscript_cluster(order, denom, stack_x0: float) -> bool:
     if y1 <= y0:
         return False
     for ob in order:
-        if ob.kind in (BlockKind.FIGURE, BlockKind.TABLE, BlockKind.HEADING):
+        if ob.kind in (BlockKind.FIGURE, BlockKind.TABLE, BlockKind.HEADING, BlockKind.MATRIXED_GROUP):
             continue
         for oln in ob.lines:
             for q in oln.spans:
@@ -979,7 +979,7 @@ def _confirm_art_blocks(layout: PageLayout, page, tables: TableStructureProvider
         _LOG.debug("table provider failed; art blocks stay unresolved")
         return
     for block in layout.blocks_in_order():
-        if block.kind not in (BlockKind.FIGURE, BlockKind.TABLE):
+        if block.kind not in (BlockKind.FIGURE, BlockKind.TABLE, BlockKind.MATRIXED_GROUP):
             continue
         bx = block.bbox
         area = max((bx[2] - bx[0]) * (bx[3] - bx[1]), 1.0)

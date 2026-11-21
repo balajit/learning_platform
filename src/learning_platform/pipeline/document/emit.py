@@ -44,6 +44,67 @@ def emit_nodes(layout: PageLayout) -> list[dict]:
             group = _block_group(f"{ci}:{bi}")
             anchor = block.kind in (BlockKind.FIGURE, BlockKind.TABLE, BlockKind.EQUATION_SET)
             if block.kind == BlockKind.FIGURE:
+                # Keep plot figures even with empty caption/labels; drop tick figures that are part of a TABLE lattice via grid (ticks already in TABLE for LLM) — no pt math for non-math
+                if (not block.caption or str(block.caption).strip() in ("", "-", "--")) and not block.labels:
+                    is_tick = False
+                    # Grid lattice: tick lives inside/overlapping a TABLE bbox at same grid_col (p3), or in rail band when no TABLE (p4/p5)
+                    for tcol in layout.columns:
+                        for tb in tcol.blocks:
+                            if tb.kind != BlockKind.TABLE or not tb.table_cells:
+                                continue
+                            fx0, fy0, fx1, fy1 = block.bbox
+                            tx0, ty0, tx1, ty1 = tb.bbox
+                            # grid cell vs table bbox
+                            inside = fx0 >= tx0 - 2 and fx1 <= tx1 + 2 and fy0 >= ty0 - 2 and fy1 <= ty1 + 2
+                            overlap = not (fx1 < tx0 or fx0 > tx1 or fy1 < ty0 or fy0 > ty1)
+                            # tick at TABLE's grid_col (left edge) — grid, not w<0.1
+                            if (inside or overlap) and block.grid_col == tb.grid_col:
+                                is_tick = True
+                                break
+                        if is_tick:
+                            break
+                    # Fallback for pages with no TABLE: body band via census (grid), not area — ticks inside body band edge, plot outside
+                    if not is_tick:
+                        try:
+                            roles = (layout.census.band_roles if layout.census else []) or []
+                            bands = (layout.census.column_bands if layout.census else []) or []
+                            body_x = None
+                            for i, r in enumerate(roles):
+                                if r == "body" and i < len(bands):
+                                    body_x = bands[i]
+                                    break
+                            if body_x:
+                                bx0, bx1 = body_x
+                                fx0 = block.bbox[0]
+                                # tick at body left edge (x≈132) inside band, plot at x167 outside band — grid, not area
+                                if bx0 - 2 <= fx0 <= bx1 + 2:
+                                    # many small ticks share same x at band edge, plot is outside
+                                    # check if there exists a larger figure outside band on same page
+                                    has_outside = any(
+                                        b.bbox[0] > bx1 + 2
+                                        for c in layout.columns for b in c.blocks
+                                        if b.kind == BlockKind.FIGURE and b.bbox[2] > b.bbox[0]
+                                    )
+                                    if has_outside:
+                                        is_tick = True
+                        except Exception:
+                            pass
+                    if not is_tick:
+                        try:
+                            roles = (layout.census.band_roles if layout.census else []) or []
+                            bands = (layout.census.column_bands if layout.census else []) or []
+                            for i, r in enumerate(roles):
+                                if r != "rail":
+                                    continue
+                                rx0, rx1 = bands[i] if i < len(bands) else (0,0)
+                                fx0 = block.bbox[0]
+                                if rx0 - 2 <= fx0 <= rx1 + 2:
+                                    is_tick = True
+                                    break
+                        except Exception:
+                            pass
+                    if is_tick:
+                        continue
                 nodes.append(_figure_node(layout, block, group, True, order, column_no=ci))
                 order += 1
             elif block.kind == BlockKind.TABLE:
@@ -58,6 +119,9 @@ def emit_nodes(layout: PageLayout) -> list[dict]:
                     if block.lines:
                         nodes.append(_paragraph_node(layout, block, group, False, order, column_no=ci))
                         order += 1
+            elif block.kind in (BlockKind.LINED_FIELD_GROUP, getattr(BlockKind, "MATRIXED_GROUP", "matrixed-group")):
+                nodes.append(_lined_field_group_node(layout, block, group, True, order, column_no=ci))
+                order += 1
             elif block.kind == BlockKind.BULLET_LIST:
                 nodes.append(_list_node(layout, block, group, False, order, column_no=ci))
                 order += 1
@@ -368,6 +432,46 @@ def _table_node(layout: PageLayout, block: Block, group: str, anchor: bool, orde
     }
 
 
+def _lined_field_group_node(layout: PageLayout, block: Block, group: str, anchor: bool, order: int, column_no: int = 0) -> dict:
+    """Distinct node for LinedFieldGroup via x-bands (no re lattice)."""
+    mg = getattr(block, "lined_group", None) or getattr(block, "matrixed_group", None)
+    if mg is not None:
+        cells = getattr(mg, "cells", []) or []
+        x_bands = getattr(mg, "x_bands", []) or []
+        grid_rows = getattr(mg, "grid_rows", []) or []
+        headers = [str(c or "") for c in (cells[0] if cells else [])]
+        rows: list[dict] = []
+        for line in cells[1:]:
+            rows.append({"cells": [{"content": [{"text": str(c or "")}]} for c in line]})
+        col_count = len(x_bands) or (len(headers) if headers else 0)
+        row_count = len(rows)
+    else:
+        headers, rows, x_bands, grid_rows, col_count, row_count = [], [], [], [], 0, 0
+    return {
+        "id": _new_id(),
+        "parent_id": None,
+        "children": [],
+        "content": {
+            "type": "lined_field_group",
+            "headers": headers,
+            "rows": rows,
+            "column_count": col_count or len(headers),
+            "row_count": row_count,
+            "x_bands": [list(b) for b in x_bands],
+            "grid_rows": list(grid_rows),
+            "metadata": {},
+        },
+        "page": layout.page_no,
+        "seq": order,
+        "column_no": column_no,
+        "source": {},
+        "bbox": _bbox_tuple(block.bbox),
+        "style": None,
+        "level": 0,
+        "metadata": _base_meta(group, anchor, order, block.kind, block.role_confidence),
+    }
+
+
 def _figure_node(layout: PageLayout, block: Block, group: str, anchor: bool, order: int, column_no: int = 0) -> dict:
     return {
         "id": _new_id(),
@@ -580,31 +684,34 @@ def _strip_leading_runs(runs: list[dict], n_chars: int) -> list[dict]:
 
 
 def _list_node(layout: PageLayout, block: Block, group: str, anchor: bool, order: int, column_no: int = 0) -> dict:
-    # Wrapped continuations (non-bullet lines inside the run) append to the
-    # previous item instead of becoming orphan items. Sub-bullets (indented
-    # markers) keep their level so the UI can nest them; the level travels
-    # in item metadata (assembler flattens it to item_levels, like runs).
+    # Level derived from x (not glyph) — rank of distinct x0s in this block, so 1. x162→0, • x184→1, o x198→2, numbered stays numbered.
+    markers = [ln for ln in block.lines if ln.bullet != "none"]
+    uniq_x = sorted({round(float(ln.bbox[0]),1) for ln in markers})
+    x_to_lvl = {x:i for i,x in enumerate(uniq_x)}
     items: list[dict] = []
     for ln in block.lines:
         runs = _line_runs(ln)
         full = "".join(str(r.get("text", "")) for r in runs)
-        stripped = _BULLET_STRIP_RE.sub("", full).strip()
+        # Keep original marker (1., •, o) in text — don't strip, so numbered stays 1. and bullet stays •/o via x-derived level
+        stripped = full.strip()
         if not stripped:
             continue
-        m = _BULLET_STRIP_RE.match(full)
-        if m:
-            runs = _strip_leading_runs(runs, len(m.group(0)))
+        # Only strip if we will rely on list style; keep marker in runs for x-derived rendering
+        # For wrapped continuations (bullet none), append to previous item
         if ln.bullet == "none" and items:
             prev = items[-1]["text"]["runs"]
             if prev and isinstance(prev[-1], dict):
                 prev[-1]["text"] = str(prev[-1].get("text", "")) + " "
                 prev.extend(runs)
                 continue
-        level = 1 if ln.bullet == "sub" else 0
+        # Derived level from x rank — 1. x162→0, • x184→1, o x198→2
+        try:
+            lvl = x_to_lvl.get(round(float(ln.bbox[0]),1), 1 if ln.bullet == "sub" else 0)
+        except Exception:
+            lvl = 1 if ln.bullet == "sub" else 0
         items.append({"text": {"runs": runs}, "checked": None,
-                      "metadata": {"level": level}})
-    numbered = sum(1 for ln in block.lines if re.match(r"^\s*\(?[0-9a-zA-Z]+[.)]\s+", ln.text))
-    style = "numbered" if numbered > len(block.lines) / 2 else "bullet"
+                      "metadata": {"level": lvl}})
+    style = "bullet"  # markers stay in text; level via x, not style
     return {
         "id": _new_id(),
         "parent_id": None,

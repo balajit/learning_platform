@@ -42,7 +42,7 @@ def _parse_pages(spec: str, n_pages: int) -> list[int]:
     return sorted(set(out))
 
 
-def _run_layout(abs_path: str, page_no0: int, stage: str):
+def _run_layout(abs_path: str, page_no0: int, stage: str, pre_layout=None):
     import fitz  # noqa: PLC0415  (local dep, same as pipeline)
 
     from learning_platform.pipeline.document import detect as detect_mod  # noqa: PLC0415
@@ -53,7 +53,7 @@ def _run_layout(abs_path: str, page_no0: int, stage: str):
     doc = fitz.open(abs_path)
     try:
         page = doc[page_no0]
-        layout = segment_mod.segment_page(page)
+        layout = pre_layout if pre_layout is not None else segment_mod.segment_page(page)
         if stage in ("detect", "resolve", "emit"):
             layout = detect_mod.detect_page(layout, page)
         if stage in ("resolve", "emit"):
@@ -69,29 +69,30 @@ def _run_layout(abs_path: str, page_no0: int, stage: str):
         # their text. Capped per page; never blocks the proof sheet.
         thumbs: dict = {}
         try:
+            # Prioritize large figures (plot) via grid area, not order — ticks are 1.4×7, plot is 360×210
+            figs = [(b.bbox, b) for col in layout.columns for b in col.blocks if str(getattr(b.kind, "value", b.kind)) in ("figure", "table")]
+            # Sort by area descending so large plot gets thumb even when many small ticks
+            figs.sort(key=lambda x: (x[0][2]-x[0][0])*(x[0][3]-x[0][1]) if len(x[0])==4 else 0, reverse=True)
             n_art = 0
-            for col in layout.columns:
-                for b in col.blocks:
-                    if str(getattr(b.kind, "value", b.kind)) not in ("figure", "table"):
-                        continue
-                    if n_art >= 10:
-                        break
-                    try:
-                        bx0, by0, bx1, by1 = (float(v) for v in b.bbox)
-                    except (TypeError, ValueError):
-                        continue
-                    if bx1 <= bx0 or by1 <= by0:
-                        continue
-                    try:
-                        clip = fitz.Rect(bx0, by0, bx1, by1)
-                        tpix = page.get_pixmap(dpi=70, clip=clip)
-                        tbuf = io.BytesIO(tpix.tobytes("png"))
-                        thumbs[(round(bx0, 1), round(by0, 1),
-                                round(bx1, 1), round(by1, 1))] = base64.b64encode(
-                                    tbuf.getvalue()).decode("ascii")
-                        n_art += 1
-                    except Exception:  # noqa: BLE001 — thumbnails are optional
-                        continue
+            for bbox, b in figs:
+                if n_art >= 10:
+                    break
+                try:
+                    bx0, by0, bx1, by1 = (float(v) for v in bbox)
+                except (TypeError, ValueError):
+                    continue
+                if bx1 <= bx0 or by1 <= by0:
+                    continue
+                try:
+                    clip = fitz.Rect(bx0, by0, bx1, by1)
+                    tpix = page.get_pixmap(dpi=70, clip=clip)
+                    tbuf = io.BytesIO(tpix.tobytes("png"))
+                    thumbs[(round(bx0, 1), round(by0, 1),
+                            round(bx1, 1), round(by1, 1))] = base64.b64encode(
+                                tbuf.getvalue()).decode("ascii")
+                    n_art += 1
+                except Exception:  # noqa: BLE001 — thumbnails are optional
+                    continue
         except Exception:  # noqa: BLE001
             thumbs = {}
         return layout, nodes, page.rect.width, page.rect.height, img_b64, thumbs
@@ -373,12 +374,15 @@ def _render_output(nodes: list, thumbs: dict | None = None) -> str:
                 )
             )
         elif ntype == "list":
-            parts.append("<ul class='out-list'>")
+            # x-derived levels — marker already in text (1., •, o), indent via x, no extra list bullet to avoid ••
+            parts.append("<div class='out-list'>")
             for it in content.get("items", []) or []:
                 text = it.get("text") or {}
                 runs = text.get("runs", []) or []
-                parts.append("<li>{}</li>".format("".join(_run_span(r) for r in runs if isinstance(r, dict))))
-            parts.append("</ul>" + _place_tag(n))
+                lvl = int((it.get("metadata") or {}).get("level", 0) or 0)
+                indent = f"margin-left:{lvl*18}px"
+                parts.append(f"<div style='{indent}'> {''.join(_run_span(r) for r in runs if isinstance(r, dict))}</div>")
+            parts.append("</div>" + _place_tag(n))
         elif ntype in ("heading", "caption"):
             text = content.get("text") or {}
             runs = text.get("runs", []) or []
@@ -570,9 +574,24 @@ def main(argv: list[str] | None = None) -> int:
            Path("output") / f"{stem}_p{args.pages}_{args.stage}.html")
     out.parent.mkdir(parents=True, exist_ok=True)
 
+    # Document-level furniture via repetition: segment all first, then finalize across pages, then detect/resolve
+    # If no text repeats in top/bottom zone, nothing is furniture — handles books with no header.
+    from learning_platform.pipeline.document import segment as _seg_mod
+    _seg_mod.clear_furniture_cache()
+    # Pre-segment to populate repetition cache (also builds layouts)
+    pre_layouts = {}
+    doc = fitz.open(abs_path)
+    try:
+        for i in idxs:
+            page = doc[i]
+            pre_layouts[i] = _seg_mod.segment_page(page)
+    finally:
+        doc.close()
+    # Finalize repetition: any top/bottom text that appears on ≥2 pages at similar x becomes header/footer for all
+    _seg_mod.finalize_furniture(list(pre_layouts.values()))
     sections = []
     for i in idxs:
-        layout, nodes, w, h, img, thumbs = _run_layout(abs_path, i, args.stage)
+        layout, nodes, w, h, img, thumbs = _run_layout(abs_path, i, args.stage, pre_layout=pre_layouts.get(i))
         sections.append(_page_section(i + 1, layout, nodes, w, h, img, args.stage, thumbs))
         print(f"page {i + 1}: lines="
               f"{sum(len(b.lines) for c in layout.columns for b in c.blocks)} "

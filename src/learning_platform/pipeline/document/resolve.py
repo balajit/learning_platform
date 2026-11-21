@@ -97,6 +97,9 @@ def resolve_page(layout: PageLayout, page=None) -> PageLayout:
     # would otherwise re-glue a head/tail split across equation rows.
     _split_straddling_blocks(layout)
     _segregate_chrome(layout)
+    _coalesce_same_y_row_shards_grid(layout)
+    _merge_math_groups(layout)
+    _detect_header_grid_as_table_grid(layout)
     _fold_table_text(layout, page)
     _attach_labels(layout)
     _dedupe_label_flow(layout)
@@ -1469,6 +1472,85 @@ def _coalesce_formula_blocks(layout: PageLayout) -> None:
             ln.is_display_math = True
 
 
+def _coalesce_same_y_row_shards_grid(layout):
+    figs = [b.bbox for b in layout.blocks_in_order() if b.kind.value == "figure"]
+    shards = []
+    for b in layout.blocks_in_order():
+        if not b.lines or len(b.lines) != 1:
+            continue
+        if b.kind.value not in ("prose", "table"):
+            continue
+        ln = b.lines[0]
+        if ln.bullet != "none":
+            continue
+        if len(ln.text.strip()) > int((layout.grid_med_h or 10.0) * 2.0):  # 2× median width via profile
+            continue
+        import re
+        from learning_platform.pipeline.document.detect import MATH_HINT_RE
+        from learning_platform.pipeline.document.resolve import _is_sentence, _looks_like_math, _has_operands_both_sides, _overlap
+        if _is_sentence(ln.text):
+            continue
+        if any(_overlap(ln.bbox, fb) > 0.3 for fb in figs):
+            continue
+        shards.append((b, ln))
+    from collections import defaultdict
+    by_grid = defaultdict(list)
+    for b, ln in shards:
+        by_grid[int(getattr(ln, "grid_row", -1))].append((b, ln))
+    for grid_row, group in by_grid.items():
+        if grid_row < 0 or len(group) < 2:
+            continue
+        cols = [int(getattr(ln, "grid_col", -1)) for _, ln in group]
+        if max(cols) - min(cols) < 1:
+            continue
+        if not any("=" in (ln.text or "") for _, ln in group):
+            continue
+        if sum(1 for _, ln in group if ln.symbol_ink or MATH_HINT_RE.search(ln.text or "") or _looks_like_math(ln.text.strip()) or "=" in (ln.text or "")) < 2:
+            continue
+        if sum(1 for _, ln in group if _has_operands_both_sides(ln.text or "")) >= 2:
+            continue
+        for ob, oln in group:
+            oln.is_display_math = True
+            oln.symbol_ink = True
+
+def _detect_header_grid_as_table_grid(layout):
+    headings = []
+    for b in layout.blocks_in_order():
+        if b.kind.value != "heading" or len(b.lines) != 1:
+            continue
+        ln = b.lines[0]
+        if len(ln.text.strip()) > int((getattr(layout, "grid_med_h", 10.0) * 2.5)) or _is_sentence(ln.text):
+            continue
+        headings.append((b, ln))
+    if len(headings) < 2:
+        return
+    from collections import defaultdict
+    by_grid = defaultdict(list)
+    for b, ln in headings:
+        by_grid[int(getattr(ln, "grid_row", -1))].append((b, ln))
+    for grid_row, row in by_grid.items():
+        if grid_row < 0 or len(row) < 2:
+            continue
+        cols = [int(getattr(ln, "grid_col", -1)) for _, ln in row]
+        if max(cols) - min(cols) < 1:
+            continue
+        row.sort(key=lambda x: int(getattr(x[1], "grid_col", -1)))
+        from learning_platform.pipeline.document.models import Block as _Block
+        texts = [ln.text.strip() for _, ln in row]
+        bboxes = [ln.bbox for _, ln in row]
+        x0 = min(b[0] for b in bboxes)
+        y0 = min(b[1] for b in bboxes)
+        x1 = max(b[2] for b in bboxes)
+        y1 = max(b[3] for b in bboxes)
+        for ob, _ in row:
+            ob.kind = ob.kind
+            ob.section = "chrome"
+        layout.columns[0].blocks.append(
+            _Block(kind="table", lines=[], bbox=(x0, y0, x1, y1),
+                   table_rows=1, table_cols=len(texts), table_cells=[texts],
+                   role_confidence=0.7)
+        )
+
 def _split_math_anchors(layout: PageLayout) -> None:
     """Split equation ink off prose lines (preserve-or-promote).
 
@@ -1865,6 +1947,21 @@ def _segregate_chrome(layout: PageLayout) -> None:
         rail_ok.append(n <= 12)
 
     def section_of(ln) -> str | None:
+        # Pass-0 furniture mark (like script_role) — grid+profile, never y literal
+        fr = getattr(ln, "furniture_role", "none")
+        if fr in ("header", "footer", "rail"):
+            # Title rescue still applies: a bold/oversize title is not repeating header
+            try:
+                _sizes = [s.size for s in ln.spans if s.text.strip() and s.size > 0]
+                _med = sorted(s.size for b in layout.blocks_in_order() for l in b.lines for s in l.spans if s.size > 0)
+                _med = _med[len(_med) // 2] if _med else 0.0
+                _all_bold = bool(_sizes) and all(s.is_bold for s in ln.spans if s.text.strip())
+                _big = bool(_med) and max(_sizes) > 1.2 * _med
+                if _all_bold or _big:
+                    return None
+            except Exception:
+                pass
+            return fr
         if ln.bullet != "none" or ln.is_display_math:
             return None
         t = ln.text.strip()
@@ -1890,13 +1987,8 @@ def _segregate_chrome(layout: PageLayout) -> None:
         in_margin = y0 < 0.06 * _ph or y1 > _ph - 0.06 * _ph
         if in_margin and _PAGE_NUMBER_RE.match(ln.text) and len(t) < 40:
             return "footer" if y0 > _ph / 2 else "header"
-        # Header strip: short furniture above the body start. Headings
-        # (titles) and math stay; body prose starts near the top tenth.
-        if y0 < 0.09 * _ph and len(t) < 80:
-            return "header"
-        # Footer strip: bottom-of-page furniture.
-        if y0 > _ph - 0.09 * _ph and len(t) < 80:
-            return "footer"
+        # No y-based fallback — furniture is Pass-0 grid+profile derived in segment (furniture_role), not y literals
+        return None
         # Rail band: short lines living in a census rail band. Without a
         # rail band there is no rail furniture: narrow left content
         # (figure captions, side labels) stays in the flow. Dense bands
@@ -1977,9 +2069,9 @@ def _fold_table_text(layout: PageLayout, page=None) -> None:
         if reg is None:
             continue
         overlapping = [
-            ln for b in layout.blocks_in_order() if b.kind != BlockKind.TABLE
+            ln for b in layout.blocks_in_order() if b.kind not in (BlockKind.TABLE, BlockKind.LINED_FIELD_GROUP, getattr(BlockKind, "MATRIXED_GROUP", "matrixed-group"))
             for ln in b.lines if _overlap(ln.bbox, t.bbox) > 0.9
-        ]
+        ]  # LINED_FIELD_GROUP has no re lattice — never fold into TABLE; TABLE is re lattice only
         assigned = assign_cells(reg, overlapping)
         if assigned is None:
             continue
@@ -2000,6 +2092,21 @@ def _attach_labels(layout: PageLayout) -> None:
     if not figures:
         return
     fig_boxes = [f.bbox for f in figures]
+    # Collect table text for generic dedup: figure tick labels that duplicate table/equation need not be figure labels
+    table_texts: set[str] = set()
+    for b in layout.blocks_in_order():
+        if b.kind == BlockKind.TABLE and b.table_cells:
+            for row in b.table_cells:
+                for c in row:
+                    if c:
+                        table_texts.add(" ".join(str(c).strip().lower().split()))
+                        # also numeric tokens
+                        for tok in re.findall(r"[\d\.]+", str(c)):
+                            table_texts.add(tok.strip().lower())
+        if b.kind == BlockKind.EQUATION_SET:
+            for ln in b.lines:
+                for tok in re.findall(r"[\d\.]+|[A-Za-z]+", ln.text):
+                    table_texts.add(tok.strip().lower())
     consumed: set[int] = set()
     for col in layout.columns:
         for block in col.blocks:
@@ -2023,6 +2130,14 @@ def _attach_labels(layout: PageLayout) -> None:
                     keep.append(line)
                     continue
                 text = line.text.strip()
+                # Generic tick filter: pure numeric ticks (7.0, 0.05) that already live in a table are not figure labels for LLM
+                nt = " ".join(text.lower().split())
+                if nt in table_texts:
+                    keep.append(line)
+                    continue
+                if re.fullmatch(r"[\d\.\s,]+", text) and any(tok in table_texts for tok in re.findall(r"[\d\.]+", text)):
+                    keep.append(line)
+                    continue
                 overlaps = [(_overlap(line.bbox, fb) if fb else 0.0) for fb in fig_boxes]
                 best = max(overlaps) if overlaps else 0.0
                 # Deep inside art (>80% covered), geometry trumps the
@@ -2057,6 +2172,10 @@ def _attach_labels(layout: PageLayout) -> None:
                                 best, owner = 0.6, i
                                 break
                     if best > 0.5:
+                        # Drop tick-like labels that duplicate table/equation for LLM — keep only non-redundant figure ink
+                        if nt in table_texts or (re.fullmatch(r"[\d\.\s,]+", text) and len(text.strip()) < 10):
+                            keep.append(line)
+                            continue
                         figures[owner].labels.append(
                             FigureLabel(text=text, bbox=line.bbox, overlap=round(best, 3))
                         )
@@ -2064,6 +2183,43 @@ def _attach_labels(layout: PageLayout) -> None:
                         continue
                 keep.append(line)
             block.lines[:] = keep
+    # Post-filter: systematic drop of graph tick labels — keep figure image for student, table/equation already in canonical for LLM via grid, not regex on values
+    try:
+        for fig in figures:
+            # Large plot figures (e.g., p3 360×210, p4 360×210) — ticks/axis labels are textual representation of the graph, already in TABLE/EQUATION via grid
+            w = fig.bbox[2]-fig.bbox[0] if len(fig.bbox)==4 else 0
+            h = fig.bbox[3]-fig.bbox[1] if len(fig.bbox)==4 else 0
+            is_plot = w > 100 and h > 100
+            if is_plot:
+                # Keep only sentence-like legend fragments with verbs (e.g., "slope = ... velocity"), drop pure ticks/axis
+                kept: list[FigureLabel] = []
+                for lb in fig.labels:
+                    t = lb.text.strip()
+                    if len(re.findall(r"[A-Za-z]{3,}", t)) >= 2 and _has_verb(t):
+                        kept.append(lb)
+                fig.labels = kept
+                continue
+            kept: list[FigureLabel] = []
+            for lb in fig.labels:
+                t = lb.text.strip()
+                nt = re.sub(r"[^a-z0-9]+", " ", t.lower()).strip()
+                is_dup = False
+                for tt in table_texts:
+                    ntt = re.sub(r"[^a-z0-9]+", " ", tt.lower()).strip()
+                    if nt and ntt and (nt in ntt or ntt in nt):
+                        is_dup = True
+                        break
+                if is_dup:
+                    continue
+                if re.fullmatch(r"[\d\.\s,]+", t) and len(t.strip()) < 12:
+                    continue
+                kept.append(lb)
+            fig.labels = kept
+            if fig.labels and all(re.fullmatch(r"[\d\.\s,]+|[A-Za-z\s\(\)]+", lb.text.strip()) for lb in fig.labels):
+                if not any(len(re.findall(r"[A-Za-z]{3,}", lb.text)) >= 2 and _has_verb(lb.text) for lb in fig.labels):
+                    fig.labels = []
+    except Exception:
+        pass
 
 
 _AUX_VERBS = frozenset({
@@ -2271,5 +2427,5 @@ def _drop_empty_blocks(layout: PageLayout) -> None:
     for col in layout.columns:
         col.blocks[:] = [
             b for b in col.blocks
-            if b.lines or b.kind in (BlockKind.FIGURE, BlockKind.TABLE)
-        ]
+            if b.lines or b.kind in (BlockKind.FIGURE, BlockKind.TABLE, BlockKind.LINED_FIELD_GROUP, getattr(BlockKind, "MATRIXED_GROUP", "matrixed-group"))
+        ]  # LINED_FIELD_GROUP persists even when line-less (grid-derived)

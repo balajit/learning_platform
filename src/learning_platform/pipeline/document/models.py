@@ -20,6 +20,8 @@ class BlockKind(StrEnum):
     EQUATION_SET = "equation-set"
     FIGURE = "figure"
     TABLE = "table"
+    MATRIXED_GROUP = "matrixed-group"
+    LINED_FIELD_GROUP = "lined-field-group"
     CAPTION = "caption"
     HEADING = "heading"
 
@@ -60,6 +62,7 @@ class Span(BaseModel):
     grid_row: int = -1  # grid cell row of the parent line (stamped at segment)
     grid_col: int = -1  # grid cell column of the parent line (stamped at segment)
     is_marker: bool = False  # leading list-marker glyph: never math ink
+    furniture_role: Literal["none", "header", "footer", "rail"] = "none"  # Pass-0 furniture mark (like script_role)
 
 
 class Line(BaseModel):
@@ -72,6 +75,7 @@ class Line(BaseModel):
     stream_index: int = -1  # native yield position (PyMuPDF dict order)
     grid_col: int = -1  # pure-bbox grid column cell; assigned at segment
     grid_row: int = -1  # pure-bbox grid row cell; assigned at segment
+    furniture_role: Literal["none", "header", "footer", "rail"] = "none"  # Pass-0 furniture mark (grid+profile, like script_role)
     bars: list[tuple[float, float, float, float]] = Field(default_factory=list)  # drawn vincula bound to this line (segment; grid-safe division evidence)
     keep_cluster: int = -1  # keep-together cluster id (math ink only, segment)
     reorder_reason: Literal["none", "wrap_merge", "equation_row",
@@ -90,6 +94,42 @@ class Line(BaseModel):
             if len(s.text) > best_len:
                 best, best_len = s.font, len(s.text)
         return best
+
+
+class MatrixedGroup(BaseModel):
+    """MatrixedGroup: text x-bands at y grid rows via grid_col (no re).
+
+    Native TABLE is re lattice (p3 Hooke 2×8 via vector rules). MatrixedGroup
+    is synthetic: x-bands snapped at col_snap ±12 and rows are grid_row bands.
+    Generic geometry, no hard-coded strings.
+    """
+
+    bbox: tuple[float, float, float, float] = (0.0, 0.0, 0.0, 0.0)
+    # Column geometry: x-bands of text columns, snapped to col_snap.
+    # Each entry is an [x0, x1] interval in page points.
+    x_bands: list[tuple[float, float]] = Field(default_factory=list)
+    # Row geometry: distinct grid_row ids spanned (e.g. [0, 1]).
+    grid_rows: list[int] = Field(default_factory=list)
+    # Row y intervals paired with grid_rows (optional, page points).
+    row_bands: list[tuple[float, float]] = Field(default_factory=list)
+    # Row-major cell text aligned to (grid_rows × x_bands), empty string for blanks.
+    cells: list[list[str]] = Field(default_factory=list)
+
+    @property
+    def n_rows(self) -> int:
+        return len(self.grid_rows) if self.grid_rows else len(self.cells)
+
+    @property
+    def n_cols(self) -> int:
+        if self.x_bands:
+            return len(self.x_bands)
+        if self.cells and self.cells[0]:
+            return len(self.cells[0])
+        return 0
+
+
+# Alias for task contract: LinedFieldGroup maps text-x bands with no re lattice.
+LinedFieldGroup = MatrixedGroup
 
 
 class FigureLabel(BaseModel):
@@ -117,6 +157,10 @@ class Block(BaseModel):
     table_rows: int = 0  # TABLE blocks only: grid rows from the rule lattice
     table_cols: int = 0  # TABLE blocks only: grid cols from the rule lattice
     table_cells: list[list[str]] = Field(default_factory=list)  # row-major cleaned cell text
+    # MATRIXED_GROUP / LINED_FIELD_GROUP blocks only: synthetic homework fields with no re lattice.
+    # Columns are text x-bands (snapped at col_snap ±12) and rows are grid_row bands.
+    matrixed_group: MatrixedGroup | None = None
+    lined_group: "LinedFieldGroup | None" = None
 
 
 class Column(BaseModel):

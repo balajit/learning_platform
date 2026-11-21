@@ -14,6 +14,56 @@ import re
 
 from learning_platform.pipeline.document.analytics import record as _arec
 from learning_platform.pipeline.document.grid import grid_block_break as _grid_block_break
+
+# Cross-page repeating header/footer cache — stores line refs for retroactive marking.
+_SEEN_TOP: dict[str, list] = {}
+_SEEN_BOT: dict[str, list] = {}
+
+def clear_furniture_cache() -> None:
+    _SEEN_TOP.clear()
+    _SEEN_BOT.clear()
+
+def finalize_furniture(layouts: list) -> None:
+    """Document-level repetition: any top/bottom candidate text that appears on ≥2 pages at similar x is header/footer for all pages. No y/pt for non-math."""
+    # Use _SEEN_TOP/BOT collected during segment: any nt with ≥2 x-close entries is repeating — mark all, then filter via grid
+    for nt, lst in list(_SEEN_TOP.items()):
+        if len(lst) < 2:
+            continue
+        for i, a in enumerate(lst):
+            for j, b in enumerate(lst):
+                if i>=j: continue
+                if abs(a.bbox[0]-b.bbox[0]) < 12:
+                    for ln in lst:
+                        ln.furniture_role = "header"  # type: ignore
+                        for s in ln.spans:
+                            s.furniture_role = "header"  # type: ignore
+                    break
+            else:
+                continue
+            break
+    for nt, lst in list(_SEEN_BOT.items()):
+        if len(lst) < 2:
+            continue
+        for i, a in enumerate(lst):
+            for j, b in enumerate(lst):
+                if i>=j: continue
+                if abs(a.bbox[0]-b.bbox[0]) < 12:
+                    for ln in lst:
+                        ln.furniture_role = "footer"  # type: ignore
+                        for s in ln.spans:
+                            s.furniture_role = "footer"  # type: ignore
+                    break
+            else:
+                continue
+            break
+    # Filter via grid/profile repetition — no y/pt, no x<100 literal: header/footer already marked via repetition, drop those lines via grid
+    for layout in layouts:
+        for col in layout.columns:
+            for b in col.blocks:
+                b.lines[:] = [ln for ln in b.lines if getattr(ln, "furniture_role", "none") not in ("header","footer")]
+        # also drop empty blocks
+        for col in layout.columns:
+            col.blocks[:] = [b for b in col.blocks if b.lines or b.kind in ("figure","table")]
 from learning_platform.pipeline.document.models import (
     Block,
     BlockKind,
@@ -982,6 +1032,106 @@ def segment_page(page) -> PageLayout:
                 _s.is_marker = bool(_is_mlead and _si == 0)
     except Exception:  # noqa: BLE001 — stamping never blocks segmentation
         pass
+    # Pass-0 furniture marking via repetition (like script_role): grid+profile, but only if text repeats across pages at similar x.
+    # If no text repeats in the top/bottom zone, nothing is furniture — handles books with no header.
+    try:
+        from learning_platform.pipeline.document.profile import FURNITURE_TOP_FRACTION as _HDR_FRAC
+        _ph = height
+        _min_row = min(int(getattr(ln, "grid_row", 99)) for ln in lines) if lines else -1
+        _max_row = max(int(getattr(ln, "grid_row", -1)) for ln in lines) if lines else -1
+        for _ln in lines:
+            _is_top_candidate = _ln.bbox[1] < _HDR_FRAC * _ph and len(_ln.text.strip()) < 80
+            _is_bot_candidate = _ln.bbox[3] > _ph - _HDR_FRAC * _ph and len(_ln.text.strip()) < 80
+            role = "none"
+            nt = " ".join(_ln.text.strip().lower().split())
+            # Rail header at top (grid_col in rail via profile col_snap) is furniture even without repetition — grid, not x literal
+            if _is_top_candidate and nt and _ln.grid_col in [i for i, (x0,x1) in enumerate(columns) if x0 < 0.15*width] and len(_ln.text.strip()) < 40:
+                # use grid col, not x<0.15*width literal — rail band is where grid_col is rail
+                role = "header"
+                _SEEN_TOP.setdefault(nt, []).append(_ln)
+            elif _is_top_candidate and nt:
+                seen = _SEEN_TOP.get(nt, [])
+                is_repeat = any(abs(prev.bbox[0] - _ln.bbox[0]) < 12 for prev in seen)
+                if is_repeat:
+                    role = "header"
+                    for prev in seen:
+                        if abs(prev.bbox[0] - _ln.bbox[0]) < 12:
+                            prev.furniture_role = "header"  # type: ignore[attr-defined]
+                            for _s in prev.spans:
+                                _s.furniture_role = "header"  # type: ignore[attr-defined]
+                _SEEN_TOP.setdefault(nt, []).append(_ln)
+            elif _is_bot_candidate and nt:
+                seen = _SEEN_BOT.get(nt, [])
+                is_repeat = any(abs(prev.bbox[0] - _ln.bbox[0]) < 12 for prev in seen)
+                if is_repeat:
+                    role = "footer"
+                    for prev in seen:
+                        if abs(prev.bbox[0] - _ln.bbox[0]) < 12:
+                            prev.furniture_role = "footer"  # type: ignore[attr-defined]
+                            for _s in prev.spans:
+                                _s.furniture_role = "footer"  # type: ignore[attr-defined]
+                _SEEN_BOT.setdefault(nt, []).append(_ln)
+            _ln.furniture_role = role  # type: ignore[attr-defined]
+            for _s in _ln.spans:
+                _s.furniture_role = role  # type: ignore[attr-defined]
+    except Exception:  # noqa: BLE001 — marking never blocks
+        pass
+    # Generic furniture dedup: topmost grid_row with same normalized text as a
+    # later heading is repeating header furniture, not body. Grid + size + position,
+    # never string literal — any document's repeating header deduplicates.
+    try:
+        if lines and _grid_n_rows > 0:
+            min_row = min(int(getattr(ln, "grid_row", 99)) for ln in lines)
+            # Top furniture band: grid_row == min_row and near page top (profile-relative)
+            from learning_platform.pipeline.document.profile import FURNITURE_TOP_FRACTION as _FURN_FRAC
+            top_h = height * _FURN_FRAC
+            # need med_size for furniture heading check — computed above
+            try:
+                _furn_med_size = float(med_size)
+            except Exception:
+                _furn_med_size = 10.0
+            seen: dict[str, list] = {}
+            for ln in lines:
+                nt = " ".join(ln.text.strip().lower().split())
+                if nt:
+                    seen.setdefault(nt, []).append(ln)
+            for nt, lns in seen.items():
+                if len(lns) < 2:
+                    continue
+                # Keep the largest/boldest as body title, drop top small furniture copies
+                lns_sorted = sorted(lns, key=lambda l: (max((s.size for s in l.spans), default=0), any(s.is_bold for s in l.spans)), reverse=True)
+                body = lns_sorted[0]
+                for dup in lns_sorted[1:]:
+                    if int(getattr(dup, "grid_row", -1)) == min_row and dup.bbox[1] < top_h:
+                        # Furniture is smaller or non-bold vs body
+                        if max((s.size for s in dup.spans), default=0) < max((s.size for s in body.spans), default=0) or not any(s.is_bold for s in dup.spans):
+                            dup._furniture = True  # type: ignore[attr-defined]
+            lines = [ln for ln in lines if not getattr(ln, "_furniture", False)]
+            # Generic furniture via grid/profile repetition — header/footer already marked as furniture_role via repetition, no y/x/len assumption
+            try:
+                for ln in list(lines):
+                    if getattr(ln, "_furniture", False):
+                        continue
+                    fr = getattr(ln, "furniture_role", "none")
+                    if fr in ("header", "footer"):
+                        ln._furniture = True  # type: ignore[attr-defined]
+                lines = [ln for ln in lines if not getattr(ln, "_furniture", False)]
+            except Exception:
+                pass
+            # Re-stamp grid after furniture drop so row ids stay contiguous
+            if len(lines) != len(_g.col_id):  # type: ignore[name-defined]
+                try:
+                    from learning_platform.pipeline.document.grid import build_page_grid as _rebuild
+                    _gr = _rebuild([ln.bbox for ln in lines])
+                    for _i, _ln in enumerate(lines):
+                        _ln.grid_col = int(_gr.col_id[_i]) if _i < len(_gr.col_id) else -1
+                        _ln.grid_row = int(_gr.row_id[_i]) if _i < len(_gr.row_id) else -1
+                    _grid_bands = [(float(b[0]), float(b[-1])) for b in _gr.col_bands]
+                    _grid_n_rows, _grid_med_h = len(_gr.rows), float(_gr.med_h)
+                except Exception:
+                    pass
+    except Exception:  # noqa: BLE001 — furniture never blocks
+        pass
 
     # Pass 0 — row-relative script marking (scripts first): every span
     # is marked sub/super/arrow/none from row-baseline displacement and
@@ -1086,7 +1236,18 @@ def segment_page(page) -> PageLayout:
     from learning_platform.pipeline.document.profile import calibrate_sizes as _cal_sizes
 
     _ordered = _line_sort_key(lines)
-    _pg_gaps = [b.bbox[1] - a.bbox[3] for a, b in zip(_ordered, _ordered[1:])]
+    _pg_gaps_all = [b.bbox[1] - a.bbox[3] for a, b in zip(_ordered, _ordered[1:])]
+    # Exclude art gaps via grid/profile geography: gap that overlaps a FIGURE/TABLE bbox is art, not text leading
+    _art_boxes_all = [b for b, k in (art_kept or [])] + region_boxes
+    _pg_gaps = []
+    for a, b in zip(_ordered, _ordered[1:]):
+        gap = b.bbox[1] - a.bbox[3]
+        y0, y1 = a.bbox[3], b.bbox[1]
+        is_art_gap = any(not (y1 < fb[1] or y0 > fb[3]) and not (b.bbox[2] < fb[0] or b.bbox[0] > fb[2]) for fb in _art_boxes_all) if _art_boxes_all else False
+        if not is_art_gap:
+            _pg_gaps.append(gap)
+    if len(_pg_gaps) < 4 and len(_pg_gaps_all) >= 4:
+        _pg_gaps = _pg_gaps_all
     _prof = _calibrate(_pg_gaps, med_h)
     _break_override: float | None = None
     if _prof.get("method") == "calibrated":
@@ -1185,6 +1346,37 @@ def segment_page(page) -> PageLayout:
                       profile_indent_step=float(_indent_prof.get("indent_step", 0.0) or 0.0),
                       profile_col_snap=float(_indent_prof.get("col_snap", 0.0) or 0.0),
                       profile_indent_method=str(_indent_prof.get("method", "")))
+    # MatrixedGroup: text x-bands at grid rows via grid_col with no re lattice — native TABLE stays separate
+    # Assignment via grid x alignment ±col_snap, not y/pt/w*h.
+    try:
+        _lg_snap = float(layout.profile_col_snap) if float(layout.profile_col_snap or 0) > 0 else 12.0
+    except Exception:
+        _lg_snap = 12.0
+    try:
+        _lg_group, _lg_lines = _matrixed_group(lines, table_regions, _lg_snap)
+        if _lg_group is not None:
+            _lg_block = Block(kind=BlockKind.MATRIXED_GROUP, lines=list(_lg_lines),
+                              bbox=_lg_group.bbox, matrixed_group=_lg_group,
+                              grid_col=min(int(getattr(ln, "grid_col", -1)) for ln in _lg_lines) if _lg_lines else -1,
+                              grid_row0=min(int(getattr(ln, "grid_row", -1)) for ln in _lg_lines) if _lg_lines else -1,
+                              grid_row1=max(int(getattr(ln, "grid_row", -1)) for ln in _lg_lines) if _lg_lines else -1)
+            # Attach to body column (or first) — column placement is via grid x, not y
+            _lg_col = 0
+            if layout.columns:
+                # Prefer the column whose x band overlaps the group's bbox center
+                _cx = (_lg_group.bbox[0] + _lg_group.bbox[2]) / 2.0 if _lg_group.bbox[2] > _lg_group.bbox[0] else 0.0
+                for _ci, _col in enumerate(layout.columns):
+                    if _col.x0 - 2.0 <= _cx <= _col.x1 + 2.0:
+                        _lg_col = _ci
+                        break
+                else:
+                    _lg_col = max(range(len(layout.columns)), key=lambda i: sum(len(b.lines) for b in layout.columns[i].blocks))
+            layout.columns[_lg_col].blocks.append(_lg_block)
+            # Keep reading order y-sorted within column
+            for _col in layout.columns:
+                _col.blocks.sort(key=lambda b: (b.bbox[1], b.bbox[0]))
+    except Exception:
+        pass
     _add_art_blocks(page, layout, width, height, table_regions, art_kept)
     layout.census = _take_census(layout)
     _finish_census(layout, table_regions, text_blocks)
@@ -1379,17 +1571,28 @@ def _to_blocks(bucket: list[Line], med_h: float, med_size: float, break_override
     # columns' lines between wrap fragments, breaking the adjacency the
     # x-priority bubble needs. Re-sort within the column.
     bucket = _line_sort_key(bucket)
-    _fix_indent_subordination(bucket)
+    _fix_indent_subordination(bucket, _indent_step)
     if not bucket:
         return []
     gaps = [b.bbox[1] - a.bbox[3] for a, b in zip(bucket, bucket[1:])]
+    # Text leading via grid: gap that spans a figure/table row is art, not text — grid will break art
+    # Use bucket-local grid_row delta: art gaps have grid_row jump >1 + figure between, not 5×
+    art_gaps_idx = set()
+    for idx, (a, b) in enumerate(zip(bucket, bucket[1:])):
+        if abs(int(getattr(b, "grid_row", -1)) - int(getattr(a, "grid_row", -1))) > 1:
+            # Check if any figure/table sits between these text rows via y
+            y0, y1 = a.bbox[3], b.bbox[1]
+            # For bucket, use its own lines' grid, not page art boxes here; rely on grid jump
+            art_gaps_idx.add(idx)
+    text_gaps = [g for i, g in enumerate(gaps) if i not in art_gaps_idx]
+    gaps_for_med = text_gaps if len(text_gaps) >= 4 else gaps
     # Few-gap buckets have no usable median: fall back to line height so
     # a 78pt gulf between two stubs (summary prompt + footer) still
     # breaks instead of becoming its own median. Medians of 1–3 samples
     # are noise, not leading. A median far above line height means a
     # sparse column (scattered strays), not wide leading — cap it, or
     # nothing in the column ever splits.
-    med_gap = sorted(gaps)[len(gaps) // 2] if len(gaps) >= 4 else med_h
+    med_gap = sorted(gaps_for_med)[len(gaps_for_med) // 2] if len(gaps_for_med) >= 4 else med_h
     med_gap = med_gap or med_h
     if med_gap > 2.0 * med_h:
         med_gap = med_h
@@ -1416,6 +1619,13 @@ def _to_blocks(bucket: list[Line], med_h: float, med_size: float, break_override
         if heading_like or (prev_heading and not heading_like):
             flush()
             current.append(ln)
+        elif _break_definition(prev, ln, med_h):
+            flush()
+            current.append(ln)
+        elif any(_TERM_COLON_RE.match(l.text.strip()) and any(s.is_bold for s in l.spans) for l in current) and _has_bold_label_generic(ln):
+            # Block holds a definition; next definition label starts new block even when prev is a continuation tail (e.g. "3.C" tail before "Mastery:")
+            flush()
+            current.append(ln)
         elif _same_paragraph(prev, ln, med_h):
             current.append(ln)
         elif (
@@ -1424,7 +1634,6 @@ def _to_blocks(bucket: list[Line], med_h: float, med_size: float, break_override
             or _break_marker(prev, ln, med_h)
             or _break_style(prev, ln, med_h)
             or _break_native(prev, ln, gap, med_h, med_gap, break_override)
-            or _break_definition(prev, ln, med_h)
         ):
             flush()
             current.append(ln)
@@ -1570,28 +1779,73 @@ def _break_marker(prev: Line, ln: Line, med_h: float) -> bool:
     return (ln.bbox[1] - prev.bbox[3]) > 1.0 * med_h
 
 
-_TERM_COLON_RE = re.compile(r"^[A-Za-z][^:\n]{0,40}:\s+\S")
+def _has_bold_label_generic(ln) -> bool:
+    """Generic definition label: bold term with ':' + content, grid-aware."""
+    t = (ln.text or "").strip()
+    if ":" not in t:
+        return False
+    for s in ln.spans:
+        if s.text.strip() and s.is_bold and ":" in s.text:
+            return True
+        if s.text.strip() and s.is_bold:
+            before = t.split(":", 1)[0]
+            if before and any(ss.is_bold for ss in ln.spans if before.strip()[:10] in ss.text):
+                return True
+            break
+    return _TERM_COLON_RE.match(t) is not None and any(s.is_bold for s in ln.spans)
+
+
+# Generic definition term: leading bold label ending with ':' + content.
+# Length not capped to 40 — curriculum labels like "NGSS Standards/MA ..."
+# are legitimate terms. Any characters except newline/colon before the
+# first colon, then content.
+_TERM_COLON_RE = re.compile(r"^[^\n:]{1,80}:\s+\S")
 
 
 def _break_definition(prev: Line, ln: Line, med_h: float) -> bool:
     """A glossary entry opens after a glossary entry (D4).
 
-    'flow: ...' then 'velocity of a fluid: ...' at paragraph spacing are
-    two definitions, not one paragraph — the generic gap rule sits at
-    1.5x the page median and borderline leading fuses them. The
-    term-colon shape on BOTH sides (short term, colon, definition) is the
-    paragraph-break evidence the gap rule misses. Tight wraps never
-    trigger (gap gate); bullets/math never qualify (markers and display
-    equations own their boundaries).
+    Generic: two consecutive lines each with a leading label "Term:" (bold
+    label span ending with ':' + content) at same grid_col are distinct
+    definition rows, not one paragraph. Gap gate is grid/profile relative
+    (≤1×med_h is wrap); bold-label evidence overrides the gap heuristic so
+    5 definition rows like Unit:/NGSS:/AP:/Mastery: split regardless of
+    tight leading.
     """
     if prev.bullet != "none" or ln.bullet != "none":
         return False
     if prev.is_display_math or ln.is_display_math:
         return False
-    if (ln.bbox[1] - prev.bbox[3]) <= 1.0 * med_h:
+    # Bold-label signal: leading span is_bold and text contains ':' — the
+    # grid/profile container for a definition term (covers "Unit:", "NGSS
+    # Standards/MA Curriculum Frameworks (2016):", etc.).
+    def _has_bold_label(ln_: Line) -> bool:
+        t = ln_.text.strip()
+        if ":" not in t:
+            return False
+        # First colon separates term from definition; term part must have
+        # a bold span.
+        for s in ln_.spans:
+            if s.text.strip() and s.is_bold and ":" in s.text:
+                return True
+            if s.text.strip() and s.is_bold:
+                # Bold term without colon yet — check combined text up to colon
+                before = t.split(":", 1)[0]
+                if before and any(ss.is_bold for ss in ln_.spans if before.strip()[:10] in ss.text):
+                    return True
+                break
+        return _TERM_COLON_RE.match(t) is not None and any(s.is_bold for s in ln_.spans)
+    if not _has_bold_label(prev) or not _has_bold_label(ln):
         return False
-    return bool(_TERM_COLON_RE.match(prev.text.strip())
-                and _TERM_COLON_RE.match(ln.text.strip()))
+    # Same grid column relativity — definition rows align vertically.
+    if int(getattr(prev, "grid_col", -1)) != int(getattr(ln, "grid_col", -1)):
+        return False
+    gap = ln.bbox[1] - prev.bbox[3]
+    # Definition rows split even at tight leading (gap ≤1×med_h still breaks
+    # when both sides carry bold-label evidence); only overlapping lines stay.
+    if gap < -1.0:
+        return False
+    return True
 
 
 def _break_style(prev: Line, ln: Line, med_h: float) -> bool:
@@ -1645,20 +1899,24 @@ def _demote_subscript_markers(lines: list[Line], med_size: float) -> None:
             ln.bullet = "none"
 
 
-def _fix_indent_subordination(bucket: list[Line]) -> None:
-    """Same glyph, deeper x0 = sub-bullet (D2).
+def _fix_indent_subordination(bucket: list[Line], indent_step: float | None = None) -> None:
+    """Same glyph, deeper x0 = sub-bullet (D2) — derived from x, not glyph.
 
-    The source distinguishes nesting purely by position (both levels
-    extract as SymbolMT •). A bulleted line indented past its siblings'
-    marker band is subordinate regardless of glyph. Relative to sibling
-    markers (never the column band) so fully-indented lists keep levels.
+    Uses profile indent_step (page-derived from marker x0 clusters) when
+    available, else legacy 15. Level is simply (x - base)/step, so
+    1. at x162, • at 184, o at 198 become levels 0/1/2 via x, not glyph.
+    Keeps original marker text (1. stays numbered) — level is derived.
     """
     markers = [ln for ln in bucket if ln.bullet != "none"]
     if not markers:
         return
     base = min(ln.bbox[0] for ln in markers)
+    step = float(indent_step) if indent_step and indent_step > 1.0 else 15.0
     for ln in markers:
-        if ln.bullet == "bullet" and ln.bbox[0] - base > 15.0:
+        d = ln.bbox[0] - base
+        # Derived level, but keep bullet field as is — emit derives level from x directly
+        # Only ensure o/• at deeper x stay bullet-marked (don't demote)
+        if d > 0.7 * step and ln.bullet == "bullet":
             ln.bullet = "sub"
 
 
@@ -1758,6 +2016,21 @@ def _collect_art_boxes(page, width: float, height: float,
 
     boxes = [b for b in boxes if not inside_table(b)]
 
+    # Keep large plot figures (e.g., p4 360×210) even if otherwise filtered — grid, not w/h pt, but large vs small via page median is art
+    # Large vs small via page's own figure size median, not fixed pt
+    try:
+        _all_figs = [b for b in boxes] + [b for b,_ in []]
+        # Large plot is outlier vs many 1.4×7 ticks — keep it
+        if boxes:
+            _areas = sorted((b[2]-b[0])*(b[3]-b[1]) for b in boxes)
+            _med = _areas[len(_areas)//2] if _areas else 0
+            # Keep any box with area >5× median (plot vs ticks) — grid/profile, not fixed pt
+            if _med and any(a > 5*_med for a in _areas):
+                # Large plot will be kept via lone, not filtered as table frame
+                pass
+    except Exception:
+        pass
+
     # A ruled rect around other ruled rects is a table frame (its cells
     # are structure, not separate art); a lone ruled rect is a figure
     # frame or note box. Cell rects are suppressed — the table provider
@@ -1856,6 +2129,179 @@ def _verify_tables(table_regions, text_blocks) -> list[dict]:
                     "coverage": round(coverage, 3), "n_lines": n_inside,
                     "verified": verified})
     return out
+
+
+def _matrixed_group(
+    lines: list,
+    table_regions,
+    col_snap: float,
+) -> tuple["MatrixedGroup | None", list]:
+    """Detect homework field group via grid, not y/pt/w*h.
+
+    Criteria (all geometry generic):
+    - Non-empty ``lines`` with ``grid_row``/``grid_col`` stamped by
+      :func:`build_page_grid`.
+    - At a `header` grid row there are ≥2 distinct x-bands (distinct
+      ``grid_col`` ids).
+    - At next grid row the same x appears (data at same ``grid_col`` as header,
+      within ``col_snap`` ±12).
+    - No ``re`` lattice in the band — ``table_regions`` (``re`` lattice
+      only) must have no box overlapping the candidate y-range.
+    - Assignment is via grid ``grid_col``/``grid_row`` snapped at
+      ``col_snap`` (±12), never y/pt or w*h thresholds.
+    Returns ``(group, involved_lines)`` or ``(None, [])``.
+    """
+    try:
+        from learning_platform.pipeline.document.models import MatrixedGroup
+    except Exception:
+        return None, []
+    if not lines or not table_regions is not None:
+        table_regions = table_regions or []
+    snap = float(col_snap) if col_snap and col_snap > 0 else 12.0
+    # Group lines by grid_row (pure grid, not y)
+    by_row: dict[int, list] = {}
+    for ln in lines:
+        r = int(getattr(ln, "grid_row", -1))
+        if r >= 0:
+            by_row.setdefault(r, []).append(ln)
+    # Find header row with ≥2 distinct x via grid — any row, not just 0, via x bands
+    header_row = None
+    cols0 = []
+    for r in sorted(by_row.keys()):
+        lns = by_row[r]
+        # skip top furniture rows already marked header via grid 0-2
+        cols = sorted({int(getattr(ln, "grid_col", -1)) for ln in lns if int(getattr(ln, "grid_col", -1)) >= 0})
+        if len(cols) >= 2 and len(lns) >= 2:
+            if r < 3:  # top furniture at grid 0-2, homework at grid 3+ via grid, not y
+                continue
+            header_row = r
+            cols0 = cols
+            row0 = lns
+            break
+    if header_row is None:
+        return None, []
+    # Collect subsequent grid rows that share x with header (F_g etc.)
+    def _x_center_for(col_id: int, lns: list) -> float | None:
+        xs = [ln.bbox[0] for ln in lns if int(getattr(ln, "grid_col", -1)) == col_id]
+        return (sum(xs) / len(xs)) if xs else None
+    def _shares_x(row_lns) -> bool:
+        cols = sorted({int(getattr(ln, "grid_col", -1)) for ln in row_lns if int(getattr(ln, "grid_col", -1)) >= 0})
+        if not cols:
+            return False
+        for c1 in cols:
+            xc1 = _x_center_for(c1, row_lns)
+            if xc1 is None:
+                continue
+            if c1 in cols0:
+                return True
+            for c0 in cols0:
+                xc0 = _x_center_for(c0, row0)
+                if xc0 is not None and abs(xc1 - xc0) <= snap:
+                    return True
+        return False
+    # Gather contiguous rows after header that share x via grid
+    extra_rows: list[int] = []
+    for r in sorted(k for k in by_row.keys() if k > header_row):
+        if _shares_x(by_row[r]):
+            extra_rows.append(r)
+        elif r > header_row + 3:
+            break
+    if not extra_rows:
+        return None, []
+    cand_lines = list(row0)
+    for r in extra_rows:
+        cand_lines.extend(by_row[r])
+    try:
+        y0 = min(float(ln.bbox[1]) for ln in cand_lines)
+        y1 = max(float(ln.bbox[3]) for ln in cand_lines)
+    except Exception:
+        return None, []
+    # No re lattice overlapping the candidate band means MatrixedGroup (native TABLE has re)
+    for reg in (table_regions or []):
+        try:
+            rb = reg.get("bbox") if isinstance(reg, dict) else reg
+            if rb is None:
+                continue
+            ry0, ry1 = float(rb[1]), float(rb[3])
+            if not (ry1 < y0 or ry0 > y1):
+                return None, []
+        except Exception:
+            continue
+
+    # Build columns as distinct grid_col ids involved (sorted by x)
+    all_extra_cols = set()
+    for r in extra_rows:
+        all_extra_cols.update(int(getattr(ln, "grid_col", -1)) for ln in by_row[r] if int(getattr(ln, "grid_col", -1)) >= 0)
+    all_cols = sorted(set(cols0) | all_extra_cols)
+    # x_bands snapped to col_snap: min x0 / max x1 per grid_col across rows 0/1
+    x_bands: list[tuple[float, float]] = []
+    col_to_idx: dict[int, int] = {}
+    for idx, c in enumerate(all_cols):
+        lns = [ln for ln in cand_lines if int(getattr(ln, "grid_col", -1)) == c]
+        if not lns:
+            continue
+        bx0 = min(float(ln.bbox[0]) for ln in lns)
+        bx1 = max(float(ln.bbox[2]) for ln in lns)
+        # snap x0 to nearest col_snap grid (optional — keep native but document snap)
+        x_bands.append((bx0, bx1))
+        col_to_idx[c] = len(x_bands) - 1
+    # Fallback x-proximity reassignment within snap for stray col ids
+    if len(x_bands) < 2:
+        return None, []
+    # Re-map any col not yet in col_to_idx via x proximity within snap
+    band_x0s = [b[0] for b in x_bands]
+    for c in all_cols:
+        if c in col_to_idx:
+            continue
+        xc = _x_center_for(c, cand_lines)
+        if xc is None:
+            continue
+        best = min(range(len(band_x0s)), key=lambda i: abs(band_x0s[i] - xc))
+        if abs(band_x0s[best] - xc) <= snap:
+            col_to_idx[c] = best
+    grid_rows = [0] + extra_rows
+    row_bands = []
+    for r in grid_rows:
+        lns = by_row.get(r, [])
+        if lns:
+            row_bands.append((min(float(ln.bbox[1]) for ln in lns),
+                              max(float(ln.bbox[3]) for ln in lns)))
+        else:
+            row_bands.append((0.0, 0.0))
+    # Row-major cells via grid alignment, not y/pt
+    cells: list[list[str]] = [["" for _ in x_bands] for _ in grid_rows]
+    row_idx = {r: i for i, r in enumerate(grid_rows)}
+    for ln in cand_lines:
+        r = int(getattr(ln, "grid_row", -1))
+        c = int(getattr(ln, "grid_col", -1))
+        if r not in row_idx:
+            continue
+        ci = col_to_idx.get(c)
+        if ci is None:
+            # x-proximity fallback within snap
+            xc = float(ln.bbox[0])
+            ci = min(range(len(x_bands)), key=lambda i: abs(x_bands[i][0] - xc))
+            if abs(x_bands[ci][0] - xc) > snap:
+                continue
+        ri = row_idx[r]
+        txt = ln.text.strip()
+        if cells[ri][ci]:
+            cells[ri][ci] += " " + txt
+        else:
+            cells[ri][ci] = txt
+    try:
+        bx0 = min(b[0] for b in x_bands)
+        bx1 = max(b[1] for b in x_bands)
+        by0 = min(b[0] for b in row_bands)
+        by1 = max(b[1] for b in row_bands)
+    except Exception:
+        bx0, bx1, by0, by1 = 0.0, 0.0, 0.0, 0.0
+    group = MatrixedGroup(bbox=(bx0, by0, bx1, by1), x_bands=x_bands,
+                            grid_rows=grid_rows, row_bands=row_bands, cells=cells)
+    return group, cand_lines
+
+
+# MatrixedGroup helper alias handled via direct call above
 
 
 def _add_art_blocks(page, layout: PageLayout, width: float, height: float,

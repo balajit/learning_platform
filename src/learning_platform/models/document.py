@@ -88,6 +88,7 @@ class NodeType(StrEnum):
     TEXT_ITEM = "text_item"
     FORM_AREA = "form_area"
     LINK = "link"
+    LINED_FIELD_GROUP = "lined_field_group"
 
 
 class HeadingLevel(IntEnum):
@@ -417,6 +418,23 @@ class TableBlock(BaseModel):
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 
+class LinedFieldGroupBlock(BaseModel):
+    """Synthetic homework field group (e.g. p8) via text x-bands.
+
+    Distinct from native TABLE (ruled re-lattice). Headers are the first
+    grid row, rows are subsequent grid rows aligned to x_bands.
+    """
+
+    type: Literal["lined_field_group"] = "lined_field_group"
+    headers: list[str] = Field(default_factory=list)
+    rows: list[TableRow] = Field(default_factory=list)
+    column_count: int = 0
+    row_count: int = 0
+    x_bands: list[list[float]] = Field(default_factory=list)
+    grid_rows: list[int] = Field(default_factory=list)
+    metadata: dict[str, Any] = Field(default_factory=dict)
+
+
 class Figure(BaseModel):
     """A visual figure (image, diagram, chart, etc.).
 
@@ -695,6 +713,7 @@ ContentBlock = Annotated[
     | ListBlock
     | FormAreaBlock
     | TableBlock
+    | LinedFieldGroupBlock
     | Figure
     | Equation
     | CodeBlock
