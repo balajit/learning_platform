@@ -40,18 +40,15 @@ class QuizQuestion(BaseModel):
     explanation: str | None = None
 
 
-class PracticeQuestion(BaseModel):
-    """A multiple-choice practice question generated from a lesson.
-
-    Structurally identical to QuizQuestion but framed as an applied
-    problem-solving exercise rather than a recall question.
-    """
-
-    lesson_id: UUID
-    question: str
-    choices: list[str] = Field(default_factory=list)
-    correct_index: int = 0
-    explanation: str | None = None
+# Re-export rich PracticeQuestion from models.practice for backward compat.
+# The canonical definition lives in learning_platform.models.practice.
+from learning_platform.models.practice import (  # noqa: F401
+    BlankAnswer,
+    PracticeDifficulty,
+    PracticeQuestion,
+    PracticeQuestionType,
+    RubricCriterion,
+)
 
 
 class AgentFlashcard(BaseModel):

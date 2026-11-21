@@ -10,6 +10,7 @@ from learning_platform.models.document import CanonicalDocument
 from learning_platform.models.knowledge_graph import KnowledgeGraph
 from learning_platform.models.learning_unit import LearningUnit
 from learning_platform.models.page_context import PageContext
+from learning_platform.models.practice import PracticeQuestion
 from learning_platform.models.quiz import Quiz
 from learning_platform.models.sequence import StudyPlan
 
@@ -25,4 +26,5 @@ class PipelineOutput:
     knowledge_graph: KnowledgeGraph
     study_plan: StudyPlan
     quizzes: list[Quiz]
+    practice_questions: list[PracticeQuestion] = field(default_factory=list)
     pages: list[PageContext] = field(default_factory=list)

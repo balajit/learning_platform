@@ -221,6 +221,54 @@ class ExerciseOption(BaseModel):
     explanation: str = ""
 
 
+# ── Practice question views (student-facing, 4 types) ─────────────────────
+
+
+class PracticeBlankView(BaseModel):
+    """One blank in a fill-in-the-blank question as shown to the student."""
+
+    model_config = {"frozen": True}
+
+    blank_id: int
+    placeholder: str = "___"
+    # answer omitted when not revealed
+    answer: str | None = None
+    explanation: str = ""
+
+
+class PracticeRubricView(BaseModel):
+    """One rubric criterion for short-answer / essay."""
+
+    model_config = {"frozen": True}
+
+    criterion: str
+    max_points: float = 1.0
+    description: str = ""
+
+
+class PracticeQuestionView(BaseModel):
+    """Student-facing view of a single practice question (any of 4 types)."""
+
+    model_config = {"frozen": True}
+
+    question_id: UUID
+    lesson_id: UUID | None = None
+    question_type: str = "multiple_choice"
+    text: str = ""
+    points: float = 1.0
+    explanation: str = ""
+    # multiple_choice
+    choices: list[str] = Field(default_factory=list)
+    correct_index: int | None = None
+    # fill_in_blank
+    blanks: list[PracticeBlankView] = Field(default_factory=list)
+    # short_answer / essay
+    reference_answer: str | None = None
+    expected_word_range: list[int] | None = None  # [30, 40]
+    expected_word_count: int | None = None  # 150
+    rubric: list[PracticeRubricView] = Field(default_factory=list)
+
+
 class PracticeCard(BaseModel):
     """A practice activity card shown in the study screen.
 

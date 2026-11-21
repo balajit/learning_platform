@@ -93,17 +93,30 @@ class AgentPipelineOutputRepository:
     ) -> None:
         if not items:
             return
-        rows = [
-            PracticeQuestionRow(
-                document_id=document_id,
-                lesson_id=str(item.lesson_id),
-                question=item.question,
-                choices=json.dumps(item.choices),
-                correct_index=item.correct_index,
-                explanation=item.explanation,
+        from learning_platform.models.practice import practice_question_to_row_dict
+
+        rows = []
+        for item in items:
+            d = practice_question_to_row_dict(item)
+            rows.append(
+                PracticeQuestionRow(
+                    document_id=document_id,
+                    lesson_id=str(item.lesson_id),
+                    question=d["question"],
+                    question_type=d["question_type"],
+                    choices=d["choices"],
+                    correct_index=d["correct_index"],
+                    blanks=d["blanks"],
+                    reference_answer=d["reference_answer"],
+                    expected_word_range=d["expected_word_range"],
+                    expected_word_count=d["expected_word_count"],
+                    rubric=d["rubric"],
+                    explanation=d["explanation"],
+                    points=d["points"],
+                    difficulty=d["difficulty"],
+                    metadata_json=d["metadata_json"],
+                )
             )
-            for item in items
-        ]
         self._session.add_all(rows)
         await self._session.flush()
         _LOG.info("Saved %d practice question(s) for document %s", len(rows), document_id)
