@@ -3,11 +3,9 @@
 import fitz
 import pytest
 
-from learning_platform.pipeline.document import detect as D
-from learning_platform.pipeline.document import emit as E
-from learning_platform.pipeline.document import resolve as R
-from learning_platform.pipeline.document import segment as S
-from learning_platform.pipeline.document import verify as V
+from learning_platform.pipeline.document import detect as detect_mod
+from learning_platform.pipeline.document import resolve as resolve_mod
+from learning_platform.pipeline.document import segment as segment_mod
 from learning_platform.pipeline.document.runner import (
     MAX_EXTRACTION_ATTEMPTS,
     _apply_scoped_repairs,
@@ -15,7 +13,12 @@ from learning_platform.pipeline.document.runner import (
     _repair_plan,
     extract_page_layout,
 )
-from learning_platform.pipeline.document.verify import count_issues, verify_layout
+from learning_platform.pipeline.document.verify import (
+    count_issues,
+)
+from learning_platform.pipeline.document.verify import (
+    verify_layout as verify_mod_verify_layout,
+)
 
 
 @pytest.fixture
@@ -31,14 +34,14 @@ def doc_path(tmp_path):
 
 
 def _layout_for(page_no: int, abs_path: str):
-    S.clear_furniture_cache()
+    segment_mod.clear_furniture_cache()
     doc = fitz.open(abs_path)
     try:
         page = doc[page_no - 1]
-        layout = S.segment_page(page)
-        layout = D.detect_page(layout, page)
-        layout = R.resolve_page(layout, page)
-        return V.verify_layout(abs_path, layout)
+        layout = segment_mod.segment_page(page)
+        layout = detect_mod.detect_page(layout, page)
+        layout = resolve_mod.resolve_page(layout, page)
+        return verify_mod_verify_layout(abs_path, layout)
     finally:
         doc.close()
 

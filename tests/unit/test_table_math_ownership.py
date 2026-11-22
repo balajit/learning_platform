@@ -8,7 +8,7 @@ Fence: of the lines that do enter, no union may cross lattice row walls
 
 from types import SimpleNamespace
 
-from learning_platform.pipeline.document import resolve as R
+from learning_platform.pipeline.document import resolve as resolve_mod
 from learning_platform.pipeline.document.models import (
     Block,
     BlockKind,
@@ -51,7 +51,7 @@ def test_cross_row_pair_does_not_merge() -> None:
     """Stacked 'y = mx' / '+ b' across two lattice rows stays two lines."""
     layout = _layout([("y = mx", (100.0, 100.0, 200.0, 112.0)),
                       ("+ b", (100.0, 114.0, 200.0, 126.0))])
-    R._merge_math_groups(layout, _two_row_regions())
+    resolve_mod._merge_math_groups(layout, _two_row_regions())
     texts = sorted(ln.text for ln in _flow_lines(layout))
     assert texts == ["+ b", "y = mx"]
 
@@ -67,7 +67,7 @@ def test_same_row_table_lines_left_for_fold() -> None:
                 "table": SimpleNamespace(rows=rows)}]
     layout = _layout([("y = mx", (100.0, 100.0, 200.0, 112.0)),
                       ("+ b", (100.0, 114.0, 200.0, 126.0))])
-    R._merge_math_groups(layout, regions)
+    resolve_mod._merge_math_groups(layout, regions)
     assert len(_flow_lines(layout)) == 2
 
 
@@ -84,7 +84,7 @@ def test_fence_blocks_borderline_cross_row() -> None:
     # cx=90.5: inside the region, outside the 1pt ownership inset.
     layout = _layout([("y = mx", (88.0, 100.0, 93.0, 112.0)),
                       ("+ b", (88.0, 114.0, 93.0, 126.0))])
-    R._merge_math_groups(layout, regions)
+    resolve_mod._merge_math_groups(layout, regions)
     assert len(_flow_lines(layout)) == 2
 
 
@@ -96,7 +96,7 @@ def test_fence_allows_borderline_same_row() -> None:
                 "table": SimpleNamespace(rows=rows)}]
     layout = _layout([("y = mx", (88.0, 100.0, 93.0, 112.0)),
                       ("+ b", (88.0, 104.0, 93.0, 116.0))])
-    R._merge_math_groups(layout, regions)
+    resolve_mod._merge_math_groups(layout, regions)
     assert len(_flow_lines(layout)) == 1
 
 
@@ -104,7 +104,7 @@ def test_outside_region_merges_as_before() -> None:
     """Identical geometry outside any lattice merges (legacy behavior)."""
     layout = _layout([("y = mx", (400.0, 100.0, 500.0, 112.0)),
                       ("+ b", (400.0, 114.0, 500.0, 126.0))])
-    R._merge_math_groups(layout, _two_row_regions())
+    resolve_mod._merge_math_groups(layout, _two_row_regions())
     lines = _flow_lines(layout)
     assert len(lines) == 1
 
@@ -113,7 +113,7 @@ def test_no_regions_merges_as_before() -> None:
     """regions=None preserves today's behavior exactly."""
     layout = _layout([("y = mx", (100.0, 100.0, 200.0, 112.0)),
                       ("+ b", (100.0, 114.0, 200.0, 126.0))])
-    R._merge_math_groups(layout)
+    resolve_mod._merge_math_groups(layout)
     assert len(_flow_lines(layout)) == 1
 
 
@@ -122,11 +122,11 @@ def test_table_owned_lines_skip_assembly() -> None:
     layout = _layout([("y = mx", (100.0, 100.0, 200.0, 112.0)),
                       ("+ b", (100.0, 104.0, 200.0, 116.0))])
     # Same y-band: without ownership these band-merge into one line.
-    R._merge_math_groups(layout, None)
+    resolve_mod._merge_math_groups(layout, None)
     assert len(_flow_lines(layout)) == 1
     layout2 = _layout([("y = mx", (100.0, 100.0, 200.0, 112.0)),
                        ("+ b", (100.0, 104.0, 200.0, 116.0))])
-    R._merge_math_groups(layout2, _two_row_regions())
+    resolve_mod._merge_math_groups(layout2, _two_row_regions())
     assert len(_flow_lines(layout2)) == 2
 
 
@@ -140,5 +140,5 @@ def test_cross_table_pair_does_not_merge() -> None:
                 "table": SimpleNamespace(rows=rows_b)}]
     layout = _layout([("y = mx", (100.0, 100.0, 200.0, 112.0)),
                       ("+ b", (100.0, 202.0, 200.0, 214.0))])
-    R._merge_math_groups(layout, regions)
+    resolve_mod._merge_math_groups(layout, regions)
     assert len(_flow_lines(layout)) == 2

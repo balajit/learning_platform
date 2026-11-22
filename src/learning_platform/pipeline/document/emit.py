@@ -537,11 +537,21 @@ def _bbox_tuple(bbox: tuple) -> dict:
 
 
 def _table_node(layout: PageLayout, block: Block, group: str, anchor: bool, order: int, column_no: int = 0) -> dict:
-    """Canonical table node from lattice cells (row-major cleaned text)."""
+    """Canonical table node from lattice cells (row-major cleaned text).
+
+    Row-only groups (single-column row stacks with no lattice) emit with
+    empty headers: every row is body content, never a promoted header —
+    the first row is data, and promoting it would silently drop it.
+    """
     cells = block.table_cells or []
-    headers = [str(c or "") for c in (cells[0] if cells else [])]
+    if getattr(block, "rowonly_group", None) is not None:
+        headers: list = []
+        body = cells
+    else:
+        headers = [str(c or "") for c in (cells[0] if cells else [])]
+        body = cells[1:]
     rows = []
-    for line in cells[1:]:
+    for line in body:
         rows.append({"cells": [{"content": [{"text": str(c or "")}]} for c in line]})
     return {
         "id": _new_id(f"p{layout.page_no}:{group}:table:{order}"),

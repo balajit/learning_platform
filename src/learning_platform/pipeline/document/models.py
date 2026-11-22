@@ -133,6 +133,28 @@ class MatrixedGroup(BaseModel):
 LinedFieldGroup = MatrixedGroup
 
 
+class RowonlyMatrixedGroup(BaseModel):
+    """RowonlyMatrixedGroup: text rows at y grid bands with no columns.
+
+    Single-column sibling of MatrixedGroup: row-banded text (TOC entries,
+    quantity columns, stacked labels) where x never subdivides into stable
+    bands. No ruled lattice is required — row structure alone, verified by
+    stub geometry, is the evidence. One text per row, top-to-bottom.
+    """
+
+    bbox: tuple[float, float, float, float] = (0.0, 0.0, 0.0, 0.0)
+    # Row geometry: distinct grid_row ids spanned (e.g. [4, 5, 6]).
+    grid_rows: list[int] = Field(default_factory=list)
+    # Row y intervals paired with grid_rows (page points).
+    row_bands: list[tuple[float, float]] = Field(default_factory=list)
+    # One text per row, top-to-bottom order. Never invent or drop rows.
+    rows: list[str] = Field(default_factory=list)
+
+    @property
+    def n_rows(self) -> int:
+        return len(self.grid_rows) if self.grid_rows else len(self.rows)
+
+
 class FigureLabel(BaseModel):
     text: str = ""
     bbox: tuple[float, float, float, float] = (0.0, 0.0, 0.0, 0.0)
@@ -162,6 +184,9 @@ class Block(BaseModel):
     # Columns are text x-bands (snapped at col_snap ±12) and rows are grid_row bands.
     matrixed_group: MatrixedGroup | None = None
     lined_group: "LinedFieldGroup | None" = None
+    # Row-only synthetic tables (single x-band row stacks): payload when a
+    # row-banded group is detected; the node emits as a 1-column table.
+    rowonly_group: RowonlyMatrixedGroup | None = None
 
 
 class Column(BaseModel):

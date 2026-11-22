@@ -779,19 +779,24 @@ def _rule_cross_verified(
     h_rules: list[tuple[float, float, float, float]],
     v_rules: list[tuple[float, float, float, float]],
 ) -> bool:
-    """True when >=1 horizontal and >=1 vertical rule span the candidate
-    text union and intersect strictly inside it.
+    """True when rules prove a compartment grid over the candidate union.
+
+    Either arm fires (OR): the classic arm needs >=1 horizontal and >=1
+    vertical rule spanning the text union with a strict-inside intersection
+    (one H x one V crossing is four boxes — the minimal matrix); the row
+    arm needs >=2 full-span (both margins) horizontals with no vertical
+    required (row-ruled tables and lined writing areas).
 
     Thickness/length-blind: spanning is a fraction of the candidate bbox,
     continuity was already established by stitching, intersection is
-    topological. One H x one V crossing (2x2) is enough; larger k x m grids
-    satisfy the same test.
+    topological. Larger k x m grids satisfy the same test.
     """
     cx0, cy0, cx1, cy1 = cand_bbox
     cw, ch = cx1 - cx0, cy1 - cy0
     if cw <= 0 or ch <= 0:
         return False
     spanning_h: list[tuple[float, float, float, float]] = []
+    full_h: list[tuple[float, float, float, float]] = []
     for x0, y, x1, _th in h_rules:
         if not (cy0 <= y <= cy1):
             continue
@@ -801,6 +806,8 @@ def _rule_cross_verified(
         cover = (min(x1, cx1) - max(x0, cx0)) / cw
         if (lo_ok and hi_ok) or cover >= 0.6:
             spanning_h.append((x0, y, x1, _th))
+            if lo_ok and hi_ok:
+                full_h.append((x0, y, x1, _th))
     spanning_v: list[tuple[float, float, float, float]] = []
     for x, y0, y1, _th in v_rules:
         if not (cx0 <= x <= cx1):
@@ -811,7 +818,13 @@ def _rule_cross_verified(
         if (lo_ok and hi_ok) or cover >= 0.6:
             spanning_v.append((x, y0, y1, _th))
     if not spanning_h or not spanning_v:
-        return False
+        # OR arm: two full-span horizontals are row structure by themselves.
+        # One horizontal plus one vertical crossing makes four boxes (the
+        # minimal matrix); two margin-to-margin horizontals prove row bands
+        # with no vertical needed (row-ruled tables, lined writing areas).
+        # Stitching already merged collinear fragments, so entries are
+        # distinct visual lines — no second tolerance invented here.
+        return len(full_h) >= 2
     for hx0, hy, hx1, hth in spanning_h:
         for vx, vy0, vy1, vth in spanning_v:
             if hx0 < vx < hx1 and vy0 < hy < vy1:
@@ -1776,6 +1789,54 @@ def segment_page(page) -> PageLayout:
                 _col.blocks.sort(key=lambda b: (b.bbox[1], b.bbox[0]))
     except Exception:
         pass
+    # RowonlyMatrixedGroup: single-column row stacks with no stable
+    # x-bands (TOC entries, quantity columns). Same single-owner
+    # discipline as matrixed groups; real TABLE lattice and figure art
+    # win (unclaimable lines are skipped inside the detector).
+    try:
+        _ro_lines = [ln for _col in layout.columns for _b in _col.blocks
+                     if _b.kind == BlockKind.PROSE for ln in _b.lines]
+        _ro_art = [b for b, _k in (art_kept or [])]
+        _ro_groups = _rowonly_groups(_ro_lines, table_regions, _ro_art, med_h)
+        for _ro_group, _ro_group_lines in _ro_groups:
+            _ro_ids = {id(ln) for ln in _ro_group_lines}
+            for _col in layout.columns:
+                for _b in _col.blocks:
+                    if _b.kind == BlockKind.TABLE:
+                        continue  # never reconsider a built table
+                    _b.lines[:] = [ln for ln in _b.lines if id(ln) not in _ro_ids]
+                _col.blocks[:] = [b for b in _col.blocks
+                                  if b.lines or b.kind in (BlockKind.FIGURE, BlockKind.TABLE)]
+            _ro0 = (int(getattr(_ro_group_lines[0], "grid_col", -1))
+                    if _ro_group_lines else -1)
+            _ro_rows = [int(getattr(ln, "grid_row", -1))
+                        for ln in _ro_group_lines]
+            _ro_block = Block(kind=BlockKind.TABLE, lines=list(_ro_group_lines),
+                              bbox=_ro_group.bbox, table_rows=_ro_group.n_rows,
+                              table_cols=1,
+                              table_cells=[[t] for t in _ro_group.rows],
+                              rowonly_group=_ro_group,
+                              grid_col=_ro0,
+                              grid_row0=min(_ro_rows) if _ro_rows else -1,
+                              grid_row1=max(_ro_rows) if _ro_rows else -1)
+            _ro_col = 0
+            if layout.columns:
+                _cx = ((_ro_group.bbox[0] + _ro_group.bbox[2]) / 2.0
+                       if _ro_group.bbox[2] > _ro_group.bbox[0] else 0.0)
+                for _ci, _col in enumerate(layout.columns):
+                    if _col.x0 - 2.0 <= _cx <= _col.x1 + 2.0:
+                        _ro_col = _ci
+                        break
+                else:
+                    _ro_col = max(
+                        range(len(layout.columns)),
+                        key=lambda i: sum(len(b.lines)
+                                          for b in layout.columns[i].blocks))
+            layout.columns[_ro_col].blocks.append(_ro_block)
+            for _col in layout.columns:
+                _col.blocks.sort(key=lambda b: (b.bbox[1], b.bbox[0]))
+    except Exception:
+        _LOG.debug("row-only grouping failed; keeping flow layout", exc_info=True)
     _add_art_blocks(page, layout, width, height, table_regions, art_kept)
     layout.census = _take_census(layout)
     _finish_census(layout, table_regions, text_blocks)
@@ -2540,6 +2601,28 @@ def _verify_tables(table_regions, text_blocks) -> list[dict]:
     return out
 
 
+def _is_sentence_lite(text: str) -> bool:
+    """Two akin words before a terminal period: prose, not a stub."""
+    t = (text or "").strip()
+    if not t.endswith("."):
+        return False
+    return len(re.findall(r"[A-Za-z]{2,}", t[:-1])) >= 2
+
+
+def _stub_ok(ln) -> bool:
+    """A stub cell: short, non-sentence, non-bullet text.
+
+    Shared by matrixed and row-only grouping: stubs are labels, values,
+    and fragments — never sentences, never list items.
+    """
+    if getattr(ln, "bullet", "none") != "none":
+        return False
+    t = (ln.text or "").strip()
+    if not t or len(t) > 30:
+        return False
+    return not _is_sentence_lite(t)
+
+
 def _matrixed_group(
     lines: list,
     table_regions,
@@ -2609,20 +2692,6 @@ def _matrixed_groups(
         v_rules = _stitch_v(list(v_rules or []))
     except Exception:
         pass
-
-    def _is_sentence_lite(text: str) -> bool:
-        t = (text or "").strip()
-        if not t.endswith("."):
-            return False
-        return len(re.findall(r"[A-Za-z]{2,}", t[:-1])) >= 2
-
-    def _stub_ok(ln) -> bool:
-        if getattr(ln, "bullet", "none") != "none":
-            return False
-        t = (ln.text or "").strip()
-        if not t or len(t) > 30:
-            return False
-        return not _is_sentence_lite(t)
 
     by_row: dict[int, list] = {}
     for ln in lines:
@@ -2808,6 +2877,99 @@ def _matrixed_groups(
                               cells=cells)
         out.append((group, cand_lines))
     return out
+
+
+def _rowonly_groups(lines: list, table_regions, art_boxes, med_h: float) -> list:
+    """Single-column row stacks with no stable x subdivision.
+
+    The row-only sibling of :func:`_matrixed_groups`: runs of stub lines
+    sharing one grid column over contiguous grid rows (TOC entries,
+    quantity columns, stacked labels). No ruled lattice is required and
+    none is inferred — row structure alone, verified by stub geometry,
+    is the evidence. Real TABLE lattice wins: lines inside a detected
+    region are never claimed. Figure art wins too: labels sitting on or
+    beside art stay with their figure.
+    Returns a list of (RowonlyMatrixedGroup, involved lines); callers
+    must move the lines (single owner) exactly like matrixed groups.
+    """
+    from learning_platform.pipeline.document.models import RowonlyMatrixedGroup
+
+    if not lines:
+        return []
+    try:
+        regions = [tuple(float(v) for v in reg.get("bbox", []))
+                   for reg in (table_regions or []) if isinstance(reg, dict)]
+    except (TypeError, ValueError):
+        regions = []
+    try:
+        pad = 0.5 * float(med_h) if med_h and med_h > 0 else 0.0
+        art = [tuple(float(v) for v in b) for b in (art_boxes or [])]
+    except (TypeError, ValueError):
+        art, pad = [], 0.0
+
+    def _inside_any(ln, boxes) -> bool:
+        try:
+            cx = (ln.bbox[0] + ln.bbox[2]) / 2.0
+            cy = (ln.bbox[1] + ln.bbox[3]) / 2.0
+        except (TypeError, IndexError):
+            return True
+        return any(b[0] - pad <= cx <= b[2] + pad and b[1] - pad <= cy <= b[3] + pad
+                   for b in boxes if len(b) == 4)
+
+    by_col: dict[int, list] = {}
+    for ln in lines:
+        c = int(getattr(ln, "grid_col", -1))
+        if c < 0:
+            continue
+        if getattr(ln, "is_display_math", False):
+            continue
+        if getattr(ln, "symbol_ink", False):
+            continue
+        if getattr(ln, "furniture_role", "none") != "none":
+            continue
+        if not _stub_ok(ln):
+            continue
+        by_col.setdefault(c, []).append(ln)
+
+    out: list = []
+    for col in sorted(by_col):
+        lns = sorted(by_col[col],
+                     key=lambda ln: (int(getattr(ln, "grid_row", -1)), ln.bbox[1]))
+        run: list = []
+        last_row: int = -1
+        for ln in lns:
+            r = int(getattr(ln, "grid_row", -1))
+            if r < 0:
+                if len(run) >= 3:
+                    out.append(run)
+                run, last_row = [], -1
+                continue
+            if _inside_any(ln, regions) or _inside_any(ln, art):
+                if len(run) >= 3:
+                    out.append(run)
+                run, last_row = [], -1
+                continue
+            if run and r != last_row + 1:
+                if len(run) >= 3:
+                    out.append(run)
+                run, last_row = [], -1
+            run.append(ln)
+            last_row = r
+        if len(run) >= 3:
+            out.append(run)
+    groups: list = []
+    for run in out:
+        grid_rows = [int(getattr(ln, "grid_row", -1)) for ln in run]
+        row_bands = [(float(ln.bbox[1]), float(ln.bbox[3])) for ln in run]
+        texts = [ln.text.strip() for ln in run]
+        bx0 = min(float(ln.bbox[0]) for ln in run)
+        by0 = min(float(ln.bbox[1]) for ln in run)
+        bx1 = max(float(ln.bbox[2]) for ln in run)
+        by1 = max(float(ln.bbox[3]) for ln in run)
+        groups.append((RowonlyMatrixedGroup(
+            bbox=(bx0, by0, bx1, by1), grid_rows=grid_rows,
+            row_bands=row_bands, rows=texts), list(run)))
+    return groups
 
 
 # MatrixedGroup helper alias handled via direct call above
