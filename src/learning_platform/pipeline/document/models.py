@@ -176,6 +176,12 @@ class RegionFinding(BaseModel):
     evidence: str = ""
     action: Literal["none", "repaired", "flagged"] = "none"
     block_index: int = -1
+    # Area-scoped loop routing: machine-readable violation kind
+    # (internal-order | boundary-fusion | boundary-swallow | …) plus the
+    # implicated emitted node ids. Both default empty; older findings
+    # without them behave exactly as before.
+    subkind: str = ""
+    node_ids: list[str] = Field(default_factory=list)
 
 
 class PageCensus(BaseModel):

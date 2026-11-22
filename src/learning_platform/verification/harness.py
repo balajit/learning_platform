@@ -20,7 +20,10 @@ def run_page(abs_path: str, page_no: int, nodes: list[dict], pipeline: str,
         try:
             r = fn(nodes, page_no, view, th)
             checks[name] = {"status": r.status, "score": round(r.score, 4),
-                            "evidence": r.evidence, "action": r.action}
+                            "evidence": r.evidence, "action": r.action,
+                            "node_ids": list(r.node_ids),
+                            "region_ids": list(r.region_ids),
+                            "items": [dict(it) for it in r.items]}
         except Exception as exc:  # noqa: BLE001 — a check must never kill the harness
             checks[name] = {"status": "fail", "score": 0.0,
                             "evidence": [f"check crashed: {exc!r}"], "action": "flagged"}

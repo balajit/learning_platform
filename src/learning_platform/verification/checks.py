@@ -37,6 +37,9 @@ DEFAULT_THRESHOLDS = {
     "label_max_count": 15,
     "label_near_pad": 15.0,
     "order_max_inversions": 10,
+    # Relative-placement slop as a fraction of member height (never points):
+    # relations holding within this slop pass; beyond 2x slop is gross.
+    "placement_slop_ratio": 0.25,
 }
 
 
@@ -46,6 +49,13 @@ class CheckResult:
     score: float = 1.0
     evidence: list[str] = field(default_factory=list)
     action: str = "none"  # none | repaired | flagged
+    # Structured culprit refs (additive; evidence strings stay human-readable).
+    # node_ids: implicated emitted node ids (attempt-local; block_group is
+    # the cross-attempt-stable area key). region_ids: native PageView region
+    # indices for the dry-run overlay and area scoping.
+    node_ids: list[str] = field(default_factory=list)
+    region_ids: list[int] = field(default_factory=list)
+    items: list[dict] = field(default_factory=list)
 
 
 # ── canonical-node accessors (independent of pipeline internals) ──
@@ -1268,6 +1278,217 @@ def check_list_legitimacy(nodes: list[dict], page_no: int, view: PageView, th: d
                        evidence=ev, action="flagged" if violations else "none")
 
 
+def _slash_fold(t: str) -> str:
+    """Slash-insensitive token fold for native-vs-latex comparison."""
+    return t.replace("/", "")
+
+
+# Native region kinds carrying readable text (identity duty for the
+# relative-placement boundary probes; art/table regions belong to
+# their own checks).
+_NATIVE_TEXT_KINDS = frozenset({"prose-line", "bullet-line", "math-run", "caption"})
+
+
+def check_relative_placement(nodes: list[dict], page_no: int,
+                             view: PageView, th: dict) -> CheckResult:
+    """Equation members keep the relative relations our labels promise.
+
+    Relative-only: never measures against native coordinates (the pipeline
+    intentionally moves characters). Our labels are the spec — script_role,
+    fraction bars, EQUATION_SET grouping — and the member boxes stamped at
+    emit are the evidence. The native PageView serves identity only: is
+    there ink in the gaps, and who are the true neighbors. Boundary probes
+    anchor each equation's first/last glyph to its left, right, top, and
+    bottom context. Nodes without member boxes (pre-stamp books) are
+    skipped, never flagged.
+    """
+    slop_ratio = float(th.get("placement_slop_ratio", 0.25) or 0.25)
+    items: list[dict] = []
+
+    def _item(sev: str, sub: str, msg: str, nids: list, rids: list | None = None) -> None:
+        items.append({"severity": sev, "subkind": sub, "message": msg,
+                      "node_ids": [str(i) for i in nids],
+                      "region_ids": [int(r) for r in (rids or [])]})
+
+    eqns = [n for n in nodes
+            if isinstance(n, dict) and (n.get("content") or {}).get("type") == "equation"]
+    boxes_all: list[tuple] = []
+    canon_parts: list[str] = []
+    for n in nodes:
+        if not isinstance(n, dict):
+            continue
+        b = _box(n)
+        if b is not None:
+            boxes_all.append((str(n.get("id", "")), b,
+                              (n.get("content") or {}).get("type") == "form_area"
+                              and bool((n.get("metadata") or {}).get("workspace"))))
+        try:
+            canon_parts.append(_node_text(n))
+        except Exception:  # noqa: BLE001 — text never blocks geometry
+            continue
+    canon_toks = set(_slash_fold(t) for t in _tokens(" ".join(canon_parts)))
+    judged = 0
+    skipped = 0
+    for n in eqns:
+        nid = str(n.get("id", ""))
+        meta = n.get("metadata") or {}
+        members = []
+        for m in (meta.get("member_boxes") or []):
+            if not isinstance(m, dict):
+                continue
+            try:
+                x, y = float(m.get("x", 0)), float(m.get("y", 0))
+                w, h = float(m.get("width", 0)), float(m.get("height", 0))
+            except (TypeError, ValueError):
+                continue
+            if w <= 0 or h <= 0:
+                continue
+            members.append((x, y, x + w, y + h, str(m.get("role", "base")),
+                            str(m.get("text", ""))))
+        if not members:
+            skipped += 1
+            continue
+        judged += 1
+        slop = slop_ratio * max(b[3] - b[1] for b in members)
+        # — fraction bars: members sit decisively on one side —
+        for bar in (meta.get("member_bars") or []):
+            if not isinstance(bar, dict):
+                continue
+            try:
+                bx0, by0 = float(bar.get("x", 0)), float(bar.get("y", 0))
+                bw, bh = float(bar.get("width", 0)), float(bar.get("height", 0))
+            except (TypeError, ValueError):
+                continue
+            if bw <= 0 or bh <= 0:
+                continue
+            bx1, by1, cy = bx0 + bw, by0 + bh, by0 + bh / 2.0
+            above = [b for b in members if (b[1] + b[3]) / 2.0 < cy]
+            below = [b for b in members if (b[1] + b[3]) / 2.0 >= cy]
+            if not above or not below:
+                _item("fail", "internal-order",
+                      f"vinculum with members on one side only "
+                      f"(above={len(above)} below={len(below)})", [nid])
+            for b in members:
+                crosses = b[1] < by0 - slop and b[3] > by1 + slop
+                x_overlap = min(b[2], bx1) - max(b[0], bx0)
+                if crosses and x_overlap > slop:
+                    _item("fail", "internal-order",
+                          f"member {b[5][:12]!r} crosses the vinculum", [nid])
+        # — scripts: promised direction vs their own base's baseline —
+        # A script answers to the base it sits beside (nearest x-overlap),
+        # never to the group baseline: a numerator's subscript sits above a
+        # fraction's denominator bottom and must not be judged against it.
+        bases = [b for b in members if b[4] not in ("sub", "super")]
+        for b in members:
+            if b[4] not in ("sub", "super"):
+                continue
+            near = [o for o in bases
+                    if min(b[2], o[2]) - max(b[0], o[0]) > -slop]
+            if not near:
+                if not bases:
+                    _item("fail", "internal-order",
+                          f"script {b[5][:12]!r} with no base in group", [nid])
+                    continue
+                gap = min(max(0.0, o[0] - b[2], b[0] - o[2]) for o in bases)
+                _item("fail" if gap > 2 * slop else "degraded", "internal-order",
+                      f"script {b[5][:12]!r} detached from its base", [nid])
+                continue
+            baseline = max(o[3] for o in near)
+            # Tolerance scales with the script itself: a subscript drop is a
+            # fraction of its own height, never of the tallest group member.
+            sslop = slop_ratio * (b[3] - b[1])
+            if b[4] == "super":
+                placed = b[3] < baseline - sslop
+                want = "raised above"
+            else:
+                placed = b[3] > baseline + sslop
+                want = "lowered below"
+            if not placed:
+                _item("degraded", "internal-order",
+                      f"{b[4]} {b[5][:12]!r} not {want} its base baseline", [nid])
+        # — boundary: equation edges vs emitted neighbors —
+        eb = _box(n)
+        if eb is None:
+            continue
+        ex0, ey0, ex1, ey1 = eb
+        others = [(i, b) for i, b, ws in boxes_all if i != nid and not ws]
+
+        def _strip_ink(x0: float, y0: float, x1: float, y1: float, side: str,
+                       _nid: str = nid, _slop: float = slop) -> None:
+            if x1 - x0 <= _slop or y1 - y0 <= _slop:
+                return
+            for ri, r in enumerate(view.regions):
+                if r.kind not in _NATIVE_TEXT_KINDS or not r.text.strip():
+                    continue
+                cx, cy = (r.bbox[0] + r.bbox[2]) / 2, (r.bbox[1] + r.bbox[3]) / 2
+                if not (x0 <= cx <= x1 and y0 <= cy <= y1):
+                    continue
+                toks = [_slash_fold(t) for t in _tokens(_fold(r.text).lower())]
+                if not toks:
+                    continue
+                missing = [t for t in toks if t not in canon_toks]
+                if missing and len(missing) / len(toks) >= 0.5:
+                    _item("fail", "boundary-swallow",
+                          f"native ink uncovered {side} of equation: {r.text[:40]!r}",
+                          [_nid], [ri])
+
+        left_c = [(i, b) for i, b in others
+                  if b[2] <= ex0 + slop and b[1] < ey1 and b[3] > ey0]
+        if left_c:
+            li, lb = max(left_c, key=lambda t: t[1][2])
+            depth = lb[2] - ex0
+            if depth > slop:
+                _item("fail" if depth > 2 * slop else "degraded", "boundary-fusion",
+                      "equation overlaps its left neighbor", [nid, li])
+            _strip_ink(lb[2], ey0, ex0, ey1, "left of")
+        right_c = [(i, b) for i, b in others
+                   if b[0] >= ex1 - slop and b[1] < ey1 and b[3] > ey0]
+        if right_c:
+            li, lb = min(right_c, key=lambda t: t[1][0])
+            depth = ex1 - lb[0]
+            if depth > slop:
+                _item("fail" if depth > 2 * slop else "degraded", "boundary-fusion",
+                      "equation overlaps its right neighbor", [nid, li])
+            _strip_ink(ex1, ey0, lb[0], ey1, "right of")
+        top_c = [(i, b) for i, b in others
+                 if b[3] <= ey0 + slop and b[0] < ex1 and b[2] > ex0]
+        if top_c:
+            li, lb = max(top_c, key=lambda t: t[1][3])
+            depth = lb[3] - ey0
+            if depth > slop:
+                _item("fail" if depth > 2 * slop else "degraded", "boundary-fusion",
+                      "equation overlaps the line above", [nid, li])
+            _strip_ink(ex0, lb[3], ex1, ey0, "above")
+        bot_c = [(i, b) for i, b in others
+                 if b[1] >= ey1 - slop and b[0] < ex1 and b[2] > ex0]
+        if bot_c:
+            li, lb = min(bot_c, key=lambda t: t[1][1])
+            depth = ey1 - lb[1]
+            if depth > slop:
+                _item("fail" if depth > 2 * slop else "degraded", "boundary-fusion",
+                      "equation overlaps the line below", [nid, li])
+            _strip_ink(ex0, ey1, ex1, lb[1], "below")
+        # — straddlers: neighbors substantially inside the equation box —
+        # Edge probes only see edge-adjacent boxes; a node fused across the
+        # equation's interior (neither left nor right of it) lands here.
+        for i, b in others:
+            ix = min(ex1, b[2]) - max(ex0, b[0])
+            iy = min(ey1, b[3]) - max(ey0, b[1])
+            if ix > slop and iy > slop:
+                _item("fail" if (ix > 2 * slop and iy > 2 * slop) else "degraded",
+                      "boundary-fusion",
+                      "equation straddles its neighbor", [nid, i])
+    gross = sum(1 for it in items if it["severity"] == "fail")
+    ev = [f"placement_violations={len(items)} judged={judged} skipped={skipped}"]
+    ev.extend(it["message"] for it in items[:3])
+    node_ids = sorted({i for it in items for i in it["node_ids"]})
+    region_ids = sorted({r for it in items for r in it["region_ids"]})
+    status = "fail" if gross else ("degraded" if items else "pass")
+    return CheckResult(status=status,
+                       score=1.0 if status == "pass" else (0.5 if status == "degraded" else 0.0),
+                       evidence=ev, action="flagged" if items else "none",
+                       node_ids=node_ids, region_ids=region_ids, items=items)
+
 CHECKS = {
     "attribution": check_attribution,
     "recall": check_recall,
@@ -1281,4 +1502,5 @@ CHECKS = {
     "shatter": check_shatter,
     "cross_type_duplicates": check_cross_type_duplicates,
     "list_legitimacy": check_list_legitimacy,
+    "relative_placement": check_relative_placement,
 }

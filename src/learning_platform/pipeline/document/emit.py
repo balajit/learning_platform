@@ -38,8 +38,15 @@ def _use_math_tree(explicit: bool | None = None) -> bool:
     return os.environ.get(_MATH_TREE_ENV, "") == "1"
 
 
-def _new_id() -> str:
-    return str(uuid.uuid4())
+def _new_id(seed: str | None = None) -> str:
+    """Emit ids deterministic per (page, area, kind, order) when seeded.
+
+    Same layout in → same ids out, so culprit node refs stay trackable
+    across extraction attempts. Unseeded calls keep uuid4 randomness.
+    """
+    if seed is None:
+        return str(uuid.uuid4())
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, seed))
 
 
 def _block_group(block_index: int | str) -> str:
@@ -155,7 +162,9 @@ def emit_nodes(layout: PageLayout, *, math_tree: bool | None = None) -> list[dic
                 for ln in block.lines:
                     latex = (_equation_latex(ln, math_tree=use_tree).strip()
                              or ln.text.strip())
-                    nodes.append(_equation_node(layout, latex, ln.bbox, group, True, order, column_no=ci))
+                    nodes.append(_equation_node(layout, latex, ln.bbox, group, True, order,
+                                                   column_no=ci, spans=getattr(ln, "spans", ()),
+                                                   bars=getattr(ln, "bars", ())))
                     order += 1
             else:
                 text = "\n".join(ln.text for ln in block.lines).strip()
@@ -250,7 +259,7 @@ def _insert_workspace_boxes(layout: PageLayout, nodes: list[dict]) -> None:
         est = max(1, round(gap / med))
         group = _block_group(f"workspace:{prev.get('page', 0)}:{round(top, 1)}")
         box = {
-            "id": _new_id(),
+            "id": _new_id(f"{group}:workspace"),
             "parent_id": None,
             "children": [],
             "content": {
@@ -535,7 +544,7 @@ def _table_node(layout: PageLayout, block: Block, group: str, anchor: bool, orde
     for line in cells[1:]:
         rows.append({"cells": [{"content": [{"text": str(c or "")}]} for c in line]})
     return {
-        "id": _new_id(),
+        "id": _new_id(f"p{layout.page_no}:{group}:table:{order}"),
         "parent_id": None,
         "children": [],
         "content": {
@@ -758,7 +767,7 @@ def _lined_field_group_node(
     else:
         headers, rows, x_bands, grid_rows, col_count, row_count = [], [], [], [], 0, 0
     return {
-        "id": _new_id(),
+        "id": _new_id(f"p{layout.page_no}:{group}:fieldgroup:{order}"),
         "parent_id": None,
         "children": [],
         "content": {
@@ -787,7 +796,7 @@ def _lined_field_group_node(
 
 def _figure_node(layout: PageLayout, block: Block, group: str, anchor: bool, order: int, column_no: int = 0) -> dict:
     return {
-        "id": _new_id(),
+        "id": _new_id(f"p{layout.page_no}:{group}:figure:{order}"),
         "parent_id": None,
         "children": [],
         "content": {
@@ -976,7 +985,7 @@ def _paragraph_node(layout: PageLayout, block: Block, group: str, anchor: bool, 
     if not body.strip() and not any(str(r.get("text", "")).strip() for r in runs):
         body = ""
     return {
-        "id": _new_id(),
+        "id": _new_id(f"p{layout.page_no}:{group}:paragraph:{order}"),
         "parent_id": None,
         "children": [],
         "content": {"type": "paragraph", "text": {"runs": runs},
@@ -1054,7 +1063,7 @@ def _list_node(layout: PageLayout, block: Block, group: str, anchor: bool, order
                       "lines": [_positioned_line(ln)]})
     style = "bullet"  # markers stay in text; level via x, not style
     return {
-        "id": _new_id(),
+        "id": _new_id(f"p{layout.page_no}:{group}:list:{order}"),
         "parent_id": None,
         "children": [],
         "content": {"type": "list", "style": style, "items": items},
@@ -1075,7 +1084,7 @@ def _heading_node(layout: PageLayout, block: Block, group: str, anchor: bool, or
     if not text:
         runs = [{"text": ""}]
     return {
-        "id": _new_id(),
+        "id": _new_id(f"p{layout.page_no}:{group}:heading:{order}"),
         "parent_id": None,
         "children": [],
         "content": {"type": "heading", "level": 2, "text": {"runs": runs}, "number": "",
@@ -2260,12 +2269,36 @@ def _equation_latex_legacy(ln) -> str:
     return latex
 
 
-def _equation_node(layout: PageLayout, latex: str, bbox: tuple, group: str, anchor: bool, order: int, column_no: int = 0) -> dict:
+def _equation_node(layout: PageLayout, latex: str, bbox: tuple, group: str,
+                   anchor: bool, order: int, column_no: int = 0, spans: object = (),
+                   bars: object = ()) -> dict:
     # A bullet-marked line promoted to display math sheds its marker
     # (list chrome, not math): "o 𝑱= ..." renders as "𝑱= ...".
     cleaned = _BULLET_STRIP_RE.sub("", latex).strip() or latex
+    members: list[dict] = []
+    for sp in (spans or []):
+        try:
+            sb = getattr(sp, "bbox", (0, 0, 0, 0))
+            x0, y0, x1, y1 = (float(v) for v in sb)
+        except (TypeError, ValueError):
+            continue
+        if x1 <= x0 or y1 <= y0:
+            continue
+        role = str(getattr(sp, "script_role", "none") or "none")
+        members.append({"text": str(getattr(sp, "text", "")),
+                        "x": x0, "y": y0, "width": x1 - x0, "height": y1 - y0,
+                        "role": role if role != "none" else "base",
+                        "size": float(getattr(sp, "size", 0.0) or 0.0)})
+    bar_boxes: list[dict] = []
+    for b in (bars or []):
+        try:
+            x0, y0, x1, y1 = (float(v) for v in b)
+        except (TypeError, ValueError):
+            continue
+        if x1 > x0 and y1 > y0:
+            bar_boxes.append({"x": x0, "y": y0, "width": x1 - x0, "height": y1 - y0})
     return {
-        "id": _new_id(),
+        "id": _new_id(f"p{layout.page_no}:{group}:equation:{order}"),
         "parent_id": None,
         "children": [],
         "content": {"type": "equation", "latex": cleaned, "is_block": True},
@@ -2276,5 +2309,6 @@ def _equation_node(layout: PageLayout, latex: str, bbox: tuple, group: str, anch
         "bbox": _bbox_tuple(bbox),
         "style": None,
         "level": 0,
-        "metadata": _base_meta(group, anchor, order, BlockKind.EQUATION_SET, 0.8),
+        "metadata": {**_base_meta(group, anchor, order, BlockKind.EQUATION_SET, 0.8),
+                     "member_boxes": members, "member_bars": bar_boxes},
     }
