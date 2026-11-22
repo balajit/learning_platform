@@ -70,22 +70,18 @@ class TableStructureProvider(Protocol):
         ...
 
 
-class FindTablesProvider:
-    """Native lattice tables via PyMuPDF find_tables (no ML, no new dep).
+class DrawingGridProvider:
+    """Stroked-rect grid regions (no row/col dims) for pages where the
+    ruled-lattice detector finds nothing.
 
-    Default table structure provider: line-strict strategies with the
-    lattice detector's structural frame veto (see tables.find_table_regions).
-    The drawing-grid provider stays as a fallback for pages where
-    find_tables finds nothing.
+    Fill-shaded tables (A2 p3 Hooke: cell backgrounds are fills, not
+    stroked rules) never yield a ruled lattice by construction — the
+    text-sniffing strategies over-segment wrapped text, so line-only
+    strategies stay mandatory. This provider recovers bbox-level grid
+    regions from stroked rects so art confirmation still has geometry;
+    dims stay 0 and only bbox overlap is ever consumed downstream.
     """
 
-    def grids(self, page) -> list[dict]:
-        from learning_platform.pipeline.document.tables import find_table_regions
-
-        regs = find_table_regions(page)
-        if regs:
-            return regs
-        return DrawingGridProvider().grids(page)
     def grids(self, page) -> list[dict]:
         try:
             drawings = page.get_drawings()
@@ -118,6 +114,24 @@ class FindTablesProvider:
             if not placed:
                 merged.append([box[0], box[1], box[2], box[3]])
         return [{"bbox": tuple(m), "rows": 0, "cols": 0} for m in merged]
+
+
+class FindTablesProvider:
+    """Native lattice tables via PyMuPDF find_tables (no ML, no new dep).
+
+    Default table structure provider: line-strict strategies with the
+    lattice detector's structural frame veto (see tables.find_table_regions).
+    The drawing-grid provider stays as a fallback for pages where
+    find_tables finds nothing.
+    """
+
+    def grids(self, page) -> list[dict]:
+        from learning_platform.pipeline.document.tables import find_table_regions
+
+        regs = find_table_regions(page)
+        if regs:
+            return regs
+        return DrawingGridProvider().grids(page)
 
 
 def detect_page(

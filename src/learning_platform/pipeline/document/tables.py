@@ -159,6 +159,13 @@ def assign_cells(region: dict, lines: list) -> list[list[str]] | None:
     in flow — dropping is worse than duplicating). Returns (grid, done)
     where grid is the full grid (empty strings for empty cells) and done
     is the list of assigned lines; None if no line assigned.
+
+    Wall integrity is structural, not tuned: for a rect line, the side
+    of any interior wall holding the line's center always holds >= half
+    its area, so best-overlap can never elect the far side — a line
+    cannot merge across a wall. Stacked baselines inside one tall ruled
+    cell keep newline separation (one visual line per row of text, never
+    mashed): ink and order preserved 1:1, no structure invented.
     """
     table = region.get("table")
     if table is None:
@@ -200,4 +207,4 @@ def assign_cells(region: dict, lines: list) -> list[list[str]] | None:
             assigned_any = True
     if not assigned_any:
         return None
-    return [[" ".join(cell).strip() for cell in row] for row in grid], done
+    return [["\n".join(cell).strip() for cell in row] for row in grid], done

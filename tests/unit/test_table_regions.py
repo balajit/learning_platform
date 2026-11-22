@@ -131,3 +131,87 @@ def test_hugs_all_edges() -> None:
     assert tables_mod.hugs_all_edges((2.0, 2.0, 610.0, 790.0), 612.0, 792.0)
     assert not tables_mod.hugs_all_edges((52.0, 70.0, 525.0, 703.0), 595.0, 842.0)
     assert not tables_mod.hugs_all_edges((100.0, 100.0, 300.0, 200.0), 612.0, 792.0)
+
+
+def _fake_region():
+    from types import SimpleNamespace
+
+    def row(y0, y1):
+        return SimpleNamespace(
+            bbox=(0.0, y0, 200.0, y1),
+            cells=[(0.0, y0, 100.0, y1), (100.0, y0, 200.0, y1)],
+        )
+
+    table = SimpleNamespace(rows=[row(0.0, 20.0), row(20.0, 40.0)])
+    return {"bbox": (0.0, 0.0, 200.0, 40.0), "rows": 2, "cols": 2, "table": table}
+
+
+def _aline(text, x0, y0, x1, y1):
+    from learning_platform.pipeline.document.models import Line, Span
+
+    return Line(
+        spans=[Span(text=text, bbox=(x0, y0, x1, y1), size=12.0)],
+        bbox=(x0, y0, x1, y1))
+
+
+def test_assign_cells_never_merges_across_walls() -> None:
+    # A wall-straddling line lands in the cell holding its center
+    # (center side always holds >= half the area, so best-overlap
+    # cannot elect the far side). 1:1 with visual cells, zero merges.
+    lines = [
+        _aline("left", 10.0, 2.0, 50.0, 10.0),
+        _aline("mid", 85.0, 2.0, 120.0, 10.0),
+        _aline("right", 150.0, 22.0, 190.0, 30.0),
+        _aline("far", 10.0, 22.0, 50.0, 30.0),
+    ]
+    grid, done = tables_mod.assign_cells(_fake_region(), lines)
+    assert len(done) == 4
+    assert grid[0] == ["left", "mid"]
+    assert grid[1] == ["far", "right"]
+
+
+def test_assign_cells_keeps_stacked_baselines_separate() -> None:
+    # Two baselines, one tall ruled cell: newline separation, never
+    # mashed — ink and order preserved 1:1, no structure invented.
+    lines = [
+        _aline("upper", 10.0, 2.0, 50.0, 8.0),
+        _aline("lower", 10.0, 12.0, 50.0, 18.0),
+    ]
+    grid, done = tables_mod.assign_cells(_fake_region(), lines)
+    assert grid[0][0] == "upper\nlower"
+    assert grid[0][1] == ""
+
+
+def test_provider_prefers_lattice_falls_back_to_drawing(tmp_path) -> None:
+    from learning_platform.pipeline.document.detect import (
+        DrawingGridProvider,
+        FindTablesProvider,
+    )
+
+    rulings = [("rect", (100, 100, 400, 150))]
+    rulings += [("line", ((200, 100), (200, 150))), ("line", ((300, 100), (300, 150)))]
+    doc = _page_with_grid(tmp_path, "prov.pdf", rulings,
+                          [(110.0, 130.0, "h0"), (210.0, 130.0, "h1"), (310.0, 130.0, "h2")])
+    try:
+        grids = FindTablesProvider().grids(doc[0])
+    finally:
+        doc.close()
+    assert len(grids) == 1 and grids[0]["rows"] == 1  # lattice, not drawing
+
+    pdf = str(tmp_path / "blank.pdf")
+    bdoc = fitz.open()
+    bpage = bdoc.new_page(width=612, height=792)
+    bshape = bpage.new_shape()
+    bshape.draw_rect(fitz.Rect(100, 100, 300, 250))
+    bshape.finish(color=(0, 0, 0), width=1, closePath=True)
+    bshape.commit()
+    bshape = bpage.new_shape()
+    bdoc.save(pdf)
+    bdoc.close()
+    bdoc = fitz.open(pdf)
+    try:
+        grids = FindTablesProvider().grids(bdoc[0])
+    finally:
+        bdoc.close()
+    assert grids and all(g["rows"] == 0 for g in grids)  # drawing fallback
+    assert isinstance(DrawingGridProvider(), object)
