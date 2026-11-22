@@ -34,6 +34,73 @@ def _stub_rows(n=4, col=0, row0=3):
                  row0 + i, col)) for i in range(n)]
 
 
+def _wrap_lines(texts, x0=392.0, y0=388.0, w=110.0, col=2, row0=10):
+    lines = []
+    for i, t in enumerate(texts):
+        lines.append(_ln(t, x0, y0 + i * 14.0, x0 + w, y0 + i * 14.0 + 12.0,
+                         row0 + i, col))
+    return lines
+
+
+def test_wrap_paragraph_never_groups() -> None:
+    # 02b definition aside: one paragraph chopped into short lines.
+    # Carry-word tails + lowercase continuations = wrap, not a stack.
+    lines = _wrap_lines(["A requirement that", "something happens, with",
+                         "the threat of a penalty or", "punishment if the law is"])
+    assert _group(lines) == []
+
+
+def test_wrap_with_terminal_period_never_groups() -> None:
+    lines = _wrap_lines(["An exact duplicate of", "something at a smaller", "scale."])
+    assert _group(lines) == []
+
+
+def test_mid_sentence_aside_never_groups() -> None:
+    # 02f body aside ending mid-sentence ('i.e.,'): flow, not a table.
+    lines = _wrap_lines(["measurements are expected to", "fall within one standard",
+                         "deviation of the mean, i.e.,"], x0=144.0, y0=500.0)
+    assert _group(lines) == []
+
+
+def test_scattered_margin_notes_never_group() -> None:
+    # 01d glue: lines from different blocks at wildly different x.
+    lines = [_ln("t", 304.0, 100.0, 310.0, 112.0, 10, 2),
+             _ln("(Given & Unknown)", 140.0, 114.0, 230.0, 126.0, 11, 2),
+             _ln("Find Equation", 123.0, 128.0, 204.0, 140.0, 12, 2)]
+    assert _group(lines) == []
+
+
+def test_lowercase_noun_stack_survives() -> None:
+    # A2 quantity column: lowercase nouns are values, not continuations
+    # (no carry-word tail precedes them).
+    lines = _wrap_lines(["angle", "area", "volume", "time"], x0=82.0, y0=200.0)
+    groups = _group(lines)
+    assert len(groups) == 1
+    assert [ln.text for ln in groups[0][1]] == ["angle", "area", "volume", "time"]
+
+
+def test_single_letter_symbols_survive() -> None:
+    # Whole-line single letters are variables ('a' the variable, not the
+    # article): the carry test requires a longer tail line.
+    lines = _wrap_lines(["k", "Q", "W"], x0=244.0, y0=300.0)
+    assert len(_group(lines)) == 1
+
+
+def test_comma_list_with_digit_continuation_survives() -> None:
+    # Trailing comma only cuts into lowercase prose; digits stay stacked.
+    lines = _wrap_lines(["3, 5, 8,", "14", "10"], x0=483.0, y0=400.0)
+    assert len(_group(lines)) == 1
+
+
+def test_two_lane_symbol_unit_stack_survives() -> None:
+    # A2 p3 shape: symbols in one lane, units in another. Two reused
+    # lanes across three rows is a stack, not debris.
+    lines = [_ln("volt", 317.0, 100.0, 333.0, 112.0, 10, 1),
+             _ln("eps", 246.0, 114.0, 252.0, 126.0, 11, 1),
+             _ln("R", 245.0, 128.0, 252.0, 140.0, 12, 1)]
+    assert len(_group(lines)) == 1
+
+
 def test_four_stub_rows_group() -> None:
     lines = _stub_rows(4)
     groups = _group(lines)

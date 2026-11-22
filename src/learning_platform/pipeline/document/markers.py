@@ -108,7 +108,10 @@ def clean_span_text(text: str, font: str | None) -> tuple[str, bool]:
     # itself is never servable.
     return PUA_RE.sub("", text), True
 
-_BULLET = r"[•○●▪►–-]|o(?=\s)|[\ue000-\uf8ff][.)]{0,2}|\(?(?:\d+|[a-zA-Z])[.)]"
+# Circled digits ①-⑳ (U+2460-U+2473): enumerated worksheet steps
+# ('⑥ Remember the unit!'). Never a value — always a step marker.
+# Without this, circled steps read as stubs and glue into synthetic groups.
+_BULLET = r"[•○●▪►–-]|[\u2460-\u2473]|o(?=\s)|[\ue000-\uf8ff][.)]{0,2}|\(?(?:\d+|[a-zA-Z])[.)]"
 # Dotted section codes ('2.1.A.5:', '1.1.A.3,', '2.2.A '): curriculum and
 # textbook numbered heads. Digit-led with 2+ dot groups; figure refs
 # ('Fig. 1.2') never match (letter-led). Long 'word. ' sentence starts

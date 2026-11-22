@@ -2502,18 +2502,11 @@ def _collect_art_boxes(page, width: float, height: float,
         pass
 
     # A ruled rect around other ruled rects is a table frame (its cells
-    # are structure, not separate art); a lone ruled rect is a figure
-    # frame or note box. Cell rects are suppressed — the table provider
-    # reconstructs the grid in DETECT.
-    tables: list[tuple[float, float, float, float]] = []
-    lone: list[tuple[float, float, float, float]] = []
-    for box in boxes:
-        if any(strictly_contains(other, box) for other in boxes):
-            continue
-        if any(strictly_contains(box, other) for other in boxes):
-            tables.append(box)
-        else:
-            lone.append(box)
+    # are structure, not separate art) — unless it holds raster art: a
+    # bordered figure panel is a figure, never a table. Lattice regions
+    # outrank everything below; this is for non-lattice frames only.
+    # A lone ruled rect is a figure frame or note box. Cell rects are
+    # suppressed — the table provider reconstructs the grid in DETECT.
     imaged: list[tuple[float, float, float, float]] = []
     try:
         from learning_platform.pipeline.document.markers import is_glyph_image
@@ -2529,6 +2522,18 @@ def _collect_art_boxes(page, width: float, height: float,
                     imaged.append(box)
     except Exception:  # noqa: BLE001 — best effort
         pass
+    tables: list[tuple[float, float, float, float]] = []
+    lone: list[tuple[float, float, float, float]] = []
+    for box in boxes:
+        if any(strictly_contains(other, box) for other in boxes):
+            continue
+        if any(strictly_contains(box, other) for other in boxes):
+            if any(strictly_contains(box, img) for img in imaged):
+                lone.append(box)  # figure panel: art wins over frame typing
+            else:
+                tables.append(box)
+        else:
+            lone.append(box)
 
     def iou(a: tuple, b: tuple) -> float:
         ix0, iy0 = max(a[0], b[0]), max(a[1], b[1])
@@ -2879,6 +2884,81 @@ def _matrixed_groups(
     return out
 
 
+# A stub value never ends with one of these: prepositions, conjunctions,
+# articles, auxiliaries, relativizers, or a trailing comma/colon/hyphen.
+# A run line ending with one hands its meaning to the next line — a wrap
+# junction inside one paragraph, not a boundary between stacked rows.
+# (Whole-line single words like variable 'a' are exempt: the carry word
+# must be the tail of a longer line, never the entire stub.)
+_WRAP_CARRY = frozenset({
+    "to", "of", "or", "and", "with", "for", "the", "a", "an", "that",
+    "in", "on", "as", "is", "are", "by", "at", "from", "within", "into",
+    "over", "under", "per", "via", "than", "then", "so", "but", "if",
+    "i.e.", "e.g.", "ie", "eg",
+})
+
+
+def _is_cut_junction(prev_ln, next_ln) -> bool:
+    """True when the next line continues the previous line's sentence.
+
+    Page-relative typography, no positions: a carry-word/comma tail plus
+    a lowercase continuation means one wrapped paragraph (02b definitions,
+    02f asides), never two stacked rows. True stacks (codes, quantities,
+    symbols, measurements) end in nouns/numbers/symbols.
+    """
+    pt = (prev_ln.text or "").strip()
+    nt = (next_ln.text or "").strip()
+    if not pt or not nt:
+        return False
+    words = pt.split()
+    if not words:
+        return False
+    last = words[-1].lower().strip("()\"'.,;:!?")
+    if len(pt) <= len(words[-1]):
+        return False  # whole line is the word: a variable, not an article
+    if last not in _WRAP_CARRY and pt[-1] not in ",;:-":
+        return False
+    for ch in nt:
+        if ch.isalpha():
+            return ch.islower()
+    return False
+
+
+def _lane_count(piece: list) -> int:
+    """Number of x-lanes in the segment (left-edge clustering).
+
+    Two lines share a lane when their left edges differ by no more than
+    the run's own median line height — decimal-aligned numbers, uniform
+    stubs, and jittered starts stay together; margin glue from different
+    blocks (01d) and stray chars (02d) split apart. A stack reuses lanes
+    (one lane, or two for unit/symbol pairs); debris puts every line in
+    its own lane. Relative to the run's own geometry, never points.
+    """
+    try:
+        xs = sorted(float(ln.bbox[0]) for ln in piece)
+        hs = sorted(float(ln.bbox[3]) - float(ln.bbox[1]) for ln in piece
+                    if float(ln.bbox[3]) > float(ln.bbox[1]))
+        mh = hs[len(hs) // 2] if hs else 0.0
+    except (TypeError, IndexError, ValueError):
+        return 1
+    if mh <= 0:
+        return 1
+    lanes = 1
+    for a, b in zip(xs, xs[1:], strict=False):
+        if b - a > mh:
+            lanes += 1
+    return lanes
+    ivs = sorted((float(ln.bbox[0]), float(ln.bbox[2])) for ln in piece)
+    lanes, cur_hi = 1, ivs[0][1]
+    for x0, x1 in ivs[1:]:
+        if x0 > cur_hi:
+            lanes += 1
+            cur_hi = x1
+        else:
+            cur_hi = max(cur_hi, x1)
+    return lanes
+
+
 def _rowonly_groups(lines: list, table_regions, art_boxes, med_h: float) -> list:
     """Single-column row stacks with no stable x subdivision.
 
@@ -2891,6 +2971,16 @@ def _rowonly_groups(lines: list, table_regions, art_boxes, med_h: float) -> list
     beside art stay with their figure.
     Returns a list of (RowonlyMatrixedGroup, involved lines); callers
     must move the lines (single owner) exactly like matrixed groups.
+
+    Wrap hygiene: a run split by cut junctions (carry-word tail plus
+    lowercase continuation) is one wrapped paragraph, not a stack —
+    segments keep only uncut stretches. Lane veto: a segment where every
+    line sits in its own x-lane (left edges more than a line height
+    apart) is diagonal debris across positions, never a stack; true
+    stacks reuse one lane and two-lane unit/symbol blocks reuse two.
+    Rhythm veto: a stack is rhythmic — its largest consecutive y-gap is
+    at most 4x its smallest (00a/A2 keepers <=2.7x, 01d/s3 debris
+    >=6.1x). All relative to the run's own geometry, never points.
     """
     from learning_platform.pipeline.document.models import RowonlyMatrixedGroup
 
@@ -2959,16 +3049,40 @@ def _rowonly_groups(lines: list, table_regions, art_boxes, med_h: float) -> list
             out.append(run)
     groups: list = []
     for run in out:
-        grid_rows = [int(getattr(ln, "grid_row", -1)) for ln in run]
-        row_bands = [(float(ln.bbox[1]), float(ln.bbox[3])) for ln in run]
-        texts = [ln.text.strip() for ln in run]
-        bx0 = min(float(ln.bbox[0]) for ln in run)
-        by0 = min(float(ln.bbox[1]) for ln in run)
-        bx1 = max(float(ln.bbox[2]) for ln in run)
-        by1 = max(float(ln.bbox[3]) for ln in run)
-        groups.append((RowonlyMatrixedGroup(
-            bbox=(bx0, by0, bx1, by1), grid_rows=grid_rows,
-            row_bands=row_bands, rows=texts), list(run)))
+        seg: list = [run[0]]
+        segs: list = []
+        for prev_ln, cur_ln in zip(run, run[1:], strict=False):
+            if _is_cut_junction(prev_ln, cur_ln):
+                segs.append(seg)
+                seg = [cur_ln]
+            else:
+                seg.append(cur_ln)
+        segs.append(seg)
+        for piece in segs:
+            if len(piece) < 3:
+                continue
+            try:
+                if _lane_count(piece) >= len(piece):
+                    continue  # every line its own lane: debris, not a stack
+                _ys = sorted(float(ln.bbox[1]) for ln in piece)
+                _gaps = [b - a for a, b in zip(_ys, _ys[1:], strict=False)]
+            except (TypeError, IndexError, ValueError):
+                continue
+            if len(_gaps) >= 2:
+                _mn = min(_gaps)
+                if _mn <= 0 or max(_gaps) / _mn > 4.0:
+                    continue  # arrhythmic pitch: debris, not a stack
+            grid_rows = [int(getattr(ln, "grid_row", -1)) for ln in piece]
+            grid_rows = [int(getattr(ln, "grid_row", -1)) for ln in piece]
+            row_bands = [(float(ln.bbox[1]), float(ln.bbox[3])) for ln in piece]
+            texts = [ln.text.strip() for ln in piece]
+            bx0 = min(float(ln.bbox[0]) for ln in piece)
+            by0 = min(float(ln.bbox[1]) for ln in piece)
+            bx1 = max(float(ln.bbox[2]) for ln in piece)
+            by1 = max(float(ln.bbox[3]) for ln in piece)
+            groups.append((RowonlyMatrixedGroup(
+                bbox=(bx0, by0, bx1, by1), grid_rows=grid_rows,
+                row_bands=row_bands, rows=texts), list(piece)))
     return groups
 
 
