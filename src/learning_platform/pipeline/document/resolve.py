@@ -1347,6 +1347,8 @@ def _rejoin_continuations(layout: PageLayout) -> None:
         )
         med_h = (heights[len(heights) // 2] or 10.0) if heights else 10.0
         merged: list[Block] = []
+        just_merged: set[int] = set()  # blocks extended this pass: their
+        # short last line is proven tail, not a distinct short thought.
         for block in col.blocks:
             if (
                 block.kind == BlockKind.PROSE and block.lines
@@ -1422,6 +1424,54 @@ def _rejoin_continuations(layout: PageLayout) -> None:
                     indent_ok = abs(ln.bbox[0] - prev.bbox[0]) <= 20.0 or (
                         abs(ln.bbox[0] - plast.bbox[0]) <= 20.0
                     )
+                    # Distinct-line veto (short / centered / typography):
+                    # a prev line that never filled its band measure is
+                    # complete, not wrapping — joining it upward fuses two
+                    # distinct thoughts. Plain length ratio, band-relative.
+                    # Exempt only proven tails: a block extended this pass
+                    # already demonstrated continuation, so its short last
+                    # line is tail, not a boundary. Fonts must match
+                    # (dominant size within 15%, same bold flag): a
+                    # typography change is a role change, either direction.
+                    # Centered short lines are titles/captions, never wrap
+                    # parts, either direction. Prose joins only — math/list/
+                    # table paths are fenced out above by kind, and the
+                    # stacked branch below is untouched.
+                    band_w = max(col.x1 - col.x0, 1.0)
+                    band_cx = (col.x0 + col.x1) / 2.0
+                    prev_short = ((plast.bbox[2] - plast.bbox[0])
+                                  < 0.7 * band_w)
+                    tail_short = ((ln.bbox[2] - ln.bbox[0]) < 0.7 * band_w)
+
+                    def _voice(l: Line) -> tuple:
+                        size, bold, font, best_len = 0.0, False, "", -1
+                        for s in l.spans or []:
+                            if len(s.text or "") > best_len:
+                                best_len = len(s.text or "")
+                                size = float(s.size or 0.0)
+                                bold = bool(getattr(s, "is_bold", False)) or (
+                                    "bold" in str(getattr(s, "font", "") or "").lower())
+                                font = str(getattr(s, "font", "") or "")
+                        return size, bold, font
+
+                    _psz, _pbold, _pfont = _voice(plast)
+                    _tsz, _tbold, _tfont = _voice(ln)
+                    fonts_differ = (
+                        (_psz > 0 and _tsz > 0
+                         and max(_psz, _tsz) / max(min(_psz, _tsz), 0.1) > 1.15)
+                        or (_pbold != _tbold)
+                    )
+                    prev_centered = (prev_short and abs(
+                        (plast.bbox[0] + plast.bbox[2]) / 2.0 - band_cx
+                    ) <= 0.1 * band_w)
+                    tail_centered = (tail_short and abs(
+                        (ln.bbox[0] + ln.bbox[2]) / 2.0 - band_cx
+                    ) <= 0.1 * band_w)
+                    distinct_veto = (
+                        (prev_short and id(prev) not in just_merged)
+                        or fonts_differ
+                        or prev_centered or tail_centered
+                    )
                     if gap < 0.0:
                         # Same-band wrap around an embedded figure (symbols
                         # mid-line): the figure bridges the x-gap (text runs
@@ -1455,8 +1505,10 @@ def _rejoin_continuations(layout: PageLayout) -> None:
                         and ((0.0 <= gap <= 1.5 * med_h) or band_wrap)
                         and (span_ok or indent_ok)
                         and prev_end not in (".", "!", "?", ":", ";")
+                        and not distinct_veto
                     ):
                         prev.lines.extend(block.lines)
+                        just_merged.add(id(prev))
                         prev.bbox = (
                             min(prev.bbox[0], block.bbox[0]),
                             min(prev.bbox[1], block.bbox[1]),
