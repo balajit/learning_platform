@@ -96,7 +96,7 @@ class PageGrid:
     rows: list[list[int]] = field(default_factory=list)
     col_id: list[int] = field(default_factory=list)
     row_id: list[int] = field(default_factory=list)
-    med_h: float = 10.0
+    med_h: float = 0.0
 
     def same_row(self, a: int, b: int) -> bool:
         return self.row_id[a] == self.row_id[b]
@@ -162,7 +162,7 @@ def build_page_grid(boxes: list[Box]) -> PageGrid:
     bands = column_bands(boxes)
     rows = row_bands(boxes)
     hs = sorted(_h(b) for b in boxes if _h(b) > 0)
-    med_h = hs[len(hs) // 2] if hs else 10.0
+    med_h = hs[len(hs) // 2] if hs else 0.0
     col_id = [band_of(b[0], bands) for b in boxes]
     row_id = [-1] * len(boxes)
     for ri, r in enumerate(rows):

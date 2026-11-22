@@ -615,6 +615,370 @@ def test_math_groups_merge_and_gate_on_relation() -> None:
     assert any("lone callout here" in t for t in texts)
 
 
+def test_display_head_stays_prose_outside_equation() -> None:
+    """Leading prose must not be absorbed into an equation node.
+
+    'equation to be in y = mx + b form?' (page8 anatomy: upright head,
+    italic/symbol math, upright coda) splits into prose head, math run,
+    and short prose coda — the equation line holds no English.
+    """
+    from learning_platform.pipeline.document.models import Span
+    from learning_platform.pipeline.document.resolve import _split_math_anchors
+
+    def _span(text, x0, size=11.0, font="Calibri", italic=False):
+        return Span(text=text, bbox=(x0, 100.0, x0 + len(text) * 6.0, 112.0),
+                    size=size, font=font, is_italic=italic)
+
+    spans = [
+        _span("equation to be in ", 72.0),
+        _span("y", 200.0, size=10.9, font="Calibri-Italic", italic=True),
+        _span(" ", 210.0, size=10.9, font="SymbolMT"),
+        _span("=", 216.0, size=10.9, font="SymbolMT"),
+        _span(" ", 226.0, size=10.9, font="Calibri-Italic", italic=True),
+        _span("mx", 232.0, size=10.9, font="Calibri-Italic", italic=True),
+        _span(" ", 246.0, size=10.9, font="SymbolMT"),
+        _span("+", 252.0, size=10.9, font="SymbolMT"),
+        _span(" ", 262.0, size=10.9, font="Calibri-Italic", italic=True),
+        _span("b", 268.0, size=10.9, font="Calibri-Italic", italic=True),
+        _span(" form? ", 278.0),
+    ]
+    doc, page = _doc_with([("equation to be in y = mx + b form?", 12)], height=200.0)
+    try:
+        from learning_platform.pipeline.document.segment import segment_page
+
+        layout = segment_page(page)
+    finally:
+        doc.close()
+    line = next(ln for b in layout.blocks_in_order() for ln in b.lines
+                if "equation to be in" in ln.text)
+    line.spans[:] = spans
+    line.is_display_math = True
+    _split_math_anchors(layout)
+    got = [(ln.text.strip(), ln.is_display_math)
+           for b in layout.blocks_in_order() for ln in b.lines]
+    prose = [t for t, m in got if not m]
+    math = [t for t, m in got if m]
+    assert any("equation to be in" in t for t in prose)
+    assert any("form?" in t for t in prose)
+    assert len(math) == 1
+    assert "equation" not in math[0] and "form" not in math[0]
+    assert "=" in math[0]
+
+
+def test_diagonal_strike_marks_cancellation() -> None:
+    """A diagonal vector stroke through glyph centers marks them cancelled.
+
+    Control page without the stroke stays clean; the strike is steep and
+    short (fractions of the page's own median line height), so rules and
+    underlines never qualify.
+    """
+    import fitz
+
+    from learning_platform.pipeline.document.segment import segment_page
+
+    def _run_page(draw):
+        doc = fitz.open()
+        try:
+            page = doc.new_page(width=612, height=792)
+            page.insert_text((72.0, 400.0), "t + t = 2t", fontsize=20)
+            # Glyph geometry first, then strike through the middle third.
+            box = None
+            for b in page.get_text("dict").get("blocks", []):
+                if b.get("type", 0) != 0:
+                    continue
+                for ln in b.get("lines", []):
+                    for s in ln.get("spans", []):
+                        if s.get("text", "").strip().startswith("t"):
+                            box = s.get("bbox")
+                            break
+            assert box, "expected a t glyph to strike"
+            x0, y0, x1, y1 = (float(v) for v in box)
+            cx = (x0 + x1) / 2.0
+            if draw:
+                page.draw_line((cx - 6.0, y0 - 3.0), (cx + 6.0, y1 + 3.0))
+            lay = segment_page(page)
+            return [getattr(s, "cancelled", False) for b in lay.blocks_in_order()
+                    for ln in b.lines for s in ln.spans if (s.text or "").strip()]
+        finally:
+            doc.close()
+
+    assert any(_run_page(True)), "expected a struck glyph to be marked cancelled"
+    assert not any(_run_page(False)), "unstruck page must stay clean"
+
+
+def test_cancelled_span_latex_wraps_cancel() -> None:
+    from learning_platform.pipeline.document.emit import _equation_latex
+    from learning_platform.pipeline.document.models import Line, Span
+
+    def _sp(text, cancelled=False, x=0.0):
+        return Span(text=text, bbox=(x, 100.0, x + 10.0, 112.0), size=12.0,
+                    font="Calibri", cancelled=cancelled)
+
+    ln = Line(spans=[_sp("t", True, 0.0), _sp("+"), _sp("t", True, 20.0),
+                     _sp("="), _sp("2"), _sp("t")],
+              bbox=(0.0, 100.0, 70.0, 112.0))
+    assert "\\cancel{t}" in _equation_latex(ln)
+
+
+def test_stacked_unit_fraction_uses_operator_free_halves() -> None:
+    """A '/' glyph is an operator, never a fraction half — even when it is
+    small and stacked exactly like numerator and denominator ('m' over '/'
+    over 's' at one size must still yield \\frac{m}{s}, never \\frac{m}{}).
+    """
+    from learning_platform.pipeline.document.emit import _equation_latex
+    from learning_platform.pipeline.document.models import Line, Span
+
+    def _sp(text, x0, y0, x1, y1, size=6.3, role="none", font="Calibri"):
+        return Span(text=text, bbox=(x0, y0, x1, y1), size=size, font=font,
+                    script_role=role)
+
+    # Stacked unit fraction beside a full-size base, as extracted: the
+    # base vetoes the marked pair (script-cluster reading), so the
+    # unmarked stacked pass must still assemble m/s — while the '/' glyph
+    # sitting between them at the same small size must never qualify as
+    # a fraction half. Full-size context keeps the row median at body
+    # size (never the script size).
+    ln = Line(spans=[
+        _sp("v", 0.0, 100.0, 6.0, 112.0, size=10.8),
+        _sp(" ", 6.0, 100.0, 9.0, 112.0, size=10.8),
+        _sp("=", 9.0, 100.0, 15.0, 112.0, size=10.8),
+        _sp(" ", 15.0, 100.0, 18.0, 112.0, size=10.8),
+        _sp("5", 18.0, 100.0, 26.0, 112.0, size=10.8),
+        _sp("m", 27.4, 100.0, 32.4, 106.0, role="super"),
+        _sp("/", 28.9, 107.0, 31.4, 113.0),
+        _sp("s", 28.9, 107.0, 31.4, 113.0, role="sub"),
+    ], bbox=(0.0, 100.0, 70.0, 119.0))
+    latex = _equation_latex(ln)
+    assert "\\frac{m}{s}" in latex
+    assert "5_{s}" not in latex
+
+
+def test_paren_group_locks_as_one_unit() -> None:
+    """PEMDAS: a parenthesized factor is one locked unit.
+
+    '(t)' renders tight while a bare 't' elsewhere stays a different
+    token — whether the group arrives as one span or three.
+    """
+    from learning_platform.pipeline.document.emit import _equation_latex
+    from learning_platform.pipeline.document.models import Line, Span
+
+    def _sp(text, x0, y0=100.0, x1=None, y1=112.0, size=10.8, role="none",
+            cancelled=False, font="Calibri"):
+        return Span(text=text, bbox=(x0, y0, x0 + (x1 or 8.0), y1),
+                    size=size, font=font, script_role=role,
+                    cancelled=cancelled)
+
+    for spans in (
+        [_sp("x", 0.0), _sp("(t)", 12.0), _sp("+", 26.0), _sp("t", 32.0)],
+        [_sp("x", 0.0), _sp("(", 12.0), _sp("t", 15.0), _sp(")", 20.0),
+         _sp("+", 26.0), _sp("t", 32.0)],
+    ):
+        latex = _equation_latex(Line(spans=list(spans), bbox=(0.0, 100.0, 50.0, 112.0)))
+        assert "(t)" in latex
+        assert latex.count("t") >= 2  # group t and bare t both survive
+
+    # A struck inner t cancels inside its locked group, pairs implied.
+    ln = Line(spans=[_sp("x", 0.0), _sp("(", 12.0),
+                     _sp("t", 15.0, cancelled=True), _sp(")", 20.0)],
+              bbox=(0.0, 100.0, 50.0, 112.0))
+    assert "(\\cancel{t})" in _equation_latex(ln)
+
+    # Nested groups render once, innermost first.
+    ln = Line(spans=[_sp("((t))", 0.0)], bbox=(0.0, 100.0, 40.0, 112.0))
+    assert _equation_latex(ln) == "((t))"
+
+
+def test_paren_group_joins_slash_side_whole() -> None:
+    """A group adjacent to '/' is that side's operand whole ('10/(2)'),
+    never split ink across the boundary."""
+    from learning_platform.pipeline.document.emit import _equation_latex
+    from learning_platform.pipeline.document.models import Line, Span
+
+    def _sp(text, x0, y0=100.0, x1=None, y1=112.0, size=10.8, role="none"):
+        return Span(text=text, bbox=(x0, y0, x0 + (x1 or 8.0), y1),
+                    size=size, font="Calibri", script_role=role)
+
+    ln = Line(spans=[_sp("10", 0.0, y0=94.0, y1=106.0), _sp("/", 14.0),
+                     _sp("(2)", 20.0)], bbox=(0.0, 94.0, 40.0, 112.0))
+    assert _equation_latex(ln) == "\\frac{10}{(2)}"
+
+
+def test_trailing_script_binds_to_group() -> None:
+    """A script right after ')' binds the whole unit ('(OH)2')."""
+    from learning_platform.pipeline.document.emit import _equation_latex
+    from learning_platform.pipeline.document.models import Line, Span
+
+    def _sp(text, x0, y0=100.0, x1=None, y1=112.0, size=10.8, role="none"):
+        return Span(text=text, bbox=(x0, y0, x0 + (x1 or 8.0), y1),
+                    size=size, font="Calibri", script_role=role)
+
+    ln = Line(spans=[_sp("M", 0.0), _sp("g", 6.0), _sp("(OH)", 11.0),
+                     _sp("2", 20.0, y0=106.0, y1=118.0, size=7.0, role="sub")],
+              bbox=(0.0, 100.0, 60.0, 118.0))
+    assert "(OH)_{2}" in _equation_latex(ln)
+
+
+def test_prose_glued_paren_stays_literal() -> None:
+    """A paren glued to a prose word ('(Remember') keeps the span whole:
+    no lock, and no ligature fusion into the next word."""
+    from learning_platform.pipeline.document.emit import _equation_latex
+    from learning_platform.pipeline.document.models import Line, Span
+
+    ln = Line(spans=[Span(text=".  (Remember that ", bbox=(0.0, 100.0, 60.0, 112.0),
+                          size=10.8, font="Calibri")],
+              bbox=(0.0, 100.0, 60.0, 112.0))
+    latex = _equation_latex(ln)
+    assert "(Remember that" in latex
+    assert "Rememberthat" not in latex
+
+
+def test_bar_side_admits_padded_base_and_keeps_subscript() -> None:
+    """A base whose box is padded (leading-space span dips below the bar)
+    still joins its side by top+center; its dropped small neighbor binds
+    as a subscript instead of flattening ('(v_o+v)/2' stays whole)."""
+    from learning_platform.pipeline.document.emit import _equation_latex
+    from learning_platform.pipeline.document.models import Line, Span
+
+    def _sp(text, x0, y0, x1, y1, size=10.0, role="none", font="Calibri"):
+        return Span(text=text, bbox=(x0, y0, x1, y1), size=size, font=font,
+                    script_role=role)
+
+    ln = Line(
+        spans=[
+            _sp("v", 0.0, 100.0, 8.0, 118.0),
+            _sp("o", 9.0, 106.0, 12.0, 113.0, size=6.0),
+            _sp("+", 14.0, 97.0, 20.0, 111.0),
+            _sp("v", 22.0, 100.0, 30.0, 111.0),
+            _sp("2", 10.0, 118.0, 16.0, 130.0),
+        ],
+        bbox=(0.0, 97.0, 32.0, 130.0),
+        bars=[(2.0, 113.5, 32.0, 0.5)],
+    )
+    assert _equation_latex(ln) == "\\frac{v_{o}+v}{2}"
+
+
+def test_same_box_slash_debris_consumed() -> None:
+    """A '/' sharing its box exactly with a claimed denominator is the
+    same ink twice (bar extracted as glyph): it is consumed, never a
+    stray operator. Inline slashes between operands have no box-mate."""
+    from learning_platform.pipeline.document.emit import _equation_latex
+    from learning_platform.pipeline.document.models import Line, Span
+
+    def _sp(text, x0, y0, x1, y1, size=10.0, role="none", font="Calibri"):
+        return Span(text=text, bbox=(x0, y0, x1, y1), size=size, font=font,
+                    script_role=role)
+
+    ln = Line(
+        spans=[
+            _sp("v", 0.0, 100.0, 8.0, 112.0),
+            _sp("/", 18.0, 118.0, 24.0, 130.0),
+            _sp("2", 18.0, 118.0, 24.0, 130.0),
+        ],
+        bbox=(0.0, 100.0, 26.0, 130.0),
+        bars=[(0.0, 113.5, 26.0, 0.5)],
+    )
+    assert _equation_latex(ln) == "\\frac{v}{2}"
+
+    # An inline slash with its own box survives as an operator.
+    ln = Line(
+        spans=[
+            _sp("a", 0.0, 100.0, 8.0, 112.0),
+            _sp("/", 10.0, 100.0, 14.0, 112.0),
+            _sp("b", 16.0, 100.0, 24.0, 112.0),
+        ],
+        bbox=(0.0, 100.0, 26.0, 112.0),
+    )
+    assert _equation_latex(ln) == "a / b"
+
+
+def test_compound_unit_hyphen_stays_joined() -> None:
+    """'N-m/sec': a hyphen between single letters with tight gaps is a
+    unit joiner, never subtraction — the unit stays one token."""
+    from learning_platform.pipeline.document.emit import _equation_latex
+    from learning_platform.pipeline.document.models import Line, Span
+
+    def _sp(text, x0, y0=100.0, x1=None, y1=112.0, size=10.0, role="none"):
+        return Span(text=text, bbox=(x0, y0, x0 + (x1 if x1 is not None else 7.0), y1),
+                    size=size, font="Calibri", script_role=role)
+
+    ln = Line(spans=[_sp("N", 0.0, x1=6.0), _sp("-", 6.5, x1=3.0),
+                     _sp("m", 10.0, x1=6.0),
+                     _sp("/", 20.0), _sp("sec", 27.0, x1=18.0)],
+              bbox=(0.0, 100.0, 60.0, 112.0))
+    latex = _equation_latex(ln)
+    assert "N-m" in latex and "N - m" not in latex
+
+    # Stacked under a bar, the joined unit forms the side whole.
+    ln = Line(
+        spans=[
+            _sp("N", 0.0), _sp("-", 7.5), _sp("m", 12.5),
+            _sp("sec", 5.0, y0=118.0, y1=130.0),
+        ],
+        bbox=(0.0, 100.0, 40.0, 130.0),
+        bars=[(0.0, 113.5, 40.0, 0.5)],
+    )
+    assert _equation_latex(ln) == "\\frac{N-m}{\\sec}"
+
+    # Spaced minuses never fuse: subtraction stays subtraction.
+    ln = Line(spans=[_sp("a", 0.0), _sp("-", 12.0), _sp("b", 24.0),
+                     _sp("=", 36.0), _sp("c", 48.0)],
+              bbox=(0.0, 100.0, 60.0, 112.0))
+    assert _equation_latex(ln) == "a - b = c"
+
+
+def test_bar_side_leaves_subscript_to_base() -> None:
+    """A vinculum side takes body ink only: lowered small 'o' beside 'v'
+    rides its base via Pass 2 ('(v-v_0)/t'), never flattens to 'v0'."""
+    from learning_platform.pipeline.document.emit import _equation_latex
+    from learning_platform.pipeline.document.models import Line, Span
+
+    def _sp(text, x0, y0, x1, y1, size=10.0, role="none", font="Calibri"):
+        return Span(text=text, bbox=(x0, y0, x1, y1), size=size, font=font,
+                    script_role=role)
+
+    ln = Line(
+        spans=[
+            _sp("v", 0.0, 100.0, 8.0, 112.0),
+            _sp("-", 10.0, 100.0, 16.0, 112.0),
+            _sp("v", 18.0, 100.0, 26.0, 112.0),
+            # Lowered small zero: digit form exercises the geometry path
+            # (o-to-0 disambiguation is covered elsewhere).
+            _sp("0", 27.0, 106.0, 31.0, 113.0, size=6.0),
+            _sp("t", 18.0, 118.0, 26.0, 130.0),
+        ],
+        bbox=(0.0, 100.0, 34.0, 130.0),
+        bars=[(0.0, 113.5, 34.0, 0.5)],
+    )
+    assert _equation_latex(ln) == "\\frac{v-v_{0}}{t}"
+
+
+def test_merge_keeps_wrapped_tail_equation() -> None:
+    """A relation-led wrapped tail still counts as an equation.
+
+    '= vo + v = d/2' judges by its first real relation (leading dangling
+    '=' ignored for the verdict only) instead of demoting to prose.
+    """
+    import fitz
+
+    from learning_platform.pipeline.document.detect import detect_page
+    from learning_platform.pipeline.document.models import BlockKind
+    from learning_platform.pipeline.document.resolve import resolve_page
+    from learning_platform.pipeline.document.segment import segment_page
+
+    doc = fitz.open()
+    page = doc.new_page(width=612, height=792)
+    # Mid-page body position: the top strip + rail column is furniture
+    # territory (rail headers), not a place for test equations.
+    page.insert_text((200.0, 400.0), "= vo + v = d/2", fontsize=12)
+    try:
+        layout = resolve_page(detect_page(segment_page(page), page))
+    finally:
+        doc.close()
+    eqs = [b for b in layout.blocks_in_order() if b.kind == BlockKind.EQUATION_SET]
+    assert len(eqs) == 1
+    assert "=" in eqs[0].lines[0].text
+
+
 def test_emit_list_preserves_sublevels() -> None:
     import fitz
 

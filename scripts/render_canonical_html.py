@@ -301,6 +301,10 @@ def _run_span(r: dict) -> str:
         deco.append("underline")
     if font.get("is_strikethrough"):
         deco.append("line-through")
+    if (r.get("metadata") or {}).get("cancelled") and "line-through" not in deco:
+        # Diagonal cancellation strike (t cancels t): same rendering
+        # as a text strike so the proof sheet shows what was written.
+        deco.append("line-through")
     if deco:
         css.append("text-decoration:" + " ".join(deco))
     if font.get("color"):
@@ -342,7 +346,66 @@ def _render_output(nodes: list, thumbs: dict | None = None) -> str:
     for n in nodes:
         content = n.get("content") or {}
         ntype = content.get("type", "?")
-        if ntype in ("figure", "table"):
+        if ntype == "table":
+            meta = n.get("metadata") or {}
+            nb = n.get("bbox") or {}
+            img = ""
+            try:
+                nx0 = float(nb.get("x", 0))
+                ny0 = float(nb.get("y", 0))
+                nx1 = nx0 + float(nb.get("width", 0))
+                ny1 = ny0 + float(nb.get("height", 0))
+                nkey = (round(nx0, 1), round(ny0, 1),
+                        round(nx1, 1), round(ny1, 1))
+                if thumbs and nkey in thumbs:
+                    img = (f"<div><img src='data:image/png;base64,"
+                           f"{thumbs[nkey]}' "
+                           f"style='max-width:100%' alt='{ntype} render'/>"
+                           f"</div>")
+            except (TypeError, ValueError, AttributeError):
+                pass
+            cm = content.get("metadata") or {}
+            trows: list[str] = []
+            headers = content.get("headers") or []
+            if headers:
+                trows.append("<tr>{}</tr>".format(
+                    "".join(f"<th>{_esc(h)}</th>" for h in headers)))
+            for row in content.get("rows") or []:
+                if row.get("is_header") and headers:
+                    continue  # header row already rendered as <th> above
+                cells = []
+                for cell in (row.get("cells") or []):
+                    cmeta = cell.get("metadata") or {}
+                    kind = cmeta.get("kind", "text")
+                    runs = cell.get("content") or []
+                    body = "".join(_run_span(r) for r in runs
+                                   if isinstance(r, dict))
+                    if not body:
+                        body = "<span class='dim'>—</span>"
+                    extra = ""
+                    if cmeta.get("latex"):
+                        extra += (
+                            "<div class='dim'>tex: "
+                            f"<code class='eqtex'>{_esc(cmeta['latex'])}"
+                            "</code></div>"
+                        )
+                    if (cmeta.get("figure") or {}).get("caption"):
+                        extra += (
+                            "<div class='dim'>fig: "
+                            f"{_esc(cmeta['figure']['caption'])}</div>"
+                        )
+                    cells.append(
+                        f"<td><span class='dim'>[{_esc(kind)}]</span> "
+                        f"{body}{extra}</td>"
+                    )
+                trows.append(f"<tr>{''.join(cells)}</tr>")
+            src = _esc(cm.get("source", ""))
+            parts.append(
+                "<div class='eq'><b>table</b> "
+                f"<span class='dim'>group={_esc(meta.get('block_group'))} "
+                f"src={src}</span>{img}"
+                f"<table class='grid'>{''.join(trows)}</table></div>")
+        elif ntype == "figure":
             meta = n.get("metadata") or {}
             nb = n.get("bbox") or {}
             img = ""
@@ -364,6 +427,19 @@ def _render_output(nodes: list, thumbs: dict | None = None) -> str:
                     _esc("figure-neighbor" if meta.get("placement") else ""),
                     img, _esc(content.get("caption_text") or "-"),
                     _esc(", ".join(labels) if labels else "-")))
+        elif ntype == "form_area":
+            hint = content.get("display_hint") or ""
+            cmeta = content.get("metadata") or {}
+            try:
+                est = int(cmeta.get("estimated_lines", 3) or 3)
+            except (TypeError, ValueError):
+                est = 3
+            est = max(1, min(est, 20))
+            ruled = "".join("<div class='wline'>&nbsp;</div>" for _ in range(est))
+            parts.append(
+                f"<div class='abox'><b>answer space</b> "
+                f"<span class='dim'>{_esc(hint)} · ~{est} lines</span>"
+                f"{ruled}</div>" + _place_tag(n))
         elif ntype == "equation":
             parts.append(
                 "<div class='eq'><span class='eqtex'>{}</span>{}{}</div>".format(
@@ -511,8 +587,22 @@ h1{font-size:20px}h2{font-size:16px;margin:18px 0 6px}.dim{color:#6b7280;font-we
 .ldata{display:none}
 .rendered{flex:1 1 340px;min-width:300px;max-height:900px;overflow:auto;background:#fff;border:1px solid #e5e7eb;border-radius:8px;padding:10px 12px;font-size:14px;position:sticky;top:12px}
 .rendered h3{margin:0 0 2px;font-size:14px}.rendered h4{margin:10px 0 4px;font-size:14px}
-.rendered p{margin:4px 0}.rendered .eq{margin:6px 0;padding:6px 8px;background:#f9fafb;border:1px solid #e5e7eb;border-radius:6px;font-size:15px;overflow-x:auto}
+.rendered p{margin:4px 0}
+.rendered .eq{margin:6px 0;padding:6px 8px;background:#f9fafb;
+border:1px solid #e5e7eb;border-radius:6px;
+font-size:calc(15px * var(--eq-zoom,1));overflow-x:auto}
+.rendered .eq .eqtex{font-size:1em}
+.rendered table.grid td .eqtex{font-size:calc(1em * var(--eq-zoom,1))}
 .rendered ul.out-list{margin:4px 0;padding-left:22px}
+.rendered table.grid{border-collapse:collapse;margin:6px 0;font-size:13px}
+.rendered table.grid th,.rendered table.grid td{border:1px solid #d1d5db;
+padding:3px 7px;text-align:left;vertical-align:top}
+.rendered .abox{border:2px dashed #94a3b8;border-radius:8px;
+padding:6px 8px;margin:6px 0;background:#f8fafc}
+.rendered .wline{border-bottom:1px solid #cbd5e1;height:22px}
+body.hide-pimg .pimg{display:none}
+body.hide-detail .detail{display:none}
+body.hide-pimg .rendered,body.hide-detail .rendered{flex:1 1 auto;max-height:none}
 .toolbar{position:sticky;top:0;background:#f4f6f8;padding:8px 0;z-index:5}
 .toolbar label{margin-right:14px;font-size:13px}
 section.page{border-top:2px solid #e5e7eb;margin-top:10px}
@@ -544,6 +634,23 @@ document.addEventListener('click', (ev) => {
     src.innerHTML;
 });
 function toggle(cls, on) { document.body.classList.toggle(cls, !on); }
+var eqZoom = 1;
+function eqZoomBy(f) {
+  eqZoom = Math.min(3, Math.max(0.75, eqZoom * f));
+  document.querySelectorAll('.rendered').forEach(function(el) {
+    el.style.setProperty('--eq-zoom', eqZoom);
+  });
+  var lab = document.getElementById('eqzoom-lab');
+  if (lab) lab.textContent = Math.round(eqZoom * 100) + '%';
+}
+function eqZoomReset() {
+  eqZoom = 1;
+  document.querySelectorAll('.rendered').forEach(function(el) {
+    el.style.setProperty('--eq-zoom', 1);
+  });
+  var lab = document.getElementById('eqzoom-lab');
+  if (lab) lab.textContent = '100%';
+}
 """
 
 
@@ -605,7 +712,16 @@ def main(argv: list[str] | None = None) -> int:
         "<div class='toolbar'>"
         "<label><input type='checkbox' checked onchange=\"toggle('hide-lines', this.checked)\"> line boxes</label>"
         "<label><input type='checkbox' checked onchange=\"toggle('hide-tags', this.checked)\"> tags</label>"
-        "<span class='dim'>click a numbered box to inspect spans, roles, emitted runs</span>"
+        "<label><input type='checkbox' checked "
+        "onchange=\"toggle('hide-pimg', this.checked)\"> source page</label>"
+        "<label><input type='checkbox' checked "
+        "onchange=\"toggle('hide-detail', this.checked)\"> inspector</label>"
+        "<span class='dim'>equations: <button onclick='eqZoomBy(1.25)'>A+</button>"
+        "<button onclick='eqZoomBy(0.8)'>A&minus;</button>"
+        "<button onclick='eqZoomReset()'>reset</button>"
+        " <span id='eqzoom-lab'>100%</span></span>"
+        "<span class='dim'>click a numbered box to inspect spans, roles, emitted runs "
+        "(uncheck source page / inspector to expand the rendered output)</span>"
         "</div>"
         + "\n".join(sections)
         + f"<script>{_JS}</script></body></html>"

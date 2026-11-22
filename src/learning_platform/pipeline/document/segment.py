@@ -11,9 +11,13 @@ from __future__ import annotations
 
 import logging
 import re
+from typing import TYPE_CHECKING
 
 from learning_platform.pipeline.document.analytics import record as _arec
 from learning_platform.pipeline.document.grid import grid_block_break as _grid_block_break
+
+if TYPE_CHECKING:
+    from learning_platform.pipeline.document.models import MatrixedGroup
 
 # Cross-page repeating header/footer cache — stores line refs for retroactive marking.
 _SEEN_TOP: dict[str, list] = {}
@@ -490,6 +494,298 @@ def _horizontal_rules(page) -> list[tuple[float, float, float, float]]:
     return merged
 
 
+def _vertical_rules(page) -> list[tuple[float, float, float, float]]:
+    """Thin vertical vector rules: (x, y0, y1, thickness).
+
+    Mirror of :func:`_horizontal_rules` with no absolute sizes: orientation
+    by aspect ratio only, stitching tolerance by the runs' own thickness.
+    """
+    runs: list[tuple[float, float, float, float]] = []
+    try:
+        drawings = page.get_drawings()
+    except Exception:  # noqa: BLE001 — no vector layer
+        return runs
+    for d in drawings or []:
+        width = d.get("width", 0.0) or 0.0
+        try:
+            width = float(width)
+        except (TypeError, ValueError):
+            width = 0.0
+        for item in d.get("items", []) or []:
+            if not item:
+                continue
+            kind = item[0]
+            try:
+                if kind == "l" and len(item) >= 3:
+                    p0, p1 = item[1], item[2]
+                    x0, y0 = float(p0.x), float(p0.y)
+                    x1, y1 = float(p1.x), float(p1.y)
+                elif kind == "re" and len(item) >= 2:
+                    r = item[1]
+                    x0, y0, x1, y1 = (float(r.x0), float(r.y0),
+                                      float(r.x1), float(r.y1))
+                    _w = x1 - x0
+                    if d.get("width") is None:
+                        if _w > 1.5:
+                            continue  # filled panel, not a rule
+                    elif _w > max(width, 0.0) + 0.5:
+                        continue  # wide rect, not a rule
+                else:
+                    continue
+            except (AttributeError, TypeError, ValueError, IndexError):
+                continue
+            if y1 < y0:
+                y0, y1 = y1, y0
+            w = abs(x1 - x0)
+            h = y1 - y0
+            if h <= w:
+                continue  # horizontal or dot: not a vertical run
+            # Stub: aspect ratio too close to square to call vertical.
+            # Relative (own shape), never an absolute length gate.
+            if h < 3.0 * max(w, width, 0.1) and h < 2.0 * w:
+                continue
+            thick = w if w > 0 else width
+            x = (x0 + x1) / 2.0
+            runs.append((x, y0, y1, thick if thick > 0 else width))
+    # Stitch collinear fragments: same x within own thickness, y overlapping
+    # or contiguous within own thickness — joint squares at H/V crossings
+    # (page8: 0.5pt joints) rejoin into one continuous run.
+    runs.sort()
+    merged: list[tuple[float, float, float, float]] = []
+    for x, y0, y1, th in runs:
+        if merged:
+            mx, my0, my1, mth = merged[-1]
+            tol = max(mth, th, 0.1)
+            if abs(x - mx) <= tol and y0 <= my1 + tol and my0 - tol <= y1:
+                merged[-1] = ((mx + x) / 2.0, min(my0, y0),
+                              max(my1, y1), max(mth, th))
+                continue
+        merged.append((x, y0, y1, th))
+    return merged
+
+
+def _seg_hits_inner(
+    x0: float, y0: float, x1: float, y1: float,
+    bx0: float, by0: float, bx1: float, by1: float,
+) -> bool:
+    """True when segment P0-P1 passes through a glyph bbox's central band.
+
+    The box shrinks to its middle third on each axis first: underlines hug
+    the bottom edge and vector shafts fly past the sides, but a genuine
+    cancellation slash goes corner-to-corner through the middle. Pure
+    relative geometry — no absolute tolerances.
+    """
+    ix0 = bx0 + (bx1 - bx0) / 3.0
+    ix1 = bx0 + 2.0 * (bx1 - bx0) / 3.0
+    iy0 = by0 + (by1 - by0) / 3.0
+    iy1 = by0 + 2.0 * (by1 - by0) / 3.0
+    if ix1 <= ix0 or iy1 <= iy0:
+        return False
+
+    def _inside(px: float, py: float) -> bool:
+        return ix0 <= px <= ix1 and iy0 <= py <= iy1
+
+    if _inside(x0, y0) or _inside(x1, y1):
+        return True
+
+    def _cross(ax: float, ay: float, bx: float, by_: float,
+               cx: float, cy: float, dx: float, dy: float) -> bool:
+        d = (bx - ax) * (dy - cy) - (by_ - ay) * (dx - cx)
+        if d == 0:
+            return False
+        t = ((cx - ax) * (dy - cy) - (cy - ay) * (dx - cx)) / d
+        u = ((cx - ax) * (by_ - ay) - (cy - ay) * (bx - ax)) / d
+        return 0.0 <= t <= 1.0 and 0.0 <= u <= 1.0
+
+    edges = ((ix0, iy0, ix1, iy0), (ix1, iy0, ix1, iy1),
+             (ix1, iy1, ix0, iy1), (ix0, iy1, ix0, iy0))
+    return any(_cross(x0, y0, x1, y1, *e) for e in edges)
+
+
+def _cancel_strokes(page, lines: list, med_h: float, skip_boxes=()) -> int:
+    """Mark spans struck by diagonal cancellation strokes (t cancels t).
+
+    Collects short steep vector segments — slash-outs, X-crosses — and
+    flags every glyph whose central band they cross, except arrow-marked
+    spans (vector shafts are drawn ink, not cancellations) and spans
+    inside figure/table art. Stroke length and steepness are fractions
+    of the page's own median line height; attribution is topological.
+    Returns the marked span count.
+    """
+    if not med_h or med_h <= 0 or not lines:
+        return 0
+    try:
+        drawings = page.get_drawings()
+    except Exception:  # noqa: BLE001 — no vector layer
+        return 0
+    segs: list[tuple[float, float, float, float]] = []
+    import math as _math
+
+    for d in drawings or []:
+        for item in d.get("items", []) or []:
+            if not item or item[0] != "l" or len(item) < 3:
+                continue
+            try:
+                p0, p1 = item[1], item[2]
+                sx0, sy0 = float(p0.x), float(p0.y)
+                sx1, sy1 = float(p1.x), float(p1.y)
+            except (AttributeError, TypeError, ValueError):
+                continue
+            dx, dy = abs(sx1 - sx0), abs(sy1 - sy0)
+            if dy < 0.5 * dx:
+                continue  # near-horizontal: rules, vincula, underlines
+            if not 0.3 * med_h <= _math.hypot(dx, dy) <= 4.0 * med_h:
+                continue  # dots and axes, never cancellation slashes
+            segs.append((sx0, sy0, sx1, sy1))
+    if not segs:
+        return 0
+    zones = [tuple(float(v) for v in rb) for rb in (skip_boxes or [])]
+    marked = 0
+    for ln in lines:
+        for s in ln.spans:
+            if not (s.text or "").strip():
+                continue
+            if getattr(s, "script_role", "none") == "arrow":
+                continue
+            try:
+                bx0, by0, bx1, by1 = (float(v) for v in s.bbox)
+            except (TypeError, ValueError):
+                continue
+            if bx1 <= bx0 or by1 <= by0:
+                continue
+            cx, cy = (bx0 + bx1) / 2.0, (by0 + by1) / 2.0
+            if any(z[0] <= cx <= z[2] and z[1] <= cy <= z[3] for z in zones if len(z) == 4):
+                continue
+            for sg in segs:
+                if _seg_hits_inner(*sg, bx0, by0, bx1, by1):
+                    s.cancelled = True
+                    marked += 1
+                    break
+    return marked
+
+
+def _stitch_h(
+    frags: list[tuple[float, float, float, float]],
+) -> list[tuple[float, float, float, float]]:
+    """Re-stitch horizontal fragments into continuous runs.
+
+    :func:`_horizontal_rules` merges only x-adjacent fragments, so Q1/Q2
+    segments at the same y never join. Group by y (own-thickness tolerance)
+    then join x-contiguous runs (gap <= 2x own thickness: joint squares).
+    No absolute sizes.
+    """
+    groups: list[list[tuple[float, float, float, float]]] = []
+    for f in sorted(frags, key=lambda r: r[1]):
+        placed = False
+        for g in groups:
+            tol = max(f[3], g[0][3], 0.1)
+            if abs(f[1] - g[0][1]) <= tol:
+                g.append(f)
+                placed = True
+                break
+        if not placed:
+            groups.append([f])
+    out = []
+    for g in groups:
+        g.sort()
+        cx0, cy, cx1, cth = g[0]
+        for x0, y, x1, th in g[1:]:
+            tol = 2.0 * max(cth, th, 0.1)
+            if x0 <= cx1 + tol:
+                cx1 = max(cx1, x1)
+                cy = (cy + y) / 2.0
+                cth = max(cth, th)
+            else:
+                out.append((cx0, cy, cx1, cth))
+                cx0, cy, cx1, cth = x0, y, x1, th
+        out.append((cx0, cy, cx1, cth))
+    return out
+
+
+def _stitch_v(
+    frags: list[tuple[float, float, float, float]],
+) -> list[tuple[float, float, float, float]]:
+    """Re-stitch vertical fragments into continuous runs (mirror of _stitch_h)."""
+    groups: list[list[tuple[float, float, float, float]]] = []
+    for f in sorted(frags, key=lambda r: r[0]):
+        placed = False
+        for g in groups:
+            tol = max(f[3], g[0][3], 0.1)
+            if abs(f[0] - g[0][0]) <= tol:
+                g.append(f)
+                placed = True
+                break
+        if not placed:
+            groups.append([f])
+    out = []
+    for g in groups:
+        g.sort(key=lambda r: r[1])
+        cx, cy0, cy1, cth = g[0]
+        for x, y0, y1, th in g[1:]:
+            tol = 2.0 * max(cth, th, 0.1)
+            if y0 <= cy1 + tol:
+                cy1 = max(cy1, y1)
+                cx = (cx + x) / 2.0
+                cth = max(cth, th)
+            else:
+                out.append((cx, cy0, cy1, cth))
+                cx, cy0, cy1, cth = x, y0, y1, th
+        out.append((cx, cy0, cy1, cth))
+    return out
+
+
+def _rule_cross_verified(
+    cand_bbox: tuple[float, float, float, float],
+    h_rules: list[tuple[float, float, float, float]],
+    v_rules: list[tuple[float, float, float, float]],
+) -> bool:
+    """True when >=1 horizontal and >=1 vertical rule span the candidate
+    text union and intersect strictly inside it.
+
+    Thickness/length-blind: spanning is a fraction of the candidate bbox,
+    continuity was already established by stitching, intersection is
+    topological. One H x one V crossing (2x2) is enough; larger k x m grids
+    satisfy the same test.
+    """
+    cx0, cy0, cx1, cy1 = cand_bbox
+    cw, ch = cx1 - cx0, cy1 - cy0
+    if cw <= 0 or ch <= 0:
+        return False
+    spanning_h: list[tuple[float, float, float, float]] = []
+    for x0, y, x1, _th in h_rules:
+        if not (cy0 <= y <= cy1):
+            continue
+        # H must cover both margins of the candidate (fraction, not points).
+        lo_ok = x0 <= cx0 + 0.2 * cw
+        hi_ok = x1 >= cx1 - 0.2 * cw
+        cover = (min(x1, cx1) - max(x0, cx0)) / cw
+        if (lo_ok and hi_ok) or cover >= 0.6:
+            spanning_h.append((x0, y, x1, _th))
+    spanning_v: list[tuple[float, float, float, float]] = []
+    for x, y0, y1, _th in v_rules:
+        if not (cx0 <= x <= cx1):
+            continue
+        lo_ok = y0 <= cy0 + 0.2 * ch
+        hi_ok = y1 >= cy1 - 0.2 * ch
+        cover = (min(y1, cy1) - max(y0, cy0)) / ch
+        if (lo_ok and hi_ok) or cover >= 0.6:
+            spanning_v.append((x, y0, y1, _th))
+    if not spanning_h or not spanning_v:
+        return False
+    for hx0, hy, hx1, hth in spanning_h:
+        for vx, vy0, vy1, vth in spanning_v:
+            if hx0 < vx < hx1 and vy0 < hy < vy1:
+                return True
+            # Joint-square tolerance in the rules' own scale: an
+            # intersection within one thickness still counts as a cross.
+            tol = max(hth, vth, 0.1)
+            if (hx0 - tol <= vx <= hx1 + tol
+                    and vy0 - tol <= hy <= vy1 + tol
+                    and cx0 < vx < cx1 and cy0 < hy < cy1):
+                return True
+    return False
+
+
 def _is_fraction_bar(rule: tuple[float, float, float, float],
                      lines: list) -> bool:
     """True when ink stacks directly above AND below the rule at
@@ -668,7 +964,9 @@ def _keep_cluster_ids(lines: list, med_h: float) -> list[int]:
         b = lines[i].bbox
         return (float(b[0]), float(b[1]), float(b[2]), float(b[3]))
 
-    mh = med_h if med_h and med_h > 0 else 10.0
+    mh = med_h if med_h and med_h > 0 else 0.0
+    if mh <= 0 or not lines:
+        return [-1] * len(lines)
     _led = [_marker_led(ln) for ln in lines]
     _row_rel: dict = {}
     for _ln in lines:
@@ -770,7 +1068,7 @@ def segment_page(page) -> PageLayout:
             if ds > 0:
                 _line_doms.append(ds)
     _line_doms.sort()
-    size_med = _line_doms[len(_line_doms) // 2] if _line_doms else 10.0
+    size_med = _line_doms[len(_line_doms) // 2] if _line_doms else 0.0
 
     def _body_like(ln) -> bool:
         # A short mid-page line votes iff it reads as body type: dominant
@@ -1013,7 +1311,7 @@ def segment_page(page) -> PageLayout:
         _grid_bands = [(float(b[0]), float(b[-1])) for b in _g.col_bands]
         _grid_n_rows, _grid_med_h = len(_g.rows), float(_g.med_h)
     except Exception:  # noqa: BLE001 — grid never blocks segmentation
-        _grid_bands, _grid_n_rows, _grid_med_h = [], 0, 10.0
+        _grid_bands, _grid_n_rows, _grid_med_h = [], 0, 0.0
     try:
         _MARK_SET = ("o", "\u2022", "-", "\u2013", "\u2014", "\u00b7", "\u2219")
         for _ln in lines:
@@ -1085,11 +1383,6 @@ def segment_page(page) -> PageLayout:
             # Top furniture band: grid_row == min_row and near page top (profile-relative)
             from learning_platform.pipeline.document.profile import FURNITURE_TOP_FRACTION as _FURN_FRAC
             top_h = height * _FURN_FRAC
-            # need med_size for furniture heading check — computed above
-            try:
-                _furn_med_size = float(med_size)
-            except Exception:
-                _furn_med_size = 10.0
             seen: dict[str, list] = {}
             for ln in lines:
                 nt = " ".join(ln.text.strip().lower().split())
@@ -1223,11 +1516,26 @@ def segment_page(page) -> PageLayout:
         ln.reading_index = idx
 
     heights = sorted(b[3] - b[1] for b in (ln.bbox for ln in lines) if b[3] > b[1])
-    med_h = heights[len(heights) // 2] if heights else 10.0
-    med_h = med_h or 10.0
+    med_h = heights[len(heights) // 2] if heights else 0.0
     med_size = sorted(s.size for ln in lines for s in ln.spans if s.size > 0)
-    med_size = med_size[len(med_size) // 2] if med_size else 10.0
+    med_size = med_size[len(med_size) // 2] if med_size else 0.0
+    if med_h <= 0:
+        # Degenerate boxes (zero-height lines): fall back to the page's own
+        # type size instead of an absolute point value.
+        med_h = med_size
     _demote_subscript_markers(lines, med_size)
+
+    # Diagonal cancellation strokes (t ↦ t slash-outs): short steep vector
+    # rules through glyph centers, never near-horizontal rules or art-zone
+    # ink. Marks spans cancelled; emit renders \cancel and pairs twins.
+    # All bounds are fractions of the page's own median line height.
+    try:
+        _cancel_zones = [b for b, k in (art_kept or [])] + region_boxes
+        _arec("cancel_strokes", "calls")
+        _arec("cancel_strokes", "marked",
+              _cancel_strokes(page, lines, med_h, _cancel_zones))
+    except Exception:  # noqa: BLE001 — decoration never blocks segmentation
+        pass
 
     # Per-page calibration: the page's own gap valley owns the break
     # threshold (bounded); sparse/unimodal pages fall back to legacy.
@@ -1254,7 +1562,7 @@ def segment_page(page) -> PageLayout:
         _break_override = float(_prof["break_gap"])
     _size_prof = _cal_sizes([s.size for ln in lines for s in ln.spans])
     _marker_x0s = [ln.bbox[0] for ln in lines if ln.bullet != "none"]
-    _indent_prof = _cal_indent(_marker_x0s, width)
+    _indent_prof = _cal_indent(_marker_x0s, width, med_h)
     _indent_step = float(_indent_prof.get("indent_step", 0.0) or 0.0) or None
     _col_snap = float(_indent_prof.get("col_snap", 0.0) or 0.0) or None
 
@@ -1269,7 +1577,7 @@ def segment_page(page) -> PageLayout:
     def col_of(box: tuple) -> int:
         if (box[2] - box[0]) > _FULL_WIDTH_FRACTION * width:
             return 0
-        _snap = _col_snap if _col_snap else 12.0
+        _snap = _col_snap if _col_snap else med_h
         for i, (x0, x1) in enumerate(columns):
             if abs(box[0] - x0) <= _snap:
                 return i
@@ -1346,15 +1654,26 @@ def segment_page(page) -> PageLayout:
                       profile_indent_step=float(_indent_prof.get("indent_step", 0.0) or 0.0),
                       profile_col_snap=float(_indent_prof.get("col_snap", 0.0) or 0.0),
                       profile_indent_method=str(_indent_prof.get("method", "")))
-    # MatrixedGroup: text x-bands at grid rows via grid_col with no re lattice — native TABLE stays separate
-    # Assignment via grid x alignment ±col_snap, not y/pt/w*h.
+    # MatrixedGroup: rule-cross-verified compartment grids (open line-drawn
+    # tables). Text proposes, vector rules dispose; real TABLE lattice wins.
+    # Consumed lines MOVE into the group block (single owner) so neither
+    # resolve nor emit ever sees them twice.
     try:
-        _lg_snap = float(layout.profile_col_snap) if float(layout.profile_col_snap or 0) > 0 else 12.0
+        _lg_snap = float(layout.profile_col_snap) if float(layout.profile_col_snap or 0) > 0 else med_h
     except Exception:
-        _lg_snap = 12.0
+        _lg_snap = med_h
     try:
-        _lg_group, _lg_lines = _matrixed_group(lines, table_regions, _lg_snap)
-        if _lg_group is not None:
+        _lg_groups = _matrixed_groups(lines, table_regions, _lg_snap, page)
+        for _lg_group, _lg_lines in _lg_groups:
+            _lg_ids = {id(ln) for ln in _lg_lines}
+            # Single ownership: pull grouped lines out of every flow block.
+            for _col in layout.columns:
+                for _b in _col.blocks:
+                    if _b.kind == BlockKind.MATRIXED_GROUP:
+                        continue  # never reconsider a built group
+                    _b.lines[:] = [ln for ln in _b.lines if id(ln) not in _lg_ids]
+                _col.blocks[:] = [b for b in _col.blocks
+                                  if b.lines or b.kind in (BlockKind.FIGURE, BlockKind.TABLE)]
             _lg_block = Block(kind=BlockKind.MATRIXED_GROUP, lines=list(_lg_lines),
                               bbox=_lg_group.bbox, matrixed_group=_lg_group,
                               grid_col=min(int(getattr(ln, "grid_col", -1)) for ln in _lg_lines) if _lg_lines else -1,
@@ -1397,7 +1716,7 @@ def _finish_census(layout: PageLayout, table_regions, text_blocks) -> None:
         s.size for col in layout.columns for b in col.blocks for ln in b.lines
         for s in ln.spans if s.size > 0
     )
-    page_med = all_sizes[len(all_sizes) // 2] if all_sizes else 10.0
+    page_med = all_sizes[len(all_sizes) // 2] if all_sizes else 0.0
 
     def _band_is_inset(col) -> bool:
         # Inset example/text block (06e p2: example at x0≈300 inset from
@@ -1765,12 +2084,20 @@ def _break_gap(gap: float, med_h: float, med_gap: float, break_override: float |
     return gap > max(1.5 * med_gap, 0.6 * med_h)
 
 
+def _line_med_h(*lines: Line) -> float:
+    """Median line height of the given lines — page-derived unit for gates
+    that only see a line pair or bucket (never an absolute fallback)."""
+    hs = sorted(ln.bbox[3] - ln.bbox[1] for ln in lines if ln.bbox[3] > ln.bbox[1])
+    return hs[len(hs) // 2] if hs else 0.0
+
+
 def _break_indent(prev: Line, ln: Line, _indent_step: float | None = None) -> bool:
     # A first-line indent (right jump) opens a new paragraph; a hanging
     # outdent does not by itself (wrapped math, captions).
-    # Calibrated when the page offers marker columns, else legacy 15.0.
-    _step = _indent_step if _indent_step else 15.0
-    return ln.bbox[0] - prev.bbox[0] > _step
+    # Calibrated when the page offers marker columns, else 1.5x the pair's
+    # own median line height (legacy 15.0 at 10pt leading, now page-derived).
+    _step = _indent_step or 1.5 * _line_med_h(prev, ln)
+    return bool(_step > 0) and ln.bbox[0] - prev.bbox[0] > _step
 
 
 def _break_marker(prev: Line, ln: Line, med_h: float) -> bool:
@@ -1903,7 +2230,8 @@ def _fix_indent_subordination(bucket: list[Line], indent_step: float | None = No
     """Same glyph, deeper x0 = sub-bullet (D2) — derived from x, not glyph.
 
     Uses profile indent_step (page-derived from marker x0 clusters) when
-    available, else legacy 15. Level is simply (x - base)/step, so
+    available, else 1.5x the bucket's own median line height (legacy 15.0
+    at 10pt leading, now page-derived). Level is simply (x - base)/step, so
     1. at x162, • at 184, o at 198 become levels 0/1/2 via x, not glyph.
     Keeps original marker text (1. stays numbered) — level is derived.
     """
@@ -1911,7 +2239,8 @@ def _fix_indent_subordination(bucket: list[Line], indent_step: float | None = No
     if not markers:
         return
     base = min(ln.bbox[0] for ln in markers)
-    step = float(indent_step) if indent_step and indent_step > 1.0 else 15.0
+    _med = _line_med_h(*bucket)
+    step = float(indent_step) if indent_step and indent_step > 0.1 * _med else 1.5 * _med
     for ln in markers:
         d = ln.bbox[0] - base
         # Derived level, but keep bullet field as is — emit derives level from x directly
@@ -2135,170 +2464,270 @@ def _matrixed_group(
     lines: list,
     table_regions,
     col_snap: float,
-) -> tuple["MatrixedGroup | None", list]:
-    """Detect homework field group via grid, not y/pt/w*h.
+    page=None,
+    h_rules: list | None = None,
+    v_rules: list | None = None,
+) -> tuple[MatrixedGroup | None, list]:
+    """First verified MatrixedGroup, or (None, []).
 
-    Criteria (all geometry generic):
-    - Non-empty ``lines`` with ``grid_row``/``grid_col`` stamped by
-      :func:`build_page_grid`.
-    - At a `header` grid row there are ≥2 distinct x-bands (distinct
-      ``grid_col`` ids).
-    - At next grid row the same x appears (data at same ``grid_col`` as header,
-      within ``col_snap`` ±12).
-    - No ``re`` lattice in the band — ``table_regions`` (``re`` lattice
-      only) must have no box overlapping the candidate y-range.
-    - Assignment is via grid ``grid_col``/``grid_row`` snapped at
-      ``col_snap`` (±12), never y/pt or w*h thresholds.
-    Returns ``(group, involved_lines)`` or ``(None, [])``.
+    Compatibility wrapper: real pages can hold several grids (page8 has
+    two). Prefer :func:`_matrixed_groups`; this returns its first hit so
+    existing callers keep working.
+    """
+    groups = _matrixed_groups(lines, table_regions, col_snap, page,
+                              h_rules, v_rules)
+    if not groups:
+        return None, []
+    return groups[0]
+
+
+def _matrixed_groups(
+    lines: list,
+    table_regions,
+    col_snap: float,
+    page=None,
+    h_rules: list | None = None,
+    v_rules: list | None = None,
+) -> list[tuple[MatrixedGroup, list]]:
+    """Rule-cross-verified compartment grids (open line-drawn tables).
+
+    Text proposes (systematic row/column repetition), vector rules dispose:
+    a candidate fires only when >=1 continuous horizontal and >=1 continuous
+    vertical rule span its text union and intersect strictly inside it
+    (1H x 1V = 4 boxes minimum). Two aligned number rows with no rules
+    propose but never verify. Closed ``re`` lattice regions (real TABLEs)
+    always win: any candidate overlapping one is skipped.
+
+    Thickness/length-blind: spanning is a bbox fraction, stitching tolerance
+    is the runs' own thickness, intersection is topological.
+    Returns a list of (group, involved_lines); callers must move (not copy)
+    the lines into the group block so each Line has a single owner.
     """
     try:
         from learning_platform.pipeline.document.models import MatrixedGroup
     except Exception:
-        return None, []
-    if not lines or not table_regions is not None:
-        table_regions = table_regions or []
-    snap = float(col_snap) if col_snap and col_snap > 0 else 12.0
-    # Group lines by grid_row (pure grid, not y)
+        return []
+    if not lines:
+        return []
+    table_regions = table_regions or []
+    # No profile snap: derive from the page's own line heights (column
+    # x-proximity at the scale of a line step, never absolute points).
+    snap = float(col_snap) if col_snap and col_snap > 0 else _line_med_h(*lines) or 0.0
+    if h_rules is None or v_rules is None:
+        if page is None:
+            return []
+        try:
+            h_rules = _horizontal_rules(page)
+            v_rules = _vertical_rules(page)
+        except Exception:
+            return []
+    # Stitch fragments into continuous runs: same-y H segments (Q1/Q2
+    # dividers interleave in x-sort) and same-x V segments split by the
+    # H joint must rejoin before spanning is measured.
+    try:
+        h_rules = _stitch_h(list(h_rules or []))
+        v_rules = _stitch_v(list(v_rules or []))
+    except Exception:
+        pass
+
+    def _is_sentence_lite(text: str) -> bool:
+        t = (text or "").strip()
+        if not t.endswith("."):
+            return False
+        return len(re.findall(r"[A-Za-z]{2,}", t[:-1])) >= 2
+
+    def _stub_ok(ln) -> bool:
+        if getattr(ln, "bullet", "none") != "none":
+            return False
+        t = (ln.text or "").strip()
+        if not t or len(t) > 30:
+            return False
+        return not _is_sentence_lite(t)
+
     by_row: dict[int, list] = {}
     for ln in lines:
         r = int(getattr(ln, "grid_row", -1))
         if r >= 0:
             by_row.setdefault(r, []).append(ln)
-    # Find header row with ≥2 distinct x via grid — any row, not just 0, via x bands
-    header_row = None
-    cols0 = []
-    for r in sorted(by_row.keys()):
-        lns = by_row[r]
-        # skip top furniture rows already marked header via grid 0-2
-        cols = sorted({int(getattr(ln, "grid_col", -1)) for ln in lns if int(getattr(ln, "grid_col", -1)) >= 0})
-        if len(cols) >= 2 and len(lns) >= 2:
-            if r < 3:  # top furniture at grid 0-2, homework at grid 3+ via grid, not y
-                continue
-            header_row = r
-            cols0 = cols
-            row0 = lns
-            break
-    if header_row is None:
-        return None, []
-    # Collect subsequent grid rows that share x with header (F_g etc.)
+    if not by_row:
+        return []
+
+    def _cols_of(lns: list) -> list[int]:
+        return sorted({int(getattr(ln, "grid_col", -1)) for ln in lns
+                       if int(getattr(ln, "grid_col", -1)) >= 0})
+
     def _x_center_for(col_id: int, lns: list) -> float | None:
-        xs = [ln.bbox[0] for ln in lns if int(getattr(ln, "grid_col", -1)) == col_id]
+        xs = [ln.bbox[0] for ln in lns
+              if int(getattr(ln, "grid_col", -1)) == col_id]
         return (sum(xs) / len(xs)) if xs else None
-    def _shares_x(row_lns) -> bool:
-        cols = sorted({int(getattr(ln, "grid_col", -1)) for ln in row_lns if int(getattr(ln, "grid_col", -1)) >= 0})
-        if not cols:
-            return False
-        for c1 in cols:
-            xc1 = _x_center_for(c1, row_lns)
-            if xc1 is None:
-                continue
-            if c1 in cols0:
-                return True
-            for c0 in cols0:
-                xc0 = _x_center_for(c0, row0)
-                if xc0 is not None and abs(xc1 - xc0) <= snap:
-                    return True
-        return False
-    # Gather contiguous rows after header that share x via grid
-    extra_rows: list[int] = []
-    for r in sorted(k for k in by_row.keys() if k > header_row):
-        if _shares_x(by_row[r]):
-            extra_rows.append(r)
-        elif r > header_row + 3:
-            break
-    if not extra_rows:
-        return None, []
-    cand_lines = list(row0)
-    for r in extra_rows:
-        cand_lines.extend(by_row[r])
-    try:
-        y0 = min(float(ln.bbox[1]) for ln in cand_lines)
-        y1 = max(float(ln.bbox[3]) for ln in cand_lines)
-    except Exception:
-        return None, []
-    # No re lattice overlapping the candidate band means MatrixedGroup (native TABLE has re)
-    for reg in (table_regions or []):
+
+    # Candidate headers: >=3 distinct x-bands of stub cells (systematic,
+    # not coincidental). Furniture rows at grid 0-2 never head a group.
+    out: list[tuple[MatrixedGroup, list]] = []
+    claimed: set[int] = set()
+    headers: list[tuple[int, list[int], list, list]] = []
+    for r in sorted(by_row.keys()):
+        if r < 3:
+            continue
+        lns = by_row[r]
+        if len(lns) < 2 or not all(_stub_ok(ln) for ln in lns):
+            continue
+        cols = _cols_of(lns)
+        if len(cols) >= 3:
+            # Header may split across two adjacent grid rows (page8:
+            # 'Desired Constant' above 'Quantity Equation (Known) Measured').
+            # Absorb the row above when it holds >=2 stubs sharing bands.
+            pre: list = []
+            pr = r - 1
+            if pr in by_row and pr >= 3:
+                plns = by_row[pr]
+                if (len(plns) >= 2 and all(_stub_ok(ln) for ln in plns)
+                        and not any(id(ln) in claimed for ln in plns)):
+                    pcols = _cols_of(plns)
+                    if len(pcols) >= 2:
+                        shared_pre = sum(
+                            1 for c in pcols
+                            if c in cols or any(
+                                abs((_x_center_for(c, plns) or 0.0)
+                                    - (_x_center_for(c0, lns) or 0.0)) <= snap
+                                for c0 in cols
+                                if _x_center_for(c, plns) is not None
+                                and _x_center_for(c0, lns) is not None))
+                        if shared_pre >= 2:
+                            pre = list(plns)
+                            cols = sorted(set(cols) | set(pcols))
+            headers.append((r, cols, pre + list(lns), pre))
+    for header_row, cols0, row0, pre in headers:
+        if any(id(ln) in claimed for ln in row0):
+            continue
+        # Contiguous data rows only (dr == 1): a sentence, bullet, or long
+        # line closes the group — the body must not leak in (page8 Q stems).
+        data_rows: list[int] = []
+        r = header_row + 1
+        while r in by_row:
+            lns = by_row[r]
+            if (not lns or len(lns) < 1
+                    or not all(_stub_ok(ln) for ln in lns)):
+                break
+            shared = 0
+            for c in _cols_of(lns):
+                xc = _x_center_for(c, lns)
+                if xc is None:
+                    continue
+                if c in cols0:
+                    shared += 1
+                    continue
+                for c0 in cols0:
+                    xc0 = _x_center_for(c0, row0)
+                    if xc0 is not None and abs(xc - xc0) <= snap:
+                        shared += 1
+                        break
+            if shared < 2:
+                break
+            if any(id(ln) in claimed for ln in lns):
+                break
+            data_rows.append(r)
+            r += 1
+        if not data_rows:
+            continue
+        cand_lines = list(row0)
+        for dr in data_rows:
+            cand_lines.extend(by_row[dr])
         try:
-            rb = reg.get("bbox") if isinstance(reg, dict) else reg
-            if rb is None:
-                continue
-            ry0, ry1 = float(rb[1]), float(rb[3])
-            if not (ry1 < y0 or ry0 > y1):
-                return None, []
+            cx0 = min(float(ln.bbox[0]) for ln in cand_lines)
+            cy0 = min(float(ln.bbox[1]) for ln in cand_lines)
+            cx1 = max(float(ln.bbox[2]) for ln in cand_lines)
+            cy1 = max(float(ln.bbox[3]) for ln in cand_lines)
         except Exception:
             continue
-
-    # Build columns as distinct grid_col ids involved (sorted by x)
-    all_extra_cols = set()
-    for r in extra_rows:
-        all_extra_cols.update(int(getattr(ln, "grid_col", -1)) for ln in by_row[r] if int(getattr(ln, "grid_col", -1)) >= 0)
-    all_cols = sorted(set(cols0) | all_extra_cols)
-    # x_bands snapped to col_snap: min x0 / max x1 per grid_col across rows 0/1
-    x_bands: list[tuple[float, float]] = []
-    col_to_idx: dict[int, int] = {}
-    for idx, c in enumerate(all_cols):
-        lns = [ln for ln in cand_lines if int(getattr(ln, "grid_col", -1)) == c]
-        if not lns:
-            continue
-        bx0 = min(float(ln.bbox[0]) for ln in lns)
-        bx1 = max(float(ln.bbox[2]) for ln in lns)
-        # snap x0 to nearest col_snap grid (optional — keep native but document snap)
-        x_bands.append((bx0, bx1))
-        col_to_idx[c] = len(x_bands) - 1
-    # Fallback x-proximity reassignment within snap for stray col ids
-    if len(x_bands) < 2:
-        return None, []
-    # Re-map any col not yet in col_to_idx via x proximity within snap
-    band_x0s = [b[0] for b in x_bands]
-    for c in all_cols:
-        if c in col_to_idx:
-            continue
-        xc = _x_center_for(c, cand_lines)
-        if xc is None:
-            continue
-        best = min(range(len(band_x0s)), key=lambda i: abs(band_x0s[i] - xc))
-        if abs(band_x0s[best] - xc) <= snap:
-            col_to_idx[c] = best
-    grid_rows = [0] + extra_rows
-    row_bands = []
-    for r in grid_rows:
-        lns = by_row.get(r, [])
-        if lns:
-            row_bands.append((min(float(ln.bbox[1]) for ln in lns),
-                              max(float(ln.bbox[3]) for ln in lns)))
-        else:
-            row_bands.append((0.0, 0.0))
-    # Row-major cells via grid alignment, not y/pt
-    cells: list[list[str]] = [["" for _ in x_bands] for _ in grid_rows]
-    row_idx = {r: i for i, r in enumerate(grid_rows)}
-    for ln in cand_lines:
-        r = int(getattr(ln, "grid_row", -1))
-        c = int(getattr(ln, "grid_col", -1))
-        if r not in row_idx:
-            continue
-        ci = col_to_idx.get(c)
-        if ci is None:
-            # x-proximity fallback within snap
-            xc = float(ln.bbox[0])
-            ci = min(range(len(x_bands)), key=lambda i: abs(x_bands[i][0] - xc))
-            if abs(x_bands[ci][0] - xc) > snap:
+        cand_bbox = (cx0, cy0, cx1, cy1)
+        # Real TABLEs win: overlap with a verified lattice region vetoes.
+        vetoed = False
+        for reg in table_regions:
+            try:
+                rb = reg.get("bbox") if isinstance(reg, dict) else reg
+                if rb is None:
+                    continue
+                if not (float(rb[3]) < cy0 or float(rb[1]) > cy1):
+                    # Same band: check x overlap too (fraction of candidate).
+                    ov = (min(float(rb[2]), cx1) - max(float(rb[0]), cx0))
+                    if ov > 0.3 * (cx1 - cx0):
+                        vetoed = True
+                        break
+            except Exception:
                 continue
-        ri = row_idx[r]
-        txt = ln.text.strip()
-        if cells[ri][ci]:
-            cells[ri][ci] += " " + txt
-        else:
-            cells[ri][ci] = txt
-    try:
-        bx0 = min(b[0] for b in x_bands)
-        bx1 = max(b[1] for b in x_bands)
-        by0 = min(b[0] for b in row_bands)
-        by1 = max(b[1] for b in row_bands)
-    except Exception:
-        bx0, bx1, by0, by1 = 0.0, 0.0, 0.0, 0.0
-    group = MatrixedGroup(bbox=(bx0, by0, bx1, by1), x_bands=x_bands,
-                            grid_rows=grid_rows, row_bands=row_bands, cells=cells)
-    return group, cand_lines
+        if vetoed:
+            continue
+        # 2x2 minimum: header + >=1 data row, >=2 filled columns.
+        if len(data_rows) < 1:
+            continue
+        if not _rule_cross_verified(cand_bbox, h_rules or [], v_rules or []):
+            continue  # aligned text with no dividing rules: stay flow
+        for ln in cand_lines:
+            claimed.add(id(ln))
+        # Build columns as distinct grid_col ids involved (sorted by x).
+        all_cols = sorted(set(cols0) | {
+            int(getattr(ln, "grid_col", -1)) for dr in data_rows
+            for ln in by_row[dr] if int(getattr(ln, "grid_col", -1)) >= 0})
+        x_bands: list[tuple[float, float]] = []
+        col_to_idx: dict[int, int] = {}
+        for c in all_cols:
+            lns = [ln for ln in cand_lines if int(getattr(ln, "grid_col", -1)) == c]
+            if not lns:
+                continue
+            bx0 = min(float(ln.bbox[0]) for ln in lns)
+            bx1 = max(float(ln.bbox[2]) for ln in lns)
+            x_bands.append((bx0, bx1))
+            col_to_idx[c] = len(x_bands) - 1
+        if len(x_bands) < 2:
+            for ln in cand_lines:
+                claimed.discard(id(ln))
+            continue
+        grid_rows = (([header_row - 1] if pre else []) + [header_row]
+                     + data_rows)
+        row_bands = [(min(float(ln.bbox[1]) for ln in by_row[r]),
+                      max(float(ln.bbox[3]) for ln in by_row[r]))
+                     for r in grid_rows]
+        cells: list[list[str]] = [["" for _ in x_bands] for _ in grid_rows]
+        row_idx = {r: i for i, r in enumerate(grid_rows)}
+        for ln in cand_lines:
+            rr = int(getattr(ln, "grid_row", -1))
+            cc = int(getattr(ln, "grid_col", -1))
+            if rr not in row_idx:
+                continue
+            ci = col_to_idx.get(cc)
+            if ci is None:
+                xc = float(ln.bbox[0])
+                ci = min(range(len(x_bands)),
+                         key=lambda i: abs(x_bands[i][0] - xc))
+                if abs(x_bands[ci][0] - xc) > snap:
+                    continue
+            ri = row_idx[rr]
+            txt = ln.text.strip()
+            cells[ri][ci] = (cells[ri][ci] + " " + txt).strip() if cells[ri][ci] else txt
+        # Two-tier header: a split header row (page8 'Desired Constant'
+        # above 'Quantity Equation (Known) Measured') merges per column
+        # into the header row so the canonical table has no blank heads.
+        if pre and len(cells) >= 2:
+            merged_head = [
+                (cells[0][i] + " " + cells[1][i]).strip()
+                for i in range(len(x_bands))
+            ]
+            cells = [merged_head] + cells[2:]
+            grid_rows = grid_rows[1:]
+            row_bands = row_bands[1:]
+        try:
+            bx0 = min(b[0] for b in x_bands)
+            bx1 = max(b[1] for b in x_bands)
+            by0 = min(b[0] for b in row_bands)
+            by1 = max(b[1] for b in row_bands)
+        except Exception:
+            bx0, bx1, by0, by1 = cx0, cx1, cy0, cy1
+        group = MatrixedGroup(bbox=(bx0, by0, bx1, by1), x_bands=x_bands,
+                              grid_rows=grid_rows, row_bands=row_bands,
+                              cells=cells)
+        out.append((group, cand_lines))
+    return out
 
 
 # MatrixedGroup helper alias handled via direct call above

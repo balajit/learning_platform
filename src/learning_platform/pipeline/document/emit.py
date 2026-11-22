@@ -153,7 +153,109 @@ def emit_nodes(layout: PageLayout) -> list[dict]:
             n["metadata"]["block_group_anchor"] = True
             n["metadata"]["block_group_role"] = "anchor"
             seen_anchor.add(g)
+    _insert_workspace_boxes(layout, nodes)
+    for i, n in enumerate(nodes):
+        n["seq"] = i
     return nodes
+
+
+def _insert_workspace_boxes(layout: PageLayout, nodes: list[dict]) -> None:
+    """Mint answer-space nodes for large vertical blanks (placement only).
+
+    Gaps are measured in visual (y-sorted) order — node list order is
+    column-major and can lead with rail/footer blocks, so order-adjacent
+    pairs are not necessarily page-adjacent. Each qualifying blank gets
+    one box inserted immediately before the node that follows the blank
+    on the page; existing nodes never move. A gap qualifies at >=3x the
+    page's median line pitch (layout grid metric, never node bbox sizes:
+    multi-line list/table bboxes would skew it), so paragraph leading
+    never qualifies. Page margins (above the first / below the last
+    content) never qualify, and a blank occupied by figure art is art,
+    not work space. Each box carries ``estimated_lines`` so the UI
+    renders a proportionally sized input.
+    """
+    if len(nodes) < 2:
+        return
+    try:
+        med = float(getattr(layout, "grid_med_h", 0.0) or 0.0)
+    except (TypeError, ValueError):
+        med = 0.0
+    if med <= 0:
+        heights = sorted(
+            float((n.get("bbox") or {}).get("height", 0.0))
+            for n in nodes
+            if float((n.get("bbox") or {}).get("height", 0.0)) > 0
+        )
+        med = heights[len(heights) // 2] if heights else 0.0
+    if med <= 0:
+        return
+    figs = []
+    for n in nodes:
+        if (n.get("content") or {}).get("type") == "figure":
+            r = _node_rect(n)
+            if r is not None:
+                figs.append(r)
+    def _top(n: dict) -> float:
+        try:
+            return float((n.get("bbox") or {}).get("y", 0.0))
+        except (TypeError, ValueError):
+            return 0.0
+
+    def _bottom(n: dict) -> float:
+        try:
+            b = n.get("bbox") or {}
+            return float(b.get("y", 0.0)) + float(b.get("height", 0.0))
+        except (TypeError, ValueError):
+            return 0.0
+
+    ordered = sorted(nodes, key=_top)
+    for prev, cur in zip(ordered, ordered[1:], strict=False):
+        top, bottom = _bottom(prev), _top(cur)
+        gap = bottom - top
+        if gap < 3.0 * med:
+            continue
+        if any(fy0 < bottom and fy1 > top for _, fy0, _, fy1 in figs):
+            continue
+        try:
+            pa, cb = prev.get("bbox") or {}, cur.get("bbox") or {}
+            x0 = min(float(pa.get("x", 0.0)), float(cb.get("x", 0.0)))
+            x1 = max(float(pa.get("x", 0.0)) + float(pa.get("width", 0.0)),
+                     float(cb.get("x", 0.0)) + float(cb.get("width", 0.0)))
+        except (TypeError, ValueError):
+            continue
+        est = max(1, round(gap / med))
+        group = _block_group(f"workspace:{prev.get('page', 0)}:{round(top, 1)}")
+        box = {
+            "id": _new_id(),
+            "parent_id": None,
+            "children": [],
+            "content": {
+                "type": "form_area",
+                "display_hint": "answer_box",
+                "metadata": {
+                    "estimated_lines": est,
+                    "gap_pt": round(gap, 1),
+                },
+            },
+            "page": cur.get("page", prev.get("page", 0)),
+            "seq": int(cur.get("seq", 0)),
+            "column_no": prev.get("column_no", cur.get("column_no", 0)),
+            "source": {},
+            "bbox": {"x": x0, "y": top,
+                     "width": max(x1 - x0, 0.0), "height": max(gap, 0.0)},
+            "style": None,
+            "level": 0,
+            "metadata": {
+                "block_group": group,
+                "block_group_anchor": True,
+                "block_group_role": "anchor",
+                "workspace": True,
+            },
+        }
+        try:
+            nodes.insert(nodes.index(cur), box)
+        except ValueError:  # pragma: no cover — identity lookup, defensive
+            continue
 
 
 def _order_nodes_by_row(nodes: list[dict]) -> None:
@@ -432,17 +534,198 @@ def _table_node(layout: PageLayout, block: Block, group: str, anchor: bool, orde
     }
 
 
-def _lined_field_group_node(layout: PageLayout, block: Block, group: str, anchor: bool, order: int, column_no: int = 0) -> dict:
-    """Distinct node for LinedFieldGroup via x-bands (no re lattice)."""
+def _typed_table_rows(
+    layout: PageLayout,
+    block: Block,
+    cells: list,
+    x_bands: list[tuple],
+    grid_rows: list[int],
+    row_bands: list[tuple],
+) -> list[dict]:
+    """Typed cell content for a matrixed (line-drawn) grid.
+
+    Each cell maps to one of ``text`` | ``equation`` | ``image`` | ``mixed``:
+
+    * ``equation`` — every assigned line is display math; content runs plus
+      ``latex`` in cell metadata (same KaTeX path as equation nodes).
+    * ``image`` — a figure block overlaps the cell rect and the cell holds
+      no text lines; the figure caption/labels ride in cell metadata.
+    * ``mixed`` — text lines plus overlapping figure art.
+    * ``text`` — everything else, including chemical formulas: inline
+      sub/superscripts and symbol ink survive as math-flagged runs via
+      :func:`_block_runs`, so ``Fe``, ``H₂O``-style content keeps its
+      typography instead of flattening to plain text.
+    """
+    from types import SimpleNamespace
+
+    from learning_platform.pipeline.document.models import BlockKind
+
+    row_idx = {r: i for i, r in enumerate(grid_rows)}
+    # Lines from the merged two-tier header carry the pre-row's grid id
+    # (one below the first stored grid row); they belong to row 0.
+    pre_row = min(grid_rows) - 1 if grid_rows else -1
+    per_cell: dict[tuple[int, int], list] = {}
+    for ln in getattr(block, "lines", []) or []:
+        rr = int(getattr(ln, "grid_row", -1))
+        ri = row_idx.get(rr)
+        if ri is None:
+            if rr == pre_row and grid_rows:
+                ri = 0  # merged two-tier header lines carry the pre-row id
+            else:
+                continue
+        try:
+            ci = min(range(len(x_bands)),
+                     key=lambda i: abs(x_bands[i][0] - float(ln.bbox[0])))
+        except (TypeError, ValueError, IndexError):
+            continue
+        per_cell.setdefault((ri, ci), []).append(ln)
+
+    figures = [b for b in layout.blocks_in_order() if b.kind == BlockKind.FIGURE]
+
+    try:
+        from learning_platform.pipeline.document import resolve as _resolve_mod
+    except Exception:  # noqa: BLE001 — typing degrades to text, never blocks emit
+        _resolve_mod = None
+
+    def _cell_is_equation(text_lines: list) -> bool:
+        if not text_lines:
+            return False
+        if all(ln.is_display_math for ln in text_lines):
+            return True
+        # Display-math lines stayed home (group owns its ink): admit by the
+        # same rule the merge gate uses — relation with operands on both
+        # sides, never a narrating sentence.
+        if _resolve_mod is None:
+            return False
+        joined = " ".join(ln.text.strip() for ln in text_lines)
+        return bool(_resolve_mod._RELATION_RE.search(joined)
+                    and _resolve_mod._has_operands_both_sides(joined)
+                    and not _resolve_mod._is_sentence(joined))
+
+    def _figure_in_cell(rect: tuple | None) -> dict | None:
+        if rect is None:
+            return None
+        for fig in figures:
+            try:
+                fx0, fy0, fx1, fy1 = (float(v) for v in fig.bbox)
+            except (TypeError, ValueError):
+                continue
+            cx, cy = (fx0 + fx1) / 2.0, (fy0 + fy1) / 2.0
+            if rect[0] <= cx <= rect[2] and rect[1] <= cy <= rect[3]:
+                return {
+                    "bbox": [fx0, fy0, fx1, fy1],
+                    "caption": fig.caption or "",
+                    "labels": [lb.text for lb in (fig.labels or [])],
+                }
+        return None
+
+    typed_rows: list[dict] = []
+    n_cols = max(len(x_bands), max((len(r) for r in cells), default=0))
+    for ri in range(len(cells)):
+        row_cells: list[dict] = []
+        band = row_bands[ri] if ri < len(row_bands) else None
+        for ci in range(n_cols):
+            lines = sorted(per_cell.get((ri, ci), []),
+                           key=lambda ln: (ln.bbox[1], ln.bbox[0]))
+            rect = None
+            if ci < len(x_bands) and band is not None:
+                try:
+                    rect = (float(x_bands[ci][0]), float(band[0]),
+                            float(x_bands[ci][1]), float(band[1]))
+                except (TypeError, ValueError, IndexError):
+                    rect = None
+            fig = _figure_in_cell(rect)
+            text_lines = [ln for ln in lines if ln.text.strip()]
+            if _cell_is_equation(text_lines):
+                kind = "equation"
+            elif fig is not None and not text_lines:
+                kind = "image"
+            elif fig is not None:
+                kind = "mixed"
+            else:
+                kind = "text"
+            if kind == "equation":
+                if len(text_lines) == 1:
+                    latex = _equation_latex(text_lines[0]).strip()
+                else:
+                    # Fraction halves often extract as separate lines
+                    # ('1' over '2' of 1/2): interleave spans positionally
+                    # into one line — the same assembly the merge gate
+                    # performs — so stacked halves form \frac instead of
+                    # drifting as siblings ('1 mv2 2').
+                    latex = _equation_latex(
+                        _merged_cell_line(text_lines)).strip()
+                content = _block_runs(SimpleNamespace(lines=text_lines), sep=" ")
+                meta: dict = {"kind": kind, "latex": latex or None}
+            elif kind in ("image", "mixed"):
+                content = (_block_runs(SimpleNamespace(lines=text_lines), sep=" ")
+                           if text_lines else [])
+                meta = {"kind": kind, "figure": fig}
+            else:
+                if text_lines:
+                    content = _block_runs(SimpleNamespace(lines=text_lines), sep=" ")
+                else:
+                    fallback = str(cells[ri][ci]) if ci < len(cells[ri]) else ""
+                    content = [{"text": fallback}]
+                meta = {"kind": kind}
+                if any(getattr(s, "script_role", "none") in ("sub", "super")
+                       for ln in text_lines for s in ln.spans):
+                    meta["has_script"] = True
+            row_cells.append({
+                "content": content,
+                "header": ri == 0,
+                "metadata": meta,
+            })
+        typed_rows.append({"cells": row_cells, "is_header": ri == 0, "metadata": {}})
+    return typed_rows
+
+
+def _merged_cell_line(text_lines: list):
+    """One synthetic line from a cell's lines (span-level assembly).
+
+    Stable x-order: spans sort by x0 with stream order breaking ties, so
+    a script shard extracted before its base still seats after it. Order
+    alone decides — no distance thresholds — mirroring the merge gate's
+    intent so stacked fraction halves share one line for ``_equation_latex``.
+    """
+    from types import SimpleNamespace
+
+    ordered: list = []
+    for ln in text_lines:
+        ordered.extend(ln.spans)
+    spans = sorted(ordered, key=lambda s: s.bbox[0])
+    first = text_lines[0]
+    xs = [s.bbox[0] for s in spans] + [s.bbox[2] for s in spans]
+    ys = [s.bbox[1] for s in spans] + [s.bbox[3] for s in spans]
+    return SimpleNamespace(
+        spans=spans,
+        bbox=(min(xs), min(ys), max(xs), max(ys)),
+        grid_row=int(getattr(first, "grid_row", -1)),
+        grid_col=int(getattr(first, "grid_col", -1)),
+        bars=sorted({tuple(float(v) for v in b)
+                     for ln in text_lines
+                     for b in getattr(ln, "bars", []) or []}),
+    )
+
+
+def _lined_field_group_node(
+    layout: PageLayout, block: Block, group: str, anchor: bool, order: int, column_no: int = 0
+) -> dict:
+    """MatrixedGroup mapped as a canonical table node.
+
+    The group is a rule-verified compartment grid (open line-drawn table):
+    on the canonical document it maps to ``type: table`` built from its
+    cell grid, exactly like a lattice TABLE. Grid provenance (x_bands /
+    grid_rows, no re lattice) rides in content metadata for audit.
+    """
     mg = getattr(block, "lined_group", None) or getattr(block, "matrixed_group", None)
     if mg is not None:
         cells = getattr(mg, "cells", []) or []
-        x_bands = getattr(mg, "x_bands", []) or []
-        grid_rows = getattr(mg, "grid_rows", []) or []
+        x_bands = [tuple(b) for b in (getattr(mg, "x_bands", []) or [])]
+        grid_rows = list(getattr(mg, "grid_rows", []) or [])
+        row_bands = [tuple(b) for b in (getattr(mg, "row_bands", []) or [])]
         headers = [str(c or "") for c in (cells[0] if cells else [])]
-        rows: list[dict] = []
-        for line in cells[1:]:
-            rows.append({"cells": [{"content": [{"text": str(c or "")}]} for c in line]})
+        rows = _typed_table_rows(layout, block, cells, x_bands, grid_rows, row_bands)
         col_count = len(x_bands) or (len(headers) if headers else 0)
         row_count = len(rows)
     else:
@@ -452,14 +735,17 @@ def _lined_field_group_node(layout: PageLayout, block: Block, group: str, anchor
         "parent_id": None,
         "children": [],
         "content": {
-            "type": "lined_field_group",
+            "type": "table",
             "headers": headers,
             "rows": rows,
             "column_count": col_count or len(headers),
             "row_count": row_count,
-            "x_bands": [list(b) for b in x_bands],
-            "grid_rows": list(grid_rows),
-            "metadata": {},
+            "caption": "",
+            "metadata": {
+                "source": "matrixed-group",
+                "x_bands": [list(b) for b in x_bands],
+                "grid_rows": list(grid_rows),
+            },
         },
         "page": layout.page_no,
         "seq": order,
@@ -552,6 +838,7 @@ def _block_runs(block: Block, sep: str = "\n") -> list[dict]:
                 continue
             style = _span_style(s)
             _math = _span_is_math(s) or _span_has_math_ink(s)
+            _cancelled = bool(getattr(s, "cancelled", False))
             if not _math and _line_math and "/" in (s.text or ""):
                 # Inline slash fraction in a math-bearing sentence
                 # ('5Mg/6', '1/sin'): same ink the display passes never
@@ -561,6 +848,9 @@ def _block_runs(block: Block, sep: str = "\n") -> list[dict]:
                 if any(_slash.match(p) for p in _parts if "/" in p):
                     _math = True
             md = {"math": True} if _math else {}
+            if _cancelled:
+                md = dict(md)
+                md["cancelled"] = True
             if runs and runs[-1].get("text") not in ("", "\n", " "):
                 prev = runs[-1]
                 if prev.get("style") == style and prev.get("metadata", {}) == md:
@@ -787,10 +1077,12 @@ def _equation_latex(ln) -> str:
     vertical structure extraction flattened. Ligature splits ('t' +
     'an') rejoin first; then stacked small pairs and '/'-joined halves
     become \\frac{}{}, small raised spans become ^{}, small lowered spans
-    become _{}, and folded vector arrows become \\vec{}. Everything else
-    emits literally (joined with spaces — KaTeX ignores them). Unknown
-    shapes degrade to literal text, never to invalid LaTeX (the UI
-    renders with throwOnError).
+    become _{}, and folded vector arrows become \\vec{}. Parenthesized
+    factors lock first (PEMDAS: innermost '('...')' binds atomic, so
+    '(t)' is one unit and a bare 't' elsewhere stays a different token).
+    Everything else emits literally (joined with spaces — KaTeX ignores
+    them). Unknown shapes degrade to literal text, never to invalid
+    LaTeX (the UI renders with throwOnError).
     """
     toks: list = []
     for s in ln.spans:
@@ -799,6 +1091,7 @@ def _equation_latex(ln) -> str:
             continue
         toks.append({"text": t, "bbox": s.bbox, "size": s.size or 0.0,
                      "role": getattr(s, "script_role", "none"),
+                     "cancelled": bool(getattr(s, "cancelled", False)),
                      "font": str(getattr(s, "font", "") or ""),
                      "grow": int(getattr(s, "grid_row", getattr(ln, "grid_row", -1))),
                      "gcol": int(getattr(s, "grid_col", getattr(ln, "grid_col", -1))),
@@ -830,17 +1123,33 @@ def _equation_latex(ln) -> str:
                     _tk["text"] = "0"
     except Exception:
         pass
-    # Relation split: a relation glued inside one native span ('K=')
+    # Relation/paren split: a relation glued inside one native span ('K=')
     # defeats whole-token guards downstream (REL_STOP membership, the
     # base-owner veto). Relations are never inside a math token, so cut
     # them into own tokens with char-count-proportional x-slices of the
     # span bbox. Relative to the span itself; operators stay attached.
+    # Parens split the same way: a paren is never inside a math token,
+    # and the lock pass below needs '(' / ')' as own tokens to bind
+    # parenthesized groups into atomic units.
     _rel_split: list = []
     for tk in toks:
         parts = [m.group(0) for m in re.finditer(
-            r"[=≠≤≥≈∝→<>]|[^\s=≠≤≥≈∝→<>]+", tk["text"])]
+            r"[=≠≤≥≈∝→<>()]|[^\s=≠≤≥≈∝→<>()]+", tk["text"])]
         if len(parts) <= 1:
             _rel_split.append(tk)
+            continue
+        if any(p in ("(", ")") for p in parts) and any(
+                p.isalpha() and len(p) >= 3 for p in parts):
+            # Prose-glued paren ('(Remember'): splitting would let the
+            # ligature pass fuse across the span boundary into the next
+            # word ('Rememberthat'). Words never form math groups, so
+            # keep the span whole and the paren literal, as before.
+            # Short ink ('(t)', '(at)', '(8)', 'd)') still splits.
+            # Span-internal runs collapse: the rest of the pipeline joins
+            # tokens with single spaces, so '.  (Remember' reads '. ('.
+            _tk2 = dict(tk)
+            _tk2["text"] = " ".join(tk["text"].split())
+            _rel_split.append(_tk2)
             continue
         bx0, by0, bx1, by1 = (float(v) for v in tk["bbox"])
         total = sum(len(p) for p in parts) or 1
@@ -849,6 +1158,7 @@ def _equation_latex(ln) -> str:
             w = (bx1 - bx0) * len(p) / total
             _rel_split.append({"text": p, "bbox": (x, by0, x + w, by1),
                                "size": tk["size"], "role": tk["role"],
+                               "cancelled": tk.get("cancelled", False),
                                "font": tk.get("font", ""),
                                "grow": tk.get("grow", -1), "gcol": tk.get("gcol", -1),
                                "marker": tk.get("marker", False)})
@@ -856,6 +1166,51 @@ def _equation_latex(ln) -> str:
     toks = _rel_split
     if not toks:
         return ""
+    # Compound-unit joiner: a hyphen between single letters with
+    # ligature-tight gaps is a joiner ('N-m/sec', 'kg-m'), never
+    # subtraction — typeset minuses carry word spaces, joiners don't.
+    # Fuse to one token so walks, bar sides, and rendering keep the unit
+    # atomic ('N-m' can never drift into 'N - m'). Multi-letter runs
+    # ('kgm', 'sec') already fuse in ligature repair below; digits never
+    # fuse ('x-1', '10-2' stay arithmetic).
+    _fused: list = []
+    for tk in toks:
+        _fused.append(dict(tk))
+        while (len(_fused) >= 3
+                and _fused[-2]["text"].strip() in ("-", "−")
+                and len(_fused[-3]["text"].strip()) == 1
+                and _fused[-3]["text"].strip().isalpha()
+                and len(_fused[-1]["text"].strip()) == 1
+                and _fused[-1]["text"].strip().isalpha()
+                and not _fused[-3].get("marker") and not _fused[-2].get("marker")
+                and not _fused[-1].get("marker")
+                and _fused[-3].get("role", "none") == "none"
+                and _fused[-2].get("role", "none") == "none"
+                and _fused[-1].get("role", "none") == "none"
+                and abs(_fused[-2]["size"] - _fused[-3]["size"])
+                <= 0.05 * max(_fused[-3]["size"], 1.0)
+                and abs(_fused[-1]["size"] - _fused[-3]["size"])
+                <= 0.05 * max(_fused[-3]["size"], 1.0)
+                and abs(_fused[-2]["bbox"][1] - _fused[-3]["bbox"][1]) <= 1.0
+                and abs(_fused[-2]["bbox"][3] - _fused[-3]["bbox"][3]) <= 1.0
+                and abs(_fused[-1]["bbox"][1] - _fused[-3]["bbox"][1]) <= 1.0
+                and abs(_fused[-1]["bbox"][3] - _fused[-3]["bbox"][3]) <= 1.0
+                and -1.0 <= _fused[-2]["bbox"][0] - _fused[-3]["bbox"][2] <= 1.0
+                and -1.0 <= _fused[-1]["bbox"][0] - _fused[-2]["bbox"][2] <= 1.0):
+            _c, _h, _a = _fused.pop(), _fused.pop(), _fused.pop()
+            _fused.append({
+                "text": _a["text"].strip() + _h["text"].strip() + _c["text"].strip(),
+                "bbox": (min(_a["bbox"][0], _c["bbox"][0]),
+                          min(_a["bbox"][1], _c["bbox"][1]),
+                          max(_a["bbox"][2], _c["bbox"][2]),
+                          max(_a["bbox"][3], _c["bbox"][3])),
+                "size": _a["size"], "role": "none",
+                "cancelled": bool(_a.get("cancelled") or _h.get("cancelled")
+                                   or _c.get("cancelled")),
+                "font": _a.get("font", ""), "grow": _a.get("grow", -1),
+                "gcol": _a.get("gcol", -1), "marker": False,
+            })
+    toks = _fused
     # Ligature repair: rejoin same-size, same-baseline ASCII runs that
     # extraction shattered ('t' + 'an' → 'tan'). Script/glyph boundaries
     # (size, baseline, non-ASCII) never merge.
@@ -896,7 +1251,80 @@ def _equation_latex(ln) -> str:
 
     consumed: set = set()
     fracs: dict = {}  # anchor idx -> {"num": [idx], "den": [idx]}
+    subs: dict = {}  # base idx -> [script idx] (Pass 1b direct binds + Pass 2)
+    sups: dict = {}  # (declared early: bar-side binds before Pass 2 runs)
     REL_STOP = {"=", "→", "<", ">", "≤", "≥", "→"}
+    _no_half = frozenset(("/", ",", ";", ":"))
+
+    def _is_half(t) -> bool:
+        """A fraction half is body ink, never an operator or punctuation.
+
+        Sizes coincide across roles (a unit 'm/s' sets m, / and s all
+        small), so size can never decide this — the glyph class does:
+        relations, operators and punctuation may anchor a fraction but
+        never serve as its numerator or denominator. Parens are
+        punctuation too: locked groups join fractions whole (see the
+        paren-lock pass), never one glyph at a time.
+        """
+        tx = (t.get("text") or "").strip()
+        return bool(tx) and tx not in REL_STOP and tx not in _no_half \
+            and tx not in ("(", ")")
+
+    # Paren lock (PEMDAS: parentheses bind tightest). Match '(' with ')'
+    # innermost-first into atomic groups: a parenthesized factor is one
+    # locked unit ('(t)' stays together; the bare 't' elsewhere is a
+    # different token), and no later pass may split a group or reach
+    # across its boundary. Only non-empty, relation-free inners lock —
+    # an unmatched paren or one spanning a relation is a line-wrap or
+    # extraction artifact and stays literal, exactly as before.
+    _paren_close: dict = {}  # opener idx -> closer idx
+    _paren_open: dict = {}  # closer idx -> opener idx
+    _paren_inner: dict = {}  # opener idx -> member idxs between parens
+    _stack: list = []
+    for _pi, _pt in enumerate(toks):
+        _px = (_pt.get("text") or "").strip()
+        if _px == "(":
+            _stack.append(_pi)
+        elif _px == ")":
+            if not _stack:
+                continue  # stray closer stays literal
+            _op = _stack.pop()
+            if any((_pt2.get("text") or "").strip() in REL_STOP
+                   for _pt2 in toks[_op + 1:_pi]):
+                continue  # relation inside: merged rows, not one unit
+            if not "".join(_pt2.get("text", "") for _pt2 in toks[_op + 1:_pi]).strip():
+                continue  # empty () stays literal
+            _paren_close[_op] = _pi
+            _paren_open[_pi] = _op
+            _paren_inner[_op] = list(range(_op + 1, _pi))
+    # Unmatched openers left on the stack stay literal — nothing to do.
+    _pgroup: dict = {}  # idx -> innermost group opener (None = ungrouped)
+    for _k in range(len(toks)):
+        _cands = [_op for _op, _cl in _paren_close.items() if _op <= _k <= _cl]
+        _pgroup[_k] = max(_cands) if _cands else None
+    _absorbed: set = set()  # group idxs claimed whole by slash/radical walks
+
+    def _group_box(op):
+        """Bounding box of a locked group (opener through closer)."""
+        _x0 = _y0 = float("inf")
+        _x1 = _y1 = float("-inf")
+        for _mm in range(op, _paren_close[op] + 1):
+            try:
+                _bx0, _by0, _bx1, _by1 = (float(v) for v in toks[_mm]["bbox"])
+            except (TypeError, ValueError):
+                continue
+            _x0, _y0 = min(_x0, _bx0), min(_y0, _by0)
+            _x1, _y1 = max(_x1, _bx1), max(_y1, _by1)
+        if _x0 == float("inf"):
+            _x0 = _y0 = _x1 = _y1 = 0.0
+        return (_x0, _y0, _x1, _y1)
+
+    def _side_text(j):
+        """Raw text of a frac-side index, expanding locked groups whole."""
+        if j in _paren_close:
+            return "(" + "".join(toks[_m].get("text", "")
+                                  for _m in _paren_inner[j]) + ")"
+        return toks[j].get("text", "")
 
     def pair_has_base_owner(i, j) -> bool:
         """True when a full-size alphanumeric token ends right where the
@@ -925,6 +1353,8 @@ def _equation_latex(ln) -> str:
             # (U+1D400 block), which ASCII [A-Za-z0-9] cannot see.
             if not any(ch.isalnum() for ch in t["text"]):
                 return False  # operator/relation/paren boundary
+            if _pgroup.get(k) != _pgroup.get(lo):
+                return False  # owner must live in the pair's own group
             if t["bbox"][2] < px0 - 2.0:
                 return False  # daylight: not attached
             if t["bbox"][0] > px0:
@@ -953,6 +1383,8 @@ def _equation_latex(ln) -> str:
                 continue
             if t["bbox"][1] < s["bbox"][1]:
                 continue  # denominator hangs below its numerator
+            if _pgroup.get(i) != _pgroup.get(j):
+                continue  # never pair across a locked paren group
             narrow = min(s["bbox"][2] - s["bbox"][0], t["bbox"][2] - t["bbox"][0])
             if narrow <= 0:
                 continue
@@ -983,6 +1415,8 @@ def _equation_latex(ln) -> str:
             continue
         if s.get("marker"):
             continue  # markers never form fraction halves
+        if not _is_half(s):
+            continue
         if s.get("role", "none") != "none" or not small(s):
             continue
         for j, t in enumerate(toks):
@@ -990,10 +1424,14 @@ def _equation_latex(ln) -> str:
                 continue
             if t.get("marker"):
                 continue
+            if not _is_half(t):
+                continue
             if t.get("role", "none") != "none" or not small(t):
                 continue
             if center(s) >= center(t):
                 continue  # s must ride above t
+            if _pgroup.get(i) != _pgroup.get(j):
+                continue  # never pair across a locked paren group
             narrow = min(s["bbox"][2] - s["bbox"][0],
                          t["bbox"][2] - t["bbox"][0])
             if narrow <= 0:
@@ -1013,6 +1451,17 @@ def _equation_latex(ln) -> str:
             fracs[i] = {"num": [i], "den": [j]}
             break
 
+    def _claim_side_run(idxs):
+        """Consume a validated frac/radical side, expanding locked-group
+        openers to the whole group (claimed whole, never split). Only
+        called after the side validates, so failed walks claim nothing."""
+        for _j in idxs:
+            consumed.add(_j)
+            if _j in _paren_close:
+                for _mm in range(_j, _paren_close[_j] + 1):
+                    consumed.add(_mm)
+                    _absorbed.add(_mm)
+
     def walk_num(i):
         run: list = []
         edge = toks[i]["bbox"][0]
@@ -1023,6 +1472,23 @@ def _equation_latex(ln) -> str:
                     break
                 j -= 1
                 continue
+            # Locked paren groups are atomic operands: a whole group to
+            # the left joins the numerator together ('(a+b)/c'), never
+            # split. Partly-claimed groups and stray parens end the run.
+            _jx = toks[j]["text"].strip()
+            if _jx == ")":
+                _op2 = _paren_open.get(j)
+                if _op2 is None:
+                    break
+                _members = list(range(_op2, j + 1))
+                if any(mm in consumed for mm in _members):
+                    break
+                run.append(_op2)
+                edge = toks[_op2]["bbox"][0]
+                j = _op2 - 1
+                continue
+            if _jx == "(":
+                break
             t = toks[j]
             if t.get("marker"):
                 break  # markers never enter slash fractions
@@ -1060,6 +1526,20 @@ def _equation_latex(ln) -> str:
                     break
                 j += 1
                 continue
+            # Locked groups join whole on this side too ('10/(2)'):
+            # a parenthesized factor right after '/' is that side's
+            # operand, never split ink. Stray parens end the run.
+            _jx = toks[j]["text"].strip()
+            if _jx == "(" and j in _paren_close:
+                _members = list(range(j, _paren_close[j] + 1))
+                if any(mm in consumed for mm in _members):
+                    break
+                run.append(j)
+                edge = toks[_paren_close[j]]["bbox"][2]
+                j = _paren_close[j] + 1
+                continue
+            if _jx in ("(", ")"):
+                break
             t = toks[j]
             if t.get("marker"):
                 break  # markers never enter slash fractions
@@ -1086,12 +1566,12 @@ def _equation_latex(ln) -> str:
     for i, s in enumerate(toks):
         if i in consumed or not small(s):
             continue
-        if s.get("marker"):
-            continue
+        if s.get("marker") or not _is_half(s):
+            continue  # markers and operators never form fraction halves
         for j in range(len(toks)):
             if j in consumed or i == j or not small(toks[j]):
                 continue
-            if toks[j].get("marker"):
+            if toks[j].get("marker") or not _is_half(toks[j]):
                 continue
             a, b = toks[i], toks[j]
             if not (b["bbox"][1] >= a["bbox"][3] - 1.0):
@@ -1106,6 +1586,8 @@ def _equation_latex(ln) -> str:
             cb = (b["bbox"][0] + b["bbox"][2]) / 2.0
             if abs(ca - cb) > 3.0:
                 continue
+            if _pgroup.get(i) != _pgroup.get(j):
+                continue  # never pair across a locked paren group
             # A superscript directly above a subscript of the same base
             # ('v²' over 'v_o') is script geometry, not a fraction: if a
             # full-size span sits vertically between them at the same x,
@@ -1128,6 +1610,49 @@ def _equation_latex(ln) -> str:
             fracs[i] = {"num": [i], "den": [j]}
             break
 
+    def _script_base_in_bar(k):
+        """Full-size alnum band-mate this script binds to, or -1.
+
+        The token must sit visibly dropped (sub: its top edge a good
+        half glyph below the base top) or raised (bottom edge above the
+        base bottom) beside the base — the human-eye reading of a script,
+        robust to padded boxes whose centers coincide. Same-baseline
+        small ink (decimals) never qualifies, nor do operators and
+        punct. The mate must reach this same bar, tying both to one
+        fraction side. All relative to ink heights, never points.
+        """
+        _tk = toks[k]
+        try:
+            _kx0, _ky0, _kx1, _ky1 = (float(v) for v in _tk["bbox"])
+        except (TypeError, ValueError):
+            return -1
+        _kh = max(_ky1 - _ky0, 0.1)
+        for _m, _tm in enumerate(toks):
+            if _m == k or _m in consumed or not (_tm.get("text") or "").strip():
+                continue
+            if _tm.get("marker") or small(_tm):
+                continue  # need a full-size base
+            _mtx = (_tm.get("text") or "").strip()
+            if not any(ch.isalnum() for ch in _mtx):
+                continue  # operators never own scripts
+            try:
+                _mx0, _my0, _mx1, _my1 = (float(v) for v in _tm["bbox"])
+            except (TypeError, ValueError):
+                continue
+            if min(_ky1, _my1) - max(_ky0, _my0) <= 0:
+                continue  # band-mates share the band
+            if (min(_kx1, _mx1) - max(_kx0, _mx0)
+                    <= -0.5 * min(_kh, max(_my1 - _my0, 0.1))):
+                continue  # x-touch or overlap (gap under half ink height)
+            _sub = _ky0 >= _my0 + 0.5 * _kh
+            _sup = _ky1 <= _my1 - 0.5 * _kh
+            if not (_sub or _sup):
+                continue  # same baseline: body ink, not a script
+            if min(_mx1, _bx1) - max(_mx0, _bx0) < 0.5 * min(_mx1 - _mx0, _bw):
+                continue  # mate must reach this same bar
+            return _m
+        return -1
+
     # Pass 1b: drawn vincula split band-merged rows ('mv²/r' whose halves
     # overlap one y-band, so no stacked pair ever forms). Runs BEFORE
     # scripts so a numerator script ('2' above the bar) joins its own
@@ -1141,19 +1666,59 @@ def _equation_latex(ln) -> str:
         if _bw <= 0:
             continue
 
-        def _bar_side(_above: bool) -> list:
+        def _bar_side(_above: bool, _bx0=_bx0, _by=_by, _bx1=_bx1,
+                      _bw=_bw) -> list:
             _idx: list = []
             for _j, _t in enumerate(toks):
                 if _j in consumed or not _t["text"].strip():
                     continue
                 if _t.get("marker"):
                     continue
+                if _pgroup.get(_j) is not None:
+                    # Locked group: admit whole or not at all, judged on
+                    # the group's own bbox ('-2(8)' over '-10' stays one
+                    # numerator). Members defer to their innermost opener;
+                    # an opener inside an admitted outer group is covered.
+                    if _pgroup.get(_j) != _j:
+                        continue
+                    if any(_a in _paren_close and _a <= _j <= _paren_close[_a]
+                           for _a in _idx):
+                        continue
+                    _gb = _group_box(_j)
+                    _gw = _gb[2] - _gb[0]
+                    _gh = max(_gb[3] - _gb[1], 0.1)
+                    if _gw <= 0:
+                        continue
+                    if min(_gb[2], _bx1) - max(_gb[0], _bx0) < 0.5 * min(_gw, _bw):
+                        continue
+                    if _above:
+                        if not (_gb[3] <= _by + 1.0 and 0 <= _by - _gb[3] <= 0.6 * _gh):
+                            continue
+                    elif not (_gb[1] >= _by - 1.0 and 0 <= _gb[1] - _by <= 0.6 * _gh):
+                        continue
+                    _idx.append(_j)
+                    continue
                 # Marked scripts attach to their base in Pass 2 — they ride
-                # inside the frac side, never as halves themselves.
+                # inside the frac side, never as halves themselves. The
+                # same holds for unmarked dropped/raised small ink with
+                # a full-size band-mate ('o' of 'v_0'): bind it to its
+                # base right here (the bond is bar-independent) and keep
+                # it out of the side, instead of flattening it.
                 if _t.get("role", "none") in ("sub", "super"):
                     continue
+                if small(_t):
+                    _mb = _script_base_in_bar(_j)
+                    if _mb >= 0:
+                        _sb = toks[_j]["bbox"]
+                        if (_sb[1] + _sb[3]) / 2.0 >= (toks[_mb]["bbox"][1]
+                                                       + toks[_mb]["bbox"][3]) / 2.0:
+                            subs.setdefault(_mb, []).append(_j)
+                        else:
+                            sups.setdefault(_mb, []).append(_j)
+                        consumed.add(_j)
+                        continue
                 _tx = _t["text"].strip()
-                if _tx in REL_STOP or _tx in ("/", ",", ";", ":"):
+                if _tx in REL_STOP or _tx in ("/", ",", ";", ":", "(", ")"):
                     continue
                 _tb = _t["bbox"]
                 _tw = _tb[2] - _tb[0]
@@ -1163,10 +1728,25 @@ def _equation_latex(ln) -> str:
                 if min(_tb[2], _bx1) - max(_tb[0], _bx0) < 0.5 * min(_tw, _bw):
                     continue
                 if _above:
-                    if not (_tb[3] <= _by + 1.0 and 0 <= _by - _tb[3] <= 0.6 * _th2):
+                    _tight = (_tb[3] <= _by + 1.0
+                              and 0 <= _by - _tb[3] <= 0.6 * _th2)
+                    # Padded boxes (leading-space spans) dip below the bar
+                    # while the ink sits above it: judge the glyph zone by
+                    # top edge + center instead of the padded bottom edge.
+                    # Radicals never ride sides (Pass 5 owns them).
+                    _tc = (_tb[1] + _tb[3]) / 2.0
+                    _pad = (not _tx.startswith("√") and _tb[1] < _by
+                            and _tc < _by and _by - _tc <= 1.0 * _th2)
+                    if not (_tight or _pad):
                         continue
-                elif not (_tb[1] >= _by - 1.0 and 0 <= _tb[1] - _by <= 0.6 * _th2):
-                    continue
+                else:
+                    _tight = (_tb[1] >= _by - 1.0
+                              and 0 <= _tb[1] - _by <= 0.6 * _th2)
+                    _tc = (_tb[1] + _tb[3]) / 2.0
+                    _pad = (not _tx.startswith("√") and _tb[3] > _by
+                            and _tc > _by and _tc - _by <= 1.0 * _th2)
+                    if not (_tight or _pad):
+                        continue
                 _idx.append(_j)
             return _idx
 
@@ -1174,14 +1754,16 @@ def _equation_latex(ln) -> str:
         _den = _bar_side(False)
         if not _num or not _den:
             continue
-        _ntext = "".join(toks[_j]["text"] for _j in _num)
-        _dtext = "".join(toks[_j]["text"] for _j in _den)
+        _ntext = "".join(_side_text(_j) for _j in _num)
+        _dtext = "".join(_side_text(_j) for _j in _den)
         if len(_ntext) > 25 or len(_dtext) > 25:
             continue
         if any(c in REL_STOP for c in _ntext + _dtext):
             continue  # terms only; relations stay literal outside
         _combo = _ntext + _dtext
-        if not re.search(r"[\d+\-×÷*/^()]", _combo):
+        # U+2212 minus is operator ink (the extractor's preferred minus);
+        # without it a side like 'v−v' reads as bare letters.
+        if not re.search(r"[\d+\-−×÷*/^()]", _combo):
             # Tiny alpha stacks ('m'/'s' unit fractions): Unicode-aware —
             # physics ink arrives as math alphanumerics (U+1D400 block),
             # which ASCII [A-Za-z] cannot see.
@@ -1191,8 +1773,7 @@ def _equation_latex(ln) -> str:
         _key = min(_num)
         if _key in fracs:
             continue
-        for _j in _num + _den:
-            consumed.add(_j)
+        _claim_side_run(_num + _den)
         fracs[_key] = {"num": sorted(_num), "den": sorted(_den)}
 
     # Pass 2: scripts attach to the nearest full-size base (scripts follow
@@ -1203,8 +1784,6 @@ def _equation_latex(ln) -> str:
             group_of[j] = (key, "num")
         for j in fr["den"]:
             group_of[j] = (key, "den")
-    subs: dict = {}
-    sups: dict = {}
 
     def script_small(t) -> bool:
         # Pass-0 marks proved relative displacement; honor them even when
@@ -1239,6 +1818,18 @@ def _equation_latex(ln) -> str:
                 continue
             if t.get("marker") or toks[k].get("marker"):
                 continue  # markers never own or ride as scripts
+            _mtx = t["text"].strip()
+            if _mtx in ("(", ")"):
+                # Only a group closer can own, and only a script sitting
+                # right after ')' binding to the whole unit ('(OH)2').
+                # Openers, stray parens never own.
+                if _paren_open.get(m) is None:
+                    continue
+                if not (toks[k]["bbox"][0] >= t["bbox"][2] - 1.0
+                        and toks[k]["bbox"][0] - t["bbox"][2] <= 4.0):
+                    continue
+            elif _pgroup.get(m) != _pgroup.get(k):
+                continue  # owner must live in the script's own group
             if t["text"].strip() in REL_STOP or t["text"].strip() in ("/", ",", ";", ":"):
                 continue
             if toks[k]["bbox"][0] > t["bbox"][2] + 8.0 or t["bbox"][0] > toks[k]["bbox"][2] + 2.0:
@@ -1262,9 +1853,14 @@ def _equation_latex(ln) -> str:
             continue
         if s.get("marker"):
             continue  # markers never ride as scripts
+        if s["text"].strip() in ("(", ")"):
+            continue  # parens never ride as scripts
         m = base_of(i)
         if m is None:
             continue
+        # A closer base means the whole unit owns the script: store
+        # under the opener, judge geometry off the ')' (group edge).
+        mkey = _paren_open.get(m, m)
         mh = height(toks[m])
         if center(s) < center(toks[m]) - 0.15 * mh:
             side, store = "super", sups
@@ -1285,6 +1881,10 @@ def _equation_latex(ln) -> str:
             if not t["text"].strip():
                 run.append(j)
                 continue
+            if t["text"].strip() in ("(", ")"):
+                break  # cluster runs never cross paren ink
+            if _pgroup.get(j) != _pgroup.get(mkey):
+                break  # cluster runs never cross a group boundary
             if not script_small(t):
                 break
             if group_of.get(j, (None,))[0] is not None:
@@ -1298,7 +1898,7 @@ def _equation_latex(ln) -> str:
                 break
             run.append(j)
             last = j
-        store.setdefault(m, []).extend(run)
+        store.setdefault(mkey, []).extend(run)
         consumed.update(run)
 
     # Pass 3: '/' anchors from stacked joins ('8/6'). Script spans are
@@ -1315,14 +1915,41 @@ def _equation_latex(ln) -> str:
                 continue
             if not all(center(toks[j]) > sc - 2.0 for j in den):
                 continue
-            for j in num + den:
-                consumed.add(j)
+            _claim_side_run(num + den)
             fracs[i] = {"num": num, "den": den}
     for key, fr in fracs.items():
         for j in fr["num"]:
             group_of[j] = (key, "num")
         for j in fr["den"]:
             group_of[j] = (key, "den")
+
+    # Box ledger: same ink extracted twice shares one exact box (a
+    # vinculum arrives once as a drawn bar and again as '/' on the
+    # denominator's own bbox). When a fraction claims a member, its
+    # same-box '/' mates are that same ink — consume them so they never
+    # emit as stray operators. Exact boxes only, never ratios: inline
+    # slashes sit between operands (no box-mate), slash-anchored fracs
+    # keep their key, and grouped ink stays governed by group logic.
+    _box_ledger: dict = {}
+    for _bi, _bt in enumerate(toks):
+        try:
+            _box_ledger.setdefault(
+                tuple(float(v) for v in _bt["bbox"]), []).append(_bi)
+        except (TypeError, ValueError):
+            continue
+    for _fr in fracs.values():
+        for _m in _fr["num"] + _fr["den"]:
+            try:
+                _bkey = tuple(float(v) for v in toks[_m]["bbox"])
+            except (TypeError, ValueError):
+                continue
+            for _o in _box_ledger.get(_bkey, ()):
+                if _o in consumed or _o in fracs:
+                    continue
+                if _pgroup.get(_o) is not None:
+                    continue
+                if toks[_o]["text"].strip() == "/":
+                    consumed.add(_o)
 
     # Pass 5: radical scope from drawn overbars ('√(GM/r)' whose bar
     # sits ABOVE the radicand, never between). For an unconsumed √
@@ -1373,7 +2000,16 @@ def _equation_latex(ln) -> str:
             if not _t["text"].strip() or _t.get("marker"):
                 break
             _tx = _t["text"].strip()
-            if _tx in REL_STOP or _tx in ("/", ",", ";", ":"):
+            # Locked groups join whole ('√(GM/r)' keeps its unit) or not
+            # at all; stray parens end the radicand instead of leaking in.
+            if _tx == "(" and j in _paren_close:
+                _members = list(range(j, _paren_close[j] + 1))
+                if any(mm in consumed for mm in _members):
+                    break
+                _run.append(j)
+                _prev_x1 = max(_prev_x1, toks[_paren_close[j]]["bbox"][2])
+                continue
+            if _tx in REL_STOP or _tx in ("/", ",", ";", ":", "(", ")"):
                 break
             if _t["bbox"][0] - _prev_x1 > 4.0:
                 break
@@ -1383,8 +2019,7 @@ def _equation_latex(ln) -> str:
             _prev_x1 = _t["bbox"][2]
         if not _run and not _rest:
             continue
-        for _j in _run:
-            consumed.add(_j)
+        _claim_side_run(_run)
         consumed.add(i)
         rads[i] = {"head": _rest, "run": list(_run)}
 
@@ -1397,10 +2032,39 @@ def _equation_latex(ln) -> str:
             tok += "^{" + "".join(_latex_token(toks[j]["text"]) for j in sups[i]) + "}"
         return tok
 
-    def render_side(idxs):
+    def render_side(idxs, _self=None):
+        """Render one frac side. _self is the anchor whose side this is:
+        the anchor renders as its own glyph inside its own frac (stacked
+        halves double as numerator), while a *different* anchor found
+        here is a nested frac and renders whole.
+        """
         out: list = []
         for j in sorted(idxs):
             if toks[j]["text"] == "/":
+                continue
+            if j in _paren_close and j in _top_openers:
+                out.append(_render_group(j))
+                continue
+            if j in _paren_owned:
+                # Member without its opener in this side: an inner frac
+                # renders whole through the normal per-index path; any
+                # other member renders as glyph + scripts, consumed or
+                # not. That is safe because side members render nowhere
+                # else: top-level and group iteration skip consumed ink,
+                # and scripts never attach to consumed members, so no
+                # double-render is possible. (Skipping consumed members
+                # here is what produced empty \frac{}{}.)
+                if j in fracs and j != _self:
+                    r = _render_index(j)
+                    if r is not None:
+                        out.append(_wrap_cancel(*r))
+                    continue
+                t = _latex_token(toks[j]["text"])
+                if j in subs:
+                    t += "_{" + "".join(_latex_token(toks[k]["text"]) for k in subs[j]) + "}"
+                if j in sups:
+                    t += "^{" + "".join(_latex_token(toks[k]["text"]) for k in sups[j]) + "}"
+                out.append(t)
                 continue
             t = _latex_token(toks[j]["text"])
             if j in subs:
@@ -1410,36 +2074,117 @@ def _equation_latex(ln) -> str:
             out.append(t)
         return "".join(out)
 
+    def _wrap_cancel(text: str, idxs: list[int]) -> str:
+        """Wrap a rendered piece in \\cancel when any of its tokens was
+        struck through. Pairs (t cancels t) are implied: every struck
+        token renders cancelled, so twins visually cancel each other."""
+        if text and any(toks[j].get("cancelled", False) for j in idxs
+                        if 0 <= j < len(toks)):
+            return "\\cancel{" + text + "}"
+        return text
+
     def render_rad(rd):
         inner = _latex_token(rd["head"]) if rd["head"] else ""
         for j in sorted(rd["run"]):
             if j in fracs:
                 fr = fracs[j]
-                inner += "\\frac{" + render_side(fr["num"]) + "}{" + render_side(fr["den"]) + "}"
+                inner += ("\\frac{" + render_side(fr["num"], j)
+                          + "}{" + render_side(fr["den"], j) + "}")
             else:
                 inner += render_side([j])
         return "\\sqrt{" + inner + "}"
 
-    parts: list = []
+    parts: list[tuple[list[int], str]] = []
     _rad_owned: set = set()
     for _rd in rads.values():
         _rad_owned.update(_rd["run"])
-    for i, s in enumerate(toks):
-        if i in fracs:
-            if i in _rad_owned:
-                continue  # rendered inside its radical, not standalone
-            parts.append("\\frac{" + render_side(fracs[i]["num"]) + "}{" + render_side(fracs[i]["den"]) + "}")
-            continue
-        if i in rads:
-            parts.append(render_rad(rads[i]))
-            continue
-        if i in consumed:
-            continue
+    # Every member/closer renders through its opener's group, never
+    # standalone; nested openers render through their outer group.
+    # Only top-level (uncontained) openers emit groups standalone.
+    _paren_owned: set = set()
+    for _op, _cl in _paren_close.items():
+        _paren_owned.add(_cl)
+        _paren_owned.update(_paren_inner[_op])
+    _paren_owned.update(_paren_close.keys())
+    _top_openers: set = set(_paren_close)
+    for _a in _paren_close:
+        for _b in _paren_close:
+            if _a != _b and _a in _paren_inner[_b]:
+                _top_openers.discard(_a)
+
+    def _emit(text: str, idxs: list[int]) -> None:
+        if text:
+            parts.append((list(idxs), text))
+
+    def _render_index(k, _force=False):
+        """Render one token index like the top-level loop below.
+
+        Returns (text, idxs) or None when the index is claimed elsewhere.
+        ``_force`` renders walk/radical-absorbed members inside their group
+        (claimed whole, never double-rendered); script-consumed members
+        still defer to their base's sub/superscript.
+        """
+        s = toks[k]
+        if k in fracs:
+            if k in _rad_owned:
+                return None  # rendered inside its radical, not standalone
+            fr = fracs[k]
+            return ("\\frac{" + render_side(fr["num"], k) + "}{" + render_side(fr["den"], k) + "}",
+                    [k] + list(fr["num"]) + list(fr["den"]))
+        if k in rads:
+            return (render_rad(rads[k]), list(rads[k]["run"]))
+        if k in consumed and not (_force and k in _absorbed):
+            return None
         if small(s):
-            parts.append(_latex_token(s["text"].strip()))
+            return (_latex_token(s["text"].strip()), [k])
+        return (render_span(k), [k] + list(subs.get(k, [])) + list(sups.get(k, [])))
+
+    def _render_group(op):
+        """Render a locked paren group as one tight unit: '(' + inner + ')'.
+
+        Inner indices render exactly like top level (fractions, scripts,
+        nested groups, per-token cancellation); a trailing script bound to
+        the closer rides the whole unit ('(OH)2' → '(OH)_{2}').
+        """
+        bits: list[str] = []
+        inner = _paren_inner[op]
+        kpos = 0
+        while kpos < len(inner):
+            k = inner[kpos]
+            if k in _paren_close:
+                bits.append(_render_group(k))
+                kpos = inner.index(_paren_close[k]) + 1
+                continue
+            # Direct members always render here (nested members are
+            # jumped over above); top-level/render_side skips keep them
+            # from ever emitting twice.
+            r = _render_index(k, True)
+            if r is not None:
+                bits.append(_wrap_cancel(*r))
+            kpos += 1
+        text = "(" + " ".join(b for b in bits if b) + ")"
+        for _side, _store in (("_{", subs), ("^{", sups)):
+            if op in _store:
+                _idxs = list(_store[op])
+                _inner_t = "".join(_latex_token(toks[_j]["text"]) for _j in _idxs)
+                text += _side + _wrap_cancel(_inner_t, _idxs) + "}"
+        return text
+
+    for i, _s in enumerate(toks):
+        if i in _top_openers and i not in consumed:
+            _emit(_render_group(i), [])
             continue
-        parts.append(render_span(i))
-    return " ".join(p for p in parts if p).strip()
+        if i in _paren_owned:
+            continue
+        # _render_index is frac/rad-first internally, so consumed anchors
+        # still emit while claimed members stay silent.
+        r = _render_index(i)
+        if r is not None:
+            _emit(*r)
+    latex = " ".join(
+        _wrap_cancel(text, idxs) for idxs, text in parts if text
+    ).strip()
+    return latex
 
 
 def _equation_node(layout: PageLayout, latex: str, bbox: tuple, group: str, anchor: bool, order: int, column_no: int = 0) -> dict:

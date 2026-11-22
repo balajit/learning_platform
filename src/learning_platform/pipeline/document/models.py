@@ -56,6 +56,7 @@ class Span(BaseModel):
     color: str = ""  # display-only hex (#RRGGBB); never branches layout logic
     provenance: SpanProvenance = Field(default_factory=SpanProvenance)
     script_role: Literal["none", "sub", "super", "arrow"] = "none"  # Pass-0 row-relative mark
+    cancelled: bool = False  # struck through by a diagonal cancellation stroke (pairs with its twin)
     script_dy: float = 0.0  # displacement in row-dominant units (ratio, never points)
     script_r: float = 1.0  # size relative to the row dominant (ratio, never points)
     origin_y: float = 0.0  # native text origin-y (baseline anchor for Pass 0)

@@ -18,8 +18,13 @@ def calibrate_gaps(gaps: list[float], med_h: float) -> dict:
     Returns {"wrap_gap", "break_gap", "sparse", "method"}. 1D two-cluster
     (Otsu-equivalent on sorted gaps: best split minimizing within-cluster
     variance). Falls back to the legacy formula when evidence is thin.
+    All bounds are fractions of the page's own median line height — no
+    absolute points. An empty page (no line height to calibrate from)
+    reports method "empty" with unset zeros; callers treat it as
+    uncalibrated.
     """
-    med_h = med_h or 10.0
+    if not med_h or med_h <= 0:
+        return {"wrap_gap": 0.0, "break_gap": 0.0, "sparse": True, "method": "empty"}
     legacy = max(1.5 * (sorted(gaps)[len(gaps) // 2] if gaps else med_h), 0.6 * med_h)
     if len(gaps) < 8:
         return {"wrap_gap": med_h, "break_gap": legacy, "sparse": True, "method": "fallback"}
@@ -76,18 +81,24 @@ def calibrate_sizes(sizes: list[float]) -> dict:
 FURNITURE_TOP_FRACTION = 0.12  # Top margin for repeating header furniture (page-height relative)
 
 
-def calibrate_indent(marker_x0s: list[float], width: float) -> dict:
+def calibrate_indent(marker_x0s: list[float], width: float, med_h: float = 0.0) -> dict:
     """Derive indent/col-snap steps from the page's own marker columns.
 
     Clusters marker x0s; the smallest positive inter-cluster step owns the
-    indent threshold. Sparse pages fall back (0.0 = unset → legacy).
+    indent threshold. Clustering tolerance, noise floor, and snap cap are
+    all fractions of the page's own median line height (and page width) —
+    no absolute points. Sparse pages, or pages with no line height to
+    calibrate from, fall back (0.0 = unset → downstream derives from its
+    own lines).
     """
+    if not med_h or med_h <= 0:
+        return {"indent_step": 0.0, "col_snap": 0.0, "method": "fallback"}
     xs = sorted(float(x) for x in marker_x0s)
     if len(xs) < 3:
         return {"indent_step": 0.0, "col_snap": 0.0, "method": "fallback"}
     clusters: list[list[float]] = [[xs[0]]]
     for x in xs[1:]:
-        if x - clusters[-1][-1] <= max(8.0, 0.01 * (width or 612.0)):
+        if x - clusters[-1][-1] <= max(0.5 * med_h, 0.01 * width):
             clusters[-1].append(x)
         else:
             clusters.append([x])
@@ -95,9 +106,9 @@ def calibrate_indent(marker_x0s: list[float], width: float) -> dict:
     if len(centers) < 2:
         return {"indent_step": 0.0, "col_snap": 0.0, "method": "fallback"}
     steps = sorted(b - a for a, b in zip(centers, centers[1:]) if b > a)
-    steps = [s for s in steps if s > 1.0]
+    steps = [s for s in steps if s > 0.1 * med_h]
     if not steps:
         return {"indent_step": 0.0, "col_snap": 0.0, "method": "fallback"}
     indent = steps[0]
-    return {"indent_step": float(indent), "col_snap": float(min(indent / 2.0, 12.0)),
+    return {"indent_step": float(indent), "col_snap": float(min(indent / 2.0, med_h)),
             "method": "calibrated"}

@@ -75,6 +75,12 @@ def resolve_page(layout: PageLayout, page=None) -> PageLayout:
     _rejoin_continuations(layout)
     _coalesce_formula_blocks(layout)
     _split_math_anchors(layout)
+    # Row-band orphans rejoin their equation before math assembly
+    # judges: a stranded subscript head ('ave.'), denominator ('t') or
+    # closer (')') must be in the line for the run to read complete.
+    # Runs before grouping so twins dedupe inside the pair and the
+    # visual-order judge sees the whole row.
+    _reclaim_row_fragments(layout)
     _merge_math_groups(layout)
     _split_mixed_blocks(layout)
     # Inline shards cluster AFTER math roles settle: sub/superscripts and
@@ -560,7 +566,9 @@ def _split_mixed_blocks(layout: PageLayout) -> None:
     for col in layout.columns:
         out: list[Block] = []
         for block in col.blocks:
-            if block.kind in (BlockKind.FIGURE, BlockKind.TABLE, BlockKind.HEADING) or not block.lines:
+            if (block.kind in (BlockKind.FIGURE, BlockKind.TABLE, BlockKind.HEADING,
+                                 BlockKind.MATRIXED_GROUP, BlockKind.LINED_FIELD_GROUP)
+                    or not block.lines):
                 out.append(block)
                 continue
             med_h = _median_line_height(block.lines)
@@ -814,6 +822,19 @@ def _has_operands_both_sides(text: str) -> bool:
         return False
     scrub = lambda s: re.sub(r"[=≠≤≥≈∝+\-−×÷*/<>()\[\]{}\s]", "", s)
     return bool(scrub(parts[0])) and bool(scrub(parts[1]))
+
+
+_LEADING_OP_RE = re.compile(r"^[=+\-−×÷*/∝<>≤≥≠]+\s*")
+
+
+def _judge_text(text: str) -> str:
+    """Judgment form of a candidate equation: strip ONE leading run of
+    dangling operators (a wrapped equation tail like '= d - t = 5') so the
+    both-sides test sees the first real relation. Lines not starting with
+    an operator are returned unchanged — behavior is identical for them.
+    Judgment only; the emitted text keeps its original spans.
+    """
+    return _LEADING_OP_RE.sub("", text or "", count=1)
 
 
 def _grid_union_ok(a, c, row_rel=None) -> bool:
@@ -1514,11 +1535,31 @@ def _coalesce_same_y_row_shards_grid(layout):
             oln.symbol_ink = True
 
 def _detect_header_grid_as_table_grid(layout):
+    # Never reconsider lines already owned by a MATRIXED_GROUP block:
+    # the group is the single owner of its text union.
+    _mg_boxes = [b.bbox for b in layout.blocks_in_order()
+                 if b.kind.value == "matrixed-group"]
+    _mg_ids: set[int] = set()
+    for b in layout.blocks_in_order():
+        if b.kind.value == "matrixed-group":
+            for ln in b.lines:
+                _mg_ids.add(id(ln))
+
+    def _inside_mg(ln) -> bool:
+        if id(ln) in _mg_ids:
+            return True
+        cx = (ln.bbox[0] + ln.bbox[2]) / 2.0
+        cy = (ln.bbox[1] + ln.bbox[3]) / 2.0
+        return any(mb[0] <= cx <= mb[2] and mb[1] <= cy <= mb[3]
+                   for mb in _mg_boxes)
+
     headings = []
     for b in layout.blocks_in_order():
         if b.kind.value != "heading" or len(b.lines) != 1:
             continue
         ln = b.lines[0]
+        if _inside_mg(ln):
+            continue
         if len(ln.text.strip()) > int((getattr(layout, "grid_med_h", 10.0) * 2.5)) or _is_sentence(ln.text):
             continue
         headings.append((b, ln))
@@ -1543,13 +1584,236 @@ def _detect_header_grid_as_table_grid(layout):
         x1 = max(b[2] for b in bboxes)
         y1 = max(b[3] for b in bboxes)
         for ob, _ in row:
-            ob.kind = ob.kind
+            ob.lines.clear()
             ob.section = "chrome"
         layout.columns[0].blocks.append(
             _Block(kind="table", lines=[], bbox=(x0, y0, x1, y1),
                    table_rows=1, table_cols=len(texts), table_cells=[texts],
                    role_confidence=0.7)
         )
+
+def _strip_display_head(ln) -> tuple | None:
+    """Split leading prose + trailing coda off a display-math line.
+
+    ``equation to be in y = mx + b form?`` becomes head (prose)
+    ``equation to be in``, math ``y = mx + b``, tail (prose) ``form?`` —
+    spans are regrouped, never reworded, so original spacing survives.
+    Only fires when the head holds >=2 ordinary words with no relation
+    ink, the middle is a complete equation (relation with operands on
+    both sides), and the tail is a short coda (<=2 words). Genuine
+    equations open with math ink; inline mentions have empty heads or
+    long narrating tails — both keep the line whole.
+    Returns ``(head | None, math, tail | None)``; ``None`` = keep whole.
+    """
+    spans = list(getattr(ln, "spans", []) or [])
+    if not spans:
+        return None
+    try:
+        body = max((s.size for s in spans if s.text.strip()), default=0.0)
+    except Exception:  # noqa: BLE001 — no sizes, no strip
+        body = 0.0
+
+    def _prose_span(s) -> bool:
+        t = str(getattr(s, "text", "") or "")
+        if not t.strip() or _RELATION_RE.search(t):
+            return False
+        if len(re.findall(r"[A-Za-z]{2,}", t)) < 1:
+            return False
+        f = str(getattr(s, "font", "") or "")
+        if "Symbol" in f or "Math" in f or "Cambria" in f:
+            return False
+        if bool(getattr(s, "is_italic", False)):
+            return False
+        try:
+            if body and float(s.size or 0) < body - 0.5:
+                return False
+        except Exception:  # noqa: BLE001 — size probe is best effort
+            pass
+        return getattr(s, "script_role", "none") == "none"
+
+    n = len(spans)
+    i = 0
+    while i < n and (not str(spans[i].text or "").strip() or _prose_span(spans[i])):
+        i += 1
+    j = n - 1
+    while j >= i and (not str(spans[j].text or "").strip() or _prose_span(spans[j])):
+        j -= 1
+    if i == 0 or j < i:
+        return None
+    head, run, tail = spans[:i], spans[i:j + 1], spans[j + 1:]
+    head_text = "".join(s.text for s in head)
+    if len(re.findall(r"[A-Za-z]{2,}", head_text)) < 2:
+        return None
+    if _RELATION_RE.search(head_text) or _looks_like_math(head_text):
+        return None
+    tail_text = "".join(s.text for s in tail)
+    if tail_text.strip() and (
+        _RELATION_RE.search(tail_text)
+        or len(re.findall(r"[A-Za-z]{2,}", tail_text)) > 2
+    ):
+        return None
+    run_text = "".join(s.text for s in run)
+    if not _RELATION_RE.search(run_text) or not _has_operands_both_sides(run_text):
+        return None
+    if len(re.findall(r"[A-Za-z]{3,}", run_text)) >= 2:
+        return None
+    if not any(_RELATION_RE.search(str(getattr(s, "text", "") or "")) for s in run):
+        return None
+    from learning_platform.pipeline.document.models import Line as _Line
+
+    y0, y1 = ln.bbox[1], ln.bbox[3]
+
+    def _mk(ss, math: bool):
+        if not ss:
+            return None
+        xs = [s.bbox[0] for s in ss] + [s.bbox[2] for s in ss]
+        return _Line(spans=list(ss), bbox=(min(xs), y0, max(xs), y1),
+                     bullet="none", is_display_math=bool(math),
+                     symbol_ink=ln.symbol_ink,
+                     reading_index=ln.reading_index,
+                     stream_index=ln.stream_index,
+                     grid_col=int(getattr(ln, "grid_col", -1)),
+                     grid_row=int(getattr(ln, "grid_row", -1)))
+
+    return _mk(head, False), _mk(run, True), _mk(tail, False)
+
+
+def _reclaim_row_fragments(layout: PageLayout) -> None:
+    """Move row-band orphans into their equation line.
+
+    Twin extraction strands ink beside its row: a lowered 't' filed as
+    its own line next to its equation ('Δv/t' loses its denominator), a
+    closing ')' stranded past the line end ('(...)(t' never closes), a
+    subscript shard ('ave.') split off its base row ('v_ave. =' loses
+    its head). A short line (few glyphs, no relation of its own, no
+    full-size words) that shares a display-math line's y-band and sits
+    inside its x-range (or touches its edge within half a line pitch)
+    belongs to that equation: first drop spans duplicating the host's
+    ink (same text, ≥80% box overlap — the same ink twice), then move
+    survivors in with positional interleave (never a re-sort). Hosts are
+    display-math lines only; word remainders and relation anchors never
+    move. Emptied lines drop downstream. All geography is relative —
+    bands, overlaps, and the host's own height — never points.
+    """
+    for col in layout.columns:
+        for block in list(col.blocks):
+            if block.kind != BlockKind.PROSE or block not in col.blocks:
+                continue
+            for frag in list(block.lines):
+                if frag not in block.lines:
+                    continue
+                # Display-math shards ('ave.') ride along: only complete
+                # equations stay out, and completeness is a relation, so
+                # relation-bearing lines never move. Bullets never move.
+                if frag.bullet != "none":
+                    continue
+                ftext = (frag.text or "").strip()
+                if not ftext or len(ftext) > 8:
+                    continue
+                if _RELATION_RE.search(ftext):
+                    continue  # anchors keep their own node
+                if not any((s.text or "").strip() for s in frag.spans):
+                    continue
+                _fh = max(frag.bbox[3] - frag.bbox[1], 0.1)
+                best = None
+                for ocol in layout.columns:
+                    for ob in ocol.blocks:
+                        if ob.kind in (BlockKind.FIGURE, BlockKind.TABLE,
+                                      BlockKind.HEADING, BlockKind.MATRIXED_GROUP,
+                                      BlockKind.LINED_FIELD_GROUP):
+                            continue
+                        for ln in ob.lines:
+                            if ln is frag or not ln.is_display_math:
+                                continue
+                            if ln.bullet != "none":
+                                continue
+                            _gc1 = int(getattr(frag, "grid_col", -1))
+                            _gc2 = int(getattr(ln, "grid_col", -1))
+                            if _gc1 >= 0 and _gc2 >= 0 and _gc1 != _gc2:
+                                continue
+                            _h = max(ln.bbox[3] - ln.bbox[1], 0.1)
+                            _yov = (min(frag.bbox[3], ln.bbox[3])
+                                    - max(frag.bbox[1], ln.bbox[1]))
+                            if _yov <= 0.5 * min(_fh, _h):
+                                continue
+                            _ov = (min(frag.bbox[2], ln.bbox[2])
+                                   - max(frag.bbox[0], ln.bbox[0]))
+                            _fw = max(frag.bbox[2] - frag.bbox[0], 0.1)
+                            if _ov >= 0.5 * _fw:
+                                _score = 0.0
+                            else:
+                                _gap = (ln.bbox[0] - frag.bbox[2]
+                                        if frag.bbox[0] >= ln.bbox[0]
+                                        else frag.bbox[0] - ln.bbox[2])
+                                if _gap < 0 or _gap > 0.5 * max(_fh, _h):
+                                    continue
+                                _score = _gap
+                            if best is None or _score < best[0]:
+                                best = (_score, ob, ln)
+                if best is None:
+                    continue
+                _, host_block, host_line = best
+                # Twin-dedupe inside the pair: drop fragment spans that
+                # repeat the host's ink (same text, ≥80% box overlap).
+                # Same glyph twice is one glyph; neighbors merely
+                # touching ('t t') never overlap and always survive.
+                _keep: list = []
+                for s in frag.spans:
+                    _st = (s.text or "").strip()
+                    if not _st:
+                        continue
+                    _dup = False
+                    try:
+                        _sx0, _sy0, _sx1, _sy1 = (float(v) for v in s.bbox)
+                    except (TypeError, ValueError):
+                        _keep.append(s)
+                        continue
+                    _sa = max(_sx1 - _sx0, 0.0) * max(_sy1 - _sy0, 0.0)
+                    for _h in host_line.spans:
+                        if (_h.text or "").strip() != _st:
+                            continue
+                        try:
+                            _hx0, _hy0, _hx1, _hy1 = (float(v) for v in _h.bbox)
+                        except (TypeError, ValueError):
+                            continue
+                        _iw = min(_sx1, _hx1) - max(_sx0, _hx0)
+                        _ih = min(_sy1, _hy1) - max(_sy0, _hy0)
+                        if _iw <= 0 or _ih <= 0:
+                            continue
+                        _ha = max(_hx1 - _hx0, 0.0) * max(_hy1 - _hy0, 0.0)
+                        if _sa > 0 and _ha > 0 and (_iw * _ih) >= 0.8 * min(_sa, _ha):
+                            _dup = True
+                            break
+                    if not _dup:
+                        _keep.append(s)
+                if not _keep:
+                    block.lines.remove(frag)
+                    continue
+                _rtext = "".join((s.text or "") for s in _keep)
+                if len(_rtext.strip()) > 4 or _RELATION_RE.search(_rtext):
+                    continue
+                _hmed = _line_med_size(host_line)
+                if any(re.fullmatch(r"[A-Za-z]{3,}", (s.text or "").strip() or " ")
+                        and (s.size or 0) > 0.9 * (_hmed or 0.0)
+                        for s in _keep if (s.text or "").strip()):
+                    continue  # word remainders never move
+                for s in _keep:
+                    k = len(host_line.spans)
+                    while k > 0 and host_line.spans[k - 1].bbox[0] > s.bbox[0] + 0.5:
+                        k -= 1
+                    host_line.spans.insert(k, s)
+                host_line.bbox = (
+                    min(host_line.bbox[0], frag.bbox[0]),
+                    min(host_line.bbox[1], frag.bbox[1]),
+                    max(host_line.bbox[2], frag.bbox[2]),
+                    max(host_line.bbox[3], frag.bbox[3]))
+                host_block.bbox = (
+                    min(host_block.bbox[0], block.bbox[0]),
+                    min(host_block.bbox[1], block.bbox[1]),
+                    max(host_block.bbox[2], block.bbox[2]),
+                    max(host_block.bbox[3], block.bbox[3]))
+                block.lines.remove(frag)
+
 
 def _split_math_anchors(layout: PageLayout) -> None:
     """Split equation ink off prose lines (preserve-or-promote).
@@ -1567,12 +1831,28 @@ def _split_math_anchors(layout: PageLayout) -> None:
     _anchor = _re.compile(r"[=≠≤≥≈∝+\-−×÷*/→]")
     for col in layout.columns:
         for block in col.blocks:
-            if block.kind in (BlockKind.FIGURE, BlockKind.TABLE, BlockKind.HEADING):
+            if block.kind in (BlockKind.FIGURE, BlockKind.TABLE, BlockKind.HEADING,
+                                BlockKind.MATRIXED_GROUP, BlockKind.LINED_FIELD_GROUP):
                 continue
             new_lines: list = []
             for ln in list(block.lines):
-                if ln.is_display_math or not ln.spans:
+                if not ln.spans:
                     new_lines.append(ln)
+                    continue
+                if ln.is_display_math:
+                    # Leading prose stays prose: a display line opening with
+                    # ordinary words keeps its head (and short coda) outside
+                    # the equation instead of absorbing them as math.
+                    _parts = _strip_display_head(ln)
+                    if _parts is None:
+                        new_lines.append(ln)
+                    else:
+                        _h, _m, _t = _parts
+                        if _h is not None:
+                            new_lines.append(_h)
+                        new_lines.append(_m)
+                        if _t is not None:
+                            new_lines.append(_t)
                     continue
                 if not _anchor.search(ln.text or ""):
                     new_lines.append(ln)
@@ -1688,8 +1968,20 @@ def _split_math_anchors(layout: PageLayout) -> None:
                         if tln:
                             new_lines.append(tln)
                     elif tail:
-                        # Trailing punct/operators rejoin the math run.
-                        if m is not None:
+                        tail_text = "".join(s.text for s in tail)
+                        if tail_text.strip() and all(
+                            ch in ")]}.,;:!?\"'’‘" or not ch.strip()
+                            for ch in tail_text
+                        ):
+                            # Closer-only coda ('.)', ',') splits off as its
+                            # own prose line so the equation latex stays
+                            # clean; other tails (operators, whitespace)
+                            # rejoin the math run as before.
+                            tln = _mk(tail, False)
+                            if tln:
+                                new_lines.append(tln)
+                        elif m is not None:
+                            # Trailing punct/operators rejoin the math run.
                             m.spans.extend(list(tail))
                     done = True
                     break
@@ -1720,7 +2012,8 @@ def _merge_math_groups(layout: PageLayout) -> None:
     block; emptied blocks drop downstream.
     """
     cand_blocks = [b for b in layout.blocks_in_order()
-                   if b.kind not in (BlockKind.FIGURE, BlockKind.TABLE, BlockKind.HEADING)]
+                   if b.kind not in (BlockKind.FIGURE, BlockKind.TABLE, BlockKind.HEADING,
+                                        BlockKind.MATRIXED_GROUP, BlockKind.LINED_FIELD_GROUP)]
     items: list = []  # (block, line)
     for b in cand_blocks:
         for ln in b.lines:
@@ -1855,10 +2148,18 @@ def _merge_math_groups(layout: PageLayout) -> None:
             acc = [members[0]]
             for i in members[1:]:
                 cur = items[i][1]
-                acc_text = "\n".join(items[k][1].text for k in acc)
-                rest_text = _strip_text(cur)
+                acc_text = _judge_text("\n".join(items[k][1].text for k in acc))
+                rest_text = _judge_text(_strip_text(cur))
+                # A row that opens with an operator is a continuation of the
+                # accumulated work (a/b = c/d = e/f chains on) — never a
+                # split point, however complete it looks alone. Split only
+                # when both sides are complete equations AND the new row
+                # opens with an operand (genuinely stacked statements).
+                rest_opens_op = bool(_LEADING_OP_RE.match(
+                    _strip_text(cur).lstrip()))
                 if (_RELATION_RE.search(acc_text) and _has_operands_both_sides(acc_text)
-                        and _RELATION_RE.search(rest_text) and _has_operands_both_sides(rest_text)):
+                        and _RELATION_RE.search(rest_text) and _has_operands_both_sides(rest_text)
+                        and not rest_opens_op):
                     runs.append([i])
                     acc = [i]
                     continue
@@ -1867,8 +2168,33 @@ def _merge_math_groups(layout: PageLayout) -> None:
         for run in runs:
             run_lines = [items[i] for i in run]
             joined = "\n".join(ln.text for _, ln in run_lines)
-            if (_RELATION_RE.search(joined) and _has_operands_both_sides(joined)
-                    and not _is_sentence(joined)):
+            # Judge the equation on its core lines only: admitted frags are
+            # sub-pieces by construction, and a frag's trailing prose
+            # punctuation ('ave.') must not sentence-kill the run the way
+            # a narrating sentence ('no y-intercept (b = 0).') kills its own
+            # single-line run. Frags still ride into the equation.
+            core = "\n".join(ln.text for _, ln in run_lines
+                             if id(ln) not in frag_ids)
+            judge = _judge_text(core if core.strip() else joined)
+            # Visual-order second opinion: extraction can strand a row's
+            # head after its tail ('v_ave.' lands right of '= vo + v'),
+            # so a relation-led row fails both-sides for want of a left
+            # operand it actually has. Judge the x-sorted per-line text
+            # too; either order passing admits the run. Sorting an
+            # already-ordered line is identity, so ordered rows judge
+            # exactly as before — strictly additive, never a demotion.
+            _xcore = "\n".join(
+                "".join(s.text for s in sorted(ln.spans, key=lambda s: s.bbox[0]))
+                for _, ln in run_lines if id(ln) not in frag_ids)
+            if not _xcore.strip():
+                _xcore = "\n".join(
+                    "".join(s.text for s in sorted(ln.spans, key=lambda s: s.bbox[0]))
+                    for _, ln in run_lines)
+            xjudge = _judge_text(_xcore)
+            if ((_RELATION_RE.search(judge) and _has_operands_both_sides(judge)
+                    and not _is_sentence(judge))
+                    or (_RELATION_RE.search(xjudge) and _has_operands_both_sides(xjudge)
+                        and not _is_sentence(xjudge))):
                 first_b, first_ln = run_lines[0]
                 # Positional interleave: shard lines overlap the host in
                 # x, so line-append order strands subscripts at the tail.
@@ -1885,6 +2211,46 @@ def _merge_math_groups(layout: PageLayout) -> None:
                 y0 = min(ln.bbox[1] for _, ln in run_lines)
                 x1 = max(ln.bbox[2] for _, ln in run_lines)
                 y1 = max(ln.bbox[3] for _, ln in run_lines)
+                # Trailing sentence closers ('.)', '.', ',') are coda, not
+                # math: peel closer-only spans BEFORE constructing the
+                # equation line (pydantic copies the span list, so peeling
+                # afterwards would leave them inside the equation). Stops
+                # at any span carrying alnum ink, so decimals ('53.1')
+                # and word codas stay put. Keeps at least one span: a
+                # relation can never be a closer. Trailing whitespace
+                # carries no ink and is dropped so it cannot block the peel.
+                # A closer matched to a paren opened in-line is math
+                # ('(t)' stays whole); only unmatched closers and bare
+                # punctuation peel ('...).' still sheds its tail).
+                _matched: set = set()
+                _stack: list = []
+                _pairs = {")": "(", "]": "[", "}": "{"}
+                for _si, _ss in enumerate(spans):
+                    for _ci, _ch in enumerate(str(getattr(_ss, "text", "") or "")):
+                        if _ch in "([{":
+                            _stack.append((_ch, _si, _ci))
+                        elif _ch in ")]}":
+                            if _stack and _stack[-1][0] == _pairs[_ch]:
+                                _stack.pop()
+                                _matched.add((_si, _ci))
+                coda: list = []
+                while len(spans) > 1:
+                    t = str(getattr(spans[-1], "text", "") or "")
+                    if not t.strip():
+                        spans.pop()
+                        continue
+                    if not all(ch in ")]}.,;:!?\"'’‘" for ch in t.strip()):
+                        break
+                    _si = len(spans) - 1
+                    _has_matched = any(
+                        (_si, _ci) in _matched
+                        for _ci, _ch in enumerate(t) if _ch in ")]}")
+                    if _has_matched:
+                        break  # matched closer: math, not coda
+                    coda.insert(0, spans.pop())
+                if spans:
+                    xs = [s.bbox[0] for s in spans] + [s.bbox[2] for s in spans]
+                    x0, x1 = min(xs), max(xs)
                 nl = Line(spans=spans, bbox=(x0, y0, x1, y1),
                           bullet="none", is_display_math=True,
                           grid_col=int(getattr(first_ln, "grid_col", -1)),
@@ -1895,6 +2261,34 @@ def _merge_math_groups(layout: PageLayout) -> None:
                 if any(id(ln) in frag_ids for _, ln in run_lines):
                     nl.reorder_reason = "grid_fallback"
                 first_b.lines[first_b.lines.index(first_ln)] = nl
+                if coda:
+                    # The coda gets its own prose block right after the
+                    # equation's block — never inside it. Sharing the block
+                    # would flip the block kind back to PROSE downstream
+                    # (kind finalizes on all-lines-math) and swallow the
+                    # equation into a paragraph node.
+                    from learning_platform.pipeline.document.models import Block as _Block
+                    cxs = [s.bbox[0] for s in coda] + [s.bbox[2] for s in coda]
+                    tail_ln = Line(
+                        spans=coda, bbox=(min(cxs), y0, max(cxs), y1),
+                        bullet="none", is_display_math=False,
+                        symbol_ink=first_ln.symbol_ink,
+                        reading_index=first_ln.reading_index,
+                        stream_index=first_ln.stream_index,
+                        grid_col=int(getattr(first_ln, "grid_col", -1)),
+                        grid_row=int(getattr(first_ln, "grid_row", -1)))
+                    tail_block = _Block(
+                        kind=BlockKind.PROSE, lines=[tail_ln],
+                        bbox=tuple(tail_ln.bbox),
+                        grid_col=tail_ln.grid_col, grid_row0=tail_ln.grid_row,
+                        grid_row1=tail_ln.grid_row,
+                        role_confidence=first_b.role_confidence)
+                    for _col in layout.columns:
+                        if first_b in _col.blocks:
+                            _col.blocks.insert(
+                                _col.blocks.index(first_b) + 1, tail_block)
+                            break
+                    touched.add(id(first_b))
                 first_b.bbox = (
                     min(first_b.bbox[0], x0), min(first_b.bbox[1], y0),
                     max(first_b.bbox[2], x1), max(first_b.bbox[3], y1),
@@ -2002,7 +2396,8 @@ def _segregate_chrome(layout: PageLayout) -> None:
     chrome: dict[str, list] = {"header": [], "footer": [], "rail": []}
     for b in layout.blocks_in_order():
         if b.kind in (BlockKind.FIGURE, BlockKind.TABLE, BlockKind.HEADING,
-                      BlockKind.BULLET_LIST):
+                      BlockKind.BULLET_LIST, BlockKind.MATRIXED_GROUP,
+                      BlockKind.LINED_FIELD_GROUP):
             continue
         keep = []
         for ln in b.lines:
@@ -2111,7 +2506,8 @@ def _attach_labels(layout: PageLayout) -> None:
     for col in layout.columns:
         for block in col.blocks:
             if block.kind in (BlockKind.FIGURE, BlockKind.TABLE,
-                              BlockKind.EQUATION_SET):
+                              BlockKind.EQUATION_SET, BlockKind.MATRIXED_GROUP,
+                              BlockKind.LINED_FIELD_GROUP):
                 continue
             keep = []
             for idx, line in enumerate(block.lines):
@@ -2271,7 +2667,8 @@ def _dedupe_label_flow(layout: PageLayout) -> None:
     labeled_boxes = [f.bbox for f in figs if f.labels]
     for b in layout.blocks_in_order():
         if b.kind in (BlockKind.FIGURE, BlockKind.TABLE, BlockKind.HEADING,
-                      BlockKind.EQUATION_SET):
+                      BlockKind.EQUATION_SET, BlockKind.MATRIXED_GROUP,
+                      BlockKind.LINED_FIELD_GROUP):
             continue
         keep = []
         for ln in b.lines:
@@ -2360,7 +2757,8 @@ def _near_labeled(box: tuple, labeled_boxes: list) -> bool:
 
 def _finalize_roles(layout: PageLayout) -> None:
     for block in layout.blocks_in_order():
-        if block.kind in (BlockKind.FIGURE, BlockKind.TABLE, BlockKind.HEADING):
+        if block.kind in (BlockKind.FIGURE, BlockKind.TABLE, BlockKind.HEADING,
+                                BlockKind.MATRIXED_GROUP, BlockKind.LINED_FIELD_GROUP):
             continue
         if block.lines and all(ln.is_display_math for ln in block.lines):
             block.kind = BlockKind.EQUATION_SET
