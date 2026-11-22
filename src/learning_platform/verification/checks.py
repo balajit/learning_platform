@@ -40,6 +40,9 @@ DEFAULT_THRESHOLDS = {
     # Relative-placement slop as a fraction of member height (never points):
     # relations holding within this slop pass; beyond 2x slop is gross.
     "placement_slop_ratio": 0.25,
+    # Relative-placement pile-on bound: at most this many findings per node.
+    # One defect per node is enough signal; the rest is spam.
+    "placement_max_items_per_node": 3,
 }
 
 
@@ -1303,9 +1306,22 @@ def check_relative_placement(nodes: list[dict], page_no: int,
     skipped, never flagged.
     """
     slop_ratio = float(th.get("placement_slop_ratio", 0.25) or 0.25)
+    max_per_node = int(th.get("placement_max_items_per_node", 3) or 3)
     items: list[dict] = []
+    failed: set[str] = set()  # condemned nodes: already failed, no pile-on
+    per_node: dict[str, int] = {}
 
     def _item(sev: str, sub: str, msg: str, nids: list, rids: list | None = None) -> None:
+        if not nids:
+            return
+        first = str(nids[0])
+        if first in failed:
+            return  # condemned-node short-circuit
+        if per_node.get(first, 0) >= max_per_node:
+            return  # per-node cap: one defect per node is enough signal
+        per_node[first] = per_node.get(first, 0) + 1
+        if sev == "fail":
+            failed.add(first)
         items.append({"severity": sev, "subkind": sub, "message": msg,
                       "node_ids": [str(i) for i in nids],
                       "region_ids": [int(r) for r in (rids or [])]})
@@ -1374,26 +1390,66 @@ def check_relative_placement(nodes: list[dict], page_no: int,
                 if crosses and x_overlap > slop:
                     _item("fail", "internal-order",
                           f"member {b[5][:12]!r} crosses the vinculum", [nid])
-        # — scripts: promised direction vs their own base's baseline —
-        # A script answers to the base it sits beside (nearest x-overlap),
-        # never to the group baseline: a numerator's subscript sits above a
-        # fraction's denominator bottom and must not be judged against it.
+        # — scripts: promised direction vs their anchor's row band —
+        # A script answers to the base it sits beside, never to the group
+        # baseline: a numerator's subscript sits above a fraction's
+        # denominator bottom and must not be judged against it. Three
+        # filters keep the baseline honest, all relative, no points:
+        # blank boxes (inter-word spaces) carry no ink and never anchor;
+        # a base sharing the script's own box (double-stamped ink, e.g. a
+        # slash over its denominator cell) is the script itself, not a
+        # reference; and the anchor must sit on the script's promised
+        # side — strictly above a subscript's bottom, strictly below a
+        # superscript's. A same-level peer (stray ink from another row,
+        # a level-set denominator) can never be the baseline the script
+        # drops from or rises above. The baseline is the max bottom of
+        # what remains: the nearest row that actually carries the script.
+        def _iou(a: tuple, b: tuple) -> float:
+            ix0, iy0 = max(a[0], b[0]), max(a[1], b[1])
+            ix1, iy1 = min(a[2], b[2]), min(a[3], b[3])
+            if ix1 <= ix0 or iy1 <= iy0:
+                return 0.0
+            inter = (ix1 - ix0) * (iy1 - iy0)
+            ua = (a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - inter
+            return inter / ua if ua > 0 else 0.0
+
         bases = [b for b in members if b[4] not in ("sub", "super")]
         for b in members:
             if b[4] not in ("sub", "super"):
                 continue
-            near = [o for o in bases
-                    if min(b[2], o[2]) - max(b[0], o[0]) > -slop]
-            if not near:
-                if not bases:
-                    _item("fail", "internal-order",
-                          f"script {b[5][:12]!r} with no base in group", [nid])
+            bb = (b[0], b[1], b[2], b[3])
+            cands: list[tuple] = []
+            peer_only = False
+            for o in bases:
+                if min(b[2], o[2]) - max(b[0], o[0]) <= -slop:
                     continue
-                gap = min(max(0.0, o[0] - b[2], b[0] - o[2]) for o in bases)
-                _item("fail" if gap > 2 * slop else "degraded", "internal-order",
-                      f"script {b[5][:12]!r} detached from its base", [nid])
-                continue
-            baseline = max(o[3] for o in near)
+                if not o[5].strip():
+                    continue
+                if _iou(bb, (o[0], o[1], o[2], o[3])) > 0.5:
+                    peer_only = True
+                    continue
+                if b[4] == "sub" and not o[3] < b[3]:
+                    continue
+                if b[4] == "super" and not o[3] > b[3]:
+                    continue
+                cands.append(o)
+            if not cands:
+                if peer_only:
+                    continue  # nothing independent to judge against
+                near = [o for o in bases
+                        if min(b[2], o[2]) - max(b[0], o[0]) > -slop]
+                if not near:
+                    if not bases:
+                        _item("fail", "internal-order",
+                              f"script {b[5][:12]!r} with no base in group", [nid])
+                        continue
+                    gap = min(max(0.0, o[0] - b[2], b[0] - o[2]) for o in bases)
+                    _item("fail" if gap > 2 * slop else "degraded", "internal-order",
+                          f"script {b[5][:12]!r} detached from its base", [nid])
+                    continue
+                baseline = max(o[3] for o in near)
+            else:
+                baseline = max(o[3] for o in cands)
             # Tolerance scales with the script itself: a subscript drop is a
             # fraction of its own height, never of the tallest group member.
             sslop = slop_ratio * (b[3] - b[1])
@@ -1478,6 +1534,22 @@ def check_relative_placement(nodes: list[dict], page_no: int,
                 _item("fail" if (ix > 2 * slop and iy > 2 * slop) else "degraded",
                       "boundary-fusion",
                       "equation straddles its neighbor", [nid, i])
+    # Pair dedup: the same unordered node pair flagged from both directions
+    # (A straddles B + B straddles A) is one defect, not two. Keep the fail
+    # verdict when the pair disagrees, else the first record.
+    deduped: list[dict] = []
+    pair_at: dict[tuple, int] = {}
+    for it in items:
+        if it["subkind"] == "boundary-fusion" and len(it["node_ids"]) == 2:
+            key = (it["subkind"], frozenset(it["node_ids"]))
+            if key in pair_at:
+                j = pair_at[key]
+                if it["severity"] == "fail" and deduped[j]["severity"] != "fail":
+                    deduped[j] = it
+                continue
+            pair_at[key] = len(deduped)
+        deduped.append(it)
+    items = deduped
     gross = sum(1 for it in items if it["severity"] == "fail")
     ev = [f"placement_violations={len(items)} judged={judged} skipped={skipped}"]
     ev.extend(it["message"] for it in items[:3])
