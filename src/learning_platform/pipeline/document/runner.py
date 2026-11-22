@@ -10,6 +10,7 @@ envelopes in page rows.
 from __future__ import annotations
 
 import logging
+from collections import Counter
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import async_sessionmaker
@@ -25,6 +26,251 @@ STAGE_RESOLVE = "resolve"
 STAGE_VERIFY = "verify"
 STAGE_STRUCTURE = "structure"
 STAGE_ATTACH = "attach"
+
+# Extraction-loop budget: a page gets at most this many segment→verify
+# attempts. Attempt 1 is today's chain; attempts 2+ apply scoped repairs
+# to issue areas only. Count, not a measurement: same on every document.
+MAX_EXTRACTION_ATTEMPTS = 3
+
+# (check, subkind) -> repair families. Unmapped checks are flag-only:
+# their areas never trigger a repair attempt (segment-level geometry or
+# typing issues no resolve pass can fix — flagging is the correct action).
+_REPAIR_DISPATCH: dict[tuple[str, str], list[str]] = {
+    ("relative_placement", "internal-order"): ["math", "rejoin"],
+    ("relative_placement", "boundary-fusion"): ["split"],
+    ("relative_placement", "boundary-swallow"): ["rejoin"],
+    ("fusion", ""): ["split"],
+    ("shatter", ""): ["rejoin"],
+}
+
+
+def _block_tokens(blk: object) -> list[str]:
+    """Ink characters of a block (lines, figure labels, caption).
+
+    Character-level, whitespace excluded: joins legitimately remove spaces
+    ("v o" -> "vo") without dropping ink, so the token stream would cry
+    wolf. Order-insensitive by construction — order is layout, not ink.
+    """
+    chars: list[str] = []
+    for ln in getattr(blk, "lines", []) or []:
+        chars.extend(ch for ch in str(getattr(ln, "text", "") or "") if not ch.isspace())
+    for lb in getattr(blk, "labels", []) or []:
+        chars.extend(ch for ch in str(getattr(lb, "text", "") or "") if not ch.isspace())
+    caption = getattr(blk, "caption", "") or ""
+    if caption:
+        chars.extend(ch for ch in str(caption) if not ch.isspace())
+    return chars
+
+
+def _page_tokens(layout: PageLayout) -> Counter[str]:
+    """Multiset of a layout's ink tokens; the loop's drop detector."""
+    toks: list[str] = []
+    for blk in layout.blocks_in_order():
+        toks.extend(_block_tokens(blk))
+    return Counter(toks)
+
+
+def _repair_plan(layout: PageLayout) -> dict[str, set[int]]:
+    """Group repairable findings by family: family -> implicated block set."""
+    plan: dict[str, set[int]] = {}
+    for f in layout.findings:
+        if f.severity not in ("degraded", "fail") or f.block_index < 0:
+            continue
+        for fam in _REPAIR_DISPATCH.get((f.check, f.subkind), ()):
+            plan.setdefault(fam, set()).add(f.block_index)
+    return plan
+
+
+def _apply_scoped_repairs(layout: PageLayout, plan: dict[str, set[int]]
+                        ) -> tuple[PageLayout, dict]:
+    """Run repair families; reconcile every block outside the issue areas.
+
+    Implicated blocks plus their flat-order neighbors stay writable (joins
+    legitimately pull neighbor lines in; splits legitimately subdivide
+    them). All other blocks are guarded: after the passes, each guarded
+    block keeps only lines that are unchanged or carry ink migrated in
+    from writable blocks. Identity is tracked with live pre-repair ids
+    (deep copies get fresh ids, so snapshot ids never match); content
+    comparison is by value. Snapshot lines that moved out to writable
+    blocks stay moved (never duplicated back); snapshot lines gone
+    page-wide are rescued in place. Unrelated guarded splits revert to
+    their snapshot lines. Unrescuable losses are reported, never hidden.
+    Returns the layout plus a report dict for the dry run.
+    """
+    from learning_platform.pipeline.document.resolve import repair_blocks
+
+    flat = layout.blocks_in_order()
+    involved: set[int] = set().union(*plan.values()) if plan else set()
+    keep = {i for b in involved for i in (b - 1, b, b + 1) if 0 <= i < len(flat)}
+    # Snapshot guarded blocks: content copies plus LIVE pre-repair ids
+    # (copies get fresh ids, so only live ids match post-repair objects).
+    snaps: dict[int, tuple[int, int, int, object, set[int], list[set[int]]]] = {}
+    for i, blk in enumerate(flat):
+        if i in keep:
+            continue
+        ci, bi = next((c, b) for c, col in enumerate(layout.columns)
+                      for b, bb in enumerate(col.blocks) if bb is blk)
+        orig_line_ids = set()
+        orig_line_spans: list[set[int]] = []
+        for ln in blk.lines:
+            orig_line_ids.add(id(ln))
+            orig_line_spans.append({id(sp) for sp in (getattr(ln, "spans", []) or [])})
+        snaps[id(blk)] = (i, ci, bi, blk.model_copy(deep=True), orig_line_ids, orig_line_spans)
+    writable_span_ids: set[int] = set()
+    for i, blk in enumerate(flat):
+        if i in keep or i in involved:
+            for ln in blk.lines:
+                for sp in getattr(ln, "spans", []) or []:
+                    writable_span_ids.add(id(sp))
+    families = sorted(plan)
+    ran = repair_blocks(layout, families)
+    flat = layout.blocks_in_order()
+    pos2d: dict[int, tuple[int, int]] = {}
+    for ci, col in enumerate(layout.columns):
+        for bi, blk in enumerate(col.blocks):
+            pos2d.setdefault(id(blk), (ci, bi))
+    by_id = {id(b): b for b in flat}
+    report: dict[str, list] = {"migrated": [], "reverted_splits": [],
+                               "rescued": [], "restructured": []}
+    # Phase 1: reconcile in-place guarded blocks (drops only; no re-adds
+    # yet so moved-out lines cannot be duplicated back).Vanished blocks
+    # are collected for phase 2.
+    pending: list[tuple[int, int, int, object, list[set[int]]]] = []
+    for oid, (pre_i, pre_ci, pre_bi, copy, orig_ids, orig_spans) in snaps.items():
+        blk = by_id.get(oid)
+        if blk is None:
+            hit = next((b for b in flat if b == copy), None)
+            if hit is not None:
+                report["restructured"].append(pre_i)
+                continue
+            pending.append((pre_i, pre_ci, pre_bi, copy, orig_spans))
+            continue
+        kept: list = []
+        for ln in blk.lines:
+            if id(ln) in orig_ids and any(ln == cl for cl in copy.lines):
+                kept.append(ln)
+            elif any(id(sp) in writable_span_ids
+                     for sp in (getattr(ln, "spans", []) or [])):
+                kept.append(ln)
+                report["migrated"].append(pre_i)
+        if len(kept) != len(blk.lines):
+            report["reverted_splits"].append(pre_i)
+        ci, bi = pos2d[oid]
+        layout.columns[ci].blocks[bi].lines[:] = kept
+    # Phase 2: rescue snapshot lines missing page-wide (moved-out lines
+    # stay moved; genuinely dropped ink is replanted and reported).
+    flat = layout.blocks_in_order()
+    page_span_ids = {id(sp) for b in flat for ln in b.lines
+                     for sp in (getattr(ln, "spans", []) or [])}
+
+    def _rescue_into(block_pre_i: int, copy: object, orig_spans: list[set[int]],
+                     host: list) -> None:
+        for idx, (cln, ss) in enumerate(zip(copy.lines, orig_spans, strict=False)):
+            if not ss or (ss & page_span_ids):
+                continue
+            host.insert(min(idx, len(host)), cln)
+            page_span_ids.update(ss)
+            report["rescued"].append(block_pre_i)
+
+    for oid, (pre_i, _pre_ci, _pre_bi, copy, _orig_ids, orig_spans) in snaps.items():
+        blk = by_id.get(oid)
+        if blk is None:
+            continue  # handled as pending below
+        _rescue_into(pre_i, copy, orig_spans, blk.lines)
+    for pre_i, pre_ci, pre_bi, copy, orig_spans in pending:
+        missing = [cln for cln, ss in zip(copy.lines, orig_spans, strict=False)
+                   if ss and not (ss & page_span_ids)]
+        if not missing:
+            report["restructured"].append(pre_i)
+            continue
+        nb = copy.model_copy(deep=True)
+        nb.lines = [cln for cln, ss in zip(nb.lines, orig_spans, strict=False)
+                    if ss and not (ss & page_span_ids)]
+        cols = layout.columns
+        ci = min(pre_ci, len(cols) - 1)
+        cols[ci].blocks.insert(min(pre_bi, len(cols[ci].blocks)), nb)
+        page_span_ids.update(id(sp) for ln in nb.lines
+                             for sp in (getattr(ln, "spans", []) or []))
+        report["rescued"].append(pre_i)
+    return layout, {"families": families, "ran": ran, **_sorted_report(report)}
+
+
+def _sorted_report(report: dict[str, list]) -> dict[str, list]:
+    return {k: (sorted(v) if v and all(isinstance(x, int) for x in v) else v)
+            for k, v in report.items()}
+
+
+
+def extract_page_layout(page, abs_path: str,
+                        *, max_attempts: int = MAX_EXTRACTION_ATTEMPTS,
+                        ) -> tuple[PageLayout, list[dict]]:
+    """Segment → verify a page, repairing issue areas up to a fixed budget.
+
+    Attempt 1 is the standard chain. Later attempts apply only the repair
+    families dispatched from the previous attempt's repairable findings,
+    with snapshot/restore guarding every block outside the issue areas,
+    then re-emit and re-verify against the native PDF view. A repair that
+    drops ink page-wide is discarded on the spot (the guard reports what
+    moved where). Keeps the layout with the fewest issues (ties keep the
+    earlier attempt); stops early on zero issues, on no improvement, or
+    when nothing is repairable. Returns the winning layout plus
+    per-attempt history for the dry run.
+    """
+    from learning_platform.pipeline.document.detect import detect_page
+    from learning_platform.pipeline.document.resolve import resolve_page
+    from learning_platform.pipeline.document.segment import segment_page
+    from learning_platform.pipeline.document.verify import count_issues, verify_layout
+
+    layout = resolve_page(detect_page(segment_page(page), page), page)
+    layout = verify_layout(abs_path, layout)
+    first = count_issues(layout)
+    history = [{"attempt": 1, "issues": first, "families": [],
+                "blocks": [], "passes": [], "untouched_ok": True, "ink_ok": True,
+                "discarded": False}]
+    best = layout.model_copy(deep=True)
+    best_count, prev = first, first
+    for attempt in range(2, max_attempts + 1):
+        plan = _repair_plan(layout)
+        if not plan:
+            break
+        pre_ink = _page_tokens(layout)
+        pre_layout = layout.model_copy(deep=True)
+        layout, rep = _apply_scoped_repairs(layout, plan)
+        ink_ok = _page_tokens(layout) == pre_ink
+        if not ink_ok:
+            # A repair dropped ink — never keep it. Revert to pre-repair,
+            # record the discarded attempt for the dry run, and stop: a
+            # pass that deletes ink will not improve on retry.
+            layout = pre_layout
+            history.append({"attempt": attempt, "issues": count_issues(layout),
+                            "families": sorted(plan),
+                            "blocks": sorted({b for bs in plan.values() for b in bs}),
+                            "passes": rep["ran"], "untouched_ok": False,
+                            "migrated": rep["migrated"],
+                            "reverted_splits": rep["reverted_splits"],
+                            "rescued": rep["rescued"],
+                            "restructured": rep["restructured"],
+                            "ink_ok": False, "discarded": True})
+            break
+        del layout.findings[:]
+        layout = verify_layout(abs_path, layout)
+        n = count_issues(layout)
+        families = sorted(plan)
+        blocks = sorted({b for bs in plan.values() for b in bs})
+        history.append({"attempt": attempt, "issues": n, "families": families,
+                        "blocks": blocks, "passes": rep["ran"],
+                        "untouched_ok": True,
+                        "migrated": rep["migrated"],
+                        "reverted_splits": rep["reverted_splits"],
+                        "rescued": rep["rescued"],
+                        "restructured": rep["restructured"],
+                        "ink_ok": True, "discarded": False})
+        if n < best_count:
+            best, best_count = layout.model_copy(deep=True), n
+        if n == 0 or n >= prev:
+            break
+        prev = n
+    return best, history
 
 
 async def run_pipeline(

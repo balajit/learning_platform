@@ -116,6 +116,64 @@ def resolve_page(layout: PageLayout, page=None) -> PageLayout:
     return layout
 
 
+# Repair families for the area-scoped extraction loop (runner.extract_page_layout).
+# Each family re-runs only the resolve passes capable of fixing its issue
+# class; the loop snapshot-restores every block outside the implicated
+# areas, so these passes can never perturb good ink. Unmapped checks are
+# flag-only by design (segment-level or typing issues need no resolve).
+REPAIR_FAMILIES: dict[str, list[str]] = {
+    "split": [
+        "_split_mixed_blocks",
+        "_split_head_lines",
+        "_split_ink_row_bullets",
+        "_split_straddling_blocks",
+        "_split_math_anchors",
+    ],
+    "rejoin": [
+        "_join_same_line_splits",
+        "_join_cross_column_seams",
+        "_rejoin_continuations",
+        "_reclaim_orphan_stubs",
+        "_reclaim_row_fragments",
+        "_join_inline_fragments",
+    ],
+    "math": [
+        "_merge_math_groups",
+        "_coalesce_formula_blocks",
+        "_coalesce_same_y_row_shards_grid",
+        "_split_math_anchors",
+        "_reclaim_row_fragments",
+        "_join_inline_fragments",
+    ],
+    "list": [
+        "_enforce_list_heads",
+        "_merge_list_runs",
+    ],
+}
+
+
+def repair_blocks(layout: PageLayout, families: list[str]) -> list[str]:
+    """Run scoped repair families on a layout; return executed pass names.
+
+    Best-effort per pass — a repair crash degrades to flag-only, never
+    blocks the pipeline (the loop keeps the pre-repair layout on ties).
+    """
+    ran: list[str] = []
+    for fam in families:
+        for name in REPAIR_FAMILIES.get(fam, ()):
+            fn = globals().get(name)
+            if not callable(fn):
+                continue
+            try:
+                fn(layout)
+            except Exception:  # noqa: BLE001 — repair never blocks extraction
+                _LOG.debug("repair pass %s failed; keeping pre-repair state", name,
+                           exc_info=True)
+                continue
+            ran.append(name)
+    return ran
+
+
 def _median_line_height(lines: list) -> float:
     heights = sorted((ln.bbox[3] - ln.bbox[1]) for ln in lines if ln.bbox[3] > ln.bbox[1])
     return (heights[len(heights) // 2] or 10.0) if heights else 10.0

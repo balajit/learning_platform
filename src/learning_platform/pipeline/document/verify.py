@@ -55,6 +55,15 @@ def _node_block_index(layout: PageLayout, nodes: list[dict]) -> dict[str, int]:
     return out
 
 
+def count_issues(layout: PageLayout) -> int:
+    """Findings with fail/degraded severity on one layout.
+
+    Shared by the extraction loop, the dry run, and persistence — one
+    counting rule everywhere, so the gate never disagrees with itself.
+    """
+    return sum(1 for f in layout.findings if f.severity in ("degraded", "fail"))
+
+
 def verify_layout(abs_path: str, layout: PageLayout) -> PageLayout:
     """Harness-check one resolved layout; attach findings; return it."""
     nodes = emit_nodes(layout)

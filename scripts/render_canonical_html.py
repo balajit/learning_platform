@@ -717,6 +717,13 @@ section.page{border-top:2px solid #e5e7eb;margin-top:10px}
 .k-figure{border-style:dashed}.k-table{border-style:dotted}.k-caption{border-style:dotted}.k-heading{border-style:solid;border-width:3px}
 body.hide-lines .ln{display:none}
 body.hide-tags .tag{display:none}
+table.dry-hist{border-collapse:collapse;font-size:12px;margin:6px 0;background:#fff}
+table.dry-hist td,table.dry-hist th{border:1px solid #e5e7eb;padding:2px 8px;
+text-align:left;font-family:ui-monospace,monospace}
+table.dry-hist th{background:#f3f4f6}
+.ln.culprit-fail{border:2px solid #dc2626;background:rgba(220,38,38,0.08)}
+.ln.culprit-degraded{border:2px solid #d97706;background:rgba(217,119,6,0.08)}
+.ln.culprit-region{border:2px dashed #2563eb;background:none}
 """
 
 _JS = """
@@ -761,6 +768,158 @@ function eqZoomReset() {
 """
 
 
+def _dry_run_main(abs_path: str, idxs: list[int], out: Path, args) -> int:
+    """Extraction-loop dry run: per-page loop history + culprit overlays.
+
+    Read-only (no DB writes): runs extract_page_layout on each page in
+    order — mirroring production, keeper state accumulating as the real
+    pipeline sees it — then renders the improvement story (attempt table,
+    culprit node boxes, native region boxes, finding messages) for
+    human verification before the loop ships with persistence.
+    """
+    import fitz  # noqa: PLC0415
+
+    from learning_platform.pipeline.document import emit as emit_mod  # noqa: PLC0415
+    from learning_platform.pipeline.document import segment as segment_mod  # noqa: PLC0415
+    from learning_platform.pipeline.document.runner import extract_page_layout  # noqa: PLC0415
+    from learning_platform.verification.ground_truth import extract_page_view  # noqa: PLC0415
+
+    segment_mod.clear_furniture_cache()
+    sections = []
+    doc = fitz.open(abs_path)
+    try:
+        w, h = float(doc[0].rect.width), float(doc[0].rect.height)
+        for i in idxs:
+            page = doc[i]
+            best, history = extract_page_layout(page, abs_path)
+            nodes = emit_mod.emit_nodes(best)
+            view = extract_page_view(abs_path, i + 1)
+            pix = page.get_pixmap(dpi=110)
+            buf = io.BytesIO(pix.tobytes("png"))
+            img_b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+            sections.append(_dry_run_section(i + 1, best, history, nodes, w, h, img_b64, view))
+            att = [(hh["attempt"], hh["issues"]) for hh in history]
+            print(f"page {i + 1}: attempts={att}", flush=True)
+    finally:
+        doc.close()
+
+    title = f"{_esc(Path(abs_path).name)} — extraction dry run (pages {args.pages})"
+    html_doc = (
+        "<!doctype html><html><head><meta charset='utf-8'>"
+        f"<title>{title}</title><style>{_CSS}</style></head><body>"
+        f"<h1>{title}</h1>"
+        "<div class='meta'>Loop: segment→verify, area-scoped repairs, max 3 attempts. "
+        "Red = fail finding, amber = degraded, blue dashed = implicated native region. "
+        "Attempt history shows the improvement story per page.</div>"
+        + "\n".join(sections)
+        + f"<script>{_JS}</script></body></html>"
+    )
+    out.write_text(html_doc, encoding="utf-8")
+    print(f"wrote {out} ({out.stat().st_size // 1024} KiB)", flush=True)
+    return 0
+
+
+def _dry_run_section(page_no1: int, layout, history: list, nodes: list,
+                     w: float, h: float, img_b64: str, view) -> str:
+    """One dry-run page: attempt table, culprit overlay, finding messages."""
+    parts: list[str] = []
+    parts.append(f"<section class='page' id='p{page_no1}'>")
+    n_issues = history[-1]["issues"] if history else -1
+    parts.append(f"<h2>page {page_no1} <span class='dim'>final issues={n_issues} "
+                 f"attempts={len(history)}</span></h2>")
+    # Attempt history table.
+    parts.append("<table class='dry-hist'><tr><th>att</th><th>issues</th><th>families</th>"
+                 "<th>blocks</th><th>passes</th><th>guard</th><th>ink</th></tr>")
+    for hh in history:
+        fams = ",".join(hh.get("families", [])) or "—"
+        blks = ",".join(str(b) for b in hh.get("blocks", [])) or "—"
+        guard_bits = []
+        for k in ("migrated", "reverted_splits", "rescued", "restructured"):
+            v = hh.get(k) or []
+            if v:
+                guard_bits.append(f"{k}={','.join(str(x) for x in v)}")
+        guard = ";".join(guard_bits) or ("—" if hh["attempt"] == 1 else "clean")
+        parts.append(
+            f"<tr><td>{hh['attempt']}</td><td><b>{hh['issues']}</b></td>"
+            f"<td>{_esc(fams)}</td><td>{_esc(blks)}</td>"
+            f"<td>{len(hh.get('passes', []))}</td>"
+            f"<td>{_esc(guard)}</td>"
+            f"<td>{'ok' if hh.get('ink_ok', True) else '<b>DROPPED</b>'}</td></tr>")
+    parts.append("</table>")
+    # Culprit overlay: finding node boxes + implicated native regions.
+    node_box = {}
+    for n in nodes:
+        if isinstance(n, dict) and n.get("id") is not None:
+            node_box[str(n["id"])] = n.get("bbox")
+    sev_of: dict[str, str] = {}
+    msg_of: dict[str, list[str]] = {}
+    for f in getattr(layout, "findings", []) or []:
+        sev = getattr(f, "severity", "")
+        if sev not in ("fail", "degraded"):
+            continue
+        label = (f"{getattr(f, 'check', '')}/{getattr(f, 'subkind', '') or '—'}: "
+                 f"{getattr(f, 'evidence', '')}")
+        for nid in getattr(f, "node_ids", []) or []:
+            sev_of[str(nid)] = "fail" if sev == "fail" else sev_of.get(str(nid), "degraded")
+            msg_of.setdefault(str(nid), []).append(label)
+    parts.append("<div class='pwrap'><div class='pimg'>"
+                 f"<img src='data:image/png;base64,{img_b64}' alt='page {page_no1} render'/>"
+                 "<div class='overlay'>")
+    for nid, sev in sev_of.items():
+        b = node_box.get(nid)
+        if not b:
+            continue
+        try:
+            if isinstance(b, dict):
+                x, y, ww, hh = (float(b.get(k, 0)) for k in ("x", "y", "width", "height"))
+            else:
+                x0, y0, x1, y1 = (float(v) for v in b)
+                x, y, ww, hh = x0, y0, x1 - x0, y1 - y0
+        except (TypeError, ValueError):
+            continue
+        if ww <= 0 or hh <= 0:
+            continue
+        l, t, pw, ph = _pct((x, y, x + ww, y + hh), w, h)
+        tip = f"{nid[:8]} [{sev}] " + " | ".join(msg_of[nid][:2])
+        cls = "culprit-fail" if sev == "fail" else "culprit-degraded"
+        parts.append(
+            f"<div class='ln {cls}' title='{_esc(tip)}' "
+            f"style='left:{l:.2f}%;top:{t:.2f}%;width:{pw:.2f}%;height:{ph:.2f}%;'>"
+            f"<span class='tag'>{_esc(nid[:6])}</span></div>")
+    rid_seen: set[int] = set()
+    for f in getattr(layout, "findings", []) or []:
+        for ri in getattr(f, "region_ids", []) or []:
+            if ri in rid_seen:
+                continue
+            rid_seen.add(ri)
+            if not (0 <= ri < len(view.regions)):
+                continue
+            r = view.regions[ri]
+            try:
+                bx0, by0, bx1, by1 = (float(v) for v in r.bbox)
+            except (TypeError, ValueError):
+                continue
+            l, t, pw, ph = _pct((bx0, by0, bx1, by1), w, h)
+            parts.append(
+                f"<div class='ln culprit-region' "
+                f"title='{_esc('native region ' + str(ri) + ': ' + r.text[:80])}' "
+                f"style='left:{l:.2f}%;top:{t:.2f}%;width:{pw:.2f}%;height:{ph:.2f}%;'></div>")
+    parts.append("</div></div>")
+    # Finding messages.
+    parts.append("<div class='detail'><b>findings</b><table>")
+    for f in getattr(layout, "findings", []) or []:
+        sev = getattr(f, "severity", "")
+        if sev not in ("fail", "degraded"):
+            continue
+        nids = ",".join(str(i)[:6] for i in (getattr(f, "node_ids", []) or []))
+        parts.append(f"<tr><td>{_esc(sev)}</td><td>{_esc(getattr(f, 'check', ''))}</td>"
+                     f"<td>{_esc(getattr(f, 'subkind', '') or '—')}</td>"
+                     f"<td>blk {getattr(f, 'block_index', -1)}</td>"
+                     f"<td>{_esc(nids)}</td><td>{_esc(getattr(f, 'evidence', ''))}</td></tr>")
+    parts.append("</table></div></div></section>")
+    return "\n".join(parts)
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("pdf", help="absolute or relative PDF path")
@@ -771,6 +930,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("-o", "--out", default=None, help="output HTML path")
     ap.add_argument("--math-tree", action="store_true",
                     help="render equations via the PEMDAS tree (else legacy)")
+    ap.add_argument("--dry-run", action="store_true",
+                    help="extraction-loop dry run: segment→verify with area-scoped "
+                    "repairs (max 3 attempts), rendering per-attempt improvement, "
+                    "culprit overlays, and finding messages. No DB writes.")
     args = ap.parse_args(argv)
 
     import fitz  # noqa: PLC0415
@@ -786,9 +949,13 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     stem = Path(abs_path).stem.replace(" ", "_")
+    tag = "dryrun" if args.dry_run else args.stage
     out = (Path(args.out) if args.out else
-           Path("output") / f"{stem}_p{args.pages}_{args.stage}.html")
+           Path("output") / f"{stem}_p{args.pages}_{tag}.html")
     out.parent.mkdir(parents=True, exist_ok=True)
+
+    if args.dry_run:
+        return _dry_run_main(abs_path, idxs, out, args)
 
     # Document-level furniture via repetition: segment all first, then finalize across pages, then detect/resolve
     # If no text repeats in top/bottom zone, nothing is furniture — handles books with no header.
