@@ -36,6 +36,70 @@ from learning_platform.pipeline.pagewise.scripts import _SENTENCE_RE, _looks_lik
 
 _LOG = logging.getLogger(__name__)
 
+
+def _inside_table_region(ln, region_boxes: list) -> bool:
+    """True when a line's center sits strictly inside any table lattice.
+
+    Ownership test for the type hierarchy: page → table → row → cell vs
+    page → column → block → line. Ink inside a ruled lattice belongs to
+    the table subtree, so flow assembly (which only understands the flow
+    subtree) must leave it alone for the fold step to claim. Strict
+    interior with a 1pt tolerance for rasterization, matching the
+    codebase's existing containment idiom.
+    """
+    try:
+        cx = (ln.bbox[0] + ln.bbox[2]) / 2.0
+        cy = (ln.bbox[1] + ln.bbox[3]) / 2.0
+    except (TypeError, IndexError):
+        return False
+    return any(rb[0] + 1.0 < cx < rb[2] - 1.0 and rb[1] + 1.0 < cy < rb[3] - 1.0
+               for rb in region_boxes)
+
+
+def _table_row_bands(table_regions: list | None) -> list[tuple[tuple, list[tuple]]]:
+    """Lattice row walls for the geometry fence: [(region bbox, [(y0, y1)...])].
+
+    Pure detector geometry; malformed regions are skipped. Lets processing
+    respect ruled row structure without re-running detection.
+    """
+    out: list[tuple[tuple, list[tuple]]] = []
+    for reg in table_regions or []:
+        try:
+            rb = reg.get("bbox") if isinstance(reg, dict) else None
+            table = reg.get("table") if isinstance(reg, dict) else None
+            rows = list(table.rows) if table is not None else []
+            bands: list[tuple] = []
+            for r in rows:
+                x0, y0, x1, y1 = (float(v) for v in r.bbox)
+                if y1 > y0:
+                    bands.append((y0, y1))
+            if rb is not None and bands:
+                out.append((tuple(float(v) for v in rb), bands))
+        except (TypeError, ValueError, AttributeError):
+            continue
+    return out
+
+
+def _lattice_row_key(ln, bands: list) -> tuple[int, int] | None:
+    """(region, row) owning a line's center, or None outside any lattice row.
+
+    Row walls come from the ruled grid, never from text geometry: a line
+    counts as inside a row only when its center sits inside that row band.
+    """
+    try:
+        cx = (ln.bbox[0] + ln.bbox[2]) / 2.0
+        cy = (ln.bbox[1] + ln.bbox[3]) / 2.0
+    except (TypeError, IndexError):
+        return None
+    for ri, (rb, rows) in enumerate(bands):
+        if not (rb[0] <= cx <= rb[2] and rb[1] <= cy <= rb[3]):
+            continue
+        for rj, (ry0, ry1) in enumerate(rows):
+            if ry0 <= cy <= ry1:
+                return (ri, rj)
+        return None
+    return None
+
 _LABEL_MAX_LEN = 40
 _NEAR_PAD = 15.0
 
@@ -81,7 +145,12 @@ def resolve_page(layout: PageLayout, page=None) -> PageLayout:
     # Runs before grouping so twins dedupe inside the pair and the
     # visual-order judge sees the whole row.
     _reclaim_row_fragments(layout)
-    _merge_math_groups(layout)
+    # Table lattice for the ownership rule + row-wall fence below: computed
+    # once, shared by both math-assembly passes and the fold. Detector is
+    # deterministic, so one call serves all three (no per-pass re-detect).
+    from learning_platform.pipeline.document.tables import find_table_regions
+    table_regions = find_table_regions(page) if page is not None else []
+    _merge_math_groups(layout, table_regions)
     _split_mixed_blocks(layout)
     # Inline shards cluster AFTER math roles settle: sub/superscripts and
     # ratio halves ('ave' onto 'v', 'b' onto 'F', '1' onto 'P') share the
@@ -104,9 +173,9 @@ def resolve_page(layout: PageLayout, page=None) -> PageLayout:
     _split_straddling_blocks(layout)
     _segregate_chrome(layout)
     _coalesce_same_y_row_shards_grid(layout)
-    _merge_math_groups(layout)
+    _merge_math_groups(layout, table_regions)
     _detect_header_grid_as_table_grid(layout)
-    _fold_table_text(layout, page)
+    _fold_table_text(layout, page, table_regions)
     _attach_labels(layout)
     _dedupe_label_flow(layout)
     _finalize_roles(layout)
@@ -152,11 +221,15 @@ REPAIR_FAMILIES: dict[str, list[str]] = {
 }
 
 
-def repair_blocks(layout: PageLayout, families: list[str]) -> list[str]:
+def repair_blocks(layout: PageLayout, families: list[str],
+                  table_regions: list | None = None) -> list[str]:
     """Run scoped repair families on a layout; return executed pass names.
 
     Best-effort per pass — a repair crash degrades to flag-only, never
     blocks the pipeline (the loop keeps the pre-repair layout on ties).
+    The lattice fence travels with repairs: math assembly inside a
+    repair receives the same table regions, so scoped repairs can never
+    fuse what the main chain keeps apart.
     """
     ran: list[str] = []
     for fam in families:
@@ -165,7 +238,10 @@ def repair_blocks(layout: PageLayout, families: list[str]) -> list[str]:
             if not callable(fn):
                 continue
             try:
-                fn(layout)
+                if name == "_merge_math_groups":
+                    fn(layout, table_regions)
+                else:
+                    fn(layout)
             except Exception:  # noqa: BLE001 — repair never blocks extraction
                 _LOG.debug("repair pass %s failed; keeping pre-repair state", name,
                            exc_info=True)
@@ -2048,7 +2124,7 @@ def _split_math_anchors(layout: PageLayout) -> None:
             block.lines[:] = new_lines
 
 
-def _merge_math_groups(layout: PageLayout) -> None:
+def _merge_math_groups(layout: PageLayout, table_regions: list | None = None) -> None:
     """Assemble display equations across sliver bands (D5).
 
     A typeset equation row shatters across sliver bands ('tan\u03b8 = 8/6 \u2192
@@ -2068,7 +2144,21 @@ def _merge_math_groups(layout: PageLayout) -> None:
     Only math lines move; prose lines and block membership of demoted
     lines never change. Merged lines land in the leftmost member's
     block; emptied blocks drop downstream.
+
+    Ownership first, geometry as the fence: lines centered strictly
+    inside a table lattice belong to the table subtree and are skipped
+    here entirely (the fold claims them); of the lines that remain,
+    no union may cross lattice row walls of the same region.
     """
+    region_boxes: list[tuple] = []
+    for reg in table_regions or []:
+        try:
+            rb = reg.get("bbox") if isinstance(reg, dict) else None
+            if rb is not None:
+                region_boxes.append(tuple(float(v) for v in rb))
+        except (TypeError, ValueError):
+            continue
+    row_bands = _table_row_bands(table_regions)
     cand_blocks = [b for b in layout.blocks_in_order()
                    if b.kind not in (BlockKind.FIGURE, BlockKind.TABLE, BlockKind.HEADING,
                                         BlockKind.MATRIXED_GROUP, BlockKind.LINED_FIELD_GROUP)]
@@ -2076,6 +2166,8 @@ def _merge_math_groups(layout: PageLayout) -> None:
     for b in cand_blocks:
         for ln in b.lines:
             if ln.bullet == "none" and ln.is_display_math:
+                if _inside_table_region(ln, region_boxes):
+                    continue  # table-owned: the fold claims it, never the merge
                 items.append((b, ln))
     if not items:
         return
@@ -2103,6 +2195,8 @@ def _merge_math_groups(layout: PageLayout) -> None:
         for ln in b.lines:
             if ln.bullet != "none" or ln.is_display_math:
                 continue
+            if _inside_table_region(ln, region_boxes):
+                continue  # table-owned: the fold claims it, never the merge
             kc = int(getattr(ln, "keep_cluster", -1))
             if kc < 0:
                 continue
@@ -2116,6 +2210,11 @@ def _merge_math_groups(layout: PageLayout) -> None:
                 continue
             items.append((b, ln))
             frag_ids.add(id(ln))
+    # Lattice row walls gate every union below: lines from different ruled
+    # rows of the same table never merge, even when band/stacked geometry
+    # and keep-cluster verdicts say otherwise. The grid is ground truth
+    # for row structure; the fence holds regardless of branch.
+    row_key = {id(ln): _lattice_row_key(ln, row_bands) for _, ln in items}
     parent = list(range(len(items)))
 
     def find(i):
@@ -2167,6 +2266,13 @@ def _merge_math_groups(layout: PageLayout) -> None:
             # stacked-fraction whitelist; operator bridges lift the veto).
             # Existing band/stacked geometry is permitted only inside that.
             if not _grid_union_ok(a, c, _row_rel):
+                continue
+            # Lattice row wall (geometry as fence): lines keyed to different
+            # ruled rows — or different tables — never merge, not by cluster,
+            # band, or stack. Unkeyed (flow) lines merge as before; keyed
+            # lines merge only inside their own cell row.
+            rk_a, rk_c = row_key.get(id(a)), row_key.get(id(c))
+            if rk_a is not None and rk_c is not None and rk_a != rk_c:
                 continue
             # Keep-cluster verdict first (computed once in segment from
             # grid placement + relative gaps, math ink only); legacy
@@ -2487,7 +2593,7 @@ def _overlap(a: tuple, b: tuple) -> float:
     return ((ix1 - ix0) * (iy1 - iy0) / area) if area > 0 else 0.0
 
 
-def _fold_table_text(layout: PageLayout, page=None) -> None:
+def _fold_table_text(layout: PageLayout, page=None, table_regions=None) -> None:
     """Fold text lines strictly inside a confirmed table into the table node.
 
     Cell text comes from assigning the native lines to lattice cells,
@@ -2497,6 +2603,8 @@ def _fold_table_text(layout: PageLayout, page=None) -> None:
     unassigned overlapping lines stay (dropping is worse than duplicating).
     Only confirmed tables (dims known) fold; legacy art tables keep lines.
     Without a page (unit tests) the fold is skipped and extract cells stand.
+    Resolved regions may be threaded in (one detection per page); otherwise
+    re-detected here.
     """
     from learning_platform.pipeline.document.tables import assign_cells, find_table_regions
 
@@ -2506,7 +2614,7 @@ def _fold_table_text(layout: PageLayout, page=None) -> None:
     ]
     if not tables or page is None:
         return
-    regions = find_table_regions(page)
+    regions = table_regions if table_regions is not None else find_table_regions(page)
     for t in tables:
         reg = None
         for r in regions:

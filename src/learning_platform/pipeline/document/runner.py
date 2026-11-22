@@ -81,7 +81,8 @@ def _repair_plan(layout: PageLayout) -> dict[str, set[int]]:
     return plan
 
 
-def _apply_scoped_repairs(layout: PageLayout, plan: dict[str, set[int]]
+def _apply_scoped_repairs(layout: PageLayout, plan: dict[str, set[int]],
+                        table_regions: list | None = None
                         ) -> tuple[PageLayout, dict]:
     """Run repair families; reconcile every block outside the issue areas.
 
@@ -123,7 +124,7 @@ def _apply_scoped_repairs(layout: PageLayout, plan: dict[str, set[int]]
                 for sp in getattr(ln, "spans", []) or []:
                     writable_span_ids.add(id(sp))
     families = sorted(plan)
-    ran = repair_blocks(layout, families)
+    ran = repair_blocks(layout, families, table_regions)
     flat = layout.blocks_in_order()
     pos2d: dict[int, tuple[int, int]] = {}
     for ci, col in enumerate(layout.columns):
@@ -219,8 +220,12 @@ def extract_page_layout(page, abs_path: str,
     from learning_platform.pipeline.document.detect import detect_page
     from learning_platform.pipeline.document.resolve import resolve_page
     from learning_platform.pipeline.document.segment import segment_page
+    from learning_platform.pipeline.document.tables import find_table_regions
     from learning_platform.pipeline.document.verify import count_issues, verify_layout
 
+    # Lattice regions once per page: shared by the chain (via resolve) and
+    # the repair path below, so the fence holds everywhere with one detect.
+    table_regions = find_table_regions(page)
     layout = resolve_page(detect_page(segment_page(page), page), page)
     layout = verify_layout(abs_path, layout)
     first = count_issues(layout)
@@ -235,7 +240,7 @@ def extract_page_layout(page, abs_path: str,
             break
         pre_ink = _page_tokens(layout)
         pre_layout = layout.model_copy(deep=True)
-        layout, rep = _apply_scoped_repairs(layout, plan)
+        layout, rep = _apply_scoped_repairs(layout, plan, table_regions)
         ink_ok = _page_tokens(layout) == pre_ink
         if not ink_ok:
             # A repair dropped ink — never keep it. Revert to pre-repair,
