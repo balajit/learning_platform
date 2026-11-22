@@ -42,7 +42,8 @@ def _parse_pages(spec: str, n_pages: int) -> list[int]:
     return sorted(set(out))
 
 
-def _run_layout(abs_path: str, page_no0: int, stage: str, pre_layout=None):
+def _run_layout(abs_path: str, page_no0: int, stage: str, pre_layout=None,
+               math_tree: bool | None = None):
     import fitz  # noqa: PLC0415  (local dep, same as pipeline)
 
     from learning_platform.pipeline.document import detect as detect_mod  # noqa: PLC0415
@@ -60,7 +61,7 @@ def _run_layout(abs_path: str, page_no0: int, stage: str, pre_layout=None):
             layout = resolve_mod.resolve_page(layout, page)
         nodes: list = []
         if stage == "emit":
-            nodes = emit_mod.emit_nodes(layout)
+            nodes = emit_mod.emit_nodes(layout, math_tree=math_tree)
         pix = page.get_pixmap(dpi=110)
         buf = io.BytesIO(pix.tobytes("png"))
         img_b64 = base64.b64encode(buf.getvalue()).decode("ascii")
@@ -282,6 +283,100 @@ def _page_section(page_no1: int, layout, nodes: list, w: float, h: float,
     return "\n".join(parts)
 
 
+def _lane_row_groups(lines):
+    """Group positioned content lines into visual rows with lanes.
+
+    Generic geometry, no document policy: lines sharing a grid row (or
+    a heavily overlapping y-band) form a row; within a row, x-disjoint
+    lines (or distinct grid columns) are separate lanes ordered left
+    to right. Returns a list of rows; each row is a list of lanes;
+    each lane is a list of line dicts.
+    """
+    items = []
+    for ln in lines or []:
+        if not isinstance(ln, dict):
+            continue
+        bb = ln.get("bbox") or {}
+        try:
+            x0 = float(bb.get("x", 0))
+            y0 = float(bb.get("y", 0))
+            w = float(bb.get("width", 0))
+            h = float(bb.get("height", 0))
+        except (TypeError, ValueError):
+            continue
+        items.append({"x0": x0, "y0": y0, "x1": x0 + w, "y1": y0 + h,
+                      "grid_col": ln.get("grid_col", -1),
+                      "grid_row": ln.get("grid_row", -1),
+                      "runs": ln.get("runs") or []})
+    items.sort(key=lambda d: (d["y0"], d["x0"]))
+    rows: list[list[dict]] = []
+    for it in items:
+        placed = False
+        for row in rows:
+            ry0 = min(r["y0"] for r in row)
+            ry1 = max(r["y1"] for r in row)
+            same_grid = (it["grid_row"] != -1 and
+                         all(r["grid_row"] == it["grid_row"] for r in row))
+            ov = min(it["y1"], ry1) - max(it["y0"], ry0)
+            same_band = ov >= 0.5 * min(max(it["y1"] - it["y0"], 0.1),
+                                        max(ry1 - ry0, 0.1))
+            if same_grid or same_band:
+                row.append(it)
+                placed = True
+                break
+        if not placed:
+            rows.append([it])
+    grouped = []
+    for row in rows:
+        row.sort(key=lambda d: d["x0"])
+        lanes: list[list[dict]] = []
+        for it in row:
+            if lanes and _lane_split(lanes[-1][-1], it):
+                lanes.append([it])
+            elif lanes:
+                lanes[-1].append(it)
+            else:
+                lanes.append([it])
+        grouped.append(lanes)
+    return grouped
+
+
+def _lane_split(a: dict, b: dict) -> bool:
+    """True when two row-mates sit in different lanes: distinct grid
+    columns, or horizontally disjoint boxes (2pt rounding tolerance)."""
+    if a["grid_col"] != -1 and b["grid_col"] != -1:
+        return a["grid_col"] != b["grid_col"]
+    return b["x0"] >= a["x1"] - 2.0 or a["x0"] >= b["x1"] - 2.0
+
+
+def _laned_html(lines) -> str | None:
+    """Side-by-side HTML for row-paired lanes, else None.
+
+    Returns None unless at least one visual row holds multiple lanes,
+    so single-lane nodes keep their exact current rendering.
+    """
+    rows = _lane_row_groups(lines)
+    if not any(len(lanes) > 1 for lanes in rows):
+        return None
+    parts = []
+    for lanes in rows:
+        if len(lanes) == 1:
+            body = " ".join(
+                "".join(_run_span(r) for r in ln["runs"] if isinstance(r, dict))
+                for ln in lanes[0])
+            parts.append(f"<div>{body}</div>")
+        else:
+            cells = "".join(
+                "<div>{}</div>".format(" ".join(
+                    "".join(_run_span(r) for r in ln["runs"] if isinstance(r, dict))
+                    for ln in lane))
+                for lane in lanes)
+            parts.append(
+                f"<div style='display:grid;grid-template-columns:"
+                f"repeat({len(lanes)},1fr);gap:4px 16px'>{cells}</div>")
+    return "".join(parts)
+
+
 def _run_span(r: dict) -> str:
     """One emitted run as a styled <span> (UI-faithful, offline-safe).
 
@@ -457,19 +552,31 @@ def _render_output(nodes: list, thumbs: dict | None = None) -> str:
                 runs = text.get("runs", []) or []
                 lvl = int((it.get("metadata") or {}).get("level", 0) or 0)
                 indent = f"margin-left:{lvl*18}px"
-                parts.append(f"<div style='{indent}'> {''.join(_run_span(r) for r in runs if isinstance(r, dict))}</div>")
+                laned = _laned_html(it.get("lines"))
+                if laned is None:
+                    parts.append(f"<div style='{indent}'> {''.join(_run_span(r) for r in runs if isinstance(r, dict))}</div>")
+                else:
+                    parts.append(f"<div style='{indent}'>{laned}</div>")
             parts.append("</div>" + _place_tag(n))
         elif ntype in ("heading", "caption"):
             text = content.get("text") or {}
             runs = text.get("runs", []) or []
-            parts.append("<h4>{}</h4>".format("".join(_run_span(r) for r in runs if isinstance(r, dict))) + _place_tag(n))
+            laned = _laned_html(content.get("lines")) if ntype == "heading" else None
+            if laned is None:
+                parts.append("<h4>{}</h4>".format("".join(_run_span(r) for r in runs if isinstance(r, dict))) + _place_tag(n))
+            else:
+                parts.append(f"<h4>{laned}</h4>" + _place_tag(n))
         else:
             text = content.get("text") or {}
             runs = text.get("runs", []) or []
             if isinstance(text, dict) and not runs and text.get("text"):
                 parts.append("<p>{}</p>".format(_esc(text.get("text"))) + _place_tag(n))
             else:
-                parts.append("<p>{}</p>".format("".join(_run_span(r) for r in runs if isinstance(r, dict))) + _place_tag(n))
+                laned = _laned_html(content.get("lines"))
+                if laned is None:
+                    parts.append("<p>{}</p>".format("".join(_run_span(r) for r in runs if isinstance(r, dict))) + _place_tag(n))
+                else:
+                    parts.append(f"<div>{laned}</div>" + _place_tag(n))
     parts.append("</div>")
     return "".join(parts)
 
@@ -662,6 +769,8 @@ def main(argv: list[str] | None = None) -> int:
                     choices=["segment", "detect", "resolve", "emit"])
     ap.add_argument("--dpi", type=int, default=110)
     ap.add_argument("-o", "--out", default=None, help="output HTML path")
+    ap.add_argument("--math-tree", action="store_true",
+                    help="render equations via the PEMDAS tree (else legacy)")
     args = ap.parse_args(argv)
 
     import fitz  # noqa: PLC0415
@@ -698,7 +807,9 @@ def main(argv: list[str] | None = None) -> int:
     _seg_mod.finalize_furniture(list(pre_layouts.values()))
     sections = []
     for i in idxs:
-        layout, nodes, w, h, img, thumbs = _run_layout(abs_path, i, args.stage, pre_layout=pre_layouts.get(i))
+        layout, nodes, w, h, img, thumbs = _run_layout(
+            abs_path, i, args.stage, pre_layout=pre_layouts.get(i),
+            math_tree=args.math_tree or None)
         sections.append(_page_section(i + 1, layout, nodes, w, h, img, args.stage, thumbs))
         print(f"page {i + 1}: lines="
               f"{sum(len(b.lines) for c in layout.columns for b in c.blocks)} "

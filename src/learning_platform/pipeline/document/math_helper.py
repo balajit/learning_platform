@@ -1,0 +1,1479 @@
+"""Math helper: role/state objects plus a PEMDAS tree for equations.
+
+A pipeline stage works glyphs into canonical output, but every decision
+needs shared vocabulary: what role a token plays (operand, operator,
+relation, script, group edge, bar) and what state it is in (free,
+bound to a base, claimed by a fraction). :class:`MathToken` carries
+both; :class:`MathNode` assembles tokens into a precedence-climbing
+tree (relations split first, then +/- terms, then x/*//juxtaposition,
+with fractions, scripts, and paren groups binding tightest); rendering
+walks the tree to KaTeX.
+
+The tree is deliberately boring: no thresholds, no column math, no
+points. Geometry enters only through relative predicates (same band,
+x-touch, vertically offset) relative to the ink itself, so a human-eye
+reading — "this sits under that bar", "this rides that base" — is what
+the parser sees too.
+
+This module consumes plain token dicts (text/bbox/size/role/cancelled)
+and never touches layout state, so every unit is testable in isolation
+with hand-built tokens. The legacy renderer keeps working untouched;
+``scripts/compare_math_tree.py``-style harnesses diff the two.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+
+# Relation glyphs split an equation into left/right operands. Mirrors
+# the legacy REL_STOP set so both renderers judge the same text.
+REL_OPS = frozenset({"=", "→", "<", ">", "≤", "≥", "≠", "≈", "∝"})
+ADD_OPS = frozenset({"+", "-", "−"})
+MUL_OPS = frozenset({"×", "⋅", "·", "*"})
+_PUNCT = frozenset({"/", ",", ";", ":", "(", ")", "[", "]", "{", "}"})
+# Minus variants map to one ASCII sign (the legacy renderer folds
+# U+2212/en/em dashes to '-'; the recorded term sign must be ASCII too
+# or '-'-judges misfire and render '+' instead).
+_MINUS = frozenset({"−", "–", "—", "‐"})
+# Walk stop sets mirror the legacy slash-walk guards exactly: the small
+# relation set plus slash-adjacent punctuation (never the wide operator
+# sets — a '≠' inside a walk is legacy-literal, not a boundary).
+_WALK_REL = frozenset({"=", "→", "<", ">", "≤", "≥"})
+_WALK_STOP = _WALK_REL | frozenset({"/", ",", ";", ":"})
+
+
+def _is_word_char(ch: str) -> bool:
+    return ch.isalnum()
+
+
+@dataclass
+class MathToken:
+    """One math token with an explicit role and assembly state.
+
+    ``role`` is glyph-class truth, never content: operand (alnum ink),
+    operator (+-×÷ etc.), relation (=<>...), script (raised/lowered
+    small ink or segment-marked sub/super), paren (group edge),
+    slash (fraction anchor candidate), punct. ``group`` is the innermost
+    paren-group id once locked; ``bound_to``/``claimed_by`` record
+    script/base and fraction ownership during assembly.
+    """
+
+    text: str
+    bbox: tuple
+    size: float = 0.0
+    role: str = "none"
+    cancelled: bool = False
+    font: str = ""
+    marker: bool = False  # leading list-marker glyph: never math ink —
+    # excluded from fraction halves and script binds, renders literally
+    role_kind: str = ""  # operand|operator|relation|script|paren|slash|punct
+    group: int | None = None
+    bound_to: int | None = None  # script -> base token index
+    claimed_by: object = None  # fraction/radical key that consumed this
+
+    def classify(self) -> MathToken:
+        """Fill role_kind from glyph class (idempotent, no geometry)."""
+        tx = (self.text or "").strip()
+        if not tx:
+            self.role_kind = "blank"
+        elif tx in REL_OPS:
+            self.role_kind = "relation"
+        elif tx in ADD_OPS or tx in MUL_OPS:
+            self.role_kind = "operator"
+        elif tx == "/":
+            self.role_kind = "slash"
+        elif tx in "()[]{}":
+            self.role_kind = "paren"
+        elif self.role in ("sub", "super"):
+            self.role_kind = "script"
+        elif tx in _PUNCT or len(tx) != len(tx.strip(".,;:!?\"'’‘")):
+            self.role_kind = "punct"
+        elif any(_is_word_char(c) for c in tx):
+            self.role_kind = "operand"
+        else:
+            self.role_kind = "punct"
+        return self
+
+
+@dataclass
+class MathNode:
+    """One node of the precedence tree.
+
+    Kinds: atom (literal ink), frac (num, den), sup/sub (base, script),
+    group (tight parens over one child), sqrt (radicand), rel (lhs, op,
+    rhs), add (terms with signs), mul (juxtaposed/× factors), vec
+    (arrow base), cancel (struck child). Rendering is a pure walk.
+    """
+
+    kind: str
+    text: str = ""
+    kids: list = field(default_factory=list)
+
+    def to_latex(self) -> str:
+        return _render(self)
+
+
+# ---------------------------------------------------------------------------
+# LaTeX surface (mirrors the legacy token mapping so outputs compare).
+# ---------------------------------------------------------------------------
+
+_TRIG = {"sin", "cos", "tan", "sec", "csc", "cot", "log", "ln"}
+_CMD = {
+    "→": r"\to", "×": r"\times", "÷": r"\div", "·": r"\cdot",
+    "∞": r"\infty", "≠": r"\neq", "≤": r"\le", "≥": r"\ge",
+    "±": r"\pm", "≈": r"\approx", "∝": r"\propto", "∈": r"\in",
+    "∀": r"\forall", "∃": r"\exists", "∘": r"\circ", "′": r"\prime",
+}
+_ESC = str.maketrans({"&": r"\&", "%": r"\%", "#": r"\#", "$": r"\$",
+                      "~": r"\~", "_": r"\_", "{": r"\{", "}": r"\}"})
+
+
+def _latex(text: str) -> str:
+    if text in _TRIG:
+        return "\\" + text
+    if text in _CMD:
+        return _CMD[text]
+    if text == "°":
+        return r"\circ"
+    if text == "\u20d7" or text.endswith("\u20d7"):
+        base = text[:-1] if text.endswith("\u20d7") else ""
+        inner = _latex(base) if base else ""
+        return "\\vec{" + inner + "}" if inner else ""
+    if text == "\u2212" or text in ("\u2013", "\u2014", "\u2012"):
+        return "-"
+    return text.translate(_ESC)
+
+
+def _render(node: MathNode, tight: bool = False) -> str:
+    """Render a tree to KaTeX, mirroring the legacy join policy.
+
+    Tight contexts (frac sides, radicals, script bodies) join with no
+    spaces; relation level, additive terms, and group interiors join
+    spaced. Top-level calls use tight=False.
+    """
+    k = node.kind
+    if k == "atom":
+        return _latex(node.text)
+    if k == "cancel":
+        return "\\cancel{" + _render(node.kids[0], tight) + "}"
+    if k == "vec":
+        return "\\vec{" + _render(node.kids[0], tight) + "}"
+    if k == "sub":
+        return _render(node.kids[0], tight) + "_{" + "".join(
+            _render(c, True) for c in node.kids[1:]) + "}"
+    if k == "sup":
+        return _render(node.kids[0], tight) + "^{" + "".join(
+            _render(c, True) for c in node.kids[1:]) + "}"
+    if k == "group":
+        # Group interiors join spaced (one bit per member, like the
+        # legacy group renderer); the parens hug tight.
+        return "(" + " ".join(_render(c, False) for c in node.kids) + ")"
+    if k == "frac":
+        return ("\\frac{" + _render(node.kids[0], True) + "}{"
+                + _render(node.kids[1], True) + "}")
+    if k == "sqrt":
+        return "\\sqrt{" + "".join(_render(c, True) for c in node.kids) + "}"
+    if k == "rel":
+        left = _render(node.kids[0], tight)
+        right = _render(node.kids[1], tight) if len(node.kids) > 1 else ""
+        return (left + " " + _latex(node.text) + " " + right).strip()
+    if k == "add":
+        out: list[str] = []
+        for i, term_node in enumerate(node.kids):
+            sign, term = term_node.text, term_node.kids[0]
+            t = _render(term, tight)
+            if i == 0:
+                # A leading sign hugs in tight contexts but reads as its
+                # own spaced bit at top level, like the legacy renderer.
+                out.append((("-" if sign == "-" else "") + t) if tight
+                           else (("- " if sign == "-" else "") + t))
+            elif tight:
+                out.append(("-" if sign == "-" else "+") + t)
+            elif sign in ("-", "+"):
+                out.append((" - " if sign == "-" else " + ") + t)
+            else:
+                # Orphan literal bit (stranded operator): own bit,
+                # spaced like everything else.
+                out.append((" " if out else "") + t)
+        return "".join(out)
+    if k == "mul":
+        return ("".join if tight else " ".join)(_render(c, tight) for c in node.kids)
+    return "".join(_render(c, tight) for c in node.kids)
+
+
+# ---------------------------------------------------------------------------
+# Tokenizer front-end (pure: plain dicts in, classified MathTokens out).
+# Mirrors the legacy extraction contract so trees compare 1:1.
+# ---------------------------------------------------------------------------
+
+def _slice_token(text: str, bbox, size: float, role: str, cancelled: bool,
+                 font: str) -> list[dict]:
+    """Split relations/parens into own tokens (char-proportional x-slices,
+    relative to the span itself — same contract as the legacy splitter)."""
+    parts = [m.group(0) for m in re.finditer(
+        r"[=≠≤≥≈∝→<>()]|[^\s=≠≤≥≈∝→<>()]+", text)]
+    if len(parts) <= 1 or (
+            any(p in ("(", ")") for p in parts)
+            and any(p.isalpha() and len(p) >= 3 for p in parts)):
+        # Prose-glued parens stay whole (splitting would fuse words).
+        return [{"text": " ".join(text.split()), "bbox": tuple(bbox),
+                 "size": size, "role": role, "cancelled": cancelled,
+                 "font": font}]
+    total = sum(len(p) for p in parts) or 1
+    bx0, by0, bx1, by1 = (float(v) for v in bbox)
+    out, x = [], bx0
+    for p in parts:
+        w = (bx1 - bx0) * len(p) / total
+        out.append({"text": p, "bbox": (x, by0, x + w, by1), "size": size,
+                    "role": role, "cancelled": cancelled, "font": font})
+        x += w
+    return out
+
+
+def tokenize(spans: list) -> list[MathToken]:
+    """Raw spans -> classified role/state tokens (order preserved).
+
+    Accepts Span objects or plain dicts with text/bbox/size keys, plus
+    optional script_role/cancelled/font/is_marker. Applies the relation/
+    paren split, ligature rejoin, compound-unit hyphen fuse, and the
+    lone-o-to-zero disambiguation — the same contract the legacy path
+    honors, as pure functions over plain data.
+    """
+    raw: list[dict] = []
+    for s in spans:
+        if isinstance(s, dict):
+            g = s.get
+            t, bb = str(g("text", "") or ""), g("bbox", (0, 0, 0, 0))
+            size = float(g("size", 0.0) or 0.0)
+            role = str(g("script_role", g("role", "none")) or "none")
+            cancelled = bool(g("cancelled", False))
+            font = str(g("font", "") or "")
+            marker = bool(g("is_marker", False))
+        else:
+            t, bb = str(s.text or ""), tuple(s.bbox)
+            size = float(s.size or 0.0)
+            role = str(getattr(s, "script_role", "none") or "none")
+            cancelled = bool(getattr(s, "cancelled", False))
+            font = str(getattr(s, "font", "") or "")
+            marker = bool(getattr(s, "is_marker", False))
+        t = t.strip()
+        if not t:
+            continue
+        raw.append({"text": t, "bbox": tuple(bb), "size": size,
+                    "role": role, "cancelled": cancelled,
+                    "font": font, "marker": marker})
+    # Lone-o-to-zero disambiguation (math font/role neighborhood, never
+    # content): a text-font 'o'/'O' beside relation/digit/paren ink in a
+    # math-bearing line is a mis-mapped zero. Runs on whole spans BEFORE
+    # the relation/paren split so neighbor context is exactly the legacy
+    # sibling-span pass (splitting first would hide the '+' in '↓ +1.8').
+    try:
+        if any("symbol" in str(t.get("font", "")).lower()
+               or "math" in str(t.get("font", "")).lower()
+               or "cambria" in str(t.get("font", "")).lower()
+               or t.get("role", "none") in ("sub", "super") for t in raw):
+            for _i, _tk in enumerate(raw):
+                if _tk.get("text", "").strip() not in ("o", "O"):
+                    continue
+                if "symbol" in str(_tk.get("font", "") or "").lower() \
+                        or "math" in str(_tk.get("font", "") or "").lower() \
+                        or "cambria" in str(_tk.get("font", "") or "").lower():
+                    continue
+                _neigh = ""
+                if _i > 0:
+                    _neigh += raw[_i - 1].get("text", "")
+                if _i + 1 < len(raw):
+                    _neigh += raw[_i + 1].get("text", "")
+                if re.search(r"[=0-9()\[\]<>≤≥≠≈∝+\-×÷*/]", _neigh):
+                    _tk["text"] = "0"
+    except Exception:  # noqa: BLE001 — decoration never blocks tokenizing
+        pass
+    # Relation/paren split (char-proportional x-slices, relative to the
+    # span itself). Runs after zero-mapping; pieces inherit the marker.
+    sliced: list[dict] = []
+    for r in raw:
+        for piece in _slice_token(r["text"], r["bbox"], r["size"],
+                                  r["role"], r["cancelled"], r["font"]):
+            piece["marker"] = piece.get("marker", r["marker"])
+            sliced.append(piece)
+    # Ligature repair: rejoin same-size, same-baseline ASCII runs.
+    merged: list[dict] = []
+    for tk in sliced:
+        if (merged and re.fullmatch(r"[A-Za-z0-9.]+", tk["text"])
+                and re.fullmatch(r"[A-Za-z0-9.]+", merged[-1]["text"])
+                and abs(tk["size"] - merged[-1]["size"]) <= 0.05 * max(tk["size"], 1.0)
+                and abs(tk["bbox"][1] - merged[-1]["bbox"][1]) <= 1.0
+                and abs(tk["bbox"][3] - merged[-1]["bbox"][3]) <= 1.0
+                and -1.0 <= tk["bbox"][0] - merged[-1]["bbox"][2] <= 1.0):
+            merged[-1]["text"] += tk["text"]
+            merged[-1]["bbox"] = (
+                min(merged[-1]["bbox"][0], tk["bbox"][0]),
+                min(merged[-1]["bbox"][1], tk["bbox"][1]),
+                max(merged[-1]["bbox"][2], tk["bbox"][2]),
+                max(merged[-1]["bbox"][3], tk["bbox"][3]))
+        else:
+            merged.append(dict(tk))
+    # Compound-unit hyphen fuse: letter-hyphen-letter with tight gaps.
+    fused: list[dict] = []
+    for tk in merged:
+        fused.append(tk)
+        while (len(fused) >= 3
+               and fused[-2]["text"].strip() in ("-", "−")
+               and len(fused[-3]["text"].strip()) == 1
+               and fused[-3]["text"].strip().isalpha()
+               and len(fused[-1]["text"].strip()) == 1
+               and fused[-1]["text"].strip().isalpha()
+               and not fused[-3].get("marker") and not fused[-2].get("marker")
+               and not fused[-1].get("marker")
+               and fused[-3].get("role", "none") == "none"
+               and fused[-2].get("role", "none") == "none"
+               and fused[-1].get("role", "none") == "none"
+               and abs(fused[-2]["size"] - fused[-3]["size"])
+               <= 0.05 * max(fused[-3]["size"], 1.0)
+               and abs(fused[-1]["size"] - fused[-3]["size"])
+               <= 0.05 * max(fused[-3]["size"], 1.0)
+               and abs(fused[-2]["bbox"][1] - fused[-3]["bbox"][1]) <= 1.0
+               and abs(fused[-2]["bbox"][3] - fused[-3]["bbox"][3]) <= 1.0
+               and abs(fused[-1]["bbox"][1] - fused[-3]["bbox"][1]) <= 1.0
+               and abs(fused[-1]["bbox"][3] - fused[-3]["bbox"][3]) <= 1.0
+               and -1.0 <= fused[-2]["bbox"][0] - fused[-3]["bbox"][2] <= 1.0
+               and -1.0 <= fused[-1]["bbox"][0] - fused[-2]["bbox"][2] <= 1.0):
+            c, h, a = fused.pop(), fused.pop(), fused.pop()
+            fused.append({
+                "text": a["text"].strip() + h["text"].strip() + c["text"].strip(),
+                "bbox": (min(a["bbox"][0], c["bbox"][0]),
+                         min(a["bbox"][1], c["bbox"][1]),
+                         max(a["bbox"][2], c["bbox"][2]),
+                         max(a["bbox"][3], c["bbox"][3])),
+                "size": a["size"], "role": "none",
+                "cancelled": bool(a.get("cancelled") or h.get("cancelled")
+                                  or c.get("cancelled")),
+                "font": a.get("font", ""), "marker": False})
+    # Lone-o mapping already ran on whole spans above (legacy parity);
+    # fused pieces carry the mapped text forward.
+    return [MathToken(text=t["text"], bbox=tuple(t["bbox"]),
+                      size=float(t["size"] or 0.0),
+                      role=str(t.get("role", "none") or "none"),
+                      cancelled=bool(t.get("cancelled", False)),
+                      font=str(t.get("font", "") or ""),
+                      marker=bool(t.get("marker", False))).classify()
+            for t in fused if (t.get("text") or "").strip()]
+
+
+# ---------------------------------------------------------------------------
+# Geometry helpers (all relative — fractions of the ink itself).
+# ---------------------------------------------------------------------------
+
+def _box(t) -> tuple:
+    b = t.bbox if isinstance(t, MathToken) else t["bbox"]
+    return (float(b[0]), float(b[1]), float(b[2]), float(b[3]))
+
+
+def _cy(t) -> float:
+    b = _box(t)
+    return (b[1] + b[3]) / 2.0
+
+
+def _x_overlap(a, b) -> float:
+    ab, bb = _box(a), _box(b)
+    return min(ab[2], bb[2]) - max(ab[0], bb[0])
+
+
+def lock_parens(toks: list[MathToken]) -> dict:
+    """Match '(' with ')' innermost-first; return opener -> closer.
+
+    Only non-empty, relation-free inners lock (PEMDAS: parentheses bind
+    tightest, so a locked group is one atomic unit). Unmatched or
+    relation-spanning parens stay literal. Records group ids on tokens.
+    """
+    close: dict = {}
+    stack: list = []
+    gid = 0
+    for i, t in enumerate(toks):
+        tx = (t.text or "").strip()
+        if tx == "(":
+            stack.append(i)
+        elif tx == ")":
+            if not stack:
+                continue
+            op = stack.pop()
+            inner = toks[op + 1:i]
+            if not inner or any((s.text or "").strip() in REL_OPS for s in inner):
+                continue
+            if not "".join(s.text or "" for s in inner).strip():
+                continue
+            close[op] = i
+            for k in range(op, i + 1):
+                if toks[k].group is None:
+                    toks[k].group = gid
+            gid += 1
+    return close
+
+
+# ---------------------------------------------------------------------------
+# Matrix placement + script attach (relative geometry only).
+# ---------------------------------------------------------------------------
+
+def _median_size(toks: list[MathToken]) -> float:
+    sizes = sorted(t.size for t in toks if t.size > 0)
+    return sizes[len(sizes) // 2] if sizes else 0.0
+
+
+def attach_scripts(toks: list[MathToken], groups: dict | None = None) -> dict:
+    """Bind script ink to its base; returns base idx -> [script idxs].
+
+    A script-marked or small token with an alphanumeric band-mate binds
+    to the best such base (most x-overlap, else nearest base ending
+    just before the script starts — a base to the right never owns a
+    script to its left), same group only. A group closer also owns a
+    script sitting right after it ('(at)2' rides the whole unit).
+    Side (sub vs super) is decided at build time from centers, mirroring
+    the proven rule. Operators, relations, and parens never own scripts.
+    """
+    ref = _median_size(toks)
+    bound: dict[int, list[int]] = {}
+    closers = set((groups or {}).values())
+
+    def _small(t: MathToken) -> bool:
+        return 0 < t.size <= 0.8 * ref or t.role in ("sub", "super")
+
+    def _base_of(k: int):
+        if toks[k].marker:
+            return None  # list chrome never rides as a script
+        tk, kb = toks[k], _box(toks[k])
+        best, best_score = None, None
+        for m, t in enumerate(toks):
+            if m == k:
+                continue
+            if t.marker:
+                continue  # markers never own scripts
+            # Size ladder: script-marked or size-small ink can still own
+            # a strictly smaller script (the s in m/s² owns its ²);
+            # same-size or larger scripts never stack.
+            if _small(t) and not (t.size > toks[k].size + 0.05):
+                continue
+            tx = (t.text or "").strip()
+            if not tx:
+                continue
+            mb = _box(t)
+            is_closer = tx in ("(", ")")
+            if is_closer:
+                # Only a group closer can own, and only a script right
+                # after it binding to the whole unit ('(OH)2').
+                if m not in closers:
+                    continue
+                if not (kb[0] >= mb[2] - 1.0 and kb[0] - mb[2] <= 4.0):
+                    continue
+            else:
+                if not any(c.isalnum() for c in tx):
+                    continue  # operators never own scripts
+                if tx in REL_OPS or tx in ("/", ",", ";", ":"):
+                    continue
+                if toks[m].group != toks[k].group:
+                    continue
+            if _x_overlap(tk, t) > 0:
+                score = _x_overlap(tk, t)
+            else:
+                # One-sided: the base must end where the script starts.
+                gap = kb[0] - mb[2]
+                if gap < 0 or gap > 4.0:
+                    continue
+                score = -0.001 * gap
+            if abs(_cy(tk) - _cy(t)) > 0.8 * max(mb[3] - mb[1], 0.1):
+                continue
+            if not is_closer and toks[m].group != toks[k].group:
+                continue
+            if best_score is None or score > best_score:
+                best, best_score = m, score
+        return best
+
+    for i, s in enumerate(toks):
+        tx = (s.text or "").strip()
+        if not tx or tx in ("(", ")"):
+            continue
+        if s.marker:
+            continue  # list chrome never rides as a script
+        if not (s.role in ("sub", "super") or (s.size > 0 and _small(s))):
+            continue
+        m = _base_of(i)
+        if m is None:
+            continue
+        mh = max(_box(toks[m])[3] - _box(toks[m])[1], 0.1)
+        if abs(_cy(s) - _cy(toks[m])) <= 0.15 * mh:
+            continue  # same baseline: body ink, not a script
+        s.bound_to = m
+        bound.setdefault(m, []).append(i)
+    for v in bound.values():
+        v.sort()
+    return bound
+
+
+def _expand_openers(idxs: list[int], groups: dict) -> list[int]:
+    """Expand group openers to their full member ranges (for done-marking).
+
+    Plain tokens pass through; an opener stands for its whole group so
+    members never render twice or leak out unclaimed.
+    """
+    out: list[int] = []
+    for k in idxs:
+        if k in groups:
+            out.extend(range(k, groups[k] + 1))
+        else:
+            out.append(k)
+    return out
+
+
+def _walk_side(toks: list[MathToken], idxs: list[int], slash: int,
+               ref_h: float, left: bool,
+               groups: dict | None = None) -> list[int]:
+    """Collect one slash side: contiguous full-size run, legacy-faithful.
+
+    Stops at relations, slash-adjacent punctuation, markers, bound
+    scripts (they ride their base), and small ink (scripts and stacked
+    halves never belong to a slash side); blanks end the leftward run.
+    Locked groups absorb whole walking into them (a group right after
+    '/' is that side's operand); stray parens end the run. A +/- joins
+    only in unary position (line start, or after a relation, opener, or
+    another operator) — a binary operator ends the run without joining.
+    Daylight wider than the slash itself ends the run.
+    """
+    groups = groups or {}
+    close_of = {o: c for o, c in groups.items()}
+    open_of = {c: o for o, c in groups.items()}
+    edge = _box(toks[slash])[0] if left else _box(toks[slash])[2]
+    _sb = _box(toks[slash])
+    _ssize = max(_sb[2] - _sb[0], _sb[3] - _sb[1], 0.1)
+    order = sorted(idxs, reverse=left)
+    run: list[int] = []
+    skip: set[int] = set()  # absorbed group interiors never list twice
+    for k in order:
+        if k in skip:
+            continue
+        if left and k >= slash:
+            continue
+        if not left and k <= slash:
+            continue
+        t = toks[k]
+        if t.marker:
+            break
+        if t.bound_to is not None:
+            continue  # rides its base, never a slash half
+        tx = (t.text or "").strip()
+        if not tx:
+            if left:
+                break  # blanks end the leftward run
+            continue  # rightward blanks ride along (parsed out later)
+        if tx in _WALK_STOP:
+            break
+        if tx == ")" and k in open_of:
+            if left:
+                # Walking left into a locked group: absorb it whole.
+                op = open_of[k]
+                run.append(op)
+                skip.update(range(op, k + 1))
+                edge = _box(toks[op])[0]
+                continue
+            break  # stray closer to the right ends the run
+        if tx == "(" and k in close_of:
+            if not left:
+                # A parenthesized factor right after '/' is that side's
+                # operand; the walk continues past the group.
+                cl = close_of[k]
+                run.append(k)
+                skip.update(range(k + 1, cl + 1))
+                edge = _box(toks[cl])[2]
+                continue
+            break  # stray opener to the left ends the run
+        if tx in ("(", ")"):
+            break
+        if t.size > 0 and t.size <= 0.8 * max(ref_h, 0.1):
+            break  # scripts attach separately, never slash halves
+        _tb = _box(t)
+        _gap = edge - _tb[2] if left else _tb[0] - edge
+        if _gap > _ssize:
+            break  # daylight wider than the slash itself ends the run
+        if tx in ("+", "-", "−"):
+            if not left:
+                break  # denominators never take a sign; the run ends
+            # Unary only: preceded by line start, a relation, an
+            # opener, or another operator. A binary operator ends the
+            # run without joining it.
+            _p = k - 1
+            while _p >= 0 and not (toks[_p].text or "").strip():
+                _p -= 1
+            _ptx = (toks[_p].text or "").strip() if _p >= 0 else ""
+            if _p < 0 or _ptx in _WALK_REL | {"(", "+", "-", "−"}:
+                run.append(k)
+            break
+        run.append(k)
+        edge = _tb[0] if left else _tb[2]
+    if left:
+        run.reverse()
+    return run
+
+
+# ---------------------------------------------------------------------------
+# Precedence-climb parser: relations -> additive -> multiplicative/fracs.
+# Every split respects locked paren groups; every level recurses, so
+# nesting (frac in sup, slash in parens in frac) falls out naturally.
+# ---------------------------------------------------------------------------
+
+def _is_relation(t: MathToken) -> bool:
+    return (t.text or "").strip() in REL_OPS
+
+
+def _is_addop(t: MathToken) -> bool:
+    tx = (t.text or "").strip()
+    return tx in ADD_OPS or tx in _MINUS
+
+
+def _is_mulop(t: MathToken) -> bool:
+    return (t.text or "").strip() in MUL_OPS
+
+
+def _is_blank(t: MathToken) -> bool:
+    return not (t.text or "").strip()
+
+
+def _twin_dedupe(toks: list[MathToken]) -> list[MathToken]:
+    """Drop exact-duplicate ink: same text, same box, twice extracted.
+
+    Only bit-identical twins merge ('/' + '2' sharing one box, a struck
+    glyph doubled by overlapping blocks). Same text at different boxes
+    ('5/5', twin 'v's side by side, cancel pairs) is real ink and stays.
+    """
+    seen: dict = {}
+    out: list[MathToken] = []
+    for t in toks:
+        key = ((t.text or "").strip(), tuple(round(v, 3) for v in _box(t)))
+        if key in seen and key[0] != "":
+            continue
+        seen[key] = True
+        out.append(t)
+    return out
+
+
+def _is_half(t: MathToken) -> bool:
+    """A fraction half is body ink, never an operator or punctuation.
+
+    Sizes coincide across roles (a unit 'm/s' sets m, / and s all
+    small), so size can never decide this — the glyph class does:
+    relations, operators and punctuation may anchor a fraction but never
+    serve as its numerator or denominator. Mirrors the legacy guard.
+    """
+    tx = (t.text or "").strip()
+    return bool(tx) and tx not in REL_OPS and tx not in ("/", ",", ";", ":") \
+        and tx not in ("(", ")")
+
+
+def _pair_base_owner(toks: list[MathToken], i: int, j: int) -> bool:
+    """True when a full-size alnum token owns the pair as its scripts.
+
+    Scanning left from the pair over blanks: markers end the search
+    (never owners), marked scripts are skipped (never owners), a
+    non-alnum is a boundary (no owner), and group outsiders never own.
+    An owner ends at the pair's start (hairline daylight at most),
+    vertically overlaps the pair band, and stands full-size next to the
+    pair's glyphs — the v in v_f^2, never the 5 in '5 m/s' beside it.
+    All daylight in units of the pair's own height, never points.
+    """
+    lo = min(i, j)
+    a, b = toks[i], toks[j]
+    ab, bb = _box(a), _box(b)
+    px0 = min(ab[0], bb[0])
+    py0 = min(ab[1], bb[1])
+    py1 = max(ab[3], bb[3])
+    gh = max(ab[3] - ab[1], bb[3] - bb[1], 0.1)
+    for k in range(lo - 1, -1, -1):
+        t = toks[k]
+        tx = (t.text or "").strip()
+        if not tx:
+            continue
+        if t.marker:
+            return False
+        if t.role != "none":
+            continue  # scripts never own scripts
+        if not any(c.isalnum() for c in (t.text or "")):
+            return False  # operator/relation/paren boundary
+        if t.group != toks[lo].group:
+            return False  # owner lives in the pair's own group
+        tb = _box(t)
+        if tb[2] < px0 - 0.25 * gh:
+            return False  # daylight: not attached
+        if tb[0] > px0:
+            continue
+        if min(py1, tb[3]) - max(py0, tb[1]) <= -0.1 * gh:
+            continue  # no vertical relation
+        if t.size < gh:
+            continue  # not full-size next to the pair
+        return True
+    return False
+
+
+def _ledger_slashes(toks: list[MathToken], members: list[int]) -> list[int]:
+    """Fold same-box '/' mates of claimed frac members (box ledger).
+
+    A vinculum arrives twice: once as the fraction's own anchor (bar or
+    slash walk), once as '/' ink sharing a member's exact box. Those
+    same-box slashes are that same ink — consume them so they never
+    emit as stray operators. Exact boxes only (inline slashes sit
+    between operands on their own box); grouped ink stays governed by
+    group logic.
+    """
+    seen = set(members)
+    out = list(members)
+    boxes: dict[int, tuple] = {}
+    for k, t in enumerate(toks):
+        try:
+            boxes[k] = tuple(float(v) for v in _box(t))
+        except (TypeError, ValueError):
+            continue
+    for m in members:
+        bm = boxes.get(m)
+        if bm is None:
+            continue
+        for k, t in enumerate(toks):
+            if k in seen:
+                continue
+            if (t.text or "").strip() != "/":
+                continue
+            if t.group is not None:
+                continue
+            if boxes.get(k) == bm:
+                seen.add(k)
+                out.append(k)
+    return out
+
+
+def _stacked_blocked(toks: list[MathToken], i: int, j: int,
+                     ref: float) -> bool:
+    """True when full-size ink sits between the pair: script geometry.
+
+    A full-size span whose center falls vertically between the pair's
+    centers at the pair's x owns both (the v in v²-over-v_o) — a
+    fraction never forms through its base letter.
+    """
+    a, b = toks[i], toks[j]
+    mid_lo, mid_hi = sorted([_cy(a), _cy(b)])
+    for m, t in enumerate(toks):
+        if m in (i, j) or not (t.text or "").strip():
+            continue
+        if t.size > 0 and t.size <= 0.8 * max(ref, 0.1):
+            continue  # only full-size ink blocks
+        if not (_cy(t) > mid_lo and _cy(t) < mid_hi):
+            continue
+        if _x_overlap(t, a) <= -2.0 or _x_overlap(t, b) <= -2.0:
+            continue
+        return True
+    return False
+
+
+def _stacked_pair(toks: list[MathToken], i: int, j: int, ref_h: float) -> bool:
+    """Two marked super/sub tokens stacked as one fraction (proven role
+    geometry, re-checked for same-x and vertical touch here). A pair
+    owned by a base letter (v_f^2) is a script cluster, not a fraction.
+    List markers never form halves."""
+    a, b = toks[i], toks[j]
+    if a.marker or b.marker:
+        return False
+    if _box(b)[1] < _box(a)[1]:
+        return False
+    narrow = min(_box(a)[2] - _box(a)[0], _box(b)[2] - _box(b)[0])
+    if narrow <= 0:
+        return False
+    if min(_box(a)[2], _box(b)[2]) - max(_box(a)[0], _box(b)[0]) < 0.5 * narrow:
+        return False
+    tall = max(_box(a)[3] - _box(a)[1], _box(b)[3] - _box(b)[1], 0.1)
+    gap = _box(b)[1] - _box(a)[3]
+    if not (-0.5 * tall <= gap <= 1.0 * tall):
+        return False
+    # The base owner veto only (no between-span block): mirrors the
+    # legacy marked pass, where role proof plus touch decides and an
+    # adjacent base letter claims the pair as its script cluster.
+    return not _pair_base_owner(toks, i, j)
+
+
+def _stacked_unmarked(toks: list[MathToken], i: int, j: int,
+                      ref: float) -> bool:
+    """Two small halves stacked as one fraction (size-read geometry).
+
+    Pure shape: glyph-class halves (operators never serve), tight
+    vertical touch, center-x alignment, no vertical overlap. Callers add
+    the legacy ownership guards: the role-none pass applies the
+    base-owner veto, the any-role pass applies the between-span block.
+    List markers never form halves.
+    """
+    a, b = toks[i], toks[j]
+    if a.marker or b.marker:
+        return False
+    if not _is_half(a) or not _is_half(b):
+        return False
+    if _box(b)[1] < _box(a)[1] - 0.15 * max(_box(a)[3] - _box(a)[1], 0.1):
+        return False  # denominator hangs below its numerator
+    narrow = min(_box(a)[2] - _box(a)[0], _box(b)[2] - _box(b)[0])
+    if narrow <= 0:
+        return False
+    if min(_box(a)[2], _box(b)[2]) - max(_box(a)[0], _box(b)[0]) < 0.5 * narrow:
+        return False
+    tall = max(_box(a)[3] - _box(a)[1], _box(b)[3] - _box(b)[1], 0.1)
+    gap = _box(b)[1] - _box(a)[3]
+    if gap > 0.5 * tall:
+        return False
+    _short = min(max(_box(a)[3] - _box(a)[1], 0.1),
+               max(_box(b)[3] - _box(b)[1], 0.1))
+    if min(_box(a)[3], _box(b)[3]) - max(_box(a)[1], _box(b)[1]) > 0.3 * _short:
+        return False  # stacked ink overlaps: script geometry, not a frac
+    _ca = (_box(a)[0] + _box(a)[2]) / 2.0
+    _cb = (_box(b)[0] + _box(b)[2]) / 2.0
+    return abs(_ca - _cb) <= 0.5 * narrow
+
+
+def _cluster_joins(toks, a, b, base_t, th, ref_h) -> bool:
+    """True when bound script b continues a's script cluster on base_t.
+
+    Same side of the base, tight daylight (a base height at most), same
+    group, and nothing but script-small ink or blanks between — a
+    full-size glyph or marker ends the run. Mirrors the legacy cluster
+    extension; all relative to ink heights.
+    """
+    ta, tb = toks[a], toks[b]
+    tbc, tcc = _cy(tb), _cy(base_t)
+    if _cy(ta) > tcc:
+        if not tbc > tcc + 0.15 * th:
+            return False
+    else:
+        if not tbc < tcc - 0.15 * th:
+            return False
+    if _box(tb)[0] - _box(ta)[2] > 1.0 * th:
+        return False
+    for m in range(a + 1, b):
+        u = toks[m]
+        if not (u.text or "").strip():
+            continue  # blanks ride along
+        if u.marker:
+            return False
+        if not (u.role in ("sub", "super")
+                or (u.size > 0 and u.size <= 0.8 * max(ref_h, 0.1))):
+            return False  # full-size ink ends the run
+        if u.group != base_t.group:
+            return False
+    return True
+
+
+def _group_span(toks, opener, close_of):
+    """(bbox, member idxs) for a locked group, or (None, []) if open."""
+    cl = close_of.get(opener)
+    if cl is None:
+        return None, []
+    xs = [_box(toks[m]) for m in range(opener, cl + 1)]
+    return ((min(b[0] for b in xs), min(b[1] for b in xs),
+             max(b[2] for b in xs), max(b[3] for b in xs)),
+            list(range(opener, cl + 1)))
+
+
+def _bar_above(toks, k, bx0, by_, bx1, bw, groups=None) -> bool:
+    """Above-bar membership, group-aware with padded-box tolerance."""
+    return _bar_side_grp(toks, k, bx0, by_, bx1, bw, True, groups or {})
+
+
+def _bar_below(toks, k, bx0, by_, bx1, bw, groups=None) -> bool:
+    """Below-bar membership, group-aware with padded-box tolerance."""
+    return _bar_side_grp(toks, k, bx0, by_, bx1, bw, False, groups or {})
+
+
+def _bar_script_base(toks, k, bx0, bx1, bw, ref_h) -> int:
+    """Full-size band-mate a bar-side script binds to, or -1.
+
+    The token must sit visibly dropped (sub: top edge half its own
+    height below the base top) or raised (bottom edge above the base
+    bottom) beside the base — the human-eye reading of a script, robust
+    to padded boxes whose centers coincide. The mate must reach this
+    same bar, tying both to one fraction side. Mirrors the legacy
+    bar-side bond; all relative to ink heights, never points.
+    """
+    tk = toks[k]
+    if tk.marker:
+        return -1
+    try:
+        kx0, ky0, kx1, ky1 = (float(v) for v in _box(tk))
+    except (TypeError, ValueError):
+        return -1
+    kh = max(ky1 - ky0, 0.1)
+    for m, tm in enumerate(toks):
+        if m == k or not (tm.text or "").strip():
+            continue
+        if tm.marker:
+            continue
+        if tm.size > 0 and tm.size <= 0.8 * max(ref_h, 0.1):
+            continue  # need a full-size base
+        mtx = (tm.text or "").strip()
+        if not any(c.isalnum() for c in mtx):
+            continue  # operators never own scripts
+        try:
+            mx0, my0, mx1, my1 = (float(v) for v in _box(tm))
+        except (TypeError, ValueError):
+            continue
+        if min(ky1, my1) - max(ky0, my0) <= 0:
+            continue  # band-mates share the band
+        if min(kx1, mx1) - max(kx0, mx0) <= -0.5 * min(
+            kh, max(my1 - my0, 0.1)
+        ):
+            continue  # x-touch or overlap (gap under half ink height)
+        sub = ky0 >= my0 + 0.5 * kh
+        sup = ky1 <= my1 - 0.5 * kh
+        if not (sub or sup):
+            continue  # same baseline: body ink, not a script
+        if min(mx1, bx1) - max(mx0, bx0) < 0.5 * min(
+            max(mx1 - mx0, 0.1), max(bw, 0.1)
+        ):
+            continue  # mate must reach this same bar
+        return m
+    return -1
+
+
+def _bar_side_grp(toks, k, bx0, by_, bx1, bw, above: bool, groups: dict) -> bool:
+    """One token's bar membership honoring locked groups and padding.
+
+    A group member never joins piecemeal — only its opener can, judged
+    on the whole group's box. Span boxes may carry line padding, so
+    the y-test accepts tight bands plus padded boxes whose top/center
+    (above) or bottom/center (below) sit on the bar's side.
+    """
+    t = toks[k]
+    if t.marker:
+        return False
+    if t.bound_to is not None:
+        return False  # rides its base inside the side, never a half itself
+    tx = (t.text or "").strip()
+    if not tx or tx in REL_OPS or tx in ("/", ",", ";", ":"):
+        return False
+    if t.role in ("sub", "super"):
+        return False
+    if tx.startswith("√"):
+        return False
+    close_of = dict(groups)
+    if t.group is not None:
+        # Only the opener represents the group; members ride along.
+        ops = [o for o, c in close_of.items() if o <= k <= c and t.group == toks[o].group]
+        if not ops or k != min(ops):
+            return False
+        gb, _ = _group_span(toks, k, close_of)
+        if gb is None:
+            return False
+        _w, th, tc = gb[2] - gb[0], max(gb[3] - gb[1], 0.1), (gb[1] + gb[3]) / 2.0
+        tb = gb
+    else:
+        if tx in ("(", ")"):
+            return False  # unmatched parens stay literal, never join
+        tb = _box(t)
+        _w, th, tc = max(tb[2] - tb[0], 0.1), max(tb[3] - tb[1], 0.1), (tb[1] + tb[3]) / 2.0
+    if min(tb[2], bx1) - max(tb[0], bx0) < 0.5 * min(max(tb[2] - tb[0], 0.1), bw):
+        return False
+    if above:
+        return bool(
+            (tb[3] <= by_ + 1.0 and 0 <= by_ - tb[3] <= 0.6 * th)
+            or (tb[1] < by_ and tc < by_ and by_ - tc <= 1.0 * th))
+    return bool(
+        (tb[1] >= by_ - 1.0 and 0 <= tb[1] - by_ <= 0.6 * th)
+        or (tb[3] > by_ and tc > by_ and tc - by_ <= 1.0 * th))
+
+
+def _split_binary(toks: list[MathToken], idxs: list[int],
+                  is_op, groups: dict | None = None
+                  ) -> tuple[list[list[int]], list[tuple[str, int]]]:
+    """Split a run on top-level operators that are binary (operand left).
+
+    A leading operator belongs to the first term as its sign. Only
+    depth-0 operators split, where depth counts locked paren groups —
+    so '(a+b)' never splits inside. Unmatched parens are literal ink
+    and do not affect depth. Delims return with their token index so an
+    operator stranded with an empty side (e.g. '-' before a relation)
+    can still render as literal ink instead of being dropped.
+    """
+    parts: list[list[int]] = [[]]
+    ops: list[tuple[str, int]] = []
+    depth = 0
+    _open: set[int] = set((groups or {}).keys())
+    _close: set[int] = set((groups or {}).values())
+    seen_operand = False
+    for k in idxs:
+        if toks[k].bound_to is not None:
+            # Scripts render with their base: ride the current part for
+            # fraction extraction, but never split it or mark operand.
+            parts[-1].append(k)
+            continue
+        tx = (toks[k].text or "").strip()
+        if k in _open:
+            depth += 1
+        if k in _close:
+            depth = max(0, depth - 1)
+        if is_op(toks[k]) and depth == 0 and seen_operand:
+            parts.append([])
+            # Normalize minus variants to one ASCII sign: the recorded
+            # op decides the rendered term sign ('−' must not read '+').
+            ops.append(("-" if tx in _MINUS else tx, k))
+            seen_operand = False
+            continue
+        if tx and (tx not in ("(", ")") or depth > 0):
+            seen_operand = True
+        parts[-1].append(k)
+    return parts, ops
+
+
+def parse_equation(toks: list[MathToken], bars=()) -> MathNode | None:
+    """Assemble tokens into a precedence tree (PEMDAS).
+
+    Relations split first, then bar/slash-anchored fractions, then +/-
+    terms, then x/* and juxtaposition, with paren groups recursed and
+    scripts bound to their base. Every token lands in exactly one leaf:
+    twin duplicates were removed up front, scripts ride their base, and
+    runs partition disjointly — so nothing renders twice and nothing
+    silently drops.
+    """
+    toks = _twin_dedupe(toks)
+    for t in toks:
+        t.group = None
+        t.bound_to = None
+    groups = lock_parens(toks)
+    close_of = dict(groups)
+    ref_h = _median_size(toks) or 10.0
+    bound = attach_scripts(toks, groups)
+    done: set[int] = set()
+    units: dict[int, MathNode] = {}
+
+    def _expand_group(op):
+        """A locked group as one tight unit; members mark done.
+
+        Trailing scripts bound to the closer ride the whole unit
+        ('(at)2' reads '(at)_{2}'): the closer owns them, judged off the
+        group's edge, mirroring the legacy closer rule.
+        """
+        cl = close_of.get(op)
+        if cl is None:
+            t = toks[op]
+            n = MathNode(kind="atom", text=(t.text or "").strip())
+            return _wrap_cancelled(t, n)
+        inner = [m for m in range(op + 1, cl) if m not in done]
+        node = MathNode(kind="group", kids=[_parse_rel(inner)] if inner else [])
+        for m in range(op, cl + 1):
+            done.add(m)
+        node = _attach_scripts(node, cl)
+        if toks[op].cancelled:
+            node = MathNode(kind="cancel", kids=[node])
+        return node
+
+    def _wrap_cancelled(t, node):
+        if t.cancelled and node is not None and node.kind != "cancel":
+            return MathNode(kind="cancel", kids=[node])
+        return node
+
+    def _parse_juxtaposition(ids):
+        factors: list[MathNode] = []
+        j = 0
+        ids = [k for k in ids if k not in done]
+        while j < len(ids):
+            k = ids[j]
+            if k in units:
+                # A claimed frac anchor emits its whole unit; members
+                # are done and skip, so nothing renders twice.
+                factors.append(units[k])
+                j += 1
+                continue
+            if toks[k].bound_to is not None:
+                j += 1
+                continue
+            tx = (toks[k].text or "").strip()
+            if tx == "(" and k in close_of:
+                factors.append(_expand_group(k))
+                j += 1
+                while j < len(ids) and ids[j] <= close_of[k]:
+                    j += 1
+                continue
+            if tx.startswith("√"):
+                head = tx[1:].strip()
+                kids: list[MathNode] = []
+                if head:
+                    kids.append(MathNode(kind="atom", text=head))
+                prev_x1 = _box(toks[k])[2]
+                run: list[int] = []
+                m = j + 1
+                while m < len(ids):
+                    u = ids[m]
+                    if u in done or toks[u].bound_to is not None:
+                        if toks[u].bound_to is not None:
+                            m += 1
+                            continue
+                        break
+                    t = toks[u]
+                    if t.marker:
+                        break
+                    ux = (t.text or "").strip()
+                    if not ux or ux in REL_OPS or ux in ("/", ",", ";", ":"):
+                        break
+                    if _box(t)[0] - prev_x1 > 4.0:
+                        break
+                    _kb = _box(toks[k])
+                    if abs(_cy(t) - _cy(toks[k])) > 0.8 * max(
+                        _kb[3] - _kb[1], 0.1
+                    ):
+                        break
+                    run.append(u)
+                    prev_x1 = max(prev_x1, _box(t)[2])
+                    m += 1
+                inner = _parse_juxtaposition(run) if run else None
+                if inner is not None:
+                    kids.append(inner)
+                for u in run:
+                    done.add(u)
+                done.add(k)
+                node = MathNode(kind="sqrt", kids=kids)
+                factors.append(_wrap_cancelled(toks[k], node))
+                j = m
+                continue
+            if k in units:
+                factors.append(units[k])
+                j += 1
+                continue
+            node = _parse_atom_simple(k)
+            if node is not None:
+                factors.append(node)
+            j += 1
+        if not factors:
+            return None
+        if len(factors) == 1:
+            return factors[0]
+        return MathNode(kind="mul", kids=factors)
+
+    def _attach_scripts(node, bi):
+        """Bind base bi's scripts as flat same-side clusters.
+
+        A subscript run ('1','2' of qq_12, '-','7' of 10^-7) reads as one
+        script unit: extend over contiguous same-side small spans, the
+        same contract as the legacy cluster run. Stops at full-size ink,
+        group edges, or daylight over a base height — all relative.
+        Consumes the scripts so nothing renders twice.
+        """
+        t = toks[bi]
+        th = max(_box(t)[3] - _box(t)[1], 0.1)
+        tc = _cy(t)
+        clusters: list = []  # [(side, [idx])]
+        for sk in sorted(bound.get(bi, [])):
+            if sk in done:
+                continue
+            s = toks[sk]
+            side = "sub" if _cy(s) > tc else "sup"
+            if clusters and clusters[-1][0] == side and _cluster_joins(
+                    toks, clusters[-1][1][-1], sk, t, th, ref_h):
+                clusters[-1][1].append(sk)
+            else:
+                clusters.append([side, [sk]])
+            done.add(sk)
+        for side, run in clusters:
+            node = MathNode(kind=side, kids=[node] + [
+                MathNode(kind="atom", text=(toks[q].text or "").strip())
+                for q in run])
+        return node
+
+    def _parse_atom_simple(k):
+        t = toks[k]
+        if t.marker:
+            # List chrome renders literally, never as math ink:
+            # no script attach, no fraction halves (legacy parity).
+            base = MathNode(kind="atom", text=(t.text or "").strip())
+            return _wrap_cancelled(t, base)
+        if not (t.text or "").strip():
+            return None
+        base = MathNode(kind="atom", text=(t.text or "").strip())
+        if base.text.endswith("\u20d7") and len(base.text) > 1:
+            base = MathNode(kind="vec",
+                            kids=[MathNode(kind="atom", text=base.text[:-1])])
+        base = _attach_scripts(base, k)
+        if t.cancelled and base.kind != "cancel":
+            return MathNode(kind="cancel", kids=[base])
+        return base
+
+    def _parse_additive(ids):
+        ids = [k for k in ids if k not in done]
+        # Fractions bind tightest: extract them first so a bar or slash
+        # spanning a '+' never gets split apart (e.g. '(v0+v)/2').
+        while True:
+            found = _try_frac(ids)
+            if found is None:
+                break
+            anchor, node, members = found
+            units[anchor] = node
+            for k in _expand_openers(members, groups):
+                if k != anchor:
+                    done.add(k)
+            # The anchor no longer rides as anyone's script, and no
+            # member rides anything else: scrub bindings so bases never
+            # re-attach claimed ink (else '5' would also render 'm/s').
+            toks[anchor].bound_to = None
+            for _lst in bound.values():
+                _lst[:] = [x for x in _lst
+                           if x not in members and x != anchor]
+            ids = [k for k in ids if k not in done]
+        parts, ops = _split_binary(toks, ids, _is_addop, groups)
+        if not any(parts):
+            return None
+        if not ops:
+            return _parse_mul(parts[0])
+        terms = []
+        if parts[0]:
+            first = _parse_mul(parts[0])
+            if first is not None:
+                terms.append(("+", first))
+        for (op, oi), p in zip(ops, parts[1:], strict=False):
+            if p:
+                n = _parse_mul(p)
+                if n is not None:
+                    terms.append((op, n))
+                    continue
+            # Orphan operator (empty side, e.g. '-' stranded before a
+            # relation): literal ink, never dropped. Empty sign marks a
+            # literal bit; the atom carries the glyph.
+            terms.append(("", _orphan(oi, (toks[oi].text or "").strip())))
+        terms = [(s, t) for s, t in terms if t is not None]
+        if not terms:
+            return None
+        if len(terms) == 1 and terms[0][0] == "+":
+            return terms[0][1]
+        return MathNode(kind="add",
+                        kids=[MathNode(kind="term", text=s, kids=[t])
+                              for s, t in terms])
+
+    def _orphan(oi, text=None):
+        """A stranded delim as literal ink (the atom carries the glyph;
+        additive terms use an empty sign so it renders as its own bit)."""
+        return _wrap_cancelled(toks[oi], MathNode(kind="atom", text=text or ""))
+
+    def _parse_mul(ids):
+        ids = [k for k in ids if k not in done]
+        # Fractions bind tighter and were already extracted by
+        # _parse_additive; here only explicit ×/· split, else plain
+        # juxtaposition (units emit through the anchor check there).
+        parts, ops = _split_binary(toks, ids, _is_mulop, groups)
+        if not any(parts):
+            return None
+        if not ops:
+            return _parse_juxtaposition(parts[0])
+        out = []
+        if parts[0]:
+            n = _parse_juxtaposition(parts[0])
+            if n is not None:
+                out.append(n)
+        # Mul delimiters never render (legacy joins explicit ×/· with a
+        # space — juxtaposition already means multiply), so stranded
+        # delims drop here exactly like parsed ones.
+        for _op, p in zip(ops, parts[1:], strict=False):
+            if p:
+                n = _parse_juxtaposition(p)
+                if n is not None:
+                    out.append(n)
+        if not out:
+            return None
+        if len(out) == 1:
+            return out[0]
+        return MathNode(kind="mul", kids=out)
+
+    def _parse_rel(ids):
+        ids = [k for k in ids if k not in done]
+        if not ids:
+            return None
+        parts, ops = _split_binary(toks, ids, _is_relation, groups)
+        if not any(parts):
+            return None
+        if not ops:
+            return _parse_additive(parts[0])
+        node = _parse_additive(parts[0]) if parts[0] else None
+        head: list[MathNode] = []
+        if not parts[0]:
+            # Leading relation with no left operand: literal ink.
+            _oi = ops[0][1]
+            head.append(_orphan(_oi, (toks[_oi].text or "").strip()))
+        tail: list[MathNode] = []
+        for (op, oi), p in zip(ops, parts[1:], strict=False):
+            if not p:
+                # Trailing/stranded relation: literal ink, never dropped.
+                tail.append(_orphan(oi, (toks[oi].text or "").strip()))
+                continue
+            right = _parse_additive(p)
+            if node is None:
+                node = right
+            elif right is not None:
+                node = MathNode(kind="rel", text=op, kids=[node, right])
+        seq = head + ([node] if node is not None else []) + tail
+        if not seq:
+            return None
+        if len(seq) == 1:
+            return seq[0]
+        return MathNode(kind="mul", kids=seq)
+
+    def _try_frac(ids):
+        """First frac unit in a run: marked pair, unmarked stack, bar, slash.
+
+        Marked super/sub geometry is proof outright (base-owned pairs
+        vetoed). Small stacked halves pair by shape (operators never
+        serve; base letters block). Drawn vincula scope by the bar's own
+        x-range. Slashes walk contiguous full-size ink and need stacked
+        geometry. Every branch folds same-box '/' mates via the box
+        ledger. Returns (anchor, node, members); the caller marks
+        members done (anchor stays live so juxtaposition emits the unit
+        exactly once) and scrubs them from script bindings.
+        """
+        ids = [k for k in ids if k not in done and k not in units]
+        # Marked stacked super/sub pairs first (proven geometry).
+        for i in sorted(ids):
+            if toks[i].role != "super" or not (toks[i].text or "").strip():
+                continue
+            for j in sorted(ids):
+                if j == i or toks[j].role != "sub":
+                    continue
+                if not (toks[j].text or "").strip():
+                    continue
+                if _stacked_pair(toks, i, j, ref_h):
+                    node = MathNode(kind="frac",
+                                    kids=[_parse_atom_simple(i),
+                                          _parse_atom_simple(j)])
+                    if node.kids[0] is None or node.kids[1] is None:
+                        continue
+                    members = [i, j]
+                    for q in range(min(i, j) + 1, max(i, j)):
+                        if (toks[q].text or "").strip() == "/":
+                            members.append(q)
+                    return i, node, _ledger_slashes(toks, members)
+        # Role-none small stacks with the base-owner veto (mirrors the
+        # legacy role-none pass): same shape, but a base letter standing
+        # right before the pair claims it as a script cluster. No
+        # between-span block here — that belongs to the any-role pass.
+        for i in sorted(ids):
+            _si = toks[i]
+            if not (toks[i].text or "").strip() or _si.marker:
+                continue
+            if _si.role != "none":
+                continue
+            if not (0 < _si.size <= 0.8 * ref_h):
+                continue
+            for j in sorted(ids):
+                if j == i:
+                    continue
+                _sj = toks[j]
+                if not (_sj.text or "").strip() or _sj.marker:
+                    continue
+                if _sj.role != "none":
+                    continue
+                if not (0 < _sj.size <= 0.8 * ref_h):
+                    continue
+                if _stacked_unmarked(toks, i, j, ref_h) and not _pair_base_owner(toks, i, j):
+                    node = MathNode(kind="frac",
+                                    kids=[_parse_atom_simple(i),
+                                          _parse_atom_simple(j)])
+                    if node.kids[0] is None or node.kids[1] is None:
+                        continue
+                    members = [i, j]
+                    for q in range(min(i, j) + 1, max(i, j)):
+                        if (toks[q].text or "").strip() == "/":
+                            members.append(q)
+                    return i, node, _ledger_slashes(toks, members)
+        # Small stacks by shape, any role (mirrors the legacy small-stack
+        # pass): marked halves rejected above pair here when no full-size
+        # span sits between them — the 'm'/'s' of a unit fraction beside
+        # its coefficient. Glyph class + touch + align plus the
+        # between-span block; no base-owner veto.
+        for i in sorted(ids):
+            _si = toks[i]
+            if not (toks[i].text or "").strip() or _si.marker:
+                continue
+            if not (0 < _si.size <= 0.8 * ref_h):
+                continue
+            for j in sorted(ids):
+                if j == i:
+                    continue
+                _sj = toks[j]
+                if not (_sj.text or "").strip() or _sj.marker:
+                    continue
+                if not (0 < _sj.size <= 0.8 * ref_h):
+                    continue
+                if _stacked_unmarked(
+                    toks, i, j, ref_h
+                ) and not _stacked_blocked(toks, i, j, ref_h):
+                    node = MathNode(kind="frac",
+                                    kids=[_parse_atom_simple(i),
+                                          _parse_atom_simple(j)])
+                    if node.kids[0] is None or node.kids[1] is None:
+                        continue
+                    members = [i, j]
+                    for q in range(min(i, j) + 1, max(i, j)):
+                        if (toks[q].text or "").strip() == "/":
+                            members.append(q)
+                    return i, node, _ledger_slashes(toks, members)
+        # Drawn vincula: the bar's x-range scopes the join.
+        for bx0, by, bx1, _bth in sorted(bars or [], key=lambda r: (r[1], r[0])):
+            bw = bx1 - bx0
+            if bw <= 0:
+                continue
+            # Bar-side script bond first (mirrors the legacy pass): small
+            # unmarked ink with a full-size band-mate reaching this bar
+            # rides its base inside the side — the 'o' of v_0 over a bar
+            # — instead of flattening into the side or being dropped by
+            # the baseline-center veto. Marked scripts stay for Pass 2.
+            for k in sorted(ids):
+                if k in done or k in units:
+                    continue
+                t = toks[k]
+                if t.bound_to is not None or t.marker:
+                    continue
+                if t.role in ("sub", "super"):
+                    continue
+                if not (t.size > 0 and t.size <= 0.8 * max(ref_h, 0.1)):
+                    continue
+                if not (t.text or "").strip():
+                    continue
+                mb = _bar_script_base(toks, k, bx0, bx1, bw, ref_h)
+                if mb >= 0 and mb in ids and mb not in done and mb not in units:
+                    toks[k].bound_to = mb
+                    bound.setdefault(mb, []).append(k)
+                    bound[mb].sort()
+            above = [k for k in ids
+                     if k not in done and k not in units
+                     and _bar_above(toks, k, bx0, by, bx1, bw, groups)]
+            below = [k for k in ids
+                     if k not in done and k not in units
+                     and _bar_below(toks, k, bx0, by, bx1, bw, groups)]
+            if above and below:
+                anchor = min(above + below)
+                node = MathNode(kind="frac",
+                                kids=[_parse_additive(above),
+                                      _parse_additive(below)])
+                members = _ledger_slashes(
+                    toks, _expand_openers(above + below, groups))
+                if node.kids[0] is None or node.kids[1] is None:
+                    continue
+                return anchor, node, members
+        # Slash-anchored fractions via walks.
+        for k in sorted(ids):
+            if (toks[k].text or "").strip() != "/" or k in done:
+                continue
+            ref = max(_box(toks[k])[3] - _box(toks[k])[1], 0.1)
+            cands = [x for x in ids if x not in done and x not in units]
+            num = _walk_side(toks, cands, k, ref, True, groups)
+            den = _walk_side(toks, cands, k, ref, False, groups)
+            sc = _cy(toks[k])
+            if (num and den
+                    and all(_cy(toks[j]) < sc - 0.5 for j in num)
+                    and all(_cy(toks[j]) > sc - 2.0 for j in den)):
+                anchor = min(num + den + [k])
+                node = MathNode(kind="frac",
+                                kids=[_parse_additive(num),
+                                      _parse_additive(den)])
+                if node.kids[0] is None or node.kids[1] is None:
+                    continue
+                members = _ledger_slashes(
+                    toks, _expand_openers(num + den + [k], groups))
+                return anchor, node, members
+        return None
+
+    idxs = [k for k, t in enumerate(toks)
+            if (t.text or "").strip()]
+    return _parse_rel(idxs)

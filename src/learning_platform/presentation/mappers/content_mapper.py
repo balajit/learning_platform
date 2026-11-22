@@ -50,6 +50,7 @@ from learning_platform.presentation.models import (
     ListNode,
     NoteNode,
     ParagraphNode,
+    PlacedLine,
     PlainRun,
     TableCellNode,
     TableNode,
@@ -84,6 +85,46 @@ _CALLOUT_VARIANT_MAP: dict[CalloutType, str] = {
 
 
 # ── Internal helpers ─────────────────────────────────────────────────────────
+
+
+def _placed_lines(lines: object) -> list[PlacedLine]:
+    """Carry positioned pipeline lines into presentation (lossless).
+
+    Accepts pipeline dicts or typed ``PositionedLine`` models.
+    Malformed entries are skipped, never fail the caller — placement
+    enhances, runs remain the source of truth.
+    """
+    out: list[PlacedLine] = []
+    if not isinstance(lines, list):
+        return out
+    for ln in lines:
+        try:
+            if isinstance(ln, dict):
+                bbox = ln.get("bbox") or {}
+                grid_col = ln.get("grid_col", -1)
+                grid_row = ln.get("grid_row", -1)
+                runs = ln.get("runs") or []
+            else:
+                bb = getattr(ln, "bbox", None)
+                bbox = bb.model_dump() if hasattr(bb, "model_dump") else {}
+                grid_col = getattr(ln, "grid_col", -1)
+                grid_row = getattr(ln, "grid_row", -1)
+                runs = getattr(ln, "runs", []) or []
+            if not isinstance(bbox, dict):
+                bbox = {}
+            box = {k: float(bbox.get(k, 0.0) or 0.0) for k in ("x", "y", "width", "height")}
+            run_list = [r for r in runs if isinstance(r, dict)]
+            if not run_list and not any(box.values()):
+                continue  # contentless entry: never a phantom lane
+            out.append(PlacedLine(
+                bbox=box,
+                grid_col=int(grid_col if grid_col is not None else -1),
+                grid_row=int(grid_row if grid_row is not None else -1),
+                runs=run_list,
+            ))
+        except (TypeError, ValueError):
+            continue
+    return out
 
 
 def _text_run_to_inline(run: TextRun) -> InlineRun:
@@ -124,10 +165,12 @@ def canonical_node_to_content_node(node: DocumentNode) -> ContentNode | None:
             level=int(c.level),
             number=c.number or "",
             text=c.text.plain_text,
+            lines=_placed_lines(getattr(c, "lines", [])),
         )
 
     if isinstance(c, Paragraph):
-        return ParagraphNode(runs=_styled_text_to_runs(c.text))
+        return ParagraphNode(runs=_styled_text_to_runs(c.text),
+                             lines=_placed_lines(getattr(c, "lines", [])))
 
     if isinstance(c, TextItem):
         return TextItemNode(runs=_styled_text_to_runs(c.text))
@@ -146,17 +189,22 @@ def canonical_node_to_content_node(node: DocumentNode) -> ContentNode | None:
 
     if isinstance(c, ListBlock):
         items: list[ListItemNode] = [
-            ListItemNode(runs=_styled_text_to_runs(li.text)) for li in c.items
+            ListItemNode(runs=_styled_text_to_runs(li.text),
+                         lines=_placed_lines(getattr(li, "lines", []))) for li in c.items
         ]
         # Also collect child DocumentNodes — the normaliser stores list items as
         # Paragraph or ListBlock children rather than in c.items.
         for child in node.children:
             child_content = child.content
             if isinstance(child_content, Paragraph):
-                items.append(ListItemNode(runs=_styled_text_to_runs(child_content.text)))
+                items.append(ListItemNode(
+                    runs=_styled_text_to_runs(child_content.text),
+                    lines=_placed_lines(getattr(child_content, "lines", []))))
             elif isinstance(child_content, ListBlock) and child_content.items:
                 for li in child_content.items:
-                    items.append(ListItemNode(runs=_styled_text_to_runs(li.text)))
+                    items.append(ListItemNode(
+                        runs=_styled_text_to_runs(li.text),
+                        lines=_placed_lines(getattr(li, "lines", []))))
         return ListNode(
             style=_LIST_STYLE_MAP.get(str(c.style), "bullet"),  # type: ignore[arg-type]
             items=items,

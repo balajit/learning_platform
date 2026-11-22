@@ -528,6 +528,22 @@ InlineRun = Annotated[
 ]
 
 
+class PlacedLine(BaseModel):
+    """One content line with its source placement for lane-aware rendering.
+
+    Mirrors the pipeline's positioned lines: the same display runs plus
+    the line's source bbox (points) and grid cell, so clients can place
+    lanes/rows back where the ink was. Runs stay free-form dicts.
+    """
+
+    model_config = {"frozen": True}
+
+    bbox: dict[str, float] = Field(default_factory=dict)
+    grid_col: int = -1
+    grid_row: int = -1
+    runs: list[dict[str, Any]] = Field(default_factory=list)
+
+
 class HeadingNode(BaseModel):
     """A section heading."""
 
@@ -537,6 +553,7 @@ class HeadingNode(BaseModel):
     )
     number: str = ""
     text: str
+    lines: list[PlacedLine] = Field(default_factory=list)
 
 
 class ParagraphNode(BaseModel):
@@ -544,6 +561,7 @@ class ParagraphNode(BaseModel):
 
     type: Literal["paragraph"] = "paragraph"
     runs: list[InlineRun] = Field(default_factory=list)
+    lines: list[PlacedLine] = Field(default_factory=list)
 
     @classmethod
     def from_text(cls, text: str) -> ParagraphNode:
@@ -572,6 +590,7 @@ class ListItemNode(BaseModel):
     """A single item in a list — may itself contain inline runs."""
 
     runs: list[InlineRun] = Field(default_factory=list)
+    lines: list[PlacedLine] = Field(default_factory=list)
 
     @classmethod
     def from_text(cls, text: str) -> ListItemNode:

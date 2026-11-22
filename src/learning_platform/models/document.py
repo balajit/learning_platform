@@ -303,11 +303,27 @@ class StyledText(BaseModel):
 # ──────────────────────────────────────────────────────────────────────────────
 
 
+class PositionedLine(BaseModel):
+    """One content line with its source placement (printer-driver fidelity).
+
+    The same display runs clients already consume, plus the line's source
+    bbox and grid cell — so renderers can place lanes/rows back where the
+    ink was instead of flowing one flattened stream. Runs stay free-form
+    dicts (lossless); only bbox/grid are typed.
+    """
+
+    bbox: BoundingBox = Field(default_factory=BoundingBox)
+    grid_col: int = -1
+    grid_row: int = -1
+    runs: list[dict[str, Any]] = Field(default_factory=list)
+
+
 class Paragraph(BaseModel):
     """A block of inline text, possibly with mixed styling."""
 
     type: Literal["paragraph"] = "paragraph"
     text: StyledText = Field(default_factory=StyledText)
+    lines: list[PositionedLine] = Field(default_factory=list)
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -331,6 +347,7 @@ class Heading(BaseModel):
     number: str = ""
     level: HeadingLevel = HeadingLevel.SECTION
     text: StyledText = Field(default_factory=StyledText)
+    lines: list[PositionedLine] = Field(default_factory=list)
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -342,6 +359,7 @@ class ListItem(BaseModel):
 
     text: StyledText = Field(default_factory=StyledText)
     checked: bool | None = None
+    lines: list[PositionedLine] = Field(default_factory=list)
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 

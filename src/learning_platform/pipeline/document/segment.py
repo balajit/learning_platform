@@ -27,39 +27,79 @@ def clear_furniture_cache() -> None:
     _SEEN_TOP.clear()
     _SEEN_BOT.clear()
 
+def _furniture_keeper(lst: list) -> object | None:
+    """Elect the one canonical instance among repeating furniture lines.
+
+    Largest/boldest wins (aligns with the within-page title rule); earliest
+    in document order breaks ties, so identical running heads keep their
+    first occurrence. Generic: size/bold/order only, never content.
+    """
+    def _key(pair):
+        i, ln = pair
+        try:
+            sizes = [s.size for s in (ln.spans or [])
+                     if (s.text or "").strip() and s.size > 0]
+        except Exception:
+            sizes = []
+        try:
+            bold = any(bool(getattr(s, "is_bold", False)) for s in (ln.spans or [])
+                       if (s.text or "").strip())
+        except Exception:
+            bold = False
+        return (-(max(sizes) if sizes else 0.0), -int(bold), i)
+
+    if not lst:
+        return None
+    return sorted(enumerate(lst), key=_key)[0][1]
+
+
+def _mark_furniture(ln, role: str) -> None:
+    ln.furniture_role = role  # type: ignore
+    for s in (ln.spans or []):
+        s.furniture_role = role  # type: ignore
+
+
+def _clear_furniture(ln) -> None:
+    ln.furniture_role = "none"  # type: ignore
+    for s in (ln.spans or []):
+        s.furniture_role = "none"  # type: ignore
+
+
 def finalize_furniture(layouts: list) -> None:
-    """Document-level repetition: any top/bottom candidate text that appears on ≥2 pages at similar x is header/footer for all pages. No y/pt for non-math."""
-    # Use _SEEN_TOP/BOT collected during segment: any nt with ≥2 x-close entries is repeating — mark all, then filter via grid
+    """Document-level repetition: a top/bottom candidate repeating on ≥2 pages
+    at similar x is furniture — but only after the first occurrence.
+
+    First-wins: the elected keeper (largest/boldest, earliest on ties) keeps
+    ``furniture_role="none"`` so the masthead survives once; later repeats
+    are marked header/footer and dropped below. Body-positioned lines never
+    enter the repetition cache, so chapter/body text is never furniture.
+    No y/pt for non-math."""
+    # Use _SEEN_TOP/BOT collected during segment: any nt with ≥2
+    # x-close entries is repeating — keep one, mark rest, filter via grid
     for nt, lst in list(_SEEN_TOP.items()):
         if len(lst) < 2:
             continue
-        for i, a in enumerate(lst):
-            for j, b in enumerate(lst):
-                if i>=j: continue
-                if abs(a.bbox[0]-b.bbox[0]) < 12:
-                    for ln in lst:
-                        ln.furniture_role = "header"  # type: ignore
-                        for s in ln.spans:
-                            s.furniture_role = "header"  # type: ignore
-                    break
+        if not any(abs(a.bbox[0]-b.bbox[0]) < 12
+                   for i, a in enumerate(lst) for b in lst[i+1:]):
+            continue
+        keeper = _furniture_keeper(lst)
+        for ln in lst:
+            if ln is keeper:
+                _clear_furniture(ln)
             else:
-                continue
-            break
+                _mark_furniture(ln, "header")
     for nt, lst in list(_SEEN_BOT.items()):
         if len(lst) < 2:
             continue
-        for i, a in enumerate(lst):
-            for j, b in enumerate(lst):
-                if i>=j: continue
-                if abs(a.bbox[0]-b.bbox[0]) < 12:
-                    for ln in lst:
-                        ln.furniture_role = "footer"  # type: ignore
-                        for s in ln.spans:
-                            s.furniture_role = "footer"  # type: ignore
-                    break
+        if not any(abs(a.bbox[0]-b.bbox[0]) < 12
+                   for i, a in enumerate(lst) for b in lst[i+1:]):
+            continue
+        keeper = _furniture_keeper(lst)
+        for ln in lst:
+            if ln is keeper:
+                _clear_furniture(ln)
             else:
-                continue
-            break
+                _mark_furniture(ln, "footer")
     # Filter via grid/profile repetition — no y/pt, no x<100 literal: header/footer already marked via repetition, drop those lines via grid
     for layout in layouts:
         for col in layout.columns:
@@ -1337,37 +1377,77 @@ def segment_page(page) -> PageLayout:
         _ph = height
         _min_row = min(int(getattr(ln, "grid_row", 99)) for ln in lines) if lines else -1
         _max_row = max(int(getattr(ln, "grid_row", -1)) for ln in lines) if lines else -1
-        for _ln in lines:
+        try:
+            _all_sizes = sorted(float(s.size) for _l in lines for s in (_l.spans or [])
+                                if (s.text or "").strip() and float(s.size or 0.0) > 0)
+            _med_size = _all_sizes[len(_all_sizes) // 2] if _all_sizes else 0.0
+        except Exception:
+            _med_size = 0.0
+
+        def _title_like(_ln) -> bool:
+            # Bold or oversize vs the page median (mirrors resolve.py title
+            # rescue): a masthead is not a margin label. Generic typography.
+            try:
+                _sizes = [float(s.size) for s in (_ln.spans or [])
+                          if (s.text or "").strip() and float(s.size or 0.0) > 0]
+                if not _sizes:
+                    return False
+                if _med_size and max(_sizes) > 1.2 * _med_size:
+                    return True
+                return all(bool(getattr(s, "is_bold", False)) for s in (_ln.spans or [])
+                           if (s.text or "").strip())
+            except Exception:
+                return False
+
+        def _section_label(_idx: int) -> bool:
+            # A short colon line introducing dotted-leader entries
+            # ('Contents:' before 'Table A ... 605') is a section label,
+            # never margin furniture. Generic shape, never content.
+            try:
+                _t = ((lines[_idx].text or "").strip())
+                if not _t.endswith(":") or len(_t) >= 40:
+                    return False
+                for _nxt in lines[_idx + 1:]:
+                    _nt = ((_nxt.text or "").strip())
+                    if not _nt:
+                        continue
+                    return bool(re.search(r"\.{4,}|…", _nt))
+                return False
+            except Exception:
+                return False
+
+        for _li, _ln in enumerate(lines):
             _is_top_candidate = _ln.bbox[1] < _HDR_FRAC * _ph and len(_ln.text.strip()) < 80
             _is_bot_candidate = _ln.bbox[3] > _ph - _HDR_FRAC * _ph and len(_ln.text.strip()) < 80
             role = "none"
             nt = " ".join(_ln.text.strip().lower().split())
-            # Rail header at top (grid_col in rail via profile col_snap) is furniture even without repetition — grid, not x literal
+            # Rail header at top (grid_col in rail via profile col_snap) is furniture even without repetition — grid, not x literal.
+            # Two guardrails keep real titles: repeats still collapse
+            # (first-wins), but a unique bold/oversize masthead or a
+            # section label is body content, never a margin label.
             if _is_top_candidate and nt and _ln.grid_col in [i for i, (x0,x1) in enumerate(columns) if x0 < 0.15*width] and len(_ln.text.strip()) < 40:
                 # use grid col, not x<0.15*width literal — rail band is where grid_col is rail
-                role = "header"
+                _seen = _SEEN_TOP.get(nt, [])
+                _is_repeat = any(abs(prev.bbox[0] - _ln.bbox[0]) < 12 for prev in _seen)
+                if _is_repeat or not (_title_like(_ln) or _section_label(_li)):
+                    role = "header"
                 _SEEN_TOP.setdefault(nt, []).append(_ln)
             elif _is_top_candidate and nt:
                 seen = _SEEN_TOP.get(nt, [])
                 is_repeat = any(abs(prev.bbox[0] - _ln.bbox[0]) < 12 for prev in seen)
                 if is_repeat:
+                    # Mark only this line: earlier occurrences stay untouched
+                    # until finalize_furniture elects the single keeper, so
+                    # the first occurrence is never lost mid-stream.
                     role = "header"
-                    for prev in seen:
-                        if abs(prev.bbox[0] - _ln.bbox[0]) < 12:
-                            prev.furniture_role = "header"  # type: ignore[attr-defined]
-                            for _s in prev.spans:
-                                _s.furniture_role = "header"  # type: ignore[attr-defined]
                 _SEEN_TOP.setdefault(nt, []).append(_ln)
             elif _is_bot_candidate and nt:
                 seen = _SEEN_BOT.get(nt, [])
                 is_repeat = any(abs(prev.bbox[0] - _ln.bbox[0]) < 12 for prev in seen)
                 if is_repeat:
+                    # Same first-wins discipline as headers: repeats are
+                    # marked here, the keeper is elected at finalize.
                     role = "footer"
-                    for prev in seen:
-                        if abs(prev.bbox[0] - _ln.bbox[0]) < 12:
-                            prev.furniture_role = "footer"  # type: ignore[attr-defined]
-                            for _s in prev.spans:
-                                _s.furniture_role = "footer"  # type: ignore[attr-defined]
                 _SEEN_BOT.setdefault(nt, []).append(_ln)
             _ln.furniture_role = role  # type: ignore[attr-defined]
             for _s in _ln.spans:

@@ -2522,3 +2522,204 @@ def test_emit_bare_sqrt_without_overbar_untouched() -> None:
     latex = emit_mod._equation_latex(ln)
     assert "\\sqrt{" not in latex
     assert "√2gh" in latex
+
+
+def test_math_tree_flag_defaults_to_legacy() -> None:
+    """Without the flag, the dispatcher is exactly the legacy renderer."""
+    from learning_platform.pipeline.document import emit as emit_mod
+
+    assert emit_mod._use_math_tree(None) is False
+    assert emit_mod._use_math_tree(False) is False
+    assert emit_mod._use_math_tree(True) is True
+
+    ln = _math_line_for_emit([
+        ("v", (0.0, 100.0, 8.0, 112.0), 10.8, "none"),
+        ("=", (11.0, 100.0, 17.0, 112.0), 10.8, "none"),
+        ("t", (20.0, 100.0, 26.0, 112.0), 10.8, "none"),
+    ])
+    assert emit_mod._equation_latex(ln) == emit_mod._equation_latex_legacy(ln)
+
+
+def test_math_tree_flag_routes_through_tree() -> None:
+    """With the flag, stacked unit ink assembles via the PEMDAS tree."""
+    from learning_platform.pipeline.document import emit as emit_mod
+
+    ln = _math_line_for_emit([
+        ("v", (0.0, 100.0, 6.0, 112.0), 10.8, "none"),
+        (" ", (6.0, 100.0, 9.0, 112.0), 10.8, "none"),
+        ("=", (9.0, 100.0, 15.0, 112.0), 10.8, "none"),
+        (" ", (15.0, 100.0, 18.0, 112.0), 10.8, "none"),
+        ("5", (18.0, 100.0, 26.0, 112.0), 10.8, "none"),
+        ("m", (27.4, 100.0, 32.4, 106.0), 6.3, "super"),
+        ("/", (28.9, 107.0, 31.4, 113.0), 6.3, "none"),
+        ("s", (28.9, 107.0, 31.4, 113.0), 6.3, "sub"),
+    ])
+    assert "\\frac{m}{s}" in emit_mod._equation_latex(ln, math_tree=True)
+
+
+def test_math_tree_flag_falls_back_on_empty() -> None:
+    """Tree path with no assemblable ink falls back instead of failing."""
+    from learning_platform.pipeline.document import emit as emit_mod
+    from learning_platform.pipeline.document.models import Line
+
+    ln = Line(spans=[], bbox=(0.0, 100.0, 10.0, 112.0))
+    assert emit_mod._equation_latex(ln, math_tree=True) == emit_mod._equation_latex_legacy(ln)
+
+
+def test_math_tree_env_flag_selects_tree() -> None:
+    """LEARNING_PLATFORM_MATH_TREE=1 opts the pipeline into the tree."""
+    import os
+
+    from learning_platform.pipeline.document import emit as emit_mod
+
+    try:
+        os.environ["LEARNING_PLATFORM_MATH_TREE"] = "1"
+        assert emit_mod._use_math_tree(None) is True
+    finally:
+        os.environ.pop("LEARNING_PLATFORM_MATH_TREE", None)
+    assert emit_mod._use_math_tree(None) is False
+
+
+def test_paragraph_lines_carry_placement() -> None:
+    """Positioned lines ride in node content without disturbing runs."""
+    from learning_platform.pipeline.document import emit as emit_mod
+    from learning_platform.pipeline.document.models import (
+        Block,
+        BlockKind,
+        Line,
+        PageLayout,
+        Span,
+    )
+    block = Block(
+        kind=BlockKind.PROSE,
+        lines=[
+            Line(spans=[Span(text="left", bbox=(72.0, 101.0, 200.0, 112.0), size=9.0)],
+                 bbox=(72.0, 101.0, 200.0, 112.0), grid_col=0, grid_row=1),
+            Line(spans=[Span(text="right", bbox=(306.0, 101.0, 434.0, 112.0), size=9.0)],
+                 bbox=(306.0, 101.0, 434.0, 112.0), grid_col=1, grid_row=1),
+        ],
+        bbox=(72.0, 101.0, 434.0, 112.0),
+    )
+    layout = PageLayout(page_no=1, columns=[])
+    node = emit_mod._paragraph_node(layout, block, "g", False, 0)
+    assert node["content"]["text"]["runs"]
+    lines = node["content"]["lines"]
+    assert [ln["grid_col"] for ln in lines] == [0, 1]
+    assert lines[0]["bbox"]["x"] == 72.0
+    assert "left" in "".join(r.get("text", "") for r in lines[0]["runs"])
+
+
+def _two_page_doc(title_top, body1, body2, title_y=60.0, title_size=18.0):
+    import fitz
+
+    doc = fitz.open()
+    for body in (body1, body2):
+        page = doc.new_page(width=612, height=792)
+        page.insert_text((72.0, title_y), title_top, fontsize=title_size)
+        # Filler body lines pin the page median to body size, so the
+        # oversize title reads as a masthead (mirrors real pages).
+        page.insert_text((72.0, 400.0), body, fontsize=12)
+        page.insert_text((72.0, 430.0), "Filler body line one here.", fontsize=12)
+        page.insert_text((72.0, 460.0), "Filler body line two here.", fontsize=12)
+    return doc
+
+
+def test_repeating_masthead_kept_once() -> None:
+    """A top-band title repeating on page 2 survives once, on page 1.
+
+    First-wins: the keeper keeps furniture_role none; the repeat is
+    marked header and dropped. No page indices or title strings here —
+    repetition + top band only.
+    """
+    from learning_platform.pipeline.document.segment import (
+        clear_furniture_cache,
+        finalize_furniture,
+        segment_page,
+    )
+
+    clear_furniture_cache()
+    doc = _two_page_doc("Appendix Reference", "First body copy here.", "Second body copy here.")
+    try:
+        layouts = [segment_page(doc[i]) for i in range(2)]
+        finalize_furniture(layouts)
+        flows = [[ln.text.strip() for b in lay.blocks_in_order() for ln in b.lines]
+                 for lay in layouts]
+    finally:
+        clear_furniture_cache()
+        doc.close()
+    assert any("Appendix Reference" in t for t in flows[0])
+    assert not any("Appendix Reference" in t for t in flows[1])
+    assert any("First body" in t for t in flows[0])
+    assert any("Second body" in t for t in flows[1])
+
+
+def test_body_repeats_never_furniture() -> None:
+    """Identical body-band text on two pages is content on both pages."""
+    from learning_platform.pipeline.document.segment import (
+        clear_furniture_cache,
+        finalize_furniture,
+        segment_page,
+    )
+
+    clear_furniture_cache()
+    doc = _two_page_doc("Chapter One", "First body copy here.", "Second body copy here.",
+                        title_y=400.0)
+    try:
+        layouts = [segment_page(doc[i]) for i in range(2)]
+        finalize_furniture(layouts)
+        flows = [[ln.text.strip() for b in lay.blocks_in_order() for ln in b.lines]
+                 for lay in layouts]
+    finally:
+        clear_furniture_cache()
+        doc.close()
+    assert sum(any("Chapter One" in t for t in flow) for flow in flows) == 2
+
+
+def test_unique_top_title_survives_finalize() -> None:
+    """A top-band title with no repeat is kept (single-page safety)."""
+    import fitz
+
+    from learning_platform.pipeline.document.segment import (
+        clear_furniture_cache,
+        finalize_furniture,
+        segment_page,
+    )
+
+    clear_furniture_cache()
+    doc = fitz.open()
+    page = doc.new_page(width=612, height=792)
+    page.insert_text((72.0, 60.0), "Only Title Here", fontsize=18)
+    page.insert_text((72.0, 400.0), "Body copy here.", fontsize=12)
+    page.insert_text((72.0, 430.0), "Filler body line one here.", fontsize=12)
+    page.insert_text((72.0, 460.0), "Filler body line two here.", fontsize=12)
+    try:
+        layout = segment_page(page)
+        finalize_furniture([layout])
+        flow = [ln.text.strip() for b in layout.blocks_in_order() for ln in b.lines]
+    finally:
+        clear_furniture_cache()
+        doc.close()
+    assert any("Only Title" in t for t in flow)
+
+
+def test_section_label_survives_top_band() -> None:
+    """A short colon label before dotted entries is content, not furniture."""
+    import fitz
+
+    from learning_platform.pipeline.document.segment import (
+        clear_furniture_cache,
+        segment_page,
+    )
+
+    clear_furniture_cache()
+    doc = fitz.open()
+    page = doc.new_page(width=612, height=792)
+    page.insert_text((72.0, 88.0), "Contents:", fontsize=11)
+    page.insert_text((72.0, 101.0), "Table A.  Metric Prefixes ..... 605", fontsize=9)
+    try:
+        layout = segment_page(page)
+        flow = [ln.text.strip() for b in layout.blocks_in_order() for ln in b.lines]
+    finally:
+        clear_furniture_cache()
+        doc.close()
+    assert any(t.startswith("Contents:") for t in flow)

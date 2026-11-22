@@ -10,9 +10,11 @@ grids stay degraded rather than guessed.
 
 from __future__ import annotations
 
+import os
 import re
 import uuid
 
+from learning_platform.pipeline.document import math_helper as _math_helper
 from learning_platform.pipeline.document.models import (
     Block,
     BlockKind,
@@ -21,6 +23,19 @@ from learning_platform.pipeline.document.models import (
 )
 
 from learning_platform.pipeline.document.markers import STRIP_RE as _BULLET_STRIP_RE
+
+#: Env flag selecting the PEMDAS-tree equation renderer. Off by default:
+#: ``LEARNING_PLATFORM_MATH_TREE=1`` routes equation lines through
+#: ``math_helper.parse_equation`` with fallback to the legacy renderer
+#: on any failure, so output is never lost.
+_MATH_TREE_ENV = "LEARNING_PLATFORM_MATH_TREE"
+
+
+def _use_math_tree(explicit: bool | None = None) -> bool:
+    """True when the tree renderer is selected (explicit flag wins)."""
+    if explicit is not None:
+        return explicit
+    return os.environ.get(_MATH_TREE_ENV, "") == "1"
 
 
 def _new_id() -> str:
@@ -33,9 +48,15 @@ def _block_group(block_index: int | str) -> str:
     return "bg-" + hashlib.sha256(f"doc:{block_index}".encode()).hexdigest()[:8]
 
 
-def emit_nodes(layout: PageLayout) -> list[dict]:
-    """Translate one verified page layout to canonical node dicts."""
+def emit_nodes(layout: PageLayout, *, math_tree: bool | None = None) -> list[dict]:
+    """Translate one verified page layout to canonical node dicts.
+
+    ``math_tree`` selects the equation renderer: True forces the
+    PEMDAS-tree path, False forces legacy, None (default) follows the
+    ``LEARNING_PLATFORM_MATH_TREE`` env flag (off unless "1").
+    """
     nodes: list[dict] = []
+    use_tree = _use_math_tree(math_tree)
     order = 0
     for ci, col in enumerate(layout.columns):
         for bi, block in enumerate(col.blocks):
@@ -120,7 +141,9 @@ def emit_nodes(layout: PageLayout) -> list[dict]:
                         nodes.append(_paragraph_node(layout, block, group, False, order, column_no=ci))
                         order += 1
             elif block.kind in (BlockKind.LINED_FIELD_GROUP, getattr(BlockKind, "MATRIXED_GROUP", "matrixed-group")):
-                nodes.append(_lined_field_group_node(layout, block, group, True, order, column_no=ci))
+                nodes.append(_lined_field_group_node(
+                    layout, block, group, True, order, column_no=ci,
+                    math_tree=use_tree))
                 order += 1
             elif block.kind == BlockKind.BULLET_LIST:
                 nodes.append(_list_node(layout, block, group, False, order, column_no=ci))
@@ -130,7 +153,8 @@ def emit_nodes(layout: PageLayout) -> list[dict]:
                 order += 1
             elif block.kind == BlockKind.EQUATION_SET:
                 for ln in block.lines:
-                    latex = _equation_latex(ln).strip() or ln.text.strip()
+                    latex = (_equation_latex(ln, math_tree=use_tree).strip()
+                             or ln.text.strip())
                     nodes.append(_equation_node(layout, latex, ln.bbox, group, True, order, column_no=ci))
                     order += 1
             else:
@@ -541,6 +565,7 @@ def _typed_table_rows(
     x_bands: list[tuple],
     grid_rows: list[int],
     row_bands: list[tuple],
+    math_tree: bool = False,
 ) -> list[dict]:
     """Typed cell content for a matrixed (line-drawn) grid.
 
@@ -646,7 +671,7 @@ def _typed_table_rows(
                 kind = "text"
             if kind == "equation":
                 if len(text_lines) == 1:
-                    latex = _equation_latex(text_lines[0]).strip()
+                    latex = _equation_latex(text_lines[0], math_tree=math_tree).strip()
                 else:
                     # Fraction halves often extract as separate lines
                     # ('1' over '2' of 1/2): interleave spans positionally
@@ -654,7 +679,7 @@ def _typed_table_rows(
                     # performs — so stacked halves form \frac instead of
                     # drifting as siblings ('1 mv2 2').
                     latex = _equation_latex(
-                        _merged_cell_line(text_lines)).strip()
+                        _merged_cell_line(text_lines), math_tree=math_tree).strip()
                 content = _block_runs(SimpleNamespace(lines=text_lines), sep=" ")
                 meta: dict = {"kind": kind, "latex": latex or None}
             elif kind in ("image", "mixed"):
@@ -709,7 +734,8 @@ def _merged_cell_line(text_lines: list):
 
 
 def _lined_field_group_node(
-    layout: PageLayout, block: Block, group: str, anchor: bool, order: int, column_no: int = 0
+    layout: PageLayout, block: Block, group: str, anchor: bool, order: int, column_no: int = 0,
+    math_tree: bool = False,
 ) -> dict:
     """MatrixedGroup mapped as a canonical table node.
 
@@ -725,7 +751,8 @@ def _lined_field_group_node(
         grid_rows = list(getattr(mg, "grid_rows", []) or [])
         row_bands = [tuple(b) for b in (getattr(mg, "row_bands", []) or [])]
         headers = [str(c or "") for c in (cells[0] if cells else [])]
-        rows = _typed_table_rows(layout, block, cells, x_bands, grid_rows, row_bands)
+        rows = _typed_table_rows(layout, block, cells, x_bands, grid_rows, row_bands,
+                                  math_tree=math_tree)
         col_count = len(x_bands) or (len(headers) if headers else 0)
         row_count = len(rows)
     else:
@@ -922,6 +949,27 @@ def _span_has_math_ink(span) -> bool:
     return False
 
 
+def _positioned_line(ln) -> dict:
+    """One line's placement record (printer-driver fidelity).
+
+    Same runs the UI already consumes, plus the line's source bbox and
+    grid cell — so renderers can place lanes/rows back where the ink
+    was instead of flowing one flattened stream. Additive: existing
+    ``runs`` are untouched.
+    """
+    return {
+        "bbox": _bbox_tuple(ln.bbox),
+        "grid_col": int(getattr(ln, "grid_col", -1)),
+        "grid_row": int(getattr(ln, "grid_row", -1)),
+        "runs": _line_runs(ln),
+    }
+
+
+def _positioned_lines(block) -> list[dict]:
+    """Placement records for every line in a block (see _positioned_line)."""
+    return [_positioned_line(ln) for ln in block.lines]
+
+
 def _paragraph_node(layout: PageLayout, block: Block, group: str, anchor: bool, order: int, text: str | None = None, column_no: int = 0) -> dict:
     body = text if text is not None else "\n".join(ln.text for ln in block.lines).strip()
     runs = _block_runs(block, sep="\n")
@@ -931,7 +979,8 @@ def _paragraph_node(layout: PageLayout, block: Block, group: str, anchor: bool, 
         "id": _new_id(),
         "parent_id": None,
         "children": [],
-        "content": {"type": "paragraph", "text": {"runs": runs}},
+        "content": {"type": "paragraph", "text": {"runs": runs},
+                    "lines": _positioned_lines(block)},
         "page": layout.page_no,
         "seq": order,
         "column_no": column_no,
@@ -993,6 +1042,7 @@ def _list_node(layout: PageLayout, block: Block, group: str, anchor: bool, order
             if prev and isinstance(prev[-1], dict):
                 prev[-1]["text"] = str(prev[-1].get("text", "")) + " "
                 prev.extend(runs)
+                items[-1].setdefault("lines", []).append(_positioned_line(ln))
                 continue
         # Derived level from x rank — 1. x162→0, • x184→1, o x198→2
         try:
@@ -1000,7 +1050,8 @@ def _list_node(layout: PageLayout, block: Block, group: str, anchor: bool, order
         except Exception:
             lvl = 1 if ln.bullet == "sub" else 0
         items.append({"text": {"runs": runs}, "checked": None,
-                      "metadata": {"level": lvl}})
+                      "metadata": {"level": lvl},
+                      "lines": [_positioned_line(ln)]})
     style = "bullet"  # markers stay in text; level via x, not style
     return {
         "id": _new_id(),
@@ -1027,7 +1078,8 @@ def _heading_node(layout: PageLayout, block: Block, group: str, anchor: bool, or
         "id": _new_id(),
         "parent_id": None,
         "children": [],
-        "content": {"type": "heading", "level": 2, "text": {"runs": runs}, "number": ""},
+        "content": {"type": "heading", "level": 2, "text": {"runs": runs}, "number": "",
+                    "lines": _positioned_lines(block)},
         "page": layout.page_no,
         "seq": order,
         "column_no": column_no,
@@ -1070,7 +1122,28 @@ def _latex_token(text: str) -> str:
     return text.translate(_LATEX_ESC)
 
 
-def _equation_latex(ln) -> str:
+def _equation_latex(ln, *, math_tree: bool = False) -> str:
+    """KaTeX for one equation line, via the selected renderer.
+
+    Tree path first when ``math_tree`` is set: tokenize the spans and
+    assemble the PEMDAS tree; any failure (or empty result) falls back
+    to the legacy renderer so output is never lost.
+    """
+    if math_tree:
+        try:
+            toks = _math_helper.tokenize(list(ln.spans))
+            node = _math_helper.parse_equation(
+                toks, bars=list(getattr(ln, "bars", []) or []))
+            if node is not None:
+                text = node.to_latex()
+                if text.strip():
+                    return text
+        except Exception:  # noqa: BLE001 — tree path never breaks emit
+            pass
+    return _equation_latex_legacy(ln)
+
+
+def _equation_latex_legacy(ln) -> str:
     """Build KaTeX from an assembled equation line's span geometry.
 
     Grouped shards already read left-to-right; this pass recovers the

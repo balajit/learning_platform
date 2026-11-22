@@ -1,0 +1,149 @@
+"""Unit tests for the math helper: role/state objects + PEMDAS tree.
+
+Every test builds plain MathTokens directly — no Span/Line models, no
+layout state. The helper never touches the pipeline; the equivalence
+harness (/tmp script) compares it against the legacy renderer on real
+PDFs, which is where behavioral drift gets caught.
+"""
+
+from learning_platform.pipeline.document.math_helper import (
+    MathToken,
+    _twin_dedupe,
+    attach_scripts,
+    lock_parens,
+    parse_equation,
+    tokenize,
+)
+
+
+def tk(text, x0, y0=100.0, x1=None, y1=112.0, size=10.0, role="none",
+      cancelled=False):
+    return MathToken(text=text, bbox=(x0, y0, x1 if x1 is not None else x0 + 8.0, y1),
+                     size=size, role=role, cancelled=cancelled).classify()
+
+
+def test_tokenize_splits_relations_and_parens():
+    toks = tokenize([{"text": "K=(mv)", "bbox": (0, 100, 80, 112), "size": 10.0}])
+    assert [t.text for t in toks] == ["K", "=", "(", "mv", ")"]
+    assert toks[0].role_kind == "operand"
+    assert toks[1].role_kind == "relation"
+    assert toks[2].role_kind == "paren"
+
+
+def test_hyphen_joiner_keeps_unit_whole():
+    toks = tokenize([
+        {"text": "N", "bbox": (0, 100, 6, 112), "size": 10.0},
+        {"text": "-", "bbox": (6.5, 100, 9.5, 112), "size": 10.0},
+        {"text": "m", "bbox": (10, 100, 16, 112), "size": 10.0},
+    ])
+    assert [t.text for t in toks] == ["N-m"]
+
+
+def test_lock_parens_atomic_groups():
+    toks = [tk("(" , 0.0), tk("a", 8.0), tk("+", 16.0), tk("b", 24.0),
+            tk(")", 32.0), tk("/", 40.0), tk("c", 48.0)]
+    close = lock_parens(toks)
+    assert close == {0: 4}
+    assert all(t.group == 0 for t in toks[:5])
+    assert toks[5].group is None
+
+
+def test_additive_chain_with_unary_head():
+    toks = [tk("-", 0.0), tk("2", 8.0), tk("+", 16.0), tk("x", 24.0)]
+    node = parse_equation(toks, bars=[])
+    assert node is not None
+    assert node.to_latex() == "- 2 + x"
+
+
+def test_stacked_pair_forms_frac():
+    toks = [tk("m", 10.0, 100.0, 15.0, 106.0, size=6.0, role="super"),
+            tk("s", 10.0, 107.0, 15.0, 113.0, size=6.0, role="sub")]
+    node = parse_equation(toks, bars=[])
+    assert node is not None
+    assert node.to_latex() == "\\frac{m}{s}"
+
+
+def test_bar_frac_with_subscript_base():
+    toks = [tk("v", 0.0, 100.0, 8.0, 112.0),
+            tk("o", 9.0, 106.0, 13.0, 113.0, size=6.0),
+            tk("+", 15.0, 100.0, 21.0, 112.0),
+            tk("v", 23.0, 100.0, 29.0, 112.0),
+            tk("2", 10.0, 118.0, 16.0, 130.0)]
+    bars = [(0.0, 113.5, 30.0, 0.5)]
+    node = parse_equation(toks, bars=bars)
+    assert node is not None
+    assert node.to_latex() == "\\frac{v_{o}+v}{2}"
+
+
+def test_slash_frac_stacked():
+    toks = [tk("1", 0.0, 94.0, 8.0, 106.0), tk("/", 14.0),
+            tk("2", 20.0, 107.0, 28.0, 119.0)]
+    node = parse_equation(toks, bars=[])
+    assert node is not None
+    assert node.to_latex() == "\\frac{1}{2}"
+
+
+def test_twin_dedupe_keeps_distinct_ink():
+    a = tk("t", 10.0, 100.0, 14.0, 110.0)
+    b = tk("t", 10.0, 100.0, 14.0, 110.0)
+    c = tk("t", 20.0, 100.0, 24.0, 110.0)
+    out = _twin_dedupe([a, b, c])
+    assert len(out) == 2
+    assert [t.bbox[0] for t in out] == [10.0, 20.0]
+
+
+def test_cancel_wraps_struck_token():
+    toks = [tk("t", 0.0, cancelled=True), tk("+", 8.0), tk("t", 16.0)]
+    node = parse_equation(toks, bars=[])
+    assert node is not None
+    assert node.to_latex() == "\\cancel{t} + t"
+
+
+def test_group_renders_tight():
+    toks = [tk("(", 0.0), tk("t", 6.0), tk(")", 12.0)]
+    node = parse_equation(toks, bars=[])
+    assert node is not None
+    assert node.to_latex() == "(t)"
+
+
+def test_attach_scripts_binds_to_base():
+    toks = [tk("v", 0.0, 100.0, 8.0, 112.0),
+            tk("0", 9.0, 106.0, 13.0, 113.0, size=6.0)]
+    bound = attach_scripts(toks)
+    assert bound.get(0) == [1]
+
+
+def test_script_cluster_renders_flat():
+    toks = [tk("1", 0.0, 100.0, 8.0, 112.0),
+            tk("-", 9.0, 94.0, 15.0, 100.0, size=6.4),
+            tk("7", 11.0, 94.0, 17.0, 100.0, size=6.4),
+            tk("x", 24.0, 100.0, 32.0, 112.0)]
+    node = parse_equation(toks, bars=[])
+    assert node is not None
+    assert node.to_latex() == "1^{-7} x"
+
+
+def test_closer_owns_trailing_script():
+    toks = [tk("(", 0.0), tk("t", 6.0), tk(")", 12.0, 100.0, 18.0, 112.0),
+            tk("2", 19.0, 94.0, 23.0, 100.0, size=6.0)]
+    node = parse_equation(toks, bars=[])
+    assert node is not None
+    assert node.to_latex() == "(t)^{2}"
+
+
+def test_orphan_operator_renders_literally():
+    toks = [tk("t", 0.0), tk("/", 8.0), tk("-", 16.0), tk("=", 24.0),
+            tk("2", 32.0)]
+    node = parse_equation(toks, bars=[])
+    assert node is not None
+    assert node.to_latex() == "t / - = 2"
+
+
+def test_markers_never_form_halves():
+    toks = [tk("2", 0.0, 100.0, 8.0, 106.0, size=6.0, role="super"),
+            tk("o", 0.0, 107.0, 8.0, 113.0, size=6.0, role="sub")]
+    toks[1].marker = True
+    node = parse_equation(toks, bars=[])
+    assert node is not None
+    assert node.to_latex() == "2 o"
+
