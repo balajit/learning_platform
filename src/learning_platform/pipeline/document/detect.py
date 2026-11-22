@@ -73,9 +73,10 @@ class TableStructureProvider(Protocol):
 class FindTablesProvider:
     """Native lattice tables via PyMuPDF find_tables (no ML, no new dep).
 
-    Default table structure provider: line-strict strategies + ≥2×2 filter
-    (see tables.find_table_regions). The drawing-grid provider stays as a
-    fallback for pages where find_tables finds nothing.
+    Default table structure provider: line-strict strategies with the
+    lattice detector's structural frame veto (see tables.find_table_regions).
+    The drawing-grid provider stays as a fallback for pages where
+    find_tables finds nothing.
     """
 
     def grids(self, page) -> list[dict]:
