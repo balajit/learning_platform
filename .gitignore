@@ -18,6 +18,7 @@ uploads/
 logs/
 output/
 created_pdfs/
+pdfs/ap_physics/
 tmp/
 debug_output/
 test_output.json

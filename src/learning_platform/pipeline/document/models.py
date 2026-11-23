@@ -13,6 +13,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from learning_platform.pipeline.document.profile import DEGENERATE_MED_H_PT
+
 
 class BlockKind(StrEnum):
     PROSE = "prose"
@@ -63,6 +65,10 @@ class Span(BaseModel):
     grid_row: int = -1  # grid cell row of the parent line (stamped at segment)
     grid_col: int = -1  # grid cell column of the parent line (stamped at segment)
     is_marker: bool = False  # leading list-marker glyph: never math ink
+    # Native word atoms in span order: [text, x0, y0, x1, y1] per word.
+    # Empty = unmatched (mock pages, extraction skew) → span-box fallback.
+    # Token subdivision packs inside these boxes and never crosses one.
+    word_boxes: list = Field(default_factory=list)
     furniture_role: Literal["none", "header", "footer", "rail"] = "none"  # Pass-0 furniture mark (like script_role)
 
 
@@ -71,6 +77,10 @@ class Line(BaseModel):
     bbox: tuple[float, float, float, float] = (0.0, 0.0, 0.0, 0.0)
     bullet: Literal["none", "bullet", "sub"] = "none"
     is_display_math: bool = False
+    has_math: bool = False  # line carries math ink (span-level truth):
+    # script/vector/symbol-ink spans survive even when the line reads
+    # as prose (the v⃗ in "the vector v needs…"). has_math never
+    # promotes a line; is_display_math alone decides display routing.
     symbol_ink: bool = False  # font-private/symbol glyphs were cleaned here
     reading_index: int = -1  # seat in the global band sort; frozen at segment
     stream_index: int = -1  # native yield position (PyMuPDF dict order)
@@ -79,6 +89,7 @@ class Line(BaseModel):
     furniture_role: Literal["none", "header", "footer", "rail"] = "none"  # Pass-0 furniture mark (grid+profile, like script_role)
     bars: list[tuple[float, float, float, float]] = Field(default_factory=list)  # drawn vincula bound to this line (segment; grid-safe division evidence)
     keep_cluster: int = -1  # keep-together cluster id (math ink only, segment)
+    math_track: bool = False  # pre-merge segregation: line carries math ink, prose stages skip it
     reorder_reason: Literal["none", "wrap_merge", "equation_row",
                             "column_assign", "native_scramble",
                             "grid_fallback"] = "none"
@@ -180,6 +191,7 @@ class Block(BaseModel):
     table_rows: int = 0  # TABLE blocks only: grid rows from the rule lattice
     table_cols: int = 0  # TABLE blocks only: grid cols from the rule lattice
     table_cells: list[list[str]] = Field(default_factory=list)  # row-major cleaned cell text
+    table_cell_lines: list = Field(default_factory=list)  # fenced per-cell Lines
     # MATRIXED_GROUP / LINED_FIELD_GROUP blocks only: synthetic homework fields with no re lattice.
     # Columns are text x-bands (snapped at col_snap ±12) and rows are grid_row bands.
     matrixed_group: MatrixedGroup | None = None
@@ -241,13 +253,17 @@ class PageLayout(BaseModel):
     census: PageCensus | None = None
     grid_col_bands: list[tuple[float, float]] = Field(default_factory=list)
     grid_n_rows: int = 0
-    grid_med_h: float = 10.0
+    grid_med_h: float = DEGENERATE_MED_H_PT
     # Per-page calibration (preprocessing owns the numbers; 0/""/False =
     # unset → legacy formula). Recorded for audit; stages read these.
     profile_break_gap: float = 0.0
     profile_wrap_gap: float = 0.0
     profile_method: str = ""
     profile_sparse: bool = False
+    # Document-level units (runner-measured across the unit's pages;
+    # empty = unset → per-page behavior unchanged). For degenerate/sparse
+    # pages whose own ink can't calibrate anything.
+    doc_units: dict = Field(default_factory=dict)
     # Size-class split from the page's own largest relative size gap
     # (0.0 = unset → legacy ratios). Body vs small script classes.
     profile_body_size: float = 0.0

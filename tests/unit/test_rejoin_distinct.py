@@ -115,3 +115,53 @@ def test_proven_tail_chain_still_merges() -> None:
     _rejoin_continuations(layout)
     assert len(_prose_blocks(layout)) == 1
     assert len(_prose_blocks(layout)[0].lines) == 3
+
+
+def test_full_prev_abbreviation_period_joins() -> None:
+    # Full-measure prev ending in an abbreviation period ("e.g.") with
+    # a lowercase tail: the period is abbreviation ink, not a stop —
+    # the author did not break (no space left). Joins.
+    layout = _layout(400.0, [
+        [_ln("flow measured for e.g.", 0.0, 100.0, 350.0, 112.0)],
+        [_ln("the ratio stays constant", 0.0, 114.0, 170.0, 126.0)],
+    ])
+    _rejoin_continuations(layout)
+    assert len(_prose_blocks(layout)) == 1
+
+
+def test_ragged_prev_period_never_joins() -> None:
+    # Short prev ending in a period with space left: the author ended
+    # the thought and the line deliberately. Never joins, even with a
+    # lowercase tail.
+    layout = _layout(400.0, [
+        [_ln("He left.", 0.0, 100.0, 120.0, 112.0)],
+        [_ln("and then returned", 0.0, 114.0, 150.0, 126.0)],
+    ])
+    _rejoin_continuations(layout)
+    assert len(_prose_blocks(layout)) == 2
+
+
+def _stacked_pair_layout(col_w, pl_text, pl_x0, pl_x1, frag_text, frag_x0, frag_x1):
+    # Sentence line + stacked fragment inside its span (suffix geometry).
+    pl = _ln(pl_text, pl_x0, 100.0, pl_x1, 112.0)
+    frag = _ln(frag_text, frag_x0, 105.0, frag_x1, 117.0)
+    return _layout(col_w, [[pl], [frag]])
+
+
+def test_stacked_full_prev_abbreviation_period_joins() -> None:
+    # Full-measure sentence ending in an abbreviation period with a
+    # stacked fragment inside its span: the period is abbreviation
+    # ink, not a stop — the fragment belongs to the sentence.
+    layout = _stacked_pair_layout(400.0, "flow measured for e.g.", 100.0, 400.0,
+                                  "s", 150.0, 180.0)
+    _rejoin_continuations(layout)
+    assert len(_prose_blocks(layout)) == 1
+
+
+def test_stacked_ragged_prev_period_never_joins() -> None:
+    # Short sentence ending in a period with space left: deliberate
+    # stop — a stacked fragment does not glue onto it.
+    layout = _stacked_pair_layout(400.0, "He left.", 100.0, 200.0,
+                                  "s", 120.0, 140.0)
+    _rejoin_continuations(layout)
+    assert len(_prose_blocks(layout)) == 2

@@ -2524,11 +2524,11 @@ def test_emit_bare_sqrt_without_overbar_untouched() -> None:
     assert "√2gh" in latex
 
 
-def test_math_tree_flag_defaults_to_legacy() -> None:
-    """Without the flag, the dispatcher is exactly the legacy renderer."""
+def test_math_tree_flag_defaults_to_tree() -> None:
+    """Without the flag, the dispatcher is exactly the tree renderer."""
     from learning_platform.pipeline.document import emit as emit_mod
 
-    assert emit_mod._use_math_tree(None) is False
+    assert emit_mod._use_math_tree(None) is True
     assert emit_mod._use_math_tree(False) is False
     assert emit_mod._use_math_tree(True) is True
 
@@ -2567,17 +2567,17 @@ def test_math_tree_flag_falls_back_on_empty() -> None:
 
 
 def test_math_tree_env_flag_selects_tree() -> None:
-    """LEARNING_PLATFORM_MATH_TREE=1 opts the pipeline into the tree."""
+    """LEARNING_PLATFORM_MATH_TREE=0 opts the pipeline out of the tree."""
     import os
 
     from learning_platform.pipeline.document import emit as emit_mod
 
     try:
-        os.environ["LEARNING_PLATFORM_MATH_TREE"] = "1"
-        assert emit_mod._use_math_tree(None) is True
+        os.environ["LEARNING_PLATFORM_MATH_TREE"] = "0"
+        assert emit_mod._use_math_tree(None) is False
     finally:
         os.environ.pop("LEARNING_PLATFORM_MATH_TREE", None)
-    assert emit_mod._use_math_tree(None) is False
+    assert emit_mod._use_math_tree(None) is True
 
 
 def test_paragraph_lines_carry_placement() -> None:
@@ -2723,3 +2723,100 @@ def test_section_label_survives_top_band() -> None:
         clear_furniture_cache()
         doc.close()
     assert any(t.startswith("Contents:") for t in flow)
+
+
+def _dspan(text, size=11.0, font="Calibri", role="none", shift=0.0):
+    from learning_platform.pipeline.document.models import Span
+    return Span(text=text, bbox=(0.0, 100.0, float(len(text)) * 6.0, 112.0),
+                size=size, font=font, script_role=role, baseline_shift=shift)
+
+
+def test_display_line_relation_with_operands() -> None:
+    from learning_platform.pipeline.document.markers import is_display_math_line
+    spans = [_dspan("v = "), _dspan("2ad", size=11.0)]
+    assert is_display_math_line(spans) is True
+
+
+def test_display_line_prose_with_inline_math_stays_prose() -> None:
+    from learning_platform.pipeline.document.markers import is_display_math_line
+    spans = [_dspan("where "), _dspan("λn", size=7.0),
+             _dspan(" is the electron's de Broglie wavelength")]
+    assert is_display_math_line(spans) is False
+
+
+def test_display_line_bar_bound_always_math() -> None:
+    from learning_platform.pipeline.document.markers import is_display_math_line
+    spans = [_dspan("notes on")]
+    assert is_display_math_line(spans, bars=[(0.0, 90.0, 10.0, 1.0)]) is True
+    assert is_display_math_line(spans) is False
+
+
+def test_display_line_short_atoms_no_relation() -> None:
+    from learning_platform.pipeline.document.markers import is_display_math_line
+    # As assigned by Pass 0 on real pages: F carries a baseline shift,
+    # ∥ carries a sub script role (p126 claims).
+    assert is_display_math_line([_dspan("F", size=11.0, shift=1.0),
+                                 _dspan("∥", size=6.0, role="sub")]) is True
+    assert is_display_math_line([]) is False
+
+
+def test_page_med_prefers_page_then_doc_then_phantom() -> None:
+    from learning_platform.pipeline.document.profile import page_med
+    assert page_med([9.0, 10.0, 11.0], {"unit_line": 12.0}, "unit_line", 99.0) == 10.0
+    assert page_med([], {"unit_line": 12.0}, "unit_line", 99.0) == 12.0
+    assert page_med([], {}, "unit_line", 99.0) == 99.0
+    assert page_med([], {"unit_line": 0}, "unit_line", 99.0) == 99.0
+    assert page_med([0.0, -1.0], {"unit_glyph": 8.0}, "unit_glyph", 99.0) == 8.0
+
+
+def test_segment_page_accepts_doc_units() -> None:
+    import fitz
+    from learning_platform.pipeline.document.segment import segment_page
+    doc = fitz.open()
+    page = doc.new_page(width=612, height=792)
+    page.insert_text((72.0, 100.0), "hello world", fontsize=11)
+    try:
+        layout = segment_page(page, doc_units={"unit_line": 12.0})
+        assert layout.doc_units == {"unit_line": 12.0}
+        layout2 = segment_page(page)
+        assert layout2.doc_units == {}
+    finally:
+        doc.close()
+
+
+def _synth_doc(path, pages):
+    import fitz
+    doc = fitz.open()
+    for size, nlines in pages:
+        page = doc.new_page(width=612, height=792)
+        for i in range(nlines):
+            page.insert_text((72.0, 100.0 + i * 20.0), "body text here", fontsize=size)
+    doc.save(path)
+    doc.close()
+
+
+def test_measure_document_units_medians(tmp_path) -> None:
+    from learning_platform.pipeline.document.runner import measure_document_units
+    pdf = str(tmp_path / "u.pdf")
+    _synth_doc(pdf, [(12.0, 5), (10.0, 5), (12.0, 5)])
+    out = measure_document_units(pdf, 1, 3)
+    assert out["unit_glyph"] == 12.0 or out["unit_glyph"] == 10.0
+    assert out["unit_line"] > 0
+
+
+def test_measure_document_units_sparse_or_missing() -> None:
+    import fitz
+    from learning_platform.pipeline.document.runner import measure_document_units
+    assert measure_document_units("/nonexistent/x.pdf", 1, 5) == {}
+    doc = fitz.open()
+    doc.new_page(width=612, height=792)
+    import tempfile, os
+    with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as f:
+        blank = f.name
+    doc.save(blank)
+    doc.close()
+    try:
+        assert measure_document_units(blank, 1, 1) == {}
+        assert measure_document_units(blank, 5, 1) == {}
+    finally:
+        os.unlink(blank)

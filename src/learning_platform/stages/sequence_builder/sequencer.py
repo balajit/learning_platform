@@ -88,11 +88,21 @@ class TopologicalSequenceBuilder:
                 # Degrade gracefully: builders that only emit course/module
                 # granularity (e.g. heading-only docs) still yield a usable
                 # reading-order plan instead of failing the whole pipeline.
+                # Course containers holding direct content (chapter intro
+                # before the first section) are teachable too — otherwise
+                # the intro never reaches the plan. Content-less courses
+                # stay skipped.
+                teachable_courses = [
+                    n
+                    for n in graph.nodes_by_type(NodeType.UNIT)
+                    if n.metadata.get("unit_type") == "course"
+                    and (n.metadata.get("content_count") or 0) > 0
+                ]
                 _LOG.warning(
                     "No lesson/topic units; planning %d module unit(s) as lessons",
                     len(module_nodes),
                 )
-                unit_nodes = module_nodes
+                unit_nodes = teachable_courses + module_nodes
             else:
                 raise ValueError(
                     "No teachable units (lesson/topic) found; cannot build a study plan "

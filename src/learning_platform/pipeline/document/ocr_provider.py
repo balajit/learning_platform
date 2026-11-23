@@ -21,6 +21,8 @@ import logging
 import threading
 from typing import Callable
 
+from learning_platform.pipeline.document.profile import OCR_MIN_SCORE_FRAC
+
 _LOG = logging.getLogger(__name__)
 
 _lock = threading.Lock()
@@ -75,7 +77,7 @@ class TorchRapidOcrProvider:
         lines: list[tuple[str, tuple[float, float, float, float]]] = []
         for poly, text, score in zip(boxes, txts, scores or [1.0] * len(txts)):
             text = (text or "").strip()
-            if not text or (score is not None and float(score) < 0.3):
+            if not text or (score is not None and float(score) < OCR_MIN_SCORE_FRAC):
                 continue
             if self._line_filter is not None and not self._line_filter(text):
                 continue

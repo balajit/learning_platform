@@ -24,6 +24,19 @@ from __future__ import annotations
 
 import re
 
+from learning_platform.pipeline.document.profile import (
+    DISPLAY_SHARE_MIN_FRAC,
+    DISPLAY_WORD_RUN_MIN_LEN,
+    MARKER_DOT_MAX_PX,
+    MARKER_TAIL_MAX_LEN,
+    MATH_TRACK_ATOM_MAX_LEN,
+    MATH_TRACK_CHARS,
+    marker_end_tol,
+    marker_xoverlap,
+    marker_yoverlap,
+    script_shift_tol,
+)
+
 PUA_RE = re.compile(r"[\ue000-\uf8ff\U000F0000-\U0010FFFF]")
 
 # Fonts whose glyphs are symbols, never list markers or prose. A PUA
@@ -46,32 +59,40 @@ _SYMBOL_GREEK = {
     0x79: "ψ", 0x7A: "ζ",
 }
 
+# Symbol-font PUA slots verified on A2 p02 by print position (never by
+# byte-value guess): F0B4 sits in the × slot (G/e/c precise cells),
+# F0D7 sits small in the N·m middle-dot slot, F0BA sits full-size in
+# the ≡ slot of both g-common half-rows. Unverified slots stay dropped
+# (F0B1 precedes the e-row values with no print glyph convicted).
+_SYMBOL_PUNCT = {0xB4: "×", 0xD7: "·", 0xBA: "≡"}
+
+
 def is_stacked_suffix(a_box: tuple, b_box: tuple, b_len: int) -> bool:
     """True when tiny line b is stacked onto a's end region (fraction
     denominator 's' under sentence-ending '...10m', stacked 'm'/'s').
 
     Pure overlap geometry, no fonts or content: b short (≤4 chars),
-    starting at/before a's end (+4pt touch tolerance), x-overlapping,
-    y-overlapping. The end gate matters: a denominator 150pt right of
+    starting at/before a's end (touch tolerance scales with b's own
+    height), x-overlapping, y-overlapping. The end gate matters: a denominator 150pt right of
     a's end belongs to another fraction ('s#2' must not append to a
     sentence ending 150pt left of it). Shared by segment (block
     membership) and detect (pair merging) so both stages agree.
     """
-    if b_len > 4:
+    if b_len > MARKER_TAIL_MAX_LEN:
         return False
-    if b_box[0] > a_box[2] + 4.0:
+    h = b_box[3] - b_box[1]
+    if h <= 0:
+        return False
+    if b_box[0] > a_box[2] + marker_end_tol(h):
         return False
     narrow = b_box[2] - b_box[0]
     if narrow <= 0:
         return False
     x_ov = min(a_box[2], b_box[2]) - max(a_box[0], b_box[0])
-    if x_ov < 0.5 * narrow:
-        return False
-    h = b_box[3] - b_box[1]
-    if h <= 0:
+    if x_ov < marker_xoverlap(narrow):
         return False
     y_ov = min(a_box[3], b_box[3]) - max(a_box[1], b_box[1])
-    return y_ov > 0.3 * h
+    return y_ov > marker_yoverlap(h)
 
 
 def is_symbol_font(font: str | None) -> bool:
@@ -97,6 +118,8 @@ def clean_span_text(text: str, font: str | None) -> tuple[str, bool]:
                 byte = o - 0xF000
                 if byte in _SYMBOL_GREEK:
                     out.append(_SYMBOL_GREEK[byte])
+                elif byte in _SYMBOL_PUNCT:
+                    out.append(_SYMBOL_PUNCT[byte])
                 elif 0x20 <= byte <= 0x7E:
                     out.append(chr(byte))
                 # else: unmappable fragment — dropped, flag kept below
@@ -162,6 +185,67 @@ def is_bullet_line(text: str) -> bool:
     return BULLET_RE.match(text) is not None
 
 
+# Relation operators that make a line display math when they sit
+# top-level with operands on both sides. Character class (like
+# SYMBOL_FONTS above), not a measurement — lives here, not in profile.
+DISPLAY_REL_OPS = frozenset("=≠≤≥→<>≈∝≡")
+
+# Lowercase runs of this length are prose words, never math atoms
+# ('ave' passes at 3; 'where' fails). Threshold in profile.
+def _span_math_claim(s) -> bool:
+    """The v1 math-ink test: role, symbol font, real shift, or a strong
+    math char inside a short atom. Same rule as the segregation probe."""
+    t = str(getattr(s, "text", "") or "")
+    if not t.strip():
+        return False
+    if getattr(s, "script_role", "none") in ("sub", "super", "arrow"):
+        return True
+    if is_symbol_font(getattr(s, "font", "")):
+        return True
+    try:
+        size = max(float(getattr(s, "size", 0) or 0.0), 1.0)
+        if abs(float(getattr(s, "baseline_shift", 0.0) or 0.0)) > script_shift_tol(size):
+            return True
+    except Exception:  # noqa: BLE001 — sizes best-effort
+        pass
+    return len(t.strip()) <= MATH_TRACK_ATOM_MAX_LEN and any(c in MATH_TRACK_CHARS for c in t)
+
+
+def is_display_math_line(spans, bars=()) -> bool:
+    """True when a tracked line reads as display math, not prose with
+    inline math. Bar-bound lines (fraction vincula) always qualify.
+    Otherwise: a top-level relation with ink on both sides qualifies;
+    without one, the line needs a majority of math-claimed ink and no
+    prose word runs ('where λn is...' fails the word test and stays
+    prose-track). Span-local + text-shape only; no row context."""
+    spans = [s for s in (spans or []) if str(getattr(s, "text", "") or "").strip()]
+    if not spans:
+        return False
+    if bars:
+        return True
+    text = "".join(str(getattr(s, "text", "") or "") for s in spans)
+    for i, ch in enumerate(text):
+        if ch in DISPLAY_REL_OPS:
+            left, right = text[:i].strip(), text[i + 1:].strip()
+            if (left and right and any(c.isalnum() for c in left)
+                    and any(c.isalnum() for c in right)):
+                # A relation wrapped in prose is a sentence about math,
+                # not display math ('steps involved in converting
+                # 1.0 m/s = ...' fused prose into KaTeX — p43). The word
+                # test gates the relation path exactly as it gates the
+                # majority path below.
+                return not re.search(
+                    f"[a-z]{{{DISPLAY_WORD_RUN_MIN_LEN},}}", text)
+    claimed = sum(len((getattr(s, "text", "") or "").strip())
+                  for s in spans if _span_math_claim(s))
+    total = sum(len((getattr(s, "text", "") or "").strip()) for s in spans)
+    if total <= 0 or claimed / total < DISPLAY_SHARE_MIN_FRAC:
+        return False
+    return not re.search(
+        "[a-z]{%d,}" % DISPLAY_WORD_RUN_MIN_LEN,  # noqa: UP031 — dynamic count
+        text)
+
+
 def is_glyph_image(info) -> bool:
     """True when an image XObject is a glyph substitute, not a figure.
 
@@ -174,4 +258,4 @@ def is_glyph_image(info) -> bool:
         w, h = int(info[2]), int(info[3])
     except Exception:  # noqa: BLE001 — malformed entry: keep it, don't drop
         return False
-    return w < 10 and h < 10
+    return w < MARKER_DOT_MAX_PX and h < MARKER_DOT_MAX_PX

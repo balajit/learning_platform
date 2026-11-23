@@ -15,14 +15,69 @@ import re
 import uuid
 
 from learning_platform.pipeline.document import math_helper as _math_helper
+from learning_platform.pipeline.document.markers import STRIP_RE as _BULLET_STRIP_RE
+from learning_platform.pipeline.document.markers import is_display_math_line
 from learning_platform.pipeline.document.models import (
     Block,
     BlockKind,
     Detector,
     PageLayout,
 )
-
-from learning_platform.pipeline.document.markers import STRIP_RE as _BULLET_STRIP_RE
+from learning_platform.pipeline.document.profile import (
+    arrow_gap_floor,
+    arrow_row_gap,
+    art_row_overlap,
+    bar_center_gap,
+    bar_side_gap,
+    base_back,
+    base_daylight,
+    base_far_gap,
+    base_far,
+    base_gap,
+    center_align,
+    DEGENERATE_MED_H_PT,
+    figure_band_tol,
+    FLOAT_EQ_EPS_PT,
+    fused_size_drift,
+    stack_touch_tol,
+    LABEL_NEAR_MAX_LEN,
+    MATH_SCORE_GAP_WEIGHT,
+    pair_daylight,
+    pair_vovl,
+    peer_floor,
+    peer_min_w,
+    peer_share,
+    peer_x_tol,
+    QUORUM_MIN_COUNT,
+    radical_overbar_gap,
+    radical_overbar_tol,
+    radical_run_gap,
+    ROLE_CONF_HIGH,
+    script_displace_tol,
+    script_overhang_tol,
+    script_shift_tol,
+    script_xoverlap_tol,
+    slash_blocker_tol,
+    SLASH_HALF_MAX_LEN,
+    small_size,
+    span_order_tol,
+    stack_center_tol,
+    stack_half_gap,
+    stack_half_xoverlap,
+    stack_pair_gap_max,
+    stack_pair_gap_min,
+    stack_vovl,
+    stack_xoverlap,
+    token_align_tol,
+    walk_center_strict,
+    walk_center_tol,
+    walk_den_edge,
+    walk_num_edge,
+    walk_side_strict,
+    WORD_MIN_LEN,
+    workspace_gap,
+    script_gap_ceiling,
+)
 
 #: Env flag selecting the PEMDAS-tree equation renderer. Off by default:
 #: ``LEARNING_PLATFORM_MATH_TREE=1`` routes equation lines through
@@ -35,7 +90,7 @@ def _use_math_tree(explicit: bool | None = None) -> bool:
     """True when the tree renderer is selected (explicit flag wins)."""
     if explicit is not None:
         return explicit
-    return os.environ.get(_MATH_TREE_ENV, "") == "1"
+    return os.environ.get(_MATH_TREE_ENV, "") != "0"
 
 
 def _new_id(seed: str | None = None) -> str:
@@ -60,7 +115,7 @@ def emit_nodes(layout: PageLayout, *, math_tree: bool | None = None) -> list[dic
 
     ``math_tree`` selects the equation renderer: True forces the
     PEMDAS-tree path, False forces legacy, None (default) follows the
-    ``LEARNING_PLATFORM_MATH_TREE`` env flag (off unless "1").
+    ``LEARNING_PLATFORM_MATH_TREE`` env flag (on unless "0").
     """
     nodes: list[dict] = []
     use_tree = _use_math_tree(math_tree)
@@ -75,6 +130,7 @@ def emit_nodes(layout: PageLayout, *, math_tree: bool | None = None) -> list[dic
                 # Keep plot figures even with empty caption/labels; drop tick figures that are part of a TABLE lattice via grid (ticks already in TABLE for LLM) — no pt math for non-math
                 if (not block.caption or str(block.caption).strip() in ("", "-", "--")) and not block.labels:
                     is_tick = False
+                    _ftol = figure_band_tol(layout.grid_med_h or DEGENERATE_MED_H_PT)
                     # Grid lattice: tick lives inside/overlapping a TABLE bbox at same grid_col (p3), or in rail band when no TABLE (p4/p5)
                     for tcol in layout.columns:
                         for tb in tcol.blocks:
@@ -83,7 +139,8 @@ def emit_nodes(layout: PageLayout, *, math_tree: bool | None = None) -> list[dic
                             fx0, fy0, fx1, fy1 = block.bbox
                             tx0, ty0, tx1, ty1 = tb.bbox
                             # grid cell vs table bbox
-                            inside = fx0 >= tx0 - 2 and fx1 <= tx1 + 2 and fy0 >= ty0 - 2 and fy1 <= ty1 + 2
+                            inside = (fx0 >= tx0 - _ftol and fx1 <= tx1 + _ftol
+                                        and fy0 >= ty0 - _ftol and fy1 <= ty1 + _ftol)
                             overlap = not (fx1 < tx0 or fx0 > tx1 or fy1 < ty0 or fy0 > ty1)
                             # tick at TABLE's grid_col (left edge) — grid, not w<0.1
                             if (inside or overlap) and block.grid_col == tb.grid_col:
@@ -105,11 +162,11 @@ def emit_nodes(layout: PageLayout, *, math_tree: bool | None = None) -> list[dic
                                 bx0, bx1 = body_x
                                 fx0 = block.bbox[0]
                                 # tick at body left edge (x≈132) inside band, plot at x167 outside band — grid, not area
-                                if bx0 - 2 <= fx0 <= bx1 + 2:
+                                if bx0 - _ftol <= fx0 <= bx1 + _ftol:
                                     # many small ticks share same x at band edge, plot is outside
                                     # check if there exists a larger figure outside band on same page
                                     has_outside = any(
-                                        b.bbox[0] > bx1 + 2
+                                        b.bbox[0] > bx1 + _ftol
                                         for c in layout.columns for b in c.blocks
                                         if b.kind == BlockKind.FIGURE and b.bbox[2] > b.bbox[0]
                                     )
@@ -126,7 +183,7 @@ def emit_nodes(layout: PageLayout, *, math_tree: bool | None = None) -> list[dic
                                     continue
                                 rx0, rx1 = bands[i] if i < len(bands) else (0,0)
                                 fx0 = block.bbox[0]
-                                if rx0 - 2 <= fx0 <= rx1 + 2:
+                                if rx0 - _ftol <= fx0 <= rx1 + _ftol:
                                     is_tick = True
                                     break
                         except Exception:
@@ -156,8 +213,27 @@ def emit_nodes(layout: PageLayout, *, math_tree: bool | None = None) -> list[dic
                 nodes.append(_list_node(layout, block, group, False, order, column_no=ci))
                 order += 1
             elif block.kind == BlockKind.HEADING:
-                nodes.append(_heading_node(layout, block, group, False, order, column_no=ci))
-                order += 1
+                if (block.lines and all(getattr(ln, "math_track", False) for ln in block.lines)
+                        and all(is_display_math_line(list(getattr(ln, "spans", None) or []),
+                                                     getattr(ln, "bars", ())) for ln in block.lines)):
+                    # Math track + display shape: every line carries math ink
+                    # AND reads as display math (relation or math-majority
+                    # without prose words). The heading label is a fallback
+                    # misclassification. Route per-line through the equation
+                    # renderer (text fallback mirrors EQUATION_SET below).
+                    # Prose-with-inline-math stays a heading: the display
+                    # gate (not bare math-track) decides.
+                    for ln in block.lines:
+                        latex = (_equation_latex(ln, math_tree=use_tree).strip()
+                                 or ln.text.strip())
+                        nodes.append(_equation_node(
+                            layout, latex, ln.bbox, group, True, order,
+                            column_no=ci, spans=getattr(ln, "spans", ()),
+                            bars=getattr(ln, "bars", ())))
+                        order += 1
+                else:
+                    nodes.append(_heading_node(layout, block, group, False, order, column_no=ci))
+                    order += 1
             elif block.kind == BlockKind.EQUATION_SET:
                 for ln in block.lines:
                     latex = (_equation_latex(ln, math_tree=use_tree).strip()
@@ -167,11 +243,31 @@ def emit_nodes(layout: PageLayout, *, math_tree: bool | None = None) -> list[dic
                                                    bars=getattr(ln, "bars", ())))
                     order += 1
             else:
+                # Math track, gated by the display-line classifier: every
+                # line math-tracked AND display-math routes per-line through
+                # the equation renderer. The bare all-lines test overreached
+                # (p1393: 9 'where…'-sentences became KaTeX English); the
+                # classifier keeps prose-with-inline-math in prose while
+                # real display lines ('L = …', fraction rows) route out.
+                if (block.lines and all(getattr(ln, "math_track", False) for ln in block.lines)
+                        and all(is_display_math_line(
+                            list(getattr(ln, "spans", None) or []),
+                            getattr(ln, "bars", ())) for ln in block.lines)):
+                    for ln in block.lines:
+                        latex = (_equation_latex(ln, math_tree=use_tree).strip()
+                                 or ln.text.strip())
+                        nodes.append(_equation_node(
+                            layout, latex, ln.bbox, group, True, order,
+                            column_no=ci, spans=getattr(ln, "spans", ()),
+                            bars=getattr(ln, "bars", ())))
+                        order += 1
+                    continue
                 text = "\n".join(ln.text for ln in block.lines).strip()
                 if text:
                     nodes.append(_paragraph_node(layout, block, group, False, order, text=text, column_no=ci))
                     order += 1
-    _assign_layout_rows(layout.page_no, nodes)
+    _assign_layout_rows(layout.page_no, nodes, layout.grid_med_h or DEGENERATE_MED_H_PT)
+    _link_table_title_headers(nodes)
     _order_nodes_by_row(nodes)
     _group_figure_neighbors(nodes)
     # Every group needs an anchor for UI co-rendering; single-node groups
@@ -245,7 +341,7 @@ def _insert_workspace_boxes(layout: PageLayout, nodes: list[dict]) -> None:
     for prev, cur in zip(ordered, ordered[1:], strict=False):
         top, bottom = _bottom(prev), _top(cur)
         gap = bottom - top
-        if gap < 3.0 * med:
+        if gap < workspace_gap(med):
             continue
         if any(fy0 < bottom and fy1 > top for _, fy0, _, fy1 in figs):
             continue
@@ -345,7 +441,7 @@ def _node_rect(n: dict) -> tuple | None:
     return (x, y, x + w, y + h)
 
 
-def _assign_layout_rows(page_no: int, nodes: list[dict]) -> None:
+def _assign_layout_rows(page_no: int, nodes: list[dict], grid_med_h: float = 0.0) -> None:
     """Stamp side-by-side peers with a shared layout_row id + layout_col.
 
     Generic position rule (no document policy): two nodes are row peers
@@ -358,6 +454,7 @@ def _assign_layout_rows(page_no: int, nodes: list[dict]) -> None:
     together; the row grid itself renders from layout_row/col.
     """
     rects = [_node_rect(n) for n in nodes]
+    _med_rh = grid_med_h or DEGENERATE_MED_H_PT
 
     def _kind_of(i: int) -> str:
         return (nodes[i].get("content") or {}).get("type", "?")
@@ -368,12 +465,13 @@ def _assign_layout_rows(page_no: int, nodes: list[dict]) -> None:
         # A shared sliver of height is not a row (a 5pt graze paired a
         # full paragraph with a stray fragment and single-linkage dragged
         # the debris field in). Absolute floor + relative share.
-        if y_ov < 8.0 or y_ov < 0.4 * min(r[3] - r[1], s[3] - s[1]):
+        if (y_ov < peer_floor(_med_rh)
+            or y_ov < peer_share(min(r[3] - r[1], s[3] - s[1]))):
             return False
         # A peer narrower than 15pt is a glyph/fragment, not a side-by-side
         # column (equation debris like '='/'F' shards share baselines and
         # would otherwise clique into 10-member rows).
-        if min(r[2] - r[0], s[2] - s[0]) < 15.0:
+        if min(r[2] - r[0], s[2] - s[0]) < peer_min_w(_med_rh):
             return False
         # Horizontally disjoint (5pt tolerance for rounding). Any real
         # x-overlap usually means stacked/contained content — containment
@@ -385,13 +483,13 @@ def _assign_layout_rows(page_no: int, nodes: list[dict]) -> None:
         # veto: a tall list spanning the equation's band is stacked
         # content, not a row-mate — both must substantially share the band.
         x_ov = min(r[2], s[2]) - max(r[0], s[0])
-        if x_ov <= 5.0:
+        if x_ov <= peer_x_tol(_med_rh):
             return True
         ti, tj = _kind_of(i), _kind_of(j)
         if ti == "equation" and tj in ("paragraph", "list", "caption"):
-            return y_ov >= 0.4 * max(r[3] - r[1], s[3] - s[1])
+            return y_ov >= peer_share(max(r[3] - r[1], s[3] - s[1]))
         if tj == "equation" and ti in ("paragraph", "list", "caption"):
-            return y_ov >= 0.4 * max(r[3] - r[1], s[3] - s[1])
+            return y_ov >= peer_share(max(r[3] - r[1], s[3] - s[1]))
         return False
 
     order = sorted(
@@ -454,7 +552,7 @@ def _group_figure_neighbors(nodes: list[dict]) -> None:
             narrow = min(_ar[2] - _ar[0], r[2] - r[0])
             if narrow <= 0:
                 continue
-            if min(_ar[2], r[2]) - max(_ar[0], r[0]) < 0.5 * narrow:
+            if min(_ar[2], r[2]) - max(_ar[0], r[0]) < art_row_overlap(narrow):
                 continue
             if min(_ar[3], r[3]) - max(_ar[1], r[1]) > 0:
                 return True
@@ -501,13 +599,13 @@ def _group_figure_neighbors(nodes: list[dict]) -> None:
             narrow = min(ar[2] - ar[0], r[2] - r[0])
             if narrow <= 0:
                 continue
-            if min(ar[2], r[2]) - max(ar[0], r[0]) < 0.5 * narrow:
+            if min(ar[2], r[2]) - max(ar[0], r[0]) < art_row_overlap(narrow):
                 continue
             nh = r[3] - r[1]
             if nh <= 0:
                 continue
             gap = ar[1] - r[3] if ni < ai else r[1] - ar[3]
-            if not -0.2 * nh <= gap <= 1.5 * nh:
+            if not arrow_gap_floor(nh) <= gap <= arrow_row_gap(nh):
                 continue
             art_group = (art.get("metadata") or {}).get("block_group")
             mate_md = n.setdefault("metadata", {})
@@ -536,23 +634,242 @@ def _bbox_tuple(bbox: tuple) -> dict:
     return {"x": x0, "y": y0, "width": max(x1 - x0, 0.0), "height": max(y1 - y0, 0.0)}
 
 
+def _cell_is_equation(text_lines: list, require_relation: bool = False) -> bool:
+    """Lattice-cell version of the matrixed display-math rule.
+
+    Same rule the merge gate uses (borrowed from resolve, never
+    redefined): every line display math, or a relation with operands
+    on both sides that is not a narrating sentence. Content-free
+    cells never qualify. Lattice passes require_relation: bare
+    math-track lines (plain numbers, dashes, lone symbols) are cell
+    VALUES, not display equations — only a real relation earns the
+    equation kind. Matrixed keeps the unmodified rule.
+    """
+    if not text_lines:
+        return False
+    if not require_relation and all(ln.is_display_math for ln in text_lines):
+        return True
+    try:
+        from learning_platform.pipeline.document import resolve as _resolve_mod
+    except Exception:  # noqa: BLE001 — typing degrades to text
+        return False
+    joined = " ".join(ln.text.strip() for ln in text_lines)
+    return bool(_resolve_mod._RELATION_RE.search(joined)
+                and _resolve_mod._has_operands_both_sides(joined)
+                and not _resolve_mod._is_sentence(joined))
+
+
+def _cell_line_groups(lns: list) -> list[list]:
+    """Partition a cell's lines into assembly groups.
+
+    Lines sharing a bound bar tuple assemble together (numerator and
+    denominator halves of one drawn fraction); everything else stays
+    a singleton. Groups order by print baseline bands (y-overlapping
+    lines keep segment order — a raised exponent line must not sort
+    above the base it annotates); disjoint bands order top-first.
+    Same overlap rule as the fence sorter: one reading order
+    everywhere. Ordering and measured boxes only — no thresholds.
+    """
+    rep = list(range(len(lns)))
+    keyed: dict[tuple, list] = {}
+    for i, ln in enumerate(lns):
+        try:
+            bars = list(getattr(ln, "bars", []) or [])
+        except Exception:  # noqa: BLE001
+            bars = []
+        for b in bars:
+            try:
+                keyed.setdefault(tuple(float(v) for v in b), []).append(i)
+            except (TypeError, ValueError):
+                continue
+    for idxs in keyed.values():
+        for j in idxs[1:]:
+            a, c = rep[idxs[0]], rep[j]
+            while rep[a] != a:
+                a = rep[a]
+            while rep[c] != c:
+                c = rep[c]
+            if a != c:
+                rep[c] = a
+    bred = list(range(len(lns)))
+    for i in range(len(lns)):
+        for j in range(i + 1, len(lns)):
+            try:
+                ab, cb = lns[i].bbox, lns[j].bbox
+            except (TypeError, IndexError, AttributeError):
+                continue
+            if ab[1] <= cb[3] and cb[1] <= ab[3]:
+                a, c = bred[i], bred[j]
+                while bred[a] != a:
+                    a = bred[a]
+                while bred[c] != c:
+                    c = bred[c]
+                if a != c:
+                    bred[c] = a
+    canon = []
+    for k in range(len(lns)):
+        r = bred[k]
+        while bred[r] != r:
+            r = bred[r]
+        canon.append(r)
+    buckets: dict[int, list] = {}
+    for k, r in enumerate(canon):
+        buckets.setdefault(r, []).append(k)
+    tops = {}
+    for r, idxs in buckets.items():
+        top = None
+        for k in idxs:
+            try:
+                y = float(lns[k].bbox[1])
+            except (TypeError, IndexError, AttributeError):
+                continue
+            if top is None or y < top:
+                top = y
+        tops[r] = top if top is not None else 0.0
+    # Disjoint bands always differ in min-y0 (touching ranges
+    # overlap by the exact test above), so y0 alone orders bands;
+    # the segment index only breaks impossible ties deterministically.
+    order = sorted(buckets, key=lambda r: (tops[r], min(buckets[r])))
+    groups = []
+    for r in order:
+        groups.append([lns[k] for k in sorted(buckets[r])])
+    return groups
+
+
+def _link_table_title_headers(nodes: list) -> None:
+    """Link split lattice bands without promoting cells (0.5).
+
+    Ruled tables often segment as a title band + data band + a
+    header-only band (Table B: 22-row data node, 1-row header node).
+    The bands stay separate nodes — no cell is promoted to a header
+    or title anywhere — but each carries the other's id in content
+    metadata so downstream can co-render: a header-only table node
+    points at its data sibling and vice versa. Same-page adjacent
+    table nodes only; figure nodes and row-only groups never link.
+    """
+    tabs = [n for n in nodes
+            if n.get("content", {}).get("type") == "table"]
+    for a, b in zip(tabs, tabs[1:]):
+        try:
+            ca, cb = a.get("content", {}), b.get("content", {})
+            ar, br = bool(ca.get("rows")), bool(cb.get("rows"))
+            if ar == br:
+                continue
+            data, head = (b, a) if ar else (a, b)
+            dc, hc = data.get("content", {}), head.get("content", {})
+            if not hc.get("headers"):
+                continue
+            if dc.get("metadata", {}).get("title_headers_from"):
+                continue
+            dc.setdefault("metadata", {})["title_headers_from"] = head.get("id")
+            hc.setdefault("metadata", {})["data_table"] = data.get("id")
+        except Exception:  # noqa: BLE001 — linkage never blocks emit
+            continue
+
+
 def _table_node(layout: PageLayout, block: Block, group: str, anchor: bool, order: int, column_no: int = 0) -> dict:
     """Canonical table node from lattice cells (row-major cleaned text).
 
     Row-only groups (single-column row stacks with no lattice) emit with
     empty headers: every row is body content, never a promoted header —
     the first row is data, and promoting it would silently drop it.
+    Cells with fenced lines build runs from spans (math flags, fusion,
+    inline equations via _block_runs) instead of flat strings; cells
+    without lines keep the string fallback, so nothing regresses.
+    Every cell is typed equation|text by the shared display-math rule
+    (borrowed, same as matrixed groups) and script-bearing cells also
+    render through the math tree — the math owner — with the latex in
+    cell metadata. Lattice art stays out of scope (no cell boxes are
+    threaded; matrixed keeps figure overlap): kinds here are equation
+    and text only.
     """
+    from types import SimpleNamespace
+    try:
+        from learning_platform.pipeline.document import resolve as _resolve_mod
+    except Exception:  # noqa: BLE001 — sentence test degrades to runs
+        _resolve_mod = None
+
     cells = block.table_cells or []
+    cell_lines = getattr(block, "table_cell_lines", None) or []
     if getattr(block, "rowonly_group", None) is not None:
         headers: list = []
         body = cells
+        body_lines = cell_lines
     else:
         headers = [str(c or "") for c in (cells[0] if cells else [])]
         body = cells[1:]
+        body_lines = cell_lines[1:] if len(cell_lines) == len(cells) else []
     rows = []
-    for line in body:
-        rows.append({"cells": [{"content": [{"text": str(c or "")}]} for c in line]})
+    for _ri, line in enumerate(body):
+        _cells = []
+        for _ci, c in enumerate(line):
+            _lns = []
+            try:
+                _lns = list((body_lines[_ri][_ci] if _ci < len(body_lines[_ri]) else []) or [])
+            except (IndexError, TypeError):
+                _lns = []
+            _text_lines = [ln for ln in _lns if ln.text.strip()]
+            if _cell_is_equation(_text_lines, require_relation=True):
+                kind = "equation"
+            else:
+                kind = "text"
+            # Group-aware tree latex (the math owner): bar-bound halves
+            # merge (one drawn fraction), singleton lines assemble
+            # alone so their order survives — blind x-sorting once
+            # scrambled Table B planetary-style unit rows. Plain
+            # groups stay native text: the tree must never drop ink
+            # (Table B coulomb cell lost its words the moment prose
+            # lines left the render scope).
+            _reads = []
+            _parts = []
+            for _grp in _cell_line_groups(_text_lines):
+                _gscripts = any(
+                    getattr(x, "script_role", "none") in ("sub", "super")
+                    for _ln in _grp for x in (_ln.spans or []))
+                if (kind == "equation" or _gscripts) and _grp:
+                    try:
+                        if len(_grp) == 1:
+                            _lx = _equation_latex(
+                                _grp[0], math_tree=True).strip()
+                        else:
+                            _lx = _equation_latex(
+                                _merged_cell_line(_grp),
+                                math_tree=True).strip()
+                    except Exception:  # noqa: BLE001 — fall back below
+                        _lx = ""
+                    if _lx:
+                        _reads.append(_lx)
+                        _parts.append(_lx)
+                        continue
+                _reads.append(" ".join(
+                    _ln.text.strip() for _ln in _grp))
+            _latex = " ".join(_parts)
+            _meta: dict = {"kind": kind}
+            _sentence = bool(_text_lines) and _resolve_mod is not None and bool(
+                _resolve_mod._is_sentence(
+                    " ".join(ln.text.strip() for ln in _text_lines)))
+            _upgraded = bool(_latex) and (
+                kind == "equation" or not _sentence)
+            if _upgraded:
+                # Tree latex is the content for display math and for
+                # non-narrating script cells; narrating cells keep span
+                # runs (their prose would not survive equation assembly)
+                # and record only the script flag. Plain groups ride
+                # along natively so the tree never drops ink.
+                _content = [{"text": " ".join(_reads),
+                             "metadata": {"math": True}}]
+                _meta["latex"] = _latex
+            elif _lns:
+                _content = _block_runs(SimpleNamespace(lines=_lns), sep=" ")
+            else:
+                _content = [{"text": str(c or "")}]
+            if kind == "text" and any(
+                    getattr(x, "script_role", "none") in ("sub", "super")
+                    for ln in _text_lines for x in (ln.spans or [])):
+                _meta["has_script"] = True
+            _cells.append({"content": _content, "header": False,
+                           "metadata": _meta})
+        rows.append({"cells": _cells})
     return {
         "id": _new_id(f"p{layout.page_no}:{group}:table:{order}"),
         "parent_id": None,
@@ -879,9 +1196,38 @@ def _block_runs(block: Block, sep: str = "\n") -> list[dict]:
         if li and sep:
             runs.append({"text": sep})
         _line_math = any(_span_is_math(s) or _span_has_math_ink(s) for s in ln.spans)
-        for s in _order_shards_after_base(list(ln.spans)):
+        _ordered = _order_shards_after_base(list(ln.spans))
+        # Ink-first script fusion: a trailing script rides its base in
+        # the same run (10 + super-3 -> 10^{3}), borrowing the shared
+        # rule from the math tree. Stored spans are untouched — only
+        # the derived runs fuse, and only onto the span that owns them
+        # (same base, or a fellow script already fused onto it).
+        _bound: dict[int, int] = {}
+        if any(getattr(s, "script_role", "none") in ("sub", "super")
+               for s in _ordered):
+            for _k, _s in enumerate(_ordered):
+                _m = _math_helper.script_base_span(_ordered, _k)
+                if _m is not None:
+                    _bound[_k] = _m
+        _prev_k: int | None = None
+        for _k, s in enumerate(_ordered):
             if not s.text:
                 continue
+            _m = _bound.get(_k)
+            if (_m is not None and runs and _prev_k is not None
+                    and (_m == _prev_k
+                         or _bound.get(_prev_k) == _m)):
+                _role = str(getattr(s, "script_role", "none"))
+                _mark = "^{" if _role == "super" else "_{"
+                runs[-1]["text"] += _mark + _latex_token(
+                    str(s.text)) + "}"
+                _md = runs[-1].get("metadata") or {}
+                _md = dict(_md)
+                _md["math"] = True
+                runs[-1]["metadata"] = _md
+                _prev_k = _k
+                continue
+            _prev_k = _k
             style = _span_style(s)
             _math = _span_is_math(s) or _span_has_math_ink(s)
             _cancelled = bool(getattr(s, "cancelled", False))
@@ -937,7 +1283,10 @@ def _order_shards_after_base(spans: list) -> list:
                 if not _is_script_shard(a) or _is_script_shard(b):
                     continue
                 ab, bb = a.bbox, b.bbox
-                if ab[0] >= bb[2] - 0.5:
+                _tol = span_order_tol(max(
+                    min(float(getattr(a, "size", 0) or 0.0),
+                        float(getattr(b, "size", 0) or 0.0)), 1.0))
+                if ab[0] >= bb[2] - _tol:
                     spans[i], spans[i + 1] = b, a
                     moved = True
             except Exception:
@@ -961,7 +1310,9 @@ def _span_has_math_ink(span) -> bool:
             return True
         if getattr(span, "script_role", "none") in ("sub", "super", "arrow"):
             return True
-        if abs(float(getattr(span, "baseline_shift", 0.0) or 0.0)) > 0.05:
+        _shift = abs(float(getattr(span, "baseline_shift", 0.0) or 0.0))
+        _size = max(float(getattr(span, "size", 0) or 0.0), 1.0)
+        if _shift > script_shift_tol(_size):
             return True
     except Exception:
         pass
@@ -1041,6 +1392,13 @@ def _strip_leading_runs(runs: list[dict], n_chars: int) -> list[dict]:
     return [r for r in out if str(r.get("text", ""))] or [{"text": ""}]
 
 
+# Bullet-glyph strip for list item text (structure rides on level
+# metadata, not chrome). Glyphs only — numbered markers (1., (a)),
+# circled numbers, and dotted codes keep their text: they carry
+# order semantics. Narrower than markers.STRIP_RE by design.
+_LIST_BULLET_STRIP_RE = re.compile(r"^\s*(?:[-•○●▪►–]|o(?=\s))\s+")
+
+
 def _list_node(layout: PageLayout, block: Block, group: str, anchor: bool, order: int, column_no: int = 0) -> dict:
     # Level derived from x (not glyph) — rank of distinct x0s in this block, so 1. x162→0, • x184→1, o x198→2, numbered stays numbered.
     markers = [ln for ln in block.lines if ln.bullet != "none"]
@@ -1050,6 +1408,27 @@ def _list_node(layout: PageLayout, block: Block, group: str, anchor: bool, order
     for ln in block.lines:
         runs = _line_runs(ln)
         full = "".join(str(r.get("text", "")) for r in runs)
+        # Strip bullet glyphs (-, •, o) from item text — structure rides
+        # on level metadata, not chrome. Numbered markers (1., (a))
+        # stay: they carry order semantics, not just decoration.
+        stripped = _LIST_BULLET_STRIP_RE.sub("", full, count=1)
+        if stripped != full:
+            drop = len(full) - len(stripped)
+            kept_runs: list[dict] = []
+            for r in runs:
+                if drop <= 0:
+                    kept_runs.append(r)
+                    continue
+                t = str(r.get("text", ""))
+                if len(t) <= drop:
+                    drop -= len(t)
+                    continue
+                r = dict(r)
+                r["text"] = t[drop:]
+                drop = 0
+                kept_runs.append(r)
+            runs = kept_runs
+            full = stripped
         # Keep original marker (1., •, o) in text — don't strip, so numbered stays 1. and bullet stays •/o via x-derived level
         stripped = full.strip()
         if not stripped:
@@ -1132,6 +1511,13 @@ def _latex_token(text: str) -> str:
         return _LATEX_CMD[text]
     if text == "°":
         return r"\circ"
+    if text[:1] in _math_helper._MINUS:
+        # Leading minus variants fold to ASCII, same as the
+        # lone-sign rule below: the recorded term sign must be
+        # ASCII (math helper operator-ink norm), including inside
+        # fused scripts (Table A 10^{x} exponents otherwise keep
+        # print U+2212).
+        return "-" + _latex_token(text[1:])
     if text == "\u20d7" or text.endswith("\u20d7"):
         base = text[:-1] if text.endswith("\u20d7") else ""
         inner = _latex_token(base) if base else ""
@@ -1141,16 +1527,85 @@ def _latex_token(text: str) -> str:
     return text.translate(_LATEX_ESC)
 
 
+def _band_order_spans(spans: list) -> list:
+    """x-with-y reading order for one line's spans (0.4).
+
+    Bands are y-overlap connected components (exact test, no
+    tolerance — same rule as the fence sorter): a raised exponent
+    shares its base's band and keeps stream position; disjoint
+    bands order top-first. Within a band spans go left-to-right
+    (stable: stream order breaks x ties, so prescripts and shard
+    reseats upstream are never undone). Pure-x sorting scrambled
+    multi-band cells; pure-stream order strands regrouped spans
+    (the × between − and 11 in Table B common cells).
+    """
+    n = len(spans)
+    if n < 2:
+        return list(spans)
+    try:
+        boxes = [tuple(float(v) for v in s.bbox) for s in spans]
+    except (TypeError, ValueError, AttributeError):
+        return list(spans)
+    rep = list(range(n))
+    for i in range(n):
+        for j in range(i + 1, n):
+            a, c = boxes[i], boxes[j]
+            if a[1] <= c[3] and c[1] <= a[3]:
+                ra, rc = rep[i], rep[j]
+                while rep[ra] != ra:
+                    ra = rep[ra]
+                while rep[rc] != rc:
+                    rc = rep[rc]
+                if ra != rc:
+                    rep[rc] = ra
+    canon = []
+    for k in range(n):
+        r = rep[k]
+        while rep[r] != r:
+            r = rep[r]
+        canon.append(r)
+    tops: dict[int, float] = {}
+    for k, r in enumerate(canon):
+        y = boxes[k][1]
+        if r not in tops or y < tops[r]:
+            tops[r] = y
+    bands: dict[int, list] = {}
+    for k, r in enumerate(canon):
+        bands.setdefault(r, []).append(k)
+    order = []
+    for r in sorted(bands, key=lambda r: (tops[r], min(bands[r]))):
+        order.extend(sorted(bands[r], key=lambda k: (boxes[k][0], k)))
+    return [spans[k] for k in order]
+
+
 def _equation_latex(ln, *, math_tree: bool = False) -> str:
     """KaTeX for one equation line, via the selected renderer.
 
     Tree path first when ``math_tree`` is set: tokenize the spans and
     assemble the PEMDAS tree; any failure (or empty result) falls back
-    to the legacy renderer so output is never lost.
+    to the legacy renderer so output is never lost. Regrouped lines
+    (fenced table lines, merged bands: spans from several native
+    lines) read x-with-y — their stream order is regrouping order,
+    not print order. Native single-source lines keep stream order:
+    blind re-sorting once scrambled stacked display equations.
     """
+    try:
+        _spans = list(ln.spans)
+    except (TypeError, AttributeError):
+        _spans = []
+    try:
+        _srcs = set()
+        for _s in _spans:
+            _pv = getattr(_s, "provenance", None)
+            _srcs.add((getattr(_pv, "block_index", -1),
+                       getattr(_pv, "line_index", -1)))
+        if len(_srcs) > 1:
+            _spans = _band_order_spans(_spans)
+    except Exception:  # noqa: BLE001 — ordering never blocks render
+        pass
     if math_tree:
         try:
-            toks = _math_helper.tokenize(list(ln.spans))
+            toks = _math_helper.tokenize(_spans)
             node = _math_helper.parse_equation(
                 toks, bars=list(getattr(ln, "bars", []) or []))
             if node is not None:
@@ -1177,7 +1632,21 @@ def _equation_latex_legacy(ln) -> str:
     LaTeX (the UI renders with throwOnError).
     """
     toks: list = []
-    for s in ln.spans:
+    try:
+        _lspans = list(ln.spans)
+    except (TypeError, AttributeError):
+        _lspans = []
+    try:
+        _lsrcs = set()
+        for _s in _lspans:
+            _pv = getattr(_s, "provenance", None)
+            _lsrcs.add((getattr(_pv, "block_index", -1),
+                        getattr(_pv, "line_index", -1)))
+        if len(_lsrcs) > 1:
+            _lspans = _band_order_spans(_lspans)
+    except Exception:  # noqa: BLE001 — ordering never blocks render
+        pass
+    for s in _lspans:
         t = s.text.strip()
         if not t:
             continue
@@ -1211,7 +1680,7 @@ def _equation_latex_legacy(ln) -> str:
                     _neigh += toks[_i - 1].get("text", "")
                 if _i + 1 < len(toks):
                     _neigh += toks[_i + 1].get("text", "")
-                if re.search(r"[=0-9()\[\]<>≤≥≠≈∝+\-×÷*/]", _neigh):
+                if re.search(r"[=0-9()\[\]<>≤≥≠≈∝≡+\-×÷*/]", _neigh):
                     _tk["text"] = "0"
     except Exception:
         pass
@@ -1231,7 +1700,7 @@ def _equation_latex_legacy(ln) -> str:
             _rel_split.append(tk)
             continue
         if any(p in ("(", ")") for p in parts) and any(
-                p.isalpha() and len(p) >= 3 for p in parts):
+                p.isalpha() and len(p) >= WORD_MIN_LEN for p in parts):
             # Prose-glued paren ('(Remember'): splitting would let the
             # ligature pass fuse across the span boundary into the next
             # word ('Rememberthat'). Words never form math groups, so
@@ -1268,7 +1737,9 @@ def _equation_latex_legacy(ln) -> str:
     _fused: list = []
     for tk in toks:
         _fused.append(dict(tk))
-        while (len(_fused) >= 3
+        _tol = (token_align_tol(_fused[-3].get("size", 0.0) or 0.0)
+                if len(_fused) >= 3 else 0.0)
+        while (len(_fused) >= QUORUM_MIN_COUNT
                 and _fused[-2]["text"].strip() in ("-", "−")
                 and len(_fused[-3]["text"].strip()) == 1
                 and _fused[-3]["text"].strip().isalpha()
@@ -1280,15 +1751,17 @@ def _equation_latex_legacy(ln) -> str:
                 and _fused[-2].get("role", "none") == "none"
                 and _fused[-1].get("role", "none") == "none"
                 and abs(_fused[-2]["size"] - _fused[-3]["size"])
-                <= 0.05 * max(_fused[-3]["size"], 1.0)
+                <= fused_size_drift(_fused[-3]["size"])
                 and abs(_fused[-1]["size"] - _fused[-3]["size"])
-                <= 0.05 * max(_fused[-3]["size"], 1.0)
-                and abs(_fused[-2]["bbox"][1] - _fused[-3]["bbox"][1]) <= 1.0
-                and abs(_fused[-2]["bbox"][3] - _fused[-3]["bbox"][3]) <= 1.0
-                and abs(_fused[-1]["bbox"][1] - _fused[-3]["bbox"][1]) <= 1.0
-                and abs(_fused[-1]["bbox"][3] - _fused[-3]["bbox"][3]) <= 1.0
-                and -1.0 <= _fused[-2]["bbox"][0] - _fused[-3]["bbox"][2] <= 1.0
-                and -1.0 <= _fused[-1]["bbox"][0] - _fused[-2]["bbox"][2] <= 1.0):
+                <= fused_size_drift(_fused[-3]["size"])
+                and abs(_fused[-2]["bbox"][1] - _fused[-3]["bbox"][1]) <= _tol
+                and abs(_fused[-2]["bbox"][3] - _fused[-3]["bbox"][3]) <= _tol
+                and abs(_fused[-1]["bbox"][1] - _fused[-3]["bbox"][1]) <= _tol
+                and abs(_fused[-1]["bbox"][3] - _fused[-3]["bbox"][3]) <= _tol
+                and -_tol
+                <= _fused[-2]["bbox"][0] - _fused[-3]["bbox"][2] <= _tol
+                and -_tol
+                <= _fused[-1]["bbox"][0] - _fused[-2]["bbox"][2] <= _tol):
             _c, _h, _a = _fused.pop(), _fused.pop(), _fused.pop()
             _fused.append({
                 "text": _a["text"].strip() + _h["text"].strip() + _c["text"].strip(),
@@ -1308,12 +1781,15 @@ def _equation_latex_legacy(ln) -> str:
     # (size, baseline, non-ASCII) never merge.
     merged: list = []
     for tk in toks:
+        _tolm = token_align_tol(tk["size"])
         if (merged and re.fullmatch(r"[A-Za-z0-9.]+", tk["text"])
                 and re.fullmatch(r"[A-Za-z0-9.]+", merged[-1]["text"])
-                and abs(tk["size"] - merged[-1]["size"]) <= 0.05 * max(tk["size"], 1.0)
-                and abs(tk["bbox"][1] - merged[-1]["bbox"][1]) <= 1.0
-                and abs(tk["bbox"][3] - merged[-1]["bbox"][3]) <= 1.0
-                and -1.0 <= tk["bbox"][0] - merged[-1]["bbox"][2] <= 1.0):
+                and abs(tk["size"] - merged[-1]["size"])
+                <= fused_size_drift(tk["size"])
+                and abs(tk["bbox"][1] - merged[-1]["bbox"][1]) <= _tolm
+                and abs(tk["bbox"][3] - merged[-1]["bbox"][3]) <= _tolm
+                and -_tolm
+                <= tk["bbox"][0] - merged[-1]["bbox"][2] <= _tolm):
             merged[-1]["text"] += tk["text"]
             merged[-1]["bbox"] = (
                 min(merged[-1]["bbox"][0], tk["bbox"][0]),
@@ -1330,7 +1806,7 @@ def _equation_latex_legacy(ln) -> str:
         return " ".join(t["text"] for t in toks)
 
     def small(t) -> bool:
-        return 0 < t["size"] <= 0.8 * ref
+        return 0 < t["size"] <= small_size(ref)
 
     def center(t) -> float:
         return (t["bbox"][1] + t["bbox"][3]) / 2.0
@@ -1345,7 +1821,7 @@ def _equation_latex_legacy(ln) -> str:
     fracs: dict = {}  # anchor idx -> {"num": [idx], "den": [idx]}
     subs: dict = {}  # base idx -> [script idx] (Pass 1b direct binds + Pass 2)
     sups: dict = {}  # (declared early: bar-side binds before Pass 2 runs)
-    REL_STOP = {"=", "→", "<", ">", "≤", "≥", "→"}
+    REL_STOP = {"=", "→", "<", ">", "≤", "≥", "→", "≡"}
     _no_half = frozenset(("/", ",", ";", ":"))
 
     def _is_half(t) -> bool:
@@ -1447,11 +1923,11 @@ def _equation_latex_legacy(ln) -> str:
                 return False  # operator/relation/paren boundary
             if _pgroup.get(k) != _pgroup.get(lo):
                 return False  # owner must live in the pair's own group
-            if t["bbox"][2] < px0 - 2.0:
+            if t["bbox"][2] < px0 - pair_daylight(gh):
                 return False  # daylight: not attached
             if t["bbox"][0] > px0:
                 continue
-            if min(py1, t["bbox"][3]) - max(py0, t["bbox"][1]) <= -1.0:
+            if min(py1, t["bbox"][3]) - max(py0, t["bbox"][1]) <= -pair_vovl(gh):
                 continue  # no vertical relation
             if t["size"] < gh:
                 continue  # not full-size next to the pair
@@ -1480,10 +1956,13 @@ def _equation_latex_legacy(ln) -> str:
             narrow = min(s["bbox"][2] - s["bbox"][0], t["bbox"][2] - t["bbox"][0])
             if narrow <= 0:
                 continue
-            if min(s["bbox"][2], t["bbox"][2]) - max(s["bbox"][0], t["bbox"][0]) < 0.5 * narrow:
+            if (
+                min(s["bbox"][2], t["bbox"][2]) - max(s["bbox"][0], t["bbox"][0])
+                < stack_half_xoverlap(narrow)
+            ):
                 continue
             tall = max(s["bbox"][3] - s["bbox"][1], t["bbox"][3] - t["bbox"][1])
-            if t["bbox"][1] - s["bbox"][3] > 1.0 * tall:
+            if t["bbox"][1] - s["bbox"][3] > stack_half_gap(tall):
                 continue
             if pair_has_base_owner(i, j):
                 continue  # script cluster on its base, not a fraction
@@ -1529,12 +2008,12 @@ def _equation_latex_legacy(ln) -> str:
             if narrow <= 0:
                 continue
             if (min(s["bbox"][2], t["bbox"][2])
-                    - max(s["bbox"][0], t["bbox"][0]) < 0.5 * narrow):
+                    - max(s["bbox"][0], t["bbox"][0]) < stack_half_xoverlap(narrow)):
                 continue
             tall = max(s["bbox"][3] - s["bbox"][1],
                        t["bbox"][3] - t["bbox"][1])
             gap = t["bbox"][1] - s["bbox"][3]
-            if not -0.5 * tall <= gap <= 1.0 * tall:
+            if not stack_pair_gap_min(tall) <= gap <= stack_pair_gap_max(tall):
                 continue
             if pair_has_base_owner(i, j):
                 continue  # script cluster on its base, not a fraction
@@ -1560,7 +2039,7 @@ def _equation_latex_legacy(ln) -> str:
         j = i - 1
         while j >= 0:
             if j in consumed:
-                if toks[j]["bbox"][2] < edge - 10.0:
+                if toks[j]["bbox"][2] < edge - walk_num_edge(height(toks[i])):
                     break
                 j -= 1
                 continue
@@ -1584,9 +2063,10 @@ def _equation_latex_legacy(ln) -> str:
             t = toks[j]
             if t.get("marker"):
                 break  # markers never enter slash fractions
-            if not t["text"].strip() or center(t) > center(toks[i]) + 2.0:
+            if (not t["text"].strip()
+                    or center(t) > center(toks[i]) + walk_center_tol(height(toks[i]))):
                 break
-            if t["bbox"][2] < edge - 10.0:
+            if t["bbox"][2] < edge - walk_num_edge(height(toks[i])):
                 break
             tx = t["text"].strip()
             if tx in REL_STOP or tx in ("/", ",", ";", ":"):
@@ -1614,7 +2094,7 @@ def _equation_latex_legacy(ln) -> str:
         j = i + 1
         while j < len(toks):
             if j in consumed:
-                if toks[j]["bbox"][0] - edge > 12.0:
+                if toks[j]["bbox"][0] - edge > walk_den_edge(height(toks[i])):
                     break
                 j += 1
                 continue
@@ -1635,10 +2115,11 @@ def _equation_latex_legacy(ln) -> str:
             t = toks[j]
             if t.get("marker"):
                 break  # markers never enter slash fractions
-            if not t["text"].strip() or center(t) < center(toks[i]) - 0.15 * height(toks[i]):
-                if center(t) < center(toks[i]) - 2.0:
+            if (not t["text"].strip()
+                or center(t) < center(toks[i]) - walk_center_strict(height(toks[i]))):
+                if center(t) < center(toks[i]) - walk_center_tol(height(toks[i])):
                     break
-            if t["bbox"][0] - edge > 12.0:
+            if t["bbox"][0] - edge > walk_den_edge(height(toks[i])):
                 break
             tx = t["text"].strip()
             if tx in REL_STOP or tx in ("/", ",", ";", ":"):
@@ -1666,17 +2147,27 @@ def _equation_latex_legacy(ln) -> str:
             if toks[j].get("marker") or not _is_half(toks[j]):
                 continue
             a, b = toks[i], toks[j]
-            if not (b["bbox"][1] >= a["bbox"][3] - 1.0):
+            if not (b["bbox"][1] >= a["bbox"][3] - stack_touch_tol(ref)):
                 continue
-            if b["bbox"][1] - a["bbox"][3] > 4.0:
+            if b["bbox"][1] - a["bbox"][3] > script_gap_ceiling(ref):
                 continue
-            if min(a["bbox"][3], b["bbox"][3]) - max(a["bbox"][1], b["bbox"][1]) > 0.3 * min(height(a), height(b)):
+            if (
+                min(a["bbox"][3], b["bbox"][3]) - max(a["bbox"][1], b["bbox"][1])
+                > stack_vovl(min(height(a), height(b)))
+            ):
                 continue
-            if x_overlap(a, b) < 0.5 * min(a["bbox"][2] - a["bbox"][0], b["bbox"][2] - b["bbox"][0]):
+            if (
+                x_overlap(a, b)
+                < stack_xoverlap(
+                    min(
+                        a["bbox"][2] - a["bbox"][0], b["bbox"][2] - b["bbox"][0]
+                    )
+                )
+            ):
                 continue
             ca = (a["bbox"][0] + a["bbox"][2]) / 2.0
             cb = (b["bbox"][0] + b["bbox"][2]) / 2.0
-            if abs(ca - cb) > 3.0:
+            if abs(ca - cb) > stack_center_tol(ref):
                 continue
             if _pgroup.get(i) != _pgroup.get(j):
                 continue  # never pair across a locked paren group
@@ -1689,7 +2180,12 @@ def _equation_latex_legacy(ln) -> str:
             for m, t in enumerate(toks):
                 if m == i or m == j or m in consumed or small(t):
                     continue
-                if center(t) > mid_lo and center(t) < mid_hi and x_overlap(t, a) > -2.0 and x_overlap(t, b) > -2.0:
+                if (
+                    center(t) > mid_lo
+                    and center(t) < mid_hi
+                    and x_overlap(t, a) > slash_blocker_tol(ref)
+                    and x_overlap(t, b) > slash_blocker_tol(ref)
+                ):
                     blocked = True
                     break
             if blocked:
@@ -1734,13 +2230,13 @@ def _equation_latex_legacy(ln) -> str:
             if min(_ky1, _my1) - max(_ky0, _my0) <= 0:
                 continue  # band-mates share the band
             if (min(_kx1, _mx1) - max(_kx0, _mx0)
-                    <= -0.5 * min(_kh, max(_my1 - _my0, 0.1))):
+                    <= -script_overhang_tol(min(_kh, max(_my1 - _my0, 0.1)))):
                 continue  # x-touch or overlap (gap under half ink height)
-            _sub = _ky0 >= _my0 + 0.5 * _kh
-            _sup = _ky1 <= _my1 - 0.5 * _kh
+            _sub = _ky0 >= _my0 + script_displace_tol(_kh)
+            _sup = _ky1 <= _my1 - script_displace_tol(_kh)
             if not (_sub or _sup):
                 continue  # same baseline: body ink, not a script
-            if min(_mx1, _bx1) - max(_mx0, _bx0) < 0.5 * min(_mx1 - _mx0, _bw):
+            if min(_mx1, _bx1) - max(_mx0, _bx0) < script_xoverlap_tol(min(_mx1 - _mx0, _bw)):
                 continue  # mate must reach this same bar
             return _m
         return -1
@@ -1781,12 +2277,17 @@ def _equation_latex_legacy(ln) -> str:
                     _gh = max(_gb[3] - _gb[1], 0.1)
                     if _gw <= 0:
                         continue
-                    if min(_gb[2], _bx1) - max(_gb[0], _bx0) < 0.5 * min(_gw, _bw):
+                    if (
+                        min(_gb[2], _bx1) - max(_gb[0], _bx0)
+                        < script_xoverlap_tol(min(_gw, _bw))
+                    ):
                         continue
                     if _above:
-                        if not (_gb[3] <= _by + 1.0 and 0 <= _by - _gb[3] <= 0.6 * _gh):
+                        if not (_gb[3] <= _by + token_align_tol(_gh)
+                                and 0 <= _by - _gb[3] <= bar_side_gap(_gh)):
                             continue
-                    elif not (_gb[1] >= _by - 1.0 and 0 <= _gb[1] - _by <= 0.6 * _gh):
+                    elif not (_gb[1] >= _by - token_align_tol(_gh)
+                             and 0 <= _gb[1] - _by <= bar_side_gap(_gh)):
                         continue
                     _idx.append(_j)
                     continue
@@ -1817,26 +2318,26 @@ def _equation_latex_legacy(ln) -> str:
                 _th2 = max(_tb[3] - _tb[1], 0.1)
                 if _tw <= 0:
                     continue
-                if min(_tb[2], _bx1) - max(_tb[0], _bx0) < 0.5 * min(_tw, _bw):
+                if min(_tb[2], _bx1) - max(_tb[0], _bx0) < script_xoverlap_tol(min(_tw, _bw)):
                     continue
                 if _above:
-                    _tight = (_tb[3] <= _by + 1.0
-                              and 0 <= _by - _tb[3] <= 0.6 * _th2)
+                    _tight = (_tb[3] <= _by + token_align_tol(_th2)
+                              and 0 <= _by - _tb[3] <= bar_side_gap(_th2))
                     # Padded boxes (leading-space spans) dip below the bar
                     # while the ink sits above it: judge the glyph zone by
                     # top edge + center instead of the padded bottom edge.
                     # Radicals never ride sides (Pass 5 owns them).
                     _tc = (_tb[1] + _tb[3]) / 2.0
                     _pad = (not _tx.startswith("√") and _tb[1] < _by
-                            and _tc < _by and _by - _tc <= 1.0 * _th2)
+                            and _tc < _by and _by - _tc <= bar_center_gap(_th2))
                     if not (_tight or _pad):
                         continue
                 else:
-                    _tight = (_tb[1] >= _by - 1.0
-                              and 0 <= _tb[1] - _by <= 0.6 * _th2)
+                    _tight = (_tb[1] >= _by - token_align_tol(_th2)
+                              and 0 <= _tb[1] - _by <= bar_side_gap(_th2))
                     _tc = (_tb[1] + _tb[3]) / 2.0
                     _pad = (not _tx.startswith("√") and _tb[3] > _by
-                            and _tc > _by and _tc - _by <= 1.0 * _th2)
+                            and _tc > _by and _tc - _by <= bar_center_gap(_th2))
                     if not (_tight or _pad):
                         continue
                 _idx.append(_j)
@@ -1848,7 +2349,7 @@ def _equation_latex_legacy(ln) -> str:
             continue
         _ntext = "".join(_side_text(_j) for _j in _num)
         _dtext = "".join(_side_text(_j) for _j in _den)
-        if len(_ntext) > 25 or len(_dtext) > 25:
+        if len(_ntext) > LABEL_NEAR_MAX_LEN or len(_dtext) > LABEL_NEAR_MAX_LEN:
             continue
         if any(c in REL_STOP for c in _ntext + _dtext):
             continue  # terms only; relations stay literal outside
@@ -1859,7 +2360,7 @@ def _equation_latex_legacy(ln) -> str:
             # Tiny alpha stacks ('m'/'s' unit fractions): Unicode-aware —
             # physics ink arrives as math alphanumerics (U+1D400 block),
             # which ASCII [A-Za-z] cannot see.
-            if not (len(_ntext) <= 3 and len(_dtext) <= 3
+            if not (len(_ntext) <= SLASH_HALF_MAX_LEN and len(_dtext) <= SLASH_HALF_MAX_LEN
                     and _combo and all(c.isalpha() for c in _combo)):
                 continue
         _key = min(_num)
@@ -1895,7 +2396,9 @@ def _equation_latex_legacy(ln) -> str:
             # own '2' above it). Size-ladder only; same-size or larger
             # scripts never stack.
             if script_small(t) and not (
-                    float(t.get("size", 0) or 0) > float(toks[k].get("size", 0) or 0) + 0.05):
+                    float(t.get("size", 0)
+                    or 0) > float(toks[k].get("size", 0)
+                    or 0) + FLOAT_EQ_EPS_PT):  # float dust, never relative
                 continue
             # Consumed ink can own only same-side scripts (numerator '2'
             # rides 'v' inside the frac); other consumed ink cannot.
@@ -1910,6 +2413,14 @@ def _equation_latex_legacy(ln) -> str:
                 continue
             if t.get("marker") or toks[k].get("marker"):
                 continue  # markers never own or ride as scripts
+            # Direction: a script trails its base in x. A candidate
+            # starting at/after the script's right edge is ink the
+            # script precedes, never its base (p52 denominator f
+            # bound the numerator-row minus standing right of it).
+            # FLOAT_EQ_EPS_PT is the existing float-dust gate.
+            if (t["bbox"][0] + FLOAT_EQ_EPS_PT
+                    >= toks[k]["bbox"][2]):
+                continue
             _mtx = t["text"].strip()
             if _mtx in ("(", ")"):
                 # Only a group closer can own, and only a script sitting
@@ -1917,24 +2428,25 @@ def _equation_latex_legacy(ln) -> str:
                 # Openers, stray parens never own.
                 if _paren_open.get(m) is None:
                     continue
-                if not (toks[k]["bbox"][0] >= t["bbox"][2] - 1.0
-                        and toks[k]["bbox"][0] - t["bbox"][2] <= 4.0):
+                if not (toks[k]["bbox"][0] >= t["bbox"][2] - base_back(height(t))
+                        and toks[k]["bbox"][0] - t["bbox"][2] <= base_gap(height(t))):
                     continue
             elif _pgroup.get(m) != _pgroup.get(k):
                 continue  # owner must live in the script's own group
             if t["text"].strip() in REL_STOP or t["text"].strip() in ("/", ",", ";", ":"):
                 continue
-            if toks[k]["bbox"][0] > t["bbox"][2] + 8.0 or t["bbox"][0] > toks[k]["bbox"][2] + 2.0:
+            if (toks[k]["bbox"][0] > t["bbox"][2] + base_daylight(height(t))
+                    or t["bbox"][0] > toks[k]["bbox"][2] + base_far(height(t))):
                 continue
             ov = x_overlap(toks[k], t)
             if ov > 0:
                 score = ov
             else:
                 gap = toks[k]["bbox"][0] - t["bbox"][2]
-                if gap < 0 or gap > 4.0:
+                if gap < 0 or gap > base_far_gap(height(t)):
                     continue
-                score = -0.001 * gap
-            if abs(center(toks[k]) - center(t)) > 0.8 * height(t):
+                score = -MATH_SCORE_GAP_WEIGHT * gap
+            if abs(center(toks[k]) - center(t)) > center_align(height(t)):
                 continue
             if best_score is None or score > best_score:
                 best, best_score = m, score
@@ -1954,9 +2466,9 @@ def _equation_latex_legacy(ln) -> str:
         # under the opener, judge geometry off the ')' (group edge).
         mkey = _paren_open.get(m, m)
         mh = height(toks[m])
-        if center(s) < center(toks[m]) - 0.15 * mh:
+        if center(s) < center(toks[m]) - walk_center_strict(mh):
             side, store = "super", sups
-        elif center(s) > center(toks[m]) + 0.15 * mh:
+        elif center(s) > center(toks[m]) + walk_center_strict(mh):
             side, store = "sub", subs
         else:
             continue
@@ -1981,12 +2493,12 @@ def _equation_latex_legacy(ln) -> str:
                 break
             if group_of.get(j, (None,))[0] is not None:
                 break
-            if t["bbox"][0] - toks[last]["bbox"][2] > 1.0 * mh:
+            if t["bbox"][0] - toks[last]["bbox"][2] > walk_den_edge(mh):
                 break
             mc = center(toks[m])
-            if side == "sub" and not (center(t) > mc + 0.15 * mh):
+            if side == "sub" and not (center(t) > mc + walk_center_strict(mh)):
                 break
-            if side == "super" and not (center(t) < mc - 0.15 * mh):
+            if side == "super" and not (center(t) < mc - walk_center_strict(mh)):
                 break
             run.append(j)
             last = j
@@ -2003,9 +2515,9 @@ def _equation_latex_legacy(ln) -> str:
         den = walk_den(i)
         if num and den:
             sc = center(s)
-            if not all(center(toks[j]) < sc - 0.5 for j in num):
+            if not all(center(toks[j]) < sc - walk_side_strict(height(s)) for j in num):
                 continue
-            if not all(center(toks[j]) > sc - 2.0 for j in den):
+            if not all(center(toks[j]) > sc - walk_center_tol(height(s)) for j in den):
                 continue
             _claim_side_run(num + den)
             fracs[i] = {"num": num, "den": den}
@@ -2063,9 +2575,10 @@ def _equation_latex_legacy(ln) -> str:
         _sh = max(_sb[3] - _sb[1], 0.1)
         _over = False
         for (_ox0, _oy, _ox1, _oth) in getattr(ln, "bars", []) or []:
-            if not (_oy <= _sb[1] + 1.0 and 0 <= _sb[1] - _oy <= 1.5 * _sh):
+            if not (_oy <= _sb[1] + radical_overbar_tol(_sh)
+                and 0 <= _sb[1] - _oy <= radical_overbar_gap(_sh)):
                 continue
-            if min(_ox1, _sb[2] + 1.0) - max(_ox0, _sb[0]) <= 0:
+            if min(_ox1, _sb[2] + radical_overbar_tol(_sh)) - max(_ox0, _sb[0]) <= 0:
                 continue  # the bar must reach this √ run, not a stranger's
             _over = True
             break
@@ -2079,9 +2592,9 @@ def _equation_latex_legacy(ln) -> str:
                 _fx1 = _ft["bbox"][2]
                 for _k in fracs[j]["num"] + fracs[j]["den"]:
                     _fx1 = max(_fx1, toks[_k]["bbox"][2])
-                if _ft["bbox"][0] - _prev_x1 > 4.0:
+                if _ft["bbox"][0] - _prev_x1 > radical_run_gap(_sh):
                     break
-                if abs(center(_ft) - center(s)) > 0.8 * height(s):
+                if abs(center(_ft) - center(s)) > center_align(height(s)):
                     break
                 _run.append(j)
                 _prev_x1 = max(_fx1, _prev_x1)
@@ -2103,9 +2616,9 @@ def _equation_latex_legacy(ln) -> str:
                 continue
             if _tx in REL_STOP or _tx in ("/", ",", ";", ":", "(", ")"):
                 break
-            if _t["bbox"][0] - _prev_x1 > 4.0:
+            if _t["bbox"][0] - _prev_x1 > radical_run_gap(_sh):
                 break
-            if abs(center(_t) - center(s)) > 0.8 * height(s):
+            if abs(center(_t) - center(s)) > center_align(height(s)):
                 break
             _run.append(j)
             _prev_x1 = _t["bbox"][2]
@@ -2319,6 +2832,6 @@ def _equation_node(layout: PageLayout, latex: str, bbox: tuple, group: str,
         "bbox": _bbox_tuple(bbox),
         "style": None,
         "level": 0,
-        "metadata": {**_base_meta(group, anchor, order, BlockKind.EQUATION_SET, 0.8),
+        "metadata": {**_base_meta(group, anchor, order, BlockKind.EQUATION_SET, ROLE_CONF_HIGH),
                      "member_boxes": members, "member_bars": bar_boxes},
     }

@@ -245,11 +245,28 @@ def _flush_unit(
 
     unit_node_ids: set = set(unit.source_node_ids)
 
-    unit.content_references = [_node_ref(n) for n in text_nodes]
-    unit.figures = [_node_ref(n) for n in figure_nodes]
-    unit.tables = [_node_ref(n) for n in table_nodes]
-    unit.equations = [_node_ref(n) for n in equation_nodes]
-    unit.exercises = [_node_ref(n) for n in exercise_nodes]
+    # Flushes accumulate: page-boundary and heading flushes fire for the
+    # same unit with disjoint batches (lists reset after each flush), so
+    # new refs EXTEND the unit — assigning would erase previously
+    # flushed content (course intro wiped by the next heading's flush).
+    # Dedupe by node id for safety; annotation-derived fields below
+    # recompute from the complete source set, so plain assignment there
+    # stays idempotent.
+    def _extend(current: list, fresh: list) -> list:
+        seen = {getattr(r, "node_id", None) for r in current}
+        out = list(current)
+        for r in fresh:
+            if getattr(r, "node_id", None) not in seen:
+                seen.add(getattr(r, "node_id", None))
+                out.append(r)
+        return out
+
+    unit.content_references = _extend(unit.content_references,
+                                      [_node_ref(n) for n in text_nodes])
+    unit.figures = _extend(unit.figures, [_node_ref(n) for n in figure_nodes])
+    unit.tables = _extend(unit.tables, [_node_ref(n) for n in table_nodes])
+    unit.equations = _extend(unit.equations, [_node_ref(n) for n in equation_nodes])
+    unit.exercises = _extend(unit.exercises, [_node_ref(n) for n in exercise_nodes])
 
     objectives: list[str] = []
     definitions: list[NodeRef] = []

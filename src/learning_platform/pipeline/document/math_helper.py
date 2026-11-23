@@ -26,11 +26,44 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
+from learning_platform.pipeline.document.profile import (
+    bar_center_gap,
+    bar_side_gap,
+    center_align,
+    DEGENERATE_MED_SIZE_PT,
+    FLOAT_EQ_EPS_PT,
+    frac_den_band,
+    frac_num_band,
+    fused_size_drift,
+    math_ghost_left,
+    math_ghost_vovl,
+    MATH_SCORE_GAP_WEIGHT,
+    QUORUM_MIN_COUNT,
+    radical_run_gap,
+    script_cluster_gap,
+    script_displace_tol,
+    script_xoverlap_tol,
+    small_size,
+    stack_half_gap,
+    stack_pair_gap_max,
+    stack_pair_gap_min,
+    stack_vovl,
+    stack_xoverlap,
+    subscript_pair_xoverlap,
+    token_align_tol,
+    TWIN_ROUND_NDIGITS,
+    walk_center_strict,
+    WORD_MIN_LEN,
+    script_gap_ceiling,
+)
+
 # Relation glyphs split an equation into left/right operands. Mirrors
 # the legacy REL_STOP set so both renderers judge the same text.
-REL_OPS = frozenset({"=", "→", "<", ">", "≤", "≥", "≠", "≈", "∝"})
+REL_OPS = frozenset({"=", "→", "<", ">", "≤", "≥", "≠", "≈", "∝", "≡"})
 ADD_OPS = frozenset({"+", "-", "−"})
 MUL_OPS = frozenset({"×", "⋅", "·", "*"})
+_DIVISION_MARKS = frozenset({"/", "÷", "⁄"})  # slash, obelus, fraction slash:
+# explicit division ink as a semantic class, never one literal.
 _PUNCT = frozenset({"/", ",", ";", ":", "(", ")", "[", "]", "{", "}"})
 # Minus variants map to one ASCII sign (the legacy renderer folds
 # U+2212/en/em dashes to '-'; the recorded term sign must be ASCII too
@@ -71,6 +104,10 @@ class MathToken:
     group: int | None = None
     bound_to: int | None = None  # script -> base token index
     claimed_by: object = None  # fraction/radical key that consumed this
+    order_bound: bool = False  # role-proven script bound by token order,
+    # not geometry (split fragments); clusters tile by order, not gaps
+    grid_row: int = -1  # pure-bbox grid row of the source span (-1 unknown)
+    grid_col: int = -1  # pure-bbox grid column of the source span
 
     def classify(self) -> MathToken:
         """Fill role_kind from glyph class (idempotent, no geometry)."""
@@ -123,6 +160,7 @@ _CMD = {
     "→": r"\to", "×": r"\times", "÷": r"\div", "·": r"\cdot",
     "∞": r"\infty", "≠": r"\neq", "≤": r"\le", "≥": r"\ge",
     "±": r"\pm", "≈": r"\approx", "∝": r"\propto", "∈": r"\in",
+    "≡": r"\equiv",
     "∀": r"\forall", "∃": r"\exists", "∘": r"\circ", "′": r"\prime",
 }
 _ESC = str.maketrans({"&": r"\&", "%": r"\%", "#": r"\#", "$": r"\$",
@@ -207,27 +245,93 @@ def _render(node: MathNode, tight: bool = False) -> str:
 # Mirrors the legacy extraction contract so trees compare 1:1.
 # ---------------------------------------------------------------------------
 
-def _slice_token(text: str, bbox, size: float, role: str, cancelled: bool,
-                 font: str) -> list[dict]:
-    """Split relations/parens into own tokens (char-proportional x-slices,
-    relative to the span itself — same contract as the legacy splitter)."""
+def _pack_words(text: str, words) -> list[tuple[str, tuple]] | None:
+    """Split span text into (chunk, box) runs aligned to native words.
+
+    A word box is unbreakable: chunks never cross one. Returns None unless
+    the words cover the text exactly (whitespace gaps allowed between) —
+    then subdivision packs inside word boxes; otherwise the caller falls
+    back to span-box slicing. Pure equality gate, no tuning.
+    """
+    try:
+        items = [(str(w[0]), (float(w[1]), float(w[2]),
+                              float(w[3]), float(w[4]))) for w in words]
+    except Exception:  # noqa: BLE001 — malformed word rows mean fallback
+        return None
+    if not items or "".join(t for t, _ in items) != re.sub(r"\s+", "", text):
+        return None
+    out, wi = [], 0
+    for chunk in text.split():
+        acc, boxes = "", []
+        while wi < len(items) and len(acc) < len(chunk):
+            acc += items[wi][0]
+            boxes.append(items[wi][1])
+            wi += 1
+        if acc != chunk:
+            return None
+        out.append((chunk, (min(b[0] for b in boxes),
+                            min(b[1] for b in boxes),
+                            max(b[2] for b in boxes),
+                            max(b[3] for b in boxes))))
+    return out if wi == len(items) else None
+
+
+def _split_run(text: str, bbox, size: float, role: str, cancelled: bool,
+               font: str) -> list[dict]:
+    """Today's relation/paren split over one (text, box) run."""
     parts = [m.group(0) for m in re.finditer(
-        r"[=≠≤≥≈∝→<>()]|[^\s=≠≤≥≈∝→<>()]+", text)]
+        r"[=≠≤≥≈∝≡→<>()]|[^\s=≠≤≥≈∝≡→<>()]+", text)]
     if len(parts) <= 1 or (
             any(p in ("(", ")") for p in parts)
-            and any(p.isalpha() and len(p) >= 3 for p in parts)):
+            and any(p.isalpha() and len(p) >= WORD_MIN_LEN for p in parts)):
         # Prose-glued parens stay whole (splitting would fuse words).
         return [{"text": " ".join(text.split()), "bbox": tuple(bbox),
                  "size": size, "role": role, "cancelled": cancelled,
                  "font": font}]
     total = sum(len(p) for p in parts) or 1
     bx0, by0, bx1, by1 = (float(v) for v in bbox)
-    out, x = [], bx0
-    for p in parts:
+    # Whitespace between matches is a word boundary the ligature fuse
+    # must not cross ('101 325 Pa' slices to 101|325|Pa — fusing to
+    # '101325Pa' would eat a print word space). Relation-adjacent
+    # pieces (no whitespace between) keep the legacy fuse behavior.
+    bounds = [m.span() for m in re.finditer(
+        r"[=≠≤≥≈∝≡→<>()]|[^\s=≠≤≥≈∝≡→<>()]+", text)]
+    out, x, _prev_end = [], bx0, None
+    for p, (_s, _e) in zip(parts, bounds, strict=True):
         w = (bx1 - bx0) * len(p) / total
+        _gap = bool(_prev_end is not None
+                     and re.search(r"\s", text[_prev_end:_s] or ""))
         out.append({"text": p, "bbox": (x, by0, x + w, by1), "size": size,
-                    "role": role, "cancelled": cancelled, "font": font})
-        x += w
+                    "role": role, "cancelled": cancelled, "font": font,
+                    "gap_before": _gap})
+        x, _prev_end = x + w, _e
+    return out
+
+
+def _slice_token(text: str, bbox, size: float, role: str, cancelled: bool,
+                 font: str, words=(), grid=(-1, -1)) -> list[dict]:
+    """Split relations/parens into own tokens, packed in native word boxes.
+
+    When words cover the text exactly, each chunk subdivides inside its own
+    word box (proportional only within the word) — pieces stay packed and
+    never cross a word boundary. Otherwise the legacy span-box slicing
+    applies unchanged. Pieces inherit the source span's grid cell.
+    """
+    packs = _pack_words(text, words) if words else None
+    runs = packs if packs is not None else [(text, tuple(bbox))]
+    out = []
+    # Chunks after the first are separate native words — their head
+    # piece carries the boundary even when the word layer matched
+    # exactly (packing alone never fuses, but the ligature pass
+    # below does).
+    for _ri, (run_text, run_box) in enumerate(runs):
+        _mark = len(out)
+        out.extend(_split_run(run_text, run_box, size, role,
+                              cancelled, font))
+        if _ri and _mark < len(out):
+            out[_mark]["gap_before"] = True
+    for _p in out:
+        _p["grid"] = (int(grid[0]), int(grid[1]))
     return out
 
 
@@ -241,6 +345,12 @@ def tokenize(spans: list) -> list[MathToken]:
     honors, as pure functions over plain data.
     """
     raw: list[dict] = []
+    # Native whitespace preservation (0.2): a pure-space span (real
+    # extractor ink, nonzero width) is a word boundary the tokenizer
+    # must not glue across ('6.67 10' fused to '6.6710'). Spaces ride
+    # as a flag on the next token — never as tokens themselves —
+    # so assembly geometry is untouched; only fusion may veto.
+    _gap_before = False
     for s in spans:
         if isinstance(s, dict):
             g = s.get
@@ -250,6 +360,8 @@ def tokenize(spans: list) -> list[MathToken]:
             cancelled = bool(g("cancelled", False))
             font = str(g("font", "") or "")
             marker = bool(g("is_marker", False))
+            words = list(g("word_boxes", []) or [])
+            grid = (int(g("grid_row", -1) or -1), int(g("grid_col", -1) or -1))
         else:
             t, bb = str(s.text or ""), tuple(s.bbox)
             size = float(s.size or 0.0)
@@ -257,12 +369,26 @@ def tokenize(spans: list) -> list[MathToken]:
             cancelled = bool(getattr(s, "cancelled", False))
             font = str(getattr(s, "font", "") or "")
             marker = bool(getattr(s, "is_marker", False))
+            words = list(getattr(s, "word_boxes", []) or [])
+            grid = (int(getattr(s, "grid_row", -1) or -1),
+                    int(getattr(s, "grid_col", -1) or -1))
+        if not t.strip():
+            try:
+                _w = float(bb[2]) - float(bb[0])
+            except (TypeError, IndexError):
+                _w = 0.0
+            if t and _w > 0:
+                _gap_before = True
+            continue
+        _leading = bool(t[:1].isspace())
         t = t.strip()
         if not t:
             continue
         raw.append({"text": t, "bbox": tuple(bb), "size": size,
                     "role": role, "cancelled": cancelled,
-                    "font": font, "marker": marker})
+                    "font": font, "marker": marker, "words": words,
+                    "grid": grid, "gap_before": bool(_gap_before or _leading)})
+        _gap_before = False
     # Lone-o-to-zero disambiguation (math font/role neighborhood, never
     # content): a text-font 'o'/'O' beside relation/digit/paren ink in a
     # math-bearing line is a mis-mapped zero. Runs on whole spans BEFORE
@@ -285,7 +411,7 @@ def tokenize(spans: list) -> list[MathToken]:
                     _neigh += raw[_i - 1].get("text", "")
                 if _i + 1 < len(raw):
                     _neigh += raw[_i + 1].get("text", "")
-                if re.search(r"[=0-9()\[\]<>≤≥≠≈∝+\-×÷*/]", _neigh):
+                if re.search(r"[=0-9()\[\]<>≤≥≠≈∝≡+\-×÷*/]", _neigh):
                     _tk["text"] = "0"
     except Exception:  # noqa: BLE001 — decoration never blocks tokenizing
         pass
@@ -293,32 +419,49 @@ def tokenize(spans: list) -> list[MathToken]:
     # span itself). Runs after zero-mapping; pieces inherit the marker.
     sliced: list[dict] = []
     for r in raw:
+        _mark = len(sliced)
         for piece in _slice_token(r["text"], r["bbox"], r["size"],
-                                  r["role"], r["cancelled"], r["font"]):
+                                  r["role"], r["cancelled"], r["font"],
+                                  r.get("words", []),
+                                  r.get("grid", (-1, -1))):
             piece["marker"] = piece.get("marker", r["marker"])
             sliced.append(piece)
+        # The raw span's own boundary rides the head piece; interior
+        # word boundaries come from _split_run itself and stand.
+        if _mark < len(sliced) and r.get("gap_before", False):
+            sliced[_mark]["gap_before"] = True
     # Ligature repair: rejoin same-size, same-baseline ASCII runs.
+    # Grid rides along when the joined pieces share one cell.
     merged: list[dict] = []
     for tk in sliced:
-        if (merged and re.fullmatch(r"[A-Za-z0-9.]+", tk["text"])
+        _tol = token_align_tol(tk["size"])
+        if (merged and not tk.get("gap_before")
+                and re.fullmatch(r"[A-Za-z0-9.]+", tk["text"])
                 and re.fullmatch(r"[A-Za-z0-9.]+", merged[-1]["text"])
-                and abs(tk["size"] - merged[-1]["size"]) <= 0.05 * max(tk["size"], 1.0)
-                and abs(tk["bbox"][1] - merged[-1]["bbox"][1]) <= 1.0
-                and abs(tk["bbox"][3] - merged[-1]["bbox"][3]) <= 1.0
-                and -1.0 <= tk["bbox"][0] - merged[-1]["bbox"][2] <= 1.0):
+                and abs(tk["size"] - merged[-1]["size"])
+                <= fused_size_drift(tk["size"])
+                and abs(tk["bbox"][1] - merged[-1]["bbox"][1]) <= _tol
+                and abs(tk["bbox"][3] - merged[-1]["bbox"][3]) <= _tol
+                and -_tol
+                <= tk["bbox"][0] - merged[-1]["bbox"][2] <= _tol):
             merged[-1]["text"] += tk["text"]
             merged[-1]["bbox"] = (
                 min(merged[-1]["bbox"][0], tk["bbox"][0]),
                 min(merged[-1]["bbox"][1], tk["bbox"][1]),
                 max(merged[-1]["bbox"][2], tk["bbox"][2]),
                 max(merged[-1]["bbox"][3], tk["bbox"][3]))
+            if tk.get("grid", (-1, -1)) != merged[-1].get("grid", (-1, -1)):
+                merged[-1]["grid"] = (-1, -1)
         else:
             merged.append(dict(tk))
     # Compound-unit hyphen fuse: letter-hyphen-letter with tight gaps.
     fused: list[dict] = []
     for tk in merged:
         fused.append(tk)
-        while (len(fused) >= 3
+        _tol2 = token_align_tol(fused[-3]["size"]) if len(fused) >= 3 else 0.0
+        while (len(fused) >= QUORUM_MIN_COUNT
+               and not fused[-2].get("gap_before")
+               and not fused[-1].get("gap_before")
                and fused[-2]["text"].strip() in ("-", "−")
                and len(fused[-3]["text"].strip()) == 1
                and fused[-3]["text"].strip().isalpha()
@@ -330,16 +473,20 @@ def tokenize(spans: list) -> list[MathToken]:
                and fused[-2].get("role", "none") == "none"
                and fused[-1].get("role", "none") == "none"
                and abs(fused[-2]["size"] - fused[-3]["size"])
-               <= 0.05 * max(fused[-3]["size"], 1.0)
+               <= fused_size_drift(fused[-3]["size"])
                and abs(fused[-1]["size"] - fused[-3]["size"])
-               <= 0.05 * max(fused[-3]["size"], 1.0)
-               and abs(fused[-2]["bbox"][1] - fused[-3]["bbox"][1]) <= 1.0
-               and abs(fused[-2]["bbox"][3] - fused[-3]["bbox"][3]) <= 1.0
-               and abs(fused[-1]["bbox"][1] - fused[-3]["bbox"][1]) <= 1.0
-               and abs(fused[-1]["bbox"][3] - fused[-3]["bbox"][3]) <= 1.0
-               and -1.0 <= fused[-2]["bbox"][0] - fused[-3]["bbox"][2] <= 1.0
-               and -1.0 <= fused[-1]["bbox"][0] - fused[-2]["bbox"][2] <= 1.0):
+               <= fused_size_drift(fused[-3]["size"])
+               and abs(fused[-2]["bbox"][1] - fused[-3]["bbox"][1]) <= _tol2
+               and abs(fused[-2]["bbox"][3] - fused[-3]["bbox"][3]) <= _tol2
+               and abs(fused[-1]["bbox"][1] - fused[-3]["bbox"][1]) <= _tol2
+               and abs(fused[-1]["bbox"][3] - fused[-3]["bbox"][3]) <= _tol2
+               and -_tol2
+               <= fused[-2]["bbox"][0] - fused[-3]["bbox"][2] <= _tol2
+               and -_tol2
+               <= fused[-1]["bbox"][0] - fused[-2]["bbox"][2] <= _tol2):
             c, h, a = fused.pop(), fused.pop(), fused.pop()
+            _grids = {a.get("grid", (-1, -1)), h.get("grid", (-1, -1)),
+                      c.get("grid", (-1, -1))}
             fused.append({
                 "text": a["text"].strip() + h["text"].strip() + c["text"].strip(),
                 "bbox": (min(a["bbox"][0], c["bbox"][0]),
@@ -349,7 +496,9 @@ def tokenize(spans: list) -> list[MathToken]:
                 "size": a["size"], "role": "none",
                 "cancelled": bool(a.get("cancelled") or h.get("cancelled")
                                   or c.get("cancelled")),
-                "font": a.get("font", ""), "marker": False})
+                "font": a.get("font", ""), "marker": False,
+                "grid": _grids.pop() if len(_grids) == 1 else (-1, -1),
+                "gap_before": bool(a.get("gap_before"))})
     # Lone-o mapping already ran on whole spans above (legacy parity);
     # fused pieces carry the mapped text forward.
     return [MathToken(text=t["text"], bbox=tuple(t["bbox"]),
@@ -357,7 +506,9 @@ def tokenize(spans: list) -> list[MathToken]:
                       role=str(t.get("role", "none") or "none"),
                       cancelled=bool(t.get("cancelled", False)),
                       font=str(t.get("font", "") or ""),
-                      marker=bool(t.get("marker", False))).classify()
+                      marker=bool(t.get("marker", False)),
+                      grid_row=int(t.get("grid", (-1, -1))[0]),
+                      grid_col=int(t.get("grid", (-1, -1))[1])).classify()
             for t in fused if (t.get("text") or "").strip()]
 
 
@@ -436,7 +587,7 @@ def attach_scripts(toks: list[MathToken], groups: dict | None = None) -> dict:
     closers = set((groups or {}).values())
 
     def _small(t: MathToken) -> bool:
-        return 0 < t.size <= 0.8 * ref or t.role in ("sub", "super")
+        return 0 < t.size <= small_size(ref) or t.role in ("sub", "super")
 
     def _base_of(k: int):
         if toks[k].marker:
@@ -451,8 +602,8 @@ def attach_scripts(toks: list[MathToken], groups: dict | None = None) -> dict:
             # Size ladder: script-marked or size-small ink can still own
             # a strictly smaller script (the s in m/s² owns its ²);
             # same-size or larger scripts never stack.
-            if _small(t) and not (t.size > toks[k].size + 0.05):
-                continue
+            if _small(t) and not (t.size > toks[k].size + FLOAT_EQ_EPS_PT):
+                continue  # float dust, never relative
             tx = (t.text or "").strip()
             if not tx:
                 continue
@@ -463,7 +614,8 @@ def attach_scripts(toks: list[MathToken], groups: dict | None = None) -> dict:
                 # after it binding to the whole unit ('(OH)2').
                 if m not in closers:
                     continue
-                if not (kb[0] >= mb[2] - 1.0 and kb[0] - mb[2] <= 4.0):
+                if not (kb[0] >= mb[2] - token_align_tol(ref)
+                        and kb[0] - mb[2] <= script_gap_ceiling(t.size)):
                     continue
             else:
                 if not any(c.isalnum() for c in tx):
@@ -477,10 +629,10 @@ def attach_scripts(toks: list[MathToken], groups: dict | None = None) -> dict:
             else:
                 # One-sided: the base must end where the script starts.
                 gap = kb[0] - mb[2]
-                if gap < 0 or gap > 4.0:
+                if gap < 0 or gap > script_gap_ceiling(t.size):
                     continue
-                score = -0.001 * gap
-            if abs(_cy(tk) - _cy(t)) > 0.8 * max(mb[3] - mb[1], 0.1):
+                score = -MATH_SCORE_GAP_WEIGHT * gap
+            if abs(_cy(tk) - _cy(t)) > center_align(max(mb[3] - mb[1], 0.1)):
                 continue
             if not is_closer and toks[m].group != toks[k].group:
                 continue
@@ -488,25 +640,115 @@ def attach_scripts(toks: list[MathToken], groups: dict | None = None) -> dict:
                 best, best_score = m, score
         return best
 
+    def _fallback_base(k: int):
+        # Nearest left same-group plain-alnum token, stopping at any
+        # relation/operator/paren/marker boundary (mirrors the veto scan:
+        # a script never reaches across one). Same line by construction.
+        for j in range(k - 1, -1, -1):
+            t = toks[j]
+            if t.marker:
+                return None
+            if t.group != toks[k].group:
+                return None
+            tx = (t.text or "").strip()
+            if not tx:
+                continue
+            if t.role != "none":
+                continue  # fellow fragments never own, keep scanning
+            if not any(c.isalnum() for c in tx):
+                return None  # boundary: operators/relations/parens
+            return j
+        return None
+
     for i, s in enumerate(toks):
         tx = (s.text or "").strip()
         if not tx or tx in ("(", ")"):
             continue
+        if all(c in "*†‡" for c in tx):
+            continue  # footnote mark (1.4): legend pointer, never
+            # script ink — size-small but unbindable
         if s.marker:
             continue  # list chrome never rides as a script
         if not (s.role in ("sub", "super") or (s.size > 0 and _small(s))):
             continue
         m = _base_of(i)
+        if m is None and s.role in ("sub", "super"):
+            # Proven script, no geometric base: trust the Pass-0 proof.
+            # A role-marked span measured its baseline shift off the row
+            # dominant — geometry failing to re-derive a base means split
+            # fragments ('a'+'ve'+'.'), not absent ink. Fall back to the
+            # nearest left same-group plain-alnum token (same line by
+            # construction); size-guessed ink keeps the strict gates.
+            m = _fallback_base(i)
+            if m is not None:
+                s.order_bound = True
         if m is None:
             continue
         mh = max(_box(toks[m])[3] - _box(toks[m])[1], 0.1)
-        if abs(_cy(s) - _cy(toks[m])) <= 0.15 * mh:
+        if abs(_cy(s) - _cy(toks[m])) <= walk_center_strict(mh):
             continue  # same baseline: body ink, not a script
         s.bound_to = m
         bound.setdefault(m, []).append(i)
     for v in bound.values():
         v.sort()
     return bound
+
+
+def script_base_span(spans: list, k: int) -> int | None:
+    """Index of the base span owning script span k, else None.
+
+    Single home for the ink-first attachment rule, shared by every
+    consumer (equation latex, run builder, text views): a script
+    trails its base in x (a base starting at/after the script's
+    right edge never owns it), same line by construction, adjacency
+    binds outright (gap within script_gap_ceiling of the base size).
+    Operators/relations/parens/markers between end the search, fellow
+    script fragments are skipped (clusters tile onto one base), and
+    float dust never decides (FLOAT_EQ_EPS_PT). Paren-group ownership
+    ('(OH)2') stays with the equation paths, which hold group maps.
+    """
+    try:
+        s = spans[k]
+    except (IndexError, TypeError):
+        return None
+    if getattr(s, "script_role", "none") not in ("sub", "super"):
+        return None
+    try:
+        sb = (float(s.bbox[0]), float(s.bbox[1]),
+              float(s.bbox[2]), float(s.bbox[3]))
+    except (TypeError, IndexError, AttributeError):
+        return None
+    for j in range(k - 1, -1, -1):
+        t = spans[j]
+        tx = str(getattr(t, "text", "") or "")
+        if not tx.strip():
+            continue
+        if bool(getattr(t, "marker", False)):
+            return None
+        if getattr(t, "script_role", "none") in ("sub", "super",
+                                                 "arrow"):
+            continue
+        try:
+            tb = (float(t.bbox[0]), float(t.bbox[1]),
+                  float(t.bbox[2]), float(t.bbox[3]))
+        except (TypeError, IndexError, AttributeError):
+            return None
+        if tb[0] + FLOAT_EQ_EPS_PT >= sb[2]:
+            continue
+        if not any(c.isalnum() for c in tx):
+            return None
+        if tx.strip() in REL_OPS or tx.strip() in ("/", ",", ";",
+                                                   ":", "(", ")"):
+            return None
+        try:
+            gap = sb[0] - tb[2]
+            size = max(float(getattr(t, "size", 0) or 0.0), 1.0)
+        except (TypeError, ValueError):
+            return None
+        if gap < -FLOAT_EQ_EPS_PT or gap > script_gap_ceiling(size):
+            return None
+        return j
+    return None
 
 
 def _expand_openers(idxs: list[int], groups: dict) -> list[int]:
@@ -527,15 +769,19 @@ def _expand_openers(idxs: list[int], groups: dict) -> list[int]:
 def _walk_side(toks: list[MathToken], idxs: list[int], slash: int,
                ref_h: float, left: bool,
                groups: dict | None = None) -> list[int]:
-    """Collect one slash side: contiguous full-size run, legacy-faithful.
+    """Collect one slash side: positional run, legacy-faithful.
 
     Stops at relations, slash-adjacent punctuation, markers, bound
-    scripts (they ride their base), and small ink (scripts and stacked
-    halves never belong to a slash side); blanks end the leftward run.
-    Locked groups absorb whole walking into them (a group right after
-    '/' is that side's operand); stray parens end the run. A +/- joins
-    only in unary position (line start, or after a relation, opener, or
-    another operator) — a binary operator ends the run without joining.
+    scripts (they ride their base); blanks end the leftward run.
+    Membership is grid-positional, never size: a side belongs when it
+    shares the slash's grid row band (|row diff| <= 1, stacked halves
+    allowed), so tiny ink (degree signs, stacked unit halves) binds by
+    row and column instead of point size. Unknown cells (-1, synthetic
+    lines and hand-built tokens) stay permissive. Locked groups absorb
+    whole walking into them (a group right after '/' is that side's
+    operand); stray parens end the run. A +/- joins only in unary
+    position (line start, or after a relation, opener, or another
+    operator) — a binary operator ends the run without joining.
     Daylight wider than the slash itself ends the run.
     """
     groups = groups or {}
@@ -559,6 +805,10 @@ def _walk_side(toks: list[MathToken], idxs: list[int], slash: int,
             break
         if t.bound_to is not None:
             continue  # rides its base, never a slash half
+        _srow = int(getattr(toks[slash], "grid_row", -1) or -1)
+        _trow = int(getattr(t, "grid_row", -1) or -1)
+        if _srow >= 0 and _trow >= 0 and abs(_srow - _trow) > 1:
+            break  # different row band: not this slash's side
         tx = (t.text or "").strip()
         if not tx:
             if left:
@@ -587,8 +837,6 @@ def _walk_side(toks: list[MathToken], idxs: list[int], slash: int,
             break  # stray opener to the left ends the run
         if tx in ("(", ")"):
             break
-        if t.size > 0 and t.size <= 0.8 * max(ref_h, 0.1):
-            break  # scripts attach separately, never slash halves
         _tb = _box(t)
         _gap = edge - _tb[2] if left else _tb[0] - edge
         if _gap > _ssize:
@@ -646,7 +894,7 @@ def _twin_dedupe(toks: list[MathToken]) -> list[MathToken]:
     seen: dict = {}
     out: list[MathToken] = []
     for t in toks:
-        key = ((t.text or "").strip(), tuple(round(v, 3) for v in _box(t)))
+        key = ((t.text or "").strip(), tuple(round(v, TWIN_ROUND_NDIGITS) for v in _box(t)))
         if key in seen and key[0] != "":
             continue
         seen[key] = True
@@ -699,11 +947,11 @@ def _pair_base_owner(toks: list[MathToken], i: int, j: int) -> bool:
         if t.group != toks[lo].group:
             return False  # owner lives in the pair's own group
         tb = _box(t)
-        if tb[2] < px0 - 0.25 * gh:
+        if tb[2] < px0 - math_ghost_left(gh):
             return False  # daylight: not attached
         if tb[0] > px0:
             continue
-        if min(py1, tb[3]) - max(py0, tb[1]) <= -0.1 * gh:
+        if min(py1, tb[3]) - max(py0, tb[1]) <= math_ghost_vovl(gh):
             continue  # no vertical relation
         if t.size < gh:
             continue  # not full-size next to the pair
@@ -759,11 +1007,14 @@ def _stacked_blocked(toks: list[MathToken], i: int, j: int,
     for m, t in enumerate(toks):
         if m in (i, j) or not (t.text or "").strip():
             continue
-        if t.size > 0 and t.size <= 0.8 * max(ref, 0.1):
+        if t.size > 0 and t.size <= small_size(max(ref, 0.1)):
             continue  # only full-size ink blocks
         if not (_cy(t) > mid_lo and _cy(t) < mid_hi):
             continue
-        if _x_overlap(t, a) <= -2.0 or _x_overlap(t, b) <= -2.0:
+        if (
+            _x_overlap(t, a) <= subscript_pair_xoverlap(ref)
+            or _x_overlap(t, b) <= subscript_pair_xoverlap(ref)
+        ):
             continue
         return True
     return False
@@ -782,11 +1033,11 @@ def _stacked_pair(toks: list[MathToken], i: int, j: int, ref_h: float) -> bool:
     narrow = min(_box(a)[2] - _box(a)[0], _box(b)[2] - _box(b)[0])
     if narrow <= 0:
         return False
-    if min(_box(a)[2], _box(b)[2]) - max(_box(a)[0], _box(b)[0]) < 0.5 * narrow:
+    if min(_box(a)[2], _box(b)[2]) - max(_box(a)[0], _box(b)[0]) < stack_xoverlap(narrow):
         return False
     tall = max(_box(a)[3] - _box(a)[1], _box(b)[3] - _box(b)[1], 0.1)
     gap = _box(b)[1] - _box(a)[3]
-    if not (-0.5 * tall <= gap <= 1.0 * tall):
+    if not (stack_pair_gap_min(tall) <= gap <= stack_pair_gap_max(tall)):
         return False
     # The base owner veto only (no between-span block): mirrors the
     # legacy marked pass, where role proof plus touch decides and an
@@ -809,24 +1060,24 @@ def _stacked_unmarked(toks: list[MathToken], i: int, j: int,
         return False
     if not _is_half(a) or not _is_half(b):
         return False
-    if _box(b)[1] < _box(a)[1] - 0.15 * max(_box(a)[3] - _box(a)[1], 0.1):
+    if _box(b)[1] < _box(a)[1] - walk_center_strict(max(_box(a)[3] - _box(a)[1], 0.1)):
         return False  # denominator hangs below its numerator
     narrow = min(_box(a)[2] - _box(a)[0], _box(b)[2] - _box(b)[0])
     if narrow <= 0:
         return False
-    if min(_box(a)[2], _box(b)[2]) - max(_box(a)[0], _box(b)[0]) < 0.5 * narrow:
+    if min(_box(a)[2], _box(b)[2]) - max(_box(a)[0], _box(b)[0]) < stack_xoverlap(narrow):
         return False
     tall = max(_box(a)[3] - _box(a)[1], _box(b)[3] - _box(b)[1], 0.1)
     gap = _box(b)[1] - _box(a)[3]
-    if gap > 0.5 * tall:
+    if gap > stack_half_gap(tall):
         return False
     _short = min(max(_box(a)[3] - _box(a)[1], 0.1),
                max(_box(b)[3] - _box(b)[1], 0.1))
-    if min(_box(a)[3], _box(b)[3]) - max(_box(a)[1], _box(b)[1]) > 0.3 * _short:
+    if min(_box(a)[3], _box(b)[3]) - max(_box(a)[1], _box(b)[1]) > stack_vovl(_short):
         return False  # stacked ink overlaps: script geometry, not a frac
     _ca = (_box(a)[0] + _box(a)[2]) / 2.0
     _cb = (_box(b)[0] + _box(b)[2]) / 2.0
-    return abs(_ca - _cb) <= 0.5 * narrow
+    return abs(_ca - _cb) <= stack_xoverlap(narrow)
 
 
 def _cluster_joins(toks, a, b, base_t, th, ref_h) -> bool:
@@ -840,12 +1091,12 @@ def _cluster_joins(toks, a, b, base_t, th, ref_h) -> bool:
     ta, tb = toks[a], toks[b]
     tbc, tcc = _cy(tb), _cy(base_t)
     if _cy(ta) > tcc:
-        if not tbc > tcc + 0.15 * th:
+        if not tbc > tcc + walk_center_strict(th):
             return False
     else:
-        if not tbc < tcc - 0.15 * th:
+        if not tbc < tcc - walk_center_strict(th):
             return False
-    if _box(tb)[0] - _box(ta)[2] > 1.0 * th:
+    if _box(tb)[0] - _box(ta)[2] > script_cluster_gap(th):
         return False
     for m in range(a + 1, b):
         u = toks[m]
@@ -854,7 +1105,7 @@ def _cluster_joins(toks, a, b, base_t, th, ref_h) -> bool:
         if u.marker:
             return False
         if not (u.role in ("sub", "super")
-                or (u.size > 0 and u.size <= 0.8 * max(ref_h, 0.1))):
+                or (u.size > 0 and u.size <= small_size(max(ref_h, 0.1)))):
             return False  # full-size ink ends the run
         if u.group != base_t.group:
             return False
@@ -905,7 +1156,7 @@ def _bar_script_base(toks, k, bx0, bx1, bw, ref_h) -> int:
             continue
         if tm.marker:
             continue
-        if tm.size > 0 and tm.size <= 0.8 * max(ref_h, 0.1):
+        if tm.size > 0 and tm.size <= small_size(max(ref_h, 0.1)):
             continue  # need a full-size base
         mtx = (tm.text or "").strip()
         if not any(c.isalnum() for c in mtx):
@@ -916,17 +1167,17 @@ def _bar_script_base(toks, k, bx0, bx1, bw, ref_h) -> int:
             continue
         if min(ky1, my1) - max(ky0, my0) <= 0:
             continue  # band-mates share the band
-        if min(kx1, mx1) - max(kx0, mx0) <= -0.5 * min(
+        if min(kx1, mx1) - max(kx0, mx0) <= -script_xoverlap_tol(min(
             kh, max(my1 - my0, 0.1)
-        ):
+        )):
             continue  # x-touch or overlap (gap under half ink height)
-        sub = ky0 >= my0 + 0.5 * kh
-        sup = ky1 <= my1 - 0.5 * kh
+        sub = ky0 >= my0 + script_displace_tol(kh)
+        sup = ky1 <= my1 - script_displace_tol(kh)
         if not (sub or sup):
             continue  # same baseline: body ink, not a script
-        if min(mx1, bx1) - max(mx0, bx0) < 0.5 * min(
+        if min(mx1, bx1) - max(mx0, bx0) < script_xoverlap_tol(min(
             max(mx1 - mx0, 0.1), max(bw, 0.1)
-        ):
+        )):
             continue  # mate must reach this same bar
         return m
     return -1
@@ -968,15 +1219,16 @@ def _bar_side_grp(toks, k, bx0, by_, bx1, bw, above: bool, groups: dict) -> bool
             return False  # unmatched parens stay literal, never join
         tb = _box(t)
         _w, th, tc = max(tb[2] - tb[0], 0.1), max(tb[3] - tb[1], 0.1), (tb[1] + tb[3]) / 2.0
-    if min(tb[2], bx1) - max(tb[0], bx0) < 0.5 * min(max(tb[2] - tb[0], 0.1), bw):
+    if (min(tb[2], bx1) - max(tb[0], bx0)
+            < script_xoverlap_tol(min(max(tb[2] - tb[0], 0.1), bw))):
         return False
     if above:
         return bool(
-            (tb[3] <= by_ + 1.0 and 0 <= by_ - tb[3] <= 0.6 * th)
-            or (tb[1] < by_ and tc < by_ and by_ - tc <= 1.0 * th))
+            (tb[3] <= by_ + token_align_tol(th) and 0 <= by_ - tb[3] <= bar_side_gap(th))
+            or (tb[1] < by_ and tc < by_ and by_ - tc <= bar_center_gap(th)))
     return bool(
-        (tb[1] >= by_ - 1.0 and 0 <= tb[1] - by_ <= 0.6 * th)
-        or (tb[3] > by_ and tc > by_ and tc - by_ <= 1.0 * th))
+        (tb[1] >= by_ - token_align_tol(th) and 0 <= tb[1] - by_ <= bar_side_gap(th))
+        or (tb[3] > by_ and tc > by_ and tc - by_ <= bar_center_gap(th)))
 
 
 def _split_binary(toks: list[MathToken], idxs: list[int],
@@ -1021,6 +1273,27 @@ def _split_binary(toks: list[MathToken], idxs: list[int],
     return parts, ops
 
 
+def _between_division(toks: list[MathToken], lo: int, hi: int) -> str:
+    """Classify ink strictly between two stacked halves.
+
+    "slash" when explicit division ink sits between them (slash role
+    or a division mark — never one hard-coded literal), "other" for
+    any other substantive ink, "bare" for blanks/markers only. Lets
+    the shape-frac path tell operator-governed stacks (m/s) apart
+    from bare positional stacks (p52's stacked 0s).
+    """
+    seen_other = False
+    for _q in range(lo + 1, hi):
+        _tq = toks[_q]
+        _tx = (_tq.text or "").strip()
+        if not _tx or _tq.marker:
+            continue
+        if getattr(_tq, "role_kind", "") == "slash" or _tx in _DIVISION_MARKS:
+            return "slash"
+        seen_other = True
+    return "other" if seen_other else "bare"
+
+
 def parse_equation(toks: list[MathToken], bars=()) -> MathNode | None:
     """Assemble tokens into a precedence tree (PEMDAS).
 
@@ -1037,7 +1310,7 @@ def parse_equation(toks: list[MathToken], bars=()) -> MathNode | None:
         t.bound_to = None
     groups = lock_parens(toks)
     close_of = dict(groups)
-    ref_h = _median_size(toks) or 10.0
+    ref_h = _median_size(toks) or DEGENERATE_MED_SIZE_PT
     bound = attach_scripts(toks, groups)
     done: set[int] = set()
     units: dict[int, MathNode] = {}
@@ -1111,12 +1384,12 @@ def parse_equation(toks: list[MathToken], bars=()) -> MathNode | None:
                     ux = (t.text or "").strip()
                     if not ux or ux in REL_OPS or ux in ("/", ",", ";", ":"):
                         break
-                    if _box(t)[0] - prev_x1 > 4.0:
-                        break
                     _kb = _box(toks[k])
-                    if abs(_cy(t) - _cy(toks[k])) > 0.8 * max(
+                    if _box(t)[0] - prev_x1 > radical_run_gap(_kb[3] - _kb[1]):
+                        break
+                    if abs(_cy(t) - _cy(toks[k])) > center_align(max(
                         _kb[3] - _kb[1], 0.1
-                    ):
+                    )):
                         break
                     run.append(u)
                     prev_x1 = max(prev_x1, _box(t)[2])
@@ -1162,9 +1435,21 @@ def parse_equation(toks: list[MathToken], bars=()) -> MathNode | None:
             if sk in done:
                 continue
             s = toks[sk]
-            side = "sub" if _cy(s) > tc else "sup"
-            if clusters and clusters[-1][0] == side and _cluster_joins(
-                    toks, clusters[-1][1][-1], sk, t, th, ref_h):
+            if getattr(s, "order_bound", False):
+                # Proven role decides the side: cy is known-bad here.
+                side = "sub" if s.role == "sub" else "sup"
+            else:
+                side = "sub" if _cy(s) > tc else "sup"
+            joins = False
+            if clusters and clusters[-1][0] == side:
+                prev = clusters[-1][1][-1]
+                if (getattr(toks[sk], "order_bound", False) and prev == sk - 1):
+                    # Proven fragments tile by token order: geometry is
+                    # already known-bad here (that's why order bound).
+                    joins = True
+                elif _cluster_joins(toks, prev, sk, t, th, ref_h):
+                    joins = True
+            if joins:
                 clusters[-1][1].append(sk)
             else:
                 clusters.append([side, [sk]])
@@ -1263,14 +1548,22 @@ def parse_equation(toks: list[MathToken], bars=()) -> MathNode | None:
             n = _parse_juxtaposition(parts[0])
             if n is not None:
                 out.append(n)
-        # Mul delimiters never render (legacy joins explicit ×/· with a
-        # space — juxtaposition already means multiply), so stranded
-        # delims drop here exactly like parsed ones.
-        for _op, p in zip(ops, parts[1:], strict=False):
+        # Explicit ×/· delimiters render as their own atoms (legacy keeps
+        # authored ink: '5.79 \\times 10^{10}'); only pure juxtaposition
+        # joins bare. Stranded delims (empty side) still drop.
+        for (op, _oi), p in zip(ops, parts[1:], strict=False):
             if p:
                 n = _parse_juxtaposition(p)
                 if n is not None:
+                    out.append(MathNode(kind="atom", text=op))
                     out.append(n)
+                continue
+            if op and all(c in "*†‡" for c in op):
+                # Trailing footnote mark (1.4): legend pointer, never
+                # a stranded delimiter — literal ink like orphan
+                # relations/addops above, never dropped.
+                out.append(_orphan(_oi, op))
+                continue
         if not out:
             return None
         if len(out) == 1:
@@ -1353,7 +1646,7 @@ def parse_equation(toks: list[MathToken], bars=()) -> MathNode | None:
                 continue
             if _si.role != "none":
                 continue
-            if not (0 < _si.size <= 0.8 * ref_h):
+            if not (0 < _si.size <= small_size(ref_h)):
                 continue
             for j in sorted(ids):
                 if j == i:
@@ -1363,7 +1656,7 @@ def parse_equation(toks: list[MathToken], bars=()) -> MathNode | None:
                     continue
                 if _sj.role != "none":
                     continue
-                if not (0 < _sj.size <= 0.8 * ref_h):
+                if not (0 < _sj.size <= small_size(ref_h)):
                     continue
                 if _stacked_unmarked(toks, i, j, ref_h) and not _pair_base_owner(toks, i, j):
                     node = MathNode(kind="frac",
@@ -1380,12 +1673,13 @@ def parse_equation(toks: list[MathToken], bars=()) -> MathNode | None:
         # pass): marked halves rejected above pair here when no full-size
         # span sits between them — the 'm'/'s' of a unit fraction beside
         # its coefficient. Glyph class + touch + align plus the
-        # between-span block; no base-owner veto.
+        # between-span block; bound ink never serves (attach_scripts
+        # already owns it: p52 stacked 0s read as frac{0}{0}).
         for i in sorted(ids):
             _si = toks[i]
             if not (toks[i].text or "").strip() or _si.marker:
                 continue
-            if not (0 < _si.size <= 0.8 * ref_h):
+            if not (0 < _si.size <= small_size(ref_h)):
                 continue
             for j in sorted(ids):
                 if j == i:
@@ -1393,11 +1687,20 @@ def parse_equation(toks: list[MathToken], bars=()) -> MathNode | None:
                 _sj = toks[j]
                 if not (_sj.text or "").strip() or _sj.marker:
                     continue
-                if not (0 < _sj.size <= 0.8 * ref_h):
+                if not (0 < _sj.size <= small_size(ref_h)):
                     continue
                 if _stacked_unmarked(
                     toks, i, j, ref_h
                 ) and not _stacked_blocked(toks, i, j, ref_h):
+                    if (toks[i].bound_to is not None
+                            or toks[j].bound_to is not None):
+                        # Owned ink never serves a bare positional stack
+                        # — unless explicit division ink governs the pair
+                        # (slash/obelus/fraction-slash class, never one
+                        # literal: stacked m/s vs p52's stacked 0s).
+                        _lo, _hi = min(i, j), max(i, j)
+                        if _between_division(toks, _lo, _hi) != "slash":
+                            continue
                     node = MathNode(kind="frac",
                                     kids=[_parse_atom_simple(i),
                                           _parse_atom_simple(j)])
@@ -1426,7 +1729,7 @@ def parse_equation(toks: list[MathToken], bars=()) -> MathNode | None:
                     continue
                 if t.role in ("sub", "super"):
                     continue
-                if not (t.size > 0 and t.size <= 0.8 * max(ref_h, 0.1)):
+                if not (t.size > 0 and t.size <= small_size(max(ref_h, 0.1))):
                     continue
                 if not (t.text or "").strip():
                     continue
@@ -1461,8 +1764,8 @@ def parse_equation(toks: list[MathToken], bars=()) -> MathNode | None:
             den = _walk_side(toks, cands, k, ref, False, groups)
             sc = _cy(toks[k])
             if (num and den
-                    and all(_cy(toks[j]) < sc - 0.5 for j in num)
-                    and all(_cy(toks[j]) > sc - 2.0 for j in den)):
+                    and all(_cy(toks[j]) < sc - frac_num_band(ref) for j in num)
+                    and all(_cy(toks[j]) > sc - frac_den_band(ref) for j in den)):
                 anchor = min(num + den + [k])
                 node = MathNode(kind="frac",
                                 kids=[_parse_additive(num),

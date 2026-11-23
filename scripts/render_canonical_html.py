@@ -481,8 +481,8 @@ def _render_output(nodes: list, thumbs: dict | None = None) -> str:
                     if cmeta.get("latex"):
                         extra += (
                             "<div class='dim'>tex: "
-                            f"<code class='eqtex'>{_esc(cmeta['latex'])}"
-                            "</code></div>"
+                            f"{_katex(cmeta['latex'])}"
+                            "</div>"
                         )
                     if (cmeta.get("figure") or {}).get("caption"):
                         extra += (
@@ -537,8 +537,8 @@ def _render_output(nodes: list, thumbs: dict | None = None) -> str:
                 f"{ruled}</div>" + _place_tag(n))
         elif ntype == "equation":
             parts.append(
-                "<div class='eq'><span class='eqtex'>{}</span>{}{}</div>".format(
-                    _esc(content.get("latex", "")),
+                "<div class='eq'>{} {}{}</div>".format(
+                    _katex(content.get("latex", "")),
                     "<div class='dim'>label: {}</div>".format(_esc(content.get("label", "")))
                     if content.get("label") else "",
                     _place_tag(n),
@@ -650,8 +650,8 @@ def _emitted_for_bbox(nodes: list, bbox) -> str:
                 _esc(md.get("v3_kind")))
         )
         if ntype == "equation":
-            out.append(head + "<div class='runs latex'>latex: <code>{}</code></div>".format(
-                _esc(content.get("latex", ""))))
+            out.append(head + "<div class='runs latex'>latex: {}</div>".format(
+                _katex(content.get("latex", ""))))
         elif ntype == "list":
             first = True
             for it in content.get("items", []) or []:
@@ -724,7 +724,42 @@ table.dry-hist th{background:#f3f4f6}
 .ln.culprit-fail{border:2px solid #dc2626;background:rgba(220,38,38,0.08)}
 .ln.culprit-degraded{border:2px solid #d97706;background:rgba(217,119,6,0.08)}
 .ln.culprit-region{border:2px dashed #2563eb;background:none}
+.kmath{font-size:1.12em}
+.kmath .katex-display{margin:0}
+code.eqtex{color:#6b7280;font-size:0.86em}
 """
+
+_KATEX_BASE = "https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/"
+_KATEX_HEAD = (
+    '<link rel="stylesheet" href="' + _KATEX_BASE + 'katex.min.css">\n'
+    '<script defer src="' + _KATEX_BASE + 'katex.min.js"></script>\n'
+    '<script defer src="' + _KATEX_BASE + 'katex-auto-render.min.js">'
+    "</script>\n"
+)
+
+_KATEX_INIT = """
+<script>
+window.addEventListener('load', function() {
+  if (window.renderMathInElement) {
+    renderMathInElement(document.body, {
+      delimiters: [{left: '\\\\(', right: '\\\\)', display: false}],
+      throwOnError: false
+    });
+  }
+});
+</script>
+"""
+
+
+def _katex(latex: object) -> str:
+    """Typeset math plus its source: rendered KaTeX span followed by the
+    raw source in <code> (proof needs both; the render degrades to
+    source when offline or on parse errors)."""
+    src = _esc(latex or "")
+    if not str(latex or "").strip():
+        return f"<code class='eqtex'>{src}</code>"
+    return (f"<span class='kmath'>\\({_esc(latex)}\\)</span> "
+            f"<code class='eqtex'>{src}</code>")
 
 _JS = """
 document.addEventListener('click', (ev) => {
@@ -806,13 +841,13 @@ def _dry_run_main(abs_path: str, idxs: list[int], out: Path, args) -> int:
     title = f"{_esc(Path(abs_path).name)} — extraction dry run (pages {args.pages})"
     html_doc = (
         "<!doctype html><html><head><meta charset='utf-8'>"
-        f"<title>{title}</title><style>{_CSS}</style></head><body>"
+        f"<title>{title}</title><style>{_CSS}</style>{_KATEX_HEAD}</head><body>"
         f"<h1>{title}</h1>"
         "<div class='meta'>Loop: segment→verify, area-scoped repairs, max 3 attempts. "
         "Red = fail finding, amber = degraded, blue dashed = implicated native region. "
         "Attempt history shows the improvement story per page.</div>"
         + "\n".join(sections)
-        + f"<script>{_JS}</script></body></html>"
+        + f"<script>{_JS}</script>" + _KATEX_INIT + "</body></html>"
     )
     out.write_text(html_doc, encoding="utf-8")
     print(f"wrote {out} ({out.stat().st_size // 1024} KiB)", flush=True)
@@ -985,7 +1020,7 @@ def main(argv: list[str] | None = None) -> int:
     title = f"{_esc(Path(abs_path).name)} — {args.stage} (pages {args.pages})"
     html_doc = (
         "<!doctype html><html><head><meta charset='utf-8'>"
-        f"<title>{title}</title><style>{_CSS}</style></head><body>"
+        f"<title>{title}</title><style>{_CSS}</style>{_KATEX_HEAD}</head><body>"
         f"<h1>{title}</h1>"
         "<div class='toolbar'>"
         "<label><input type='checkbox' checked onchange=\"toggle('hide-lines', this.checked)\"> line boxes</label>"
@@ -1002,7 +1037,7 @@ def main(argv: list[str] | None = None) -> int:
         "(uncheck source page / inspector to expand the rendered output)</span>"
         "</div>"
         + "\n".join(sections)
-        + f"<script>{_JS}</script></body></html>"
+        + f"<script>{_JS}</script>" + _KATEX_INIT + "</body></html>"
     )
     out.write_text(html_doc, encoding="utf-8")
     print(f"wrote {out} ({out.stat().st_size // 1024} KiB)", flush=True)

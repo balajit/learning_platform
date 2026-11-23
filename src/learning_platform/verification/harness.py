@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
 
+from learning_platform.pipeline.document.profile import CHECK_DRIFT_MAX_FRAC
 from learning_platform.verification.checks import CHECKS, DEFAULT_THRESHOLDS
 from learning_platform.verification.ground_truth import extract_page_view
 
@@ -15,6 +17,11 @@ def run_page(abs_path: str, page_no: int, nodes: list[dict], pipeline: str,
     if thresholds:
         th.update(thresholds)
     view = extract_page_view(abs_path, page_no)
+    # Page-calibrated thresholds: absolute reference values become
+    # page-relative here, once, instead of at every check site.
+    diag = math.hypot(view.width, view.height)
+    if diag > 0:
+        th["drift_max_dist"] = CHECK_DRIFT_MAX_FRAC * diag
     checks = {}
     for name, fn in CHECKS.items():
         try:

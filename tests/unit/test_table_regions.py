@@ -164,7 +164,7 @@ def test_assign_cells_never_merges_across_walls() -> None:
         _aline("right", 150.0, 22.0, 190.0, 30.0),
         _aline("far", 10.0, 22.0, 50.0, 30.0),
     ]
-    grid, done = tables_mod.assign_cells(_fake_region(), lines)
+    grid, _line_grid, done = tables_mod.assign_cells(_fake_region(), lines)
     assert len(done) == 4
     assert grid[0] == ["left", "mid"]
     assert grid[1] == ["far", "right"]
@@ -177,7 +177,7 @@ def test_assign_cells_keeps_stacked_baselines_separate() -> None:
         _aline("upper", 10.0, 2.0, 50.0, 8.0),
         _aline("lower", 10.0, 12.0, 50.0, 18.0),
     ]
-    grid, done = tables_mod.assign_cells(_fake_region(), lines)
+    grid, _line_grid, done = tables_mod.assign_cells(_fake_region(), lines)
     assert grid[0][0] == "upper\nlower"
     assert grid[0][1] == ""
 

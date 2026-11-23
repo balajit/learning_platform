@@ -11,6 +11,53 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 
+from learning_platform.pipeline.document.profile import (
+    art_min_area,
+    CHECK_ART_COVER_MIN,
+    CHECK_BAND_X_TOL_FRAC,
+    CHECK_CENTER_SLOP_FRAC,
+    CHECK_COVER_FRAC,
+    CHECK_DEGRADED_SCORE,
+    CHECK_GLUE_DEFAULT,
+    CHECK_GLUE_FLOOR,
+    CHECK_KEEP_FRAC,
+    CHECK_LABEL_TOK_MAX,
+    CHECK_MATCH_NDIGITS,
+    CHECK_MIN_EVIDENCE,
+    CHECK_NEEDLE_MAX_LEN,
+    CHECK_ORPHAN_SHARE_FRAC,
+    CHECK_OVERLAP_FRAC,
+    CHECK_PAGE_BOUNDS_TOL_FRAC,
+    CHECK_PARA_GAP_MULT,
+    CHECK_PASS_SCORE,
+    CHECK_PITCH_FALLBACK_FRAC,
+    CHECK_RAIL_MAX_LINES,
+    CHECK_RAIL_WIDTH_FRAC,
+    CHECK_RUN_GAP_FRAC,
+    CHECK_RUN_WINDOW,
+    CHECK_SENT_MIN_LEN,
+    CHECK_SEQ_SLACK_MAX,
+    CHECK_SHORT_TEXT_MAX,
+    CHECK_SPLIT_GAP_FRAC,
+    CHECK_SPLIT_GAP_MULT,
+    CHECK_TABLE_MIN_COVER,
+    CHECK_TOK_OVERLAP_FRAC,
+    CHECK_TOK_SHARE_FRAC,
+    CHECK_VOTE_FLOOR,
+    CHECK_VOTE_FRAC,
+    CHECK_VOTE_MIN,
+    chrome_foot,
+    CHROME_MAX_LEN,
+    FIGURE_OVERLAP_FRAC,
+    furniture_head_top,
+    LABEL_MAX_LEN_CHARS,
+    grid_col_gap,
+    margin_band,
+    PAIR_MIN_COUNT,
+    near_pad,
+    rejoin_indent_step,
+    small_size,
+)
 from learning_platform.verification.ground_truth import PageView
 
 SENTENCE_RE = re.compile(r"[a-z]{3,}\s+[a-z]{3,}")
@@ -31,18 +78,19 @@ _DEMARK = str.maketrans(
 )
 
 DEFAULT_THRESHOLDS = {
-    "recall": 0.95,
-    "recall_token_match": 0.8,
-    "drift_max_dist": 120.0,  # points: equation-to-anchor tolerance
-    "label_max_count": 15,
-    "label_near_pad": 15.0,
-    "order_max_inversions": 10,
+    "recall": CHECK_KEEP_FRAC,
+    "recall_token_match": CHECK_COVER_FRAC,
+    # Letter reference (120pt): production derives per-page values in
+    # harness.run_page from CHECK_DRIFT_MAX_FRAC (profile).
+    "drift_max_dist": 120.0,
+    "label_max_count": CHECK_SENT_MIN_LEN,
+    "order_max_inversions": CHECK_RAIL_MAX_LINES,
     # Relative-placement slop as a fraction of member height (never points):
     # relations holding within this slop pass; beyond 2x slop is gross.
-    "placement_slop_ratio": 0.25,
+    "placement_slop_ratio": CHECK_TABLE_MIN_COVER,
     # Relative-placement pile-on bound: at most this many findings per node.
     # One defect per node is enough signal; the rest is spam.
-    "placement_max_items_per_node": 3,
+    "placement_max_items_per_node": CHECK_MIN_EVIDENCE,
 }
 
 
@@ -190,6 +238,19 @@ def _overlap(a: tuple, b: tuple) -> float:
     return ((ix1 - ix0) * (iy1 - iy0) / area) if area > 0 else 0.0
 
 
+def _center_slop(region_bbox: tuple) -> float:
+    """Center-coincidence tolerance from the region's own line height.
+
+    Native-vs-emitted edge mismatch grows with glyph size, not the
+    page: 2pt slop at 12pt body, scaling with the ink being placed.
+    """
+    try:
+        h = float(region_bbox[3]) - float(region_bbox[1])
+    except (TypeError, IndexError, ValueError):
+        return 0.0
+    return CHECK_CENTER_SLOP_FRAC * h if h > 0 else 0.0
+
+
 # ── checks ──
 
 
@@ -202,7 +263,10 @@ def check_attribution(nodes: list[dict], page_no: int, view: PageView, th: dict)
             bad.append(str(n.get("id"))[:8])
         box = _box(n)
         if box is not None and (
-            box[0] < -1 or box[1] < -1 or box[2] > view.width + 1 or box[3] > view.height + 1
+            box[0] < -CHECK_PAGE_BOUNDS_TOL_FRAC * view.width
+            or box[1] < -CHECK_PAGE_BOUNDS_TOL_FRAC * view.height
+            or box[2] > view.width + CHECK_PAGE_BOUNDS_TOL_FRAC * view.width
+            or box[3] > view.height + CHECK_PAGE_BOUNDS_TOL_FRAC * view.height
         ):
             outside.append(str(n.get("id"))[:8])
     ev = []
@@ -227,7 +291,12 @@ from learning_platform.pipeline.document.markers import (
 
 
 def _is_margin_furniture(region, view: PageView) -> bool:
-    in_margin = region.bbox[1] < 45.0 or region.bbox[3] > view.height - 45.0
+    # Same strip definition as the pipeline (resolve margin segregation):
+    # one relative band, never two numbers. view.height scales it per page.
+    _band = margin_band(view.height)
+    in_margin = region.bbox[1] < _band or (
+        region.bbox[3] > view.height - _band
+    )
     return bool(in_margin and _MARGIN_PAGENUM_RE.match(region.text))
 
 
@@ -250,11 +319,11 @@ def _is_chrome(region, view: PageView) -> bool:
     if _is_margin_furniture(region, view):
         return True
     t = region.text.strip()
-    if region.bbox[1] < 72.0 and len(t) < 80:
+    if region.bbox[1] < furniture_head_top(view.height) and len(t) < CHROME_MAX_LEN:
         return True
-    if region.bbox[1] > view.height - 70.0 and len(t) < 80:
+    if region.bbox[1] > view.height - chrome_foot(view.height) and len(t) < CHROME_MAX_LEN:
         return True
-    return region.bbox[2] < 0.25 * view.width and len(t) <= 25
+    return region.bbox[2] < CHECK_RAIL_WIDTH_FRAC * view.width and len(t) <= CHECK_SHORT_TEXT_MAX
 
 
 def _region_tokens(region, view: PageView) -> list[str]:
@@ -292,13 +361,17 @@ def check_recall(nodes: list[dict], page_no: int, view: PageView, th: dict) -> C
         # demarked, glued (floor 4, as before), or affixed. The affix
         # rules carry their own floors.
         matched = sum(
-            1 for t in toks if _token_covered(t, canon_tokens, canon_nospace, 4)
+            1 for t in toks if _token_covered(t, canon_tokens, canon_nospace, CHECK_GLUE_FLOOR)
         )
         hit += matched
         if matched / len(toks) < th["recall_token_match"]:
             missing.append(r.text[:80])
     score = (hit / total) if total else 1.0
-    status = "pass" if score >= th["recall"] else ("degraded" if score >= 0.8 else "fail")
+    status = (
+        "pass"
+        if score >= th["recall"]
+        else ("degraded" if score >= CHECK_COVER_FRAC else "fail")
+    )
     ev = [f"token recall {score:.3f} ({hit}/{total})"]
     if missing:
         ev.append(f"{len(missing)} low-match native lines, e.g. {missing[0]!r}")
@@ -315,18 +388,25 @@ def _cluster_votes(votes: list[tuple[float, int]], width: float, total: int) -> 
     x0s = sorted({round(x, 1) for x, _ in votes})
     bands: list[list[float]] = []
     for x in x0s:
-        if bands and x - bands[-1][-1] <= max(40.0, 0.05 * width):
+        # Column-band gap is the pipeline's grid definition (single source;
+        # Phase 1 relativizes it once and both sides follow).
+        if bands and x - bands[-1][-1] <= max(grid_col_gap(width), CHECK_VOTE_FRAC * width):
             bands[-1].append(x)
         else:
             bands.append([x])
     majors = 0
     for band in bands:
-        members = [(x, c) for x, c in votes if any(abs(x - bx) < 1.0 for bx in band)]
+        members = [
+            (x, c)
+            for x, c in votes
+            if any(abs(x - bx) < CHECK_BAND_X_TOL_FRAC * width for bx in band)
+        ]
         chars = sum(c for _, c in members)
         # Both bars: relative (5% — a band must matter on its page) and
         # absolute (30 chars ≈ half a text line — below that is debris
         # that happens to align, never a column).
-        if len(members) >= 3 and chars >= max(0.05 * total, 30):
+        if (len(members) >= CHECK_VOTE_MIN
+            and chars >= max(CHECK_VOTE_FRAC * total, CHECK_VOTE_FLOOR)):
             majors += 1
     return majors
 
@@ -350,7 +430,7 @@ def _major_bands(boxes: list[tuple], width: float, texts: list[str] | None = Non
     total = sum(len(t) for t in texts) or 1
     votes: list[tuple[float, int]] = []  # (x0, chars) per node
     for b, t in zip(boxes, texts):
-        if len(str(t)) >= 15:
+        if len(str(t)) >= CHECK_SENT_MIN_LEN:
             votes.append((b[0], len(str(t))))
     return _cluster_votes(votes, width, total)
 
@@ -372,7 +452,7 @@ def check_columns(nodes: list[dict], page_no: int, view: PageView, th: dict) -> 
     fig_boxes = [b for b in fig_boxes if b is not None]
     if fig_boxes:
         kept = [(n, b) for n, b in typed
-                if b is None or not any(_overlap(b, fb) > 0.5 for fb in fig_boxes)]
+                if b is None or not any(_overlap(b, fb) > CHECK_OVERLAP_FRAC for fb in fig_boxes)]
         boxes = [b for _, b in kept if b is not None]
         texts = [_node_text(n) for n, b in kept if b is not None]
     gt_regs = [r for r in view.regions
@@ -406,19 +486,22 @@ def check_columns(nodes: list[dict], page_no: int, view: PageView, th: dict) -> 
     # shatter covers the reassembly, columns must not double-count it.
     if eq_boxes:
         gt_regs = [r for r in gt_regs
-                   if not any(b[0] - 2.0 <= (r.bbox[0] + r.bbox[2]) / 2 <= b[2] + 2.0
-                              and b[1] - 2.0 <= (r.bbox[1] + r.bbox[3]) / 2 <= b[3] + 2.0
+                   if not any(
+                       b[0] - _center_slop(r.bbox) <= (r.bbox[0] + r.bbox[2]) / 2
+                       <= b[2] + _center_slop(r.bbox)
+                       and b[1] - _center_slop(r.bbox) <= (r.bbox[1] + r.bbox[3]) / 2
+                       <= b[3] + _center_slop(r.bbox)
                               for b in eq_boxes)]
     if node_tables:
         grids = [r.bbox for r in view.regions if r.kind == "table-grid"
-                 and any(_overlap(r.bbox, t) > 0.5 for t in node_tables)]
+                 and any(_overlap(r.bbox, t) > CHECK_OVERLAP_FRAC for t in node_tables)]
         # Union: ruled cells via their grids, unruled zones (header rows
         # above the lattice, borderless tables) via the emitted table box
         # itself. A lattice table box is confirmed structure, so body
         # prose elsewhere still votes normally.
         zones = grids + node_tables
         gt_regs = [r for r in gt_regs
-                   if not any(_overlap(r.bbox, z) > 0.5 for z in zones)]
+                   if not any(_overlap(r.bbox, z) > CHECK_OVERLAP_FRAC for z in zones)]
     # Native side votes per native block (paragraph origins): the block's
     # first line votes at its x0 with the block's chars. Bullets always
     # count as structure (explicit markers are never wraps); long clean
@@ -433,7 +516,8 @@ def check_columns(nodes: list[dict], page_no: int, view: PageView, th: dict) -> 
     # not in columns. Never per-line a paragraph block: wrap indents
     # would chain.
     art = list(view.image_rects) + [
-        b for b in view.drawing_rects if (b[2] - b[0]) * (b[3] - b[1]) >= 600.0
+        b for b in view.drawing_rects
+        if (b[2] - b[0]) * (b[3] - b[1]) >= art_min_area(view.width, view.height)
     ]
     by_block: dict[int, list] = {}
     for r in gt_regs:
@@ -452,24 +536,24 @@ def check_columns(nodes: list[dict], page_no: int, view: PageView, th: dict) -> 
         # labels never align).
         is_bullet = regs[0].kind == "bullet-line"
         long_clean = (
-            len(first) >= 15 and first.count("(") == first.count(")")
+            len(first) >= CHECK_SENT_MIN_LEN and first.count("(") == first.count(")")
             and not (bool(m) and m.group(0).islower())
         )
         if is_bullet or long_clean:
             gt_votes.append((regs[0].bbox[0], sum(len(r.text) for r in regs)))
-        elif len(first) < 15:
+        elif len(first) < CHECK_SENT_MIN_LEN:
             runs: list[list] = []
             for r in sorted(regs, key=lambda r: r.bbox[0]):
                 if not r.text.strip() or any(
-                    _overlap(r.bbox, a) > 0.3 for a in art
+                    _overlap(r.bbox, a) > FIGURE_OVERLAP_FRAC for a in art
                 ):
                     continue
-                if runs and r.bbox[0] - runs[-1][-1].bbox[0] <= 12.0:
+                if runs and r.bbox[0] - runs[-1][-1].bbox[0] <= CHECK_RUN_GAP_FRAC * view.width:
                     runs[-1].append(r)
                 else:
                     runs.append([r])
             for run in runs:
-                if len(run) >= 3:
+                if len(run) >= CHECK_VOTE_MIN:
                     gt_votes.append(
                         (run[0].bbox[0], sum(len(r.text.strip()) for r in run)))
     gt_total = sum(len(r.text) for r in gt_regs) or 1
@@ -511,7 +595,7 @@ def _bare(tok: str) -> str:
 
 
 def _token_covered(t: str, canon_set: set[str], canon_nospace: str,
-                   glue_floor: int = 3) -> bool:
+                   glue_floor: int = CHECK_GLUE_DEFAULT) -> bool:
     """One definition of 'present' for recall and equations-uncovered.
 
     Verbatim, demarked, or glued inside canonical text ('gravitatio'
@@ -527,7 +611,7 @@ def _token_covered(t: str, canon_set: set[str], canon_nospace: str,
     if len(t) >= glue_floor and t in canon_nospace:
         return True
     if len(t) == 2 and any(
-        len(c) >= 3 and (t == c[:2] or t == c[-2:]) for c in canon_set
+        len(c) >= CHECK_GLUE_DEFAULT and (t == c[:2] or t == c[-2:]) for c in canon_set
     ):
         return True
     if len(t) == 1 and any(
@@ -562,8 +646,14 @@ def check_equations(nodes: list[dict], page_no: int, view: PageView, th: dict) -
             continue
         cx, cy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
         best = min(
-            (0.0 if (box[0] - 2.0 <= (r.bbox[0] + r.bbox[2]) / 2 <= box[2] + 2.0
-                     and box[1] - 2.0 <= (r.bbox[1] + r.bbox[3]) / 2 <= box[3] + 2.0)
+            (
+                0.0
+                if (
+                    box[0] - _center_slop(r.bbox) <= (r.bbox[0] + r.bbox[2]) / 2
+                    <= box[2] + _center_slop(r.bbox)
+                    and box[1] - _center_slop(r.bbox) <= (r.bbox[1] + r.bbox[3]) / 2
+                    <= box[3] + _center_slop(r.bbox)
+                )
              else (abs(cx - (r.bbox[0] + r.bbox[2]) / 2) + abs(cy - (r.bbox[1] + r.bbox[3]) / 2))
              for r in math_lines),
             default=float("inf"),
@@ -573,7 +663,7 @@ def check_equations(nodes: list[dict], page_no: int, view: PageView, th: dict) -
         # sentence prefix ('subscript: text ... "o" in x ...') pulls its
         # center away. Center distance alone would flag correct placement.
         if best > th["drift_max_dist"]:
-            drifted.append((_node_text(n)[:60], round(best, 1)))
+            drifted.append((_node_text(n)[:60], round(best, CHECK_MATCH_NDIGITS)))
     # Native math lines with no nearby equation node AND whose tokens are
     # missing from canonical text.  Inline math covered by prose ("v = at
     # + v0" inside a paragraph) is legitimately not an equation node —
@@ -598,7 +688,11 @@ def check_equations(nodes: list[dict], page_no: int, view: PageView, th: dict) -
             continue
         if all(t in label_toks for t in toks):
             continue
-        covered = sum(1 for t in toks if _token_covered(t, canon_set, canon_nospace, 3))
+        covered = sum(
+            1
+            for t in toks
+            if _token_covered(t, canon_set, canon_nospace, CHECK_GLUE_DEFAULT)
+        )
         # Same presence definition as recall (see _token_covered): short
         # shards read as affixes, never bare infixes.
         if covered / len(toks) >= th["recall_token_match"]:
@@ -635,7 +729,7 @@ def check_lists(nodes: list[dict], page_no: int, view: PageView, th: dict) -> Ch
         if _is_chrome(r, view):
             continue
         size = r.extra.get("size", 0)
-        if body_med > 0 and 0 < size < 0.8 * body_med:
+        if body_med > 0 and 0 < size < small_size(body_med):
             # Subscript-size marker lookalike ('o x' at 6.3pt on an 11pt
             # page): shattered inline-math debris, not a list marker. A
             # real marker is set at body size; fragments below the script
@@ -645,7 +739,9 @@ def check_lists(nodes: list[dict], page_no: int, view: PageView, th: dict) -> Ch
             continue
         cx = (r.bbox[0] + r.bbox[2]) / 2
         cy = (r.bbox[1] + r.bbox[3]) / 2
-        if any(b[0] - 2.0 <= cx <= b[2] + 2.0 and b[1] - 2.0 <= cy <= b[3] + 2.0
+        if any(
+            b[0] - _center_slop(r.bbox) <= cx <= b[2] + _center_slop(r.bbox)
+            and b[1] - _center_slop(r.bbox) <= cy <= b[3] + _center_slop(r.bbox)
                for b in eq_boxes):
             # Formula ink mimicking markers: tiny subscript shards ('o x')
             # centered inside an equation's box are display-math debris the
@@ -685,7 +781,12 @@ def check_scripts(nodes: list[dict], page_no: int, view: PageView, th: dict) -> 
         if want in canon or ch in canon:
             hit += 1
     score = (hit / len(marks)) if marks else 1.0
-    status = "pass" if score >= 0.9 else ("degraded" if score >= 0.6 else "fail")
+    if score >= CHECK_PASS_SCORE:
+        status = "pass"
+    elif score >= CHECK_DEGRADED_SCORE:
+        status = "degraded"
+    else:
+        status = "fail"
     return CheckResult(status=status, score=score,
                        evidence=[f"script marks {hit}/{len(marks)} recovered"],
                        action="flagged" if status != "pass" else "none")
@@ -705,7 +806,8 @@ def check_figures_tables_labels(nodes: list[dict], page_no: int, view: PageView,
     # own art floor (30×20pt). Thresholds must agree: a stricter check
     # floor flags legitimate small frames the pipeline correctly emits.
     art = list(view.image_rects) + [
-        b for b in view.drawing_rects if (b[2] - b[0]) * (b[3] - b[1]) >= 600.0
+        b for b in view.drawing_rects
+        if (b[2] - b[0]) * (b[3] - b[1]) >= art_min_area(view.width, view.height)
     ]
     violations = []
     for n in figs:
@@ -716,12 +818,14 @@ def check_figures_tables_labels(nodes: list[dict], page_no: int, view: PageView,
             violations.append(f"{len(labels)} labels on one figure (cap {th['label_max_count']})")
         for lb in labels:
             s = str(lb)
-            if len(s) > 40 or (len(s) > 25 and SENTENCE_RE.search(s)):
+            if len(s) > LABEL_MAX_LEN_CHARS or (
+                len(s) > CHECK_SHORT_TEXT_MAX and SENTENCE_RE.search(s)
+            ):
                 violations.append(f"label looks like prose: {s[:60]!r}")
                 break
         if box is not None and art:
             best = max((_overlap(box, r) for r in art), default=0.0)
-            if best < 0.2:
+            if best < CHECK_ART_COVER_MIN:
                 violations.append("figure box overlaps no art (raster or vector)")
                 break
     for v in violations[:4]:
@@ -782,7 +886,11 @@ def _node_covers_region(node_box: tuple | None, region) -> bool:
         return False
     cx = (region.bbox[0] + region.bbox[2]) / 2
     cy = (region.bbox[1] + region.bbox[3]) / 2
-    return node_box[0] - 2.0 <= cx <= node_box[2] + 2.0 and node_box[1] - 2.0 <= cy <= node_box[3] + 2.0
+    _sl = _center_slop(region.bbox)
+    return (
+        node_box[0] - _sl <= cx <= node_box[2] + _sl
+        and node_box[1] - _sl <= cy <= node_box[3] + _sl
+    )
 
 
 def _region_home(region, boxes: list, nodes: list[dict]) -> int | None:
@@ -838,7 +946,8 @@ def check_fusion(nodes: list[dict], page_no: int, view: PageView, th: dict) -> C
     pitches = []
     for r in view.regions:
         pitches.append(r.bbox[3] - r.bbox[1])
-    med_pitch = sorted(pitches)[len(pitches) // 2] if pitches else 12.0
+    med_pitch = (sorted(pitches)[len(pitches) // 2] if pitches
+                 else CHECK_PITCH_FALLBACK_FRAC * view.height)
     by_block: dict[int, list] = {}
     for r in view.regions:
         if r.kind not in ("prose-line", "bullet-line", "math-run"):
@@ -869,10 +978,14 @@ def check_fusion(nodes: list[dict], page_no: int, view: PageView, th: dict) -> C
             # unterminated line) is one paragraph, not a fusion — the
             # rejoin rule owns these; flag only real paragraph breaks
             # (an indent that opens daylight, not a tight wrap).
-            if gap >= 0 and not (gap > 1.5 * med_pitch or indent > 15.0):
+            if gap >= 0 and not (
+                gap > CHECK_PARA_GAP_MULT * med_pitch
+                or indent > rejoin_indent_step(med_pitch)
+            ):
                 continue
             if (
-                gap >= 0 and indent > 15.0 and gap <= 1.5 * med_pitch
+                gap >= 0 and indent > rejoin_indent_step(med_pitch)
+                and gap <= CHECK_PARA_GAP_MULT * med_pitch
                 and not b.text[:1].isupper()
                 and not _MARKER_RE.match(b.text)
                 and (a.text.rstrip()[-1:] or "") not in ".!?:;"
@@ -884,7 +997,7 @@ def check_fusion(nodes: list[dict], page_no: int, view: PageView, th: dict) -> C
             # splits those upstream, so no fused node reaches this test.)
             if (
                 n.get("content", {}).get("type") == "heading"
-                and gap >= 0 and gap <= 1.5 * med_pitch
+                and gap >= 0 and gap <= CHECK_PARA_GAP_MULT * med_pitch
                 and (a.text.rstrip()[-1:] or "") == ":"
             ):
                 continue
@@ -892,11 +1005,16 @@ def check_fusion(nodes: list[dict], page_no: int, view: PageView, th: dict) -> C
             # math shard 'NF', caption 'TF .') cannot open a paragraph —
             # its indent is fragment geometry, not a first-line indent.
             # Gap evidence stands on its own.
-            if (len(a.text.strip()) < 15 or len(b.text.strip()) < 15):
-                if not (gap >= 0 and gap > 1.5 * med_pitch):
+            if (
+                len(a.text.strip()) < CHECK_SENT_MIN_LEN
+                or len(b.text.strip()) < CHECK_SENT_MIN_LEN
+            ):
+                if not (gap >= 0 and gap > CHECK_PARA_GAP_MULT * med_pitch):
                     continue
-            if gap >= 0 and (gap > 1.5 * med_pitch
-                               or (indent > 15.0 and gap > 0.5 * med_pitch
+            if gap >= 0 and (gap > CHECK_PARA_GAP_MULT * med_pitch
+                               or (
+                                   indent > rejoin_indent_step(med_pitch)
+                                   and gap > CHECK_SPLIT_GAP_MULT * med_pitch
                                    and _opens_paragraph(b.text))):
                 violations.append(
                     f"{_node_text(n)[:60]!r} fuses paragraphs "
@@ -929,7 +1047,8 @@ def check_shatter(nodes: list[dict], page_no: int, view: PageView, th: dict) -> 
     # Native art regions: short ink overlapping art is figure-owned
     # (diagram labels, axis tags, panel numbers) — not paragraph shatter.
     art = list(view.image_rects) + [
-        b for b in view.drawing_rects if (b[2] - b[0]) * (b[3] - b[1]) >= 600.0
+        b for b in view.drawing_rects
+        if (b[2] - b[0]) * (b[3] - b[1]) >= art_min_area(view.width, view.height)
     ]
     boxes = [(n, _box(n)) for n in nodes if isinstance(n, dict)]
     by_block: dict[int, list] = {}
@@ -944,17 +1063,19 @@ def check_shatter(nodes: list[dict], page_no: int, view: PageView, th: dict) -> 
         rtoks = _tokens(r.text)
         if rtoks and all(t in label_toks for t in rtoks):
             continue
-        if len(r.text.strip()) < 15 and any(_overlap(r.bbox, a) > 0.3 for a in art):
+        if len(r.text.strip()) < CHECK_SENT_MIN_LEN and any(
+            _overlap(r.bbox, a) > FIGURE_OVERLAP_FRAC for a in art
+        ):
             continue
         by_block.setdefault(r.extra.get("block", -1), []).append(r)
     violations = []
     for bi, regs in by_block.items():
-        if len(regs) < 3:
+        if len(regs) < CHECK_VOTE_MIN:
             continue
         # Chrome bands (headers/rails/footers grouped by proximity) are not
         # paragraphs: without at least one real prose-length line, scattering
         # their short lines across title/footer/rail homes is correct routing.
-        if not any(len(r.text.strip()) >= 40 for r in regs):
+        if not any(len(r.text.strip()) >= LABEL_MAX_LEN_CHARS for r in regs):
             continue
         # Side-by-side native block: lines rooted in two column bands
         # (text list left, equation column right fused by proximity) are
@@ -965,10 +1086,10 @@ def check_shatter(nodes: list[dict], page_no: int, view: PageView, th: dict) -> 
         x0s = sorted(r.bbox[0] for r in regs)
         splits = [(x0s[i + 1] - x0s[i], i) for i in range(len(x0s) - 1)]
         gap, at = max(splits) if splits else (0.0, -1)
-        if gap > 100.0 and at >= 1 and len(x0s) - at - 1 >= 2:
+        if gap > CHECK_SPLIT_GAP_FRAC * view.width and at >= 1 and len(x0s) - at - 1 >= 2:
             continue
         total = sum(len(r.text.strip()) for r in regs)
-        if total < 30:
+        if total < CHECK_VOTE_FLOOR:
             continue
         homes: dict[int, int] = {}
         region_home: dict[int, int | None] = {}
@@ -995,7 +1116,7 @@ def check_shatter(nodes: list[dict], page_no: int, view: PageView, th: dict) -> 
                 if region_home[k] is not None:
                     continue
                 needle = _collapse(r.text.strip())
-                if not needle or len(needle) > 4:
+                if not needle or len(needle) > CHECK_NEEDLE_MAX_LEN:
                     continue
                 needle_sq = re.sub(r"\s+", "", needle)
                 for i in sorted(existing):
@@ -1044,7 +1165,7 @@ def check_shatter(nodes: list[dict], page_no: int, view: PageView, th: dict) -> 
         interleaved = len(order) >= 2 and (max(order) - min(order) + 1 > len(order))
         orphan = (
             len(homes) == 2 and not lost
-            and min(homes.values()) <= 0.3 * total
+            and min(homes.values()) <= CHECK_ORPHAN_SHARE_FRAC * total
             and (inverted or interleaved)
         )
         if nhomes > 2 or orphan:
@@ -1059,7 +1180,7 @@ def check_shatter(nodes: list[dict], page_no: int, view: PageView, th: dict) -> 
                        evidence=ev, action="flagged" if violations else "none")
 
 
-def _near_pad(box: tuple, fb: tuple, pad: float = 15.0) -> bool:
+def _near_pad(box: tuple, fb: tuple, pad: float) -> bool:
     if (
         box[0] >= fb[0] - pad and box[1] >= fb[1] - pad
         and box[2] <= fb[2] + pad and box[3] <= fb[3] + pad
@@ -1095,6 +1216,13 @@ def check_cross_type_duplicates(nodes: list[dict], page_no: int, view: PageView,
         and n.get("content", {}).get("type") == "figure"
     ]
     figs = [b for b in figs if b is not None]
+    # Near-art horizon mirrors the pipeline's attach horizon
+    # (near_pad x median line height): same definition, page-derived.
+    _heights = sorted(r.bbox[3] - r.bbox[1] for r in view.regions
+                      if r.kind in ("prose-line", "bullet-line", "math-run")
+                      and r.bbox[3] > r.bbox[1])
+    _med_h = _heights[len(_heights) // 2] if _heights else 0.0
+    _pad = near_pad(_med_h)
     violations = []
     for n in nodes:
         if not isinstance(n, dict):
@@ -1102,7 +1230,7 @@ def check_cross_type_duplicates(nodes: list[dict], page_no: int, view: PageView,
         if n.get("content", {}).get("type") not in ("paragraph", "text", "text_item", "list"):
             continue
         box = _box(n)
-        if box is None or not any(_near_pad(box, fb) for fb in figs):
+        if box is None or not any(_near_pad(box, fb, _pad) for fb in figs):
             continue
         ftoks = set(_tokens(_node_text(n)))
         if not ftoks:
@@ -1127,9 +1255,9 @@ def check_cross_type_duplicates(nodes: list[dict], page_no: int, view: PageView,
                     continue
                 flow_sq = re.sub(r"\s+", "", _collapse(_node_text(n)))
                 lab_sq = re.sub(r"\s+", "", _collapse(lb))
-                if (len(_content_toks(ftoks)) <= 3
+                if (len(_content_toks(ftoks)) <= CHECK_VOTE_MIN
                         and next(iter(ltoks)) in ftoks
-                        and len(flow_sq) - len(lab_sq) <= 10):
+                        and len(flow_sq) - len(lab_sq) <= CHECK_SEQ_SLACK_MAX):
                     violations.append(f"{_node_text(n)[:60]!r} duplicates label {lb[:40]!r}")
                     break
                 continue
@@ -1144,8 +1272,16 @@ def check_cross_type_duplicates(nodes: list[dict], page_no: int, view: PageView,
             # bounds the extra ink).
             if (ltoks - cftoks) and (cftoks - ltoks):
                 continue
-            if len(ltoks & cftoks) >= max(2, int(0.6 * len(ltoks))) or (
-                len(ftoks) <= 12 and len(ltoks & cftoks) >= max(2, int(0.6 * len(cftoks or ftoks)))
+            if (
+                len(ltoks & cftoks)
+                >= max(PAIR_MIN_COUNT, int(CHECK_TOK_OVERLAP_FRAC * len(ltoks)))
+            ) or (
+                len(ftoks) <= CHECK_LABEL_TOK_MAX
+                and len(ltoks & cftoks)
+                >= max(
+                    PAIR_MIN_COUNT,
+                    int(CHECK_TOK_OVERLAP_FRAC * len(cftoks or ftoks)),
+                )
             ):
                 # Same-length gate as the single-token rule and resolve's
                 # dedupe: a long sentence mentioning a value ('The scale
@@ -1155,7 +1291,12 @@ def check_cross_type_duplicates(nodes: list[dict], page_no: int, view: PageView,
                 # value mention in prose flags after punctuation-strip.
                 flow_sq = re.sub(r"\s+", "", _collapse(_node_text(n)))
                 lab_sq = re.sub(r"\s+", "", _collapse(lb))
-                if len(flow_sq) - len(lab_sq) <= 10:
+                # Same leading-match rule as the pipeline's dedupe: a label
+                # the flow merely mentions mid-phrase ('Long' + 'Radio
+                # Waves') is not the same ink twice — only a label-length
+                # flow line opening with the label double-renders.
+                if (flow_sq.startswith(lab_sq)
+                        and len(flow_sq) - len(lab_sq) <= CHECK_SEQ_SLACK_MAX):
                     violations.append(f"{_node_text(n)[:60]!r} duplicates label {lb[:40]!r}")
                     break
     # De-dupe identical evidence; one bad line may match several nodes.
@@ -1187,10 +1328,10 @@ def _run_covered(item_text: str, view: PageView) -> bool:
         if not (r.kind == "bullet-line" or _O_LEAD_RE.match(r.text)):
             continue
         run_toks: set[str] = set()
-        for o in regions[i:i + 5]:
+        for o in regions[i:i + CHECK_RUN_WINDOW]:
             run_toks |= set(_tokens(_BULLET_STRIP_RE.sub("", o.text, count=1)))
         if run_toks and len(itoks & run_toks) >= max(
-            2, int(0.5 * min(len(itoks), len(run_toks)))
+            PAIR_MIN_COUNT, int(CHECK_TOK_SHARE_FRAC * min(len(itoks), len(run_toks)))
         ):
             return True
     return False
@@ -1259,7 +1400,12 @@ def check_list_legitimacy(nodes: list[dict], page_no: int, view: PageView, th: d
             if _run_covered(str(tx), view):
                 continue
             if not any(
-                bs and len(itoks & bs) >= max(2, int(0.5 * min(len(itoks), len(bs))))
+                bs
+                and len(itoks & bs)
+                >= max(
+                    PAIR_MIN_COUNT,
+                    int(CHECK_TOK_SHARE_FRAC * min(len(itoks), len(bs))),
+                )
                 for bs in bullet_sets
             ):
                 # Wrap-glued item ('∆x= vit+ 1' from bullet 'o ∆x= vit+'
@@ -1268,7 +1414,11 @@ def check_list_legitimacy(nodes: list[dict], page_no: int, view: PageView, th: d
                 # the bullet's trailing neighborhood.
                 if not any(
                     bs and (itoks & bs) and (itoks - bs) <= ext
-                    and len(itoks & ext) >= max(2, int(0.5 * min(len(itoks), len(ext))))
+                    and len(itoks & ext)
+                    >= max(
+                        PAIR_MIN_COUNT,
+                        int(CHECK_TOK_SHARE_FRAC * min(len(itoks), len(ext))),
+                    )
                     for bs, ext in zip(bullet_sets, ext_sets)
                 ):
                     s = str(tx)
@@ -1305,8 +1455,14 @@ def check_relative_placement(nodes: list[dict], page_no: int,
     bottom context. Nodes without member boxes (pre-stamp books) are
     skipped, never flagged.
     """
-    slop_ratio = float(th.get("placement_slop_ratio", 0.25) or 0.25)
-    max_per_node = int(th.get("placement_max_items_per_node", 3) or 3)
+    slop_ratio = float(
+        th.get("placement_slop_ratio", CHECK_TABLE_MIN_COVER)
+        or CHECK_TABLE_MIN_COVER
+    )
+    max_per_node = int(
+        th.get("placement_max_items_per_node", CHECK_MIN_EVIDENCE)
+        or CHECK_MIN_EVIDENCE
+    )
     items: list[dict] = []
     failed: set[str] = set()  # condemned nodes: already failed, no pile-on
     per_node: dict[str, int] = {}
@@ -1425,7 +1581,7 @@ def check_relative_placement(nodes: list[dict], page_no: int,
                     continue
                 if not o[5].strip():
                     continue
-                if _iou(bb, (o[0], o[1], o[2], o[3])) > 0.5:
+                if _iou(bb, (o[0], o[1], o[2], o[3])) > CHECK_OVERLAP_FRAC:
                     peer_only = True
                     continue
                 if b[4] == "sub" and not o[3] < b[3]:
@@ -1483,7 +1639,7 @@ def check_relative_placement(nodes: list[dict], page_no: int,
                 if not toks:
                     continue
                 missing = [t for t in toks if t not in canon_toks]
-                if missing and len(missing) / len(toks) >= 0.5:
+                if missing and len(missing) / len(toks) >= CHECK_OVERLAP_FRAC:
                     _item("fail", "boundary-swallow",
                           f"native ink uncovered {side} of equation: {r.text[:40]!r}",
                           [_nid], [ri])

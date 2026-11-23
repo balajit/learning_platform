@@ -73,6 +73,11 @@ class NetworkxGraphBuilder:
 
         # ── Unit nodes ─────────────────────────────────────────────────────
         for unit in units:
+            _content_count = sum(
+                len(getattr(unit, field) or [])
+                for field in ("content_references", "definitions", "examples",
+                              "figures", "tables", "equations", "exercises")
+            )
             nodes.append(
                 GraphNode(
                     id=unit.id,
@@ -84,6 +89,7 @@ class NetworkxGraphBuilder:
                         "difficulty": unit.difficulty.value,
                         "estimated_minutes": unit.estimated_study_time_minutes,
                         "parent_unit_id": str(unit.parent_id) if unit.parent_id else None,
+                        "content_count": _content_count,
                     },
                 )
             )

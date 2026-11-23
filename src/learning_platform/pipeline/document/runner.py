@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from learning_platform.core.source_identity import document_id_for_path
 from learning_platform.pipeline.document.models import PageLayout
+from learning_platform.pipeline.document.profile import RUNNER_MAX_ATTEMPTS
 
 _LOG = logging.getLogger(__name__)
 
@@ -30,7 +31,7 @@ STAGE_ATTACH = "attach"
 # Extraction-loop budget: a page gets at most this many segment→verify
 # attempts. Attempt 1 is today's chain; attempts 2+ apply scoped repairs
 # to issue areas only. Count, not a measurement: same on every document.
-MAX_EXTRACTION_ATTEMPTS = 3
+MAX_EXTRACTION_ATTEMPTS = RUNNER_MAX_ATTEMPTS
 
 # (check, subkind) -> repair families. Unmapped checks are flag-only:
 # their areas never trigger a repair attempt (segment-level geometry or
@@ -405,6 +406,65 @@ async def _load_unit_layouts(
     return layouts
 
 
+def measure_document_units(abs_path: str, start: int, end: int, step: int = 5) -> dict:
+    """Census a page range's native ink into document-level units.
+
+    Samples every `step`-th page (plus first/last) and aggregates median
+    line height, span size, and row gap via compute_page_units. Sparse
+    ranges yield {} → callers keep per-page behavior. Best-effort: one
+    bad page never stops the census, and no census failure propagates.
+    """
+    import pymupdf
+
+    from learning_platform.pipeline.document.profile import compute_page_units as _cpu
+
+    _hs: list = []
+    _ss: list = []
+    _gs: list = []
+    try:
+        with pymupdf.open(abs_path) as _doc:
+            _n = len(_doc)
+            _lo = max(1, min(start, _n))
+            _hi = max(1, min(end, _n))
+            if _lo > _hi:
+                return {}
+            _pnos = sorted(set(list(range(_lo, _hi + 1, max(step, 1))) + [_lo, _hi]))
+            for _p in _pnos:
+                try:
+                    _pg = _doc[_p - 1]
+                    _d = _pg.get_text("dict") or {}
+                    _prev = None
+                    for _b in _d.get("blocks", []):
+                        if _b.get("type", 0) != 0:
+                            continue
+                        for _ln in _b.get("lines", []):
+                            _lb = _ln.get("bbox") or [0, 0, 0, 0]
+                            if _lb[3] > _lb[1]:
+                                _hs.append(_lb[3] - _lb[1])
+                            for _sp in _ln.get("spans", []):
+                                try:
+                                    _z = float(_sp.get("size", 0) or 0)
+                                except (TypeError, ValueError):
+                                    _z = 0.0
+                                if _z > 0:
+                                    _ss.append(_z)
+                            if _prev is not None:
+                                _g = _lb[1] - _prev
+                                if _g >= 0:
+                                    _gs.append(_g)
+                            _prev = _lb[3]
+                except Exception:  # noqa: BLE001 — one bad page never stops the census
+                    continue
+        _pu = _cpu(_hs, _ss, _gs)
+        if getattr(_pu, "degenerate", True):
+            return {}
+        return {"unit_line": float(_pu.unit_line or 0.0),
+                "unit_glyph": float(_pu.unit_glyph or 0.0),
+                "unit_pitch": float(_pu.unit_pitch or 0.0)}
+    except Exception:  # noqa: BLE001 — census is best-effort
+        return {}
+
+
 async def _process_unit_pages(
     session: object, page_repo: object, process_id: UUID, unit: object, abs_path: str,
 ) -> list[PageLayout]:
@@ -421,12 +481,30 @@ async def _process_unit_pages(
 
     start, end = int(unit.page_start), int(unit.page_end)  # type: ignore[attr-defined]
 
+    # Native outline once per unit (document-level): titles grouped by
+    # 1-based page. Pages without entries get [] → pure geometric logic.
+    toc_by_page: dict[int, list[str]] = {}
+    try:
+        with pymupdf.open(abs_path) as _doc:
+            for _lvl, _title, _pno in _doc.get_toc() or []:
+                if (isinstance(_pno, int) and start <= _pno <= end
+                        and str(_title or "").strip()):
+                    toc_by_page.setdefault(_pno, []).append(str(_title))
+    except Exception:  # noqa: BLE001 — no outline means pure custom
+        toc_by_page = {}
+
+    # Document-level units once per unit: sample the unit's native ink
+    # (every 5th page + first/last) and aggregate medians. Sparse units
+    # yield zeros → layouts keep empty doc_units → per-page behavior
+    # unchanged. Best-effort: never blocks page processing.
+    _doc_units: dict = measure_document_units(abs_path, start, end)
+
     def one(pno: int) -> PageLayout:
         with pymupdf.open(abs_path) as doc:
             page = doc[pno - 1]
-            layout = segment_page(page)
+            layout = segment_page(page, doc_units=_doc_units or None)
             layout = detect_page(layout, page)
-            layout = resolve_page(layout, page)
+            layout = resolve_page(layout, page, toc_titles=toc_by_page.get(pno))
             return verify_layout(abs_path, layout)
 
     layouts = await asyncio.gather(*(asyncio.to_thread(one, p) for p in range(start, end + 1)))

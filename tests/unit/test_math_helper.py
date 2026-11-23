@@ -147,3 +147,41 @@ def test_markers_never_form_halves():
     assert node is not None
     assert node.to_latex() == "2 o"
 
+
+
+def test_explicit_times_renders_not_dropped():
+    toks = [tk("5.79", 0.0), tk("×", 40.0), tk("10", 48.0),
+            tk("10", 60.0, 94.0, 66.0, 100.0, size=6.0, role="super")]
+    node = parse_equation(toks, bars=[])
+    assert node is not None
+    assert node.to_latex() == "5.79 \\times 10^{10}"
+
+
+def test_role_proven_fragments_bind_by_order():
+    # Split style runs ('a'+'ve'+'.') with no geometric base in reach:
+    # role proof binds to the nearest left plain token, fragments tile
+    # by token order into one subscript.
+    toks = [tk("v", 0.0), tk("a", 9.0, 106.0, 13.0, 113.0, size=6.0, role="sub"),
+            tk("ve", 30.0, 106.0, 38.0, 113.0, size=6.0, role="sub"),
+            tk(".", 39.0, 106.0, 41.0, 113.0, size=6.0, role="sub")]
+    bound = attach_scripts(toks)
+    assert bound.get(0) == [1, 2, 3]
+    node = parse_equation(toks, bars=[])
+    assert node is not None
+    assert node.to_latex() == "v_{ave.}"
+
+
+def test_size_guessed_ink_keeps_strict_gates():
+    # No role proof and no base in reach: still unbound (no fallback).
+    toks = [tk("v", 0.0),
+            tk("x", 100.0, 106.0, 108.0, 113.0, size=6.0)]
+    assert attach_scripts(toks) == {}
+
+
+def test_fallback_never_crosses_operator_boundary():
+    toks = [tk("t", 0.0), tk("=", 20.0),
+            tk("1", 200.0, 106.0, 208.0, 113.0, size=6.0, role="super")]
+    assert attach_scripts(toks) == {}
+    toks = [tk("t", 0.0), tk("/", 20.0),
+            tk("2", 200.0, 106.0, 208.0, 113.0, size=6.0, role="sub")]
+    assert attach_scripts(toks) == {}

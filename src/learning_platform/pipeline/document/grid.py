@@ -13,13 +13,35 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from learning_platform.pipeline.document.profile import (
+    grid_band_left,
+    grid_band_right,
+    grid_col_gap,
+    grid_row_adj_left,
+    grid_row_adj_right,
+    grid_row_vgap_max,
+    GRID_ROW_BREAK_COUNT,
+    grid_row_break,
+    grid_row_gutter,
+    grid_row_overlap,
+    grid_row_vgap_min,
+    grid_row_xoverlap,
+    grid_stack_gap,
+    stack_touch_tol,
+)
 
 Box = tuple[float, float, float, float]
 
-COL_GAP = 40.0      # x-start gap that opens a new column band
-ROW_OVERLAP = 0.4   # y-overlap fraction of min height that shares a row
-STACK_GAP_FACTOR = 0.8  # stacked touch: y-gap <= factor * med_h
-ROW_GUTTER = 25.0   # same-row x gutter (matches proof census)
+COL_GAP_TOL = grid_col_gap  # x-start gap: computed from live page width
+ROW_OVERLAP_TOL = grid_row_overlap  # y-overlap floor: computed from live height
+STACK_GAP_TOL = grid_stack_gap  # stacked y-gap ceiling: computed from live med_h
+STACK_TOUCH_FACTOR = stack_touch_tol  # touching ink may overlap: computed from live med_h
+ROW_GUTTER_TOL = grid_row_gutter  # same-row x-join: computed from live page width
+ROW_VGAP_MIN_TOL = grid_row_vgap_min  # row-adjacent v-gap floor: computed from live med_h
+ROW_VGAP_MAX_TOL = grid_row_vgap_max  # row-adjacent v-gap ceiling: computed from live med_h
+ROW_ADJ_LEFT_TOL = grid_row_adj_left  # wrap x-window: computed from live page width
+ROW_ADJ_RIGHT_TOL = grid_row_adj_right
+ROW_XOVERLAP_TOL = grid_row_xoverlap  # x-overlap floor: computed from live narrow width
 
 
 def _w(b: Box) -> float:
@@ -38,15 +60,16 @@ def _y_overlap(a: Box, b: Box) -> float:
     return min(a[3], b[3]) - max(a[1], b[1])
 
 
-def column_bands(boxes: list[Box]) -> list[list[float]]:
+def column_bands(boxes: list[Box], width: float) -> list[list[float]]:
     """Cluster line left-edges into column bands. Pure x geometry."""
     xs = sorted({round(b[0]) for b in boxes if b[2] > b[0] and b[3] > b[1]})
     bands: list[list[float]] = []
     cur: list[float] = []
+    gap = COL_GAP_TOL(width)
     for x in xs:
         if not cur:
             cur = [float(x)]
-        elif x - cur[-1] > COL_GAP:
+        elif x - cur[-1] > gap:
             bands.append(cur)
             cur = [float(x)]
         else:
@@ -56,9 +79,11 @@ def column_bands(boxes: list[Box]) -> list[list[float]]:
     return bands
 
 
-def band_of(x0: float, bands: list[list[float]]) -> int:
+def band_of(x0: float, bands: list[list[float]], med_h: float) -> int:
+    tol_l = grid_band_left(med_h)
+    tol_r = grid_band_right(med_h)
     for i, b in enumerate(bands):
-        if b[0] - 12.0 <= x0 <= b[-1] + 2.0:
+        if b[0] - tol_l <= x0 <= b[-1] + tol_r:
             return i
     return len(bands) - 1 if bands else 0
 
@@ -78,7 +103,7 @@ def row_bands(boxes: list[Box]) -> list[list[int]]:
         first = boxes[cur[0]]
         href = min(h, first[3] - first[1])
         ov = min(cur_max, y1) - max(first[1], y0)
-        if href > 0 and ov > ROW_OVERLAP * href:
+        if href > 0 and ov > ROW_OVERLAP_TOL(href):
             cur.append(i)
             cur_max = max(cur_max, y1)
         else:
@@ -97,6 +122,7 @@ class PageGrid:
     col_id: list[int] = field(default_factory=list)
     row_id: list[int] = field(default_factory=list)
     med_h: float = 0.0
+    width: float = 0.0
 
     def same_row(self, a: int, b: int) -> bool:
         return self.row_id[a] == self.row_id[b]
@@ -112,18 +138,22 @@ class PageGrid:
     def stacked(self, a: int, b: int) -> bool:
         """Vertical pair with x-overlap >= half the narrow width."""
         lo, hi = (a, b) if self.boxes[a][1] <= self.boxes[b][1] else (b, a)
-        if not -1.0 <= self.boxes[hi][1] - self.boxes[lo][3] <= STACK_GAP_FACTOR * self.med_h:
+        if not (
+            -STACK_TOUCH_FACTOR(self.med_h)
+            <= self.boxes[hi][1] - self.boxes[lo][3]
+            <= STACK_GAP_TOL(self.med_h)
+        ):
             return False
         narrow = min(_w(self.boxes[lo]), _w(self.boxes[hi]))
         if narrow <= 0:
             return False
-        return _x_overlap(self.boxes[lo], self.boxes[hi]) >= 0.5 * narrow
+        return _x_overlap(self.boxes[lo], self.boxes[hi]) >= ROW_XOVERLAP_TOL(narrow)
 
     def row_adjacent(self, a: int, b: int) -> bool:
         """Same row band with gutter-reachable x gap (naive join rule)."""
         if not self.same_row(a, b):
             return False
-        return self.x_gap(a, b) <= ROW_GUTTER
+        return self.x_gap(a, b) <= ROW_GUTTER_TOL(self.width)
 
     def contains(self, outer: int, inner: int) -> bool:
         o, i = self.boxes[outer], self.boxes[inner]
@@ -157,19 +187,19 @@ def refresh_layout_grid(layout) -> None:
             refresh_block_grid(b)
 
 
-def build_page_grid(boxes: list[Box]) -> PageGrid:
+def build_page_grid(boxes: list[Box], width: float) -> PageGrid:
     boxes = [(float(b[0]), float(b[1]), float(b[2]), float(b[3])) for b in boxes]
-    bands = column_bands(boxes)
+    bands = column_bands(boxes, width)
     rows = row_bands(boxes)
     hs = sorted(_h(b) for b in boxes if _h(b) > 0)
     med_h = hs[len(hs) // 2] if hs else 0.0
-    col_id = [band_of(b[0], bands) for b in boxes]
+    col_id = [band_of(b[0], bands, med_h) for b in boxes]
     row_id = [-1] * len(boxes)
     for ri, r in enumerate(rows):
         for i in r:
             row_id[i] = ri
     return PageGrid(boxes=boxes, col_bands=bands, rows=rows,
-                    col_id=col_id, row_id=row_id, med_h=med_h)
+                    col_id=col_id, row_id=row_id, med_h=med_h, width=width)
 
 
 def _box(ln) -> Box:
@@ -177,7 +207,7 @@ def _box(ln) -> Box:
     return (float(b[0]), float(b[1]), float(b[2]), float(b[3]))
 
 
-def same_row_join(a, b, gutter: float = ROW_GUTTER) -> bool:
+def same_row_join(a, b, gutter: float | None = None, width: float = 0.0) -> bool:
     """Grid-first same-visual-line test. Pure placement + role-free geometry."""
     if int(getattr(a, "grid_row", -1)) < 0 or int(getattr(b, "grid_row", -1)) < 0:
         return False
@@ -185,10 +215,11 @@ def same_row_join(a, b, gutter: float = ROW_GUTTER) -> bool:
         return False
     ba, bb = _box(a), _box(b)
     lo, hi = (ba, bb) if ba[0] <= bb[0] else (bb, ba)
-    return (hi[0] - lo[2]) <= gutter
+    tol = gutter if gutter is not None else ROW_GUTTER_TOL(width)
+    return (hi[0] - lo[2]) <= tol
 
 
-def wrap_candidate(prev, ln, med_h: float) -> bool:
+def wrap_candidate(prev, ln, med_h: float, width: float) -> bool:
     """Grid-first wrap candidacy: same column, next row(s), x within measure."""
     if int(getattr(prev, "grid_col", -1)) < 0 or int(getattr(ln, "grid_col", -1)) < 0:
         return False
@@ -202,9 +233,10 @@ def wrap_candidate(prev, ln, med_h: float) -> bool:
     # Same cap as the legacy wrap gate: a 20pt gulf at 11pt leading is
     # a new paragraph, never a wrap (03h p6 'components.' fusion).
     # The grid contributes column + row-step, not a looser pitch.
-    if not -0.5 * med_h <= gap <= 1.5 * med_h:
+    if not ROW_VGAP_MIN_TOL(med_h) <= gap <= ROW_VGAP_MAX_TOL(med_h):
         return False
-    return (ba[0] - 40.0 <= bb[0] <= ba[2] + 10.0)
+    return (ba[0] - ROW_ADJ_LEFT_TOL(width) <= bb[0]
+            <= ba[2] + ROW_ADJ_RIGHT_TOL(width))
 
 
 def stacked_pair(a, b, med_h: float) -> bool:
@@ -215,12 +247,14 @@ def stacked_pair(a, b, med_h: float) -> bool:
     ba, bb = _box(lo), _box(hi)
     if abs(int(getattr(hi, "grid_row", -1)) - int(getattr(lo, "grid_row", -1))) > 2:
         return False
-    if not -1.0 <= bb[1] - ba[3] <= STACK_GAP_FACTOR * med_h:
+    if not (-STACK_TOUCH_FACTOR(med_h)
+            <= bb[1] - ba[3]
+            <= STACK_GAP_TOL(med_h)):
         return False
     narrow = min(ba[2] - ba[0], bb[2] - bb[0])
     if narrow <= 0:
         return False
-    return min(ba[2], bb[2]) - max(ba[0], bb[0]) >= 0.5 * narrow
+    return min(ba[2], bb[2]) - max(ba[0], bb[0]) >= ROW_XOVERLAP_TOL(narrow)
 
 
 def grid_block_break(prev, ln, med_h: float) -> bool:
@@ -244,8 +278,8 @@ def grid_block_break(prev, ln, med_h: float) -> bool:
         return False
     if pc != lc:
         return True
-    if lr - pr > 3:
+    if lr - pr > GRID_ROW_BREAK_COUNT:
         return True
-    if bb[1] - ba[3] > 2.0 * med_h:
+    if bb[1] - ba[3] > grid_row_break(med_h):
         return True
     return False

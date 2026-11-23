@@ -12,11 +12,12 @@ import logging
 
 from learning_platform.pipeline.document.emit import emit_nodes
 from learning_platform.pipeline.document.models import PageLayout, RegionFinding
+from learning_platform.pipeline.document.profile import VERIFY_MAX_EVIDENCE
 from learning_platform.verification.harness import run_page
 
 _LOG = logging.getLogger(__name__)
 
-_MAX_EVIDENCE = 3
+_MAX_EVIDENCE = VERIFY_MAX_EVIDENCE
 
 
 def _node_block_index(layout: PageLayout, nodes: list[dict]) -> dict[str, int]:

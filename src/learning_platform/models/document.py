@@ -1054,3 +1054,34 @@ def plain_text(node: DocumentNode) -> str:
     if isinstance(content, Reference):
         return content.text
     return ""
+
+
+def diff_json(want: object, got: object, path: str = "$") -> list[str]:
+    """Recursive canonical diff reporting every mismatch with its path.
+
+    Compares dumped model dicts (or plain JSON): missing keys, extra
+    keys, list-length changes, and scalar diffs each report one
+    ``path: want != got`` line. Empty list means identical. Pure
+    structure walk — no thresholds, no similarity, no normalization;
+    callers normalize first when print faithfulness needs it (digit
+    grouping, minus signs) and compare volatile-free subtrees
+    (content, not ids) so equality is meaningful, not accidental.
+    """
+    out: list[str] = []
+    if isinstance(want, dict) and isinstance(got, dict):
+        for k in want:
+            if k not in got:
+                out.append(f"{path}.{k}: missing (want {want[k]!r:.80})")
+            else:
+                out.extend(diff_json(want[k], got[k], f"{path}.{k}"))
+        for k in got:
+            if k not in want:
+                out.append(f"{path}.{k}: extra (got {got[k]!r:.80})")
+    elif isinstance(want, list) and isinstance(got, list):
+        if len(want) != len(got):
+            out.append(f"{path}: len {len(want)} != {len(got)}")
+        for i, (w, g) in enumerate(zip(want, got, strict=False)):
+            out.extend(diff_json(w, g, f"{path}[{i}]"))
+    elif want != got:
+        out.append(f"{path}: {want!r:.80} != {got!r:.80}")
+    return out

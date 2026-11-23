@@ -399,8 +399,15 @@ def _ensure_test_pipeline_e2e_pdf() -> Path:
 
 def _flatten_nodes(document: CanonicalDocument) -> list[DocumentNode]:
     result: list[DocumentNode] = []
+    seen: set = set()
 
     def walk(node: DocumentNode) -> None:
+        # nodes is a flat pre-order list AND children links coexist
+        # (model contract) — dedupe by id so each node counts once
+        # whether the caller passes roots or the flat list.
+        if node.id in seen:
+            return
+        seen.add(node.id)
         role = str(node.metadata.get("role", ""))
         if role not in {"document_root", "normalizer_root"}:
             result.append(node)
@@ -1324,7 +1331,12 @@ def test_pipeline_e2e_pdf_elements_order_fidelity_to_book() -> None:
     pdf_path = _ensure_test_pipeline_e2e_pdf()
 
     parser = Parser2Adapter()
-    parsed_document = parser.parse(str(pdf_path))
+    parsed_envelope = parser.parse(str(pdf_path))
+    assert len(parsed_envelope.documents) == 1, (
+        "e2e fixture must yield a single document; got "
+        f"{len(parsed_envelope.documents)}"
+    )
+    parsed_document = parsed_envelope.documents[0]
     parsed_nodes = _flatten_nodes(parsed_document)
     parser_hits = _collect_node_hits(parsed_nodes)
     _assert_stage_hits("parser", parser_hits)

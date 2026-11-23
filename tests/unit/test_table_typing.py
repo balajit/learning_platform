@@ -9,9 +9,12 @@
 """
 
 import fitz
+from pathlib import Path
 
 from learning_platform.pipeline.document import segment as segment_mod
 from learning_platform.pipeline.document.models import BlockKind
+
+FIX = Path(__file__).parent / "fixtures" / "pdfs"
 
 
 def _cornell_pdf(tmp_path):
@@ -54,14 +57,16 @@ def test_cornell_layout_yields_no_tables(tmp_path) -> None:
 
 
 def test_02a_real_pages_yield_no_tables() -> None:
+    # Internal fixture: 02a "What is Physics?" pp1-2 (prose + lists,
+    # no ruled lattices). Was ~/Downloads/02a_What is Physics.pdf.
     segment_mod.clear_furniture_cache()
-    doc = fitz.open("/Users/rajani/Downloads/02a_What is Physics.pdf")
-    try:
-        for pno in (0, 1):
-            blocks = segment_mod.segment_page(doc[pno]).blocks_in_order()
+    for name in ("n_prose_a.pdf", "n_prose_b.pdf"):
+        doc = fitz.open(str(FIX / name))
+        try:
+            blocks = segment_mod.segment_page(doc[0]).blocks_in_order()
             assert [b for b in blocks if b.kind == BlockKind.TABLE] == []
-    finally:
-        doc.close()
+        finally:
+            doc.close()
 
 
 def _panel_pdf(tmp_path):
@@ -108,10 +113,12 @@ def test_circled_digits_are_bullets_not_stubs() -> None:
 
 
 def test_01d_real_page_yields_no_tables() -> None:
+    # Internal fixture: 01d worksheet p2 (equation stubs in a frame,
+    # no lattice). Was ~/Downloads/01d_Taking Notes on Math Problems.pdf.
     segment_mod.clear_furniture_cache()
-    doc = fitz.open("/Users/rajani/Downloads/01d_Taking Notes on Math Problems.pdf")
+    doc = fitz.open(str(FIX / "n_worksheet.pdf"))
     try:
-        blocks = segment_mod.segment_page(doc[1]).blocks_in_order()
+        blocks = segment_mod.segment_page(doc[0]).blocks_in_order()
     finally:
         doc.close()
     assert [b for b in blocks if b.kind == BlockKind.TABLE] == []
@@ -119,16 +126,27 @@ def test_01d_real_page_yields_no_tables() -> None:
 
 
 def test_a2_p3_rowonly_count_stable() -> None:
+    # Internal fixture: A2 reference-tables quantities page (p3).
+    # Was ~/Downloads/A2_Physics Reference Tables.pdf doc[2].
     # 10 pre-existing groups minus the s3 debris the rhythm veto now
     # drops (arrhythmic pitch 12.7x vs keepers <=2.7x): 23+19 quantity
     # columns + 7 unit/symbol lane groups.
+    # The 23-column reads 24: its first quantity 'position' (y92, 3pt
+    # inside the top zone) was eaten as rail header before the rail-col
+    # requirement; it belongs to the column (x-aligned quantity lane).
     segment_mod.clear_furniture_cache()
-    doc = fitz.open("/Users/rajani/Downloads/A2_Physics Reference Tables.pdf")
+    doc = fitz.open(str(FIX / "t_quantities.pdf"))
     try:
-        blocks = segment_mod.segment_page(doc[2]).blocks_in_order()
+        blocks = segment_mod.segment_page(doc[0]).blocks_in_order()
     finally:
         doc.close()
     groups = [b for b in blocks if getattr(b, "rowonly_group", None)]
-    assert len(groups) == 9
+    # 8 groups: the 24+19 quantity columns read as ONE 43-row ruled
+    # table (pixel-verified: solid rules bound momentum/impulse with a
+    # dashed rule between — one table, not two). They split before
+    # because the N·s middle dot (SymbolMT PUA F0D7) cleaned to empty
+    # and the emptied unit line cut the group; the font-gated PUA
+    # remap restores the dot and the group stays whole.
+    assert len(groups) == 8
     assert sorted(b.table_rows for b in groups) == [
-        3, 3, 3, 3, 4, 4, 4, 19, 23]
+        3, 3, 3, 3, 4, 4, 4, 43]

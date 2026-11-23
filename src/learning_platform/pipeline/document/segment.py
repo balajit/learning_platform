@@ -15,6 +15,132 @@ from typing import TYPE_CHECKING
 
 from learning_platform.pipeline.document.analytics import record as _arec
 from learning_platform.pipeline.document.grid import grid_block_break as _grid_block_break
+from learning_platform.pipeline.document.profile import (
+    arrow_top_above,
+    arrow_top_below,
+    arrow_x_overlap,
+    art_contain,
+    ART_IOU_RATIO,
+    art_max_span,
+    art_min_h,
+    art_min_w,
+    art_outlier,
+    ART_REGION_OVERLAP_RATIO,
+    band_lone,
+    band_merge_gap,
+    band_pad,
+    bar_assign_band,
+    block_gap_clamp,
+    BODY_SIZE_DRIFT_FRAC,
+    break_min,
+    break_native,
+    cancel_len_max,
+    cancel_len_min,
+    cancel_steep,
+    census_body_x,
+    census_rail_x0,
+    census_rail_x1,
+    CHROME_MAX_LEN,
+    col_assign_snap,
+    col_assign_tol,
+    decoration_gap_tol,
+    decoration_over,
+    decoration_overlap,
+    decoration_tight,
+    decoration_under,
+    decoration_weight_floor,
+    decoration_weight,
+    DEGENERATE_MED_H_PT,
+    DEGENERATE_PAGE_H_PT,
+    DEGENERATE_PAGE_W_PT,
+    equation_row_w,
+    equation_row_x,
+    figure_band_tol,
+    figure_pad,
+    FULL_WIDTH_FRACTION,
+    furniture_body_w,
+    furniture_col,
+    furniture_foot_top,
+    furniture_foot_x,
+    furniture_head_top,
+    furniture_head_x,
+    FURNITURE_LABEL_MAX_CHARS,
+    furniture_partner_dist,
+    furniture_rail_x,
+    furniture_repeat_x,
+    furniture_title_top,
+    furniture_title_x,
+    furniture_top,
+    seg_row_vgap_max,
+    grid_row_vgap_min,
+    grid_row_xoverlap,
+    stack_touch_tol,
+    head_pitch,
+    HEAD_SCAN_WINDOW_CHARS,
+    indent_noise,
+    indent_subord,
+    inset_band,
+    INSET_BAND_RATIO,
+    LABEL_MAX_LEN_CHARS,
+    MARKER_MERGE_X_MAX_PT,
+    MARKER_MERGE_X_MIN_PT,
+    marker_merge_y,
+    MATH_TRACK_ATOM_MAX_LEN,
+    MATH_TRACK_CHARS,
+    MATRIXED_FURNITURE_TOP_ROWS,
+    MATRIXED_MIN_COLS,
+    matrixed_overlap,
+    merge_overlap,
+    MERGE_SAME_SIZE_DRIFT_FRAC,
+    merge_space,
+    merge_x,
+    panel_min_weight_h,
+    panel_min_weight_w,
+    PROFILE_MIN_GAPS,
+    QUORUM_MIN_COUNT,
+    rejoin_break_gap,
+    rejoin_break_gap_unit,
+    rejoin_break_med,
+    rejoin_daylight,
+    rejoin_gap_ceil,
+    rejoin_gap_floor,
+    REJOIN_HEADING_MAX_LEN,
+    rejoin_heading_size,
+    rejoin_indent_step,
+    REJOIN_MIN_TEXT_LEN,
+    rejoin_samex,
+    REJOIN_SIZE_DRIFT_FRAC,
+    REJOIN_STUB_MAX_LEN,
+    rejoin_style_gap,
+    RHYTHM_MAX_RATIO,
+    ROLE_CONF_UNRESOLVED,
+    row_join_gap,
+    rowonly_pad,
+    RULE_CROSS_COVER_FRAC,
+    rule_cross_edge,
+    rule_min_len,
+    script_shift_tol,
+    script_size_floor,
+    sort_same_band_y,
+    sort_x_tol,
+    stacked_gap_below,
+    STACKED_MAX_LEN,
+    stacked_x_overlap,
+    stitch_tol,
+    stroke_slop_limit,
+    strike_band,
+    strike_center,
+    strike_mid,
+    strike_overlap,
+    TABLE_COVERAGE_MIN_FRAC,
+    TABLE_MIN_LINES,
+    table_pad,
+    TWIN_ROUND_NDIGITS,
+    vertical_run_aspect,
+    vertical_run_tall,
+    vote_x,
+    zone_pad,
+)
 
 if TYPE_CHECKING:
     from learning_platform.pipeline.document.models import MatrixedGroup
@@ -76,10 +202,11 @@ def finalize_furniture(layouts: list) -> None:
     No y/pt for non-math."""
     # Use _SEEN_TOP/BOT collected during segment: any nt with ≥2
     # x-close entries is repeating — keep one, mark rest, filter via grid
+    _fw = (layouts[0].width or DEGENERATE_PAGE_W_PT) if layouts else DEGENERATE_PAGE_W_PT
     for nt, lst in list(_SEEN_TOP.items()):
         if len(lst) < 2:
             continue
-        if not any(abs(a.bbox[0]-b.bbox[0]) < 12
+        if not any(abs(a.bbox[0]-b.bbox[0]) < furniture_repeat_x(_fw)
                    for i, a in enumerate(lst) for b in lst[i+1:]):
             continue
         keeper = _furniture_keeper(lst)
@@ -91,7 +218,7 @@ def finalize_furniture(layouts: list) -> None:
     for nt, lst in list(_SEEN_BOT.items()):
         if len(lst) < 2:
             continue
-        if not any(abs(a.bbox[0]-b.bbox[0]) < 12
+        if not any(abs(a.bbox[0]-b.bbox[0]) < furniture_repeat_x(_fw)
                    for i, a in enumerate(lst) for b in lst[i+1:]):
             continue
         keeper = _furniture_keeper(lst)
@@ -122,18 +249,17 @@ from learning_platform.pipeline.document.models import (
 _LOG = logging.getLogger(__name__)
 
 from learning_platform.pipeline.document.markers import (
+    _DOTTED_CODE,
     BULLET_RE,
     PUA_RE,
     STRIP_RE,
     SUB_BULLET_RE,
-    _DOTTED_CODE,
     _is_o_marker_debris,
     clean_span_text,
     is_stacked_suffix,
     is_symbol_font,
     strip_marker,
 )
-_FULL_WIDTH_FRACTION = 0.7
 
 # A line carrying no left-edge information: pure numbers/symbols
 # (diagram labels, axis ticks, '5 15 5 -15 5' innards).
@@ -208,11 +334,11 @@ def _line_sort_key(lines: list[Line]):
             # grazing in y ('and a' vs ', at') or sitting side-by-side
             # keep top-to-bottom, left-to-right order.
             h_min = min(a.bbox[3] - a.bbox[1], b.bbox[3] - b.bbox[1])
-            x_overlap = b.bbox[0] < a.bbox[2] - 2.0
+            x_overlap = b.bbox[0] < a.bbox[2] - sort_x_tol(h_min)
             same_band = (h_min > 0
-                         and _y_overlap(a.bbox, b.bbox) > 0.4 * h_min
+                         and _y_overlap(a.bbox, b.bbox) > sort_same_band_y(h_min)
                          and x_overlap)
-            if same_band and b.bbox[0] < a.bbox[0] - 2.0:
+            if same_band and b.bbox[0] < a.bbox[0] - sort_x_tol(h_min):
                 ordered[i], ordered[i + 1] = b, a
                 moved = True
         if not moved:
@@ -234,7 +360,11 @@ def _letter_top_band(bottom: float, span) -> bool:
         h = float(span.bbox[3]) - float(span.bbox[1])
         if h <= 0:
             return False
-        return (top - 0.8 * h) <= float(bottom) <= (top + 0.5 * h)
+        return (
+            (top - arrow_top_above(h))
+            <= float(bottom)
+            <= (top + arrow_top_below(h))
+        )
     except Exception:
         return False
 
@@ -277,7 +407,7 @@ def _fold_vector_arrows(lines: list[Line]) -> None:
                 if not _letter_top_band(a.bbox[3], s):
                     continue
                 ov = min(a.bbox[2], s.bbox[2]) - max(a.bbox[0], s.bbox[0])
-                if ov >= 0.4 * aw and ov > best_ov:
+                if ov >= arrow_x_overlap(aw) and ov > best_ov:
                     best, best_ov = s, ov
         if best is not None and not best.text.endswith("\u20d7"):
             best.text = best.text + "\u20d7"
@@ -309,7 +439,7 @@ def _fold_ghost_arrows(ghosts: list, lines: list[Line]) -> int:
                 if not _letter_top_band(gb[3], s):
                     continue
                 ov = min(gb[2], s.bbox[2]) - max(gb[0], s.bbox[0])
-                if ov >= 0.4 * aw and ov > best_ov:
+                if ov >= arrow_x_overlap(aw) and ov > best_ov:
                     best, best_ov = s, ov
         if best is not None and not best.text.endswith("\u20d7"):
             best.text = best.text + "\u20d7"
@@ -345,7 +475,7 @@ def _fold_marked_arrows(lines: list[Line]) -> int:
                     if not _letter_top_band(s.bbox[3], t):
                         continue
                     ov = min(s.bbox[2], t.bbox[2]) - max(s.bbox[0], t.bbox[0])
-                    if ov >= 0.4 * aw and ov > best_ov:
+                    if ov >= arrow_x_overlap(aw) and ov > best_ov:
                         best, best_ov = t, ov
             if best is not None and not best.text.endswith("\u20d7"):
                 best.text = best.text + "\u20d7"
@@ -369,6 +499,12 @@ def _merge_visual_lines(lines: list[Line]) -> list[Line]:
     out: list[Line] = [ordered[0]]
     for ln in ordered[1:]:
         prev = out[-1]
+        # No math/prose merge veto: attempted in two forms (blanket skip,
+        # mixed-pairs-only) and both shattered equation-dense pages on the
+        # full corpus (04d p2: 8 equations -> 4 with 21 heading shards).
+        # Equation rows need mixed merging to assemble (native lines flag
+        # inconsistently); the math_track flag survives for downstream
+        # routing, which is where segregation belongs.
         y_ov = _y_overlap(prev.bbox, ln.bbox)
         x_gap = ln.bbox[0] - prev.bbox[2]
         h_min = min(prev.bbox[3] - prev.bbox[1], ln.bbox[3] - ln.bbox[1])
@@ -379,15 +515,15 @@ def _merge_visual_lines(lines: list[Line]) -> list[Line]:
         # fraction pass, which owns stacked typography with '/' joins).
         # Space-joins would corrupt both ('walking m', '1 1').
         sp, sl = _size_class(prev), _size_class(ln)
-        same_size = not (sp and sl) or abs(sp - sl) / max(sp, sl) <= 0.15
-        if (h_min > 0 and y_ov > 0.5 * h_min and x_gap <= 10.0
-                and abs(c_ln - c_prev) <= 0.5 * h_min
+        same_size = not (sp and sl) or abs(sp - sl) / max(sp, sl) <= MERGE_SAME_SIZE_DRIFT_FRAC
+        if (h_min > 0 and y_ov > merge_overlap(h_min) and x_gap <= merge_x(h_min)
+                and abs(c_ln - c_prev) <= merge_overlap(h_min)
                 and same_size
                 and prev.bullet == "none" and ln.bullet == "none"):
             prev_text, ln_text = prev.text, ln.text
             if (prev.spans and ln.spans and prev_text[-1:] not in ("", " ", "\t")
                     and ln_text[:1] not in ("", " ", "\t")
-                    and x_gap > 1.0):
+                    and x_gap > merge_space(h_min)):
                 # A real gap separates words ('1' + ' to the'); overlapping
                 # glyphs ('t' + 'an' from one 'tan') join directly.
                 mid = ln.spans[0]
@@ -414,13 +550,15 @@ def _merge_visual_lines(lines: list[Line]) -> list[Line]:
             # ('•' alone) never merges here: fusing it with subscript
             # debris ('•' + force label 'gF' at 7.7pt) invents a list item
             # native never had. Same-size marker+text still merges above.
-            h_min > 0 and y_ov > 0.6 * h_min and -1.0 <= x_gap <= 4.0
+            h_min > 0
+            and y_ov > marker_merge_y(h_min)
+            and MARKER_MERGE_X_MIN_PT <= x_gap <= MARKER_MERGE_X_MAX_PT
             and prev.bullet == "none" and ln.bullet == "none"
             and strip_marker(prev.text).strip() != ""
         ):
             if (prev.spans and ln.spans and prev.text[-1:] not in ("", " ", "\t")
                     and ln.text[:1] not in ("", " ", "\t")
-                    and x_gap > 1.0):
+                    and x_gap > merge_space(h_min)):
                 mid = ln.spans[0]
                 prev.spans.append(Span(text=" ", bbox=mid.bbox, size=mid.size,
                                        font=mid.font, provenance=mid.provenance))
@@ -442,9 +580,44 @@ def _merge_visual_lines(lines: list[Line]) -> list[Line]:
     return out
 
 
-def _font_flags(name: str | None) -> tuple[bool, bool]:
-    lowered = (name or "").lower()
-    return ("bold" in lowered, "italic" in lowered or "oblique" in lowered)
+def _span_style(span: dict) -> tuple[bool, bool]:
+    """Bold/italic from the native span flags (bit 4 bold, bit 1 italic).
+
+    The typesetter's own assertion — replaces font-name parsing, which
+    breaks on subset prefixes (``ABCDEE+Calibri``) and renamed embeddings.
+    Verified identical on both corpora (9872/9872 spans agree).
+    """
+    try:
+        flags = int(span.get("flags", 0) or 0)
+    except (TypeError, ValueError):
+        return False, False
+    return bool(flags & 16), bool(flags & 2)
+
+
+def _assign_span_words(raw_texts: list[str], words: list) -> list[list]:
+    """Native word boxes per span, in order (unbreakable atoms).
+
+    Line-level exact match gates everything: concatenated raw span texts
+    (spaceless) must equal concatenated word texts — else every span gets
+    []. A span's boxes then partition its text exactly, so token
+    subdivision packs inside word boxes and never crosses one.
+    """
+    key = "".join(re.sub(r"\s+", "", t) for t in raw_texts)
+    wkey = "".join(str(w[0]) for w in words)
+    if not words or not key or key != wkey:
+        return [[] for _ in raw_texts]
+    out, wi = [], 0
+    for t in raw_texts:
+        want = re.sub(r"\s+", "", t)
+        acc, boxes = "", []
+        while wi < len(words) and len(acc) < len(want):
+            acc += str(words[wi][0])
+            boxes.append(words[wi])
+            wi += 1
+        if acc != want:
+            return [[] for _ in raw_texts]
+        out.append(boxes)
+    return out if wi == len(words) else [[] for _ in raw_texts]
 
 
 def _span_hex_color(value: object) -> str:
@@ -477,6 +650,11 @@ def _horizontal_rules(page) -> list[tuple[float, float, float, float]]:
         drawings = page.get_drawings()
     except Exception:  # noqa: BLE001 — no vector layer
         return rules
+    try:
+        _pw = float(page.rect.width)
+        _ph = float(page.rect.height)
+    except Exception:  # noqa: BLE001 — test doubles carry no rect
+        _pw, _ph = DEGENERATE_PAGE_W_PT, DEGENERATE_PAGE_H_PT
     for d in drawings or []:
         width = 0.0
         try:
@@ -500,10 +678,11 @@ def _horizontal_rules(page) -> list[tuple[float, float, float, float]]:
                     if d.get("width") is None:
                         # Filled hairline rect (fraction vincula, some
                         # underlines): no stroke width — the rect height
-                        # IS the thickness. Keep only true hairlines.
-                        if _rh > 1.5:
+                        # IS the thickness. Panels read large against the
+                        # page; hairlines do not.
+                        if _rh > panel_min_weight_h(_ph):
                             continue  # filled panel, not a rule
-                    elif _rh > max(width, 0.0) + 0.5:
+                    elif _rh > stroke_slop_limit(max(width, 0.0)):
                         continue  # tall rect, not a rule
                 else:
                     continue
@@ -512,10 +691,10 @@ def _horizontal_rules(page) -> list[tuple[float, float, float, float]]:
             if x1 < x0:
                 x0, x1 = x1, x0
             thick = abs(y1 - y0)
-            if thick > max(width, 0.0) + 0.5:
-                thick = max(width, 0.0)
+            if width and thick > stroke_slop_limit(width):
+                thick = width
             y = (y0 + y1) / 2.0
-            if x1 - x0 < 3.0:
+            if x1 - x0 < rule_min_len(_pw):
                 continue  # dots/dashes carry no decoration
             rules.append((x0, y, x1, thick if thick > 0 else width))
     # One rule per stroke: overlapping duplicates from layered
@@ -523,12 +702,14 @@ def _horizontal_rules(page) -> list[tuple[float, float, float, float]]:
     rules.sort()
     merged: list[tuple[float, float, float, float]] = []
     for x0, y, x1, th in rules:
-        if (merged and abs(y - merged[-1][1]) <= 1.0
-                and x0 <= merged[-1][2] + 1.0
-                and merged[-1][0] <= x1 + 1.0):
-            m = merged[-1]
-            merged[-1] = (min(m[0], x0), (m[1] + y) / 2.0,
-                          max(m[2], x1), max(m[3], th))
+        if merged:
+            _mtol = max(merged[-1][3], th)
+            if (abs(y - merged[-1][1]) <= _mtol
+                    and x0 <= merged[-1][2] + _mtol
+                    and merged[-1][0] <= x1 + _mtol):
+                m = merged[-1]
+                merged[-1] = (min(m[0], x0), (m[1] + y) / 2.0,
+                              max(m[2], x1), max(m[3], th))
         else:
             merged.append((x0, y, x1, th))
     return merged
@@ -545,6 +726,10 @@ def _vertical_rules(page) -> list[tuple[float, float, float, float]]:
         drawings = page.get_drawings()
     except Exception:  # noqa: BLE001 — no vector layer
         return runs
+    try:
+        _pw = float(page.rect.width)
+    except Exception:  # noqa: BLE001 — test doubles carry no rect
+        _pw = DEGENERATE_PAGE_W_PT
     for d in drawings or []:
         width = d.get("width", 0.0) or 0.0
         try:
@@ -566,9 +751,11 @@ def _vertical_rules(page) -> list[tuple[float, float, float, float]]:
                                       float(r.x1), float(r.y1))
                     _w = x1 - x0
                     if d.get("width") is None:
-                        if _w > 1.5:
+                        # Filled hairline rect: panel veto scales with the
+                        # page width (mirror of the horizontal path).
+                        if _w > panel_min_weight_w(_pw):
                             continue  # filled panel, not a rule
-                    elif _w > max(width, 0.0) + 0.5:
+                    elif _w > stroke_slop_limit(max(width, 0.0)):
                         continue  # wide rect, not a rule
                 else:
                     continue
@@ -582,7 +769,8 @@ def _vertical_rules(page) -> list[tuple[float, float, float, float]]:
                 continue  # horizontal or dot: not a vertical run
             # Stub: aspect ratio too close to square to call vertical.
             # Relative (own shape), never an absolute length gate.
-            if h < 3.0 * max(w, width, 0.1) and h < 2.0 * w:
+            if (h < vertical_run_tall(max(w, width, 0.1))
+                and h < vertical_run_aspect(w)):
                 continue
             thick = w if w > 0 else width
             x = (x0 + x1) / 2.0
@@ -595,7 +783,7 @@ def _vertical_rules(page) -> list[tuple[float, float, float, float]]:
     for x, y0, y1, th in runs:
         if merged:
             mx, my0, my1, mth = merged[-1]
-            tol = max(mth, th, 0.1)
+            tol = max(mth, th)
             if abs(x - mx) <= tol and y0 <= my1 + tol and my0 - tol <= y1:
                 merged[-1] = ((mx + x) / 2.0, min(my0, y0),
                               max(my1, y1), max(mth, th))
@@ -672,9 +860,13 @@ def _cancel_strokes(page, lines: list, med_h: float, skip_boxes=()) -> int:
             except (AttributeError, TypeError, ValueError):
                 continue
             dx, dy = abs(sx1 - sx0), abs(sy1 - sy0)
-            if dy < 0.5 * dx:
+            if dy < cancel_steep(dx):
                 continue  # near-horizontal: rules, vincula, underlines
-            if not 0.3 * med_h <= _math.hypot(dx, dy) <= 4.0 * med_h:
+            if not (
+                cancel_len_min(med_h)
+                <= _math.hypot(dx, dy)
+                <= cancel_len_max(med_h)
+            ):
                 continue  # dots and axes, never cancellation slashes
             segs.append((sx0, sy0, sx1, sy1))
     if not segs:
@@ -718,7 +910,7 @@ def _stitch_h(
     for f in sorted(frags, key=lambda r: r[1]):
         placed = False
         for g in groups:
-            tol = max(f[3], g[0][3], 0.1)
+            tol = max(f[3], g[0][3])
             if abs(f[1] - g[0][1]) <= tol:
                 g.append(f)
                 placed = True
@@ -730,7 +922,7 @@ def _stitch_h(
         g.sort()
         cx0, cy, cx1, cth = g[0]
         for x0, y, x1, th in g[1:]:
-            tol = 2.0 * max(cth, th, 0.1)
+            tol = stitch_tol(max(cth, th))
             if x0 <= cx1 + tol:
                 cx1 = max(cx1, x1)
                 cy = (cy + y) / 2.0
@@ -750,7 +942,7 @@ def _stitch_v(
     for f in sorted(frags, key=lambda r: r[0]):
         placed = False
         for g in groups:
-            tol = max(f[3], g[0][3], 0.1)
+            tol = max(f[3], g[0][3])
             if abs(f[0] - g[0][0]) <= tol:
                 g.append(f)
                 placed = True
@@ -762,7 +954,7 @@ def _stitch_v(
         g.sort(key=lambda r: r[1])
         cx, cy0, cy1, cth = g[0]
         for x, y0, y1, th in g[1:]:
-            tol = 2.0 * max(cth, th, 0.1)
+            tol = stitch_tol(max(cth, th))
             if y0 <= cy1 + tol:
                 cy1 = max(cy1, y1)
                 cx = (cx + x) / 2.0
@@ -801,10 +993,10 @@ def _rule_cross_verified(
         if not (cy0 <= y <= cy1):
             continue
         # H must cover both margins of the candidate (fraction, not points).
-        lo_ok = x0 <= cx0 + 0.2 * cw
-        hi_ok = x1 >= cx1 - 0.2 * cw
+        lo_ok = x0 <= cx0 + rule_cross_edge(cw)
+        hi_ok = x1 >= cx1 - rule_cross_edge(cw)
         cover = (min(x1, cx1) - max(x0, cx0)) / cw
-        if (lo_ok and hi_ok) or cover >= 0.6:
+        if (lo_ok and hi_ok) or cover >= RULE_CROSS_COVER_FRAC:
             spanning_h.append((x0, y, x1, _th))
             if lo_ok and hi_ok:
                 full_h.append((x0, y, x1, _th))
@@ -812,10 +1004,10 @@ def _rule_cross_verified(
     for x, y0, y1, _th in v_rules:
         if not (cx0 <= x <= cx1):
             continue
-        lo_ok = y0 <= cy0 + 0.2 * ch
-        hi_ok = y1 >= cy1 - 0.2 * ch
+        lo_ok = y0 <= cy0 + rule_cross_edge(ch)
+        hi_ok = y1 >= cy1 - rule_cross_edge(ch)
         cover = (min(y1, cy1) - max(y0, cy0)) / ch
-        if (lo_ok and hi_ok) or cover >= 0.6:
+        if (lo_ok and hi_ok) or cover >= RULE_CROSS_COVER_FRAC:
             spanning_v.append((x, y0, y1, _th))
     if not spanning_h or not spanning_v:
         # OR arm: two full-span horizontals are row structure by themselves.
@@ -831,7 +1023,7 @@ def _rule_cross_verified(
                 return True
             # Joint-square tolerance in the rules' own scale: an
             # intersection within one thickness still counts as a cross.
-            tol = max(hth, vth, 0.1)
+            tol = max(hth, vth)
             if (hx0 - tol <= vx <= hx1 + tol
                     and vy0 - tol <= hy <= vy1 + tol
                     and cx0 < vx < cx1 and cy0 < hy < cy1):
@@ -855,12 +1047,15 @@ def _is_fraction_bar(rule: tuple[float, float, float, float],
                 continue
             sx0, _, sx1, _ = s.bbox[0], s.bbox[1], s.bbox[2], s.bbox[3]
             ov = min(sx1, rx1) - max(sx0, rx0)
-            if ov < 0.4 * max(sx1 - sx0, 0.1):
+            if ov < strike_overlap(sx1 - sx0):
                 continue
             if getattr(s, "script_role", "none") != "none":
-                if s.bbox[3] <= ry + 1.0 and ry - s.bbox[3] <= 0.6 * max(s.size, 0.1):
+                _stol = decoration_gap_tol(s.size)
+                if (s.bbox[3] <= ry + _stol
+                    and ry - s.bbox[3] <= decoration_under(s.size)):
                     above = True
-                if s.bbox[1] >= ry - 1.0 and s.bbox[1] - ry <= 0.6 * max(s.size, 0.1):
+                if (s.bbox[1] >= ry - _stol
+                    and s.bbox[1] - ry <= decoration_over(s.size)):
                     below = True
             else:
                 # Full-size ink: tight to the bar on its side, within a
@@ -868,9 +1063,12 @@ def _is_fraction_bar(rule: tuple[float, float, float, float],
                 # below, strikethrough-depth through, nothing looser.
                 _h = max(s.bbox[3] - s.bbox[1], 0.1)
                 _sz = max(float(s.size or 0.0), 0.1)
-                if s.bbox[3] <= ry + 1.0 and 0 <= ry - s.bbox[3] <= 0.45 * _sz:
+                _htol = decoration_gap_tol(_sz)
+                if (s.bbox[3] <= ry + _htol
+                    and 0 <= ry - s.bbox[3] <= decoration_tight(_sz)):
                     above = True
-                if s.bbox[1] >= ry - 1.0 and 0 <= s.bbox[1] - ry <= 0.6 * _h:
+                if (s.bbox[1] >= ry - _htol
+                    and 0 <= s.bbox[1] - ry <= decoration_over(_h)):
                     below = True
             if above and below:
                 return True
@@ -895,12 +1093,16 @@ def _mark_text_decorations(page, lines: list,
         return
     table_boxes = list(table_boxes or [])
     figure_boxes = list(figure_boxes or [])
+    try:
+        _pw = float(page.rect.width)
+    except Exception:  # noqa: BLE001 — test doubles carry no rect
+        _pw = DEGENERATE_PAGE_W_PT
 
     def _inside_any(box: tuple[float, float, float, float],
                     zones: list) -> bool:
         cx = (box[0] + box[2]) / 2.0
         cy = (box[1] + box[3]) / 2.0
-        pad = 2.0
+        pad = zone_pad(_pw)
         return any(z[0] - pad <= cx <= z[2] + pad
                    and z[1] - pad <= cy <= z[3] + pad for z in zones)
 
@@ -916,22 +1118,29 @@ def _mark_text_decorations(page, lines: list,
             h = max(y1 - y0, 0.1)
             size = float(s.size)
             for rx0, ry, rx1, th in deco:
-                if th > 0.15 * size + 0.5:
+                _wmax = decoration_weight(size) + decoration_weight_floor(size)
+                if th > _wmax:
                     continue  # rule too thick to be text decoration
                 ov = min(x1, rx1) - max(x0, rx0)
-                if ov < 0.5 * (x1 - x0):
+                if ov < decoration_overlap(x1 - x0):
                     continue
-                if _inside_any((rx0, ry - 1.0, rx1, ry + 1.0), table_boxes):
+                if _inside_any(
+                    (rx0, ry - th, rx1, ry + th),
+                    table_boxes,
+                ):
                     continue  # gridlines are structure, not decoration
-                if _inside_any((rx0, ry - 1.0, rx1, ry + 1.0), figure_boxes):
+                if _inside_any(
+                    (rx0, ry - th, rx1, ry + th),
+                    figure_boxes,
+                ):
                     continue  # axes/art strokes are not decoration
                 # Underline: rule hugs the baseline from below.
-                if (y1 - 0.1 * size) <= ry <= (y1 + 0.45 * size):
+                if (y1 - strike_center(size)) <= ry <= (y1 + strike_mid(size)):
                     s.is_underline = True
                     break
                 # Strikethrough: rule crosses the x-height middle band.
                 mid = (y0 + y1) / 2.0
-                if abs(ry - mid) <= 0.22 * h:
+                if abs(ry - mid) <= strike_band(h):
                     s.is_strikethrough = True
                     break
 
@@ -1052,7 +1261,7 @@ def _keep_cluster_ids(lines: list, med_h: float) -> list[int]:
             # plus y-overlap is the column proof here.
             if ri == rj:
                 gap = max(bi[0] - bj[2], bj[0] - bi[2])
-                if gap <= 2.0 * mh:
+                if gap <= row_join_gap(mh):
                     union(i, j)
                 continue
             # Stacked cells: same column, one row apart, small relative
@@ -1067,12 +1276,16 @@ def _keep_cluster_ids(lines: list, med_h: float) -> list[int]:
                 continue
             lo, hi_b = (bi, bj) if bi[1] <= bj[1] else (bj, bi)
             vgap = hi_b[1] - lo[3]
-            if not -0.5 * mh <= vgap <= 1.0 * min(hi, hi_b[3] - hi_b[1]):
+            if not (
+                grid_row_vgap_min(mh)
+                <= vgap
+                <= seg_row_vgap_max(min(hi, hi_b[3] - hi_b[1]))
+            ):
                 continue
             narrow = min(lo[2] - lo[0], hi_b[2] - hi_b[0])
             if narrow <= 0:
                 continue
-            if min(lo[2], hi_b[2]) - max(lo[0], hi_b[0]) >= 0.5 * narrow:
+            if min(lo[2], hi_b[2]) - max(lo[0], hi_b[0]) >= grid_row_xoverlap(narrow):
                 ta, tb = lines[i].text.strip(), lines[j].text.strip()
                 _ra = _row_rel.get((ci, ri), False)
                 _rb = _row_rel.get((cj, rj), False)
@@ -1095,7 +1308,7 @@ def _keep_cluster_ids(lines: list, med_h: float) -> list[int]:
     return out
 
 
-def segment_page(page) -> PageLayout:
+def segment_page(page, doc_units: dict | None = None) -> PageLayout:
     """Segment one fitz page into a PageLayout."""
     width, height = float(page.rect.width), float(page.rect.height)
     try:
@@ -1105,6 +1318,25 @@ def segment_page(page) -> PageLayout:
 
     raw_blocks = page.get_text("dict").get("blocks", [])
     text_blocks = [b for b in raw_blocks if b.get("type", 0) == 0]
+    raw_index = {id(b): i for i, b in enumerate(raw_blocks)}
+    # Native word atoms once per page (raw block/line coordinates): the
+    # span loop below matches them to spans by exact text equality.
+    # Mock pages (unit tests) may lack word extraction — empty is fallback.
+    words_by_line: dict[tuple[int, int], list] = {}
+    try:
+        word_rows = page.get_text("words") or []
+    except Exception:  # noqa: BLE001 — no word layer means no packing
+        word_rows = []
+    for _w in word_rows:
+        try:
+            if len(_w) < 8 or not str(_w[4] or "").strip():
+                continue
+            words_by_line.setdefault(
+                (int(_w[5]), int(_w[6])), []).append(
+                    [str(_w[4]), float(_w[0]), float(_w[1]),
+                     float(_w[2]), float(_w[3])])
+        except (TypeError, ValueError, IndexError):
+            continue
 
     # Page size mode up front: the vote filter needs to know what
     # body-size type looks like before any band exists. One vote per
@@ -1134,7 +1366,7 @@ def segment_page(page) -> PageLayout:
             return False
         dom = max(spans, key=lambda s: len(str(s.get("text", ""))))
         ds = float(dom.get("size", 0) or 0)
-        if not size_med or abs(ds - size_med) / size_med > 0.10:
+        if not size_med or abs(ds - size_med) / size_med > BODY_SIZE_DRIFT_FRAC:
             return False
         t = "".join(str(s.get("text", "")) for s in spans)
         return bool(re.fullmatch(r"[A-Za-z\s',;:\-.()—–’']+", t))
@@ -1158,12 +1390,13 @@ def segment_page(page) -> PageLayout:
         if not spans:
             return False
         sizes = [float(s.get("size", 0) or 0) for s in spans if float(s.get("size", 0) or 0) > 0]
-        if sizes and max(sizes) > 1.2 * med:
+        if sizes and max(sizes) > rejoin_heading_size(med):
             return True
         content = [s for s in spans if str(s.get("text", "")).strip()]
         if content and all("bold" in str(s.get("font", "")).lower() for s in content):
             text = "".join(str(s.get("text", "")) for s in content).strip()
-            return len(text) < 100 or not text.endswith((".", "!", "?", ":", ";"))
+            return (len(text) < REJOIN_HEADING_MAX_LEN
+                or not text.endswith((".", "!", "?", ":", ";")))
         return False
 
     def _inside_table(x0: float, y0: float, x1: float, y1: float) -> bool:
@@ -1171,7 +1404,7 @@ def segment_page(page) -> PageLayout:
         # content too — without the pad they vote a phantom band.
         # Page-relative (was a fixed 30pt).
         cx, cy = (x0 + x1) / 2.0, (y0 + y1) / 2.0
-        pad = 0.04 * height
+        pad = table_pad(height)
         return any(rb[0] - pad <= cx <= rb[2] + pad and rb[1] - pad <= cy <= rb[3] + pad
                    for rb in region_boxes)
 
@@ -1182,7 +1415,7 @@ def segment_page(page) -> PageLayout:
     fig_zones = [b for b, k in art_kept if k == BlockKind.FIGURE]
 
     def _near_figure(lb) -> bool:
-        pad = 0.018 * height
+        pad = figure_pad(height)
         return any(not (lb[2] < fb[0] - pad or lb[0] > fb[2] + pad
                         or lb[3] < fb[1] - pad or lb[1] > fb[3] + pad)
                    for fb in fig_zones)
@@ -1203,21 +1436,25 @@ def segment_page(page) -> PageLayout:
     def _vote_eligible(ln, lb, w) -> bool:
         # Every vote filter except the parallel-flow partner rule
         # (which needs the eligibility table itself).
-        if w > _FULL_WIDTH_FRACTION * width:
+        if w > FULL_WIDTH_FRACTION * width:
             return False
-        if lb[1] < 72.0 and lb[0] > 150.0:
+        if lb[1] < furniture_head_top(height) and lb[0] > furniture_head_x(width):
             return False
-        if lb[1] < 90.0 and lb[0] > 200.0 and _native_heading_like(ln, size_med):
+        if (lb[1] < furniture_title_top(height)
+                and lb[0] > furniture_title_x(width)
+                and _native_heading_like(ln, size_med)):
             return False
-        if lb[1] > 750.0 and lb[0] > 400.0:
+        if lb[1] > furniture_foot_top(height) and lb[0] > furniture_foot_x(width):
             return False
-        if lb[0] > 150.0 and _native_heading_like(ln, size_med):
+        if lb[0] > furniture_rail_x(width) and _native_heading_like(ln, size_med):
             return False
-        if w < 0.30 * width and lb[0] > 150.0 and not _body_like(ln):
+        if (w < furniture_body_w(width)
+                and lb[0] > furniture_rail_x(width)
+                and not _body_like(ln)):
             return False
         raw_t = "".join(s.get("text", "") for s in ln.get("spans", []))
         bare = re.sub(r"\s+", "", raw_t)
-        if lb[0] > 150.0 and len(bare) <= 8:
+        if lb[0] > furniture_rail_x(width) and len(bare) <= FURNITURE_LABEL_MAX_CHARS:
             return False
         if _NUMERIC_RE.match(raw_t.strip()):
             return False
@@ -1234,8 +1471,9 @@ def segment_page(page) -> PageLayout:
             oh = oy1 - oy0
             if oh <= 0:
                 continue
-            if ox0 < x0 - 20.0 and min(y1, oy1) - max(y0, oy0) > 0.4 * min(h, oh):
-                if cand and ox1 + 20.0 < x0:
+            if (ox0 < x0 - vote_x(width)
+                and min(y1, oy1) - max(y0, oy0) > sort_same_band_y(min(h, oh))):
+                if cand and ox1 + vote_x(width) < x0:
                     continue  # parallel flow, not a wrap
                 return False
         return True
@@ -1254,15 +1492,15 @@ def segment_page(page) -> PageLayout:
         # baseline starting >40pt away. 'right col body' pairs with
         # eligible 'left col body'; 'net cart' pairs only with
         # ineligible label shards ('T', 'F', '=') — no vote, no band.
-        if w < 0.30 * width and x0 > 150.0:
+        if w < furniture_body_w(width) and x0 > furniture_rail_x(width):
             partner = False
             for j, ob in enumerate(all_boxes):
-                if not eligible[j] or abs(ob[0] - x0) <= 40.0:
+                if not eligible[j] or abs(ob[0] - x0) <= furniture_partner_dist(width):
                     continue
                 oy0, oy1, oh = ob[1], ob[3], ob[3] - ob[1]
                 if oh <= 0:
                     continue
-                if min(y1, oy1) - max(y0, oy0) > 0.4 * min(h, oh):
+                if min(y1, oy1) - max(y0, oy0) > sort_same_band_y(min(h, oh)):
                     partner = True
                     break
             if not partner:
@@ -1278,6 +1516,10 @@ def segment_page(page) -> PageLayout:
             spans = [s for s in ln.get("spans", []) if str(s.get("text", ""))]
             if not spans:
                 continue
+            line_words = words_by_line.get(
+                (raw_index.get(id(b), -1), li), [])
+            span_words = _assign_span_words(
+                [str(s.get("text", "")) for s in spans], line_words)
             lb = ln.get("bbox") or [0, 0, 0, 0]
             box = (float(lb[0]), float(lb[1]), float(lb[2]), float(lb[3]))
             dominant = max(spans, key=lambda s: (len(str(s.get("text", ""))), float(s.get("size", 0) or 0)))
@@ -1286,7 +1528,7 @@ def segment_page(page) -> PageLayout:
             symbol_ink = False
             for si, s in enumerate(spans):
                 sb = s.get("bbox") or [0, 0, 0, 0]
-                bold, italic = _font_flags(s.get("font"))
+                bold, italic = _span_style(s)
                 cleaned, had_symbol = clean_span_text(str(s.get("text", "")), s.get("font"))
                 # A private-use codepoint in a TEXT font (Calibri U+F072:
                 # bullet substitute, vector arrow, wrapped-tail glyph) is
@@ -1308,6 +1550,7 @@ def segment_page(page) -> PageLayout:
                         font=str(s.get("font") or ""),
                         color=_span_hex_color(s.get("color")),
                         origin_y=float((s.get("origin") or [0, 0])[1]),
+                        word_boxes=span_words[si] if si < len(span_words) else [],
                         provenance=SpanProvenance(
                             block_index=bi, line_index=li, span_index=si,
                             detector=Detector.PYMUPDF, confidence=1.0,
@@ -1327,6 +1570,28 @@ def segment_page(page) -> PageLayout:
                               stream_index=len(lines)))
 
     _n0 = len(lines)
+    # Math-track segregation (pre-merge): a line carrying structural math
+    # ink skips prose merging below and passes through intact. Signals are
+    # span-local (symbol font, baseline shift vs the line dominant, short
+    # strong-char atom) — no row context needed; script roles confirm later
+    # downstream. A line travels as a unit: one flagged span flags it all.
+    for _ln in lines:
+        for _s in _ln.spans or []:
+            _tx = str(getattr(_s, "text", "") or "")
+            if not _tx.strip():
+                continue
+            _sz = max(float(getattr(_s, "size", 0) or 0.0), 1.0)
+            if is_symbol_font(getattr(_s, "font", "")):
+                _ln.math_track = True
+                break
+            _shift = abs(float(getattr(_s, "baseline_shift", 0.0) or 0.0))
+            if _shift > script_shift_tol(_sz):
+                _ln.math_track = True
+                break
+            if (len(_tx.strip()) <= MATH_TRACK_ATOM_MAX_LEN
+                    and any(c in MATH_TRACK_CHARS for c in _tx)):
+                _ln.math_track = True
+                break
     lines = _merge_visual_lines(lines)
     try:
         _arec("merge_visual_lines", "calls")
@@ -1357,7 +1622,7 @@ def segment_page(page) -> PageLayout:
     # fraction whitelist; markers never count as math ink.
     try:
         from learning_platform.pipeline.document.grid import build_page_grid as _build_grid
-        _g = _build_grid([ln.bbox for ln in lines])
+        _g = _build_grid([ln.bbox for ln in lines], width)
         for _i, _ln in enumerate(lines):
             _ln.grid_col = int(_g.col_id[_i]) if _i < len(_g.col_id) else -1
             _ln.grid_row = int(_g.row_id[_i]) if _i < len(_g.row_id) else -1
@@ -1386,7 +1651,7 @@ def segment_page(page) -> PageLayout:
     # Pass-0 furniture marking via repetition (like script_role): grid+profile, but only if text repeats across pages at similar x.
     # If no text repeats in the top/bottom zone, nothing is furniture — handles books with no header.
     try:
-        from learning_platform.pipeline.document.profile import FURNITURE_TOP_FRACTION as _HDR_FRAC
+        _hdr_frac = furniture_top(height)
         _ph = height
         _min_row = min(int(getattr(ln, "grid_row", 99)) for ln in lines) if lines else -1
         _max_row = max(int(getattr(ln, "grid_row", -1)) for ln in lines) if lines else -1
@@ -1405,7 +1670,7 @@ def segment_page(page) -> PageLayout:
                           if (s.text or "").strip() and float(s.size or 0.0) > 0]
                 if not _sizes:
                     return False
-                if _med_size and max(_sizes) > 1.2 * _med_size:
+                if _med_size and max(_sizes) > rejoin_heading_size(_med_size):
                     return True
                 return all(bool(getattr(s, "is_bold", False)) for s in (_ln.spans or [])
                            if (s.text or "").strip())
@@ -1418,7 +1683,7 @@ def segment_page(page) -> PageLayout:
             # never margin furniture. Generic shape, never content.
             try:
                 _t = ((lines[_idx].text or "").strip())
-                if not _t.endswith(":") or len(_t) >= 40:
+                if not _t.endswith(":") or len(_t) >= LABEL_MAX_LEN_CHARS:
                     return False
                 for _nxt in lines[_idx + 1:]:
                     _nt = ((_nxt.text or "").strip())
@@ -1429,25 +1694,86 @@ def segment_page(page) -> PageLayout:
             except Exception:
                 return False
 
+        # A rail presumes a main column: when every text band is
+        # rail-positioned (a narrow single-column page), the band IS the
+        # body — marking its top lines header would eat real content.
+        _has_main_band = any(
+            x0 >= furniture_col(width) for x0, _x1 in columns
+        )
+        # Rail-band columns: a rail-positioned band holding only short
+        # lines, beside a main body band and without figure art, is a
+        # margin rail top to bottom — not just at the top. Prose-length
+        # lines or figure art protect the column (margin notes, figure
+        # labels); label-only art-free rails are chrome.
+        _rail_drop_cols: set[int] = set()
+        if _has_main_band:
+            _fig_x = [(fb[0], fb[2]) for fb in fig_zones]
+            for _ci, (_cx0, _cx1) in enumerate(columns):
+                if _cx0 >= furniture_col(width):
+                    continue
+                _col = [ln for ln in lines
+                        if int(getattr(ln, "grid_col", -1)) == _ci
+                        and (ln.text or "").strip()]
+                if not _col:
+                    continue
+                if any(len(ln.text.strip()) >= REJOIN_MIN_TEXT_LEN
+                       for ln in _col):
+                    continue
+                if any(not (fx1 < _cx0 or fx0 > _cx1)
+                       for fx0, fx1 in _fig_x):
+                    continue
+                _rail_drop_cols.add(_ci)
         for _li, _ln in enumerate(lines):
-            _is_top_candidate = _ln.bbox[1] < _HDR_FRAC * _ph and len(_ln.text.strip()) < 80
-            _is_bot_candidate = _ln.bbox[3] > _ph - _HDR_FRAC * _ph and len(_ln.text.strip()) < 80
+            _is_top_candidate  = (_ln.bbox[1] < _hdr_frac
+                and len(_ln.text.strip()) < CHROME_MAX_LEN)
+            _is_bot_candidate  = (_ln.bbox[3] > _ph - _hdr_frac
+                and len(_ln.text.strip()) < CHROME_MAX_LEN)
             role = "none"
             nt = " ".join(_ln.text.strip().lower().split())
             # Rail header at top (grid_col in rail via profile col_snap) is furniture even without repetition — grid, not x literal.
             # Two guardrails keep real titles: repeats still collapse
             # (first-wins), but a unique bold/oversize masthead or a
             # section label is body content, never a margin label.
-            if _is_top_candidate and nt and _ln.grid_col in [i for i, (x0,x1) in enumerate(columns) if x0 < 0.15*width] and len(_ln.text.strip()) < 40:
+            if (
+                _is_top_candidate
+                and nt
+                and _has_main_band
+                and _ln.grid_col
+                in [
+                    i
+                    for i, (x0, x1) in enumerate(columns)
+                    if x0 < furniture_col(width)
+                ]
+                and len(_ln.text.strip()) < CHROME_MAX_LEN
+            ):
                 # use grid col, not x<0.15*width literal — rail band is where grid_col is rail
                 _seen = _SEEN_TOP.get(nt, [])
-                _is_repeat = any(abs(prev.bbox[0] - _ln.bbox[0]) < 12 for prev in _seen)
+                _is_repeat = any(
+                    abs(prev.bbox[0] - _ln.bbox[0]) < furniture_repeat_x(width)
+                    for prev in _seen
+                )
                 if _is_repeat or not (_title_like(_ln) or _section_label(_li)):
-                    role = "header"
+                    # No-evidence drops stay inside proven rails: a body
+                    # column's top line is content even when short, plain,
+                    # and unrepeated (p102/103/104/106/107/150 lost problem
+                    # text 1pt inside the top zone). Repeats collapse
+                    # anywhere; rail membership gates the rest. A list item
+                    # is content by construction (p43); section heads
+                    # classify 'none', so repeating head furniture still
+                    # collapses.
+                    _no_ev = (_is_repeat
+                              or _ln.grid_col in _rail_drop_cols) \
+                        and getattr(_ln, "bullet", "none") == "none"
+                    if _no_ev:
+                        role = "header"
                 _SEEN_TOP.setdefault(nt, []).append(_ln)
             elif _is_top_candidate and nt:
                 seen = _SEEN_TOP.get(nt, [])
-                is_repeat = any(abs(prev.bbox[0] - _ln.bbox[0]) < 12 for prev in seen)
+                is_repeat = any(
+                    abs(prev.bbox[0] - _ln.bbox[0])
+                    < furniture_repeat_x(width)
+                    for prev in seen
+                )
                 if is_repeat:
                     # Mark only this line: earlier occurrences stay untouched
                     # until finalize_furniture elects the single keeper, so
@@ -1456,12 +1782,22 @@ def segment_page(page) -> PageLayout:
                 _SEEN_TOP.setdefault(nt, []).append(_ln)
             elif _is_bot_candidate and nt:
                 seen = _SEEN_BOT.get(nt, [])
-                is_repeat = any(abs(prev.bbox[0] - _ln.bbox[0]) < 12 for prev in seen)
+                is_repeat = any(
+                    abs(prev.bbox[0] - _ln.bbox[0])
+                    < furniture_repeat_x(width)
+                    for prev in seen
+                )
                 if is_repeat:
                     # Same first-wins discipline as headers: repeats are
                     # marked here, the keeper is elected at finalize.
                     role = "footer"
                 _SEEN_BOT.setdefault(nt, []).append(_ln)
+            if _ln.grid_col in _rail_drop_cols:
+                # Full rail band (mid-page labels too, not just the top
+                # header): label-only art-free rail beside a main column.
+                # Rides the header role into the same drop below; repeats
+                # still collapse first-wins via the cache above.
+                role = "header"
             _ln.furniture_role = role  # type: ignore[attr-defined]
             for _s in _ln.spans:
                 _s.furniture_role = role  # type: ignore[attr-defined]
@@ -1474,8 +1810,8 @@ def segment_page(page) -> PageLayout:
         if lines and _grid_n_rows > 0:
             min_row = min(int(getattr(ln, "grid_row", 99)) for ln in lines)
             # Top furniture band: grid_row == min_row and near page top (profile-relative)
-            from learning_platform.pipeline.document.profile import FURNITURE_TOP_FRACTION as _FURN_FRAC
-            top_h = height * _FURN_FRAC
+            _furn_frac = furniture_top(height)
+            top_h = _furn_frac
             seen: dict[str, list] = {}
             for ln in lines:
                 nt = " ".join(ln.text.strip().lower().split())
@@ -1507,8 +1843,10 @@ def segment_page(page) -> PageLayout:
             # Re-stamp grid after furniture drop so row ids stay contiguous
             if len(lines) != len(_g.col_id):  # type: ignore[name-defined]
                 try:
-                    from learning_platform.pipeline.document.grid import build_page_grid as _rebuild
-                    _gr = _rebuild([ln.bbox for ln in lines])
+                    from learning_platform.pipeline.document.grid import (
+                        build_page_grid as _rebuild,
+                    )
+                    _gr = _rebuild([ln.bbox for ln in lines], width)
                     for _i, _ln in enumerate(lines):
                         _ln.grid_col = int(_gr.col_id[_i]) if _i < len(_gr.col_id) else -1
                         _ln.grid_row = int(_gr.row_id[_i]) if _i < len(_gr.row_id) else -1
@@ -1535,6 +1873,22 @@ def segment_page(page) -> PageLayout:
         except Exception:  # noqa: BLE001
             pass
     except Exception:  # noqa: BLE001 — scripts never block segmentation
+        pass
+    # Line-local re-mark (0.6): row medians poison lines whose own
+    # baseline differs (Table B '9.8s m2' froze 's' as none, and
+    # detect consumed it before resolve regrouped). Every line with
+    # its own small class is re-judged against its own baseline;
+    # size-uniform lines keep the row verdict (helper no-ops).
+    try:
+        from learning_platform.pipeline.document.scripts import (
+            mark_line_scripts as _remark_line,
+        )
+        for _ln in lines:
+            try:
+                _remark_line(_ln)
+            except Exception:  # noqa: BLE001 — keep row mark
+                pass
+    except Exception:  # noqa: BLE001 — remark never blocks segmentation
         pass
 
     # Text decorations (underline / strikethrough) from vector rules.
@@ -1574,7 +1928,8 @@ def segment_page(page) -> PageLayout:
                     continue
                 _ln.bars = [r for r in _vins
                             if r[0] <= _lx1 and r[2] >= _lx0
-                            and _ly0 - 1.5 * _grid_med_h <= r[1] <= _ly1 + 1.5 * _grid_med_h]
+                            and _ly0 - bar_assign_band(_grid_med_h)
+                            <= r[1] <= _ly1 + bar_assign_band(_grid_med_h)]
     except Exception:  # noqa: BLE001 — bars never block segmentation
         pass
 
@@ -1647,7 +2002,7 @@ def segment_page(page) -> PageLayout:
         is_art_gap = any(not (y1 < fb[1] or y0 > fb[3]) and not (b.bbox[2] < fb[0] or b.bbox[0] > fb[2]) for fb in _art_boxes_all) if _art_boxes_all else False
         if not is_art_gap:
             _pg_gaps.append(gap)
-    if len(_pg_gaps) < 4 and len(_pg_gaps_all) >= 4:
+    if len(_pg_gaps) < PROFILE_MIN_GAPS and len(_pg_gaps_all) >= PROFILE_MIN_GAPS:
         _pg_gaps = _pg_gaps_all
     _prof = _calibrate(_pg_gaps, med_h)
     _break_override: float | None = None
@@ -1668,19 +2023,20 @@ def segment_page(page) -> PageLayout:
     # voting strands short wrap tails ('object during a collision.') in a
     # neighboring band, shattering the sentence across columns.
     def col_of(box: tuple) -> int:
-        if (box[2] - box[0]) > _FULL_WIDTH_FRACTION * width:
+        if (box[2] - box[0]) > FULL_WIDTH_FRACTION * width:
             return 0
         _snap = _col_snap if _col_snap else med_h
         for i, (x0, x1) in enumerate(columns):
             if abs(box[0] - x0) <= _snap:
                 return i
+        _tol = col_assign_tol(_snap)
         for i, (x0, x1) in enumerate(columns):
-            if x0 - 2.0 <= box[0] <= x1 + 2.0:
+            if x0 - _tol <= box[0] <= x1 + _tol:
                 return i
         cx = (box[0] + box[2]) / 2.0
         best, best_d = 0, float("inf")
         for i, (x0, x1) in enumerate(columns):
-            if x0 - 2.0 <= cx <= x1 + 2.0:
+            if x0 - _tol <= cx <= x1 + _tol:
                 return i
             d = min(abs(cx - x0), abs(cx - x1))
             if d < best_d:
@@ -1713,7 +2069,7 @@ def segment_page(page) -> PageLayout:
         # Short centered row (display math, subscript shard): narrow and
         # starting well right of the body edge (tails start at x0≈144).
         w = ln.bbox[2] - ln.bbox[0]
-        return w < 0.5 * width and ln.bbox[0] > 0.3 * width
+        return w < equation_row_w(width) and ln.bbox[0] > equation_row_x(width)
 
     for ln in lines:
         if ln.reading_index == ln.stream_index:
@@ -1778,7 +2134,8 @@ def segment_page(page) -> PageLayout:
                 # Prefer the column whose x band overlaps the group's bbox center
                 _cx = (_lg_group.bbox[0] + _lg_group.bbox[2]) / 2.0 if _lg_group.bbox[2] > _lg_group.bbox[0] else 0.0
                 for _ci, _col in enumerate(layout.columns):
-                    if _col.x0 - 2.0 <= _cx <= _col.x1 + 2.0:
+                    _snap = col_assign_snap(width)
+                    if _col.x0 - _snap <= _cx <= _col.x1 + _snap:
                         _lg_col = _ci
                         break
                 else:
@@ -1824,7 +2181,8 @@ def segment_page(page) -> PageLayout:
                 _cx = ((_ro_group.bbox[0] + _ro_group.bbox[2]) / 2.0
                        if _ro_group.bbox[2] > _ro_group.bbox[0] else 0.0)
                 for _ci, _col in enumerate(layout.columns):
-                    if _col.x0 - 2.0 <= _cx <= _col.x1 + 2.0:
+                    _snap = col_assign_snap(width)
+                    if _col.x0 - _snap <= _cx <= _col.x1 + _snap:
                         _ro_col = _ci
                         break
                 else:
@@ -1840,6 +2198,8 @@ def segment_page(page) -> PageLayout:
     _add_art_blocks(page, layout, width, height, table_regions, art_kept)
     layout.census = _take_census(layout)
     _finish_census(layout, table_regions, text_blocks)
+    if isinstance(doc_units, dict) and doc_units:
+        layout.doc_units = dict(doc_units)
     return layout
 
 
@@ -1874,7 +2234,7 @@ def _finish_census(layout: PageLayout, table_regions, text_blocks) -> None:
         bhi = max(ln.bbox[3] for ln in blines)
         clo = min(ln.bbox[1] for ln in clines)
         chi = max(ln.bbox[3] for ln in clines)
-        if max(0.0, min(bhi, chi) - max(blo, clo)) / max(1.0, chi - clo) < 0.4:
+        if max(0.0, min(bhi, chi) - max(blo, clo)) / max(1.0, chi - clo) < INSET_BAND_RATIO:
             return False
         n = 0
         has_math = False
@@ -1890,7 +2250,7 @@ def _finish_census(layout: PageLayout, table_regions, text_blocks) -> None:
             if not ln.spans:
                 continue
             dom = max(ln.spans, key=lambda s: len(s.text))
-            if (page_med and abs(dom.size - page_med) / page_med <= 0.15
+            if (page_med and abs(dom.size - page_med) / page_med <= MERGE_SAME_SIZE_DRIFT_FRAC
                     and _re.fullmatch(r"[A-Za-z\s',;:\-.()—–’']+", ln.text.strip())):
                 n += 1
         # Prose inset (worked example) or math inset (solution steps):
@@ -1907,43 +2267,52 @@ def _finish_census(layout: PageLayout, table_regions, text_blocks) -> None:
         layout.census.band_roles = ["body"]
         return
     body_idx = -1
-    for i, col in enumerate(layout.columns):
-        if col.x0 < 100.0 and col.x1 <= 170.0:
+    _rail_x0 = census_rail_x0(layout.width)
+    _rail_x1 = census_rail_x1(layout.width)
+    _body_x = census_body_x(layout.width)
+    # Detected rail edge: the rightmost x1 among rail-shaped bands. The
+    # mixed-band test keys off this page-measured edge, never a fixed
+    # point. No rail band → the width-relative rail shape (same ruler
+    # as the rail test itself).
+    _rail_edge = max(
+        [c.x1 for c in layout.columns
+         if c.x0 < _rail_x0 and c.x1 <= _rail_x1],
+        default=_rail_x1)
+    for col in layout.columns:
+        if col.x0 < _rail_x0 and col.x1 <= _rail_x1:
             continue  # rail-shaped bands never own body, even when their
-            # vote pad spans the 144 edge (footer votes stretch the band)
-        # Cornell body edge: the band must START at 144 (±12), not merely
-        # span it — a rail+title glue band (54,188) spans 144 on pad alone
-        # while the true indented body starts at x0≈180 (08d p9).
-        if 132.0 <= col.x0 <= 156.0:
-            body_idx = i
-            break
+            # vote pad spans the body edge (footer votes stretch the band)
     if body_idx < 0:
-        # No Cornell body edge (Contents pages, worked examples indent to
-        # x0≈162–171): the body is where most ink lives. Table/formula
-        # bands start right of x0=200, so they can never win this.
+        # No dominant band claimed body: the body is where most ink
+        # lives. Table/formula bands start right of the left third, so
+        # they can never win this.
         cands = [(line_counts[i], i) for i, col in enumerate(layout.columns)
-                 if col.x0 < 200.0 and not (col.x0 < 100.0 and col.x1 <= 170.0)]
+                 if col.x0 < _body_x
+                 and not (col.x0 < _rail_x0 and col.x1 <= _rail_x1)]
         if cands:
             body_idx = max(cands)[1]
     body_col = layout.columns[body_idx] if 0 <= body_idx < len(layout.columns) else None
     for i, col in enumerate(layout.columns):
+        _band_tol = figure_band_tol(layout.grid_med_h or DEGENERATE_MED_H_PT)
         bw = max(1.0, col.x1 - col.x0)
         xs = [ln.bbox[0] for b in col.blocks for ln in b.lines]
-        if col.x0 < 100.0 and col.x1 <= 170.0:
+        if col.x0 < _rail_x0 and col.x1 <= _rail_x1:
             roles.append("rail")
-        elif any(x < 100.0 for x in xs) and any(x >= 130.0 for x in xs):
+        elif (any(x < _rail_x0 for x in xs)
+                and any(x >= _rail_edge for x in xs)):
             # Mixed band: rail furniture + content left edges glued by one
-            # vote chain (08d p9 title at x0=131 inside the rail band).
-            # Seats hold; RESOLVE owns the furniture/content split.
+            # vote chain. The split sits at the detected rail edge, so a
+            # title starting just inside the rail band still reads mixed
+            # at any page size. Seats hold; RESOLVE owns the split.
             roles.append("mixed")
         elif i == body_idx:
             roles.append("body")
-        elif col.x0 > 200.0 and any(
-                max(0.0, min(col.x1, rb[2]) - max(col.x0, rb[0])) >= 0.4 * bw
+        elif col.x0 > _body_x and any(
+                max(0.0, min(col.x1, rb[2]) - max(col.x0, rb[0])) >= inset_band(bw)
                 for rb in tab_boxes):
             roles.append("table")
-        elif any(max(0.0, min(col.x1, fb[2]) - max(col.x0, fb[0])) >= 0.4 * bw
-                 or col.x0 - 2.0 <= (fb[0] + fb[2]) / 2.0 <= col.x1 + 2.0
+        elif any(max(0.0, min(col.x1, fb[2]) - max(col.x0, fb[0])) >= inset_band(bw)
+                 or col.x0 - _band_tol <= (fb[0] + fb[2]) / 2.0 <= col.x1 + _band_tol
                  for fb in fig_boxes):
             roles.append("figure")
         elif _band_is_inset(col):
@@ -2002,7 +2371,7 @@ def _merge_bands(starts: list[float], width: float) -> list[tuple[float, float]]
         return [(0.0, width)]
     groups: list[list[float]] = [[starts[0]]]
     for x in starts[1:]:
-        if x - groups[-1][-1] <= max(40.0, 0.05 * width):
+        if x - groups[-1][-1] <= band_merge_gap(width):
             groups[-1].append(x)
         else:
             groups.append([x])
@@ -2012,16 +2381,16 @@ def _merge_bands(starts: list[float], width: float) -> list[tuple[float, float]]
     for g in groups:
         if len(g) != 1:
             continue
-        if all(abs(g[0] - x) > 80.0 for kept_band in kept for x in kept_band):
+        if all(abs(g[0] - x) > band_lone(width) for kept_band in kept for x in kept_band):
             kept.append(g)
     if not kept:
-        return [(min(starts), max(starts) + 60.0)]
-    bands = [(min(g), max(g) + 60.0) for g in kept]
+        return [(min(starts), max(starts) + band_pad(width))]
+    bands = [(min(g), max(g) + band_pad(width)) for g in kept]
     bands.sort()
     clamped: list[tuple[float, float]] = []
     for i, (x0, x1) in enumerate(bands):
         if i + 1 < len(bands):
-            x1 = min(x1, bands[i + 1][0] - 1.0)
+            x1 = min(x1, bands[i + 1][0] - art_contain(width))
         clamped.append((x0, x1))
     return clamped
 
@@ -2045,16 +2414,20 @@ def _to_blocks(bucket: list[Line], med_h: float, med_size: float, break_override
             # For bucket, use its own lines' grid, not page art boxes here; rely on grid jump
             art_gaps_idx.add(idx)
     text_gaps = [g for i, g in enumerate(gaps) if i not in art_gaps_idx]
-    gaps_for_med = text_gaps if len(text_gaps) >= 4 else gaps
+    gaps_for_med = text_gaps if len(text_gaps) >= PROFILE_MIN_GAPS else gaps
     # Few-gap buckets have no usable median: fall back to line height so
     # a 78pt gulf between two stubs (summary prompt + footer) still
     # breaks instead of becoming its own median. Medians of 1–3 samples
     # are noise, not leading. A median far above line height means a
     # sparse column (scattered strays), not wide leading — cap it, or
     # nothing in the column ever splits.
-    med_gap = sorted(gaps_for_med)[len(gaps_for_med) // 2] if len(gaps_for_med) >= 4 else med_h
+    med_gap = (
+        sorted(gaps_for_med)[len(gaps_for_med) // 2]
+        if len(gaps_for_med) >= PROFILE_MIN_GAPS
+        else med_h
+    )
     med_gap = med_gap or med_h
-    if med_gap > 2.0 * med_h:
+    if med_gap > block_gap_clamp(med_h):
         med_gap = med_h
     blocks: list[Block] = []
     current: list[Line] = []
@@ -2135,11 +2508,11 @@ def _break_native(prev: Line, ln: Line, gap: float, med_h: float, med_gap: float
     # unit). 35 chars covers band heads without touching wrapped prose
     # (paragraph lines run long; dialogue/poetry stanzas break per-line,
     # which matches their paragraphing).
-    if len(prev.text.strip()) < 35 or len(ln.text.strip()) < 35:
+    if len(prev.text.strip()) < REJOIN_MIN_TEXT_LEN or len(ln.text.strip()) < REJOIN_MIN_TEXT_LEN:
         return True
     if break_override:
-        return gap > max(0.67 * break_override, 0.6 * med_h)
-    return gap > max(1.0 * med_gap, 0.6 * med_h)
+        return gap > max(break_native(break_override), rejoin_break_med(med_h))
+    return gap > max(rejoin_break_gap_unit(med_gap), rejoin_break_med(med_h))
 
 
 def _size_class(line: Line) -> float:
@@ -2163,16 +2536,16 @@ def _looks_stacked(a: Line, b: Line, med_h: float) -> bool:
     if a.bullet != "none" or b.bullet != "none":
         return False
     ta, tb = a.text.strip(), b.text.strip()
-    if not ta or not tb or len(ta) > 8 or len(tb) > 8:
+    if not ta or not tb or len(ta) > STACKED_MAX_LEN or len(tb) > STACKED_MAX_LEN:
         return False
     gap = b.bbox[1] - a.bbox[3]
-    if not -1.0 <= gap <= 0.8 * med_h:
+    if not -rejoin_gap_floor(med_h) <= gap <= stacked_gap_below(med_h):
         return False
     narrow = min(a.bbox[2] - a.bbox[0], b.bbox[2] - b.bbox[0])
     if narrow <= 0:
         return False
     x_ov = min(a.bbox[2], b.bbox[2]) - max(a.bbox[0], b.bbox[0])
-    return x_ov >= 0.4 * narrow
+    return x_ov >= stacked_x_overlap(narrow)
 
 
 def _same_paragraph(prev: Line, ln: Line, med_h: float) -> bool:
@@ -2199,30 +2572,31 @@ def _same_paragraph(prev: Line, ln: Line, med_h: float) -> bool:
         # left edge or touch the predecessor; stacked suffixes returned
         # above. Parallel columns never share a bucket, so this guard
         # cannot split genuine flow.
-        if ln.bbox[0] > prev.bbox[2] + 20.0:
+        if ln.bbox[0] > prev.bbox[2] + rejoin_daylight(med_h):
             return False
         a, b = _size_class(prev), _size_class(ln)
-        if a and b and abs(a - b) / max(a, b) > 0.1:
+        if a and b and abs(a - b) / max(a, b) > REJOIN_SIZE_DRIFT_FRAC:
             return False
-        return (ln.bbox[1] - prev.bbox[3]) <= 1.0 * med_h
-    if abs(ln.bbox[0] - prev.bbox[0]) > 5.0:
+        return (ln.bbox[1] - prev.bbox[3]) <= rejoin_gap_ceil(med_h)
+    if abs(ln.bbox[0] - prev.bbox[0]) > rejoin_samex(med_h):
         return False
-    if (len(prev.text.strip()) < 35 or len(ln.text.strip()) < 35):
+    if (len(prev.text.strip()) < REJOIN_MIN_TEXT_LEN
+        or len(ln.text.strip()) < REJOIN_MIN_TEXT_LEN):
         if _looks_stacked(prev, ln, med_h):
             return True
         if _native_bi(prev) != _native_bi(ln):
             return False
     a, b = _size_class(prev), _size_class(ln)
-    if a and b and abs(a - b) / max(a, b) > 0.1:
+    if a and b and abs(a - b) / max(a, b) > REJOIN_SIZE_DRIFT_FRAC:
         return False
     gap = ln.bbox[1] - prev.bbox[3]
-    return -1.0 <= gap <= 1.0 * med_h
+    return -rejoin_gap_floor(med_h) <= gap <= head_pitch(med_h)
 
 
 def _break_gap(gap: float, med_h: float, med_gap: float, break_override: float | None = None) -> bool:
     if break_override:
-        return gap > max(break_override, 0.6 * med_h)
-    return gap > max(1.5 * med_gap, 0.6 * med_h)
+        return gap > max(break_override, rejoin_break_med(med_h))
+    return gap > max(rejoin_break_gap(med_gap), rejoin_break_med(med_h))
 
 
 def _line_med_h(*lines: Line) -> float:
@@ -2237,14 +2611,14 @@ def _break_indent(prev: Line, ln: Line, _indent_step: float | None = None) -> bo
     # outdent does not by itself (wrapped math, captions).
     # Calibrated when the page offers marker columns, else 1.5x the pair's
     # own median line height (legacy 15.0 at 10pt leading, now page-derived).
-    _step = _indent_step or 1.5 * _line_med_h(prev, ln)
+    _step = _indent_step or rejoin_indent_step(_line_med_h(prev, ln))
     return bool(_step > 0) and ln.bbox[0] - prev.bbox[0] > _step
 
 
 def _break_marker(prev: Line, ln: Line, med_h: float) -> bool:
     if ln.bullet == "none" or prev.bullet != "none":
         return False
-    return (ln.bbox[1] - prev.bbox[3]) > 1.0 * med_h
+    return (ln.bbox[1] - prev.bbox[3]) > break_min(med_h)
 
 
 def _has_bold_label_generic(ln) -> bool:
@@ -2257,7 +2631,11 @@ def _has_bold_label_generic(ln) -> bool:
             return True
         if s.text.strip() and s.is_bold:
             before = t.split(":", 1)[0]
-            if before and any(ss.is_bold for ss in ln.spans if before.strip()[:10] in ss.text):
+            if before and any(
+                ss.is_bold
+                for ss in ln.spans
+                if before.strip()[:HEAD_SCAN_WINDOW_CHARS] in ss.text
+            ):
                 return True
             break
     return _TERM_COLON_RE.match(t) is not None and any(s.is_bold for s in ln.spans)
@@ -2299,7 +2677,11 @@ def _break_definition(prev: Line, ln: Line, med_h: float) -> bool:
             if s.text.strip() and s.is_bold:
                 # Bold term without colon yet — check combined text up to colon
                 before = t.split(":", 1)[0]
-                if before and any(ss.is_bold for ss in ln_.spans if before.strip()[:10] in ss.text):
+                if before and any(
+                    ss.is_bold
+                    for ss in ln_.spans
+                    if before.strip()[:HEAD_SCAN_WINDOW_CHARS] in ss.text
+                ):
                     return True
                 break
         return _TERM_COLON_RE.match(t) is not None and any(s.is_bold for s in ln_.spans)
@@ -2311,7 +2693,7 @@ def _break_definition(prev: Line, ln: Line, med_h: float) -> bool:
     gap = ln.bbox[1] - prev.bbox[3]
     # Definition rows split even at tight leading (gap ≤1×med_h still breaks
     # when both sides carry bold-label evidence); only overlapping lines stay.
-    if gap < -1.0:
+    if gap < -stack_touch_tol(med_h):
         return False
     return True
 
@@ -2321,10 +2703,10 @@ def _break_style(prev: Line, ln: Line, med_h: float) -> bool:
     stacked fraction's pieces legitimately change size across a tiny gap."""
     if prev.symbol_ink or ln.symbol_ink:
         return False
-    if (ln.bbox[1] - prev.bbox[3]) <= 0.5 * med_h:
+    if (ln.bbox[1] - prev.bbox[3]) <= rejoin_style_gap(med_h):
         return False
     a, b = _size_class(prev), _size_class(ln)
-    if a and b and abs(a - b) / max(a, b) > 0.15:
+    if a and b and abs(a - b) / max(a, b) > MERGE_SAME_SIZE_DRIFT_FRAC:
         return True
     pa = all(s.is_bold for s in prev.spans if s.text.strip())
     la = all(s.is_bold for s in ln.spans if s.text.strip())
@@ -2342,7 +2724,7 @@ def _demote_subscript_markers(lines: list[Line], med_size: float) -> None:
     content ('• e' at body size) is untouched. med_size is kept as a
     fallback for lines Pass 0 never saw (unplaced rows).
     """
-    floor = 0.8 * med_size if med_size else 0.0
+    floor = script_size_floor(med_size) if med_size else 0.0
     for ln in lines:
         if ln.bullet == "none":
             continue
@@ -2381,12 +2763,16 @@ def _fix_indent_subordination(bucket: list[Line], indent_step: float | None = No
         return
     base = min(ln.bbox[0] for ln in markers)
     _med = _line_med_h(*bucket)
-    step = float(indent_step) if indent_step and indent_step > 0.1 * _med else 1.5 * _med
+    step = (
+        float(indent_step)
+        if indent_step and indent_step > indent_noise(_med)
+        else rejoin_indent_step(_med)
+    )
     for ln in markers:
         d = ln.bbox[0] - base
         # Derived level, but keep bullet field as is — emit derives level from x directly
         # Only ensure o/• at deeper x stay bullet-marked (don't demote)
-        if d > 0.7 * step and ln.bullet == "bullet":
+        if d > indent_subord(step) and ln.bullet == "bullet":
             ln.bullet = "sub"
 
 
@@ -2409,14 +2795,14 @@ def _is_heading_like(line: Line, med_size: float) -> bool:
     sizes = [s.size for s in line.spans if s.size > 0]
     if not sizes:
         return False
-    big = max(sizes) > 1.2 * med_size
+    big = max(sizes) > rejoin_heading_size(med_size)
     text = line.text.strip()
     all_bold = all(s.is_bold for s in line.spans)
     # A fully-bold line is a heading unless it reads as a body sentence
     # (long + terminal punctuation). The old 80-char cap demoted real
     # subsection titles ("Slopes, y-Intercepts, ...", 82 chars).
     bold_title = all_bold and (
-        len(text) < 100 or not text.endswith((".", "!", "?", ":", ";"))
+        len(text) < REJOIN_HEADING_MAX_LEN or not text.endswith((".", "!", "?", ":", ";"))
     )
     return bool(big or bold_title)
 
@@ -2459,16 +2845,19 @@ def _collect_art_boxes(page, width: float, height: float,
             continue
         box = (float(r.x0), float(r.y0), float(r.x1), float(r.y1))
         w, h = box[2] - box[0], box[3] - box[1]
-        if w > 0.04 * width and h > 0.025 * height and w < 0.95 * width and h < 0.95 * height:
+        if (w > art_min_w(width)
+            and h > art_min_h(height)
+            and w < art_max_span(width)
+            and h < art_max_span(height)):
             boxes.append(box)
 
     def strictly_contains(outer: tuple, inner: tuple) -> bool:
         return (
             outer != inner
-            and outer[0] <= inner[0] + 1.0
-            and outer[1] <= inner[1] + 1.0
-            and outer[2] >= inner[2] - 1.0
-            and outer[3] >= inner[3] - 1.0
+            and outer[0] <= inner[0] + art_contain(width)
+            and outer[1] <= inner[1] + art_contain(height)
+            and outer[2] >= inner[2] - art_contain(width)
+            and outer[3] >= inner[3] - art_contain(height)
         )
 
     from learning_platform.pipeline.document.tables import find_table_regions
@@ -2479,8 +2868,10 @@ def _collect_art_boxes(page, width: float, height: float,
 
     def inside_table(box: tuple) -> bool:
         for rb in region_boxes:
-            if (box[0] >= rb[0] - 1.0 and box[1] >= rb[1] - 1.0
-                    and box[2] <= rb[2] + 1.0 and box[3] <= rb[3] + 1.0):
+            if (box[0] >= rb[0] - art_contain(width)
+                    and box[1] >= rb[1] - art_contain(height)
+                    and box[2] <= rb[2] + art_contain(width)
+                    and box[3] <= rb[3] + art_contain(height)):
                 return True
         return False
 
@@ -2495,7 +2886,7 @@ def _collect_art_boxes(page, width: float, height: float,
             _areas = sorted((b[2]-b[0])*(b[3]-b[1]) for b in boxes)
             _med = _areas[len(_areas)//2] if _areas else 0
             # Keep any box with area >5× median (plot vs ticks) — grid/profile, not fixed pt
-            if _med and any(a > 5*_med for a in _areas):
+            if _med and any(a > art_outlier(_med) for a in _areas):
                 # Large plot will be kept via lone, not filtered as table frame
                 pass
     except Exception:
@@ -2547,7 +2938,7 @@ def _collect_art_boxes(page, width: float, height: float,
     # Lattice regions outrank everything (they carry row/col dims);
     # old-path frames overlapping a region are the same table, not a second.
     tables = [b for b in tables
-              if not any(iou(b, rb) > 0.5 for rb in region_boxes)]
+              if not any(iou(b, rb) > ART_REGION_OVERLAP_RATIO for rb in region_boxes)]
     cands: list[tuple[tuple, object, int]] = (
         [(b, BlockKind.TABLE, 1) for b in tables]
         + [(b, BlockKind.FIGURE, 2) for b in imaged]
@@ -2558,7 +2949,7 @@ def _collect_art_boxes(page, width: float, height: float,
     for box, kind, _rank in cands:
         dup = False
         for i, (kb, _kk) in enumerate(kept):
-            if iou(box, kb) > 0.7:
+            if iou(box, kb) > ART_IOU_RATIO:
                 kbx = (min(kb[0], box[0]), min(kb[1], box[1]),
                        max(kb[2], box[2]), max(kb[3], box[3]))
                 kept[i] = (kbx, _kk)  # higher-rank kind wins; box is the union
@@ -2598,10 +2989,10 @@ def _verify_tables(table_regions, text_blocks) -> list[dict]:
                     or sum(len(r) for r in grid) or 1)
         nonempty = sum(1 for row in grid for c in row if str(c).strip())
         coverage = nonempty / total if total else 0.0
-        verified = bool(coverage >= 0.25 and n_inside >= 2)
+        verified = bool(coverage >= TABLE_COVERAGE_MIN_FRAC and n_inside >= TABLE_MIN_LINES)
         out.append({"bbox": [round(float(v), 1) for v in rb],
                     "rows": int(reg.get("rows", 0)), "cols": int(reg.get("cols", 0)),
-                    "coverage": round(coverage, 3), "n_lines": n_inside,
+                    "coverage": round(coverage, TWIN_ROUND_NDIGITS), "n_lines": n_inside,
                     "verified": verified})
     return out
 
@@ -2623,7 +3014,7 @@ def _stub_ok(ln) -> bool:
     if getattr(ln, "bullet", "none") != "none":
         return False
     t = (ln.text or "").strip()
-    if not t or len(t) > 30:
+    if not t or len(t) > REJOIN_STUB_MAX_LEN:
         return False
     return not _is_sentence_lite(t)
 
@@ -2721,19 +3112,19 @@ def _matrixed_groups(
     claimed: set[int] = set()
     headers: list[tuple[int, list[int], list, list]] = []
     for r in sorted(by_row.keys()):
-        if r < 3:
+        if r < MATRIXED_FURNITURE_TOP_ROWS:
             continue
         lns = by_row[r]
         if len(lns) < 2 or not all(_stub_ok(ln) for ln in lns):
             continue
         cols = _cols_of(lns)
-        if len(cols) >= 3:
+        if len(cols) >= MATRIXED_MIN_COLS:
             # Header may split across two adjacent grid rows (page8:
             # 'Desired Constant' above 'Quantity Equation (Known) Measured').
             # Absorb the row above when it holds >=2 stubs sharing bands.
             pre: list = []
             pr = r - 1
-            if pr in by_row and pr >= 3:
+            if pr in by_row and pr >= MATRIXED_FURNITURE_TOP_ROWS:
                 plns = by_row[pr]
                 if (len(plns) >= 2 and all(_stub_ok(ln) for ln in plns)
                         and not any(id(ln) in claimed for ln in plns)):
@@ -2805,7 +3196,7 @@ def _matrixed_groups(
                 if not (float(rb[3]) < cy0 or float(rb[1]) > cy1):
                     # Same band: check x overlap too (fraction of candidate).
                     ov = (min(float(rb[2]), cx1) - max(float(rb[0]), cx0))
-                    if ov > 0.3 * (cx1 - cx0):
+                    if ov > matrixed_overlap(cx1 - cx0):
                         vetoed = True
                         break
             except Exception:
@@ -2992,7 +3383,7 @@ def _rowonly_groups(lines: list, table_regions, art_boxes, med_h: float) -> list
     except (TypeError, ValueError):
         regions = []
     try:
-        pad = 0.5 * float(med_h) if med_h and med_h > 0 else 0.0
+        pad = rowonly_pad(float(med_h)) if med_h and med_h > 0 else 0.0
         art = [tuple(float(v) for v in b) for b in (art_boxes or [])]
     except (TypeError, ValueError):
         art, pad = [], 0.0
@@ -3030,22 +3421,22 @@ def _rowonly_groups(lines: list, table_regions, art_boxes, med_h: float) -> list
         for ln in lns:
             r = int(getattr(ln, "grid_row", -1))
             if r < 0:
-                if len(run) >= 3:
+                if len(run) >= QUORUM_MIN_COUNT:
                     out.append(run)
                 run, last_row = [], -1
                 continue
             if _inside_any(ln, regions) or _inside_any(ln, art):
-                if len(run) >= 3:
+                if len(run) >= QUORUM_MIN_COUNT:
                     out.append(run)
                 run, last_row = [], -1
                 continue
             if run and r != last_row + 1:
-                if len(run) >= 3:
+                if len(run) >= QUORUM_MIN_COUNT:
                     out.append(run)
                 run, last_row = [], -1
             run.append(ln)
             last_row = r
-        if len(run) >= 3:
+        if len(run) >= QUORUM_MIN_COUNT:
             out.append(run)
     groups: list = []
     for run in out:
@@ -3059,7 +3450,7 @@ def _rowonly_groups(lines: list, table_regions, art_boxes, med_h: float) -> list
                 seg.append(cur_ln)
         segs.append(seg)
         for piece in segs:
-            if len(piece) < 3:
+            if len(piece) < QUORUM_MIN_COUNT:
                 continue
             try:
                 if _lane_count(piece) >= len(piece):
@@ -3070,7 +3461,7 @@ def _rowonly_groups(lines: list, table_regions, art_boxes, med_h: float) -> list
                 continue
             if len(_gaps) >= 2:
                 _mn = min(_gaps)
-                if _mn <= 0 or max(_gaps) / _mn > 4.0:
+                if _mn <= 0 or max(_gaps) / _mn > RHYTHM_MAX_RATIO:
                     continue  # arrhythmic pitch: debris, not a stack
             grid_rows = [int(getattr(ln, "grid_row", -1)) for ln in piece]
             grid_rows = [int(getattr(ln, "grid_row", -1)) for ln in piece]
@@ -3111,10 +3502,14 @@ def _add_art_blocks(page, layout: PageLayout, width: float, height: float,
     # they own labels (callouts attach to the frame) and panel structure
     # is a census-phase concern, not a segment drop rule.
     def strictly_inside(inner: tuple, outer: tuple) -> bool:
+        _xtol = art_contain(width)
+        _ytol = art_contain(height)
         return (
             inner != outer
-            and inner[0] >= outer[0] - 1.0 and inner[1] >= outer[1] - 1.0
-            and inner[2] <= outer[2] + 1.0 and inner[3] <= outer[3] + 1.0
+            and inner[0] >= outer[0] - _xtol
+            and inner[1] >= outer[1] - _ytol
+            and inner[2] <= outer[2] + _xtol
+            and inner[3] <= outer[3] + _ytol
         )
 
     # Dim-less old-path tables are ruled art frames, not data: normalize
@@ -3139,8 +3534,9 @@ def _add_art_blocks(page, layout: PageLayout, width: float, height: float,
         if not layout.columns:
             return 0
         cx = (box[0] + box[2]) / 2.0
+        _snap = col_assign_snap(width)
         for i, col in enumerate(layout.columns):
-            if col.x0 - 2.0 <= cx <= col.x1 + 2.0:
+            if col.x0 - _snap <= cx <= col.x1 + _snap:
                 return i
         best, best_d = 0, float("inf")
         for i, col in enumerate(layout.columns):
@@ -3153,19 +3549,19 @@ def _add_art_blocks(page, layout: PageLayout, width: float, height: float,
         rows, cols, cells = 0, 0, []
         if kind == BlockKind.TABLE:
             for reg in table_regions:
-                if _iou(box, reg["bbox"]) > 0.5:
+                if _iou(box, reg["bbox"]) > ART_REGION_OVERLAP_RATIO:
                     rows, cols = reg["rows"], reg["cols"]
                     cells = cleaned_cells(reg)
                     break
         layout.columns[_art_column(box)].blocks.append(
-            Block(kind=kind, bbox=box, role_confidence=0.6, unresolved=True,
+            Block(kind=kind, bbox=box, role_confidence=ROLE_CONF_UNRESOLVED, unresolved=True,
                    table_rows=rows, table_cols=cols, table_cells=cells)
         )
     for reg in table_regions:
-        if not any(_iou(reg["bbox"], kb) > 0.5 for kb, _kk in kept):
+        if not any(_iou(reg["bbox"], kb) > ART_REGION_OVERLAP_RATIO for kb, _kk in kept):
             layout.columns[_art_column(reg["bbox"])].blocks.append(
                 Block(kind=BlockKind.TABLE, bbox=reg["bbox"],
-                       role_confidence=0.6, unresolved=True,
+                       role_confidence=ROLE_CONF_UNRESOLVED, unresolved=True,
                        table_rows=reg["rows"], table_cols=reg["cols"],
                        table_cells=cleaned_cells(reg))
             )

@@ -4,10 +4,15 @@ For every grid row: the row baseline is the median origin-y of the
 row's dominant-size spans; every span is marked by displacement and
 size *ratio* only. No absolute points, no text reads, no wordlists:
 
-- SUPER: origin above baseline by > 0.15 dominant units, relatively smaller
-- SUB: origin below baseline by > 0.15 dominant units, relatively smaller
+- SUPER: origin above baseline past the perception floor, relatively smaller
+- SUB: origin below baseline past the perception floor, relatively smaller
 - ARROW: detached vector-arrow glyph, full size
 - none: everything else (words and on-baseline ink stay unmarked)
+
+Stacked-pair repair: two small-class spans at the same x with one
+directly below the other demote lower→sub only when the lower hangs
+at/below its owning full-size base (denominator ink) — pairs riding
+above their base (towers) or with no base keep super/super.
 
 Marks land per-span (Span.script_role/dy/r). Attachment (which base
 letter a script belongs to) stays positional at use sites: nearest
@@ -16,10 +21,17 @@ on-baseline ink leftward in the same row.
 from __future__ import annotations
 
 import statistics
-from collections import Counter
-from collections import defaultdict
+from collections import Counter, defaultdict
 
-DISPLACE_PITCH = 0.15  # baseline-relative displacement proving a script
+from learning_platform.pipeline.document.profile import (
+    DEGENERATE_MED_SIZE_PT,
+    SCRIPT_BEST_GAP_FRAC,
+    SCRIPT_TAIL_MAX_LEN,
+    stacked_gap_below,
+    stacked_x_overlap,
+    TWIN_ROUND_NDIGITS,
+    script_noise_floor,
+)
 
 
 def _origin_y(span) -> float:
@@ -44,7 +56,7 @@ def _row_size_split(sizes: list[float]) -> tuple[float, float]:
     """
     vals = sorted({round(float(s), 1) for s in sizes if s and s > 0})
     if len(vals) < 2:
-        body = vals[0] if vals else 10.0
+        body = vals[0] if vals else DEGENERATE_MED_SIZE_PT
         return body, body
     best_i, best_gap = -1, 0.0
     for i in range(len(vals) - 1):
@@ -54,9 +66,83 @@ def _row_size_split(sizes: list[float]) -> tuple[float, float]:
         gap = (vals[i + 1] - lo) / lo
         if gap > best_gap:
             best_gap, best_i = gap, i
-    if best_i < 0 or best_gap < 0.08:
+    if best_i < 0 or best_gap < SCRIPT_BEST_GAP_FRAC:
         return vals[-1], vals[-1]
     return vals[-1], vals[best_i]
+
+
+def mark_line_scripts(ln) -> bool:
+    """Re-mark one regrouped line against its own baseline.
+
+    Fenced table lines are assembled in resolve from spans marked in
+    foreign line contexts (Table B ``9.8s m2``: the ``s`` sat on a
+    foreign baseline at mark time and froze as none). A line carrying
+    its own small class re-marks every span from its own baseline;
+    size-uniform lines keep their segment verdict (untouched).
+
+    UNIFORM-LINE SKIP (deliberate gap — do not "fix" without a
+    battery): a size-uniform line keeps its row verdicts because
+    script ink is small by definition: no small class ⇒ no sub/super
+    ink to mark, and bases need no marks. This is checked at use
+    time, not assumed: marking keys on each regrouped line's OWN
+    spans, so a line that gains a small span through regrouping is no
+    longer uniform when remarked and gets judged. The skip therefore
+    cannot strand script ink.
+
+    Returns True when any role changed. Same helpers, same floor —
+    no new gates.
+    """
+    lspans = list(getattr(ln, "spans", []) or [])
+    if not lspans:
+        return False
+    lsizes = [round(float(getattr(s, "size", 0) or 0), 1) for s in lspans]
+    lbody, lsmall = _row_size_split(lsizes)
+    ldom = lbody or DEGENERATE_MED_SIZE_PT
+    if not (lsmall < ldom):
+        return False
+    lcand = [_origin_y(s) for s in lspans
+             if round(float(getattr(s, "size", 0) or 0), 1) == ldom]
+    if not lcand:
+        return False
+    base = statistics.median(lcand)
+    noise = script_noise_floor(ldom)
+    changed = False
+    for s in lspans:
+        try:
+            t = str(getattr(s, "text", ""))
+            sz = round(float(getattr(s, "size", 0) or 0), 1)
+            oy = _origin_y(s)
+            bare = t.strip().replace(" ", "")
+            nospace = bare.replace(" ", "")
+            if ("\uf072" in t or bare in ("→", "←", "↑", "↓", "^")) and bare:
+                role = "arrow"
+            elif bare and all(c in "*†‡" for c in bare):
+                # Footnote mark (1.4): raised small '*'/'†'/'‡' is print
+                # apparatus pointing at a legend line, never a script.
+                # Ink stays (text untouched); only the role is withheld
+                # so the tree renders it literally and never attaches
+                # it (C* not C^{*}). Full-size '*' never reached the
+                # gate anyway — this changes raised marks only.
+                role = "none"
+            elif (bare and sz <= lsmall and lsmall < ldom
+                    and len(nospace) <= SCRIPT_TAIL_MAX_LEN
+                    and abs(base - oy) > noise):
+                role = "super" if oy < base else "sub"
+            else:
+                role = "none"
+            if getattr(s, "script_role", "none") != role:
+                s.script_role = role
+                changed = True
+            s.script_dy = round((base - oy) / ldom if ldom else 0.0,
+                                TWIN_ROUND_NDIGITS)
+            s.script_r = round((sz / ldom) if ldom else 1.0,
+                               TWIN_ROUND_NDIGITS)
+            if role != "none":
+                # Declared Span field: setattr cannot fail, no guard.
+                s.baseline_shift = float(base - oy)
+        except Exception:
+            pass
+    return changed
 
 
 def mark_row_scripts(lines: list) -> dict[int, dict]:
@@ -73,41 +159,187 @@ def mark_row_scripts(lines: list) -> dict[int, dict]:
             continue
         sizes = [round(float(getattr(s, "size", 0) or 0), 1) for s in spans]
         body, small_top = _row_size_split(sizes)
-        dom = body or Counter(sizes).most_common(1)[0][0] or 10.0
+        dom = body or Counter(sizes).most_common(1)[0][0] or DEGENERATE_MED_SIZE_PT
         cand = [_origin_y(s) for s in spans
                 if round(float(getattr(s, "size", 0) or 0), 1) == dom]
         base = statistics.median(cand) if cand else 0.0
-        # Body-text noise floor: the row's own dominant-size spread.
-        # A small-class span marks only as an outlier beyond it.
-        body_dys = sorted(abs(base - _origin_y(s)) for s in spans
-                          if round(float(getattr(s, "size", 0) or 0), 1) == dom)
-        noise = body_dys[int(0.9 * (len(body_dys) - 1))] if body_dys else 0.0
-        noise = max(noise, 0.05 * dom)
+        # Noise is the physiological floor only (0.05 dominant units ≈
+        # 0.5pt at body: single-glyph perception + print noise). No
+        # quantile, no dominance bar — a raised glyph is a raised glyph.
+        noise = script_noise_floor(dom)
         evidence[row] = {"dom": dom, "base": base}
-        for s in spans:
-            role, dy, r = "none", 0.0, 1.0
-            try:
-                t = str(getattr(s, "text", ""))
-                sz = round(float(getattr(s, "size", 0) or 0), 1)
-                oy = _origin_y(s)
-                r = (sz / dom) if dom else 1.0
-                dy = (base - oy) / dom if dom else 0.0
-                bare = t.strip().replace(" ", "")
-                nospace = bare.replace(" ", "")
-                if ("\uf072" in t or bare in ("→", "←", "↑", "↓", "^")) and bare:
-                    role = "arrow"
-                elif (bare and sz <= small_top and small_top < dom
-                        and len(nospace) <= 4 and abs(base - oy) > noise):
-                    # Small-class outlier beyond the row's own noise floor.
-                    # Ship measured geometry through the existing channel.
-                    role = "super" if oy < base else "sub"
+        for ln in lns:
+            lspans = list(getattr(ln, "spans", []) or [])
+            if not lspans:
+                continue
+            # Own-baseline marking: a grid row can pool many baselines
+            # (a whole ruled table shares one id), and the row-median
+            # base then sits on another line's baseline — every raised
+            # glyph below it reads sub (Table A 10^{30} fused as _{30}).
+            # A line with its own small class marks against its own
+            # baseline; size-uniform lines keep the row values (their
+            # gate fails either way, so behavior there is unchanged).
+            lsizes = [round(float(getattr(s, "size", 0) or 0), 1)
+                      for s in lspans]
+            lbody, lsmall = _row_size_split(lsizes)
+            ldom = lbody or dom
+            lcand = [_origin_y(s) for s in lspans
+                     if round(float(getattr(s, "size", 0) or 0), 1)
+                     == ldom]
+            if lsmall < ldom and lcand:
+                use_dom = ldom
+                use_base = statistics.median(lcand)
+                use_small = lsmall
+                use_noise = script_noise_floor(ldom)
+            else:
+                use_dom, use_base, use_small, use_noise = \
+                    dom, base, small_top, noise
+            for s in lspans:
+                role, dy, r = "none", 0.0, 1.0
+                try:
+                    t = str(getattr(s, "text", ""))
+                    sz = round(float(getattr(s, "size", 0) or 0), 1)
+                    oy = _origin_y(s)
+                    r = (sz / use_dom) if use_dom else 1.0
+                    dy = (use_base - oy) / use_dom if use_dom else 0.0
+                    bare = t.strip().replace(" ", "")
+                    nospace = bare.replace(" ", "")
+                    if ("\uf072" in t or bare in ("→", "←", "↑", "↓", "^")) and bare:
+                        role = "arrow"
+                    elif bare and all(c in "*†‡" for c in bare):
+                        # Footnote mark (1.4) — see mark_line_scripts:
+                        # raised '*'/'†'/'‡' never takes a script role.
+                        role = "none"
+                    elif (bare and sz <= use_small and use_small < use_dom
+                            and len(nospace) <= SCRIPT_TAIL_MAX_LEN
+ and abs(use_base - oy) > use_noise):
+                        # Small-class span displaced past the perception
+                        # floor marks by side alone. Ship measured geometry
+                        # through the existing channel.
+                        role = "super" if oy < use_base else "sub"
+                        try:
+                            s.baseline_shift = float(use_base - oy)
+                        except Exception:
+                            pass
+                    s.script_role = role
+                    s.script_dy = round(dy, TWIN_ROUND_NDIGITS)
+                    s.script_r = round(r, TWIN_ROUND_NDIGITS)
+                except Exception:
+                    pass
+        # Stacked-pair repair (same row): two small-class spans at the
+        # same x, one directly below the other, demote lower→sub ONLY
+        # with proof of denominator ink: (a) an overlapping full-size
+        # base whose vertical center sits at/above the lower's
+        # (towers ride wholly above their base and keep super/super),
+        # or (b) no base but the pair threading the nearest body-size
+        # line's writing line (bare stacked 1-over-2). Unproven pairs
+        # keep super/super — marks never guess, the tree decides.
+        # Geometry proves it, never content: x-overlap, strictly lower
+        # origin, touching baselines. dy re-anchors to the upper sibling
+        # so the sub-below invariant holds (dy has no other consumers).
+        _sups = [s for s in spans if s.script_role == "super"]
+        for _a in _sups:
+            for _b in _sups:
+                if _b is _a or _origin_y(_b) <= _origin_y(_a):
+                    continue
+                _aw = max(_a.bbox[2] - _a.bbox[0], 0.1)
+                _bw = max(_b.bbox[2] - _b.bbox[0], 0.1)
+                if (min(_a.bbox[2], _b.bbox[2]) - max(_a.bbox[0], _b.bbox[0])
+                        < stacked_x_overlap(min(_aw, _bw))):
+                    continue
+                _ah = max(_a.bbox[3] - _a.bbox[1], 0.1)
+                if _b.bbox[1] - _a.bbox[3] > stacked_gap_below(_ah):
+                    continue
+                # Ownership (1.2): nearest full-size alnum span whose
+                # x-range contains the pair's x-center. Same search
+                # shape as the tree's base lookup, local to this pass.
+                _pcx = (_a.bbox[0] + _a.bbox[2]
+                        + _b.bbox[0] + _b.bbox[2]) / 4.0
+                _mid = (_a.bbox[1] + _a.bbox[3]
+                        + _b.bbox[1] + _b.bbox[3]) / 4.0
+                _own = None
+                _own_d = 0.0
+                for _s in spans:
+                    if _s is _a or _s is _b:
+                        continue
+                    if getattr(_s, "is_marker", False):
+                        continue
+                    _st = str(getattr(_s, "text", "") or "").strip()
+                    if not any(_c.isalnum() for _c in _st):
+                        continue
                     try:
-                        s.baseline_shift = float(base - oy)
+                        _ssz = round(float(getattr(_s, "size", 0) or 0), 1)
                     except Exception:
-                        pass
-                s.script_role = role
-                s.script_dy = round(dy, 3)
-                s.script_r = round(r, 3)
-            except Exception:
-                pass
+                        continue
+                    if _ssz <= small_top:
+                        continue  # small ink never owns (row split,
+                        # not dom: a lone outlier can inflate dom)
+                    try:
+                        _bx0 = float(_s.bbox[0])
+                        _bx1 = float(_s.bbox[2])
+                        _bcy = (float(_s.bbox[1])
+                                + float(_s.bbox[3])) / 2.0
+                    except Exception:
+                        continue
+                    if not (_bx0 <= _pcx <= _bx1):
+                        continue
+                    _d = abs(_bcy - _mid)
+                    if _own is None or _d < _own_d:
+                        _own, _own_d = _s, _d
+                if _own is None:
+                    # Bare pair (1.2): no overlapping base — judge
+                    # against the nearest body-size line in the row
+                    # (the pair's own equation line). The row median
+                    # drags under a second baseline (03h vectors: the
+                    # stacked 1-over-2 reads super/super against a
+                    # 213.6 median while its equation writes at 204),
+                    # so the row median cannot judge. Halves on
+                    # opposite sides of the neighbor writing line are
+                    # a fraction; a pair wholly above/below it is a
+                    # tower and keeps super/super. Same-row lines share
+                    # a grid band, so 'nearest' cannot roam.
+                    try:
+                        _oya = float(_origin_y(_a))
+                        _oyb = float(_origin_y(_b))
+                    except Exception:
+                        continue
+                    _lbase, _lclaw = None, 0.0
+                    for _ln in lns:
+                        try:
+                            _lo = [_origin_y(_s)
+                                   for _s in (getattr(_ln, 'spans', None)
+                                              or [])
+                                   if (getattr(_s, 'text', None) or '')
+                                   .strip()
+                                   and round(float(getattr(_s, 'size', 0)
+                                                   or 0), 1) > small_top]
+                        except Exception:
+                            continue
+                        if not _lo:
+                            continue
+                        _lb = sorted(_lo)[len(_lo) // 2]
+                        _ld = abs(_lb - (_oya + _oyb) / 2.0)
+                        if _lbase is None or _ld < _lclaw:
+                            _lbase, _lclaw = _lb, _ld
+                    if (_lbase is not None
+                            and _oya < _lbase and _oyb > _lbase):
+                        pass  # fraction: fall through to demote
+                    elif _oya < base and _oyb > base:
+                        pass  # row baseline threads it: demote
+                    else:
+                        continue
+                else:
+                    try:
+                        _ocy = (float(_own.bbox[1])
+                                + float(_own.bbox[3])) / 2.0
+                        _lcy = (float(_b.bbox[1])
+                                + float(_b.bbox[3])) / 2.0
+                    except Exception:
+                        continue
+                    if _lcy < _ocy:
+                        continue  # lower rides above base: tower, keep
+                _b.script_role = "sub"
+                if dom:
+                    _b.script_dy = round((_origin_y(_a) - _origin_y(_b)) / dom,
+                                         TWIN_ROUND_NDIGITS)
     return evidence
