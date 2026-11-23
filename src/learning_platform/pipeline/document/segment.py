@@ -697,19 +697,24 @@ def _horizontal_rules(page) -> list[tuple[float, float, float, float]]:
             if x1 - x0 < rule_min_len(_pw):
                 continue  # dots/dashes carry no decoration
             rules.append((x0, y, x1, thick if thick > 0 else width))
-    # One rule per stroke: overlapping duplicates from layered
-    # fills collapse to the widest span.
+    # One rule per stroke: coincident duplicates from layered
+    # fills collapse to the widest span. Coincident means the same
+    # visible line — same height, same ends, each within a stroke
+    # width. Mere x-overlap never merges (a short vinculum touching
+    # a long gridline's band in x is two printed lines, not one).
     rules.sort()
     merged: list[tuple[float, float, float, float]] = []
     for x0, y, x1, th in rules:
         if merged:
-            _mtol = max(merged[-1][3], th)
-            if (abs(y - merged[-1][1]) <= _mtol
-                    and x0 <= merged[-1][2] + _mtol
-                    and merged[-1][0] <= x1 + _mtol):
-                m = merged[-1]
-                merged[-1] = (min(m[0], x0), (m[1] + y) / 2.0,
-                              max(m[2], x1), max(m[3], th))
+            _m = merged[-1]
+            _mtol = max(_m[3], th)
+            if (abs(y - _m[1]) <= _mtol
+                    and abs(x0 - _m[0]) <= _mtol
+                    and abs(x1 - _m[2]) <= _mtol):
+                merged[-1] = (min(_m[0], x0), (_m[1] + y) / 2.0,
+                              max(_m[2], x1), max(_m[3], th))
+            else:
+                merged.append((x0, y, x1, th))
         else:
             merged.append((x0, y, x1, th))
     return merged
@@ -1038,10 +1043,22 @@ def _is_fraction_bar(rule: tuple[float, float, float, float],
     decoration. Marked script spans count (sub/super halves), and so
     does full-size ink sitting tight to the bar on both sides
     (mv²/r extracts full-size — the bar is the only division
-    evidence). Geometry + Pass-0 marks only; no content words."""
+    evidence). Geometry + Pass-0 marks only; no content words.
+
+    Row rule: the above-ink and below-ink must share a grid row. A
+    table row-rule has text above and below that belong to different
+    rows (it separates them); a vinculum binds halves of one visual
+    row. Lines without grid info (test doubles) fall back to the
+    geometry verdict so unit fixtures keep working.
+    """
     rx0, ry, rx1, _th = rule
-    above = below = False
+    above_rows: set = set()
+    below_rows: set = set()
     for ln in lines:
+        try:
+            _lr = int(getattr(ln, "grid_row", -1))
+        except (TypeError, ValueError):
+            _lr = -1
         for s in ln.spans:
             if not s.text.strip():
                 continue
@@ -1053,10 +1070,10 @@ def _is_fraction_bar(rule: tuple[float, float, float, float],
                 _stol = decoration_gap_tol(s.size)
                 if (s.bbox[3] <= ry + _stol
                     and ry - s.bbox[3] <= decoration_under(s.size)):
-                    above = True
+                    above_rows.add(_lr)
                 if (s.bbox[1] >= ry - _stol
                     and s.bbox[1] - ry <= decoration_over(s.size)):
-                    below = True
+                    below_rows.add(_lr)
             else:
                 # Full-size ink: tight to the bar on its side, within a
                 # fraction of the span's own height — underline-depth
@@ -1066,13 +1083,16 @@ def _is_fraction_bar(rule: tuple[float, float, float, float],
                 _htol = decoration_gap_tol(_sz)
                 if (s.bbox[3] <= ry + _htol
                     and 0 <= ry - s.bbox[3] <= decoration_tight(_sz)):
-                    above = True
+                    above_rows.add(_lr)
                 if (s.bbox[1] >= ry - _htol
                     and 0 <= s.bbox[1] - ry <= decoration_over(_h)):
-                    below = True
-            if above and below:
-                return True
-    return False
+                    below_rows.add(_lr)
+    if not above_rows or not below_rows:
+        return False
+    if -1 in above_rows or -1 in below_rows:
+        return True  # no grid info: geometry verdict stands
+    # Shared row = one row's halves (vinculum), not a row separator.
+    return bool((above_rows & below_rows) - {-1})
 
 
 def _mark_text_decorations(page, lines: list,
@@ -1912,8 +1932,8 @@ def segment_page(page, doc_units: dict | None = None) -> PageLayout:
     # bars with ink tight above AND below ride on every line they touch,
     # so emit can split band-merged rows (mv²/r) the text gates cannot
     # see. Runs after marks/decorations so _is_fraction_bar observes
-    # final geometry; table/figure rules never qualify (no ink both
-    # sides outside zones — decorations already excluded them).
+    # final geometry; table row-rules fail the shared-row test there
+    # (they separate rows instead of binding one row's halves).
     try:
         _all_rules = _horizontal_rules(page)
         _vins = [r for r in _all_rules if _is_fraction_bar(r, lines)] if _all_rules else []
@@ -2103,49 +2123,6 @@ def segment_page(page, doc_units: dict | None = None) -> PageLayout:
                       profile_indent_step=float(_indent_prof.get("indent_step", 0.0) or 0.0),
                       profile_col_snap=float(_indent_prof.get("col_snap", 0.0) or 0.0),
                       profile_indent_method=str(_indent_prof.get("method", "")))
-    # MatrixedGroup: rule-cross-verified compartment grids (open line-drawn
-    # tables). Text proposes, vector rules dispose; real TABLE lattice wins.
-    # Consumed lines MOVE into the group block (single owner) so neither
-    # resolve nor emit ever sees them twice.
-    try:
-        _lg_snap = float(layout.profile_col_snap) if float(layout.profile_col_snap or 0) > 0 else med_h
-    except Exception:
-        _lg_snap = med_h
-    try:
-        _lg_groups = _matrixed_groups(lines, table_regions, _lg_snap, page)
-        for _lg_group, _lg_lines in _lg_groups:
-            _lg_ids = {id(ln) for ln in _lg_lines}
-            # Single ownership: pull grouped lines out of every flow block.
-            for _col in layout.columns:
-                for _b in _col.blocks:
-                    if _b.kind == BlockKind.MATRIXED_GROUP:
-                        continue  # never reconsider a built group
-                    _b.lines[:] = [ln for ln in _b.lines if id(ln) not in _lg_ids]
-                _col.blocks[:] = [b for b in _col.blocks
-                                  if b.lines or b.kind in (BlockKind.FIGURE, BlockKind.TABLE)]
-            _lg_block = Block(kind=BlockKind.MATRIXED_GROUP, lines=list(_lg_lines),
-                              bbox=_lg_group.bbox, matrixed_group=_lg_group,
-                              grid_col=min(int(getattr(ln, "grid_col", -1)) for ln in _lg_lines) if _lg_lines else -1,
-                              grid_row0=min(int(getattr(ln, "grid_row", -1)) for ln in _lg_lines) if _lg_lines else -1,
-                              grid_row1=max(int(getattr(ln, "grid_row", -1)) for ln in _lg_lines) if _lg_lines else -1)
-            # Attach to body column (or first) — column placement is via grid x, not y
-            _lg_col = 0
-            if layout.columns:
-                # Prefer the column whose x band overlaps the group's bbox center
-                _cx = (_lg_group.bbox[0] + _lg_group.bbox[2]) / 2.0 if _lg_group.bbox[2] > _lg_group.bbox[0] else 0.0
-                for _ci, _col in enumerate(layout.columns):
-                    _snap = col_assign_snap(width)
-                    if _col.x0 - _snap <= _cx <= _col.x1 + _snap:
-                        _lg_col = _ci
-                        break
-                else:
-                    _lg_col = max(range(len(layout.columns)), key=lambda i: sum(len(b.lines) for b in layout.columns[i].blocks))
-            layout.columns[_lg_col].blocks.append(_lg_block)
-            # Keep reading order y-sorted within column
-            for _col in layout.columns:
-                _col.blocks.sort(key=lambda b: (b.bbox[1], b.bbox[0]))
-    except Exception:
-        pass
     # RowonlyMatrixedGroup: single-column row stacks with no stable
     # x-bands (TOC entries, quantity columns). Same single-owner
     # discipline as matrixed groups; real TABLE lattice and figure art
@@ -2195,6 +2172,52 @@ def segment_page(page, doc_units: dict | None = None) -> PageLayout:
                 _col.blocks.sort(key=lambda b: (b.bbox[1], b.bbox[0]))
     except Exception:
         _LOG.debug("row-only grouping failed; keeping flow layout", exc_info=True)
+    # MatrixedGroup: rule-cross-verified compartment grids (open line-drawn
+    # tables). Text proposes, vector rules dispose; real TABLE lattice wins.
+    # Rowonly runs first (narrower, page-proven single-column path), so
+    # built rowonly TABLEs are skipped here like lattice tables.
+    # Consumed lines MOVE into the group block (single owner) so neither
+    # resolve nor emit ever sees them twice.
+    try:
+        _lg_snap = float(layout.profile_col_snap) if float(layout.profile_col_snap or 0) > 0 else med_h
+    except Exception:
+        _lg_snap = med_h
+    try:
+        _lg_groups = _matrixed_groups(lines, table_regions, _lg_snap, page)
+        for _lg_group, _lg_lines in _lg_groups:
+            _lg_ids = {id(ln) for ln in _lg_lines}
+            # Single ownership: pull grouped lines out of every flow block.
+            for _col in layout.columns:
+                for _b in _col.blocks:
+                    if _b.kind in (BlockKind.MATRIXED_GROUP,
+                                         BlockKind.TABLE):
+                        continue  # never reconsider built groups/tables
+                    _b.lines[:] = [ln for ln in _b.lines if id(ln) not in _lg_ids]
+                _col.blocks[:] = [b for b in _col.blocks
+                                  if b.lines or b.kind in (BlockKind.FIGURE, BlockKind.TABLE)]
+            _lg_block = Block(kind=BlockKind.MATRIXED_GROUP, lines=list(_lg_lines),
+                              bbox=_lg_group.bbox, matrixed_group=_lg_group,
+                              grid_col=min(int(getattr(ln, "grid_col", -1)) for ln in _lg_lines) if _lg_lines else -1,
+                              grid_row0=min(int(getattr(ln, "grid_row", -1)) for ln in _lg_lines) if _lg_lines else -1,
+                              grid_row1=max(int(getattr(ln, "grid_row", -1)) for ln in _lg_lines) if _lg_lines else -1)
+            # Attach to body column (or first) — column placement is via grid x, not y
+            _lg_col = 0
+            if layout.columns:
+                # Prefer the column whose x band overlaps the group's bbox center
+                _cx = (_lg_group.bbox[0] + _lg_group.bbox[2]) / 2.0 if _lg_group.bbox[2] > _lg_group.bbox[0] else 0.0
+                for _ci, _col in enumerate(layout.columns):
+                    _snap = col_assign_snap(width)
+                    if _col.x0 - _snap <= _cx <= _col.x1 + _snap:
+                        _lg_col = _ci
+                        break
+                else:
+                    _lg_col = max(range(len(layout.columns)), key=lambda i: sum(len(b.lines) for b in layout.columns[i].blocks))
+            layout.columns[_lg_col].blocks.append(_lg_block)
+            # Keep reading order y-sorted within column
+            for _col in layout.columns:
+                _col.blocks.sort(key=lambda b: (b.bbox[1], b.bbox[0]))
+    except Exception:
+        pass
     _add_art_blocks(page, layout, width, height, table_regions, art_kept)
     layout.census = _take_census(layout)
     _finish_census(layout, table_regions, text_blocks)
