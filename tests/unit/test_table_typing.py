@@ -125,28 +125,28 @@ def test_01d_real_page_yields_no_tables() -> None:
     assert [b for b in blocks if getattr(b, "rowonly_group", None)] == []
 
 
-def test_a2_p3_rowonly_count_stable() -> None:
+def test_a2_p3_matrixed_owns_ruled_grid() -> None:
     # Internal fixture: A2 reference-tables quantities page (p3).
     # Was ~/Downloads/A2_Physics Reference Tables.pdf doc[2].
-    # 10 pre-existing groups minus the s3 debris the rhythm veto now
-    # drops (arrhythmic pitch 12.7x vs keepers <=2.7x): 23+19 quantity
-    # columns + 7 unit/symbol lane groups.
-    # The 23-column reads 24: its first quantity 'position' (y92, 3pt
-    # inside the top zone) was eaten as rail header before the rail-col
-    # requirement; it belongs to the column (x-aligned quantity lane).
+    # The page is ONE ruled grid (218 h-rules verify a 220-line
+    # full-width compartment grid: Table C, ~43 rows x 5 cols).
+    # Matrixed runs before rowonly, so the grid owns its lines and
+    # rowonly's prose-only input sees true leftovers: 1 matrixed
+    # group, 0 rowonly groups, zero shared lines.
+    # (2026-11-23: rowonly-first briefly produced 8 column-strip
+    # duplicates sharing 65 grid lines — shredding, not structure.
+    # Pixel evidence rules: MG bbox spans x82-501 full width with
+    # 41 grid rows; the strips sat inside it. Single owner wins.)
     segment_mod.clear_furniture_cache()
     doc = fitz.open(str(FIX / "t_quantities.pdf"))
     try:
         blocks = segment_mod.segment_page(doc[0]).blocks_in_order()
     finally:
         doc.close()
+    from learning_platform.pipeline.document.models import BlockKind
     groups = [b for b in blocks if getattr(b, "rowonly_group", None)]
-    # 8 groups: the 24+19 quantity columns read as ONE 43-row ruled
-    # table (pixel-verified: solid rules bound momentum/impulse with a
-    # dashed rule between — one table, not two). They split before
-    # because the N·s middle dot (SymbolMT PUA F0D7) cleaned to empty
-    # and the emptied unit line cut the group; the font-gated PUA
-    # remap restores the dot and the group stays whole.
-    assert len(groups) == 8
-    assert sorted(b.table_rows for b in groups) == [
-        3, 3, 3, 3, 4, 4, 4, 43]
+    mgs = [b for b in blocks if b.kind == BlockKind.MATRIXED_GROUP]
+    assert groups == [], "rowonly shredded the ruled grid again"
+    assert len(mgs) == 1
+    assert len(mgs[0].lines) == 220
+    assert mgs[0].bbox[0] <= 83.0 and mgs[0].bbox[2] >= 500.0

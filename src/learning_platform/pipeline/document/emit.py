@@ -795,10 +795,12 @@ def _table_node(layout: PageLayout, block: Block, group: str, anchor: bool, orde
         headers: list = []
         body = cells
         body_lines = cell_lines
+        _source = "rowonly"
     else:
         headers = [str(c or "") for c in (cells[0] if cells else [])]
         body = cells[1:]
         body_lines = cell_lines[1:] if len(cell_lines) == len(cells) else []
+        _source = "lattice"
     rows = []
     for _ri, line in enumerate(body):
         _cells = []
@@ -881,7 +883,7 @@ def _table_node(layout: PageLayout, block: Block, group: str, anchor: bool, orde
             "column_count": block.table_cols or len(headers),
             "row_count": len(rows),
             "caption": block.caption,
-            "metadata": {},
+            "metadata": {"source": _source},
         },
         "page": layout.page_no,
         "seq": order,

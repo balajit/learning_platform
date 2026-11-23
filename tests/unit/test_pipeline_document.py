@@ -1259,6 +1259,16 @@ def test_bulletless_list_becomes_prose() -> None:
 # ── D4 break/merge evidence ──
 
 def test_stub_lines_break_blocks() -> None:
+    # ORDER-DEPENDENT (6.3, pre-existing, accepted red): builds a synthetic
+    # page and calls segment_page WITHOUT clear_furniture_cache(). The
+    # module-global _SEEN_TOP/_SEEN_BOT retain top/bottom candidates from
+    # previously-segmented pages in the same process; a text match at
+    # similar x marks this page's "Details" stub as repeating furniture
+    # and the split assertion fails. Passes alone, fails in full-suite
+    # order. Do NOT "fix" by adding a clear_ call — the failure is the
+    # canary for cross-document cache pollution (batteries run a fresh
+    # subprocess per page for exactly this reason). Production fix, if
+    # ever warranted, is keying the cache by document, not silencing this.
     import fitz
 
     from learning_platform.pipeline.document.models import BlockKind

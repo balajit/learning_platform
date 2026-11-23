@@ -44,6 +44,51 @@ def _norm(t):
     return re.sub(r'[^a-z0-9]', '', strip_latex(t).lower())
 
 
+_FRAC_RE = re.compile(r"\\frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}")
+_SQRT_RE = re.compile(r"\\sqrt\s*\{([^{}]*)\}")
+_VEC_RE = re.compile(r"\\vec\s*\{([^{}])\}")
+_CMD_SYM = {
+    'times': '×', 'cdot': '·', 'pm': '±', 'div': '÷',
+    'leq': '≤', 'geq': '≥', 'neq': '≠', 'approx': '≈',
+    'infty': '∞', 'circ': '∘',
+}
+_CMD_RE = re.compile(r"\\[A-Za-z]+")
+_SUP = str.maketrans('⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾', '0123456789+-=()')
+_SUB = str.maketrans('₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎', '0123456789+-=()')
+_SYM_KEEP = set('/−–—·.,;:!?()[]°%*+=<>|×±÷≤≥≠≈∞√∘')
+
+
+def _fold_syms(t):
+    t = str(t or '')
+    prev = None
+    while prev != t:
+        prev = t
+        t = _FRAC_RE.sub(r'\1/\2', t)
+        t = _SQRT_RE.sub(r'√\1', t)
+        t = _VEC_RE.sub(r'\1', t)
+    for cmd, sym in _CMD_SYM.items():
+        t = t.replace('\\' + cmd, sym)
+    t = _CMD_RE.sub(' ', t)
+    t = t.translate(_SUP).translate(_SUB)
+    t = t.replace('-', '−')
+    return re.sub(r'[\{\}\^_]', ' ', t)
+
+
+def syms(t):
+    """Separator/operator multiset the tok/char screens drop.
+
+    toks/chars keep [a-z0-9] only, so ``m/s`` → ``m s`` (slash lost,
+    space kept) is invisible to every existing screen. This screen
+    keeps the print separators instead and drops the words, catching
+    exactly that class. Single-level \\\\frac/\\\\sqrt fold + fixed
+    operator map, same fold both sides; Greek, vector arrows and PUA
+    ink sit outside the keep-set on purpose — ignored on BOTH sides,
+    never a false positive. Nested \\\\frac needs a zoom look (fixpoint
+    loop only peels single levels per pass — it does iterate).
+    """
+    return Counter(c for c in _fold_syms(t) if c in _SYM_KEEP)
+
+
 def main():
     pdf, prefix = sys.argv[1], sys.argv[2]
     max_pages = int(sys.argv[3]) if len(sys.argv) > 3 else 10 ** 9
@@ -102,6 +147,16 @@ def main():
         node_c = ''.join(chars(node_text(x)) for x in nodes)
         nc, kc = Counter(nat_c), Counter(node_c)
         miss_ch = sorted((nc - kc).items())
+        # 6.1 separator screen: punctuation/operators the tok/char
+        # screens strip (slash loss with space kept is invisible to
+        # them). Same fold both sides; miss = dropped print ink.
+        nat_sym = Counter()
+        for r in regs:
+            nat_sym.update(syms(r.text))
+        node_sym = Counter()
+        for x in nodes:
+            node_sym.update(syms(node_text(x)))
+        miss_sym = sorted((nat_sym - node_sym).items())
         prose_regs = [r for r in regs
                       if r.kind in ('prose-line', 'bullet-line')]
         pnw = Counter(t for r in prose_regs for t in toks(r.text))
@@ -117,6 +172,24 @@ def main():
         # normalized text is nowhere in the node output are truly missing,
         # not just tokenized differently (fused latex vs spaced prose).
         uncovered = []
+        # 6.2 home-node containment (order-sensitive): the char multiset
+        # above is blind to swaps — two cells exchanging text compare
+        # equal. Each region's text must sit inside its OWN home node,
+        # not merely somewhere in the page blob. Granularity caveat: a
+        # region spanning two nodes reads misplaced (report-only, like
+        # every screen here — thresholds would false-positive on
+        # legitimate column/table interleavings).
+        nblob = [_norm(node_text(x)) for x in nodes]
+        misplaced = []
+        for r in view.regions:
+            if r.kind in ('figure-art',):
+                continue
+            nr = _norm(r.text)
+            if len(nr) < 8:
+                continue
+            h = _region_home(r, boxes, nodes)
+            if h is not None and nr not in nblob[h]:
+                misplaced.append(r.text.strip()[:60])
         for r in view.regions:
             if r.kind in ('figure-art',):
                 continue
@@ -132,10 +205,14 @@ def main():
                       'dropped': drop, 'added': add, 'unhomed': len(unhomed),
                       'unhomed_texts': unhomed[:5], 'uncovered': len(uncovered),
                       'uncovered_texts': uncovered[:5],
+                      'misplaced': len(misplaced),
+                      'misplaced_texts': misplaced[:5],
                       'miss_tok_n': sum(v for _, v in miss_tok),
                       'miss_tok': miss_tok[:25],
                       'miss_ch_n': sum(v for _, v in miss_ch),
                       'miss_ch': miss_ch,
+                      'miss_sym_n': sum(v for _, v in miss_sym),
+                      'miss_sym': miss_sym,
                       'miss_prose_n': sum(v for _, v in miss_prose),
                       'miss_prose': miss_prose[:25],
                       'ratio': round(sm.ratio(), 4),
@@ -162,9 +239,12 @@ def main():
     for p in pages[:8]:
         if 'miss_tok_n' in p:
             print(f"  p{p['page']} stream: tok_miss={p['miss_tok_n']} "
-                  f"ch_miss={p['miss_ch_n']} prose_miss={p['miss_prose_n']} "
+                  f"ch_miss={p['miss_ch_n']} sym_miss={p['miss_sym_n']} "
+                  f"prose_miss={p['miss_prose_n']} "
                   f"ratio={p['ratio']} tables={p['tables']} "
                   f"tmiss={p['table_words_unmatched']}")
+            if p.get('miss_sym'):
+                print(f"    sym: {p['miss_sym'][:12]}")
             if p.get('miss_tok'):
                 print(f"    tok: {p['miss_tok'][:12]}")
             if p.get('miss_prose'):
@@ -173,6 +253,11 @@ def main():
     print('pages w/ UNCOVERED ink:', [(p['page'], p['uncovered']) for p in wu2[:8]])
     for p in wu2[:3]:
         print(f"  p{p['page']} uncovered:", p['uncovered_texts'][:3])
+    wu3 = [p for p in pages if p.get('misplaced')]
+    print('pages w/ MISPLACED ink:', [(p['page'], p['misplaced']) for p in wu3[:8]])
+    for p in wu3[:3]:
+        print(f"  p{p['page']} misplaced:", p['misplaced_texts'][:3])
 
 
-main()
+if __name__ == '__main__':
+    main()

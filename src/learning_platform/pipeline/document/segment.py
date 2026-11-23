@@ -2123,6 +2123,56 @@ def segment_page(page, doc_units: dict | None = None) -> PageLayout:
                       profile_indent_step=float(_indent_prof.get("indent_step", 0.0) or 0.0),
                       profile_col_snap=float(_indent_prof.get("col_snap", 0.0) or 0.0),
                       profile_indent_method=str(_indent_prof.get("method", "")))
+    # MatrixedGroup: rule-cross-verified compartment grids (open line-drawn
+    # tables). Text proposes, vector rules dispose; real TABLE lattice wins
+    # (pull skips built TABLEs; the detector vetoes lattice regions).
+    # Matrixed runs BEFORE rowonly: a ruled grid owns its lines, and
+    # rowonly's prose-only input then sees true leftovers — so a ruled
+    # page is never shredded into column strips (a2_p03: 218 h-rules
+    # verify a 220-line full-width grid; rowonly-first double-claimed 65
+    # of its lines into 8 column-strip duplicates).
+    # Consumed lines MOVE into the group block (single owner) so neither
+    # resolve nor emit ever sees them twice.
+    try:
+        _lg_snap = float(layout.profile_col_snap) if float(layout.profile_col_snap or 0) > 0 else med_h
+    except Exception:
+        _lg_snap = med_h
+    try:
+        _lg_groups = _matrixed_groups(lines, table_regions, _lg_snap, page)
+        for _lg_group, _lg_lines in _lg_groups:
+            _lg_ids = {id(ln) for ln in _lg_lines}
+            # Single ownership: pull grouped lines out of every flow block.
+            for _col in layout.columns:
+                for _b in _col.blocks:
+                    if _b.kind in (BlockKind.MATRIXED_GROUP,
+                                         BlockKind.TABLE):
+                        continue  # never reconsider built groups/tables
+                    _b.lines[:] = [ln for ln in _b.lines if id(ln) not in _lg_ids]
+                _col.blocks[:] = [b for b in _col.blocks
+                                  if b.lines or b.kind in (BlockKind.FIGURE, BlockKind.TABLE)]
+            _lg_block = Block(kind=BlockKind.MATRIXED_GROUP, lines=list(_lg_lines),
+                              bbox=_lg_group.bbox, matrixed_group=_lg_group,
+                              grid_col=min(int(getattr(ln, "grid_col", -1)) for ln in _lg_lines) if _lg_lines else -1,
+                              grid_row0=min(int(getattr(ln, "grid_row", -1)) for ln in _lg_lines) if _lg_lines else -1,
+                              grid_row1=max(int(getattr(ln, "grid_row", -1)) for ln in _lg_lines) if _lg_lines else -1)
+            # Attach to body column (or first) — column placement is via grid x, not y
+            _lg_col = 0
+            if layout.columns:
+                # Prefer the column whose x band overlaps the group's bbox center
+                _cx = (_lg_group.bbox[0] + _lg_group.bbox[2]) / 2.0 if _lg_group.bbox[2] > _lg_group.bbox[0] else 0.0
+                for _ci, _col in enumerate(layout.columns):
+                    _snap = col_assign_snap(width)
+                    if _col.x0 - _snap <= _cx <= _col.x1 + _snap:
+                        _lg_col = _ci
+                        break
+                else:
+                    _lg_col = max(range(len(layout.columns)), key=lambda i: sum(len(b.lines) for b in layout.columns[i].blocks))
+            layout.columns[_lg_col].blocks.append(_lg_block)
+            # Keep reading order y-sorted within column
+            for _col in layout.columns:
+                _col.blocks.sort(key=lambda b: (b.bbox[1], b.bbox[0]))
+    except Exception:
+        pass
     # RowonlyMatrixedGroup: single-column row stacks with no stable
     # x-bands (TOC entries, quantity columns). Same single-owner
     # discipline as matrixed groups; real TABLE lattice and figure art
@@ -2172,52 +2222,6 @@ def segment_page(page, doc_units: dict | None = None) -> PageLayout:
                 _col.blocks.sort(key=lambda b: (b.bbox[1], b.bbox[0]))
     except Exception:
         _LOG.debug("row-only grouping failed; keeping flow layout", exc_info=True)
-    # MatrixedGroup: rule-cross-verified compartment grids (open line-drawn
-    # tables). Text proposes, vector rules dispose; real TABLE lattice wins.
-    # Rowonly runs first (narrower, page-proven single-column path), so
-    # built rowonly TABLEs are skipped here like lattice tables.
-    # Consumed lines MOVE into the group block (single owner) so neither
-    # resolve nor emit ever sees them twice.
-    try:
-        _lg_snap = float(layout.profile_col_snap) if float(layout.profile_col_snap or 0) > 0 else med_h
-    except Exception:
-        _lg_snap = med_h
-    try:
-        _lg_groups = _matrixed_groups(lines, table_regions, _lg_snap, page)
-        for _lg_group, _lg_lines in _lg_groups:
-            _lg_ids = {id(ln) for ln in _lg_lines}
-            # Single ownership: pull grouped lines out of every flow block.
-            for _col in layout.columns:
-                for _b in _col.blocks:
-                    if _b.kind in (BlockKind.MATRIXED_GROUP,
-                                         BlockKind.TABLE):
-                        continue  # never reconsider built groups/tables
-                    _b.lines[:] = [ln for ln in _b.lines if id(ln) not in _lg_ids]
-                _col.blocks[:] = [b for b in _col.blocks
-                                  if b.lines or b.kind in (BlockKind.FIGURE, BlockKind.TABLE)]
-            _lg_block = Block(kind=BlockKind.MATRIXED_GROUP, lines=list(_lg_lines),
-                              bbox=_lg_group.bbox, matrixed_group=_lg_group,
-                              grid_col=min(int(getattr(ln, "grid_col", -1)) for ln in _lg_lines) if _lg_lines else -1,
-                              grid_row0=min(int(getattr(ln, "grid_row", -1)) for ln in _lg_lines) if _lg_lines else -1,
-                              grid_row1=max(int(getattr(ln, "grid_row", -1)) for ln in _lg_lines) if _lg_lines else -1)
-            # Attach to body column (or first) — column placement is via grid x, not y
-            _lg_col = 0
-            if layout.columns:
-                # Prefer the column whose x band overlaps the group's bbox center
-                _cx = (_lg_group.bbox[0] + _lg_group.bbox[2]) / 2.0 if _lg_group.bbox[2] > _lg_group.bbox[0] else 0.0
-                for _ci, _col in enumerate(layout.columns):
-                    _snap = col_assign_snap(width)
-                    if _col.x0 - _snap <= _cx <= _col.x1 + _snap:
-                        _lg_col = _ci
-                        break
-                else:
-                    _lg_col = max(range(len(layout.columns)), key=lambda i: sum(len(b.lines) for b in layout.columns[i].blocks))
-            layout.columns[_lg_col].blocks.append(_lg_block)
-            # Keep reading order y-sorted within column
-            for _col in layout.columns:
-                _col.blocks.sort(key=lambda b: (b.bbox[1], b.bbox[0]))
-    except Exception:
-        pass
     _add_art_blocks(page, layout, width, height, table_regions, art_kept)
     layout.census = _take_census(layout)
     _finish_census(layout, table_regions, text_blocks)
