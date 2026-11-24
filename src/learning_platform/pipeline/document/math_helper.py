@@ -406,12 +406,17 @@ def tokenize(spans: list) -> list[MathToken]:
                         or "math" in str(_tk.get("font", "") or "").lower() \
                         or "cambria" in str(_tk.get("font", "") or "").lower():
                     continue
-                _neigh = ""
-                if _i > 0:
-                    _neigh += raw[_i - 1].get("text", "")
-                if _i + 1 < len(raw):
-                    _neigh += raw[_i + 1].get("text", "")
-                if re.search(r"[=0-9()\[\]<>≤≥≠≈∝≡+\-×÷*/]", _neigh):
+                # Trigger ink must share the candidate's baseline: a
+                # raised digit (exponent) or a dropped one lives on
+                # another line and never evidences a mis-mapped zero —
+                # only body-size, unmarked neighbors count.
+                _ntx = ""
+                if _i > 0 and raw[_i - 1].get("role", "none") == "none":
+                    _ntx += raw[_i - 1].get("text", "")
+                if _i + 1 < len(raw) \
+                        and raw[_i + 1].get("role", "none") == "none":
+                    _ntx += raw[_i + 1].get("text", "")
+                if re.search(r"[=0-9()\[\]<>≤≥≠≈∝≡+\-×÷*/]", _ntx):
                     _tk["text"] = "0"
     except Exception:  # noqa: BLE001 — decoration never blocks tokenizing
         pass

@@ -283,7 +283,37 @@ def resolve_page(layout: PageLayout, page=None, toc_titles=None) -> PageLayout:
     _promote_toc_headings(layout, toc_titles)
     _drop_empty_blocks(layout)
     _order_row_lines(layout)
+    _revalidate_line_markers(layout)
     return layout
+
+
+def _revalidate_line_markers(layout: PageLayout) -> None:
+    """Clear stale line-lead marker flags after restructuring.
+
+    Segment stamps is_marker on line-leading bullet spans, but resolve
+    joins/splits move spans between lines (a lone 'o' subscript line
+    rejoins its symbol line; a '·' unit dot lands mid-row). A marker
+    that is no longer its line's first non-blank span cannot be a
+    line-leading bullet — clear it so math attach stops treating ink
+    as chrome (footnote stars ride the text path, unaffected). Leading
+    markers keep their flag; nothing here ever sets one.
+    """
+    def _sweep(lines) -> None:
+        for ln in lines or []:
+            _first = True
+            for _s in getattr(ln, "spans", []) or []:
+                if not (getattr(_s, "text", "") or "").strip():
+                    continue
+                if not _first and hasattr(_s, "is_marker"):
+                    _s.is_marker = False
+                _first = False
+
+    for _col in getattr(layout, "columns", []) or []:
+        for _blk in getattr(_col, "blocks", []) or []:
+            _sweep(getattr(_blk, "lines", []))
+            for _row in getattr(_blk, "table_cell_lines", []) or []:
+                for _cell in _row or []:
+                    _sweep(_cell)
 
 
 # Repair families for the area-scoped extraction loop (runner.extract_page_layout).

@@ -2614,6 +2614,71 @@ def test_emit_stacked_unit_numerator_absorbs_run() -> None:
         assert _tx in latex, latex
 
 
+def test_revalidate_line_markers_clears_stale_flags() -> None:
+    """A marker flag belongs to the line-lead position: after resolve
+    joins/splits move spans, non-leading spans lose the flag (the 'o'
+    subscript that rode its symbol line home binds again); leading
+    markers keep theirs. Nothing here grants a marker."""
+    from types import SimpleNamespace
+
+    from learning_platform.pipeline.document.resolve import _revalidate_line_markers
+
+    def _span(text, marked):
+        return SimpleNamespace(text=text, is_marker=marked)
+
+    lead = SimpleNamespace(spans=[_span("•", True), _span("item", False)])
+    joined = SimpleNamespace(spans=[_span("v", False), _span("o", True)])
+    lay = SimpleNamespace(columns=[SimpleNamespace(blocks=[
+        SimpleNamespace(lines=[lead, joined], table_cell_lines=None),
+    ])])
+    _revalidate_line_markers(lay)
+    assert lead.spans[0].is_marker is True
+    assert joined.spans[1].is_marker is False
+
+
+def test_lone_o_stays_letter_beside_alpha_both_paths() -> None:
+    """Pass-0 sub/superscript 'o' beside alphabetic ink is a letter on
+    both paths (epsilon_o); a bare inline 'o' beside a digit still
+    maps to zero. Ink conservation holds either way."""
+    from learning_platform.pipeline.document import emit as emit_mod
+
+    sub = [
+        ("v", (0.0, 100.0, 8.0, 112.0), 10.0, "none"),
+        ("o", (9.0, 104.0, 13.0, 112.0), 6.0, "sub"),
+    ]
+    for _tree in (False, True):
+        ln = _math_line_for_emit(sub)
+        latex = emit_mod._equation_latex(ln, math_tree=_tree)
+        assert "o" in latex and latex.count("0") == 0, (latex, _tree)
+    plain = [
+        ("=", (0.0, 100.0, 8.0, 112.0), 10.0, "none"),
+        ("1", (11.0, 100.0, 19.0, 112.0), 10.0, "none"),
+        ("o", (20.0, 100.0, 28.0, 112.0), 10.0, "none"),
+        ("2", (29.0, 92.0, 35.0, 100.0), 7.0, "super"),
+    ]
+    for _tree in (False, True):
+        ln = _math_line_for_emit(plain)
+        latex = emit_mod._equation_latex(ln, math_tree=_tree)
+        assert "10" in latex.replace(" ", ""), (latex, _tree)
+
+
+def test_lone_o_ignores_raised_digit_neighbor_both_paths() -> None:
+    """A raised digit beside a subscript 'o' lives on another baseline:
+    no conversion (epsilon_o^2 keeps its letter on both paths)."""
+    from learning_platform.pipeline.document import emit as emit_mod
+
+    specs = [
+        ("\u03b5", (0.0, 100.0, 8.0, 112.0), 10.0, "none"),
+        ("o", (9.0, 104.0, 13.0, 112.0), 6.0, "sub"),
+        ("2", (14.0, 92.0, 18.0, 100.0), 6.0, "super"),
+    ]
+    for _tree in (False, True):
+        ln = _math_line_for_emit(specs)
+        latex = emit_mod._equation_latex(ln, math_tree=_tree)
+        assert "o" in latex, (latex, _tree)
+        assert latex.count("0") == 0, (latex, _tree)
+
+
 def test_emit_radical_scope_from_overbar() -> None:
     """'v = √(GM/r)' wraps the overbar-anchored run: √ tail plus the
     x-touching run (fraction units whole), relations end it."""

@@ -1663,7 +1663,10 @@ def _equation_latex_legacy(ln) -> str:
         return ""
     # Zero/letter disambiguation (font role + math neighborhood, never
     # content): a lone text-font 'o'/'O' inside a math-font/script-bearing
-    # line, adjacent to relation/digit/paren ink, is a mis-mapped zero.
+    # line, adjacent to same-baseline relation/digit/paren ink, is a
+    # mis-mapped zero (a raised digit neighbor lives on another
+    # baseline and never evidences it). Same contract as the tree
+    # tokenizer; both paths must agree or the gate splits.
     try:
         _has_math_sib = any("symbol" in str(t.get("font", "")).lower()
                             or "math" in str(t.get("font", "")).lower()
@@ -1677,12 +1680,13 @@ def _equation_latex_legacy(ln) -> str:
                 _f = str(_tk.get("font", "") or "")
                 if "symbol" in _f.lower() or "math" in _f.lower() or "cambria" in _f.lower():
                     continue  # genuine math-italic letter
-                _neigh = ""
-                if _i > 0:
-                    _neigh += toks[_i - 1].get("text", "")
-                if _i + 1 < len(toks):
-                    _neigh += toks[_i + 1].get("text", "")
-                if re.search(r"[=0-9()\[\]<>≤≥≠≈∝≡+\-×÷*/]", _neigh):
+                _ntx = ""
+                if _i > 0 and toks[_i - 1].get("role", "none") == "none":
+                    _ntx += toks[_i - 1].get("text", "")
+                if _i + 1 < len(toks) \
+                        and toks[_i + 1].get("role", "none") == "none":
+                    _ntx += toks[_i + 1].get("text", "")
+                if re.search(r"[=0-9()\[\]<>≤≥≠≈∝≡+\-×÷*/]", _ntx):
                     _tk["text"] = "0"
     except Exception:
         pass
