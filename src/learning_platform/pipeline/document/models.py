@@ -139,6 +139,18 @@ class MatrixedGroup(BaseModel):
             return len(self.cells[0])
         return 0
 
+    # Inferred-grid rebuild (rows-only tables with no column ink): when a
+    # matrixed group has ruled rows but zero interior verticals, its
+    # x_bands/cells are replaced by data-consensus slots (columns-first,
+    # never space-split). Provenance for the UI grid contract.
+    inferred: bool = False
+    # Colspan records as (row_idx, col_idx, width_in_slots): the spanning
+    # box's text lives in cells[row][col], fillers stay "".
+    cell_spans: list[tuple[int, int, int]] = Field(default_factory=list)
+    # Outer frame ink observed around the group (for the UI grid contract:
+    # faithful rendering draws observed rules, never inferred ones).
+    outer_frame: bool = False
+
 
 # Alias for task contract: LinedFieldGroup maps text-x bands with no re lattice.
 LinedFieldGroup = MatrixedGroup

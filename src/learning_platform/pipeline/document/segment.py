@@ -2173,6 +2173,38 @@ def segment_page(page, doc_units: dict | None = None) -> PageLayout:
                 _col.blocks.sort(key=lambda b: (b.bbox[1], b.bbox[0]))
     except Exception:
         pass
+    # Inferred-grid rebuild: a matrixed group with ruled rows but zero
+    # interior verticals is a rows-only table with no column ink
+    # (Table C): its coarse x-bands give way to data-consensus slots,
+    # never to space splitting. Runs before rowonly so pulled
+    # header/top lines never leak into prose stacks.
+    try:
+        _ig_h = _stitch_h(_horizontal_rules(page))
+        _ig_h_raw = _horizontal_rules(page)
+        _ig_v = _stitch_v(_vertical_rules(page))
+        try:
+            _ig_etol = col_assign_snap(float(width))
+        except (TypeError, ValueError):
+            _ig_etol = 0.0
+    except Exception:  # noqa: BLE001 — no vector layer, keep grids
+        _ig_h, _ig_v, _ig_h_raw, _ig_etol = [], [], [], 0.0
+    try:
+        for _col in layout.columns:
+            for _b in list(_col.blocks):
+                if _b.kind != BlockKind.MATRIXED_GROUP:
+                    continue
+                if _b.matrixed_group is None or bool(
+                        getattr(_b.matrixed_group, "inferred", False)):
+                    continue
+                try:
+                    _rebuild_inferred_grid(_b, _ig_h, _ig_h_raw, _ig_v,
+                                           layout, _lg_snap,
+                                           _ig_etol)
+                except Exception:  # noqa: BLE001 — keep verified grid
+                    _LOG.debug("inferred grid rebuild failed; keeping MG",
+                               exc_info=True)
+    except Exception:  # noqa: BLE001 — rebuild never blocks segment
+        pass
     # RowonlyMatrixedGroup: single-column row stacks with no stable
     # x-bands (TOC entries, quantity columns). Same single-owner
     # discipline as matrixed groups; real TABLE lattice and figure art
@@ -3375,6 +3407,357 @@ def _lane_count(piece: list) -> int:
         else:
             cur_hi = max(cur_hi, x1)
     return lanes
+
+
+def _mg_interior_verticals(bbox, v_rules) -> bool:
+    """True when a vertical rule crosses the group's middle strictly inside.
+
+    Frame edges ride the bbox boundary (strict inequality excludes them);
+    only a divider crossing the vertical middle counts. A short tick that
+    never spans the middle is debris, not a column separator.
+    """
+    try:
+        gx0, gy0, gx1, gy1 = (float(v) for v in bbox)
+    except (TypeError, ValueError):
+        return True  # unknown geometry: keep the verified grid
+    if gx1 <= gx0 or gy1 <= gy0:
+        return True
+    midy = (gy0 + gy1) / 2.0
+    for rule in v_rules or []:
+        try:
+            x, y0, y1 = float(rule[0]), float(rule[1]), float(rule[2])
+        except (TypeError, ValueError, IndexError):
+            continue
+        if gx0 < x < gx1 and y0 < midy < y1:
+            return True
+    return False
+
+
+def _rule_levels(h_rules, bx0: float, bx1: float) -> list[float]:
+    """Rule y-levels with a midpoint inside the group x-range.
+
+    Levels cluster by the rules' own thickness (data's print weight, no
+    constant): coincident sub-rules from tiled underlines share a level.
+    """
+    ys: list[tuple[float, float]] = []
+    for rule in h_rules or []:
+        try:
+            x0, y, x1, th = (float(rule[0]), float(rule[1]),
+                             float(rule[2]), float(rule[3]))
+        except (TypeError, ValueError, IndexError):
+            continue
+        if bx0 <= (x0 + x1) / 2.0 <= bx1:
+            ys.append((y, max(th, 0.0)))
+    ys.sort()
+    levels: list[float] = []
+    for y, th in ys:
+        if levels and abs(y - levels[-1]) <= max(th, 0.0):
+            continue
+        levels.append(y)
+    return levels
+
+
+def _comma_join_boxes(boxes: list) -> list:
+    """Merge daylight runs bridged by a bare comma (intra-cell pair joiner).
+
+    's , s-'-style unit pairs print daylight around the comma, but the
+    comma proves one cell — punctuation never starts a column, so a
+    lone comma run unconditionally joins its neighbors (no distance
+    gate: the gutter consensus, not a threshold, decides columns).
+    Unions keep every span (ink conservation).
+    """
+    runs = sorted(boxes, key=lambda t: (t[0], t[1]))
+    out: list = []
+    i = 0
+    while i < len(runs):
+        x0, x1, members = runs[i]
+        if len(members) == 1 and (getattr(members[0], "text", "") or "").strip() == ",":
+            if out and i + 1 < len(runs):
+                px0, px1, pm = out[-1]
+                nx0, nx1, nm = runs[i + 1]
+                out[-1] = (px0, nx1, pm + members + nm)
+                i += 2
+                continue
+            if out:
+                px0, px1, pm = out[-1]
+                out[-1] = (px0, x1, pm + members)
+                i += 1
+                continue
+            if i + 1 < len(runs):
+                nx0, nx1, nm = runs[i + 1]
+                out.append((x0, nx1, members + nm))
+                i += 2
+                continue
+        out.append((x0, x1, members))
+        i += 1
+    return out
+
+
+def _rebuild_inferred_grid(block, h_rules, h_raw, v_rules, layout, snap,
+                         edge_tol) -> bool:
+    """Rebuild a column-less matrixed group on data-consensus slots.
+
+    Gate: ruled rows with zero interior verticals (columns have no ink).
+    Row bands come from h-rule levels; slots from a global vertical-edge
+    consensus over content boxes (never spaces); boxes land by
+    containment, boundary-crossers become colspans, recurrent interior
+    edges split sub-columns. Header/top bands the group missed are
+    pulled in under single ownership. Two tolerances, both existing:
+    snap (line-step scale) for frame/row checks, edge_tol (column-
+    assign x snap) for boundary clustering. Returns True when rebuilt.
+    """
+    from learning_platform.pipeline.document import inferred_grid as _ig
+
+    mg = getattr(block, "matrixed_group", None)
+    if mg is None:
+        return False
+    try:
+        bx0, by0, bx1, by1 = (float(v) for v in mg.bbox)
+    except (TypeError, ValueError):
+        return False
+    if _mg_interior_verticals(mg.bbox, v_rules):
+        return False  # real grid: the verified bands stand
+    try:
+        tol = float(snap) if snap and float(snap) > 0 else 0.0
+        edge_tol = float(edge_tol) if edge_tol and float(edge_tol) > 0 else 0.0
+    except (TypeError, ValueError):
+        tol, edge_tol = 0.0, 0.0
+    if tol <= 0 or edge_tol <= 0:
+        return False
+    levels = _rule_levels(h_rules, bx0, bx1)
+    if len(levels) < 2:
+        return False
+    # Bottom edge: content past the last rule (luminous intensity) has no
+    # closing rule. The verified group's own extent bounds the table —
+    # that bbox survived rule verification and furniture vetoes already.
+    if by1 > levels[-1]:
+        levels = list(levels) + [by1]
+
+    def _center_y(ln) -> float:
+        try:
+            return (float(ln.bbox[1]) + float(ln.bbox[3])) / 2.0
+        except (TypeError, IndexError):
+            return float("nan")
+
+    def _center_x(ln) -> float:
+        try:
+            return (float(ln.bbox[0]) + float(ln.bbox[2])) / 2.0
+        except (TypeError, IndexError):
+            return float("nan")
+
+    def _usable(ln) -> bool:
+        try:
+            if not (ln.text or "").strip():
+                return False
+        except AttributeError:
+            return False
+        if getattr(ln, "furniture_role", "none") != "none":
+            return False
+        cx = _center_x(ln)
+        return bx0 <= cx <= bx1
+
+    owned = [ln for ln in (block.lines or []) if _usable(ln)]
+    # Pullable: same-band lines from prose/heading blocks (header and
+    # top rows the group missed). TABLE/FIGURE/matrixed/lined groups
+    # and equation sets are never reconsidered.
+    _pull_kinds = (BlockKind.PROSE, BlockKind.HEADING, BlockKind.BULLET_LIST)
+    extra: list = []
+    for _col in layout.columns:
+        for _b in _col.blocks:
+            if _b is block or _b.kind not in _pull_kinds:
+                continue
+            for ln in _b.lines or []:
+                if _usable(ln):
+                    extra.append((_b, ln))
+    pool = list(owned) + [ln for _, ln in extra]
+
+    bands: list[list] = []
+    for i in range(1, len(levels)):
+        members = [ln for ln in pool
+                   if levels[i - 1] < _center_y(ln) <= levels[i]]
+        if members:
+            bands.append(members)
+    if not bands:
+        return False
+    # Core = bands intersecting the group's own y-range (already owned
+    # rows); extension stops at single-line bands (titles, footnotes —
+    # one line is never a table row here).
+    core = [bi for bi, members in enumerate(bands)
+            if any(by0 <= _center_y(ln) <= by1 for ln in members)]
+    if not core:
+        return False
+    lo, hi = min(core), max(core)
+    while lo - 1 >= 0 and len(bands[lo - 1]) >= 2:
+        lo -= 1
+    while hi + 1 < len(bands) and len(bands[hi + 1]) >= 2:
+        hi += 1
+    bands = bands[lo:hi + 1]
+
+    row_boxes: list[list] = []
+    for members in bands:
+        items: list = []
+        for ln in members:
+            for s in ln.spans or []:
+                if (s.text or "").strip():
+                    try:
+                        items.append((float(s.bbox[0]), float(s.bbox[2]), s))
+                    except (TypeError, IndexError):
+                        continue
+        items = _comma_join_boxes([(x0, x1, [p]) for x0, x1, p in items])
+        row_boxes.append(items)
+    if not any(row_boxes):
+        return False
+    xs = [x for row in row_boxes for x, _, _ in row]
+    xs += [x for row in row_boxes for _, x, _ in row]
+    band_tops = [(float(levels[lo + bi]), float(levels[lo + bi + 1]))
+                 for bi in range(len(bands))]
+    xs_all = [x for row in row_boxes for x, _, _ in row]
+    xs_all += [x for row in row_boxes for _, x, _ in row]
+    _cx0, _cx1 = min(xs_all), max(xs_all)
+    # Tile-level edges: a level votes its rule endpoints only when its
+    # segments jointly cover the table width (tiled underlines do;
+    # isolated vincula and art do not). Chain test with the existing
+    # edge tolerance — no width fractions.
+    _level_edges: dict[int, list[float]] = {}
+    for li in range(lo, lo + len(bands) + 1):
+        _ly = float(levels[li])
+        _segs: list[tuple[float, float]] = []
+        for rule in h_raw or []:
+            try:
+                rx0, ry, rx1, rth = (float(rule[0]), float(rule[1]),
+                                    float(rule[2]), float(rule[3]))
+            except (TypeError, ValueError, IndexError):
+                continue
+            if rx1 - rx0 <= 0:
+                continue
+            if abs(ry - _ly) > max(rth, 0.0):
+                continue
+            if not (bx0 <= (rx0 + rx1) / 2.0 <= bx1):
+                continue
+            _segs.append((rx0, rx1))
+        _segs.sort()
+        _cur = _cx0
+        _ok = False
+        for sx0, sx1 in _segs:
+            if sx0 > _cur + edge_tol:
+                break  # daylight: not a tiled level
+            _cur = max(_cur, sx1)
+        else:
+            _ok = _cur >= _cx1 - edge_tol
+        # A single full-width rule also tiles trivially.
+        _level_edges[li] = sorted(
+            {max(sx0, _cx0) for sx0, _ in _segs} |
+            {min(sx1, _cx1) for _, sx1 in _segs}) if _ok else []
+    row_rule_xs: list[list[float]] = []
+    for bi in range(len(bands)):
+        row_rule_xs.append(_level_edges.get(lo + bi, [])
+                           + _level_edges.get(lo + bi + 1, []))
+    res = _ig.infer_slots(row_boxes, min(xs), max(xs), edge_tol,
+                          row_rule_xs=row_rule_xs)
+    slots = res["slots"]
+    if len(slots) < 2:
+        return False  # no columns evidenced: keep the verified grid
+
+    assign, spans = res["assign"], res["spans"]
+    # union_slot maps each union (by id) to its leftmost slot.
+    union_slot: dict[int, int] = {}
+    for row in assign:
+        for si, payloads in enumerate(row):
+            for u in payloads:
+                union_slot[id(u)] = si
+    new_cells: list[list[str]] = []
+    new_lines: list = []
+    pulled_ids: set[int] = set()
+    for bi, members in enumerate(bands):
+        row_unions = _band_unions_raw(bands, bi, row_boxes)
+        # Walk the band's unions in x order into their slots.
+        row_texts = ["" for _ in slots]
+        by_slot: dict[int, list] = {}
+        for _, _, u in sorted(row_unions, key=lambda t: (t[0], t[1])):
+            si = union_slot.get(id(u))
+            if si is None:
+                continue
+            by_slot.setdefault(si, []).append(u)
+        for si, unions in by_slot.items():
+            spans_all = [s for u in unions for s in u]
+            spans_all.sort(key=lambda s: (float(s.bbox[0]), float(s.bbox[1])))
+            row_texts[si] = "".join((s.text or "") for s in spans_all)
+        # Emit lines: whole lines stay whole; multi-slot lines split.
+        for ln in members:
+            touched: dict[int, list] = {}
+            for s in ln.spans or []:
+                # find this span's union slot
+                for _, _, u in _band_unions_raw(bands, bi, row_boxes):
+                    if any(sp is s for sp in u):
+                        si = union_slot.get(id(u))
+                        if si is not None:
+                            touched.setdefault(si, []).append(s)
+                        break
+            if len(touched) <= 1:
+                ln.grid_row = bi
+                new_lines.append(ln)
+                pulled_ids.add(id(ln))
+            else:
+                for si in sorted(touched):
+                    part = sorted(touched[si],
+                                  key=lambda s: (float(s.bbox[0]),
+                                                 float(s.bbox[1])))
+                    xs0 = [float(s.bbox[0]) for s in part]
+                    xs1 = [float(s.bbox[2]) for s in part]
+                    ys0 = [float(s.bbox[1]) for s in part]
+                    ys1 = [float(s.bbox[3]) for s in part]
+                    new_lines.append(Line(
+                        spans=list(part),
+                        bbox=(min(xs0), min(ys0), max(xs1), max(ys1)),
+                        grid_row=bi, grid_col=int(getattr(ln, "grid_col", -1)),
+                        is_display_math=bool(getattr(ln, "is_display_math", False)),
+                        has_math=bool(getattr(ln, "has_math", False)),
+                        symbol_ink=bool(getattr(ln, "symbol_ink", False)),
+                        reading_index=int(getattr(ln, "reading_index", -1)),
+                        stream_index=int(getattr(ln, "stream_index", -1)),
+                        bars=[b for b in (getattr(ln, "bars", []) or [])
+                              if min(xs0) <= (b[0] + b[2]) / 2.0 <= max(xs1)]))
+                pulled_ids.add(id(ln))
+        new_cells.append(row_texts)
+    # Move pulled lines out of their source blocks (single owner).
+    for _col in layout.columns:
+        for _b in _col.blocks:
+            if _b is block or _b.kind == BlockKind.TABLE:
+                continue
+            _b.lines[:] = [ln for ln in _b.lines if id(ln) not in pulled_ids]
+        _col.blocks[:] = [b for b in _col.blocks
+                          if b.lines or b.kind in (BlockKind.FIGURE,
+                                                   BlockKind.TABLE)]
+    new_lines.sort(key=lambda ln: (float(ln.bbox[1]), float(ln.bbox[0])))
+    try:
+        xs0 = [float(ln.bbox[0]) for ln in new_lines]
+        xs1 = [float(ln.bbox[2]) for ln in new_lines]
+        ys0 = [float(ln.bbox[1]) for ln in new_lines]
+        ys1 = [float(ln.bbox[3]) for ln in new_lines]
+    except (TypeError, IndexError):
+        return False
+    mg.x_bands = [(float(a), float(b)) for a, b in slots]
+    mg.cells = new_cells
+    mg.grid_rows = list(range(len(bands)))
+    mg.row_bands = band_tops
+    mg.cell_spans = [(int(r), int(s), int(w)) for r, s, w in spans
+                     if 0 <= r < len(new_cells) and 0 <= s < len(slots)]
+    mg.inferred = True
+    # Outer frame: the grid's own bbox boundary. The extractor drops the
+    # hairline frame rects (no vertical rules survive), but the framed
+    # look is observed on the page — the UI draws the bbox edge, never
+    # any inferred interior.
+    mg.outer_frame = True
+    block.lines = new_lines
+    block.bbox = (min(xs0), min(ys0), max(xs1), max(ys1))
+    block.grid_row0 = 0
+    block.grid_row1 = len(bands) - 1
+    return True
+
+
+def _band_unions_raw(bands, bi, row_boxes):
+    """Union items of one band: row_boxes parallels bands 1:1 here."""
+    return list(row_boxes[bi])
 
 
 def _rowonly_groups(lines: list, table_regions, art_boxes, med_h: float) -> list:

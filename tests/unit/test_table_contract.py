@@ -6,7 +6,9 @@
 - Matrixed-first precedence: ruled grids own their lines; rowonly
   sees prose-only leftovers, so the two never share lines
   (single-owner discipline; regression test for the rowonly-first
-  shredding that double-claimed 65 grid lines on t_quantities).
+  shredding that double-claimed 65 grid lines on t_quantities; the
+  no-column-ink rebuild keeps the same discipline while pulling in
+  the header/top rows the old 3-band grid missed).
 - Scope lock: figures adjacent to lattice tables stay separate nodes
   (lattice path does not thread art; matrixed keeps figure overlap).
 - Provenance: every table node carries content.metadata.source in
@@ -85,8 +87,9 @@ def test_table_source_provenance():
 
 
 def test_rowonly_matrixed_disjoint():
-    # a2_p03/t_quantities: ONE ruled grid owned by matrixed; rowonly
-    # sees prose-only leftovers and claims nothing. Disjoint by
+    # a2_p03/t_quantities: ONE ruled table owned by matrixed (rebuilt on
+    # inferred 5-col slots — still a MATRIXED_GROUP block, so rowonly
+    # sees prose-only leftovers and claims nothing). Disjoint by
     # construction (matrixed-first + prose-only input + TABLE-skip
     # pull); this test fails loudly if rowonly-first ever returns.
     from learning_platform.pipeline.document.segment import segment_page as seg

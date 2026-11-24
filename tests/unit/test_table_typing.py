@@ -125,18 +125,75 @@ def test_01d_real_page_yields_no_tables() -> None:
     assert [b for b in blocks if getattr(b, "rowonly_group", None)] == []
 
 
+def test_a2_p3_inferred_grid_shape() -> None:
+    # Table C rebuild: 57 band-rows x 5 data-consensus slots, real
+    # header first, no colspans, framed look. Every input line's text
+    # survives into the grid (ink conservation).
+    segment_mod.clear_furniture_cache()
+    doc = fitz.open(str(FIX / "t_quantities.pdf"))
+    try:
+        blocks = segment_mod.segment_page(doc[0]).blocks_in_order()
+    finally:
+        doc.close()
+    mgs = [b for b in blocks if b.kind == BlockKind.MATRIXED_GROUP]
+    assert len(mgs) == 1
+    mg = mgs[0].matrixed_group
+    assert mg.n_rows == 57 and mg.n_cols == 5
+    assert mg.cell_spans == []
+    got = [[c for c in row] for row in mg.cells]
+    assert all(len(r) == 5 for r in got)
+    flat = " ".join(" ".join(r) for r in got)
+    for ln in mgs[0].lines:
+        for s in ln.spans or []:
+            t = (s.text or "").strip()
+            if t:
+                assert t in flat, t
+
+
+def test_a2_p3_grid_metadata_emitted() -> None:
+    # The UI contract rides the matrixed-group node: fractional column
+    # weights summing to one, ruled row bands, faithful rules (frame +
+    # observed h-rules, never inferred verticals).
+    from learning_platform.pipeline.document.detect import detect_page
+    from learning_platform.pipeline.document.emit import emit_nodes
+    from learning_platform.pipeline.document.resolve import resolve_page
+    segment_mod.clear_furniture_cache()
+    doc = fitz.open(str(FIX / "t_quantities.pdf"))
+    try:
+        lay = segment_mod.segment_page(doc[0])
+        detect_page(lay, doc[0])
+        lay = resolve_page(lay, doc[0])
+        nodes = emit_nodes(lay)
+    finally:
+        doc.close()
+    tables = [n for n in nodes
+              if n.get("content", {}).get("type") == "table"
+              and n.get("content", {}).get("metadata", {}).get("source")
+              == "matrixed-group"]
+    assert len(tables) == 1
+    grid = tables[0]["content"]["metadata"].get("grid")
+    assert grid is not None
+    assert len(grid["columns"]) == 5
+    assert abs(sum(c["weight"] for c in grid["columns"]) - 1.0) < 1e-9
+    assert grid["rules"] == {"outer_frame": True, "rows": "observed",
+                             "columns": "none"}
+    assert grid["provenance"] == {"columns": "inferred", "rows": "ruled"}
+    assert len(grid["rows"]) == tables[0]["content"]["row_count"]
+
+
 def test_a2_p3_matrixed_owns_ruled_grid() -> None:
     # Internal fixture: A2 reference-tables quantities page (p3).
     # Was ~/Downloads/A2_Physics Reference Tables.pdf doc[2].
-    # The page is ONE ruled grid (218 h-rules verify a 220-line
-    # full-width compartment grid: Table C, ~43 rows x 5 cols).
-    # Matrixed runs before rowonly, so the grid owns its lines and
-    # rowonly's prose-only input sees true leftovers: 1 matrixed
-    # group, 0 rowonly groups, zero shared lines.
-    # (2026-11-23: rowonly-first briefly produced 8 column-strip
-    # duplicates sharing 65 grid lines — shredding, not structure.
-    # Pixel evidence rules: MG bbox spans x82-501 full width with
-    # 41 grid rows; the strips sat inside it. Single owner wins.)
+    # The page is ONE ruled table with no column ink: h-rules verify
+    # ~60 row bands, zero interior verticals, so the matrixed group is
+    # rebuilt on data-consensus slots (columns-first, never spaces):
+    # 57 band-rows x 5 inferred columns with a real header row, the two
+    # top data rows and the header pulled in from prose/heading blocks
+    # (220 owned lines + 16 pulled). Rowonly still sees true leftovers:
+    # 0 rowonly groups (rowonly-first would shred the grid into 8
+    # column-strip duplicates sharing 65 grid lines — pixel evidence
+    # rules: MG bbox spans x82-501 full width with 41 owned grid rows
+    # pre-rebuild; the strips sat inside it. Single owner wins).
     segment_mod.clear_furniture_cache()
     doc = fitz.open(str(FIX / "t_quantities.pdf"))
     try:
@@ -148,5 +205,15 @@ def test_a2_p3_matrixed_owns_ruled_grid() -> None:
     mgs = [b for b in blocks if b.kind == BlockKind.MATRIXED_GROUP]
     assert groups == [], "rowonly shredded the ruled grid again"
     assert len(mgs) == 1
-    assert len(mgs[0].lines) == 220
+    mg = mgs[0].matrixed_group
+    assert bool(getattr(mg, "inferred", False)) is True
+    assert len(mgs[0].lines) == 236
     assert mgs[0].bbox[0] <= 83.0 and mgs[0].bbox[2] >= 500.0
+    assert mgs[0].bbox[1] <= 80.0, "header row was not pulled in"
+    assert mg.n_rows == 57 and mg.n_cols == 5
+    assert [c.strip() for c in mg.cells[0]] == [
+        "Quantity", "Variable", "MKS Unit Name", "MKS Unit Symbol",
+        "S.I. Base Unit",
+    ]
+    assert mg.cell_spans == []
+    assert bool(getattr(mg, "outer_frame", False)) is True

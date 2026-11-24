@@ -984,10 +984,24 @@ def _typed_table_rows(
 
     typed_rows: list[dict] = []
     n_cols = max(len(x_bands), max((len(r) for r in cells), default=0))
+    _mg = getattr(block, "lined_group", None) or getattr(block, "matrixed_group", None)
+    _span_w: dict[tuple[int, int], int] = {}
+    try:
+        for _r, _s, _w in (getattr(_mg, "cell_spans", []) or []):
+            _span_w[(int(_r), int(_s))] = max(int(_w), 1)
+    except (TypeError, ValueError):
+        _span_w = {}
+    _covered: set[tuple[int, int]] = set()
+    for (_r, _s), _w in _span_w.items():
+        for _k in range(1, _w):
+            _covered.add((_r, _s + _k))
     for ri in range(len(cells)):
         row_cells: list[dict] = []
         band = row_bands[ri] if ri < len(row_bands) else None
         for ci in range(n_cols):
+            if (ri, ci) in _covered:
+                continue  # filler under a colspan survivor
+            _w = _span_w.get((ri, ci), 1)
             lines = sorted(per_cell.get((ri, ci), []),
                            key=lambda ln: (ln.bbox[1], ln.bbox[0]))
             rect = None
@@ -1038,6 +1052,8 @@ def _typed_table_rows(
                 "content": content,
                 "header": ri == 0,
                 "metadata": meta,
+                "col": ci,
+                "col_span": _w,
             })
         typed_rows.append({"cells": row_cells, "is_header": ri == 0, "metadata": {}})
     return typed_rows
@@ -1093,8 +1109,21 @@ def _lined_field_group_node(
                                   math_tree=math_tree)
         col_count = len(x_bands) or (len(headers) if headers else 0)
         row_count = len(rows)
+        grid = None
+        if bool(getattr(mg, "inferred", False)):
+            total = sum(max(float(b[1]) - float(b[0]), 0.0) for b in x_bands) or 1.0
+            grid = {
+                "columns": [{"x0": float(b[0]), "x1": float(b[1]),
+                             "weight": max(float(b[1]) - float(b[0]), 0.0) / total}
+                            for b in x_bands],
+                "rows": [{"y0": float(r[0]), "y1": float(r[1])} for r in row_bands],
+                "rules": {"outer_frame": bool(getattr(mg, "outer_frame", False)),
+                          "rows": "observed", "columns": "none"},
+                "provenance": {"columns": "inferred", "rows": "ruled"},
+            }
     else:
         headers, rows, x_bands, grid_rows, col_count, row_count = [], [], [], [], 0, 0
+        grid = None
     return {
         "id": _new_id(f"p{layout.page_no}:{group}:fieldgroup:{order}"),
         "parent_id": None,
@@ -1110,6 +1139,7 @@ def _lined_field_group_node(
                 "source": "matrixed-group",
                 "x_bands": [list(b) for b in x_bands],
                 "grid_rows": list(grid_rows),
+                **({"grid": grid} if grid is not None else {}),
             },
         },
         "page": layout.page_no,
