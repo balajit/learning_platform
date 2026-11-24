@@ -2498,6 +2498,83 @@ def test_emit_bar_needs_both_sides() -> None:
     assert "\\frac" not in latex
 
 
+def test_emit_bar_with_marked_halves_forms_frac() -> None:
+    """A verified bar is never dissolved for role marks: super-marked
+    'y'/'3' around a drawn bar read x^{y/3}-style as x + frac(y,3).
+    Ink conservation: every input token survives in the output."""
+    from learning_platform.pipeline.document import emit as emit_mod
+
+    specs = [
+        ("x", (460.0, 680.6, 468.0, 692.6), 12.0, "none"),
+        ("y", (470.0, 672.0, 477.0, 680.0), 8.4, "super"),
+        ("3", (471.0, 684.5, 477.0, 691.5), 8.4, "super"),
+    ]
+    for _tree in (False, True):
+        ln = _math_line_for_emit(specs)
+        ln.bars = [(469.0, 682.0, 479.0, 0.7)]
+        latex = emit_mod._equation_latex(ln, math_tree=_tree)
+        assert "\\frac{y}{3}" in latex, (latex, _tree)
+        for _tx, _, _, _ in specs:
+            assert _tx in latex, (latex, _tree, _tx)
+
+
+def test_emit_bar_unit_stack_measured_boxes() -> None:
+    """a2_p02 gravity cell, measured boxes: the 'm' Pass-0 marks super
+    but the drawn vinculum (real 0.43pt rule, x-scoped to the stack)
+    owns it — '9.7639 m/s^2' reads value + frac(m, s^2), never ^{m}.
+    '2' rides its denominator 's' on both paths (bond, not half)."""
+    from learning_platform.pipeline.document import emit as emit_mod
+
+    specs = [
+        ("9.7639", (294.0, 94.0, 319.4, 103.1), 9.09, "none"),
+        ("m", (322.1, 93.4, 326.4, 98.7), 5.28, "super"),
+        ("s", (321.9, 100.9, 324.0, 106.2), 5.28, "none"),
+        ("2", (324.0, 99.7, 325.9, 103.5), 3.79, "super"),
+    ]
+    for _tree in (False, True):
+        ln = _math_line_for_emit(specs)
+        ln.bars = [(321.379150390625, 98.5069465637207, 327.241943359375,
+                    7.62939453125e-06)]
+        latex = emit_mod._equation_latex(ln, math_tree=_tree)
+        assert "\\frac{m}{s^{2}}" in latex, (latex, _tree)
+        assert "^{m}" not in latex, (latex, _tree)
+        for _tx, _, _, _ in specs:
+            assert _tx in latex, (latex, _tree, _tx)
+
+
+def test_emit_bar_script_needs_raised_top_or_smaller_size() -> None:
+    """Superscript validation: a marked script whose top never rises
+    above its neighbor's top, at the same size, is not that neighbor's
+    script ('Bq' stays flat, never 'B^q'). Smaller size corroborates,
+    so only the no-indicator case is rejected. Both paths."""
+    from learning_platform.pipeline.document import emit as emit_mod
+
+    specs = [
+        ("B", (50.0, 90.0, 58.0, 102.0), 12.0, "none"),
+        ("q", (59.0, 90.0, 65.0, 96.0), 12.0, "super"),
+    ]
+    for _tree in (False, True):
+        ln = _math_line_for_emit(specs)
+        latex = emit_mod._equation_latex(ln, math_tree=_tree)
+        assert "^{q}" not in latex, (latex, _tree)
+        assert "B" in latex and "q" in latex, (latex, _tree)
+
+
+def test_emit_bar_script_raised_top_bonds() -> None:
+    """Raised top alone suffices: the same script with its top above
+    the base's top rides the base ('B^q'). Both paths."""
+    from learning_platform.pipeline.document import emit as emit_mod
+
+    specs = [
+        ("B", (50.0, 92.0, 58.0, 102.0), 12.0, "none"),
+        ("q", (59.0, 88.0, 65.0, 96.0), 12.0, "super"),
+    ]
+    for _tree in (False, True):
+        ln = _math_line_for_emit(specs)
+        latex = emit_mod._equation_latex(ln, math_tree=_tree)
+        assert "B^{q}" in latex, (latex, _tree)
+
+
 def test_emit_radical_scope_from_overbar() -> None:
     """'v = √(GM/r)' wraps the overbar-anchored run: √ tail plus the
     x-touching run (fraction units whole), relations end it."""

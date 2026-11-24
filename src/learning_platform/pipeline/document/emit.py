@@ -2259,6 +2259,78 @@ def _equation_latex_legacy(ln) -> str:
         def _bar_side(_above: bool, _bx0=_bx0, _by=_by, _bx1=_bx1,
                       _bw=_bw) -> list:
             _idx: list = []
+            _marked: list = []
+
+            def _tight_on_side(_tx, _tb, _th2) -> bool:
+                if _above:
+                    _tight = (_tb[3] <= _by + token_align_tol(_th2)
+                              and 0 <= _by - _tb[3] <= bar_side_gap(_th2))
+                    # Padded boxes (leading-space spans) dip below the bar
+                    # while the ink sits above it: judge the glyph zone by
+                    # top edge + center instead of the padded bottom edge.
+                    # Radicals never ride sides (Pass 5 owns them).
+                    _tc = (_tb[1] + _tb[3]) / 2.0
+                    _pad = (not _tx.startswith("√") and _tb[1] < _by
+                            and _tc < _by and _by - _tc <= bar_center_gap(_th2))
+                    return bool(_tight or _pad)
+                _tight = (_tb[1] >= _by - token_align_tol(_th2)
+                          and 0 <= _tb[1] - _by <= bar_side_gap(_th2))
+                _tc = (_tb[1] + _tb[3]) / 2.0
+                _pad = (not _tx.startswith("√") and _tb[3] > _by
+                        and _tc > _by and _tc - _by <= bar_center_gap(_th2))
+                return bool(_tight or _pad)
+
+            def _same_side_base(_k, _side) -> int:
+                """Admitted unmarked base the marked script trails, or -1.
+
+                A superscript must rise above its base's top (a
+                subscript: drop below its base's bottom); without that,
+                demand corroboration — strictly smaller size — else
+                same-baseline body ink would read as a script. All
+                existing profile tolerances, no new numerics.
+                """
+                try:
+                    _kx0, _ky0, _kx1, _ky1 = (float(v) for v in toks[_k]["bbox"])
+                except (TypeError, ValueError):
+                    return -1
+                _kh = max(_ky1 - _ky0, 0.1)
+                for _m in _side:
+                    if _m == _k:
+                        continue
+                    _tm = toks[_m]
+                    if _tm.get("role", "none") in ("sub", "super"):
+                        continue  # scripts never own scripts
+                    _mtx = (_tm.get("text") or "").strip()
+                    if not _mtx or not any(ch.isalnum() for ch in _mtx):
+                        continue  # operators never own scripts
+                    if _pgroup.get(_m) != _pgroup.get(_k):
+                        continue
+                    try:
+                        _mx0, _my0, _mx1, _my1 = (float(v) for v in _tm["bbox"])
+                    except (TypeError, ValueError):
+                        continue
+                    if (min(_kx1, _mx1) - max(_kx0, _mx0)
+                            <= -script_overhang_tol(min(
+                                _kh, max(_my1 - _my0, 0.1)))):
+                        continue  # x-touch or overlap
+                    try:
+                        _ksize = float(toks[_k].get("size", 0) or 0.0)
+                        _msize = float(_tm.get("size", 0) or 0.0)
+                    except (TypeError, ValueError):
+                        _ksize, _msize = 0.0, 0.0
+                    _raised = _ky0 < _my0 - FLOAT_EQ_EPS_PT
+                    _lowered = _ky1 > _my1 + FLOAT_EQ_EPS_PT
+                    _smaller = (_ksize > 0 and _msize > 0
+                                and _ksize + FLOAT_EQ_EPS_PT < _msize)
+                    _sub = (_ky0 >= _my0 + script_displace_tol(_kh)
+                            and (_lowered or _smaller))
+                    _sup = (_ky1 <= _my1 - script_displace_tol(_kh)
+                            and (_raised or _smaller))
+                    if not (_sub or _sup):
+                        continue  # same baseline, uncorroborated: body ink
+                    return _m
+                return -1
+
             for _j, _t in enumerate(toks):
                 if _j in consumed or not _t["text"].strip():
                     continue
@@ -2293,13 +2365,15 @@ def _equation_latex_legacy(ln) -> str:
                         continue
                     _idx.append(_j)
                     continue
-                # Marked scripts attach to their base in Pass 2 — they ride
-                # inside the frac side, never as halves themselves. The
-                # same holds for unmarked dropped/raised small ink with
-                # a full-size band-mate ('o' of 'v_0'): bind it to its
-                # base right here (the bond is bar-independent) and keep
-                # it out of the side, instead of flattening it.
+                # Marked scripts ride a same-side base instead of joining
+                # as halves ('2' rides its denominator 's'); with no
+                # same-side base they join the side themselves ('m' is
+                # the numerator). A verified bar's own evidence (tight
+                # ink both sides, x-scoped) substitutes for body-ink
+                # evidence — the bar never dissolves for role marks.
+                # Deferred past unmarked ink so mates admit first.
                 if _t.get("role", "none") in ("sub", "super"):
+                    _marked.append(_j)
                     continue
                 if small(_t):
                     _mb = _script_base_in_bar(_j)
@@ -2322,26 +2396,39 @@ def _equation_latex_legacy(ln) -> str:
                     continue
                 if min(_tb[2], _bx1) - max(_tb[0], _bx0) < script_xoverlap_tol(min(_tw, _bw)):
                     continue
-                if _above:
-                    _tight = (_tb[3] <= _by + token_align_tol(_th2)
-                              and 0 <= _by - _tb[3] <= bar_side_gap(_th2))
-                    # Padded boxes (leading-space spans) dip below the bar
-                    # while the ink sits above it: judge the glyph zone by
-                    # top edge + center instead of the padded bottom edge.
-                    # Radicals never ride sides (Pass 5 owns them).
-                    _tc = (_tb[1] + _tb[3]) / 2.0
-                    _pad = (not _tx.startswith("√") and _tb[1] < _by
-                            and _tc < _by and _by - _tc <= bar_center_gap(_th2))
-                    if not (_tight or _pad):
-                        continue
-                else:
-                    _tight = (_tb[1] >= _by - token_align_tol(_th2)
-                              and 0 <= _tb[1] - _by <= bar_side_gap(_th2))
-                    _tc = (_tb[1] + _tb[3]) / 2.0
-                    _pad = (not _tx.startswith("√") and _tb[3] > _by
-                            and _tc > _by and _tc - _by <= bar_center_gap(_th2))
-                    if not (_tight or _pad):
-                        continue
+                if not _tight_on_side(_tx, _tb, _th2):
+                    continue
+                _idx.append(_j)
+            for _j in _marked:
+                # Same-side base bond first: a marked script trailing an
+                # admitted base rides it (subs/sups render on the side's
+                # glyph); otherwise it joins the side as its own half.
+                # Side membership is checked first: a numerator never
+                # bonds into the denominator's side (or vice versa) no
+                # matter how script-like it looks next to a mate there.
+                _t = toks[_j]
+                _tx = _t["text"].strip()
+                if _tx in REL_STOP or _tx in ("/", ",", ";", ":", "(", ")"):
+                    continue
+                _tb = _t["bbox"]
+                _tw = _tb[2] - _tb[0]
+                _th2 = max(_tb[3] - _tb[1], 0.1)
+                if _tw <= 0:
+                    continue
+                if min(_tb[2], _bx1) - max(_tb[0], _bx0) < script_xoverlap_tol(min(_tw, _bw)):
+                    continue
+                if not _tight_on_side(_tx, _tb, _th2):
+                    continue
+                _mbond = _same_side_base(_j, _idx)
+                if _mbond >= 0:
+                    _sb = _t["bbox"]
+                    _tb2 = toks[_mbond]["bbox"]
+                    if (_sb[1] + _sb[3]) / 2.0 >= (_tb2[1] + _tb2[3]) / 2.0:
+                        subs.setdefault(_mbond, []).append(_j)
+                    else:
+                        sups.setdefault(_mbond, []).append(_j)
+                    consumed.add(_j)
+                    continue
                 _idx.append(_j)
             return _idx
 
@@ -2449,6 +2536,25 @@ def _equation_latex_legacy(ln) -> str:
                     continue
                 score = -MATH_SCORE_GAP_WEIGHT * gap
             if abs(center(toks[k]) - center(t)) > center_align(height(t)):
+                continue
+            # Superscript validation (mirrors the tree ladder): a
+            # super-claim must rise above the base's top (sub-claim:
+            # drop below its bottom) or be strictly smaller — else
+            # the candidate is skipped, never bound. Side mirrors the
+            # center rule below (strict center decides).
+            try:
+                _ksz = float(toks[k].get("size", 0) or 0.0)
+                _msz = float(t.get("size", 0) or 0.0)
+            except (TypeError, ValueError):
+                _ksz = _msz = 0.0
+            _csmaller = (_ksz > 0 and _msz > 0
+                         and _ksz + FLOAT_EQ_EPS_PT < _msz)
+            if center(toks[k]) > center(t):
+                if not (toks[k]["bbox"][3] > t["bbox"][3] + FLOAT_EQ_EPS_PT
+                        or _csmaller):
+                    continue
+            elif not (toks[k]["bbox"][1] < t["bbox"][1] - FLOAT_EQ_EPS_PT
+                      or _csmaller):
                 continue
             if best_score is None or score > best_score:
                 best, best_score = m, score

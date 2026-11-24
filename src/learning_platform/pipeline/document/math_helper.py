@@ -571,7 +571,8 @@ def _median_size(toks: list[MathToken]) -> float:
     return sizes[len(sizes) // 2] if sizes else 0.0
 
 
-def attach_scripts(toks: list[MathToken], groups: dict | None = None) -> dict:
+def attach_scripts(toks: list[MathToken], groups: dict | None = None,
+                   bar_claimed: dict | None = None) -> dict:
     """Bind script ink to its base; returns base idx -> [script idxs].
 
     A script-marked or small token with an alphanumeric band-mate binds
@@ -581,6 +582,9 @@ def attach_scripts(toks: list[MathToken], groups: dict | None = None) -> dict:
     script sitting right after it ('(at)2' rides the whole unit).
     Side (sub vs super) is decided at build time from centers, mirroring
     the proven rule. Operators, relations, and parens never own scripts.
+    Bar-claimed spans stay put: a script claimed by a verified bar
+    binds only to a base claimed on the same bar side (its denominator
+    's' keeps its '2'); otherwise the fraction owns it, never a neighbor.
     """
     ref = _median_size(toks)
     bound: dict[int, list[int]] = {}
@@ -634,8 +638,29 @@ def attach_scripts(toks: list[MathToken], groups: dict | None = None) -> dict:
                 score = -MATH_SCORE_GAP_WEIGHT * gap
             if abs(_cy(tk) - _cy(t)) > center_align(max(mb[3] - mb[1], 0.1)):
                 continue
+            # Superscript validation: a super-claim must rise above
+            # the base's top (sub-claim: drop below its bottom);
+            # without that, strictly smaller size corroborates, else
+            # same-baseline body ink would bind as a script. Side
+            # mirrors the build-time rule (center decides).
+            try:
+                _ksz = float(toks[k].size or 0.0)
+                _msz = float(t.size or 0.0)
+            except (TypeError, ValueError):
+                _ksz = _msz = 0.0
+            _csmaller = (_ksz > 0 and _msz > 0
+                         and _ksz + FLOAT_EQ_EPS_PT < _msz)
+            if _cy(tk) > _cy(t):
+                if not (kb[3] > mb[3] + FLOAT_EQ_EPS_PT or _csmaller):
+                    continue
+            elif not (kb[1] < mb[1] - FLOAT_EQ_EPS_PT or _csmaller):
+                continue
             if not is_closer and toks[m].group != toks[k].group:
                 continue
+            if bar_claimed is not None and k in bar_claimed \
+                    and bar_claimed.get(m) != bar_claimed[k]:
+                continue  # bar-claimed script stays for its fraction
+                # side: only a co-claimed (same bar, same side) base binds
             if best_score is None or score > best_score:
                 best, best_score = m, score
         return best
@@ -644,6 +669,8 @@ def attach_scripts(toks: list[MathToken], groups: dict | None = None) -> dict:
         # Nearest left same-group plain-alnum token, stopping at any
         # relation/operator/paren/marker boundary (mirrors the veto scan:
         # a script never reaches across one). Same line by construction.
+        if bar_claimed is not None and k in bar_claimed:
+            return None  # the fraction owns it; no fallback base
         for j in range(k - 1, -1, -1):
             t = toks[j]
             if t.marker:
@@ -657,6 +684,22 @@ def attach_scripts(toks: list[MathToken], groups: dict | None = None) -> dict:
                 continue  # fellow fragments never own, keep scanning
             if not any(c.isalnum() for c in tx):
                 return None  # boundary: operators/relations/parens
+            # Proven mark alone never suffices here either: the claim
+            # must rise above the base's top (sub: drop below its
+            # bottom) or be strictly smaller — else flat literal ink.
+            _kb, _jb = _box(toks[k]), _box(t)
+            try:
+                _ksz = float(toks[k].size or 0.0)
+                _jsz = float(t.size or 0.0)
+            except (TypeError, ValueError):
+                _ksz = _jsz = 0.0
+            _csmaller = (_ksz > 0 and _jsz > 0
+                         and _ksz + FLOAT_EQ_EPS_PT < _jsz)
+            if _cy(toks[k]) > _cy(t):
+                if not (_kb[3] > _jb[3] + FLOAT_EQ_EPS_PT or _csmaller):
+                    return None
+            elif not (_kb[1] < _jb[1] - FLOAT_EQ_EPS_PT or _csmaller):
+                return None
             return j
         return None
 
@@ -1123,14 +1166,16 @@ def _group_span(toks, opener, close_of):
             list(range(opener, cl + 1)))
 
 
-def _bar_above(toks, k, bx0, by_, bx1, bw, groups=None) -> bool:
+def _bar_above(toks, k, bx0, by_, bx1, bw, groups=None, allow_script=False) -> bool:
     """Above-bar membership, group-aware with padded-box tolerance."""
-    return _bar_side_grp(toks, k, bx0, by_, bx1, bw, True, groups or {})
+    return _bar_side_grp(toks, k, bx0, by_, bx1, bw, True, groups or {},
+                         allow_script)
 
 
-def _bar_below(toks, k, bx0, by_, bx1, bw, groups=None) -> bool:
+def _bar_below(toks, k, bx0, by_, bx1, bw, groups=None, allow_script=False) -> bool:
     """Below-bar membership, group-aware with padded-box tolerance."""
-    return _bar_side_grp(toks, k, bx0, by_, bx1, bw, False, groups or {})
+    return _bar_side_grp(toks, k, bx0, by_, bx1, bw, False, groups or {},
+                         allow_script)
 
 
 def _bar_script_base(toks, k, bx0, bx1, bw, ref_h) -> int:
@@ -1139,8 +1184,11 @@ def _bar_script_base(toks, k, bx0, bx1, bw, ref_h) -> int:
     The token must sit visibly dropped (sub: top edge half its own
     height below the base top) or raised (bottom edge above the base
     bottom) beside the base — the human-eye reading of a script, robust
-    to padded boxes whose centers coincide. The mate must reach this
-    same bar, tying both to one fraction side. Mirrors the legacy
+    to padded boxes whose centers coincide. A superscript must also
+    rise above its base's top (subscript: drop below its bottom);
+    without that, strictly smaller size corroborates, else
+    same-baseline body ink would read as a script. The mate must reach
+    this same bar, tying both to one fraction side. Mirrors the legacy
     bar-side bond; all relative to ink heights, never points.
     """
     tk = toks[k]
@@ -1173,8 +1221,22 @@ def _bar_script_base(toks, k, bx0, bx1, bw, ref_h) -> int:
             continue  # x-touch or overlap (gap under half ink height)
         sub = ky0 >= my0 + script_displace_tol(kh)
         sup = ky1 <= my1 - script_displace_tol(kh)
+        if sub or sup:
+            _raised = ky0 < my0 - FLOAT_EQ_EPS_PT
+            _lowered = ky1 > my1 + FLOAT_EQ_EPS_PT
+            try:
+                _ks = float(tk.size or 0.0)
+                _ms = float(tm.size or 0.0)
+            except (TypeError, ValueError):
+                _ks, _ms = 0.0, 0.0
+            _smaller = (_ks > 0 and _ms > 0
+                        and _ks + FLOAT_EQ_EPS_PT < _ms)
+            if sub and not (_lowered or _smaller):
+                sub = False
+            if sup and not (_raised or _smaller):
+                sup = False
         if not (sub or sup):
-            continue  # same baseline: body ink, not a script
+            continue  # same baseline, uncorroborated: body ink
         if min(mx1, bx1) - max(mx0, bx0) < script_xoverlap_tol(min(
             max(mx1 - mx0, 0.1), max(bw, 0.1)
         )):
@@ -1183,13 +1245,18 @@ def _bar_script_base(toks, k, bx0, bx1, bw, ref_h) -> int:
     return -1
 
 
-def _bar_side_grp(toks, k, bx0, by_, bx1, bw, above: bool, groups: dict) -> bool:
+def _bar_side_grp(toks, k, bx0, by_, bx1, bw, above: bool, groups: dict,
+                 allow_script: bool = False) -> bool:
     """One token's bar membership honoring locked groups and padding.
 
     A group member never joins piecemeal — only its opener can, judged
     on the whole group's box. Span boxes may carry line padding, so
     the y-test accepts tight bands plus padded boxes whose top/center
-    (above) or bottom/center (below) sit on the bar's side.
+    (above) or bottom/center (below) sit on the bar's side. Marked
+    scripts join only with allow_script: a verified bar's own evidence
+    (tight ink both sides, x-scoped) substitutes for body-ink evidence,
+    so a numerator script ('m' over a vinculum) is a half, never lost.
+    Bar-claimed spans stay put for attach (see parse_equation).
     """
     t = toks[k]
     if t.marker:
@@ -1199,7 +1266,7 @@ def _bar_side_grp(toks, k, bx0, by_, bx1, bw, above: bool, groups: dict) -> bool
     tx = (t.text or "").strip()
     if not tx or tx in REL_OPS or tx in ("/", ",", ";", ":"):
         return False
-    if t.role in ("sub", "super"):
+    if t.role in ("sub", "super") and not allow_script:
         return False
     if tx.startswith("√"):
         return False
@@ -1311,7 +1378,27 @@ def parse_equation(toks: list[MathToken], bars=()) -> MathNode | None:
     groups = lock_parens(toks)
     close_of = dict(groups)
     ref_h = _median_size(toks) or DEGENERATE_MED_SIZE_PT
-    bound = attach_scripts(toks, groups)
+    # Bar-claim pre-pass: role-blind halves of each verified bar, so
+    # attach cannot steal bar-side ink (a numerator script stays for
+    # its fraction instead of binding a neighbor). The bar's own
+    # evidence (tight ink both sides, x-scoped) substitutes for
+    # body-ink evidence; unclaimed ink keeps every existing gate.
+    _bar_claim: dict[int, tuple] = {}
+    for _bk, (_cbx0, _cby, _cbx1, _cbth) in enumerate(
+            sorted(bars or (), key=lambda r: (r[1], r[0]))):
+        _cbw = _cbx1 - _cbx0
+        if _cbw <= 0:
+            continue
+        for _ck in range(len(toks)):
+            if _ck in _bar_claim:
+                continue
+            if _bar_side_grp(toks, _ck, _cbx0, _cby, _cbx1, _cbw, True,
+                             groups, True):
+                _bar_claim[_ck] = (_bk, True)
+            elif _bar_side_grp(toks, _ck, _cbx0, _cby, _cbx1, _cbw, False,
+                               groups, True):
+                _bar_claim[_ck] = (_bk, False)
+    bound = attach_scripts(toks, groups, _bar_claim)
     done: set[int] = set()
     units: dict[int, MathNode] = {}
 
@@ -1720,14 +1807,15 @@ def parse_equation(toks: list[MathToken], bars=()) -> MathNode | None:
             # unmarked ink with a full-size band-mate reaching this bar
             # rides its base inside the side — the 'o' of v_0 over a bar
             # — instead of flattening into the side or being dropped by
-            # the baseline-center veto. Marked scripts stay for Pass 2.
+            # the baseline-center veto. Unclaimed marked scripts stay
+            # for Pass 2; bar-claimed ones join their side below.
             for k in sorted(ids):
                 if k in done or k in units:
                     continue
                 t = toks[k]
                 if t.bound_to is not None or t.marker:
                     continue
-                if t.role in ("sub", "super"):
+                if t.role in ("sub", "super") and k not in _bar_claim:
                     continue
                 if not (t.size > 0 and t.size <= small_size(max(ref_h, 0.1))):
                     continue
@@ -1740,10 +1828,10 @@ def parse_equation(toks: list[MathToken], bars=()) -> MathNode | None:
                     bound[mb].sort()
             above = [k for k in ids
                      if k not in done and k not in units
-                     and _bar_above(toks, k, bx0, by, bx1, bw, groups)]
+                     and _bar_above(toks, k, bx0, by, bx1, bw, groups, True)]
             below = [k for k in ids
                      if k not in done and k not in units
-                     and _bar_below(toks, k, bx0, by, bx1, bw, groups)]
+                     and _bar_below(toks, k, bx0, by, bx1, bw, groups, True)]
             if above and below:
                 anchor = min(above + below)
                 node = MathNode(kind="frac",
