@@ -1697,11 +1697,13 @@ def _equation_latex_legacy(ln) -> str:
     # span bbox. Relative to the span itself; operators stay attached.
     # Parens split the same way: a paren is never inside a math token,
     # and the lock pass below needs '(' / ')' as own tokens to bind
-    # parenthesized groups into atomic units.
+    # parenthesized groups into atomic units. Middle dots split too:
+    # fused native '··' (both separators of 'm²·s·K⁴' in one span)
+    # must reach assembly as two '·' tokens (tree parity).
     _rel_split: list = []
     for tk in toks:
         parts = [m.group(0) for m in re.finditer(
-            r"[=≠≤≥≈∝→<>()]|[^\s=≠≤≥≈∝→<>()]+", tk["text"])]
+            r"[=≠≤≥≈∝→<>()·⋅]|[^\s=≠≤≥≈∝→<>()·⋅]+", tk["text"])]
         if len(parts) <= 1:
             _rel_split.append(tk)
             continue

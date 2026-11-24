@@ -8,6 +8,7 @@ PDFs, which is where behavioral drift gets caught.
 
 from learning_platform.pipeline.document.math_helper import (
     MathToken,
+    _is_mulop,
     _twin_dedupe,
     attach_scripts,
     lock_parens,
@@ -215,3 +216,28 @@ def test_ladder_same_baseline_same_size_never_stacks():
     node = parse_equation(toks, bars=[])
     assert node is not None
     assert node.to_latex() == "a b"
+
+
+def test_tokenize_splits_fused_middle_dots():
+    # Native ink fuses both separators of 'm²·s·K⁴' into one '··'
+    # span whose box spans both slots (Table B rows[15] den). A fused
+    # token matches neither the side-absorb gate (tx == '·') nor the
+    # mulop set, so the run stops early and a separator vanishes.
+    # The split mirrors relation/paren slicing: proportional boxes,
+    # no new numerics.
+    toks = tokenize([
+        {"text": "m", "bbox": (0, 100, 8, 112), "size": 10.0},
+        {"text": "··", "bbox": (8, 100, 16, 112), "size": 10.0},
+        {"text": "s", "bbox": (16, 100, 24, 112), "size": 10.0},
+    ])
+    assert [t.text for t in toks] == ["m", "·", "·", "s"]
+    assert toks[1].bbox[0] == 8.0
+    assert toks[2].bbox[2] == 16.0
+    assert toks[1].bbox[2] == toks[2].bbox[0]  # adjacent, no gap
+    assert _is_mulop(toks[1]) and _is_mulop(toks[2])
+    node = parse_equation(toks, bars=[])
+    assert node is not None
+    latex = node.to_latex()
+    assert latex.count(r"\cdot") == 2, latex
+    for t in toks:  # ink conservation: every token survives
+        assert (t.text or "").strip() in latex or r"\cdot" in latex

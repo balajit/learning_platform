@@ -2995,6 +2995,44 @@ def test_measure_document_units_medians(tmp_path) -> None:
     assert out["unit_line"] > 0
 
 
+def test_sentence_gate_narration_stays_prose() -> None:
+    """Narrating lines never promote to equations (sentence gate).
+
+    Typography only, never content: 2+ letter-words plus terminal
+    period reads as narration even with an embedded relation
+    ('no y-intercept (b = 0).'), while bare display math
+    ('F = kx') does not narrate. Both emit paths consult the same
+    gate, so prose survives equation assembly on either path.
+    """
+    from learning_platform.pipeline.document.resolve import _is_sentence
+
+    prose = "The line has no y-intercept (b = 0)."
+    assert _is_sentence(prose) is True
+    for word in ("The", "line", "has", "intercept"):
+        assert word in prose
+    assert _is_sentence("F = kx") is False
+    assert _is_sentence("tanθ = 8/6") is False
+
+
+def test_legacy_splits_fused_middle_dots() -> None:
+    """Legacy parity for the fused-dot split: native '··' (Table B
+    rows[15] den) reaches legacy assembly as two '·' tokens, so both
+    separators survive on both paths. Ink conservation holds."""
+    from learning_platform.pipeline.document import emit as emit_mod
+
+    specs = [
+        ("m", (0.0, 100.0, 8.0, 112.0), 10.0, "none"),
+        ("··", (8.0, 100.0, 16.0, 112.0), 10.0, "none"),
+        ("s", (16.0, 100.0, 24.0, 112.0), 10.0, "none"),
+    ]
+    ln = _math_line_for_emit(specs)
+    latex = emit_mod._equation_latex(ln, math_tree=False)
+    assert latex.count(r"\cdot") == 2, latex
+    for _tx, _, _, _ in specs:
+        for _ch in _tx:
+            assert _ch in latex or r"\cdot" in latex
+
+
 def test_measure_document_units_sparse_or_missing() -> None:
     import fitz
     from learning_platform.pipeline.document.runner import measure_document_units

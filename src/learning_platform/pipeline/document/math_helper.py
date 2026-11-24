@@ -278,9 +278,16 @@ def _pack_words(text: str, words) -> list[tuple[str, tuple]] | None:
 
 def _split_run(text: str, bbox, size: float, role: str, cancelled: bool,
                font: str) -> list[dict]:
-    """Today's relation/paren split over one (text, box) run."""
+    """Today's relation/paren split over one (text, box) run.
+
+    Middle dots split into own tokens too: native ink fuses both
+    separators of 'm²·s·K⁴' into one '··' span whose box spans both
+    slots, and a fused token matches neither the absorb gate
+    (tx == '·') nor the mulop set — the run stops early and the
+    second separator vanishes. Proportional slicing (existing
+    mechanism, no new numerics)."""
     parts = [m.group(0) for m in re.finditer(
-        r"[=≠≤≥≈∝≡→<>()]|[^\s=≠≤≥≈∝≡→<>()]+", text)]
+        r"[=≠≤≥≈∝≡→<>()·⋅]|[^\s=≠≤≥≈∝≡→<>()·⋅]+", text)]
     if len(parts) <= 1 or (
             any(p in ("(", ")") for p in parts)
             and any(p.isalpha() and len(p) >= WORD_MIN_LEN for p in parts)):
@@ -295,7 +302,7 @@ def _split_run(text: str, bbox, size: float, role: str, cancelled: bool,
     # '101325Pa' would eat a print word space). Relation-adjacent
     # pieces (no whitespace between) keep the legacy fuse behavior.
     bounds = [m.span() for m in re.finditer(
-        r"[=≠≤≥≈∝≡→<>()]|[^\s=≠≤≥≈∝≡→<>()]+", text)]
+        r"[=≠≤≥≈∝≡→<>()·⋅]|[^\s=≠≤≥≈∝≡→<>()·⋅]+", text)]
     out, x, _prev_end = [], bx0, None
     for p, (_s, _e) in zip(parts, bounds, strict=True):
         w = (bx1 - bx0) * len(p) / total
