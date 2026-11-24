@@ -2594,6 +2594,26 @@ def test_emit_owned_scripts_never_pair_as_fraction() -> None:
             assert _tx in latex, (_tree, latex, _tx)
 
 
+def test_emit_stacked_unit_numerator_absorbs_run() -> None:
+    """A stacked unit's numerator assembles whole: T·m over A reads
+    as one fraction, with the middle dot kept and nothing rendered
+    twice. Tree path (the math owner for table cells)."""
+    from learning_platform.pipeline.document import emit as emit_mod
+
+    specs = [
+        ("T", (0.0, 100.0, 3.6, 108.0), 5.2, "super"),
+        ("m", (3.9, 100.0, 7.9, 108.0), 5.2, "super"),
+        ("A", (3.5, 110.0, 6.5, 118.0), 5.2, "sub"),
+    ]
+    ln = _math_line_for_emit(specs)
+    latex = emit_mod._equation_latex(ln, math_tree=True)
+    assert "\\frac{Tm}{A}" in latex, latex
+    assert latex.count("T") == 1, latex
+    assert latex.count("m") == 1, latex
+    for _tx, _, _, _ in specs:
+        assert _tx in latex, latex
+
+
 def test_emit_radical_scope_from_overbar() -> None:
     """'v = √(GM/r)' wraps the overbar-anchored run: √ tail plus the
     x-touching run (fraction units whole), relations end it."""

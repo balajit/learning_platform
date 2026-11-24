@@ -854,6 +854,82 @@ def _expand_openers(idxs: list[int], groups: dict) -> list[int]:
     return out
 
 
+def _absorb_side_run(toks: list[MathToken], ids: list[int], i: int, j: int,
+                     ref_h: float, groups: dict) -> list[int]:
+    """Contiguous same-side run around a stacked-frac numerator.
+
+    A stacked unit's numerator is a run ('T', '·', 'm' of T·m/A), not
+    one glyph: absorb the tight same-band neighbors of the pair token
+    into the side so the fraction assembles whole. Joins same-side
+    alphanumeric or '·' unit ink at the pair's own scale (oversize
+    ink juxtaposes, never absorbs), same grid row band, same paren group, x-touching the run
+    (fused-span splits leave hairline gaps, so the run is the
+    touch-connected cluster: passes repeat to fixpoint), stopping at
+    blanks, relations, operators, parens, slashes, the denominator
+    mate, and full-size ink (juxtaposed values stay out). A '·' with
+    the extract-time marker flag still joins: list chrome never sits
+    x-touching mid-run, so adjacency overrules bullet suspicion. Bound
+    tokens ride along (the caller scrubs them from their base, same
+    as frac members). Returns the run token-ordered.
+    """
+    ref = max(ref_h, 0.1)
+    ib = _box(toks[i])
+    ir = int(getattr(toks[i], "grid_row", -1) or -1)
+    run = [i]
+    for _ in range(len(ids)):
+        grew = False
+        for direction in (-1, 1):
+            xs = [_box(toks[k]) for k in run]
+            edge = min(b[0] for b in xs) if direction < 0 \
+                else max(b[2] for b in xs)
+            pool = sorted((k for k in ids if k != i and k != j
+                           and k not in run
+                           and (k < i if direction < 0 else k > i)),
+                          reverse=(direction < 0))
+            for k in pool:
+                t = toks[k]
+                tx = (t.text or "").strip()
+                if not tx:
+                    break  # blanks end the run: tight units only
+                if t.marker and tx != "·":
+                    break  # list chrome never joins a side
+                if tx in REL_OPS or tx in ("/", ",", ";", ":", "(", ")"):
+                    break
+                if not (any(c.isalnum() for c in tx) or tx == "·"):
+                    break
+                if t.role == "sub":
+                    break  # below-side ink belongs to the other half
+                try:
+                    _ksz = float(t.size or 0.0)
+                except (TypeError, ValueError):
+                    _ksz = 0.0
+                # Pair-scale ceiling, not page-median scale: a unit-only
+                # line calibrates small, and the pair's own ink must
+                # still qualify; oversize ink juxtaposes, never absorbs.
+                _cap = max(ib[3] - ib[1],
+                           _box(toks[j])[3] - _box(toks[j])[1],
+                           0.1) + FLOAT_EQ_EPS_PT
+                if not (0 < _ksz <= _cap):
+                    break
+                if t.group != toks[i].group:
+                    break  # never cross a locked paren group
+                kr = int(getattr(t, "grid_row", -1) or -1)
+                if ir >= 0 and kr >= 0 and abs(kr - ir) > 1:
+                    break  # different row band: not this side
+                kb = _box(t)
+                if min(ib[3], kb[3]) - max(ib[1], kb[1]) <= 0:
+                    break  # no vertical touch: stacked strangers stay out
+                gap = edge - kb[2] if direction < 0 else kb[0] - edge
+                if gap > token_align_tol(ref):
+                    break  # daylight ends the run
+                run.append(k)
+                grew = True
+                edge = kb[0] if direction < 0 else kb[2]
+        if not grew:
+            break
+    return sorted(run)
+
+
 def _walk_side(toks: list[MathToken], idxs: list[int], slash: int,
                ref_h: float, left: bool,
                groups: dict | None = None) -> list[int]:
@@ -1804,12 +1880,38 @@ def parse_equation(toks: list[MathToken], bars=()) -> MathNode | None:
                 if _bound_root_letter(toks, i, j):
                     continue  # letter-bound scripts ride their symbol
                 if _stacked_pair(toks, i, j, ref_h):
+                    _num = _absorb_side_run(toks, ids, i, j, ref_h, groups)
+                    # Print order, not token order: a run member extracted
+                    # on another line (fused-span splits) can trail in
+                    # stream order while sitting mid-run on the page; a
+                    # trailing delimiter would drop instead of joining.
+                    _num = sorted(_num,
+                                  key=lambda k: (_box(toks[k])[0], k))
+                    # Absorbed ink bound outside the unit re-roots now:
+                    # side assembly skips bound tokens, so unbind first
+                    # (member scrub below covers the rest). Roots inside
+                    # the unit stay bound and render through their base.
+                    _unit = set(_num) | {i, j}
+                    for _m in _num:
+                        if toks[_m].bound_to is None:
+                            continue
+                        _r = toks[_m].bound_to
+                        _seen: set[int] = set()
+                        while isinstance(_r, int) and _r not in _seen \
+                                and 0 <= _r < len(toks):
+                            _seen.add(_r)
+                            _r = toks[_r].bound_to
+                        if _r not in _unit:
+                            _lst = bound.get(toks[_m].bound_to)
+                            if _lst is not None and _m in _lst:
+                                _lst.remove(_m)
+                            toks[_m].bound_to = None
                     node = MathNode(kind="frac",
-                                    kids=[_parse_atom_simple(i),
+                                    kids=[_parse_additive(_num),
                                           _parse_atom_simple(j)])
                     if node.kids[0] is None or node.kids[1] is None:
                         continue
-                    members = [i, j]
+                    members = list(_num) + [j]
                     for q in range(min(i, j) + 1, max(i, j)):
                         if (toks[q].text or "").strip() == "/":
                             members.append(q)
