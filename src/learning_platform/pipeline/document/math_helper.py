@@ -1003,7 +1003,7 @@ def _is_half(t: MathToken) -> bool:
         and tx not in ("(", ")")
 
 
-def _pair_base_owner(toks: list[MathToken], i: int, j: int) -> bool:
+def _pair_base_owner(toks: list[MathToken], i: int, j: int, ref_h: float) -> bool:
     """True when a full-size alnum token owns the pair as its scripts.
 
     Scanning left from the pair over blanks: markers end the search
@@ -1012,7 +1012,10 @@ def _pair_base_owner(toks: list[MathToken], i: int, j: int) -> bool:
     An owner ends at the pair's start (hairline daylight at most),
     vertically overlaps the pair band, and stands full-size next to the
     pair's glyphs — the v in v_f^2, never the 5 in '5 m/s' beside it.
-    All daylight in units of the pair's own height, never points.
+    Full-size is judged off the row median, never the pair: a stacked
+    super+sub pair stands taller than its own base letter, and the
+    base must not fail for that. All daylight in units of the pair's
+    own height, never points.
     """
     lo = min(i, j)
     a, b = toks[i], toks[j]
@@ -1041,9 +1044,40 @@ def _pair_base_owner(toks: list[MathToken], i: int, j: int) -> bool:
             continue
         if min(py1, tb[3]) - max(py0, tb[1]) <= math_ghost_vovl(gh):
             continue  # no vertical relation
-        if t.size < gh:
-            continue  # not full-size next to the pair
+        try:
+            _msz = float(t.size or 0.0)
+        except (TypeError, ValueError):
+            _msz = 0.0
+        if not (_msz > small_size(max(ref_h, 0.1))):
+            continue  # need a full-size base: small ink never owns
         return True
+    return False
+
+
+def _bound_root_letter(toks: list[MathToken], i: int, j: int) -> bool:
+    """True when a bound half's ownership chain holds a letter.
+
+    Scripts bound through letters ride a symbol (v_0^2, prescript
+    nuclides); scripts bound to a bare number ride a value whose
+    stacked unit still assembles (3.5 m/s). Any alpha in either
+    half's chain counts — chains are forests (cycles rejected at
+    bind time), so every walk terminates.
+    """
+    for k in (i, j):
+        seen: set[int] = set()
+        r = toks[k].bound_to
+        while r is not None and r not in seen:
+            seen.add(r)
+            try:
+                t = toks[r]
+            except (IndexError, TypeError, AttributeError):
+                break
+            if any(ch.isalpha() for ch in (t.text or "")):
+                return True
+            try:
+                r = t.bound_to
+            except AttributeError:
+                break
     return False
 
 
@@ -1130,7 +1164,7 @@ def _stacked_pair(toks: list[MathToken], i: int, j: int, ref_h: float) -> bool:
     # The base owner veto only (no between-span block): mirrors the
     # legacy marked pass, where role proof plus touch decides and an
     # adjacent base letter claims the pair as its script cluster.
-    return not _pair_base_owner(toks, i, j)
+    return not _pair_base_owner(toks, i, j, ref_h)
 
 
 def _stacked_unmarked(toks: list[MathToken], i: int, j: int,
@@ -1748,15 +1782,27 @@ def parse_equation(toks: list[MathToken], bars=()) -> MathNode | None:
         exactly once) and scrubs them from script bindings.
         """
         ids = [k for k in ids if k not in done and k not in units]
-        # Marked stacked super/sub pairs first (proven geometry).
+        # Marked stacked super/sub pairs first (proven geometry). Halves
+        # are ink, never operators: a slash or punctuation mark never
+        # serves (v_f^2 guard's glyph-class rule). Owned scripts never
+        # pair through a letter: a half bound through alphabetic ink
+        # rides its symbol (v_0^2 stays a cluster, prescript nuclides
+        # keep their scripts); a stack bound only to a bare number
+        # still assembles (3.5 m/s reads value + unit fraction).
         for i in sorted(ids):
             if toks[i].role != "super" or not (toks[i].text or "").strip():
                 continue
+            if not _is_half(toks[i]):
+                continue  # operators/punct/slash never serve as halves
             for j in sorted(ids):
                 if j == i or toks[j].role != "sub":
                     continue
                 if not (toks[j].text or "").strip():
                     continue
+                if not _is_half(toks[j]):
+                    continue  # operators/punct/slash never serve as halves
+                if _bound_root_letter(toks, i, j):
+                    continue  # letter-bound scripts ride their symbol
                 if _stacked_pair(toks, i, j, ref_h):
                     node = MathNode(kind="frac",
                                     kids=[_parse_atom_simple(i),
@@ -1790,7 +1836,8 @@ def parse_equation(toks: list[MathToken], bars=()) -> MathNode | None:
                     continue
                 if not (0 < _sj.size <= small_size(ref_h)):
                     continue
-                if _stacked_unmarked(toks, i, j, ref_h) and not _pair_base_owner(toks, i, j):
+                if _stacked_unmarked(toks, i, j, ref_h) \
+                        and not _pair_base_owner(toks, i, j, ref_h):
                     node = MathNode(kind="frac",
                                     kids=[_parse_atom_simple(i),
                                           _parse_atom_simple(j)])

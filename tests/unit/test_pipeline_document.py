@@ -2575,6 +2575,25 @@ def test_emit_bar_script_raised_top_bonds() -> None:
         assert "B^{q}" in latex, (latex, _tree)
 
 
+def test_emit_owned_scripts_never_pair_as_fraction() -> None:
+    """v_0^2 stays a script cluster on both paths: owned (bound or
+    base-touching marked) scripts never pair into a stacked frac.
+    Ink conservation holds on both paths."""
+    from learning_platform.pipeline.document import emit as emit_mod
+
+    specs = [
+        ("v", (0.0, 100.0, 8.0, 112.0), 10.0, "none"),
+        ("0", (9.0, 104.0, 13.0, 112.0), 8.0, "sub"),
+        ("2", (9.0, 92.0, 13.0, 100.0), 8.0, "super"),
+    ]
+    for _tree in (False, True):
+        ln = _math_line_for_emit(specs)
+        latex = emit_mod._equation_latex(ln, math_tree=_tree)
+        assert "\\frac" not in latex, (_tree, latex)
+        for _tx, _, _, _ in specs:
+            assert _tx in latex, (_tree, latex, _tx)
+
+
 def test_emit_radical_scope_from_overbar() -> None:
     """'v = √(GM/r)' wraps the overbar-anchored run: √ tail plus the
     x-touching run (fraction units whole), relations end it."""

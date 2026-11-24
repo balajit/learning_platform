@@ -1931,8 +1931,12 @@ def _equation_latex_legacy(ln) -> str:
                 continue
             if min(py1, t["bbox"][3]) - max(py0, t["bbox"][1]) <= -pair_vovl(gh):
                 continue  # no vertical relation
-            if t["size"] < gh:
-                continue  # not full-size next to the pair
+            try:
+                _msz = float(t.get("size", 0) or 0.0)
+            except (TypeError, ValueError):
+                _msz = 0.0
+            if not (_msz > small_size(ref)):
+                continue  # need a full-size base: small ink never owns
             return True
         return False
 
@@ -2173,6 +2177,12 @@ def _equation_latex_legacy(ln) -> str:
                 continue
             if _pgroup.get(i) != _pgroup.get(j):
                 continue  # never pair across a locked paren group
+            if (s.get("role", "none") in ("sub", "super")
+                    or toks[j].get("role", "none") in ("sub", "super")) \
+                    and pair_has_base_owner(i, j):
+                continue  # marked scripts with a touching base ride
+                # it (v_0^2), never a stacked fraction; unmarked
+                # halves (5 of 5½) keep pairing beside coefficients
             # A superscript directly above a subscript of the same base
             # ('v²' over 'v_o') is script geometry, not a fraction: if a
             # full-size span sits vertically between them at the same x,
