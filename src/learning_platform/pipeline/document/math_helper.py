@@ -603,11 +603,12 @@ def attach_scripts(toks: list[MathToken], groups: dict | None = None,
                 continue
             if t.marker:
                 continue  # markers never own scripts
-            # Size ladder: script-marked or size-small ink can still own
-            # a strictly smaller script (the s in m/s² owns its ²);
-            # same-size or larger scripts never stack.
-            if _small(t) and not (t.size > toks[k].size + FLOAT_EQ_EPS_PT):
-                continue  # float dust, never relative
+            # Size ladder: script-marked or size-small ink owns everything
+            # not strictly smaller beyond float eps (the s in m/s² owns
+            # its ², and same-size scripts stack into towers); strictly
+            # smaller candidates are float dust, never relative.
+            if _small(t) and t.size + FLOAT_EQ_EPS_PT < toks[k].size:
+                continue  # strictly smaller: never a base
             tx = (t.text or "").strip()
             if not tx:
                 continue
@@ -638,6 +639,10 @@ def attach_scripts(toks: list[MathToken], groups: dict | None = None,
                 score = -MATH_SCORE_GAP_WEIGHT * gap
             if abs(_cy(tk) - _cy(t)) > center_align(max(mb[3] - mb[1], 0.1)):
                 continue
+            if abs(_cy(tk) - _cy(t)) <= walk_center_strict(max(mb[3] - mb[1], 0.1)):
+                continue  # same baseline: body ink, never a script
+                # base (mirrors the bind-time veto below: selection must
+                # never prefer a doomed same-baseline neighbor).
             # Superscript validation: a super-claim must rise above
             # the base's top (sub-claim: drop below its bottom);
             # without that, strictly smaller size corroborates, else
@@ -661,6 +666,21 @@ def attach_scripts(toks: list[MathToken], groups: dict | None = None,
                     and bar_claimed.get(m) != bar_claimed[k]:
                 continue  # bar-claimed script stays for its fraction
                 # side: only a co-claimed (same bar, same side) base binds
+            # No script cycles: a candidate whose ownership chain
+            # reaches back to this script is skipped (towers tile onto
+            # the base, never loop and drop ink).
+            _r = m
+            _cyc = False
+            while _r is not None:
+                if _r == k:
+                    _cyc = True
+                    break
+                try:
+                    _r = toks[_r].bound_to
+                except (IndexError, AttributeError, TypeError):
+                    break
+            if _cyc:
+                continue
             if best_score is None or score > best_score:
                 best, best_score = m, score
         return best
@@ -732,6 +752,31 @@ def attach_scripts(toks: list[MathToken], groups: dict | None = None,
             continue  # same baseline: body ink, not a script
         s.bound_to = m
         bound.setdefault(m, []).append(i)
+    # Path compression: a script bound to an already-bound script
+    # re-roots to the ultimate base — but only onto the same side
+    # (towers tile flat, legacy parity). A cross-side chain stays:
+    # the intermediate may render the script itself (frac members
+    # attach their own scripts), and re-rooting would orphan it to
+    # the wrong owner. Cycles cannot occur (rejected at bind time),
+    # so every walk terminates.
+    for i, s in enumerate(toks):
+        if s.bound_to is None:
+            continue
+        _r = s.bound_to
+        while toks[_r].bound_to is not None:
+            _r = toks[_r].bound_to
+        if _r != s.bound_to:
+            _mid = toks[s.bound_to]
+            if (_cy(s) > _cy(toks[_r])) != (_cy(_mid) > _cy(toks[_r])):
+                continue  # cross-side: keep the chain
+            try:
+                bound[s.bound_to].remove(i)
+                if not bound[s.bound_to]:
+                    del bound[s.bound_to]
+            except (ValueError, KeyError):
+                pass
+            s.bound_to = _r
+            bound.setdefault(_r, []).append(i)
     for v in bound.values():
         v.sort()
     return bound

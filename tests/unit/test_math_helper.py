@@ -185,3 +185,33 @@ def test_fallback_never_crosses_operator_boundary():
     toks = [tk("t", 0.0), tk("/", 20.0),
             tk("2", 200.0, 106.0, 208.0, 113.0, size=6.0, role="sub")]
     assert attach_scripts(toks) == {}
+
+
+def test_ladder_same_size_scripts_stack_into_tower():
+    # Tower (super-on-super, same size): the upper script binds the
+    # lower one and path compression re-roots both onto the base —
+    # flat same-side cluster, legacy parity, nothing dropped.
+    toks = [tk("e", 0.0, 100.0, 9.0, 112.0, size=12.0),
+            tk("x", 10.0, 92.0, 17.0, 100.0, size=8.0, role="super"),
+            tk("2", 14.0, 86.0, 19.0, 93.0, size=8.0, role="super")]
+    bound = attach_scripts(toks)
+    assert bound.get(0) == [1, 2]
+    for t in toks:
+        assert t.bound_to is None or toks[t.bound_to].bound_to is None
+    node = parse_equation(toks, bars=[])
+    assert node is not None
+    latex = node.to_latex()
+    assert latex == "e^{x2}", latex
+    for t in toks:
+        assert (t.text or "").strip() in latex
+
+
+def test_ladder_same_baseline_same_size_never_stacks():
+    # Same top, same size, no other indicator: not a script — flat
+    # literal ink on both sides of the check, never bound.
+    toks = [tk("a", 0.0, 100.0, 8.0, 112.0, size=10.0),
+            tk("b", 9.0, 100.0, 17.0, 112.0, size=10.0, role="super")]
+    assert attach_scripts(toks) == {}
+    node = parse_equation(toks, bars=[])
+    assert node is not None
+    assert node.to_latex() == "a b"
