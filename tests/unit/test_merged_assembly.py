@@ -252,6 +252,50 @@ def test_page_line_seats_fused_unit_middot():
     assert got == "kg·m^{2}", got
 
 
+def _molk_spans():
+    """Gas-constant denominator (a2_p02 row 13): '8.314 4621(75)' with
+    stacked 'J' over fused 'molK' + middot on one vinculum, as ONE
+    page line (grid_row=-1). Same ink the cell pools; the bar branch
+    must assemble what the pair branch strands."""
+    lay, _ = _layout("a2_p02")
+    from learning_platform.pipeline.document.models import BlockKind
+
+    for b in lay.blocks_in_order():
+        if b.kind != BlockKind.TABLE:
+            continue
+        cl = getattr(b, "table_cell_lines", [])
+        spans, bars = [], []
+        for ln in cl[15][2]:
+            spans.extend(
+                [s for s in (ln.spans or []) if (s.text or "").strip()]
+            )
+            bars.extend(list(getattr(ln, "bars", []) or []))
+        if any("molK" in (s.text or "") for s in spans):
+            return spans, bars
+    raise AssertionError("molK cell spans missing")
+
+
+def test_page_line_defers_bar_covered_pair():
+    """RED: J over mol·K on a vinculum must assemble the fraction
+    whole. The stacked pair fires first and strands the compound
+    denominator (·K ejected); a bar-covered pair with same-side ink
+    the atom would strand must decline to the bar branch."""
+    spans, bars = _molk_spans()
+    xs = [float(s.bbox[0]) for s in spans] + [float(s.bbox[2]) for s in spans]
+    ys = [float(s.bbox[1]) for s in spans] + [float(s.bbox[3]) for s in spans]
+    line = SimpleNamespace(
+        spans=list(spans),
+        bbox=(min(xs), min(ys), max(xs), max(ys)),
+        text="".join((s.text or "") for s in spans),
+        grid_row=-1,
+        grid_col=-1,
+        is_display_math=True,
+        bars=[b for b in bars if 384.0 < float(b[1]) < 385.5],
+    )
+    got = _canon_cell_latex(_equation_latex(line, math_tree=True))
+    assert got == "8.3144621(75)\\frac{J}{mol·K}", got
+
+
 def _capacitance_denominator_spans():
     """Capacitance-row pool (grid_row 36): '2 · 4' + 'A s' over one bar
     (numerator A²·s⁴) with '2 ·' + 'm kg' below (denominator kg·m²),
@@ -282,9 +326,10 @@ def _capacitance_denominator_spans():
 
 
 def test_page_line_keeps_pooled_halves_ordered():
-    """RED: the pooled A²·s⁴ / kg·m² ink as one page line must keep
-    each half ordered (superscripts on their bases, dots between
-    units) — no scrambling across the pooled lines."""
+    """Pixels first: the farad denominator prints m²·kg (m at x477.8,
+    kg at x485.1 — verified at zoom), even though the hand
+    transcription reads kg·m². The test pins print order; the truth
+    file is the user's to reconcile, code never edits it."""
     spans = _capacitance_denominator_spans()
     xs = [float(s.bbox[0]) for s in spans] + [float(s.bbox[2]) for s in spans]
     ys = [float(s.bbox[1]) for s in spans] + [float(s.bbox[3]) for s in spans]
@@ -298,7 +343,7 @@ def test_page_line_keeps_pooled_halves_ordered():
         bars=[(477.5, 674.2, 490.4, 0.4)],
     )
     got = _canon_cell_latex(_equation_latex(line, math_tree=True))
-    assert got == "\\frac{A^{2}·s^{4}}{kg·m^{2}}", got
+    assert got == "\\frac{A^{2}·s^{4}}{m^{2}·kg}", got
 
 
 def _resistance_spans():

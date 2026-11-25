@@ -1057,6 +1057,94 @@ def _walk_side(toks: list[MathToken], idxs: list[int], slash: int,
 # nesting (frac in sup, slash in parens in frac) falls out naturally.
 # ---------------------------------------------------------------------------
 
+def _defers_to_bar(toks, ids, i, j, bars, ref_h, groups, done, units
+                   ) -> bool:
+    """True when a stacked super/sub pair sits on a drawn vinculum
+    whose bar branch would assemble stranded same-side ink.
+
+    The pair branch absorbs only the numerator side and renders the
+    denominator as one atom, so a compound denominator (mol·K under
+    J) strands its continuation (·K ejected). The bar branch parses
+    both halves fully, so the pair declines and lets it assemble.
+    Bar-less stacks keep the pair path; atomic denominators are
+    unaffected. Single-vinculum lines only: with several stacks the
+    bar branch cross-attributes (electrostatic row scatters), so the
+    pair path keeps those. Reuses the bar-side and touch gates — no
+    new thresholds.
+    """
+    try:
+        if len(list(bars or ())) != 1:
+            return False
+    except TypeError:
+        return False
+    try:
+        _icy, _jcy = _cy(toks[i]), _cy(toks[j])
+        _ib, _jb = _box(toks[i]), _box(toks[j])
+    except (TypeError, ValueError, IndexError):
+        return False
+    try:
+        _live = [k for k in ids if k not in done and k not in units]
+    except TypeError:
+        return False
+    for _bx0, _by, _bx1, _bth in sorted(bars or (), key=lambda r: (r[1], r[0])):
+        try:
+            _bw = float(_bx1) - float(_bx0)
+            _byf = float(_by)
+        except (TypeError, ValueError):
+            continue
+        if not (_bw > 0):
+            continue
+        if not (min(_icy, _jcy) < _byf < max(_icy, _jcy)):
+            continue
+        if min(_ib[2], _bx1) - max(_ib[0], _bx0) <= 0:
+            continue
+        if min(_jb[2], _bx1) - max(_jb[0], _bx0) <= 0:
+            continue
+        _above = [k for k in _live
+                   if _bar_above(toks, k, _bx0, _byf, _bx1, _bw, groups, True)]
+        _below = [k for k in _live
+                   if _bar_below(toks, k, _bx0, _byf, _bx1, _bw, groups, True)]
+        if not (_above and _below):
+            continue
+        if not ((i in _above and j in _below)
+                or (i in _below and j in _above)):
+            continue
+        _jbelow = _jcy > _byf
+        try:
+            _tol = token_align_tol(max(ref_h, 0.1))
+        except Exception:  # noqa: BLE001 — unknown scale: no decline
+            return False
+        for k in _live:
+            if k == i or k == j:
+                continue
+            t = toks[k]
+            tx = (t.text or "").strip()
+            if not tx:
+                continue
+            if t.marker and tx != "·":
+                continue
+            if tx in REL_OPS or tx in ("/", ",", ";", ":", "(", ")"):
+                continue
+            if not (any(c.isalnum() for c in tx) or tx == "·"):
+                continue
+            if t.group != toks[j].group:
+                continue
+            try:
+                _kb = _box(t)
+                _kcy = _cy(t)
+            except (TypeError, ValueError, IndexError):
+                continue
+            if (_kcy > _byf) != _jbelow:
+                continue
+            if min(_jb[3], _kb[3]) - max(_jb[1], _kb[1]) <= 0:
+                continue
+            _gap = _kb[0] - _jb[2] if _kb[0] >= _jb[0] else _jb[0] - _kb[2]
+            if _gap > _tol:
+                continue
+            return True
+    return False
+
+
 def _is_relation(t: MathToken) -> bool:
     return (t.text or "").strip() in REL_OPS
 
@@ -1916,6 +2004,11 @@ def parse_equation(toks: list[MathToken], bars=()) -> MathNode | None:
                 if _bound_root_letter(toks, i, j):
                     continue  # letter-bound scripts ride their symbol
                 if _stacked_pair(toks, i, j, ref_h):
+                    if _defers_to_bar(toks, ids, i, j, bars, ref_h,
+                                      groups, done, units):
+                        continue  # bar-covered compound side: the bar
+                        # branch parses both halves fully instead of
+                        # stranding the atom's continuation
                     _num = _absorb_side_run(toks, ids, i, j, ref_h, groups)
                     # Print order, not token order: a run member extracted
                     # on another line (fused-span splits) can trail in
