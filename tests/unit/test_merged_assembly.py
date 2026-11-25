@@ -14,6 +14,7 @@ from types import SimpleNamespace
 from learning_platform.pipeline.document.emit import (
     _equation_latex,
     _merged_cell_line,
+    _typed_table_rows,
 )
 from tests.unit.a2_helpers import _layout
 
@@ -382,6 +383,198 @@ def test_page_line_keeps_formula_sub_o():
     assert got == "8ε_{o}", got
 
 
+def _e_field_pool():
+    """E-field SI pool (grid_row 37, col 3): 'N V' over 'C , m' with
+    TWO disjoint vinculums (N/C and V/m side by side), as ONE page
+    line (grid_row=-1). Same ink the cell pools; disjoint stacks
+    must assemble independently, never flatten."""
+    lay, _ = _layout("t_quantities")
+    from learning_platform.pipeline.document.inferred_grid import (
+        slot_index as _si,
+    )
+    from learning_platform.pipeline.document.models import BlockKind
+
+    for b in lay.blocks_in_order():
+        if b.kind != BlockKind.MATRIXED_GROUP:
+            continue
+        mg = b.matrixed_group
+        if not getattr(mg, 'inferred', False):
+            continue
+        xb = [tuple(bb) for bb in mg.x_bands]
+        spans = []
+        for ln in b.lines or []:
+            if getattr(ln, "grid_row", -1) != 37:
+                continue
+            try:
+                ci = _si(float(ln.bbox[0]), xb)
+            except Exception:
+                continue
+            if ci != 3:
+                continue
+            spans.extend(
+                [s for s in (ln.spans or []) if (s.text or "").strip()]
+            )
+        if spans:
+            return spans
+    raise AssertionError("e-field pool spans missing")
+
+
+def _e_field_bars():
+    return [(403.17, 697.59, 408.34, 0.0), (414.09, 697.59, 420.61, 0.0)]
+
+
+def test_page_line_assembles_disjoint_stacks():
+    """Disjoint N/C + V/m stacks as one page line assemble to two
+    fractions. Pins the assembler; the e2e gap is admission (the
+    render path below), not assembly."""
+    from types import SimpleNamespace
+
+    from learning_platform.pipeline.document.emit import _merged_cell_line
+
+    spans = _e_field_pool()
+    xs = [float(s.bbox[0]) for s in spans] + [float(s.bbox[2]) for s in spans]
+    ys = [float(s.bbox[1]) for s in spans] + [float(s.bbox[3]) for s in spans]
+    text_lines = [
+        SimpleNamespace(
+            spans=list(spans),
+            bbox=(min(xs), min(ys), max(xs), max(ys)),
+            text="".join((s.text or "") for s in spans),
+            grid_row=37,
+            grid_col=3,
+            is_display_math=True,
+            bars=[],
+        )
+    ]
+    merged = _merged_cell_line(text_lines, extra_bars=_e_field_bars())
+    got = _canon_cell_latex(_equation_latex(merged, math_tree=True))
+    assert got == "\\frac{N}{C},\\frac{V}{m}", got
+
+
+def test_cell_admits_disjoint_stacks():
+    """RED: the e2e cell path must type the two-bar pool as equation
+    and render both fracs. Admission currently allows a single
+    vinculum only, so the cell degrades to flat text."""
+    lay, _ = _layout("t_quantities")
+    from learning_platform.pipeline.document.models import BlockKind
+
+    for b in lay.blocks_in_order():
+        if b.kind != BlockKind.MATRIXED_GROUP:
+            continue
+        mg = b.matrixed_group
+        if not getattr(mg, 'inferred', False):
+            continue
+        cells = getattr(mg, "cells", []) or []
+        x_bands = [tuple(bb) for bb in (getattr(mg, "x_bands", []) or [])]
+        grid_rows = list(getattr(mg, "grid_rows", []) or [])
+        row_bands = [tuple(bb) for bb in (getattr(mg, "row_bands", []) or [])]
+        out = _typed_table_rows(
+            lay, b, cells, x_bands, grid_rows, row_bands, math_tree=True
+        )
+        rows, _u = out if isinstance(out, tuple) else (out, [])
+        ri = grid_rows.index(37)
+        md = rows[ri]["cells"][3].get("metadata", {})
+        assert md.get("kind") == "equation", md
+        got = _canon_cell_latex(md.get("latex", ""))
+        assert got == "\\frac{N}{C},\\frac{V}{m}", got
+        return
+    raise AssertionError("inferred grid missing")
+
+
+def _fused_double_dot_spans():
+    """Fused middot pair (Stefan-Boltzmann denominator): 'm', sup
+    '2', space, ONE '··' span covering both dot slots, 's K', sup
+    '4' — extraction fused the adjacent same-font glyphs, so only
+    the union box survives. Same ink as one page line."""
+    lay, _ = _layout("a2_p02")
+    from learning_platform.pipeline.document.models import BlockKind
+
+    for b in lay.blocks_in_order():
+        if b.kind != BlockKind.TABLE:
+            continue
+        cl = getattr(b, "table_cell_lines", [])
+        for ln in cl[17][2]:
+            texts = [(s.text or "") for s in (ln.spans or [])]
+            if any("··" in t for t in texts):
+                spans = [s for s in (ln.spans or [])]
+                if spans:
+                    return spans, list(getattr(ln, "bars", []) or [])
+    raise AssertionError("fused double-dot spans missing")
+
+
+def test_page_line_places_fused_double_dot():
+    """RED: the fused '··' denominator as one page line must read
+    'm^{2}·s·K^{4}' — one dot between m² and s, one between s and
+    K⁴. Proportional slicing invents positions; absorption must
+    still seat both dots instead of stranding both numerator-side."""
+    spans, bars = _fused_double_dot_spans()
+    assert any("··" in (s.text or "") for s in spans)
+    xs = [float(s.bbox[0]) for s in spans] + [float(s.bbox[2]) for s in spans]
+    ys = [float(s.bbox[1]) for s in spans] + [float(s.bbox[3]) for s in spans]
+    line = SimpleNamespace(
+        spans=list(spans),
+        bbox=(min(xs), min(ys), max(xs), max(ys)),
+        text="".join((s.text or "") for s in spans),
+        grid_row=-1,
+        grid_col=-1,
+        is_display_math=True,
+        bars=list(bars),
+    )
+    got = _canon_cell_latex(_equation_latex(line, math_tree=True))
+    assert got == "m^{2}·s·K^{4}", got
+
+
+def _dot_product_spans():
+    """Dot-product teaching equation (t_dot_product p1): 'A' + space
+    + 'B' with the printed middot extracted twice (space char +
+    SymbolMT glyph on the same box), '=', 'AB cos' + theta. Vector
+    arrows ride A natively ('A⃗' span); B's arrow glyph never
+    survives extraction (pixel-verified present, no text span, no
+    drawing) — an extraction gap, not assembly. Same extracted ink
+    as one page line."""
+    lay, _ = _layout("t_dot_product")
+    from learning_platform.pipeline.document.models import BlockKind
+
+    for b in lay.blocks_in_order():
+        if b.kind != BlockKind.EQUATION_SET:
+            continue
+        for ln in b.lines or []:
+            t = "".join((s.text or "") for s in (ln.spans or []))
+            if "AB" in t and "cos" in t:
+                spans = [s for s in (ln.spans or [])]
+                if spans:
+                    return spans, list(getattr(ln, "bars", []) or [])
+    raise AssertionError("dot-product spans missing")
+
+
+def test_page_line_renders_dot_product_equation():
+    """A⃗ · B⃗ = AB cos θ as one page line renders the dot product
+    whole — seated middot, folded arrows, relation, trig term. B's
+    arrow glyph never survives extraction (verified on pixels: no
+    text span, no drawing), so PixelGlyphRecovery measures it from
+    raster ink pre-Pass-0 and the marked-arrow fold attaches it;
+    the assembler side is pinned green by the shared seating
+    tests."""
+    spans, bars = _dot_product_spans()
+    assert any(
+        (s.text or "").strip() in ("·", "∙", "⋅", "•", "\uf0d7")
+        for s in spans
+    )
+    xs = [float(s.bbox[0]) for s in spans] + [float(s.bbox[2]) for s in spans]
+    ys = [float(s.bbox[1]) for s in spans] + [float(s.bbox[3]) for s in spans]
+    line = SimpleNamespace(
+        spans=list(spans),
+        bbox=(min(xs), min(ys), max(xs), max(ys)),
+        text="".join((s.text or "") for s in spans),
+        grid_row=-1,
+        grid_col=-1,
+        is_display_math=True,
+        bars=list(bars),
+    )
+    for _tree in (False, True):
+        got = _canon_cell_latex(_equation_latex(line, math_tree=_tree))
+        assert got == "\\vec{A}·\\vec{B}=AB\\cosθ", (got, _tree)
+
+
 def _trailing_space_script_spans():
     """Superscript span with extractor padding: 's' + '−1 ' (trailing
     space inside the script span, grid_row 28). Same ink as one page
@@ -602,11 +795,15 @@ def test_no_admission_flags_without_cell_claimed_bars():
     ]
 
 
-def test_deferred_multibar_cell_still_reported():
-    """The known multi-stack limit stays reported (not silently dropped):
-    cell (37,3) carries two map bars and stays text by design."""
+def test_disjoint_multibar_cell_assembles_and_clears_ledger():
+    """Disjoint side-by-side stacks assemble (one proven frac per
+    vinculum) and leave the ledger: cell (37,3) N/C + V/m no longer
+    reports. Nested bars (shared x-range) still decline to text by
+    design — no fixture exhibits one, so that half stays code-only
+    until such ink appears."""
     got = {(tuple(e["cell"]), e["stage"]) for e in _unresolved()}
-    assert ((37, 3), "deferred") in got
+    assert ((37, 3), "deferred") not in got
+    assert not [e for e in got if e[1] == "deferred"]
 
 
 def test_unresolved_entries_reference_real_bars():

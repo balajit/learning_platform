@@ -533,6 +533,59 @@ def tokenize(spans: list) -> list[MathToken]:
                 "gap_before": bool(a.get("gap_before"))})
     # Lone-o mapping already ran on whole spans above (legacy parity);
     # fused pieces carry the mapped text forward.
+    # Fused-separator interleave (row-15 ··): a fused '··' span splits
+    # into adjacent · tokens whose invented boxes overlap the neighbor
+    # word's box, so stream order strands both dots before the word
+    # ('··sK' instead of '·s·K'). In the cell the numerator (J, above
+    # the bar) rides between the dots and the word in stream order, so
+    # the run must span across other-band ink, never break on it.
+    # Same-band chain-touching groups go back by x-center (ordinal only,
+    # exact-zero touch/overlap, no thresholds); other-band tokens keep
+    # their slots. Stacked lines differ in y and never join a group.
+    def _bb(_t):
+        try:
+            return tuple(_t.get("bbox", (0, 0, 0, 0)))
+        except AttributeError:
+            return (0, 0, 0, 0)
+    def _cx(_t) -> float:
+        try:
+            _b = tuple(_t.get("bbox", (0, 0, 0, 0)))
+            return (float(_b[0]) + float(_b[2])) / 2.0
+        except (TypeError, ValueError, IndexError):
+            return 0.0
+    # Open runs, one per y-band: the numerator (J, above the bar) rides
+    # between the dots and the word in stream order, so a single current
+    # run would stall on it (or split the denominator around it). Each
+    # token joins the latest run it chain-touches (y-overlap + x-touch,
+    # exact-zero, no thresholds); otherwise it opens its own band run.
+    _runs: list = []
+    for _i, _t in enumerate(fused):
+        _placed = False
+        for _r in reversed(_runs):
+            try:
+                _ab, _bbx = tuple(fused[_r[-1]].get("bbox", (0, 0, 0, 0))), tuple(_t.get("bbox", (0, 0, 0, 0)))
+                _x = min(float(_ab[2]), float(_bbx[2])) - max(float(_ab[0]), float(_bbx[0]))
+                _y = min(float(_ab[3]), float(_bbx[3])) - max(float(_ab[1]), float(_bbx[1]))
+            except (TypeError, ValueError, IndexError):
+                continue
+            if _y > 0 and _x >= 0:
+                _r.append(_i)
+                _placed = True
+                break
+        if not _placed:
+            _runs.append([_i])
+    _fixed = list(fused)
+    for _g in _runs:
+        if sum(1 for _i in _g if (fused[_i].get("text") or "").strip() == "·") < 2:
+            continue
+        try:
+            _order = sorted(_g, key=lambda _i: _cx(fused[_i]))
+        except (TypeError, ValueError, IndexError):
+            continue
+        _vals = [_fixed[_i] for _i in _order]
+        for _slot, _v in zip(_g, _vals):
+            _fixed[_slot] = _v
+    fused = _fixed
     return [MathToken(text=t["text"], bbox=tuple(t["bbox"]),
                       size=float(t["size"] or 0.0),
                       role=str(t.get("role", "none") or "none"),

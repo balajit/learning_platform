@@ -12,7 +12,7 @@ human reading the PDF) is the fact.
 import json
 
 from learning_platform.models.document import diff_json
-from tests.unit.a2_helpers import FIX, _layout, _norm_cell
+from tests.unit.a2_helpers import FIX, _layout, _norm_cell, _norm_pins
 
 
 def _project_table_c():
@@ -77,7 +77,8 @@ def test_table_c_matches_transcription() -> None:
     want = json.loads((FIX / "expected_a2_p03.json").read_text())[0]
     got = _project_table_c()
     diffs = diff_json(
-        {"headers": want["headers"], "rows": want["rows"]},
+        _norm_pins({"headers": want["headers"], "rows": want["rows"]},
+                   grouping=False),
         {"headers": got["headers"], "rows": got["rows"]},
     )
     assert diffs == [], diffs[:40]

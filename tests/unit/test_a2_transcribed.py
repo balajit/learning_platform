@@ -20,7 +20,7 @@ print truth — 11 bands: title, header-row shell, 9 data bands
 """
 import json
 
-from tests.unit.a2_helpers import FIX, _layout, _norm_cell
+from tests.unit.a2_helpers import FIX, _layout, _norm_cell, _norm_pins
 
 BAND_COUNTS = [[1, 0, 0, 0], [0, 0, 0, 0],
                [3, 3, 3, 3], [3, 3, 3, 3], [3, 3, 3, 3], [3, 3, 3, 3],
@@ -72,7 +72,8 @@ def test_table_a_band_data_matches_transcription() -> None:
         got_bands.append([
             _norm_cell("".join(x.get("text", "") for x in cc.get("content", [])))
             for cc in band["cells"]])
-    diffs = diff_json({"title": want["title"], "bands": want["bands"]},
+    diffs = diff_json(_norm_pins({"title": want["title"],
+                                   "bands": want["bands"]}),
                       {"title": _norm_cell(tabs[0]["content"]["headers"][0]),
                        "bands": got_bands})
     assert diffs == [], diffs[:12]

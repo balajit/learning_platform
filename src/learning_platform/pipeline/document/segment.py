@@ -459,6 +459,108 @@ def _fold_ghost_arrows(ghosts: list, lines: list[Line]) -> int:
     return attached
 
 
+def _recover_arrows_from_pixels(page, lines: list) -> int:
+    """Arrow policy for pixel-blob recovery (extraction-time).
+
+    For each line already carrying a natively folded vector arrow,
+    every bare single body letter is asked about: its above-window
+    (proportional to its own box) plus hint "arrow" goes to the
+    generic measurer, and measured ink becomes a synthetic \uf072
+    span the unchanged Pass-0 + fold machinery consumes. Returns
+    the recovered count. Never raises; never mutates ink, only
+    appends spans.
+    """
+    from learning_platform.pipeline.document.pixel_glyphs import (
+        PixelGlyphRecovery as _Measurer,
+    )
+    try:
+        rec = _Measurer(page)
+    except Exception:  # noqa: BLE001 — construction never blocks
+        return 0
+    found = 0
+    for ln in lines or []:
+        try:
+            spans = list(getattr(ln, "spans", None) or [])
+        except TypeError:
+            continue
+        if not any(
+            str(getattr(s, "text", "") or "").endswith("⃗")
+            for s in spans
+        ):
+            continue  # no sibling precedent: never invent notation
+        for s in spans:
+            try:
+                box = _arrow_pixel_box(rec, s, spans)
+            except Exception:  # noqa: BLE001 — one span never blocks
+                continue
+            if box is None:
+                continue
+            try:
+                pv = getattr(s, "provenance", None)
+                ns = Span(
+                    text=chr(0xF072),
+                    bbox=(round(box[0], 1), round(box[1], 1),
+                          round(box[2], 1), round(box[3], 1)),
+                    size=float(getattr(s, "size", 0.0) or 0.0),
+                    font=str(getattr(s, "font", "") or ""),
+                    script_role="none",
+                    provenance=SpanProvenance(
+                        block_index=int(getattr(pv, "block_index", 0) or 0),
+                        line_index=int(getattr(pv, "line_index", 0) or 0),
+                        span_index=-1,
+                        detector=Detector.SYNTHETIC,
+                        confidence=1.0,
+                    ),
+                )
+                ln.spans.append(ns)
+                spans.append(ns)
+                found += 1
+            except (AttributeError, TypeError, ValueError):
+                continue
+    return found
+
+
+def _arrow_pixel_box(rec, span, siblings):
+    """Measured arrow box above ``span``, or None (policy gates)."""
+    try:
+        t = str(getattr(span, "text", "") or "")
+        bb = (float(span.bbox[0]), float(span.bbox[1]),
+              float(span.bbox[2]), float(span.bbox[3]))
+    except (TypeError, ValueError, IndexError, AttributeError):
+        return None
+    bare = t.strip()
+    if len(bare) != 1 or not bare.isalpha():
+        return None  # single letters only, never words or ink
+    if bare.endswith("⃗"):
+        return None  # already carries its arrow
+    if getattr(span, "script_role", "none") != "none":
+        return None  # body letters only; scripts never own arrows
+    x0, y0, x1, y1 = bb
+    w, h = x1 - x0, y1 - y0
+    if not (w > 0 and h > 0):
+        return None
+    for o in siblings or []:
+        if o is span:
+            continue
+        try:
+            ot = str(getattr(o, "text", "") or "")
+        except Exception:  # noqa: BLE001
+            continue
+        if chr(0xF072) not in ot and getattr(o, "script_role", "none") != "arrow":
+            continue
+        try:
+            ox0, ox1 = float(o.bbox[0]), float(o.bbox[2])
+        except (TypeError, ValueError, IndexError, AttributeError):
+            continue
+        try:
+            if min(ox1, x1) - max(ox0, x0) >= arrow_x_overlap(w):
+                return None  # a previous pass (or native ink) claimed it
+        except Exception:  # noqa: BLE001 — ungated is never admitted
+            return None
+    return rec.measure_glyph((x0 - w, y0 - 2.0 * h, x1 + w, y0),
+                             "arrow", anchor=bb, above=y0)
+
+
 def _fold_marked_arrows(lines: list[Line]) -> int:
     """Attach Pass-0 ARROW spans to the letter below (scripts-first arrows).
 
@@ -495,6 +597,12 @@ def _fold_marked_arrows(lines: list[Line]) -> int:
                         best, best_ov, best_gap = t, ov, gap
             if best is not None and not best.text.endswith("\u20d7"):
                 best.text = best.text + "\u20d7"
+                try:
+                    _det = getattr(getattr(s, "provenance", None), "detector", None)
+                    if getattr(_det, "value", _det) == "synthetic":
+                        s.text = ""
+                except Exception:
+                    pass
                 attached += 1
     return attached
 
@@ -1933,6 +2041,21 @@ def segment_page(page, doc_units: dict | None = None) -> PageLayout:
                 except Exception:
                     pass
     except Exception:  # noqa: BLE001 — furniture never blocks
+        pass
+
+    # Pixel-blob arrow recovery (extraction-time, pre-Pass-0): the
+    # ARROW POLICY lives here, not in pixel_glyphs. That module only
+    # turns (pixels + hint) into a measured box; this site decides
+    # which pixels deserve the question - lines already carrying a
+    # natively folded arrow (sibling precedent), bare single body
+    # letters, windows proportional to the candidate's own box.
+    # Measured ink becomes an ordinary \uf072 span, so Pass-0 marking
+    # + the marked-arrow fold below run unchanged. Never raises,
+    # never invents notation.
+    try:
+        _arec("pixel_glyph_arrows", "recovered",
+              _recover_arrows_from_pixels(page, lines))
+    except Exception:  # noqa: BLE001 — recovery never blocks segmentation
         pass
 
     # Pass 0 — row-relative script marking (scripts first): every span

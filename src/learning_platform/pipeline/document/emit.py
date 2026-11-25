@@ -979,23 +979,51 @@ def _typed_table_rows(
             try:
                 _merged = _merged_cell_line(text_lines, extra_bars=extra_bars)
                 _bbars = list(getattr(_merged, "bars", []) or [])
-                # Single-stack only: the assembler's contract covers one
-                # vinculum with tight halves above/below. Multi-bar
-                # cells (nested/stacked mega-fractions) stay text until
-                # the tree proves multi-stack assembly — admitting them
-                # now emits confident mis-nestings (\frac{A^{2}}{m}
+                # One vinculum, or disjoint side-by-side vincula (N/C
+                # and V/m pooling in one cell): the assembler proves
+                # one stack per bar through the shared bar paths.
+                # Nested or vertically stacked mega-fractions (bars
+                # sharing x-range or y-band) stay text until the tree
+                # proves multi-stack assembly — admitting them now
+                # emits confident mis-nestings (\frac{A^{2}}{m}
                 # \frac{·}{2·} ...), worse than honest flat text.
-                if len(_bbars) == 1:
-                    try:
-                        _bar0 = _bbars[0]
-                        _rule = (float(_bar0[0]), float(_bar0[1]),
-                                 float(_bar0[2]), float(_bar0[3]))
-                    except (TypeError, ValueError, IndexError):
-                        _rule = None
-                    if (_rule is not None
-                            and _segment_mod._is_fraction_bar(
-                                _rule, [_merged])):
-                        return True
+                # Pure interval logic on bar geometry; no thresholds.
+                _rules: list = []
+                try:
+                    for _b in _bbars:
+                        _rules.append((float(_b[0]), float(_b[1]),
+                                       float(_b[2]), float(_b[3])))
+                except (TypeError, ValueError, IndexError):
+                    _rules = []
+                _stacks_ok = bool(_rules)
+                for _a in range(len(_rules)):
+                    for _c in range(_a + 1, len(_rules)):
+                        _ax0, _ay, _ax1, _at = _rules[_a]
+                        _cx0, _cy, _cx1, _ct = _rules[_c]
+                        if not (_ay <= _cy + _ct and _cy <= _ay + _at):
+                            _stacks_ok = False  # different vinculum rows
+                        if max(_ax0, _cx0) < min(_ax1, _cx1):
+                            _stacks_ok = False  # shared x-range: nested
+                if _stacks_ok and _rules:
+                    if len(_rules) == 1:
+                        if _segment_mod._is_fraction_bar(_rules[0],
+                                                        [_merged]):
+                            return True
+                    else:
+                        # Disjoint side-by-side stacks: the tight box
+                        # predicate strands on straddling span boxes
+                        # (', m' covers both sides of its bar), so the
+                        # assembler itself is the admission signal — one
+                        # proven frac per vinculum via the same render
+                        # path the cell will use, else honest text.
+                        try:
+                            _trial = _equation_latex(
+                                _merged,
+                                math_tree=math_tree).strip()
+                        except Exception:  # noqa: BLE001 — trial fails: text
+                            _trial = ""
+                        if _trial.count("\\frac{") >= len(_rules):
+                            return True
             except Exception:  # noqa: BLE001 — never blocks typing
                 pass
         # Display-math lines stayed home (group owns its ink): admit by the
@@ -2310,6 +2338,49 @@ def _equation_latex_legacy(ln) -> str:
         else:
             merged.append(dict(tk))
     toks = merged
+    # Fused-separator interleave (row-15 ··, tree parity): same ordinal
+    # reorder as the tree tokenizer — same-band groups spanning across
+    # other-band ink (J above the bar), back by x-center, exact-zero
+    # touch/overlap, no thresholds.
+    def _lbb(_t):
+        try:
+            return tuple(_t.get("bbox", (0, 0, 0, 0)))
+        except AttributeError:
+            return (0, 0, 0, 0)
+    def _lcx(_t) -> float:
+        try:
+            _b = tuple(_t.get("bbox", (0, 0, 0, 0)))
+            return (float(_b[0]) + float(_b[2])) / 2.0
+        except (TypeError, ValueError, IndexError):
+            return 0.0
+    _runs: list = []
+    for _i, _t in enumerate(toks):
+        _placed = False
+        for _r in reversed(_runs):
+            try:
+                _ab, _bbx = tuple(toks[_r[-1]].get("bbox", (0, 0, 0, 0))), tuple(_t.get("bbox", (0, 0, 0, 0)))
+                _x = min(float(_ab[2]), float(_bbx[2])) - max(float(_ab[0]), float(_bbx[0]))
+                _y = min(float(_ab[3]), float(_bbx[3])) - max(float(_ab[1]), float(_bbx[1]))
+            except (TypeError, ValueError, IndexError):
+                continue
+            if _y > 0 and _x >= 0:
+                _r.append(_i)
+                _placed = True
+                break
+        if not _placed:
+            _runs.append([_i])
+    _fixed = list(toks)
+    for _g in _runs:
+        if sum(1 for _i in _g if (toks[_i].get("text") or "").strip() == "·") < 2:
+            continue
+        try:
+            _order = sorted(_g, key=lambda _i: _lcx(toks[_i]))
+        except (TypeError, ValueError, IndexError):
+            continue
+        _vals = [_fixed[_i] for _i in _order]
+        for _slot, _v in zip(_g, _vals):
+            _fixed[_slot] = _v
+    toks = _fixed
     sizes = sorted(t["size"] for t in toks if t["size"] > 0)
     ref = sizes[len(sizes) // 2] if sizes else 0.0
     if ref <= 0:

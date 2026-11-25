@@ -34,6 +34,7 @@ class Detector(StrEnum):
     TABLE_PROVIDER = "table-provider"
     FIGURE = "figure"
     MATH = "math"
+    SYNTHETIC = "synthetic"
 
 
 class SpanProvenance(BaseModel):
