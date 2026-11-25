@@ -20,6 +20,7 @@ on-baseline ink leftward in the same row.
 """
 from __future__ import annotations
 
+import dataclasses
 import statistics
 from collections import Counter, defaultdict
 
@@ -71,6 +72,44 @@ def _row_size_split(sizes: list[float]) -> tuple[float, float]:
     return vals[-1], vals[best_i]
 
 
+@dataclasses.dataclass
+class ScriptRegime:
+    """Explicit marking profile: the scope's size split, baseline, floor.
+
+    Phase 1: derived from exactly the span populations the callers
+    already used (row group / single line) — same values, same marks.
+    Phase 2: derivable from any population (e.g. a grid slot's pooled
+    ink) and passed to the same marking logic. The functions never
+    choose a population; callers do.
+    """
+
+    dom: float = DEGENERATE_MED_SIZE_PT
+    base: float = 0.0
+    small_top: float = DEGENERATE_MED_SIZE_PT
+    noise: float = 0.0
+
+
+def derive_regime(spans: list) -> ScriptRegime:
+    """Scope's size split + baseline + noise floor from its own spans.
+
+    Pure extraction of the computation every marking caller already
+    performed inline: dominant size via largest relative gap (with the
+    legacy most-common fallback), baseline as the median origin-y of
+    body-size spans (0.0 when the scope holds no body ink), noise as
+    the physiological floor for the dominant size (0.05 dominant
+    units ≈ 0.5pt at body: single-glyph perception + print noise — no
+    quantile, no dominance bar; a raised glyph is a raised glyph).
+    """
+    sizes = [round(float(getattr(s, "size", 0) or 0), 1) for s in spans]
+    body, small_top = _row_size_split(sizes)
+    dom = body or Counter(sizes).most_common(1)[0][0] or DEGENERATE_MED_SIZE_PT
+    cand = [_origin_y(s) for s in spans
+            if round(float(getattr(s, "size", 0) or 0), 1) == dom]
+    base = statistics.median(cand) if cand else 0.0
+    return ScriptRegime(dom=dom, base=base, small_top=small_top,
+                        noise=script_noise_floor(dom))
+
+
 def mark_line_scripts(ln) -> bool:
     """Re-mark one regrouped line against its own baseline.
 
@@ -95,9 +134,8 @@ def mark_line_scripts(ln) -> bool:
     lspans = list(getattr(ln, "spans", []) or [])
     if not lspans:
         return False
-    lsizes = [round(float(getattr(s, "size", 0) or 0), 1) for s in lspans]
-    lbody, lsmall = _row_size_split(lsizes)
-    ldom = lbody or DEGENERATE_MED_SIZE_PT
+    _lreg = derive_regime(lspans)
+    lsmall, ldom = _lreg.small_top, _lreg.dom
     if not (lsmall < ldom):
         return False
     lcand = [_origin_y(s) for s in lspans
@@ -105,7 +143,7 @@ def mark_line_scripts(ln) -> bool:
     if not lcand:
         return False
     base = statistics.median(lcand)
-    noise = script_noise_floor(ldom)
+    noise = _lreg.noise
     changed = False
     for s in lspans:
         try:
@@ -157,16 +195,9 @@ def mark_row_scripts(lines: list) -> dict[int, dict]:
         spans = [s for ln in lns for s in getattr(ln, "spans", [])]
         if not spans:
             continue
-        sizes = [round(float(getattr(s, "size", 0) or 0), 1) for s in spans]
-        body, small_top = _row_size_split(sizes)
-        dom = body or Counter(sizes).most_common(1)[0][0] or DEGENERATE_MED_SIZE_PT
-        cand = [_origin_y(s) for s in spans
-                if round(float(getattr(s, "size", 0) or 0), 1) == dom]
-        base = statistics.median(cand) if cand else 0.0
-        # Noise is the physiological floor only (0.05 dominant units ≈
-        # 0.5pt at body: single-glyph perception + print noise). No
-        # quantile, no dominance bar — a raised glyph is a raised glyph.
-        noise = script_noise_floor(dom)
+        _reg = derive_regime(spans)
+        dom, base, small_top, noise = (
+            _reg.dom, _reg.base, _reg.small_top, _reg.noise)
         evidence[row] = {"dom": dom, "base": base}
         for ln in lns:
             lspans = list(getattr(ln, "spans", []) or [])
@@ -179,18 +210,16 @@ def mark_row_scripts(lines: list) -> dict[int, dict]:
             # A line with its own small class marks against its own
             # baseline; size-uniform lines keep the row values (their
             # gate fails either way, so behavior there is unchanged).
-            lsizes = [round(float(getattr(s, "size", 0) or 0), 1)
-                      for s in lspans]
-            lbody, lsmall = _row_size_split(lsizes)
-            ldom = lbody or dom
+            _lreg = derive_regime(lspans)
+            ldom = _lreg.dom or dom
             lcand = [_origin_y(s) for s in lspans
                      if round(float(getattr(s, "size", 0) or 0), 1)
                      == ldom]
-            if lsmall < ldom and lcand:
+            if _lreg.small_top < ldom and lcand:
                 use_dom = ldom
                 use_base = statistics.median(lcand)
-                use_small = lsmall
-                use_noise = script_noise_floor(ldom)
+                use_small = _lreg.small_top
+                use_noise = _lreg.noise
             else:
                 use_dom, use_base, use_small, use_noise = \
                     dom, base, small_top, noise
