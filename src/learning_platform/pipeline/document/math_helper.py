@@ -413,6 +413,26 @@ def tokenize(spans: list) -> list[MathToken]:
                         or "math" in str(_tk.get("font", "") or "").lower() \
                         or "cambria" in str(_tk.get("font", "") or "").lower():
                     continue
+                # Subscript o on a single symbol base (ε₀, μ₀) is a
+                # mis-mapped zero even with no trigger ink beside it:
+                # the base names the constant, the script can only be
+                # its index. Standalone symbol lines only (the whole
+                # line is base + script): inside formulas it stays o —
+                # subscripts o/0 are below human resolvability and the
+                # machine's pick stands. ASCII bases stay literal ('2'
+                # of H₂O, 'H' of a word) — only a lone non-ASCII alpha
+                # qualifies.
+                if _tk.get("role", "none") in ("sub", "super") and _i > 0:
+                    _prev = raw[_i - 1]
+                    _btx = (_prev.get("text", "") or "").strip()
+                    _seen = {(t.get("text", "") or "").strip()
+                             for t in raw}
+                    if (_prev.get("role", "none") == "none"
+                            and len(_btx) == 1 and _btx.isalpha()
+                            and not _btx.isascii()
+                            and _seen <= {_btx, "o", "O"}):
+                        _tk["text"] = "0"
+                        continue
                 # Trigger ink must share the candidate's baseline: a
                 # raised digit (exponent) or a dropped one lives on
                 # another line and never evidences a mis-mapped zero —

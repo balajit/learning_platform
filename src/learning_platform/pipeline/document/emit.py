@@ -1469,8 +1469,10 @@ def _block_runs(block: Block, sep: str = "\n") -> list[dict]:
                          or _bound.get(_prev_k) == _m)):
                 _role = str(getattr(s, "script_role", "none"))
                 _mark = "^{" if _role == "super" else "_{"
+                # Script bodies never carry word spaces: strip extractor
+                # padding ('−1 ' -> '−1') so it never lands inside ^{}.
                 runs[-1]["text"] += _mark + _latex_token(
-                    str(s.text)) + "}"
+                    str(s.text).strip()) + "}"
                 _md = runs[-1].get("metadata") or {}
                 _md = dict(_md)
                 _md["math"] = True
@@ -2166,6 +2168,20 @@ def _equation_latex_legacy(ln) -> str:
                 _f = str(_tk.get("font", "") or "")
                 if "symbol" in _f.lower() or "math" in _f.lower() or "cambria" in _f.lower():
                     continue  # genuine math-italic letter
+                # Subscript o on a single symbol base (ε₀, μ₀): same
+                # clause as the tree tokenizer — standalone symbol
+                # lines only; inside formulas it stays o.
+                if _tk.get("role", "none") in ("sub", "super") and _i > 0:
+                    _pv = toks[_i - 1]
+                    _btx = (_pv.get("text", "") or "").strip()
+                    _seen = {(t.get("text", "") or "").strip()
+                             for t in toks}
+                    if (_pv.get("role", "none") == "none"
+                            and len(_btx) == 1 and _btx.isalpha()
+                            and not _btx.isascii()
+                            and _seen <= {_btx, "o", "O"}):
+                        _tk["text"] = "0"
+                        continue
                 _ntx = ""
                 if _i > 0 and toks[_i - 1].get("role", "none") == "none":
                     _ntx += toks[_i - 1].get("text", "")

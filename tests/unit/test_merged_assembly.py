@@ -296,6 +296,144 @@ def test_page_line_defers_bar_covered_pair():
     assert got == "8.3144621(75)\\frac{J}{mol·K}", got
 
 
+def _symbol_sub_o_spans():
+    """Standalone symbol with subscript o ('ε' + sub 'o', grid cell):
+    print reads zero (ε₀, vacuum constant). Same ink as one page
+    line; the lone-o rule must fire on a symbol base, not only
+    beside relation/digit ink."""
+    lay, _ = _layout("a2_p02")
+    from learning_platform.pipeline.document.models import BlockKind
+
+    for b in lay.blocks_in_order():
+        if b.kind != BlockKind.TABLE:
+            continue
+        cl = getattr(b, "table_cell_lines", [])
+        for ln in cl[7][1]:
+            texts = [(s.text or "") for s in (ln.spans or [])]
+            if any((t or "").strip() == "ε" for t in texts) and any(
+                (t or "").strip() == "o" for t in texts
+            ):
+                spans = [s for s in (ln.spans or [])]
+                if spans:
+                    return spans
+    raise AssertionError("symbol sub-o spans missing")
+
+
+def test_page_line_maps_symbol_sub_o_to_zero():
+    """RED: SymbolMT base + text-font sub 'o' as one page line must
+    read 'ε_{0}' — a subscript o on a single symbol base is a
+    mis-mapped zero, with or without trigger ink beside it."""
+    spans = _symbol_sub_o_spans()
+    xs = [float(s.bbox[0]) for s in spans] + [float(s.bbox[2]) for s in spans]
+    ys = [float(s.bbox[1]) for s in spans] + [float(s.bbox[3]) for s in spans]
+    line = SimpleNamespace(
+        spans=list(spans),
+        bbox=(min(xs), min(ys), max(xs), max(ys)),
+        text="".join((s.text or "") for s in spans),
+        grid_row=-1,
+        grid_col=-1,
+        is_display_math=True,
+        bars=[],
+    )
+    got = _canon_cell_latex(_equation_latex(line, math_tree=True))
+    assert got == "ε_{0}", got
+
+
+def _formula_sub_o_spans():
+    """Subscript o inside a formula ('8' + 'ε' + sub 'o', Rydberg
+    denominator): print reads letter-o here — the machine's pick
+    stands, subscripts o/0 are below human resolvability. Same ink
+    as one page line; the symbol-base clause must not fire inside
+    formulas."""
+    lay, _ = _layout("a2_p02")
+    from learning_platform.pipeline.document.models import BlockKind
+
+    for b in lay.blocks_in_order():
+        if b.kind != BlockKind.TABLE:
+            continue
+        cl = getattr(b, "table_cell_lines", [])
+        for ln in cl[16][2]:
+            texts = [(s.text or "") for s in (ln.spans or [])]
+            if any((t or "").strip() == "8" for t in texts) and any(
+                (t or "").strip() == "ε" for t in texts
+            ):
+                spans = [s for s in (ln.spans or [])]
+                if spans:
+                    return spans
+    raise AssertionError("formula sub-o spans missing")
+
+
+def test_page_line_keeps_formula_sub_o():
+    """RED: '8ε' + sub 'o' as one page line must read '8ε_{o}' —
+    the zero-mapping applies to standalone symbol lines only."""
+    spans = _formula_sub_o_spans()
+    xs = [float(s.bbox[0]) for s in spans] + [float(s.bbox[2]) for s in spans]
+    ys = [float(s.bbox[1]) for s in spans] + [float(s.bbox[3]) for s in spans]
+    line = SimpleNamespace(
+        spans=list(spans),
+        bbox=(min(xs), min(ys), max(xs), max(ys)),
+        text="".join((s.text or "") for s in spans),
+        grid_row=-1,
+        grid_col=-1,
+        is_display_math=True,
+        bars=[],
+    )
+    got = _canon_cell_latex(_equation_latex(line, math_tree=True))
+    assert got == "8ε_{o}", got
+
+
+def _trailing_space_script_spans():
+    """Superscript span with extractor padding: 's' + '−1 ' (trailing
+    space inside the script span, grid_row 28). Same ink as one page
+    line; the script body must not carry the padding into ^{...}."""
+    lay, _ = _layout("t_quantities")
+    from learning_platform.pipeline.document.models import BlockKind
+
+    for b in lay.blocks_in_order():
+        if b.kind != BlockKind.MATRIXED_GROUP:
+            continue
+        mg = b.matrixed_group
+        if not getattr(mg, 'inferred', False):
+            continue
+        xb = mg.x_bands[4]
+        for ln in b.lines or []:
+            if getattr(ln, "grid_row", -1) != 28:
+                continue
+            if float(ln.bbox[0]) < xb[0] or float(ln.bbox[0]) >= xb[1]:
+                continue
+            texts = [(s.text or "") for s in (ln.spans or [])]
+            if any(t.endswith(" ") and t.strip() for t in texts):
+                spans = [s for s in (ln.spans or [])]
+                if spans:
+                    return spans
+    raise AssertionError("trailing-space script spans missing")
+
+
+def test_page_line_strips_script_padding():
+    """RED: 's' + '−1 ' (padded script span) as one page line must
+    project 's^{-1}' through the text-run path — the e2e cell is
+    text-kind, so _block_runs (not the equation renderer) builds
+    the ^{...} notation, and it must not carry padding inside."""
+    from learning_platform.pipeline.document.emit import _block_runs
+
+    spans = _trailing_space_script_spans()
+    assert any((s.text or "").endswith(" ") for s in spans)
+    xs = [float(s.bbox[0]) for s in spans] + [float(s.bbox[2]) for s in spans]
+    ys = [float(s.bbox[1]) for s in spans] + [float(s.bbox[3]) for s in spans]
+    line = SimpleNamespace(
+        spans=list(spans),
+        bbox=(min(xs), min(ys), max(xs), max(ys)),
+        text="".join((s.text or "") for s in spans),
+        grid_row=-1,
+        grid_col=-1,
+        is_display_math=True,
+        bars=[],
+    )
+    runs = _block_runs(SimpleNamespace(lines=[line]), sep=" ")
+    got = "".join(r.get("text", "") for r in runs)
+    assert got == "s^{-1}", repr(got)
+
+
 def _capacitance_denominator_spans():
     """Capacitance-row pool (grid_row 36): '2 · 4' + 'A s' over one bar
     (numerator A²·s⁴) with '2 ·' + 'm kg' below (denominator kg·m²),
