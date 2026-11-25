@@ -397,6 +397,7 @@ def _fold_vector_arrows(lines: list[Line]) -> None:
             continue
         best = None
         best_ov = 0.0
+        best_gap = 0.0
         for ln in lines:
             for si, s in enumerate(ln.spans):
                 if si == 0:
@@ -407,8 +408,15 @@ def _fold_vector_arrows(lines: list[Line]) -> None:
                 if not _letter_top_band(a.bbox[3], s):
                     continue
                 ov = min(a.bbox[2], s.bbox[2]) - max(a.bbox[0], s.bbox[0])
-                if ov >= arrow_x_overlap(aw) and ov > best_ov:
-                    best, best_ov = s, ov
+                if ov < arrow_x_overlap(aw):
+                    continue
+                # Nearest-row wins: a far letter with bigger x-overlap
+                # must not steal the arrow of the letter directly below
+                # it (Table C impulse-J arrow landing on I two rows down).
+                # Exact float compare — selection only, never a gate.
+                gap = abs(float(a.bbox[3]) - float(s.bbox[1]))
+                if best is None or gap < best_gap or (gap == best_gap and ov > best_ov):
+                    best, best_ov, best_gap = s, ov, gap
         if best is not None and not best.text.endswith("\u20d7"):
             best.text = best.text + "\u20d7"
 
@@ -430,7 +438,7 @@ def _fold_ghost_arrows(ghosts: list, lines: list[Line]) -> int:
         aw = gb[2] - gb[0]
         if aw <= 0:
             continue
-        best, best_ov = None, 0.0
+        best, best_ov, best_gap = None, 0.0, 0.0
         for ln in lines:
             for s in ln.spans:
                 st = s.text.strip().replace("\u20d7", "")
@@ -439,8 +447,12 @@ def _fold_ghost_arrows(ghosts: list, lines: list[Line]) -> int:
                 if not _letter_top_band(gb[3], s):
                     continue
                 ov = min(gb[2], s.bbox[2]) - max(gb[0], s.bbox[0])
-                if ov >= arrow_x_overlap(aw) and ov > best_ov:
-                    best, best_ov = s, ov
+                if ov < arrow_x_overlap(aw):
+                    continue
+                # Nearest-row wins (same rule as the legacy fold above).
+                gap = abs(float(gb[3]) - float(s.bbox[1]))
+                if best is None or gap < best_gap or (gap == best_gap and ov > best_ov):
+                    best, best_ov, best_gap = s, ov, gap
         if best is not None and not best.text.endswith("\u20d7"):
             best.text = best.text + "\u20d7"
             attached += 1
@@ -466,7 +478,7 @@ def _fold_marked_arrows(lines: list[Line]) -> int:
             aw = s.bbox[2] - s.bbox[0]
             if aw <= 0:
                 continue
-            best, best_ov = None, 0.0
+            best, best_ov, best_gap = None, 0.0, 0.0
             for tln in lines:
                 for t in tln.spans:
                     st = t.text.strip().replace("\u20d7", "")
@@ -475,8 +487,12 @@ def _fold_marked_arrows(lines: list[Line]) -> int:
                     if not _letter_top_band(s.bbox[3], t):
                         continue
                     ov = min(s.bbox[2], t.bbox[2]) - max(s.bbox[0], t.bbox[0])
-                    if ov >= arrow_x_overlap(aw) and ov > best_ov:
-                        best, best_ov = t, ov
+                    if ov < arrow_x_overlap(aw):
+                        continue
+                    # Nearest-row wins (same rule as the legacy fold above).
+                    gap = abs(float(s.bbox[3]) - float(t.bbox[1]))
+                    if best is None or gap < best_gap or (gap == best_gap and ov > best_ov):
+                        best, best_ov, best_gap = t, ov, gap
             if best is not None and not best.text.endswith("\u20d7"):
                 best.text = best.text + "\u20d7"
                 attached += 1
@@ -3493,6 +3509,38 @@ def _comma_join_boxes(boxes: list) -> list:
     return out
 
 
+def _trim_empty_edge_levels(levels, lo_li, hi_li, pool, center_y):
+    """Shrink a level window past outer intervals holding no usable ink.
+
+    Pure helper for the edge-chrome rule: a leading/trailing rule with
+    no ink before the next rule is frame chrome, not a table row.
+    Returns (lo, hi) level indices; NaN centers never count as ink.
+    Callers keep bands aligned by level index, never by position.
+    """
+    import math
+
+    _centers = []
+    for ln in pool:
+        try:
+            cy = float(center_y(ln))
+        except (TypeError, ValueError):
+            continue
+        if not math.isnan(cy):
+            _centers.append(cy)
+    if not _centers:
+        return lo_li, hi_li  # no usable positions: unknown, not empty
+
+    def _has_ink(a, b):
+        return any(a < cy <= b for cy in _centers)
+
+    lo, hi = lo_li, hi_li
+    while lo + 1 < hi and not _has_ink(levels[lo], levels[lo + 1]):
+        lo += 1
+    while hi - 1 > lo and not _has_ink(levels[hi - 1], levels[hi]):
+        hi -= 1
+    return lo, hi
+
+
 def _rebuild_inferred_grid(block, h_rules, h_raw, v_rules, layout, snap,
                          edge_tol) -> bool:
     """Rebuild a column-less matrixed group on data-consensus slots.
@@ -3571,12 +3619,18 @@ def _rebuild_inferred_grid(block, h_rules, h_raw, v_rules, layout, snap,
                     extra.append((_b, ln))
     pool = list(owned) + [ln for _, ln in extra]
 
+    # Bands track their true rule-level index: empty intervals are
+    # skipped, so band position and level position are NOT the same.
+    # (bands, bids) parallel: bands[bi] holds the lines with center-y
+    # in (levels[bids[bi]], levels[bids[bi]+1]).
     bands: list[list] = []
+    bids: list[int] = []
     for i in range(1, len(levels)):
         members = [ln for ln in pool
                    if levels[i - 1] < _center_y(ln) <= levels[i]]
         if members:
             bands.append(members)
+            bids.append(i - 1)
     if not bands:
         return False
     # Core = bands intersecting the group's own y-range (already owned
@@ -3592,6 +3646,20 @@ def _rebuild_inferred_grid(block, h_rules, h_raw, v_rules, layout, snap,
     while hi + 1 < len(bands) and len(bands[hi + 1]) >= 2:
         hi += 1
     bands = bands[lo:hi + 1]
+    bids = bids[lo:hi + 1]
+    # Edge trim (user rule): outer rule levels bounding an empty interval
+    # are frame chrome, not table rows — drop them from the represented
+    # range. Banding skips empty intervals by construction, so on Table C
+    # this trims only truly inkless outer edges; the helper carries the
+    # rule with a unit test for pages where the frame sits apart from
+    # content. Row bands and emitted rule segments below clamp to it.
+    _tlo, _thi = _trim_empty_edge_levels(
+        levels, max(bids[0] - 1, 0), min(bids[-1] + 2, len(levels) - 1),
+        pool, _center_y)
+    _dropped_edge_levels = (
+        [float(levels[li]) for li in range(max(bids[0] - 1, 0), _tlo)]
+        + [float(levels[li])
+           for li in range(_thi + 1, min(bids[-1] + 2, len(levels)))])
 
     row_boxes: list[list] = []
     for members in bands:
@@ -3609,19 +3677,24 @@ def _rebuild_inferred_grid(block, h_rules, h_raw, v_rules, layout, snap,
         return False
     xs = [x for row in row_boxes for x, _, _ in row]
     xs += [x for row in row_boxes for _, x, _ in row]
-    band_tops = [(float(levels[lo + bi]), float(levels[lo + bi + 1]))
-                 for bi in range(len(bands))]
     xs_all = [x for row in row_boxes for x, _, _ in row]
     xs_all += [x for row in row_boxes for _, x, _ in row]
     _cx0, _cx1 = min(xs_all), max(xs_all)
-    # Tile-level edges: a level votes its rule endpoints only when its
-    # segments jointly cover the table width (tiled underlines do;
-    # isolated vincula and art do not). Chain test with the existing
-    # edge tolerance — no width fractions.
-    _level_edges: dict[int, list[float]] = {}
-    for li in range(lo, lo + len(bands) + 1):
+    # Runs per level (lines only): stitched run at the level plus the raw
+    # tile segments behind it, both clipped to the group x-range. One
+    # structure feeds tile-edge voting and row/partial/internal
+    # classification below — a single lines-only source of truth.
+    _runs_at: dict[int, list] = {}
+    _segs_at: dict[int, list] = {}
+    for li in range(bids[0], bids[-1] + 2):
+        if li < 0 or li >= len(levels):
+            continue
         _ly = float(levels[li])
-        _segs: list[tuple[float, float]] = []
+        _rr = [r for r in (h_rules or [])
+               if abs(float(r[1]) - _ly) <= max(float(r[3]), 0.0)
+               and bx0 <= (float(r[0]) + float(r[2])) / 2.0 <= bx1]
+        _runs_at[li] = _rr
+        _ss: list[tuple[float, float]] = []
         for rule in h_raw or []:
             try:
                 rx0, ry, rx1, rth = (float(rule[0]), float(rule[1]),
@@ -3634,8 +3707,16 @@ def _rebuild_inferred_grid(block, h_rules, h_raw, v_rules, layout, snap,
                 continue
             if not (bx0 <= (rx0 + rx1) / 2.0 <= bx1):
                 continue
-            _segs.append((rx0, rx1))
-        _segs.sort()
+            _ss.append((rx0, rx1))
+        _ss.sort()
+        _segs_at[li] = _ss
+    # Tile-level edges: a level votes its rule endpoints only when its
+    # segments jointly cover the table width (tiled underlines do;
+    # isolated vincula and art do not). Chain test with the existing
+    # edge tolerance — no width fractions.
+    _level_edges: dict[int, list[float]] = {}
+    for li in range(bids[0], bids[-1] + 2):
+        _segs = _segs_at.get(li, [])
         _cur = _cx0
         _ok = False
         for sx0, sx1 in _segs:
@@ -3650,8 +3731,8 @@ def _rebuild_inferred_grid(block, h_rules, h_raw, v_rules, layout, snap,
             {min(sx1, _cx1) for _, sx1 in _segs}) if _ok else []
     row_rule_xs: list[list[float]] = []
     for bi in range(len(bands)):
-        row_rule_xs.append(_level_edges.get(lo + bi, [])
-                           + _level_edges.get(lo + bi + 1, []))
+        row_rule_xs.append(_level_edges.get(bids[bi], [])
+                           + _level_edges.get(bids[bi] + 1, []))
     res = _ig.infer_slots(row_boxes, min(xs), max(xs), edge_tol,
                           row_rule_xs=row_rule_xs)
     slots = res["slots"]
@@ -3665,24 +3746,148 @@ def _rebuild_inferred_grid(block, h_rules, h_raw, v_rules, layout, snap,
         for si, payloads in enumerate(row):
             for u in payloads:
                 union_slot[id(u)] = si
-    new_cells: list[list[str]] = []
+    # ---- Lines-only horizontal structure (user rule: row splits come
+    # from the rules, never from ink) ----
+    # Per-level kind from stitched runs + slot coverage only:
+    # hard = joint cover (tiled/full rule) -> row boundary everywhere;
+    # soft = multi-slot partial without joint cover -> sub-row boundary
+    #   with per-column scope (covered slots split, the rest span);
+    # internal = runs contained in a single slot (vincula, minus marks,
+    #   ticks) -> cell-internal ink, bands merge across, never a split.
+    def _run_slots(rx0, rx1) -> set:
+        out: set = set()
+        for si, (sa, sb) in enumerate(slots):
+            try:
+                _ov = min(float(rx1), float(sb)) - max(float(rx0), float(sa))
+            except (TypeError, ValueError):
+                continue
+            if _ov > edge_tol:
+                out.add(si)
+        return out
+
+    _hard: set = set()
+    _soft_runs: dict = {}
+    for li in range(bids[0], bids[-1] + 2):
+        if _level_edges.get(li):
+            _hard.add(li)
+            continue
+        _sr = []
+        for r in _runs_at.get(li, []):
+            try:
+                rx0, rx1 = float(r[0]), float(r[2])
+            except (TypeError, ValueError, IndexError):
+                continue
+            if len(_run_slots(rx0, rx1)) >= 2:
+                _sr.append((rx0, rx1))
+        if _sr:
+            _soft_runs[li] = _sr
+    # else: internal-only level (or no runs): never a boundary.
+
+    def _between(bi) -> list:
+        # Boundary levels between band bi and bi+1.
+        if bi + 1 >= len(bids):
+            return []
+        return list(range(bids[bi] + 1, bids[bi + 1] + 1))
+
+    def _boundary_kind(bi) -> str:
+        kind = "merge"
+        for li in _between(bi):
+            if li in _hard:
+                return "hard"
+            if li in _soft_runs:
+                kind = "soft"
+        return kind
+
+    # Visual groups: split the band run at hard levels.
+    _groups: list = []
+    for bi in range(len(bands)):
+        if bi == 0 or _boundary_kind(bi - 1) == "hard":
+            _groups.append([bi])
+        else:
+            _groups[-1].append(bi)
+    # Sub-rows: soft cuts split the group into global segments. A cut
+    # applies per column by slot overlap (lines-only scope); uncovered
+    # columns always span the cut (rowspan, pooled ink) — no ink votes.
+    _subrows: list = []
+    _sub_grp: list = []
+    for gi, g in enumerate(_groups):
+        _cuts = [0]
+        for k in range(len(g) - 1):
+            if _boundary_kind(g[k]) == "soft":
+                _cuts.append(k + 1)
+        _cuts.append(len(g))
+        for c in range(len(_cuts) - 1):
+            _subrows.append(g[_cuts[c]:_cuts[c + 1]])
+            _sub_grp.append(gi)
+    nsub = len(_subrows)
+    _band_sub: dict = {}
+    for sri, srbands in enumerate(_subrows):
+        for bi in srbands:
+            _band_sub[bi] = sri
+
+    def _cut_applies(pa_bands, pb_bands, si) -> bool:
+        # Boundary levels between the last band of pa and first of pb.
+        _pa = pa_bands[-1]
+        _pb = pb_bands[0]
+        for li in range(bids[_pa] + 1, bids[_pb] + 1):
+            for rx0, rx1 in _soft_runs.get(li, []):
+                try:
+                    _ov = min(float(rx1), slots[si][1]) - max(float(rx0), slots[si][0])
+                except (TypeError, ValueError):
+                    continue
+                if _ov > edge_tol:
+                    return True
+        return False
+
+    # Rowspan: walk sub-rows per slot; merge across cuts that do not
+    # apply in that slot. Never merge across visual groups (hard row
+    # boundaries split every column). _span_top[(sri, si)] = top sub-row.
+    _row_spans: list = []
+    _span_top: dict = {}
+    for si in range(len(slots)):
+        top = 0
+        for sri in range(nsub):
+            if sri > 0 and (_sub_grp[sri] != _sub_grp[sri - 1]
+                             or _cut_applies(_subrows[sri - 1], _subrows[sri], si)):
+                if sri - top > 1:
+                    _row_spans.append((top, si, sri - top))
+                top = sri
+            _span_top[(sri, si)] = top
+        if nsub - top > 1:
+            _row_spans.append((top, si, nsub - top))
+    _cell_h = {(r, c): h for r, c, h in _row_spans}
+    # Colspan records remapped band-row -> sub-row. A span straddling a
+    # sub-row cut keeps its leftmost sub-row (rare; scope splits are
+    # column-local while colspans are row-local).
+    _sub_spans = []
+    for r, s, w in spans:
+        try:
+            _sub_spans.append((_band_sub.get(int(r), int(r)), int(s), int(w)))
+        except (TypeError, ValueError):
+            continue
+    new_cells: list[list[str]] = [["" for _ in slots] for _ in range(nsub)]
+    for sri in range(nsub):
+        for si in range(len(slots)):
+            if _span_top.get((sri, si), sri) != sri:
+                continue  # filler under a rowspan survivor
+            h = _cell_h.get((sri, si), 1)
+            unions = []
+            for k in range(h):
+                if sri + k >= nsub:
+                    break
+                for bi in _subrows[sri + k]:
+                    for _, _, u in _band_unions_raw(bands, bi, row_boxes):
+                        if union_slot.get(id(u)) == si:
+                            unions.append(u)
+            spans_all = [s for u in unions for s in u]
+            spans_all.sort(key=lambda s: (float(s.bbox[0]), float(s.bbox[1])))
+            new_cells[sri][si] = "".join((s.text or "") for s in spans_all)
     new_lines: list = []
     pulled_ids: set[int] = set()
     for bi, members in enumerate(bands):
-        row_unions = _band_unions_raw(bands, bi, row_boxes)
-        # Walk the band's unions in x order into their slots.
-        row_texts = ["" for _ in slots]
-        by_slot: dict[int, list] = {}
-        for _, _, u in sorted(row_unions, key=lambda t: (t[0], t[1])):
-            si = union_slot.get(id(u))
-            if si is None:
-                continue
-            by_slot.setdefault(si, []).append(u)
-        for si, unions in by_slot.items():
-            spans_all = [s for u in unions for s in u]
-            spans_all.sort(key=lambda s: (float(s.bbox[0]), float(s.bbox[1])))
-            row_texts[si] = "".join((s.text or "") for s in spans_all)
+        sri = _band_sub[bi]
         # Emit lines: whole lines stay whole; multi-slot lines split.
+        # grid_row stamps the sub-row (visual row after soft splits).
         for ln in members:
             touched: dict[int, list] = {}
             for s in ln.spans or []:
@@ -3694,7 +3899,7 @@ def _rebuild_inferred_grid(block, h_rules, h_raw, v_rules, layout, snap,
                             touched.setdefault(si, []).append(s)
                         break
             if len(touched) <= 1:
-                ln.grid_row = bi
+                ln.grid_row = sri
                 new_lines.append(ln)
                 pulled_ids.add(id(ln))
             else:
@@ -3709,7 +3914,7 @@ def _rebuild_inferred_grid(block, h_rules, h_raw, v_rules, layout, snap,
                     new_lines.append(Line(
                         spans=list(part),
                         bbox=(min(xs0), min(ys0), max(xs1), max(ys1)),
-                        grid_row=bi, grid_col=int(getattr(ln, "grid_col", -1)),
+                        grid_row=sri, grid_col=int(getattr(ln, "grid_col", -1)),
                         is_display_math=bool(getattr(ln, "is_display_math", False)),
                         has_math=bool(getattr(ln, "has_math", False)),
                         symbol_ink=bool(getattr(ln, "symbol_ink", False)),
@@ -3718,7 +3923,6 @@ def _rebuild_inferred_grid(block, h_rules, h_raw, v_rules, layout, snap,
                         bars=[b for b in (getattr(ln, "bars", []) or [])
                               if min(xs0) <= (b[0] + b[2]) / 2.0 <= max(xs1)]))
                 pulled_ids.add(id(ln))
-        new_cells.append(row_texts)
     # Move pulled lines out of their source blocks (single owner).
     for _col in layout.columns:
         for _b in _col.blocks:
@@ -3738,11 +3942,32 @@ def _rebuild_inferred_grid(block, h_rules, h_raw, v_rules, layout, snap,
         return False
     mg.x_bands = [(float(a), float(b)) for a, b in slots]
     mg.cells = new_cells
-    mg.grid_rows = list(range(len(bands)))
-    mg.row_bands = band_tops
-    mg.cell_spans = [(int(r), int(s), int(w)) for r, s, w in spans
+    mg.grid_rows = list(range(nsub))
+    mg.row_bands = [
+        (float(levels[bids[_subrows[sri][0]]]),
+         float(levels[bids[_subrows[sri][-1]] + 1]))
+        for sri in range(nsub)]
+    mg.cell_spans = [(int(r), int(s), int(w)) for r, s, w in _sub_spans
                      if 0 <= r < len(new_cells) and 0 <= s < len(slots)]
+    # Rowspan records (top sub-row, slot, height): uncovered columns
+    # always span soft cuts (lines-only scope, pooled ink).
+    mg.row_spans = [(int(r), int(s), int(h)) for r, s, h in _row_spans]
     mg.inferred = True
+    # Observed rule segments in the used range (trimmed edges excluded):
+    # the UI draws exactly these, never inferred interiors.
+    _seg_lo = max(bids[0], _tlo)
+    _seg_hi = min(bids[-1] + 1, _thi)
+    mg.rule_segments = []
+    for li in range(_seg_lo, _seg_hi + 1):
+        try:
+            _ly = float(levels[li])
+        except (TypeError, ValueError, IndexError):
+            continue
+        for r in _runs_at.get(li, []):
+            try:
+                mg.rule_segments.append((float(r[0]), _ly, float(r[2])))
+            except (TypeError, ValueError, IndexError):
+                continue
     # Outer frame: the grid's own bbox boundary. The extractor drops the
     # hairline frame rects (no vertical rules survive), but the framed
     # look is observed on the page — the UI draws the bbox edge, never
@@ -3751,7 +3976,7 @@ def _rebuild_inferred_grid(block, h_rules, h_raw, v_rules, layout, snap,
     block.lines = new_lines
     block.bbox = (min(xs0), min(ys0), max(xs1), max(ys1))
     block.grid_row0 = 0
-    block.grid_row1 = len(bands) - 1
+    block.grid_row1 = nsub - 1
     return True
 
 

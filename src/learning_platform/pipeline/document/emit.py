@@ -28,6 +28,7 @@ from learning_platform.pipeline.document.profile import (
     arrow_row_gap,
     art_row_overlap,
     bar_center_gap,
+    merge_overlap,
     bar_side_gap,
     base_back,
     base_daylight,
@@ -991,24 +992,45 @@ def _typed_table_rows(
             _span_w[(int(_r), int(_s))] = max(int(_w), 1)
     except (TypeError, ValueError):
         _span_w = {}
+    _span_h: dict[tuple[int, int], int] = {}
+    try:
+        for _r, _s, _h in (getattr(_mg, "row_spans", []) or []):
+            _span_h[(int(_r), int(_s))] = max(int(_h), 1)
+    except (TypeError, ValueError):
+        _span_h = {}
     _covered: set[tuple[int, int]] = set()
     for (_r, _s), _w in _span_w.items():
         for _k in range(1, _w):
             _covered.add((_r, _s + _k))
+    for (_r, _s), _h in _span_h.items():
+        for _k in range(1, _h):
+            _covered.add((_r + _k, _s))
     for ri in range(len(cells)):
         row_cells: list[dict] = []
         band = row_bands[ri] if ri < len(row_bands) else None
         for ci in range(n_cols):
             if (ri, ci) in _covered:
-                continue  # filler under a colspan survivor
+                continue  # filler under a span survivor
             _w = _span_w.get((ri, ci), 1)
-            lines = sorted(per_cell.get((ri, ci), []),
-                           key=lambda ln: (ln.bbox[1], ln.bbox[0]))
+            _h = _span_h.get((ri, ci), 1)
+            # Rowspan survivors pool the spanned sub-rows' lines (finest
+            # keying stays (grid_row, slot); the survivor owns them all).
+            _own: list = []
+            for _k in range(_h):
+                _own.extend(sorted(per_cell.get((ri + _k, ci), []),
+                                   key=lambda ln: (ln.bbox[1], ln.bbox[0])))
+            lines = _own
             rect = None
             if ci < len(x_bands) and band is not None:
                 try:
-                    rect = (float(x_bands[ci][0]), float(band[0]),
-                            float(x_bands[ci][1]), float(band[1]))
+                    _blo = float(band[0])
+                    _bhi_no = ri + _h - 1
+                    if _bhi_no < len(row_bands):
+                        _bhi = float(row_bands[_bhi_no][1])
+                    else:
+                        _bhi = float(band[1])
+                    rect = (float(x_bands[ci][0]), _blo,
+                            float(x_bands[ci][1]), _bhi)
                 except (TypeError, ValueError, IndexError):
                     rect = None
             fig = _figure_in_cell(rect)
@@ -1040,7 +1062,7 @@ def _typed_table_rows(
                 meta = {"kind": kind, "figure": fig}
             else:
                 if text_lines:
-                    content = _block_runs(SimpleNamespace(lines=text_lines), sep=" ")
+                    content = _table_cell_runs(text_lines)
                 else:
                     fallback = str(cells[ri][ci]) if ci < len(cells[ri]) else ""
                     content = [{"text": fallback}]
@@ -1054,6 +1076,7 @@ def _typed_table_rows(
                 "metadata": meta,
                 "col": ci,
                 "col_span": _w,
+                "row_span": _h,
             })
         typed_rows.append({"cells": row_cells, "is_header": ri == 0, "metadata": {}})
     return typed_rows
@@ -1087,6 +1110,58 @@ def _merged_cell_line(text_lines: list):
     )
 
 
+def _table_cell_runs(text_lines: list) -> list[dict]:
+    """Runs for one table cell with print-order spans.
+
+    Pool the cell's line spans; cluster by y-overlap (same baseline);
+    stable x-sort within clusters; clusters in y order. Same spans,
+    reordered — ink conservation by construction. Table cells only:
+    native extraction often lists same-baseline shards in stream order
+    (``d, ,( , )dLh`` for print ``d, d, (L,h)``); the global merge order
+    stays untouched (equation assembly owns it).
+    """
+    from types import SimpleNamespace
+
+    spans = [s for ln in text_lines or [] for s in (ln.spans or [])]
+    if not spans:
+        return []
+    spans = sorted(spans,
+                   key=lambda s: (float(s.bbox[1]), float(s.bbox[0])))
+    clusters: list = []
+    for s in spans:
+        try:
+            sy0, sy1 = float(s.bbox[1]), float(s.bbox[3])
+        except (TypeError, IndexError):
+            sy0, sy1 = 0.0, 0.0
+        sh = max(sy1 - sy0, 0.0)
+        # Same-baseline join mirrors the visual-line merge gate
+        # (ratified: overlap past half the min height PLUS aligned
+        # centers). Overlap alone merges stacked numerator/denominator
+        # lines ('N V' over 'C , m' -> fused 'NC', dropping the token
+        # boundary the line structure preserves); centers are what
+        # separate a true split from stacked content.
+        if clusters and sh > 0 and clusters[-1][4] > 0:
+            _ov = min(sy1, clusters[-1][1]) - max(sy0, clusters[-1][0])
+            _hmin = min(sh, clusters[-1][4])
+            _cy = (sy0 + sy1) / 2.0
+            _ccy = (clusters[-1][0] + clusters[-1][1]) / 2.0
+            if (_ov > merge_overlap(_hmin)
+                    and abs(_cy - _ccy) <= merge_overlap(_hmin)):
+                clusters[-1][2].append(s)
+                clusters[-1][0] = min(clusters[-1][0], sy0)
+                clusters[-1][1] = max(clusters[-1][1], sy1)
+                clusters[-1][4] = _hmin
+                continue
+        clusters.append([sy0, sy1, [s], sh, sh])
+    pseudo = []
+    for _, _, cl, _, _ in clusters:
+        if not cl:
+            continue  # safety: never emit empty separator lines
+        cl = sorted(cl, key=lambda s: float(s.bbox[0]))
+        pseudo.append(SimpleNamespace(spans=cl))
+    return _block_runs(SimpleNamespace(lines=pseudo), sep=" ")
+
+
 def _lined_field_group_node(
     layout: PageLayout, block: Block, group: str, anchor: bool, order: int, column_no: int = 0,
     math_tree: bool = False,
@@ -1118,7 +1193,9 @@ def _lined_field_group_node(
                             for b in x_bands],
                 "rows": [{"y0": float(r[0]), "y1": float(r[1])} for r in row_bands],
                 "rules": {"outer_frame": bool(getattr(mg, "outer_frame", False)),
-                          "rows": "observed", "columns": "none"},
+                          "rows": "observed", "columns": "none",
+                          "segments": [[float(s[0]), float(s[1]), float(s[2])]
+                                       for s in (getattr(mg, "rule_segments", []) or [])]},
                 "provenance": {"columns": "inferred", "rows": "ruled"},
             }
     else:

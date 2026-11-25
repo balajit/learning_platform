@@ -147,6 +147,16 @@ class MatrixedGroup(BaseModel):
     # Colspan records as (row_idx, col_idx, width_in_slots): the spanning
     # box's text lives in cells[row][col], fillers stay "".
     cell_spans: list[tuple[int, int, int]] = Field(default_factory=list)
+    # Rowspan records as (top_row_idx, col_idx, height_in_subrows): the
+    # spanning cell's text lives in cells[top][col] pooled across the
+    # spanned sub-rows; fillers stay "". Partial rule levels split only
+    # the slots they cover (lines-only scope); uncovered columns always
+    # span — never an ink vote.
+    row_spans: list[tuple[int, int, int]] = Field(default_factory=list)
+    # Observed rule segments in the used range as (x0, y, x1) in page
+    # points (stitched runs; trimmed chrome excluded): the UI draws
+    # exactly these, never inferred interiors.
+    rule_segments: list[tuple[float, float, float]] = Field(default_factory=list)
     # Outer frame ink observed around the group (for the UI grid contract:
     # faithful rendering draws observed rules, never inferred ones).
     outer_frame: bool = False
