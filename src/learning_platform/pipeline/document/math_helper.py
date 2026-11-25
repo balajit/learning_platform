@@ -825,8 +825,7 @@ def script_base_span(spans: list, k: int) -> int | None:
             continue
         if bool(getattr(t, "marker", False)):
             return None
-        if getattr(t, "script_role", "none") in ("sub", "super",
-                                                 "arrow"):
+        if getattr(t, "script_role", "none") == "arrow":
             continue
         try:
             tb = (float(t.bbox[0]), float(t.bbox[1]),
@@ -835,6 +834,21 @@ def script_base_span(spans: list, k: int) -> int | None:
             return None
         if tb[0] + FLOAT_EQ_EPS_PT >= sb[2]:
             continue
+        if getattr(t, "script_role", "none") in ("sub", "super"):
+            # Fellow script run: chain adjacently instead of skipping.
+            # Run mates tile onto one base (s,-,1 -> s^{-1}); the gap
+            # gate is the same ceiling, measured mate to mate. Emit
+            # chains the fused run onto the shared base. Skipping
+            # stranded run tails as literals (the -1 of s^{-1} never
+            # fusing) while the head fuses.
+            try:
+                _fsize = max(float(getattr(t, "size", 0) or 0.0), 1.0)
+                _fgap = sb[0] - tb[2]
+            except (TypeError, ValueError):
+                continue
+            if _fgap < -FLOAT_EQ_EPS_PT or _fgap > script_gap_ceiling(_fsize):
+                continue
+            return j
         if not any(c.isalnum() for c in tx):
             return None
         if tx.strip() in REL_OPS or tx.strip() in ("/", ",", ";",

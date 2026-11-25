@@ -48,6 +48,10 @@ def _norm_cell(s, grouping=True):
     s = re.sub(r"\s*\\times\s*", r" \\times ", s)
     s = s.replace("\\cdot", "·")
     s = re.sub(r"\s*·\s*", "·", s)
+    # List-comma spacing ('a , b' from run joins) compares equal to
+    # print-tight 'a, b' — same KaTeX-equivalence class: ink order is
+    # what the gate guards, not joiner padding.
+    s = re.sub(r"\s*,\s*", ", ", s)
     parts = re.split(r"\s{2,}", s.strip())
     out = []
     for p in parts:

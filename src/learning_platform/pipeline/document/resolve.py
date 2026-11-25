@@ -276,6 +276,7 @@ def resolve_page(layout: PageLayout, page=None, toc_titles=None) -> PageLayout:
     _merge_math_groups(layout, table_regions)
     _detect_header_grid_as_table_grid(layout)
     _fold_table_text(layout, page, table_regions)
+    _remark_grid_cells(layout)
     _attach_labels(layout)
     _dedupe_label_flow(layout)
     _finalize_roles(layout)
@@ -2955,6 +2956,61 @@ def _fold_table_text(layout: PageLayout, page=None, table_regions=None) -> None:
             if b.kind == BlockKind.TABLE:
                 continue
             b.lines[:] = [ln for ln in b.lines if id(ln) not in done_ids]
+
+
+def _remark_grid_cells(layout: PageLayout) -> None:
+    """Post-rebuild cell-scope marking (inferred matrixed groups).
+
+    Cells are whole only after the rebuild stamps grid_row; fragment
+    verdicts stand until then. Per (sub-row, slot): alnum-filtered
+    regime via the shared applier (uniform cells keep verdicts),
+    plus run inheritance for shard-split scripts. Same functions as
+    line marking — the population is the only new input. Never blocks
+    resolve; Table B steadiness arbitrates scope.
+    """
+    try:
+        from learning_platform.pipeline.document.inferred_grid import (
+            slot_index as _slot_index,
+        )
+        from learning_platform.pipeline.document.scripts import (
+            mark_cell_population as _mark_cell,
+        )
+    except Exception:  # noqa: BLE001 — no marking without the passes
+        return
+    for b in layout.blocks_in_order():
+        try:
+            mg = getattr(b, "matrixed_group", None)
+        except Exception:  # noqa: BLE001 — next block
+            continue
+        if mg is None or not bool(getattr(mg, "inferred", False)):
+            continue
+        try:
+            slots = [tuple(x) for x in (getattr(mg, "x_bands", []) or [])]
+        except (TypeError, ValueError):
+            continue
+        if not slots:
+            continue
+        per: dict = {}
+        for ln in getattr(b, "lines", []) or []:
+            try:
+                ri = int(getattr(ln, "grid_row", -1))
+            except (TypeError, ValueError):
+                continue
+            if ri < 0:
+                continue
+            try:
+                ci = _slot_index(float(ln.bbox[0]), slots)
+                if ci is None:
+                    continue
+            except (TypeError, ValueError, IndexError):
+                continue
+            per.setdefault((ri, ci), []).append(ln)
+        for lns in per.values():
+            try:
+                spans = [s for ln in lns for s in (ln.spans or [])]
+                _mark_cell(spans)
+            except Exception:  # noqa: BLE001 — keep fragment verdicts
+                continue
 
 
 def _attach_labels(layout: PageLayout) -> None:

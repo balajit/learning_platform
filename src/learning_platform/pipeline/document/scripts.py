@@ -110,6 +110,52 @@ def derive_regime(spans: list) -> ScriptRegime:
                         noise=script_noise_floor(dom))
 
 
+def apply_regime(spans: list, *, dom: float, small: float,
+                 base: float, noise: float) -> bool:
+    """Per-span verdicts against an explicit regime. The one decision
+    function every caller shares; callers choose the population (line,
+    regrouped line, cell) and derive its regime. Same gates, same
+    writes (role/dy/r/baseline_shift) — no per-caller variants.
+    """
+    changed = False
+    for s in spans:
+        try:
+            t = str(getattr(s, "text", ""))
+            sz = round(float(getattr(s, "size", 0) or 0), 1)
+            oy = _origin_y(s)
+            bare = t.strip().replace(" ", "")
+            nospace = bare.replace(" ", "")
+            if ("\uf072" in t or bare in ("→", "←", "↑", "↓", "^")) and bare:
+                role = "arrow"
+            elif bare and all(c in "*†‡" for c in bare):
+                # Footnote mark (1.4): raised small '*'/'†'/'‡' is print
+                # apparatus pointing at a legend line, never a script.
+                # Ink stays (text untouched); only the role is withheld
+                # so the tree renders it literally and never attaches
+                # it (C* not C^{*}). Full-size '*' never reached the
+                # gate anyway — this changes raised marks only.
+                role = "none"
+            elif (bare and sz <= small and small < dom
+                    and len(nospace) <= SCRIPT_TAIL_MAX_LEN
+                    and abs(base - oy) > noise):
+                role = "super" if oy < base else "sub"
+            else:
+                role = "none"
+            if getattr(s, "script_role", "none") != role:
+                s.script_role = role
+                changed = True
+            s.script_dy = round((base - oy) / dom if dom else 0.0,
+                                TWIN_ROUND_NDIGITS)
+            s.script_r = round((sz / dom) if dom else 1.0,
+                               TWIN_ROUND_NDIGITS)
+            if role != "none":
+                # Declared Span field: setattr cannot fail, no guard.
+                s.baseline_shift = float(base - oy)
+        except Exception:
+            pass
+    return changed
+
+
 def mark_line_scripts(ln) -> bool:
     """Re-mark one regrouped line against its own baseline.
 
@@ -144,43 +190,99 @@ def mark_line_scripts(ln) -> bool:
         return False
     base = statistics.median(lcand)
     noise = _lreg.noise
+    return apply_regime(lspans, dom=ldom, small=lsmall, base=base,
+                        noise=noise)
+
+
+def inherit_script_runs(spans: list, *, dom: float, base: float,
+                        noise: float) -> bool:
+    """Run inheritance: an unmarked alnum span adjacent to a same-band
+    same-size marked super/sub span shares its role. Scripts print in
+    runs (-1, x^2); extraction shards split them across lines, and a
+    shard alone can never earn the mark (uniform line keeps none).
+    Band = origin within the noise floor; adjacency = x-gap within own
+    size; size = equal rounded size. Monotonic (none -> marked only),
+    so the fixpoint terminates; only super/sub inherit, never arrows.
+    """
+    live = [s for s in spans or [] if (getattr(s, "text", "") or "").strip()]
+    if len(live) < 2:
+        return False
+    try:
+        _nz = max(float(noise or 0.0), 0.0)
+        _dm = float(dom or 0.0)
+    except (TypeError, ValueError):
+        return False
+    if _dm <= 0:
+        return False
     changed = False
-    for s in lspans:
-        try:
-            t = str(getattr(s, "text", ""))
-            sz = round(float(getattr(s, "size", 0) or 0), 1)
-            oy = _origin_y(s)
-            bare = t.strip().replace(" ", "")
-            nospace = bare.replace(" ", "")
-            if ("\uf072" in t or bare in ("→", "←", "↑", "↓", "^")) and bare:
-                role = "arrow"
-            elif bare and all(c in "*†‡" for c in bare):
-                # Footnote mark (1.4): raised small '*'/'†'/'‡' is print
-                # apparatus pointing at a legend line, never a script.
-                # Ink stays (text untouched); only the role is withheld
-                # so the tree renders it literally and never attaches
-                # it (C* not C^{*}). Full-size '*' never reached the
-                # gate anyway — this changes raised marks only.
-                role = "none"
-            elif (bare and sz <= lsmall and lsmall < ldom
-                    and len(nospace) <= SCRIPT_TAIL_MAX_LEN
-                    and abs(base - oy) > noise):
-                role = "super" if oy < base else "sub"
-            else:
-                role = "none"
-            if getattr(s, "script_role", "none") != role:
+    for _ in range(len(live)):
+        moved = False
+        order = sorted(live, key=lambda s: (float(s.bbox[0]),
+                                            float(s.bbox[1])))
+        for i, s in enumerate(order):
+            try:
+                _st = str(getattr(s, "text", "") or "").strip()
+            except Exception:
+                continue
+            if not _st.isalnum() or len(_st.replace(" ", "")) > SCRIPT_TAIL_MAX_LEN:
+                continue
+            if getattr(s, "script_role", "none") != "none":
+                continue
+            try:
+                sz = round(float(getattr(s, "size", 0) or 0), 1)
+                oy = _origin_y(s)
+                gx0, gx1 = float(s.bbox[0]), float(s.bbox[2])
+            except (TypeError, ValueError, IndexError):
+                continue
+            for j in (i - 1, i + 1):
+                if not 0 <= j < len(order):
+                    continue
+                q = order[j]
+                role = getattr(q, "script_role", "none")
+                if role not in ("sub", "super"):
+                    continue
+                try:
+                    qsz = round(float(getattr(q, "size", 0) or 0), 1)
+                    qoy = _origin_y(q)
+                    qx0, qx1 = float(q.bbox[0]), float(q.bbox[2])
+                except (TypeError, ValueError, IndexError):
+                    continue
+                if qsz != sz or abs(qoy - oy) > _nz:
+                    continue
+                if max(qx0 - gx1, gx0 - qx1) > max(sz, 0.1):
+                    continue
                 s.script_role = role
-                changed = True
-            s.script_dy = round((base - oy) / ldom if ldom else 0.0,
-                                TWIN_ROUND_NDIGITS)
-            s.script_r = round((sz / ldom) if ldom else 1.0,
-                               TWIN_ROUND_NDIGITS)
-            if role != "none":
-                # Declared Span field: setattr cannot fail, no guard.
                 s.baseline_shift = float(base - oy)
-        except Exception:
-            pass
+                s.script_dy = round((base - oy) / _dm, TWIN_ROUND_NDIGITS)
+                s.script_r = round(sz / _dm, TWIN_ROUND_NDIGITS)
+                moved = True
+                break
+        if not moved:
+            break
+        changed = True
     return changed
+
+
+def mark_cell_population(spans: list) -> bool:
+    """Shard-split scripts judged against their run, not their shard.
+
+    Applies run inheritance only: never re-derives roles, so fragment
+    verdicts (including ones earned against bigger populations) stand
+    untouched. Regime derivation supplies the inheritance parameters
+    (dom/base/noise) from alnum ink; uniform cells keep verdicts by
+    construction (inheritance only adds none->marked). Same functions
+    as line marking — the population is the new input.
+    """
+    live = [s for s in spans or [] if (getattr(s, "text", "") or "").strip()]
+    if len(live) < 2:
+        return False
+    pop = [s for s in live
+           if str(getattr(s, "text", "") or "").strip().isalnum()]
+    if not pop:
+        pop = live
+    reg = derive_regime(pop)
+    return inherit_script_runs(live, dom=reg.dom, base=reg.base,
+                               noise=reg.noise)
 
 
 def mark_row_scripts(lines: list) -> dict[int, dict]:

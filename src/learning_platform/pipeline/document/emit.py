@@ -15,6 +15,9 @@ import re
 import uuid
 
 from learning_platform.pipeline.document import math_helper as _math_helper
+from learning_platform.pipeline.document.inferred_grid import (
+    slot_index as _slot_index,
+)
 from learning_platform.pipeline.document.markers import STRIP_RE as _BULLET_STRIP_RE
 from learning_platform.pipeline.document.markers import is_display_math_line
 from learning_platform.pipeline.document.models import (
@@ -938,8 +941,9 @@ def _typed_table_rows(
             else:
                 continue
         try:
-            ci = min(range(len(x_bands)),
-                     key=lambda i: abs(x_bands[i][0] - float(ln.bbox[0])))
+            ci = _slot_index(float(ln.bbox[0]), x_bands)
+            if ci is None:
+                continue
         except (TypeError, ValueError, IndexError):
             continue
         per_cell.setdefault((ri, ci), []).append(ln)

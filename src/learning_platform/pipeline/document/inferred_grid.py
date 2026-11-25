@@ -325,6 +325,35 @@ def _overlap(x0: float, x1: float, a: float, b: float) -> float:
     return max(0.0, min(float(x1), b) - max(float(x0), a))
 
 
+def slot_index(x0: float, slots: list) -> int | None:
+    """Slot holding x0 by containment; nearest left edge as fallback.
+
+    Slots tile the content width, so in-range line starts land exactly
+    (first match wins, i.e. boundary-exact starts keep the left slot,
+    as before). Nearest-edge alone tips right-half lines into the next
+    slot (a line at 422 keyed 4 of (375, 451.4)). Out-of-range starts
+    (pulled titles) fall back to nearest edge; empty slots give None.
+    """
+    try:
+        _x = float(x0)
+    except (TypeError, ValueError):
+        return None
+    for i, _b in enumerate(slots or []):
+        try:
+            _a, _z = float(_b[0]), float(_b[1])
+        except (TypeError, ValueError, IndexError):
+            continue
+        if _a <= _x <= _z:
+            return i
+    if not slots:
+        return None
+    try:
+        return min(range(len(slots)),
+                   key=lambda i: abs(float(slots[i][0]) - _x))
+    except (TypeError, ValueError, IndexError):
+        return None
+
+
 def _payload_box(items, payload) -> tuple[float, float]:
     for x0, x1, p in items:
         if p is payload:
