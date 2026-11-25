@@ -17,8 +17,7 @@ the parser sees too.
 
 This module consumes plain token dicts (text/bbox/size/role/cancelled)
 and never touches layout state, so every unit is testable in isolation
-with hand-built tokens. The legacy renderer keeps working untouched;
-``scripts/compare_math_tree.py``-style harnesses diff the two.
+with hand-built tokens. It is the single equation renderer.
 """
 
 from __future__ import annotations
@@ -39,6 +38,8 @@ from learning_platform.pipeline.document.profile import (
     math_ghost_vovl,
     MATH_SCORE_GAP_WEIGHT,
     QUORUM_MIN_COUNT,
+    radical_overbar_gap,
+    radical_overbar_tol,
     radical_run_gap,
     script_cluster_gap,
     script_displace_tol,
@@ -342,6 +343,59 @@ def _slice_token(text: str, bbox, size: float, role: str, cancelled: bool,
     return out
 
 
+def reorder_fused_separators(items: list) -> list:
+    """One shared fused-separator interleave (row-15 ··), used by both
+    renderers so tree/legacy tokenize identically.
+
+    A fused '··' span splits into adjacent · tokens whose invented boxes
+    overlap the neighbor word's box, so stream order strands both dots
+    before the word ('··sK' instead of '·s·K'). In the cell the numerator
+    (J, above the bar) rides between the dots and the word in stream
+    order, so the run must span across other-band ink, never break on it.
+    Open runs, one per y-band: each token joins the latest run it
+    chain-touches (y-overlap + x-touch, exact-zero, no thresholds);
+    otherwise it opens its own band run. Same-band groups with 2+ '·'
+    go back by x-center (ordinal only); other-band tokens keep their
+    slots. Stacked lines differ in y and never join a group.
+    """
+    def _cx(_t) -> float:
+        try:
+            _b = tuple(_t.get("bbox", (0, 0, 0, 0)))
+            return (float(_b[0]) + float(_b[2])) / 2.0
+        except (TypeError, ValueError, IndexError, AttributeError):
+            return 0.0
+    _runs: list = []
+    for _i, _t in enumerate(items):
+        _placed = False
+        for _r in reversed(_runs):
+            try:
+                _ab = tuple(items[_r[-1]].get("bbox", (0, 0, 0, 0)))
+                _bbx = tuple(_t.get("bbox", (0, 0, 0, 0)))
+                _x = min(float(_ab[2]), float(_bbx[2])) - max(float(_ab[0]), float(_bbx[0]))
+                _y = min(float(_ab[3]), float(_bbx[3])) - max(float(_ab[1]), float(_bbx[1]))
+            except (TypeError, ValueError, IndexError, AttributeError):
+                continue
+            if _y > 0 and _x >= 0:
+                _r.append(_i)
+                _placed = True
+                break
+        if not _placed:
+            _runs.append([_i])
+    _fixed = list(items)
+    for _g in _runs:
+        if sum(1 for _i in _g
+               if (items[_i].get("text") or "").strip() == "·") < 2:
+            continue
+        try:
+            _order = sorted(_g, key=lambda _i: _cx(items[_i]))
+        except (TypeError, ValueError, IndexError):
+            continue
+        _vals = [_fixed[_i] for _i in _order]
+        for _slot, _v in zip(_g, _vals):
+            _fixed[_slot] = _v
+    return _fixed
+
+
 def tokenize(spans: list) -> list[MathToken]:
     """Raw spans -> classified role/state tokens (order preserved).
 
@@ -533,59 +587,7 @@ def tokenize(spans: list) -> list[MathToken]:
                 "gap_before": bool(a.get("gap_before"))})
     # Lone-o mapping already ran on whole spans above (legacy parity);
     # fused pieces carry the mapped text forward.
-    # Fused-separator interleave (row-15 ··): a fused '··' span splits
-    # into adjacent · tokens whose invented boxes overlap the neighbor
-    # word's box, so stream order strands both dots before the word
-    # ('··sK' instead of '·s·K'). In the cell the numerator (J, above
-    # the bar) rides between the dots and the word in stream order, so
-    # the run must span across other-band ink, never break on it.
-    # Same-band chain-touching groups go back by x-center (ordinal only,
-    # exact-zero touch/overlap, no thresholds); other-band tokens keep
-    # their slots. Stacked lines differ in y and never join a group.
-    def _bb(_t):
-        try:
-            return tuple(_t.get("bbox", (0, 0, 0, 0)))
-        except AttributeError:
-            return (0, 0, 0, 0)
-    def _cx(_t) -> float:
-        try:
-            _b = tuple(_t.get("bbox", (0, 0, 0, 0)))
-            return (float(_b[0]) + float(_b[2])) / 2.0
-        except (TypeError, ValueError, IndexError):
-            return 0.0
-    # Open runs, one per y-band: the numerator (J, above the bar) rides
-    # between the dots and the word in stream order, so a single current
-    # run would stall on it (or split the denominator around it). Each
-    # token joins the latest run it chain-touches (y-overlap + x-touch,
-    # exact-zero, no thresholds); otherwise it opens its own band run.
-    _runs: list = []
-    for _i, _t in enumerate(fused):
-        _placed = False
-        for _r in reversed(_runs):
-            try:
-                _ab, _bbx = tuple(fused[_r[-1]].get("bbox", (0, 0, 0, 0))), tuple(_t.get("bbox", (0, 0, 0, 0)))
-                _x = min(float(_ab[2]), float(_bbx[2])) - max(float(_ab[0]), float(_bbx[0]))
-                _y = min(float(_ab[3]), float(_bbx[3])) - max(float(_ab[1]), float(_bbx[1]))
-            except (TypeError, ValueError, IndexError):
-                continue
-            if _y > 0 and _x >= 0:
-                _r.append(_i)
-                _placed = True
-                break
-        if not _placed:
-            _runs.append([_i])
-    _fixed = list(fused)
-    for _g in _runs:
-        if sum(1 for _i in _g if (fused[_i].get("text") or "").strip() == "·") < 2:
-            continue
-        try:
-            _order = sorted(_g, key=lambda _i: _cx(fused[_i]))
-        except (TypeError, ValueError, IndexError):
-            continue
-        _vals = [_fixed[_i] for _i in _order]
-        for _slot, _v in zip(_g, _vals):
-            _fixed[_slot] = _v
-    fused = _fixed
+    fused = reorder_fused_separators(fused)
     return [MathToken(text=t["text"], bbox=tuple(t["bbox"]),
                       size=float(t["size"] or 0.0),
                       role=str(t.get("role", "none") or "none"),
@@ -1793,6 +1795,32 @@ def parse_equation(toks: list[MathToken], bars=()) -> MathNode | None:
                     j += 1
                 continue
             if tx.startswith("√"):
+                # Drawn-overbar gate (legacy parity): inline '√2gh' with
+                # no vinculum over it stays literal ink — only a bar
+                # reaching the √ run proves a radical. Same evidence
+                # rule as the legacy overbar check; profile ratios only.
+                _sb = _box(toks[k])
+                _sh = max(_sb[3] - _sb[1], 0.1)
+                _over = False
+                for (_ox0, _oy, _ox1, _oth) in bars or ():
+                    try:
+                        if not (_oy <= _sb[1] + radical_overbar_tol(_sh)
+                                and 0 <= _sb[1] - _oy
+                                <= radical_overbar_gap(_sh)):
+                            continue
+                        if min(_ox1, _sb[2] + radical_overbar_tol(_sh)) \
+                                - max(_ox0, _sb[0]) <= 0:
+                            continue
+                    except (TypeError, ValueError):
+                        continue
+                    _over = True
+                    break
+                if not _over:
+                    node = _parse_atom_simple(k)
+                    if node is not None:
+                        factors.append(node)
+                    j += 1
+                    continue
                 head = tx[1:].strip()
                 kids: list[MathNode] = []
                 if head:

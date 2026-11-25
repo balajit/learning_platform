@@ -1,13 +1,7 @@
 """Regression re-runs against committed render pins.
 
-OPEN (2026-11-23): pin value under discussion — review whether render
-pins earn their keep vs the battery workflow before extending them.
-
-Each pin in tests/unit/fixtures/render_pins/ is a pipeline-output
-snapshot (see its README for the contract: behavior lock, NOT ground
-truth). This test re-runs extraction per fixture and fails on any
-unreviewed drift in kinds, node counts, harness statuses, orphans,
-or equation latex (both paths).
+Single renderer: each pin is one deterministic tree run. See README
+for the contract (behavior lock, NOT ground truth).
 """
 import json
 from collections import Counter
@@ -35,16 +29,13 @@ def _run(name):
         lay = segment_page(doc[0])
         detect_page(lay, doc[0])
         lay = resolve_page(lay, doc[0])
-        lo = emit_nodes(lay, math_tree=False)
-        lt = emit_nodes(lay, math_tree=True)
+        nodes = emit_nodes(lay)
     finally:
         doc.close()
-    kinds = dict(Counter(n.get("content", {}).get("type") for n in lo))
-    lo_lx = [n["content"].get("latex", "") for n in lo
-             if n.get("content", {}).get("type") == "equation"]
-    lt_lx = [n["content"].get("latex", "") for n in lt
-             if n.get("content", {}).get("type") == "equation"]
-    return kinds, len(lo), lo_lx, lt_lx
+    kinds = dict(Counter(n.get("content", {}).get("type") for n in nodes))
+    lx = [n["content"].get("latex", "") for n in nodes
+          if n.get("content", {}).get("type") == "equation"]
+    return kinds, len(nodes), lx
 
 
 def test_render_pins_cover_all_fixtures():
@@ -58,8 +49,7 @@ def test_render_pins_cover_all_fixtures():
 def test_render_pins_match():
     for pin in sorted(PINS.glob("*.json")):
         want = json.loads(pin.read_text())
-        kinds, nodes, lo_lx, lt_lx = _run(pin.stem)
+        kinds, nodes, lx = _run(pin.stem)
         assert kinds == want["kinds"], f"{pin.stem}: kinds drift"
         assert nodes == want["nodes"], f"{pin.stem}: node count drift"
-        assert lo_lx == want["latex_lo"], f"{pin.stem}: legacy latex drift"
-        assert lt_lx == want["latex_lt"], f"{pin.stem}: tree latex drift"
+        assert lx == want["latex"], f"{pin.stem}: equation latex drift"

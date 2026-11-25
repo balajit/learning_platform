@@ -1,0 +1,103 @@
+"""Page-level sweep gaps: exact AP ink the pipeline does not cover.
+
+Same rule as every other page test: the exact page PDF through the
+shared path (segment -> detect -> resolve -> emit), never cell data,
+never synthetic spans. Each test names one audit-reported uncovered
+native region (normalized len >= 8, nowhere in the node blob — the
+audit definition) and fails until the pipeline covers it. Red now
+by design; a fix turns its page's test green without touching the
+test.
+"""
+
+import re
+import sys
+from pathlib import Path
+
+import fitz
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "pdfs" / "scripts"))
+
+from textutil import node_full_text, strip_latex  # noqa: E402
+
+from learning_platform.pipeline.document.detect import detect_page  # noqa: E402
+from learning_platform.pipeline.document.emit import emit_nodes  # noqa: E402
+from learning_platform.pipeline.document.resolve import resolve_page  # noqa: E402
+from learning_platform.pipeline.document.segment import (  # noqa: E402
+    clear_furniture_cache,
+    segment_page,
+)
+from learning_platform.verification.ground_truth import (  # noqa: E402
+    extract_page_view,
+)
+
+
+def _norm(t):
+    return re.sub(r"[^a-z0-9]", "", strip_latex(t).lower())
+
+
+def _page_blob(stem):
+    """Node blob for one AP split page + its exact ground-truth view."""
+    clear_furniture_cache()
+    pdf = str(ROOT / "pdfs" / "ap_physics" / (stem + ".pdf"))
+    doc = fitz.open(pdf)
+    try:
+        page = doc[0]
+        lay = segment_page(page)
+        detect_page(lay, page)
+        lay = resolve_page(lay, page)
+        nodes = [dict(x, page=1) for x in emit_nodes(lay)]
+    finally:
+        doc.close()
+    blob = " ".join(_norm(node_full_text(x)) for x in nodes)
+    view = extract_page_view(pdf, 1)
+    regs = [r for r in view.regions if r.kind != "figure-art"]
+    return blob, regs
+
+
+def _assert_covered(stem, key):
+    blob, regs = _page_blob(stem)
+    matches = [r for r in regs if key in (r.text or "")]
+    assert matches, f"{stem}: key {key!r} missing from ground truth"
+    for r in matches:
+        nr = _norm(r.text)
+        assert len(nr) >= 8, f"{stem}: region too short to judge: {r.text!r}"
+        assert nr in blob, f"{stem} UNCOVERED: {r.text.strip()[:60]!r}"
+
+
+def test_p0069_averaging_bar_equation():
+    """p0069: 'The equation v- = v0 + v' — averaging-bar v uncovered."""
+    _assert_covered("p0069", "The equation v")
+
+
+def test_p0069_average_velocity_prose():
+    """p0069: 'your average velocity during this steady increase is
+    45 km/h' — prose line uncovered."""
+    _assert_covered("p0069", "steady increase")
+
+
+def test_p0072_since_v0_v():
+    """p0072: 'Since v0 + v' — averaging-bar fragment uncovered."""
+    _assert_covered("p0072", "Since v0")
+
+
+def test_p0073_plug_knowns_v2():
+    """p0073: '2. Plug the knowns into the equation v2 = v0' —
+    v-squared uncovered."""
+    _assert_covered("p0073", "Plug the knowns")
+
+
+def test_p0075_position_velocity_squared():
+    """p0075: 'x −0 = 02 −(30.0 m/s)2' — sub/superscript 0/2 uncovered."""
+    _assert_covered("p0075", "(30.0 m/s)")
+
+
+def test_p0087_solve_for_t():
+    """p0087: '2at2 to solve for t ...' — 2at-squared uncovered."""
+    _assert_covered("p0087", "to solve for t")
+
+
+def test_p0087_falling_ball_squares():
+    """p0087: '−9.80 m/s2 = ± 6.12 s2 = 2.47 s ≈2.5 s' — m/s2, s2
+    uncovered."""
+    _assert_covered("p0087", "2.47 s")

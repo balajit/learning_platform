@@ -2,8 +2,8 @@
 
 One JSON per fixture PDF (`<name>.json`, produced by
 `pdfs/scripts/extract_page.py`). Each records node kinds/counts,
-equation latex (legacy + tree), orphan counts, harness statuses, and
-the native-line homing map for one deterministic pipeline run.
+equation latex (single tree renderer), orphan counts, harness statuses,
+and the native-line homing map for one deterministic pipeline run.
 
 ## Contract (read before touching)
 

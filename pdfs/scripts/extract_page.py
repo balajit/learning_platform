@@ -30,11 +30,10 @@ def main():
     lay = segment_page(page)
     detect_page(lay, page)
     lay = resolve_page(lay, page)
-    nodes_lo = emit_nodes(lay, math_tree=False)
-    nodes_lt = emit_nodes(lay, math_tree=True)
-    kinds = Counter(n.get('content', {}).get('type') for n in nodes_lo)
+    nodes = emit_nodes(lay)
+    kinds = Counter(n.get('content', {}).get('type') for n in nodes)
 
-    nd = [dict(n, page=1) for n in nodes_lo]
+    nd = [dict(n, page=1) for n in nodes]
     try:
         view = extract_page_view(page_pdf, 1)
     except Exception as e:  # noqa: BLE001 — harness view is best effort
@@ -94,19 +93,16 @@ def main():
                        for _, nb in boxes):
                 orphans_layout += 1
     flags = Counter()
-    for n in nodes_lo:
+    for n in nodes:
         c = n.get('content', {})
         for f in ('is_underline', 'is_strike'):
             if c.get(f):
                 flags[f] += 1
-    latex_lo = [str(n.get('content', {}).get('latex', ''))
-                for n in nodes_lo
-                if n.get('content', {}).get('type') == 'equation']
-    latex_lt = [str(n.get('content', {}).get('latex', ''))
-                for n in nodes_lt
-                if n.get('content', {}).get('type') == 'equation']
+    latex = [str(n.get('content', {}).get('latex', ''))
+             for n in nodes
+             if n.get('content', {}).get('type') == 'equation']
 
-    node_kinds = [n.get('content', {}).get('type') for n in nodes_lo]
+    node_kinds = [n.get('content', {}).get('type') for n in nodes]
     art = {'page': page_pdf, 'nodes': len(nd), 'kinds': dict(kinds),
            'statuses': statuses,
            'orphans': orphans_native + orphans_layout,
@@ -114,9 +110,9 @@ def main():
            'flags': dict(flags), 'texts': {},
            'node_kinds': node_kinds, 'homing': homing,
            'native': [{'text': n['text'], 'home': n['home']} for n in native],
-           'equations_legacy': len(latex_lo), 'equations_tree': len(latex_lt),
-           'latex_lo': latex_lo, 'latex_lt': latex_lt}
-    for n in nodes_lo:
+           'equations': len(latex),
+           'latex': latex}
+    for n in nodes:
         c = n.get('content', {})
         art['texts'].setdefault(c.get('type'), []).append(
             ' '.join(node_full_text(n).split()))
@@ -125,7 +121,7 @@ def main():
     print(f"{page_pdf.split('/')[-1]} nodes={len(nd)} kinds={dict(kinds)} "
           f"status={ {k: v.get('status') for k, v in statuses.items()} } "
           f"orphans={orphans_native + orphans_layout} "
-          f"eq_lo={len(latex_lo)} eq_lt={len(latex_lt)}")
+          f"eq={len(latex)}")
 
 
 main()

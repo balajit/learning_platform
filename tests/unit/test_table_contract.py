@@ -44,7 +44,7 @@ def _nodes(name):
             lay = segment_page(doc[0])
             detect_page(lay, doc[0])
             lay = resolve_page(lay, doc[0])
-            _cache[name] = (lay, emit_nodes(lay, math_tree=False))
+            _cache[name] = (lay, emit_nodes(lay))
         finally:
             doc.close()
     return _cache[name]

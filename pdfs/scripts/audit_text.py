@@ -105,7 +105,7 @@ def main():
         lay = segment_page(page)
         detect_page(lay, page)
         lay = resolve_page(lay, page)
-        nodes = [dict(x, page=pno) for x in emit_nodes(lay, math_tree=False)]
+        nodes = [dict(x, page=pno) for x in emit_nodes(lay)]
         try:
             view = extract_page_view(pdf, pno)
         except Exception as e:  # noqa: BLE001

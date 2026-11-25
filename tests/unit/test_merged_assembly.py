@@ -93,7 +93,7 @@ def _force_numerator_spans():
 def test_page_line_dedupes_overlapped_space_middot():
     """Shared tokenization: one printed middot extracted twice (space
     char + glyph on the same box) emits once, in the middle: 'kg·m',
-    not trailing 'kgm·' (legacy) or dropped (tree)."""
+    never trailing 'kgm·' or dropped."""
     spans = _force_numerator_spans()
     assert any(" " in (s.text or "") for s in spans)
     line = SimpleNamespace(
@@ -104,9 +104,8 @@ def test_page_line_dedupes_overlapped_space_middot():
         grid_col=-1,
         is_display_math=True,
     )
-    for _tree in (False, True):
-        got = _canon_cell_latex(_equation_latex(line, math_tree=_tree))
-        assert got == "kg·m", (got, _tree)
+    got = _canon_cell_latex(_equation_latex(line))
+    assert got == "kg·m", got
 
 
 def _unresolved():
@@ -125,7 +124,7 @@ def _unresolved():
         x_bands = [tuple(bb) for bb in (getattr(mg, "x_bands", []) or [])]
         grid_rows = list(getattr(mg, "grid_rows", []) or [])
         row_bands = [tuple(bb) for bb in (getattr(mg, "row_bands", []) or [])]
-        out = _typed_table_rows(lay, b, cells, x_bands, grid_rows, row_bands, math_tree=False)
+        out = _typed_table_rows(lay, b, cells, x_bands, grid_rows, row_bands)
         # Tuple (rows, unresolved) in current code; bare rows before.
         if isinstance(out, tuple):
             return out[1]
@@ -195,7 +194,7 @@ def test_page_line_assembles_stacked_unit_fraction():
         is_display_math=True,
         bars=[bar],
     )
-    got = _equation_latex(line, math_tree=True)
+    got = _equation_latex(line)
     assert _covers(got, spans)
     assert r"\frac" in got
 
@@ -249,7 +248,7 @@ def test_page_line_seats_fused_unit_middot():
         is_display_math=True,
         bars=[],
     )
-    got = _canon_cell_latex(_equation_latex(line, math_tree=True))
+    got = _canon_cell_latex(_equation_latex(line))
     assert got == "kg·m^{2}", got
 
 
@@ -293,7 +292,7 @@ def test_page_line_defers_bar_covered_pair():
         is_display_math=True,
         bars=[b for b in bars if 384.0 < float(b[1]) < 385.5],
     )
-    got = _canon_cell_latex(_equation_latex(line, math_tree=True))
+    got = _canon_cell_latex(_equation_latex(line))
     assert got == "8.3144621(75)\\frac{J}{mol·K}", got
 
 
@@ -336,7 +335,7 @@ def test_page_line_maps_symbol_sub_o_to_zero():
         is_display_math=True,
         bars=[],
     )
-    got = _canon_cell_latex(_equation_latex(line, math_tree=True))
+    got = _canon_cell_latex(_equation_latex(line))
     assert got == "ε_{0}", got
 
 
@@ -379,7 +378,7 @@ def test_page_line_keeps_formula_sub_o():
         is_display_math=True,
         bars=[],
     )
-    got = _canon_cell_latex(_equation_latex(line, math_tree=True))
+    got = _canon_cell_latex(_equation_latex(line))
     assert got == "8ε_{o}", got
 
 
@@ -446,7 +445,7 @@ def test_page_line_assembles_disjoint_stacks():
         )
     ]
     merged = _merged_cell_line(text_lines, extra_bars=_e_field_bars())
-    got = _canon_cell_latex(_equation_latex(merged, math_tree=True))
+    got = _canon_cell_latex(_equation_latex(merged))
     assert got == "\\frac{N}{C},\\frac{V}{m}", got
 
 
@@ -468,7 +467,7 @@ def test_cell_admits_disjoint_stacks():
         grid_rows = list(getattr(mg, "grid_rows", []) or [])
         row_bands = [tuple(bb) for bb in (getattr(mg, "row_bands", []) or [])]
         out = _typed_table_rows(
-            lay, b, cells, x_bands, grid_rows, row_bands, math_tree=True
+            lay, b, cells, x_bands, grid_rows, row_bands
         )
         rows, _u = out if isinstance(out, tuple) else (out, [])
         ri = grid_rows.index(37)
@@ -519,7 +518,7 @@ def test_page_line_places_fused_double_dot():
         is_display_math=True,
         bars=list(bars),
     )
-    got = _canon_cell_latex(_equation_latex(line, math_tree=True))
+    got = _canon_cell_latex(_equation_latex(line))
     assert got == "m^{2}·s·K^{4}", got
 
 
@@ -570,9 +569,8 @@ def test_page_line_renders_dot_product_equation():
         is_display_math=True,
         bars=list(bars),
     )
-    for _tree in (False, True):
-        got = _canon_cell_latex(_equation_latex(line, math_tree=_tree))
-        assert got == "\\vec{A}·\\vec{B}=AB\\cosθ", (got, _tree)
+    got = _canon_cell_latex(_equation_latex(line))
+    assert got == "\\vec{A}·\\vec{B}=AB\\cosθ", got
 
 
 def _trailing_space_script_spans():
@@ -673,7 +671,7 @@ def test_page_line_keeps_pooled_halves_ordered():
         is_display_math=True,
         bars=[(477.5, 674.2, 490.4, 0.4)],
     )
-    got = _canon_cell_latex(_equation_latex(line, math_tree=True))
+    got = _canon_cell_latex(_equation_latex(line))
     assert got == "\\frac{A^{2}·s^{4}}{m^{2}·kg}", got
 
 
@@ -725,7 +723,7 @@ def test_page_line_covers_all_ink():
         is_display_math=False,
         bars=[_bar()],
     )
-    assert _covers(_equation_latex(line, math_tree=False), spans)
+    assert _covers(_equation_latex(line), spans)
 
 
 def test_merged_cell_line_covers_all_ink():
@@ -752,7 +750,7 @@ def test_merged_cell_line_covers_all_ink():
             )
         )
     merged = _merged_cell_line(text_lines, extra_bars=[_bar()])
-    assert _covers(_equation_latex(merged, math_tree=False), spans)
+    assert _covers(_equation_latex(merged), spans)
 
 
 def _flow_line(spans, grid_row=-1):
@@ -780,7 +778,7 @@ def test_resistance_stack_assembles_fraction():
     line = _flow_line(spans)
     line.bars = [bar]
     assert _seg._is_fraction_bar(bar, [line]) is True
-    latex = _equation_latex(line, math_tree=False)
+    latex = _equation_latex(line)
     assert "\\frac" in latex
     assert _covers(latex, spans)
 
@@ -814,3 +812,101 @@ def test_unresolved_entries_reference_real_bars():
         assert e["stage"] in ("admission", "assembly", "deferred")
         if e["stage"] != "deferred":
             assert e.get("bars"), e
+
+
+def _prose_head_spans():
+    """Exact p0069 line: 'The equation' (LiberationSans word span) + math
+    spans, typed equation-set. Same ink the page path holds."""
+    import fitz
+
+    from learning_platform.pipeline.document.detect import detect_page
+    from learning_platform.pipeline.document.resolve import resolve_page
+    from learning_platform.pipeline.document import segment as _seg
+
+    _seg.clear_furniture_cache()
+    doc = fitz.open("pdfs/ap_physics/p0069.pdf")
+    try:
+        page = doc[0]
+        lay = _seg.segment_page(page)
+        detect_page(lay, page)
+        lay = resolve_page(lay, page)
+        for b in lay.blocks_in_order():
+            if str(getattr(b.kind, "value", b.kind)) != "equation-set":
+                continue
+            for ln in b.lines or []:
+                t = "".join((s.text or "") for s in (ln.spans or []))
+                if t.startswith("The equation"):
+                    spans = list(ln.spans or [])
+                    assert any((s.text or "") == "The equation" for s in spans)
+                    return spans
+    finally:
+        doc.close()
+    raise AssertionError("prose-head equation line missing")
+
+
+def test_split_prose_head_off_equation_line():
+    """RED: a prose-headed equation line splits its runs — 'The equation'
+    head stays prose, math remainder assembles alone. Whole-line typing
+    (prose glued into latex) mislabels the head."""
+    from learning_platform.pipeline.document.emit import _split_prose_head
+
+    spans = _prose_head_spans()
+    head, rest = _split_prose_head(spans)
+    assert head and rest
+    assert "".join((s.text or "") for s in head).strip() == "The equation"
+    assert "".join((s.text or "") for s in rest).startswith(" v")
+    # Ink conservation: every input span lands on exactly one side.
+    assert len(head) + len(rest) == len(spans)
+    assert {id(s) for s in head} | {id(s) for s in rest} == {id(s) for s in spans}
+
+
+def test_split_prose_head_leaves_pure_math_alone():
+    """No prose head, no split: pure math lines pass through untouched."""
+    from learning_platform.pipeline.document.emit import _split_prose_head
+
+    spans, _bars = _dot_product_spans()
+    head, rest = _split_prose_head(spans)
+    assert head is None
+    assert list(rest) == list(spans)
+
+
+def test_assign_span_words_rejects_foreign_word_box():
+    """RED: word boxes are assigned by text concat alone — a same-text
+    word from another line ('s'@[409.3,239.9] onto span 's'@[483.4,188.8],
+    t_quantities grid row 7 col 4) poisons token boxes downstream and
+    kills the m/s stack. Assignment must also overlap geometrically or
+    abstain to span boxes (the proven path). Exact extraction data."""
+    from learning_platform.pipeline.document.segment import (
+        _assign_span_words as _assign,
+    )
+
+    try:
+        got = _assign(
+            ["s", " "],
+            [["s", 409.3102722167969, 239.92596435546875,
+              411.31280517578125, 245.07925415039062]],
+            [(482.3, 188.8, 485.3, 193.9),
+             (483.8, 439.9, 488.5, 446.7)],
+        )
+    except TypeError:
+        got = _assign(
+            ["s", " "],
+            [["s", 409.3102722167969, 239.92596435546875,
+              411.31280517578125, 245.07925415039062]],
+        )
+    assert got == [[], []], got
+
+
+def test_assign_span_words_keeps_overlapping_word_box():
+    """Overlapping word boxes still pack (header 'Quantity' control)."""
+    from learning_platform.pipeline.document.segment import (
+        _assign_span_words as _assign,
+    )
+
+    words = [["Quantity", 82.2, 79.2, 115.1, 88.2]]
+    boxes = [(82.2, 79.2, 117.3, 88.2)]
+    try:
+        got = _assign(["Quantity "], words, boxes)
+    except TypeError:
+        got = _assign(["Quantity "], words)
+    assert got == [words], got

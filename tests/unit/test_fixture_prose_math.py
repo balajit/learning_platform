@@ -23,7 +23,7 @@ def _run(name):
         lay = segment_mod.segment_page(doc[0])
         detect_page(lay, doc[0])
         lay = resolve_page(lay, doc[0])
-        return emit_nodes(lay, math_tree=False)
+        return emit_nodes(lay)
     finally:
         doc.close()
 

@@ -718,13 +718,18 @@ def _span_style(span: dict) -> tuple[bool, bool]:
     return bool(flags & 16), bool(flags & 2)
 
 
-def _assign_span_words(raw_texts: list[str], words: list) -> list[list]:
+def _assign_span_words(raw_texts: list[str], words: list,
+                       boxes: list | None = None) -> list[list]:
     """Native word boxes per span, in order (unbreakable atoms).
 
     Line-level exact match gates everything: concatenated raw span texts
     (spaceless) must equal concatenated word texts — else every span gets
     []. A span's boxes then partition its text exactly, so token
     subdivision packs inside word boxes and never crosses one.
+    Text alone cannot tell same-text words apart ('s' here vs 's' two
+    rows down), so when span boxes are given each word must also
+    overlap its span (exact, no thresholds) — otherwise the whole line
+    abstains to span boxes (the proven path), never a foreign box.
     """
     key = "".join(re.sub(r"\s+", "", t) for t in raw_texts)
     wkey = "".join(str(w[0]) for w in words)
@@ -733,15 +738,39 @@ def _assign_span_words(raw_texts: list[str], words: list) -> list[list]:
     out, wi = [], 0
     for t in raw_texts:
         want = re.sub(r"\s+", "", t)
-        acc, boxes = "", []
+        acc, boxes_ = "", []
         while wi < len(words) and len(acc) < len(want):
             acc += str(words[wi][0])
-            boxes.append(words[wi])
+            boxes_.append(words[wi])
             wi += 1
         if acc != want:
             return [[] for _ in raw_texts]
-        out.append(boxes)
-    return out if wi == len(words) else [[] for _ in raw_texts]
+        out.append(boxes_)
+    if wi != len(words):
+        return [[] for _ in raw_texts]
+    if boxes is not None:
+        try:
+            _paired = len(boxes) == len(raw_texts)
+        except TypeError:
+            _paired = False
+        if not _paired:
+            return [[] for _ in raw_texts]
+        for _sb, _wbxs in zip(boxes, out):
+            try:
+                _sx0, _sy0, _sx1, _sy1 = (float(v) for v in _sb)
+            except (TypeError, ValueError, IndexError):
+                return [[] for _ in raw_texts]
+            for _w in _wbxs:
+                try:
+                    _wx0, _wy0, _wx1, _wy1 = (
+                        float(_w[1]), float(_w[2]),
+                        float(_w[3]), float(_w[4]))
+                except (TypeError, ValueError, IndexError):
+                    return [[] for _ in raw_texts]
+                if not (min(_sx1, _wx1) - max(_sx0, _wx0) > 0
+                        and min(_sy1, _wy1) - max(_sy0, _wy0) > 0):
+                    return [[] for _ in raw_texts]
+    return out
 
 
 def _span_hex_color(value: object) -> str:
@@ -1705,7 +1734,8 @@ def segment_page(page, doc_units: dict | None = None) -> PageLayout:
             line_words = words_by_line.get(
                 (raw_index.get(id(b), -1), li), [])
             span_words = _assign_span_words(
-                [str(s.get("text", "")) for s in spans], line_words)
+                [str(s.get("text", "")) for s in spans], line_words,
+                [tuple(s.get("bbox") or (0, 0, 0, 0)) for s in spans])
             lb = ln.get("bbox") or [0, 0, 0, 0]
             box = (float(lb[0]), float(lb[1]), float(lb[2]), float(lb[3]))
             dominant = max(spans, key=lambda s: (len(str(s.get("text", ""))), float(s.get("size", 0) or 0)))

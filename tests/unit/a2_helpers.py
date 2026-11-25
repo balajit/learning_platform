@@ -44,7 +44,7 @@ def _layout(name):
         lay = segment_mod.segment_page(doc[0])
         detect_page(lay, doc[0])
         lay = resolve_page(lay, doc[0])
-        nodes = emit_nodes(lay, math_tree=False)
+        nodes = emit_nodes(lay)
         return lay, nodes
     finally:
         doc.close()
@@ -57,7 +57,12 @@ def _norm_cell(s, grouping=True):
     # a print readability convention, same class as join padding
     # (both sides symmetrically, so real digit diffs still fail).
     # The grouping flag is retained for call compatibility; single
-    # word spaces ('6.67 10', 'newton volt') are always preserved.
+    # word spaces ('newton volt') are always preserved. NOTE: the
+    # digit regex below strips ALL digit-space-digit, including
+    # value-separating spaces ('6.67 10' -> '6.6710') — broader than
+    # grouping-only. Narrowing it needs a full pin run to prove no
+    # green pin depended on the over-strip; until then this is a
+    # known masking risk, documented not hidden.
     # Fold U+2212 to ASCII minus (print minus sign; fusion folds it,
     # preserves native) and U+2219 to middle dot (extractor glyph for
     # the print middot; same class as the minus fold).

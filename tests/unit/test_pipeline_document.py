@@ -2509,20 +2509,19 @@ def test_emit_bar_with_marked_halves_forms_frac() -> None:
         ("y", (470.0, 672.0, 477.0, 680.0), 8.4, "super"),
         ("3", (471.0, 684.5, 477.0, 691.5), 8.4, "super"),
     ]
-    for _tree in (False, True):
-        ln = _math_line_for_emit(specs)
-        ln.bars = [(469.0, 682.0, 479.0, 0.7)]
-        latex = emit_mod._equation_latex(ln, math_tree=_tree)
-        assert "\\frac{y}{3}" in latex, (latex, _tree)
-        for _tx, _, _, _ in specs:
-            assert _tx in latex, (latex, _tree, _tx)
+    ln = _math_line_for_emit(specs)
+    ln.bars = [(469.0, 682.0, 479.0, 0.7)]
+    latex = emit_mod._equation_latex(ln)
+    assert "\\frac{y}{3}" in latex, latex
+    for _tx, _, _, _ in specs:
+        assert _tx in latex, (latex, _tx)
 
 
 def test_emit_bar_unit_stack_measured_boxes() -> None:
     """a2_p02 gravity cell, measured boxes: the 'm' Pass-0 marks super
     but the drawn vinculum (real 0.43pt rule, x-scoped to the stack)
     owns it — '9.7639 m/s^2' reads value + frac(m, s^2), never ^{m}.
-    '2' rides its denominator 's' on both paths (bond, not half)."""
+    '2' rides its denominator 's' (bond, not half)."""
     from learning_platform.pipeline.document import emit as emit_mod
 
     specs = [
@@ -2531,15 +2530,14 @@ def test_emit_bar_unit_stack_measured_boxes() -> None:
         ("s", (321.9, 100.9, 324.0, 106.2), 5.28, "none"),
         ("2", (324.0, 99.7, 325.9, 103.5), 3.79, "super"),
     ]
-    for _tree in (False, True):
-        ln = _math_line_for_emit(specs)
-        ln.bars = [(321.379150390625, 98.5069465637207, 327.241943359375,
-                    7.62939453125e-06)]
-        latex = emit_mod._equation_latex(ln, math_tree=_tree)
-        assert "\\frac{m}{s^{2}}" in latex, (latex, _tree)
-        assert "^{m}" not in latex, (latex, _tree)
-        for _tx, _, _, _ in specs:
-            assert _tx in latex, (latex, _tree, _tx)
+    ln = _math_line_for_emit(specs)
+    ln.bars = [(321.379150390625, 98.5069465637207, 327.241943359375,
+                7.62939453125e-06)]
+    latex = emit_mod._equation_latex(ln)
+    assert "\\frac{m}{s^{2}}" in latex, latex
+    assert "^{m}" not in latex, latex
+    for _tx, _, _, _ in specs:
+        assert _tx in latex, (latex, _tx)
 
 
 def test_emit_bar_script_needs_raised_top_or_smaller_size() -> None:
@@ -2553,11 +2551,10 @@ def test_emit_bar_script_needs_raised_top_or_smaller_size() -> None:
         ("B", (50.0, 90.0, 58.0, 102.0), 12.0, "none"),
         ("q", (59.0, 90.0, 65.0, 96.0), 12.0, "super"),
     ]
-    for _tree in (False, True):
-        ln = _math_line_for_emit(specs)
-        latex = emit_mod._equation_latex(ln, math_tree=_tree)
-        assert "^{q}" not in latex, (latex, _tree)
-        assert "B" in latex and "q" in latex, (latex, _tree)
+    ln = _math_line_for_emit(specs)
+    latex = emit_mod._equation_latex(ln)
+    assert "^{q}" not in latex, latex
+    assert "B" in latex and "q" in latex, latex
 
 
 def test_emit_bar_script_raised_top_bonds() -> None:
@@ -2569,16 +2566,15 @@ def test_emit_bar_script_raised_top_bonds() -> None:
         ("B", (50.0, 92.0, 58.0, 102.0), 12.0, "none"),
         ("q", (59.0, 88.0, 65.0, 96.0), 12.0, "super"),
     ]
-    for _tree in (False, True):
-        ln = _math_line_for_emit(specs)
-        latex = emit_mod._equation_latex(ln, math_tree=_tree)
-        assert "B^{q}" in latex, (latex, _tree)
+    ln = _math_line_for_emit(specs)
+    latex = emit_mod._equation_latex(ln)
+    assert "B^{q}" in latex, latex
 
 
 def test_emit_owned_scripts_never_pair_as_fraction() -> None:
-    """v_0^2 stays a script cluster on both paths: owned (bound or
+    """v_0^2 stays a script cluster: owned (bound or
     base-touching marked) scripts never pair into a stacked frac.
-    Ink conservation holds on both paths."""
+    Ink conservation holds."""
     from learning_platform.pipeline.document import emit as emit_mod
 
     specs = [
@@ -2586,12 +2582,11 @@ def test_emit_owned_scripts_never_pair_as_fraction() -> None:
         ("0", (9.0, 104.0, 13.0, 112.0), 8.0, "sub"),
         ("2", (9.0, 92.0, 13.0, 100.0), 8.0, "super"),
     ]
-    for _tree in (False, True):
-        ln = _math_line_for_emit(specs)
-        latex = emit_mod._equation_latex(ln, math_tree=_tree)
-        assert "\\frac" not in latex, (_tree, latex)
-        for _tx, _, _, _ in specs:
-            assert _tx in latex, (_tree, latex, _tx)
+    ln = _math_line_for_emit(specs)
+    latex = emit_mod._equation_latex(ln)
+    assert "\\frac" not in latex, latex
+    for _tx, _, _, _ in specs:
+        assert _tx in latex, (latex, _tx)
 
 
 def test_emit_stacked_unit_numerator_absorbs_run() -> None:
@@ -2606,7 +2601,7 @@ def test_emit_stacked_unit_numerator_absorbs_run() -> None:
         ("A", (3.5, 110.0, 6.5, 118.0), 5.2, "sub"),
     ]
     ln = _math_line_for_emit(specs)
-    latex = emit_mod._equation_latex(ln, math_tree=True)
+    latex = emit_mod._equation_latex(ln)
     assert "\\frac{Tm}{A}" in latex, latex
     assert latex.count("T") == 1, latex
     assert latex.count("m") == 1, latex
@@ -2636,9 +2631,9 @@ def test_revalidate_line_markers_clears_stale_flags() -> None:
     assert joined.spans[1].is_marker is False
 
 
-def test_lone_o_stays_letter_beside_alpha_both_paths() -> None:
+def test_lone_o_stays_letter_beside_alpha() -> None:
     """Pass-0 sub/superscript 'o' beside alphabetic ink is a letter on
-    both paths (epsilon_o); a bare inline 'o' beside a digit still
+    (epsilon_o); a bare inline 'o' beside a digit still
     maps to zero. Ink conservation holds either way."""
     from learning_platform.pipeline.document import emit as emit_mod
 
@@ -2646,25 +2641,23 @@ def test_lone_o_stays_letter_beside_alpha_both_paths() -> None:
         ("v", (0.0, 100.0, 8.0, 112.0), 10.0, "none"),
         ("o", (9.0, 104.0, 13.0, 112.0), 6.0, "sub"),
     ]
-    for _tree in (False, True):
-        ln = _math_line_for_emit(sub)
-        latex = emit_mod._equation_latex(ln, math_tree=_tree)
-        assert "o" in latex and latex.count("0") == 0, (latex, _tree)
+    ln = _math_line_for_emit(sub)
+    latex = emit_mod._equation_latex(ln)
+    assert "o" in latex and latex.count("0") == 0, latex
     plain = [
         ("=", (0.0, 100.0, 8.0, 112.0), 10.0, "none"),
         ("1", (11.0, 100.0, 19.0, 112.0), 10.0, "none"),
         ("o", (20.0, 100.0, 28.0, 112.0), 10.0, "none"),
         ("2", (29.0, 92.0, 35.0, 100.0), 7.0, "super"),
     ]
-    for _tree in (False, True):
-        ln = _math_line_for_emit(plain)
-        latex = emit_mod._equation_latex(ln, math_tree=_tree)
-        assert "10" in latex.replace(" ", ""), (latex, _tree)
+    ln = _math_line_for_emit(plain)
+    latex = emit_mod._equation_latex(ln)
+    assert "10" in latex.replace(" ", ""), latex
 
 
-def test_lone_o_ignores_raised_digit_neighbor_both_paths() -> None:
+def test_lone_o_ignores_raised_digit_neighbor() -> None:
     """A raised digit beside a subscript 'o' lives on another baseline:
-    no conversion (epsilon_o^2 keeps its letter on both paths)."""
+    no conversion (epsilon_o^2 keeps its letter)."""
     from learning_platform.pipeline.document import emit as emit_mod
 
     specs = [
@@ -2672,11 +2665,10 @@ def test_lone_o_ignores_raised_digit_neighbor_both_paths() -> None:
         ("o", (9.0, 104.0, 13.0, 112.0), 6.0, "sub"),
         ("2", (14.0, 92.0, 18.0, 100.0), 6.0, "super"),
     ]
-    for _tree in (False, True):
-        ln = _math_line_for_emit(specs)
-        latex = emit_mod._equation_latex(ln, math_tree=_tree)
-        assert "o" in latex, (latex, _tree)
-        assert latex.count("0") == 0, (latex, _tree)
+    ln = _math_line_for_emit(specs)
+    latex = emit_mod._equation_latex(ln)
+    assert "o" in latex, latex
+    assert latex.count("0") == 0, latex
 
 
 def test_emit_radical_scope_from_overbar() -> None:
@@ -2701,7 +2693,7 @@ def test_emit_radical_scope_from_overbar() -> None:
 
 
 def test_emit_bare_sqrt_without_overbar_untouched() -> None:
-    """Inline '√2gh' with no drawn overbar keeps legacy literal form."""
+    """Inline '√2gh' with no drawn overbar stays literal (tree gate)."""
     from learning_platform.pipeline.document import emit as emit_mod
 
     ln = _math_line_for_emit([
@@ -2715,24 +2707,20 @@ def test_emit_bare_sqrt_without_overbar_untouched() -> None:
     assert "√2gh" in latex
 
 
-def test_math_tree_flag_defaults_to_tree() -> None:
-    """Without the flag, the dispatcher is exactly the tree renderer."""
+def test_single_renderer_assembles_simple_relation() -> None:
+    """One renderer: a bare relation assembles through the tree."""
     from learning_platform.pipeline.document import emit as emit_mod
-
-    assert emit_mod._use_math_tree(None) is True
-    assert emit_mod._use_math_tree(False) is False
-    assert emit_mod._use_math_tree(True) is True
 
     ln = _math_line_for_emit([
         ("v", (0.0, 100.0, 8.0, 112.0), 10.8, "none"),
         ("=", (11.0, 100.0, 17.0, 112.0), 10.8, "none"),
         ("t", (20.0, 100.0, 26.0, 112.0), 10.8, "none"),
     ])
-    assert emit_mod._equation_latex(ln) == emit_mod._equation_latex_legacy(ln)
+    assert emit_mod._equation_latex(ln) == "v = t"
 
 
-def test_math_tree_flag_routes_through_tree() -> None:
-    """With the flag, stacked unit ink assembles via the PEMDAS tree."""
+def test_tree_assembles_stacked_unit_fraction() -> None:
+    """Stacked unit ink assembles via the PEMDAS tree."""
     from learning_platform.pipeline.document import emit as emit_mod
 
     ln = _math_line_for_emit([
@@ -2745,30 +2733,17 @@ def test_math_tree_flag_routes_through_tree() -> None:
         ("/", (28.9, 107.0, 31.4, 113.0), 6.3, "none"),
         ("s", (28.9, 107.0, 31.4, 113.0), 6.3, "sub"),
     ])
-    assert "\\frac{m}{s}" in emit_mod._equation_latex(ln, math_tree=True)
+    assert "\\frac{m}{s}" in emit_mod._equation_latex(ln)
 
 
-def test_math_tree_flag_falls_back_on_empty() -> None:
-    """Tree path with no assemblable ink falls back instead of failing."""
+def test_tree_empty_line_returns_empty() -> None:
+    """Tree path with no assemblable ink returns empty — the equation
+    call site renders raw text, never a fabricated fraction."""
     from learning_platform.pipeline.document import emit as emit_mod
     from learning_platform.pipeline.document.models import Line
 
     ln = Line(spans=[], bbox=(0.0, 100.0, 10.0, 112.0))
-    assert emit_mod._equation_latex(ln, math_tree=True) == emit_mod._equation_latex_legacy(ln)
-
-
-def test_math_tree_env_flag_selects_tree() -> None:
-    """LEARNING_PLATFORM_MATH_TREE=0 opts the pipeline out of the tree."""
-    import os
-
-    from learning_platform.pipeline.document import emit as emit_mod
-
-    try:
-        os.environ["LEARNING_PLATFORM_MATH_TREE"] = "0"
-        assert emit_mod._use_math_tree(None) is False
-    finally:
-        os.environ.pop("LEARNING_PLATFORM_MATH_TREE", None)
-    assert emit_mod._use_math_tree(None) is True
+    assert emit_mod._equation_latex(ln) == ""
 
 
 def test_paragraph_lines_carry_placement() -> None:
@@ -3014,10 +2989,9 @@ def test_sentence_gate_narration_stays_prose() -> None:
     assert _is_sentence("tanθ = 8/6") is False
 
 
-def test_legacy_splits_fused_middle_dots() -> None:
-    """Legacy parity for the fused-dot split: native '··' (Table B
-    rows[15] den) reaches legacy assembly as two '·' tokens, so both
-    separators survive on both paths. Ink conservation holds."""
+def test_tree_splits_fused_middle_dots() -> None:
+    """Fused-dot split on the single path: native '··' (Table B rows[15]
+    den) assembles as two '·' separators. Ink conservation holds."""
     from learning_platform.pipeline.document import emit as emit_mod
 
     specs = [
@@ -3026,7 +3000,7 @@ def test_legacy_splits_fused_middle_dots() -> None:
         ("s", (16.0, 100.0, 24.0, 112.0), 10.0, "none"),
     ]
     ln = _math_line_for_emit(specs)
-    latex = emit_mod._equation_latex(ln, math_tree=False)
+    latex = emit_mod._equation_latex(ln)
     assert latex.count(r"\cdot") == 2, latex
     for _tx, _, _, _ in specs:
         for _ch in _tx:

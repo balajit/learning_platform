@@ -71,24 +71,15 @@ def main():
         diffs.append(f"orphans {b['orphans']} -> {w['orphans']}")
     if b['flags'] != w['flags']:
         diffs.append(f"flags {b['flags']} -> {w['flags']}")
-    if b['equations_legacy'] != w['equations_legacy']:
-        diffs.append(f"eq_lo {b['equations_legacy']} -> {w['equations_legacy']}")
-    if b['equations_tree'] != w['equations_tree']:
-        diffs.append(f"eq_lt {b['equations_tree']} -> {w['equations_tree']}")
-    la, lb = b.get('latex_lo', []), w.get('latex_lo', [])
+    if b['equations'] != w['equations']:
+        diffs.append(f"eq {b['equations']} -> {w['equations']}")
+    la, lb = b.get('latex', []), w.get('latex', [])
     for x in lb:
         if x not in la:
-            diffs.append(f'+LATEX-LO {x[:70]!r}')
+            diffs.append(f'+LATEX {x[:70]!r}')
     for x in la:
         if x not in lb:
-            diffs.append(f'-LATEX-LO {x[:70]!r}')
-    ta, tb = b.get('latex_lt', []), w.get('latex_lt', [])
-    for x in tb:
-        if x not in ta:
-            diffs.append(f'+LATEX-LT {x[:70]!r}')
-    for x in ta:
-        if x not in tb:
-            diffs.append(f'-LATEX-LT {x[:70]!r}')
+            diffs.append(f'-LATEX {x[:70]!r}')
     # Prose-contamination: an ADDED equation whose latex carries fused
     # prose words (p1393: 'where λ isthewavelength...' became KaTeX).
     # Commands stripped, letters kept: runs >= 12 ASCII letters only
