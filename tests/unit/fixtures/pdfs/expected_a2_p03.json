@@ -38,7 +38,7 @@
       ["electric charge", "q", "coulomb", "C", "A·s"],
       ["electric potential / potential difference (voltage) / electromotive force (emf)", "V, ΔV, ℰ", "volt", "V", "\\frac{kg·m^{2}}{A·s^{3}}"],
       ["electrical resistance", "R", "ohm", "Ω", "\\frac{kg·m^{2}}{A^{2}·s^{3}}"],
-      ["capacitance", "C", "farad", "F", "\\frac{A^{2}·s^{4}}{kg·m^{2}}"],
+      ["capacitance", "C", "farad", "F", "\\frac{A^{2}·s^{4}}{m^{2}·kg}"],
       ["electric field", "E⃗", "newton/coulomb, volt/meter", "\\frac{N}{C}, \\frac{V}{m}", "\\frac{kg·m}{A·s^{3}}"],
       ["magnetic field", "B⃗", "tesla", "T", "\\frac{kg}{A·s^{2}}"],
       ["temperature", "T", "kelvin*", "K", "K"],
