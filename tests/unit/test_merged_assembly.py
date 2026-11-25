@@ -11,8 +11,6 @@ import re
 from collections import Counter
 from types import SimpleNamespace
 
-import pytest
-
 from learning_platform.pipeline.document.emit import (
     _equation_latex,
     _merged_cell_line,
@@ -30,8 +28,12 @@ def _ink_chars(spans):
 
 
 def _latex_chars(latex):
-    t = re.sub(r"\\[a-zA-Z]+", "", latex or "")
-    t = re.sub(r"[^A-Za-z0-9]", "", t)
+    # A glued command ('T\cdotm' from tight frac sides) must not eat its
+    # neighbor: fold \cdot to · first so the 'm' survives the strip.
+    # Unicode word chars (π) count like the ink side counts them.
+    t = (latex or "").replace("\\cdot", "·")
+    t = re.sub(r"\\[a-zA-Z]+", "", t)
+    t = re.sub(r"[^\w]", "", t, flags=re.UNICODE)
     return Counter(t)
 
 
@@ -87,11 +89,6 @@ def _force_numerator_spans():
     raise AssertionError("force numerator spans missing")
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="tree side-run absorption needs whole spans; splitting breaks "
-    "pairing, dedup drops the token",
-)
 def test_page_line_dedupes_overlapped_space_middot():
     """Shared tokenization: one printed middot extracted twice (space
     char + glyph on the same box) emits once, in the middle: 'kg·m',
@@ -133,6 +130,175 @@ def _unresolved():
             return out[1]
         return []
     raise AssertionError("no inferred grid found")
+
+
+def _permeability_spans():
+    """Permeability-row SI cell (a2_p02 row 6): '4π×10⁻⁷ = 1.256…×10⁻⁶'
+    with stacked 'T m' over 'A' on a drawn vinculum, as ONE page line
+    (grid_row=-1). Same ink the cell pools; the page path must
+    assemble what the cell path assembles."""
+    lay, _ = _layout("a2_p02")
+    from learning_platform.pipeline.document.models import BlockKind
+
+    for b in lay.blocks_in_order():
+        if b.kind != BlockKind.TABLE:
+            continue
+        for row in getattr(b, "table_cell_lines", []) or []:
+            for cell in row:
+                for ln in cell:
+                    texts = [(s.text or "") for s in (ln.spans or [])]
+                    if any("T m" in t for t in texts) and any(
+                        (t or "").strip() == "A" for t in texts
+                    ):
+                        spans = [
+                            s for s in (ln.spans or []) if (s.text or "").strip()
+                        ]
+                        if spans:
+                            return spans, list(getattr(ln, "bars", []) or [])
+    raise AssertionError("permeability cell spans missing")
+
+
+def _permeability_bar(spans, bars):
+    """The vinculum between the 'T m' stack and 'A' (page-faithful: the
+    line's other bound bar belongs to a neighbor cell, not this line)."""
+    tops = [float(s.bbox[3]) for s in spans if (s.text or "").strip() == "T m"]
+    bots = [float(s.bbox[1]) for s in spans if (s.text or "").strip() == "A"]
+    if not tops or not bots:
+        raise AssertionError("permeability stack spans missing")
+    lo, hi = min(tops) - 1.0, max(bots)
+    cands = [
+        b
+        for b in bars
+        if lo < float(b[1]) < hi
+        and min(float(b[2]), 393.5) - max(float(b[0]), 385.9) > 0
+    ]
+    if len(cands) != 1:
+        raise AssertionError("permeability vinculum ambiguous")
+    return cands[0]
+
+
+def test_page_line_assembles_stacked_unit_fraction():
+    """The same stacked T·m/A ink as one page line must assemble
+    the fraction. The middot sits between T and m in token order; the
+    tree must absorb the whole numerator run, never drop the stack."""
+    spans, bars = _permeability_spans()
+    bar = _permeability_bar(spans, bars)
+    xs = [float(s.bbox[0]) for s in spans] + [float(s.bbox[2]) for s in spans]
+    ys = [float(s.bbox[1]) for s in spans] + [float(s.bbox[3]) for s in spans]
+    line = SimpleNamespace(
+        spans=list(spans),
+        bbox=(min(xs), min(ys), max(xs), max(ys)),
+        text="".join((s.text or "") for s in spans),
+        grid_row=-1,
+        grid_col=-1,
+        is_display_math=True,
+        bars=[bar],
+    )
+    got = _equation_latex(line, math_tree=True)
+    assert _covers(got, spans)
+    assert r"\frac" in got
+
+
+def _fused_unit_spans():
+    """Fused word + lone middot: 'kgm' with the dot glyph on the same
+    box but NO space char (grid_row 18). Same ink as one page line;
+    the dot must land between g and m, never strand or drop."""
+    lay, _ = _layout("t_quantities")
+    from learning_platform.pipeline.document.models import BlockKind
+
+    for b in lay.blocks_in_order():
+        if b.kind != BlockKind.MATRIXED_GROUP:
+            continue
+        mg = b.matrixed_group
+        if not getattr(mg, "inferred", False):
+            continue
+        xb = mg.x_bands[4]
+        for ln in b.lines or []:
+            if getattr(ln, "grid_row", -1) != 18:
+                continue
+            if float(ln.bbox[0]) < xb[0] or float(ln.bbox[0]) >= xb[1]:
+                continue
+            texts = [(s.text or "") for s in (ln.spans or [])]
+            if any("kgm" in t for t in texts) and any(
+                (t or "").strip() in ("·", "∙", "⋅", "•", "\uf0d7")
+                for t in texts
+            ):
+                spans = [
+                    s for s in (ln.spans or []) if (s.text or "").strip()
+                ]
+                if spans:
+                    return spans
+    raise AssertionError("fused kgm spans missing")
+
+
+def test_page_line_seats_fused_unit_middot():
+    """RED: fused 'kgm' + middot glyph (no space) as one page line
+    must read 'kg·m²' — the dot seats inside the word at its
+    x-position. Stranding it trailing (or dropping it) loses ink."""
+    spans = _fused_unit_spans()
+    assert not any(" " in (s.text or "") for s in spans)
+    xs = [float(s.bbox[0]) for s in spans] + [float(s.bbox[2]) for s in spans]
+    ys = [float(s.bbox[1]) for s in spans] + [float(s.bbox[3]) for s in spans]
+    line = SimpleNamespace(
+        spans=list(spans),
+        bbox=(min(xs), min(ys), max(xs), max(ys)),
+        text="".join((s.text or "") for s in spans),
+        grid_row=-1,
+        grid_col=-1,
+        is_display_math=True,
+        bars=[],
+    )
+    got = _canon_cell_latex(_equation_latex(line, math_tree=True))
+    assert got == "kg·m^{2}", got
+
+
+def _capacitance_denominator_spans():
+    """Capacitance-row pool (grid_row 36): '2 · 4' + 'A s' over one bar
+    (numerator A²·s⁴) with '2 ·' + 'm kg' below (denominator kg·m²),
+    as ONE page line (grid_row=-1). Same ink the cell pools; halves
+    must keep their order through the shared assembler."""
+    lay, _ = _layout("t_quantities")
+    from learning_platform.pipeline.document.models import BlockKind
+
+    for b in lay.blocks_in_order():
+        if b.kind != BlockKind.MATRIXED_GROUP:
+            continue
+        mg = b.matrixed_group
+        if not getattr(mg, 'inferred', False):
+            continue
+        xb = mg.x_bands[4]
+        spans = []
+        for ln in b.lines or []:
+            if getattr(ln, "grid_row", -1) != 36:
+                continue
+            if float(ln.bbox[0]) < xb[0] or float(ln.bbox[0]) >= xb[1]:
+                continue
+            spans.extend(
+                [s for s in (ln.spans or []) if (s.text or "").strip()]
+            )
+        if spans:
+            return spans
+    raise AssertionError("capacitance pool spans missing")
+
+
+def test_page_line_keeps_pooled_halves_ordered():
+    """RED: the pooled A²·s⁴ / kg·m² ink as one page line must keep
+    each half ordered (superscripts on their bases, dots between
+    units) — no scrambling across the pooled lines."""
+    spans = _capacitance_denominator_spans()
+    xs = [float(s.bbox[0]) for s in spans] + [float(s.bbox[2]) for s in spans]
+    ys = [float(s.bbox[1]) for s in spans] + [float(s.bbox[3]) for s in spans]
+    line = SimpleNamespace(
+        spans=list(spans),
+        bbox=(min(xs), min(ys), max(xs), max(ys)),
+        text="".join((s.text or "") for s in spans),
+        grid_row=-1,
+        grid_col=-1,
+        is_display_math=True,
+        bars=[(477.5, 674.2, 490.4, 0.4)],
+    )
+    got = _canon_cell_latex(_equation_latex(line, math_tree=True))
+    assert got == "\\frac{A^{2}·s^{4}}{kg·m^{2}}", got
 
 
 def _resistance_spans():

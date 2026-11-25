@@ -10,6 +10,7 @@ grids stay degraded rather than guessed.
 
 from __future__ import annotations
 
+import contextlib
 import os
 import re
 import uuid
@@ -1852,6 +1853,8 @@ def _equation_latex(ln, *, math_tree: bool = False) -> str:
             _spans = _band_order_spans(_spans)
     except Exception:  # noqa: BLE001 — ordering never blocks render
         pass
+    with contextlib.suppress(Exception):  # never blocks render
+        _spans = _seat_overlapping_middots(_spans)
     if math_tree:
         try:
             toks = _math_helper.tokenize(_spans)
@@ -1864,6 +1867,186 @@ def _equation_latex(ln, *, math_tree: bool = False) -> str:
         except Exception:  # noqa: BLE001 — tree path never breaks emit
             pass
     return _equation_latex_legacy(ln)
+
+
+_OVERLAPPED_MIDDOTS = frozenset({"\u00b7", "\u2219", "\u22c5", "\u2022", "\uf0d7"})
+
+
+def _seat_overlapping_middots(spans: list) -> list:
+    """Replace an overlapped space with the middot glyph over it.
+
+    One printed middot extracted twice: once as a space char inside a
+    word span ('kg m'), once as the glyph itself on the same box. The
+    space is replaced in place ('kg·m', same span, same box) and the
+    duplicate glyph span dropped. Fused words with no space ('kgm' +
+    glyph) seat at the nearest interior char boundary, same span,
+    same box. In-place (never split) so x-sorting keeps the word
+    whole: splitting let a stacked denominator sort between the
+    pieces ('T', 'A', '·', 'm' — Table B row 6 lost its frac), while
+    one span keeps token adjacency ('T', '·', 'm', then 'A'), which
+    both splitters already cut proportionally. Only middots
+    overlapping a same-line word seat — interior boundaries and alpha
+    words only for inserts (digits never take dots), everything else,
+    including standalone spaced middots and digit-grouping spaces
+    with no overlapping glyph, passes through untouched.
+    Returns a new list; inputs are never mutated (model copies).
+    """
+    try:
+        _live = [s for s in (spans or []) if s is not None]
+    except TypeError:
+        return spans
+    if len(_live) < 2:
+        return spans
+    _dots: list = []
+    for s in _live:
+        try:
+            _t = str(getattr(s, "text", "") or "")
+            _bb = (float(s.bbox[0]), float(s.bbox[1]),
+                   float(s.bbox[2]), float(s.bbox[3]))
+        except (TypeError, ValueError, IndexError, AttributeError):
+            continue
+        if len(_t.strip()) == 1 and _t.strip() in _OVERLAPPED_MIDDOTS:
+            _dots.append((s, _bb))
+    if not _dots:
+        return spans
+    # Pass 1: locate overlapped spaces: collect every space slot with
+    # its provenance, then claim same-line dots first. Double
+    # extraction is per-line ink, so a dot belongs to its own line's
+    # space; cross-line claims are fallback only (stacked cell lines
+    # legitimately split a dot onto its own line). Pass 1b (below)
+    # seats leftover dots inside spaceless alpha words ('kgm' +
+    # glyph, no space char to replace). Pass 2 builds output, so a
+    # middot consumed by an earlier span never reappears later.
+    def _pvkey(_s):
+        try:
+            _pv = getattr(_s, "provenance", None)
+            return (getattr(_pv, "block_index", -1),
+                    getattr(_pv, "line_index", -1))
+        except Exception:  # noqa: BLE001 — unknown provenance: shared key
+            return (-1, -1)
+    _dotkey = [_pvkey(_ds) for _ds, _db in _dots]
+    _slots: list = []
+    for s in _live:
+        try:
+            _t = str(getattr(s, "text", "") or "")
+        except AttributeError:
+            continue
+        if " " not in _t:
+            continue
+        try:
+            _x0, _y0, _x1, _y1 = (float(s.bbox[0]), float(s.bbox[1]),
+                                  float(s.bbox[2]), float(s.bbox[3]))
+        except (TypeError, ValueError, IndexError, AttributeError):
+            continue
+        _w = _x1 - _x0
+        if not (_w > 0):
+            continue
+        _n = len(list(_t))
+        _sk = _pvkey(s)
+        for _k, _ch in enumerate(list(_t)):
+            if _ch != " ":
+                continue
+            _slots.append((s, _k, _x0 + _w * _k / _n,
+                           _x0 + _w * (_k + 1) / _n, _y0, _y1, _sk))
+    _cuts: dict = {}
+    _used: set = set()
+    for _same_first in (True, False):
+        for _s, _k, _sx0, _sx1, _y0, _y1, _sk in _slots:
+            if any(_kk == _k for _kk, _dd in _cuts.get(id(_s), [])):
+                continue
+            for _di, (_ds, _db) in enumerate(_dots):
+                if _di in _used:
+                    continue
+                if (_dotkey[_di] == _sk) != _same_first:
+                    continue
+                try:
+                    _cx = (_db[0] + _db[2]) / 2.0
+                except (TypeError, ValueError, IndexError):
+                    continue
+                if not (_sx0 <= _cx <= _sx1):
+                    continue
+                if not (_db[1] < _y1 and _y0 < _db[3]):
+                    continue
+                _cuts.setdefault(id(_s), []).append((_k, _di))
+                _used.add(_di)
+                break
+    # Pass 1b: fused words. A dot with no space slot seats at the
+    # nearest interior char boundary of the alpha word it overlaps
+    # ('kgm' -> 'kg·m', same span, same box — never split, so
+    # x-sorting keeps the word whole). Interior only (edge dots
+    # belong to neighbors); alpha only (digits never take dots —
+    # decimals stay decimals); same-line overlap like pass 1.
+    # Proportional boundaries, no thresholds.
+    _inserts: dict = {}
+    for _same_first in (True, False):
+        for _di, (_ds, _db) in enumerate(_dots):
+            if _di in _used:
+                continue
+            try:
+                _cx = (_db[0] + _db[2]) / 2.0
+            except (TypeError, ValueError, IndexError):
+                continue
+            for s in _live:
+                if any(id(s) == id(_d[0]) for _d in _dots):
+                    continue
+                if (_dotkey[_di] == _pvkey(s)) != _same_first:
+                    continue
+                try:
+                    _t = str(getattr(s, "text", "") or "")
+                except AttributeError:
+                    continue
+                if " " in _t or not _t.isalpha():
+                    continue
+                try:
+                    _x0, _y0, _x1, _y1 = (float(s.bbox[0]), float(s.bbox[1]),
+                                          float(s.bbox[2]), float(s.bbox[3]))
+                except (TypeError, ValueError, IndexError, AttributeError):
+                    continue
+                if not (_x0 <= _cx <= _x1):
+                    continue
+                if not (_db[1] < _y1 and _y0 < _db[3]):
+                    continue
+                _n = len(list(_t))
+                if _n < 2:
+                    continue
+                _pos = (_cx - _x0) / (_x1 - _x0) * _n if _x1 > _x0 else -1
+                _at = int(_pos + 0.5)
+                if not (1 <= _at <= _n - 1):
+                    continue
+                _inserts.setdefault(id(s), []).append((_at, _di))
+                _used.add(_di)
+                break
+    _consumed = {id(_dots[_di][0]) for _di in _used}
+    _out: list = []
+    for s in _live:
+        if any(id(s) == _sid for _sid in _consumed):
+            continue
+        try:
+            _t = str(getattr(s, "text", "") or "")
+        except AttributeError:
+            _out.append(s)
+            continue
+        _plan = _cuts.get(id(s))
+        _ins = _inserts.get(id(s))
+        if not _plan and not _ins:
+            _out.append(s)
+            continue
+        _chars = list(_t)
+        for _k, _di in sorted(_plan or []):
+            try:
+                _chars[_k] = "·"
+            except IndexError:
+                continue
+        for _k, _di in sorted(_ins or [], reverse=True):
+            try:
+                _chars[_k:_k] = ["·"]
+            except (IndexError, TypeError):
+                continue
+        try:
+            _out.append(s.model_copy(update={"text": "".join(_chars)}))
+        except AttributeError:
+            return list(spans)
+    return _out
 
 
 def _equation_latex_legacy(ln) -> str:
@@ -1895,6 +2078,8 @@ def _equation_latex_legacy(ln) -> str:
             _lspans = _band_order_spans(_lspans)
     except Exception:  # noqa: BLE001 — ordering never blocks render
         pass
+    with contextlib.suppress(Exception):  # never blocks render
+        _lspans = _seat_overlapping_middots(_lspans)
     # Bar-split assembly (shared path): a bound bar with stacked halves
     # on one line assembles \frac{}{} directly — the bar is the
     # identification, no super/sub pairing required. Applies to

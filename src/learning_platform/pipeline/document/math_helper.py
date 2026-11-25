@@ -1806,7 +1806,17 @@ def parse_equation(toks: list[MathToken], bars=()) -> MathNode | None:
         # Fractions bind tighter and were already extracted by
         # _parse_additive; here only explicit ×/· split, else plain
         # juxtaposition (units emit through the anchor check there).
-        parts, ops = _split_binary(toks, ids, _is_mulop, groups)
+        # Assembled frac anchors are operands, never delimiters: a
+        # middot anchor (seated 'T·m' over 'A' pairs on the '·') would
+        # otherwise split as a binary mulop with an empty side and
+        # strand (drop) the whole fraction. Identity against the live
+        # token list; no geometry, no thresholds.
+        _anchored = set(k for k in ids if k in units)
+        def _mulop(t):
+            if not _is_mulop(t):
+                return False
+            return not any(t is toks[a] for a in _anchored)
+        parts, ops = _split_binary(toks, ids, _mulop, groups)
         if not any(parts):
             return None
         if not ops:
