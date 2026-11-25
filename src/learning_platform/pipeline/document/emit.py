@@ -955,7 +955,7 @@ def _typed_table_rows(
     except Exception:  # noqa: BLE001 — typing degrades to text, never blocks emit
         _resolve_mod = None
 
-    def _cell_is_equation(text_lines: list) -> bool:
+    def _cell_is_equation(text_lines: list, extra_bars=()) -> bool:
         if not text_lines:
             return False
         if all(ln.is_display_math for ln in text_lines):
@@ -963,7 +963,10 @@ def _typed_table_rows(
         # Bar-bound stack: a bound vinculum with tight ink above and
         # below (the same predicate the segment binder used, evaluated
         # on the merged cell line) — stacked halves form \frac via
-        # _merged_cell_line + _equation_latex. Phase 2 bar-side
+        # _merged_cell_line + _equation_latex. extra_bars carries the
+        # cell map (geometric bars the pre-rebuild binder missed when
+        # halves sat in different coarse rows); merged sharing is
+        # trivially true, tightness decides. Phase 2 bar-side
         # assignment guarantees the halves share this cell.
         try:
             from learning_platform.pipeline.document import (
@@ -973,7 +976,7 @@ def _typed_table_rows(
             _segment_mod = None
         if _segment_mod is not None:
             try:
-                _merged = _merged_cell_line(text_lines)
+                _merged = _merged_cell_line(text_lines, extra_bars=extra_bars)
                 _bbars = list(getattr(_merged, "bars", []) or [])
                 # Single-stack only: the assembler's contract covers one
                 # vinculum with tight halves above/below. Multi-bar
@@ -1058,6 +1061,18 @@ def _typed_table_rows(
                 _own.extend(sorted(per_cell.get((ri + _k, ci), []),
                                    key=lambda ln: (ln.bbox[1], ln.bbox[0])))
             lines = _own
+            # Cell-map bars pool with the lines (a vinculum may sit in
+            # a covered sub-row while the survivor tops the span).
+            _cbars: list = []
+            try:
+                _cmap = getattr(_mg, "cell_bars", None) or {}
+            except Exception:  # noqa: BLE001 — no map, lines only
+                _cmap = {}
+            for _k in range(_h):
+                try:
+                    _cbars.extend(_cmap.get((int(ri + _k), int(ci)), []) or [])
+                except (TypeError, ValueError):
+                    continue
             rect = None
             if ci < len(x_bands) and band is not None:
                 try:
@@ -1073,7 +1088,7 @@ def _typed_table_rows(
                     rect = None
             fig = _figure_in_cell(rect)
             text_lines = [ln for ln in lines if ln.text.strip()]
-            if _cell_is_equation(text_lines):
+            if _cell_is_equation(text_lines, extra_bars=_cbars):
                 kind = "equation"
             elif fig is not None and not text_lines:
                 kind = "image"
@@ -1082,16 +1097,28 @@ def _typed_table_rows(
             else:
                 kind = "text"
             if kind == "equation":
+                # Fraction halves often extract as separate lines
+                # ('1' over '2' of 1/2): interleave spans positionally
+                # into one line — the same assembly the merge gate
+                # performs — so stacked halves form \frac instead of
+                # drifting as siblings ('1 mv2 2'). Bar-owned stacks
+                # assemble from geometry alone (fragment marks earned
+                # against foreign baselines would block base-hood and
+                # land the stack's own ink flat, e.g. 's2' for s²);
+                # shared spans carry the verdict into both latex paths.
+                _merged_pre = _merged_cell_line(text_lines,
+                                                extra_bars=_cbars)
+                if getattr(_merged_pre, "bars", None):
+                    for _s in _merged_pre.spans or []:
+                        try:
+                            _s.script_role = "none"
+                        except Exception:  # noqa: BLE001 — plain spans
+                            continue
                 if len(text_lines) == 1:
                     latex = _equation_latex(text_lines[0], math_tree=math_tree).strip()
                 else:
-                    # Fraction halves often extract as separate lines
-                    # ('1' over '2' of 1/2): interleave spans positionally
-                    # into one line — the same assembly the merge gate
-                    # performs — so stacked halves form \frac instead of
-                    # drifting as siblings ('1 mv2 2').
                     latex = _equation_latex(
-                        _merged_cell_line(text_lines), math_tree=math_tree).strip()
+                        _merged_pre, math_tree=math_tree).strip()
                 content = _block_runs(SimpleNamespace(lines=text_lines), sep=" ")
                 meta: dict = {"kind": kind, "latex": latex or None}
             elif kind in ("image", "mixed"):
@@ -1120,13 +1147,15 @@ def _typed_table_rows(
     return typed_rows
 
 
-def _merged_cell_line(text_lines: list):
+def _merged_cell_line(text_lines: list, extra_bars=()) -> object:
     """One synthetic line from a cell's lines (span-level assembly).
 
     Stable x-order: spans sort by x0 with stream order breaking ties, so
     a script shard extracted before its base still seats after it. Order
     alone decides — no distance thresholds — mirroring the merge gate's
     intent so stacked fraction halves share one line for ``_equation_latex``.
+    extra_bars (the cell map) ride alongside line-bound bars so admission
+    sees bars the pre-rebuild binder missed; same tuples, one union.
     """
     from types import SimpleNamespace
 
@@ -1144,7 +1173,9 @@ def _merged_cell_line(text_lines: list):
         grid_col=int(getattr(first, "grid_col", -1)),
         bars=sorted({tuple(float(v) for v in b)
                      for ln in text_lines
-                     for b in getattr(ln, "bars", []) or []}),
+                     for b in getattr(ln, "bars", []) or []}
+                    | {tuple(float(v) for v in b)
+                       for b in (extra_bars or [])}),
     )
 
 

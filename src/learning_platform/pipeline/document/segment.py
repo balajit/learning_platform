@@ -3825,11 +3825,35 @@ def _rebuild_inferred_grid(block, h_rules, h_raw, v_rules, layout, snap,
         return out
 
     _soft_runs: dict = {}
+    # Nearest-level attribution for splits: each stitched run votes a
+    # soft cut only at its own level. Inclusive buckets (_runs_at)
+    # bleed fat neighbors into thin levels (name divider 0.48pt into
+    # the 0.44pt-distant vinculum level), promoting vincula to cuts.
+    # Votes, tile edges, and drawn segments keep the inclusive buckets;
+    # only the split decision uses attribution.
+    _own_runs: dict[int, list] = {}
+    if levels:
+        for r in (h_rules or []):
+            try:
+                rx0, ry, rx1, rth = (float(r[0]), float(r[1]),
+                                     float(r[2]), float(r[3]))
+            except (TypeError, ValueError, IndexError):
+                continue
+            if rx1 - rx0 <= 0:
+                continue
+            if not (bx0 <= (rx0 + rx1) / 2.0 <= bx1):
+                continue
+            try:
+                _bi = min(range(len(levels)),
+                          key=lambda li: abs(float(levels[li]) - ry))
+            except (TypeError, ValueError):
+                continue
+            _own_runs.setdefault(_bi, []).append(r)
     for li in range(_tlo, _thi + 1):
         if li in _hard:
             continue
         _sr = []
-        for r in _runs_at.get(li, []):
+        for r in _own_runs.get(li, []):
             try:
                 rx0, rx1 = float(r[0]), float(r[2])
             except (TypeError, ValueError, IndexError):
@@ -4040,6 +4064,25 @@ def _rebuild_inferred_grid(block, h_rules, h_raw, v_rules, layout, snap,
     # Rowspan records (top sub-row, slot, height): uncovered columns
     # always span soft cuts (lines-only scope, pooled ink).
     mg.row_spans = [(int(r), int(s), int(h)) for r, s, h in _row_spans]
+    # Cell bar map (the ledger's evidence end): stitched runs strictly
+    # inside a sub-row band belong to the cells they overlap. Cut
+    # levels are sub-row edges by construction, so dividers belong to
+    # no cell; internal levels hold vincula. Nearest-level attribution
+    # (above) keeps fat neighbors out. Bar-less pre-rebuild binding
+    # leaves halves split; the map reunites them at admission.
+    _cell_bars: dict = {}
+    for sri, (_sa, _sb, _smem) in enumerate(_subrows):
+        for li in range(_sa + 1, _sb):
+            for r in _own_runs.get(li, []):
+                try:
+                    rx0, ry, rx1 = float(r[0]), float(r[1]), float(r[2])
+                    _rth = float(r[3])
+                except (TypeError, ValueError, IndexError):
+                    continue
+                for si in _run_slots(rx0, rx1):
+                    _cell_bars.setdefault((int(sri), int(si)), []).append(
+                        (rx0, ry, rx1, _rth))
+    mg.cell_bars = _cell_bars
     mg.inferred = True
     # Observed rule segments in the used row range (trimmed edges
     # excluded): the UI draws exactly these, never inferred interiors.

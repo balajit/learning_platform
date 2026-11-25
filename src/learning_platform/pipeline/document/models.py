@@ -153,6 +153,12 @@ class MatrixedGroup(BaseModel):
     # the slots they cover (lines-only scope); uncovered columns always
     # span — never an ink vote.
     row_spans: list[tuple[int, int, int]] = Field(default_factory=list)
+    # Per-cell geometric bars as {(sub-row, slot): [(x0, y, x1)]}:
+    # stitched runs strictly inside the sub-row band, overlapping the
+    # slot. Cut-level rules belong to no cell (row dividers, never
+    # vincula). Lets admission see bars the pre-rebuild binder missed
+    # when halves sat in different coarse rows — same ink, no stamps.
+    cell_bars: dict = Field(default_factory=dict)
     # Observed rule segments in the used range as (x0, y, x1) in page
     # points (stitched runs; trimmed chrome excluded): the UI draws
     # exactly these, never inferred interiors.
