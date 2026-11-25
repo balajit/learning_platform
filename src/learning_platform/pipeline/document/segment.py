@@ -3803,17 +3803,50 @@ def _rebuild_inferred_grid(block, h_rules, h_raw, v_rules, layout, snap,
     # always span the cut (rowspan, pooled ink) — no ink votes. Rows
     # never merge across hard boundaries: cuts live strictly inside one
     # row, so cross-row spanning is structurally impossible.
+    #
+    # Bar-side assignment (cell scope): a line carrying bound vincula
+    # (ln.bars, observed pre-rebuild) joins the sub-row holding its
+    # bar, not the one holding its center — a stacked stack never
+    # straddles a soft cut. Same-row only; bars from adjacent rows
+    # never pull. Lines without bars keep the center rule verbatim.
+    def _assign_subrow(ln, cy, _edges):
+        _ci = next((c for c in range(len(_edges) - 1)
+                    if levels[_edges[c]] < cy <= levels[_edges[c + 1]]),
+                   None)
+        _best, _bd = None, None
+        try:
+            _cy = float(cy)
+        except (TypeError, ValueError):
+            return _ci
+        for _br in getattr(ln, "bars", None) or []:
+            try:
+                _ry = float(_br[1])
+            except (TypeError, ValueError, IndexError):
+                continue
+            _bi = next((c for c in range(len(_edges) - 1)
+                        if levels[_edges[c]] < _ry <= levels[_edges[c + 1]]),
+                       None)
+            if _bi is None or _bi == _ci:
+                continue
+            _d = abs(_ry - _cy)
+            if _bd is None or _d < _bd:
+                _best, _bd = _bi, _d
+        return _best if _best is not None else _ci
     _subrows: list = []  # (top_li, bot_li, member lines)
     _sub_row: list = []  # row idx per sub-row
     for ri, (_t, _b, members) in enumerate(rows):
         _cuts = sorted({li for li in _soft_runs if _t < li < _b})
         _edges = [_t] + _cuts + [_b]
+        _buckets: dict = {}
+        for ln in members:
+            _cy = _center_y(ln)
+            _ai = _assign_subrow(ln, _cy, _edges)
+            if _ai is not None:
+                _buckets.setdefault(_ai, []).append(ln)
         for c in range(len(_edges) - 1):
-            _a, _z = _edges[c], _edges[c + 1]
-            _mem = [ln for ln in members
-                    if levels[_a] < _center_y(ln) <= levels[_z]]
+            _mem = _buckets.get(c, [])
             if _mem:
-                _subrows.append((_a, _z, _mem))
+                _subrows.append((_edges[c], _edges[c + 1], _mem))
                 _sub_row.append(ri)
     nsub = len(_subrows)
     if not nsub:
