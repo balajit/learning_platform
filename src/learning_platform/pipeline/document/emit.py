@@ -1886,6 +1886,60 @@ def _equation_latex_legacy(ln) -> str:
             _lspans = _band_order_spans(_lspans)
     except Exception:  # noqa: BLE001 — ordering never blocks render
         pass
+    # Bar-split assembly (shared path): a bound bar with stacked halves
+    # on one line assembles \frac{}{} directly — the bar is the
+    # identification, no super/sub pairing required. Applies to
+    # regrouped multi-source lines only (merged cell/band lines whose
+    # stream order is regrouping order, hostile to positional pairing);
+    # native single-source lines keep the pairing path their battery
+    # proves (subscripts attach against whole-line context the split
+    # would re-baseline away: '(v_o+v)/2' stays whole).
+    # Halves are the spans strictly above/below the bar overlapping its
+    # x-range; EVERY text span must land on a half (pure stack lines
+    # only — relations ride the normal path below). Each half assembles
+    # through this same function (scripts within halves keep working).
+    # Multi-bar lines keep current behavior (mega-nesting is separate).
+    _multi_src = False
+    try:
+        _multi_src = len(_lsrcs) > 1
+    except Exception:  # noqa: BLE001 — unknown provenance: no split
+        _multi_src = False
+    _bb: list = []
+    if _multi_src:
+        try:
+            _bb = [b for b in (list(getattr(ln, "bars", []) or [])
+                               ) if b is not None]
+        except Exception:  # noqa: BLE001 — no bars, normal path
+            _bb = []
+    if len(_bb) == 1:
+        try:
+            _br0, _bry, _br1 = (float(_bb[0][0]), float(_bb[0][1]),
+                                float(_bb[0][2]))
+            _above = [s for s in _lspans
+                      if (s.text or "").strip()
+                      and (float(s.bbox[1]) + float(s.bbox[3])) / 2.0 < _bry
+                      and min(float(s.bbox[2]), _br1) - max(float(s.bbox[0]), _br0) > 0]
+            _below = [s for s in _lspans
+                      if (s.text or "").strip()
+                      and (float(s.bbox[1]) + float(s.bbox[3])) / 2.0 > _bry
+                      and min(float(s.bbox[2]), _br1) - max(float(s.bbox[0]), _br0) > 0]
+            _covered = len(_above) + len(_below)
+            _texted = sum(1 for s in _lspans if (s.text or "").strip())
+            if _above and _below and _covered >= _texted and _texted > 0:
+                from types import SimpleNamespace
+                _num = _equation_latex_legacy(
+                    SimpleNamespace(spans=_above,
+                                    grid_row=getattr(ln, "grid_row", -1),
+                                    grid_col=getattr(ln, "grid_col", -1)))
+                _den = _equation_latex_legacy(
+                    SimpleNamespace(spans=_below,
+                                    grid_row=getattr(ln, "grid_row", -1),
+                                    grid_col=getattr(ln, "grid_col", -1)))
+                if _num.strip() and _den.strip():
+                    return ("\\frac{" + _num.strip() + "}{"
+                            + _den.strip() + "}")
+        except Exception:  # noqa: BLE001 — fall through to normal path
+            pass
     for s in _lspans:
         t = s.text.strip()
         if not t:

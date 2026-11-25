@@ -1,0 +1,167 @@
+"""Merged-line assembly must cover every input alnum character.
+
+Same ink, two arrangements: the angular-velocity symbol stack as ONE
+page line (extraction order) and as the cell's merged line. Both go
+through the shared assembler (_equation_latex); both must account
+every input glyph in the latex. A dropped glyph (the trailing '1' of
+s^{-1}) is a coverage failure, not a rendering choice.
+"""
+import re
+from collections import Counter
+from types import SimpleNamespace
+
+from learning_platform.pipeline.document.emit import (
+    _equation_latex,
+    _merged_cell_line,
+)
+from tests.unit.a2_helpers import _layout
+
+
+def _ink_chars(spans):
+    c = Counter()
+    for s in spans:
+        for ch in str(getattr(s, "text", "") or ""):
+            if ch.isalnum():
+                c[ch] += 1
+    return c
+
+
+def _latex_chars(latex):
+    t = re.sub(r"\\[a-zA-Z]+", "", latex or "")
+    t = re.sub(r"[^A-Za-z0-9]", "", t)
+    return Counter(t)
+
+
+def _cell_spans():
+    lay, _ = _layout("t_quantities")
+    from learning_platform.pipeline.document.models import BlockKind
+
+    for b in lay.blocks_in_order():
+        if b.kind != BlockKind.MATRIXED_GROUP:
+            continue
+        mg = b.matrixed_group
+        xb = mg.x_bands[3]
+        spans = [
+            s
+            for ln in b.lines or []
+            if getattr(ln, "grid_row", -1) == 9
+            and xb[0] <= float(ln.bbox[0]) < xb[1]
+            for s in (ln.spans or [])
+            if (s.text or "").strip()
+        ]
+        if spans:
+            return spans
+    raise AssertionError("angular cell spans missing")
+
+
+def _bar():
+    return (399.7, 211.5, 406.2, 0.0)
+
+
+def _resistance_spans():
+    """Resistance-row SI cell (row 34): stacked kgm^2 over As^3 with a
+    drawn vinculum, as ONE page line (grid_row=-1). Same ink the cell
+    pools; the page path must assemble what the cell path assembles.
+    """
+    lay, _ = _layout("t_quantities")
+    from learning_platform.pipeline.document.models import BlockKind
+
+    for b in lay.blocks_in_order():
+        if b.kind != BlockKind.MATRIXED_GROUP:
+            continue
+        mg = b.matrixed_group
+        xb = mg.x_bands[4]
+        spans = [
+            s
+            for ln in b.lines or []
+            if getattr(ln, "grid_row", -1) == 34
+            and xb[0] <= float(ln.bbox[0]) < xb[1]
+            for s in (ln.spans or [])
+            if (s.text or "").strip()
+        ]
+        if spans:
+            return spans
+    raise AssertionError("resistance cell spans missing")
+
+
+def _resistance_bar():
+    return (477.5, 624.2, 490.4, 0.4)
+
+
+def _covers(latex, spans):
+    have = _latex_chars(latex)
+    return all(have[ch] >= n for ch, n in _ink_chars(spans).items())
+
+
+def test_page_line_covers_all_ink():
+    """Control: the same ink as one page line assembles completely."""
+    spans = _cell_spans()
+    xs = [float(s.bbox[0]) for s in spans] + [float(s.bbox[2]) for s in spans]
+    ys = [float(s.bbox[1]) for s in spans] + [float(s.bbox[3]) for s in spans]
+    line = SimpleNamespace(
+        spans=list(spans),
+        bbox=(min(xs), min(ys), max(xs), max(ys)),
+        text="".join((s.text or "") for s in spans),
+        grid_row=-1,
+        grid_col=-1,
+        is_display_math=False,
+        bars=[_bar()],
+    )
+    assert _covers(_equation_latex(line, math_tree=False), spans)
+
+
+def test_merged_cell_line_covers_all_ink():
+    """The cell path must cover what the page path covers: every input
+    alnum glyph accounted in the latex (no dropped trailing '1')."""
+    spans = _cell_spans()
+    by_y: dict = {}
+    for s in spans:
+        by_y.setdefault(round(float(s.bbox[1]), 1), []).append(s)
+    text_lines = []
+    for y0 in sorted(by_y):
+        grp = sorted(by_y[y0], key=lambda s: float(s.bbox[0]))
+        xs = [float(s.bbox[0]) for s in grp] + [float(s.bbox[2]) for s in grp]
+        ys = [float(s.bbox[1]) for s in grp] + [float(s.bbox[3]) for s in grp]
+        text_lines.append(
+            SimpleNamespace(
+                spans=grp,
+                bbox=(min(xs), min(ys), max(xs), max(ys)),
+                text="".join((s.text or "") for s in grp),
+                grid_row=9,
+                grid_col=3,
+                is_display_math=False,
+                bars=[],
+            )
+        )
+    merged = _merged_cell_line(text_lines, extra_bars=[_bar()])
+    assert _covers(_equation_latex(merged, math_tree=False), spans)
+
+
+def _flow_line(spans, grid_row=-1):
+    xs = [float(s.bbox[0]) for s in spans] + [float(s.bbox[2]) for s in spans]
+    ys = [float(s.bbox[1]) for s in spans] + [float(s.bbox[3]) for s in spans]
+    return SimpleNamespace(
+        spans=list(spans),
+        bbox=(min(xs), min(ys), max(xs), max(ys)),
+        text="".join((s.text or "") for s in spans),
+        grid_row=grid_row,
+        grid_col=-1,
+        is_display_math=False,
+        bars=[],
+    )
+
+
+def test_resistance_stack_assembles_fraction():
+    """Row-34 shape as one page line: stacked kgm^2 over As^3 with a
+    drawn bar must assemble a fraction covering every input glyph.
+    RED: the shared assembler emits a flat cdot product instead."""
+    from learning_platform.pipeline.document import segment as _seg
+
+    spans = _resistance_spans()
+    bar = _resistance_bar()
+    line = _flow_line(spans)
+    line.bars = [bar]
+    assert _seg._is_fraction_bar(bar, [line]) is True
+    latex = _equation_latex(line, math_tree=False)
+    assert "\\frac" in latex
+    assert _covers(latex, spans)
