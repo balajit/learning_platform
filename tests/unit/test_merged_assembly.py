@@ -6,9 +6,12 @@ through the shared assembler (_equation_latex); both must account
 every input glyph in the latex. A dropped glyph (the trailing '1' of
 s^{-1}) is a coverage failure, not a rendering choice.
 """
+
 import re
 from collections import Counter
 from types import SimpleNamespace
+
+import pytest
 
 from learning_platform.pipeline.document.emit import (
     _equation_latex,
@@ -44,8 +47,7 @@ def _cell_spans():
         spans = [
             s
             for ln in b.lines or []
-            if getattr(ln, "grid_row", -1) == 9
-            and xb[0] <= float(ln.bbox[0]) < xb[1]
+            if getattr(ln, "grid_row", -1) == 9 and xb[0] <= float(ln.bbox[0]) < xb[1]
             for s in (ln.spans or [])
             if (s.text or "").strip()
         ]
@@ -56,6 +58,57 @@ def _cell_spans():
 
 def _bar():
     return (399.7, 211.5, 406.2, 0.0)
+
+
+def _canon_cell_latex(latex):
+    return re.sub(r"\s+", "", latex or "").replace("\\cdot", "·").replace("\\times", "×")
+
+
+def _force_numerator_spans():
+    """'kg m' + overlapping middot glyph: one printed dot, extracted
+    twice (space char + U+F0D7 glyph on the same box)."""
+    lay, _ = _layout("t_quantities")
+    from learning_platform.pipeline.document.models import BlockKind
+
+    for b in lay.blocks_in_order():
+        if b.kind != BlockKind.MATRIXED_GROUP:
+            continue
+        mg = b.matrixed_group
+        xb = mg.x_bands[4]
+        spans = [
+            s
+            for ln in b.lines or []
+            if getattr(ln, "grid_row", -1) == 14 and xb[0] <= float(ln.bbox[0]) < xb[1]
+            for s in (ln.spans or [])
+            if (s.text or "").strip() in ("kg m", "·")
+        ]
+        if len(spans) >= 2:
+            return spans
+    raise AssertionError("force numerator spans missing")
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="tree side-run absorption needs whole spans; splitting breaks "
+    "pairing, dedup drops the token",
+)
+def test_page_line_dedupes_overlapped_space_middot():
+    """Shared tokenization: one printed middot extracted twice (space
+    char + glyph on the same box) emits once, in the middle: 'kg·m',
+    not trailing 'kgm·' (legacy) or dropped (tree)."""
+    spans = _force_numerator_spans()
+    assert any(" " in (s.text or "") for s in spans)
+    line = SimpleNamespace(
+        spans=list(spans),
+        bbox=(0.0, 0.0, 1.0, 1.0),
+        text="",
+        grid_row=-1,
+        grid_col=-1,
+        is_display_math=True,
+    )
+    for _tree in (False, True):
+        got = _canon_cell_latex(_equation_latex(line, math_tree=_tree))
+        assert got == "kg·m", (got, _tree)
 
 
 def _unresolved():
@@ -74,9 +127,7 @@ def _unresolved():
         x_bands = [tuple(bb) for bb in (getattr(mg, "x_bands", []) or [])]
         grid_rows = list(getattr(mg, "grid_rows", []) or [])
         row_bands = [tuple(bb) for bb in (getattr(mg, "row_bands", []) or [])]
-        out = _typed_table_rows(
-            lay, b, cells, x_bands, grid_rows, row_bands, math_tree=False
-        )
+        out = _typed_table_rows(lay, b, cells, x_bands, grid_rows, row_bands, math_tree=False)
         # Tuple (rows, unresolved) in current code; bare rows before.
         if isinstance(out, tuple):
             return out[1]
@@ -100,8 +151,7 @@ def _resistance_spans():
         spans = [
             s
             for ln in b.lines or []
-            if getattr(ln, "grid_row", -1) == 34
-            and xb[0] <= float(ln.bbox[0]) < xb[1]
+            if getattr(ln, "grid_row", -1) == 34 and xb[0] <= float(ln.bbox[0]) < xb[1]
             for s in (ln.spans or [])
             if (s.text or "").strip()
         ]
@@ -198,7 +248,6 @@ def test_no_admission_flags_without_cell_claimed_bars():
     Stray ln.bars (a neighbor row's bar riding a line) that the verdict
     correctly rejects stay silent — flagging them was noise, not signal.
     RED: (13,4), (26,4), (28,4) currently flagged on stray bars."""
-    got = {(tuple(e["cell"]), e["stage"]) for e in _unresolved()}
     assert not [e for e in _unresolved() if e["stage"] == "admission"], [
         (e["cell"], e.get("bars")) for e in _unresolved() if e["stage"] == "admission"
     ]
