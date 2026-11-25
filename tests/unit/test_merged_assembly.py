@@ -58,6 +58,32 @@ def _bar():
     return (399.7, 211.5, 406.2, 0.0)
 
 
+def _unresolved():
+    from learning_platform.pipeline.document.models import BlockKind
+
+    lay, _ = _layout("t_quantities")
+    for b in lay.blocks_in_order():
+        if b.kind != BlockKind.MATRIXED_GROUP:
+            continue
+        mg = b.matrixed_group
+        if not getattr(mg, "inferred", False):
+            continue
+        from learning_platform.pipeline.document.emit import _typed_table_rows
+
+        cells = getattr(mg, "cells", []) or []
+        x_bands = [tuple(bb) for bb in (getattr(mg, "x_bands", []) or [])]
+        grid_rows = list(getattr(mg, "grid_rows", []) or [])
+        row_bands = [tuple(bb) for bb in (getattr(mg, "row_bands", []) or [])]
+        out = _typed_table_rows(
+            lay, b, cells, x_bands, grid_rows, row_bands, math_tree=False
+        )
+        # Tuple (rows, unresolved) in current code; bare rows before.
+        if isinstance(out, tuple):
+            return out[1]
+        return []
+    raise AssertionError("no inferred grid found")
+
+
 def _resistance_spans():
     """Resistance-row SI cell (row 34): stacked kgm^2 over As^3 with a
     drawn vinculum, as ONE page line (grid_row=-1). Same ink the cell
@@ -165,3 +191,31 @@ def test_resistance_stack_assembles_fraction():
     latex = _equation_latex(line, math_tree=False)
     assert "\\frac" in latex
     assert _covers(latex, spans)
+
+
+def test_no_admission_flags_without_cell_claimed_bars():
+    """Admission flags fire only for bars the cell claims (cell map).
+    Stray ln.bars (a neighbor row's bar riding a line) that the verdict
+    correctly rejects stay silent — flagging them was noise, not signal.
+    RED: (13,4), (26,4), (28,4) currently flagged on stray bars."""
+    got = {(tuple(e["cell"]), e["stage"]) for e in _unresolved()}
+    assert not [e for e in _unresolved() if e["stage"] == "admission"], [
+        (e["cell"], e.get("bars")) for e in _unresolved() if e["stage"] == "admission"
+    ]
+
+
+def test_deferred_multibar_cell_still_reported():
+    """The known multi-stack limit stays reported (not silently dropped):
+    cell (37,3) carries two map bars and stays text by design."""
+    got = {(tuple(e["cell"]), e["stage"]) for e in _unresolved()}
+    assert ((37, 3), "deferred") in got
+
+
+def test_unresolved_entries_reference_real_bars():
+    """Every ledger entry names its cell and carries the bar geometry
+    that stopped mid-chain — no orphan reports."""
+    for e in _unresolved():
+        assert isinstance(e["cell"], list) and len(e["cell"]) == 2
+        assert e["stage"] in ("admission", "assembly", "deferred")
+        if e["stage"] != "deferred":
+            assert e.get("bars"), e

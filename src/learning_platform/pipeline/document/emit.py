@@ -1089,8 +1089,6 @@ def _typed_table_rows(
                     rect = None
             fig = _figure_in_cell(rect)
             text_lines = [ln for ln in lines if ln.text.strip()]
-            _had_bars = bool(_cbars) or any(
-                getattr(ln, "bars", None) for ln in text_lines)
             if _cell_is_equation(text_lines, extra_bars=_cbars):
                 kind = "equation"
             elif fig is not None and not text_lines:
@@ -1099,15 +1097,20 @@ def _typed_table_rows(
                 kind = "mixed"
             else:
                 kind = "text"
-            if _had_bars and kind == "text":
-                # Considered but not admitted: single bar that failed
-                # the tightness verdict (needs review), multi-bar
-                # deferred to multi-stack assembly (known limit).
-                try:
-                    _nbb = len(_cbars) + sum(
-                        1 for ln in text_lines for _ in (getattr(ln, "bars", None) or []))
-                except Exception:  # noqa: BLE001 — count best-effort
-                    _nbb = 1
+            if _cbars and kind == "text":
+                # Cell-claimed bars only: a map bar the verdict rejected
+                # is a genuine admission failure. Stray ln.bars (a
+                # neighbor row's bar riding a line) that the verdict
+                # correctly rejects stay silent, as before the ledger.
+                # Count distinct bars the way merged lines do.
+                _seen2: set = set()
+                for _b in list(_cbars) + [
+                        _bb for ln in text_lines
+                        for _bb in (getattr(ln, "bars", None) or [])]:
+                    _k2 = _bar_key(_b)
+                    if _k2 is not None:
+                        _seen2.add(_k2)
+                _nbb = len(_seen2)
                 _unresolved.append({
                     "cell": [int(ri), int(ci)],
                     "stage": "admission" if _nbb <= 1 else "deferred",
@@ -1186,6 +1189,18 @@ def _typed_table_rows(
     return typed_rows, _unresolved
 
 
+def _bar_key(bar):
+    """Identity of one bar across extraction variants (raw tiles vs
+    stitched runs name the same ink with sub-point drift). Shared by
+    the merged-line union and the ledger count so both see the same
+    bar list. None when unparseable."""
+    try:
+        return (round(float(bar[0]), 1), round(float(bar[1]), 1),
+                round(float(bar[2]), 1))
+    except (TypeError, ValueError, IndexError):
+        return None
+
+
 def _merged_cell_line(text_lines: list, extra_bars=()) -> object:
     """One synthetic line from a cell's lines (span-level assembly).
 
@@ -1209,12 +1224,6 @@ def _merged_cell_line(text_lines: list, extra_bars=()) -> object:
     # (stitched runs) name the same ink with sub-point y drift —
     # dedupe by rounded geometry so the single-stack gate counts
     # vincula, not extraction variants.
-    def _barkey(b):
-        try:
-            return (round(float(b[0]), 1), round(float(b[1]), 1),
-                    round(float(b[2]), 1))
-        except (TypeError, ValueError, IndexError):
-            return None
     _seen: set = set()
     _bars: list = []
     for b in ([b for ln in text_lines for b in getattr(ln, "bars", []) or []]
@@ -1223,7 +1232,7 @@ def _merged_cell_line(text_lines: list, extra_bars=()) -> object:
             _t = tuple(float(v) for v in b)
         except (TypeError, ValueError):
             continue
-        _k = _barkey(b)
+        _k = _bar_key(b)
         if _k is not None and _k in _seen:
             continue
         if _k is not None:
