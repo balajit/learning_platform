@@ -1026,6 +1026,7 @@ def _typed_table_rows(
 
     typed_rows: list[dict] = []
     n_cols = max(len(x_bands), max((len(r) for r in cells), default=0))
+    _unresolved: list = []
     _mg = getattr(block, "lined_group", None) or getattr(block, "matrixed_group", None)
     _span_w: dict[tuple[int, int], int] = {}
     try:
@@ -1088,6 +1089,8 @@ def _typed_table_rows(
                     rect = None
             fig = _figure_in_cell(rect)
             text_lines = [ln for ln in lines if ln.text.strip()]
+            _had_bars = bool(_cbars) or any(
+                getattr(ln, "bars", None) for ln in text_lines)
             if _cell_is_equation(text_lines, extra_bars=_cbars):
                 kind = "equation"
             elif fig is not None and not text_lines:
@@ -1096,6 +1099,20 @@ def _typed_table_rows(
                 kind = "mixed"
             else:
                 kind = "text"
+            if _had_bars and kind == "text":
+                # Considered but not admitted: single bar that failed
+                # the tightness verdict (needs review), multi-bar
+                # deferred to multi-stack assembly (known limit).
+                try:
+                    _nbb = len(_cbars) + sum(
+                        1 for ln in text_lines for _ in (getattr(ln, "bars", None) or []))
+                except Exception:  # noqa: BLE001 — count best-effort
+                    _nbb = 1
+                _unresolved.append({
+                    "cell": [int(ri), int(ci)],
+                    "stage": "admission" if _nbb <= 1 else "deferred",
+                    "bars": [[float(v) for v in b] for b in _cbars],
+                })
             if kind == "equation":
                 # Fraction halves often extract as separate lines
                 # ('1' over '2' of 1/2): interleave spans positionally
@@ -1105,20 +1122,42 @@ def _typed_table_rows(
                 # assemble from geometry alone (fragment marks earned
                 # against foreign baselines would block base-hood and
                 # land the stack's own ink flat, e.g. 's2' for s²);
-                # shared spans carry the verdict into both latex paths.
+                # stripping runs on copies — shared spans keep their
+                # marks for the content runs below.
                 _merged_pre = _merged_cell_line(text_lines,
                                                 extra_bars=_cbars)
                 if getattr(_merged_pre, "bars", None):
+                    _asm_spans = []
                     for _s in _merged_pre.spans or []:
                         try:
-                            _s.script_role = "none"
+                            _c = _s.model_copy()
                         except Exception:  # noqa: BLE001 — plain spans
-                            continue
+                            try:
+                                import copy as _copymod
+                                _c = _copymod.copy(_s)
+                            except Exception:  # noqa: BLE001 — keep as is
+                                _c = _s
+                        if hasattr(_c, "script_role"):
+                            _c.script_role = "none"
+                        _asm_spans.append(_c)
+                    _merged_pre.spans = _asm_spans
                 if len(text_lines) == 1:
                     latex = _equation_latex(text_lines[0], math_tree=math_tree).strip()
                 else:
                     latex = _equation_latex(
                         _merged_pre, math_tree=math_tree).strip()
+                # Unresolved ledger: a considered bar that did not
+                # conclude — admitted but flat (assembly failed), or
+                # assembled without structure. Reported per cell, never
+                # silent; the transcription gate decides if it matters.
+                if getattr(_merged_pre, "bars", None) and "\\frac" not in (latex or ""):
+                    _unresolved.append({
+                        "cell": [int(ri), int(ci)],
+                        "stage": "assembly",
+                        "bars": [[float(v) for v in b]
+                                 for b in _merged_pre.bars],
+                        "latex": latex or "",
+                    })
                 content = _block_runs(SimpleNamespace(lines=text_lines), sep=" ")
                 meta: dict = {"kind": kind, "latex": latex or None}
             elif kind in ("image", "mixed"):
@@ -1144,7 +1183,7 @@ def _typed_table_rows(
                 "row_span": _h,
             })
         typed_rows.append({"cells": row_cells, "is_header": ri == 0, "metadata": {}})
-    return typed_rows
+    return typed_rows, _unresolved
 
 
 def _merged_cell_line(text_lines: list, extra_bars=()) -> object:
@@ -1166,16 +1205,36 @@ def _merged_cell_line(text_lines: list, extra_bars=()) -> object:
     first = text_lines[0]
     xs = [s.bbox[0] for s in spans] + [s.bbox[2] for s in spans]
     ys = [s.bbox[1] for s in spans] + [s.bbox[3] for s in spans]
+    # One rule, one entry: line-bound bars (raw tiles) and map bars
+    # (stitched runs) name the same ink with sub-point y drift —
+    # dedupe by rounded geometry so the single-stack gate counts
+    # vincula, not extraction variants.
+    def _barkey(b):
+        try:
+            return (round(float(b[0]), 1), round(float(b[1]), 1),
+                    round(float(b[2]), 1))
+        except (TypeError, ValueError, IndexError):
+            return None
+    _seen: set = set()
+    _bars: list = []
+    for b in ([b for ln in text_lines for b in getattr(ln, "bars", []) or []]
+              + [b for b in (extra_bars or [])]):
+        try:
+            _t = tuple(float(v) for v in b)
+        except (TypeError, ValueError):
+            continue
+        _k = _barkey(b)
+        if _k is not None and _k in _seen:
+            continue
+        if _k is not None:
+            _seen.add(_k)
+        _bars.append(_t)
     return SimpleNamespace(
         spans=spans,
         bbox=(min(xs), min(ys), max(xs), max(ys)),
         grid_row=int(getattr(first, "grid_row", -1)),
         grid_col=int(getattr(first, "grid_col", -1)),
-        bars=sorted({tuple(float(v) for v in b)
-                     for ln in text_lines
-                     for b in getattr(ln, "bars", []) or []}
-                    | {tuple(float(v) for v in b)
-                       for b in (extra_bars or [])}),
+        bars=sorted(_bars),
     )
 
 
@@ -1249,8 +1308,9 @@ def _lined_field_group_node(
         grid_rows = list(getattr(mg, "grid_rows", []) or [])
         row_bands = [tuple(b) for b in (getattr(mg, "row_bands", []) or [])]
         headers = [str(c or "") for c in (cells[0] if cells else [])]
-        rows = _typed_table_rows(layout, block, cells, x_bands, grid_rows, row_bands,
-                                  math_tree=math_tree)
+        rows, _unresolved_cells = _typed_table_rows(
+            layout, block, cells, x_bands, grid_rows, row_bands,
+            math_tree=math_tree)
         col_count = len(x_bands) or (len(headers) if headers else 0)
         row_count = len(rows)
         grid = None
@@ -1286,6 +1346,8 @@ def _lined_field_group_node(
                 "x_bands": [list(b) for b in x_bands],
                 "grid_rows": list(grid_rows),
                 **({"grid": grid} if grid is not None else {}),
+                **({"unresolved": _unresolved_cells}
+                   if _unresolved_cells else {}),
             },
         },
         "page": layout.page_no,
