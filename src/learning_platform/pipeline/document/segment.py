@@ -1052,6 +1052,64 @@ def _rule_cross_verified(
     return False
 
 
+def _bar_above(span, ry: float) -> bool:
+    """Span sits tight above the bar (numerator side). Same per-span
+    tests the binder uses, factored for reuse: marked scripts by
+    displacement, full-size ink by thirds-kiss (padding, not strike).
+    No row/grid knowledge — pure span-vs-bar geometry.
+    """
+    try:
+        if not span.text.strip():
+            return False
+        _ = (span.bbox[0], span.bbox[1], span.bbox[2], span.bbox[3])
+    except (TypeError, IndexError, AttributeError):
+        return False
+    if getattr(span, "script_role", "none") != "none":
+        try:
+            _stol = decoration_gap_tol(span.size)
+            return (span.bbox[3] <= ry + _stol
+                    and ry - span.bbox[3] <= decoration_under(span.size))
+        except (TypeError, ValueError):
+            return False
+    try:
+        _h = max(span.bbox[3] - span.bbox[1], 0.1)
+        _sz = max(float(span.size or 0.0), 0.1)
+        _htol = decoration_gap_tol(_sz)
+        _kiss = max(_htol, _h / 3.0)
+        return (span.bbox[3] <= ry + _kiss
+                and -_kiss <= ry - span.bbox[3] <= decoration_tight(_sz))
+    except (TypeError, ValueError, IndexError):
+        return False
+
+
+def _bar_below(span, ry: float) -> bool:
+    """Span sits tight below the bar (denominator side). Mirror of
+    :func:`_bar_above`; same reuse contract.
+    """
+    try:
+        if not span.text.strip():
+            return False
+        _ = (span.bbox[0], span.bbox[1], span.bbox[2], span.bbox[3])
+    except (TypeError, IndexError, AttributeError):
+        return False
+    if getattr(span, "script_role", "none") != "none":
+        try:
+            _stol = decoration_gap_tol(span.size)
+            return (span.bbox[1] >= ry - _stol
+                    and span.bbox[1] - ry <= decoration_over(span.size))
+        except (TypeError, ValueError):
+            return False
+    try:
+        _h = max(span.bbox[3] - span.bbox[1], 0.1)
+        _sz = max(float(span.size or 0.0), 0.1)
+        _htol = decoration_gap_tol(_sz)
+        _kiss = max(_htol, _h / 3.0)
+        return (span.bbox[1] >= ry - _kiss
+                and -_kiss <= span.bbox[1] - ry <= decoration_over(_h))
+    except (TypeError, ValueError, IndexError):
+        return False
+
+
 def _is_fraction_bar(rule: tuple[float, float, float, float],
                      lines: list) -> bool:
     """True when ink stacks directly above AND below the rule at
@@ -1076,38 +1134,17 @@ def _is_fraction_bar(rule: tuple[float, float, float, float],
         except (TypeError, ValueError):
             _lr = -1
         for s in ln.spans:
-            if not s.text.strip():
+            try:
+                sx0, _, sx1, _ = s.bbox[0], s.bbox[1], s.bbox[2], s.bbox[3]
+            except (TypeError, IndexError, AttributeError):
                 continue
-            sx0, _, sx1, _ = s.bbox[0], s.bbox[1], s.bbox[2], s.bbox[3]
             ov = min(sx1, rx1) - max(sx0, rx0)
             if ov < strike_overlap(sx1 - sx0):
                 continue
-            if getattr(s, "script_role", "none") != "none":
-                _stol = decoration_gap_tol(s.size)
-                if (s.bbox[3] <= ry + _stol
-                    and ry - s.bbox[3] <= decoration_under(s.size)):
-                    above_rows.add(_lr)
-                if (s.bbox[1] >= ry - _stol
-                    and s.bbox[1] - ry <= decoration_over(s.size)):
-                    below_rows.add(_lr)
-            else:
-                # Full-size ink: tight to the bar on its side, within a
-                # fraction of the span's own height — underline-depth
-                # below, strikethrough-depth through, nothing looser.
-                # Box thirds: a kiss reaching at most the edge third
-                # counts as padding (extraction boxes bleed ~that far),
-                # not struck-through glyph — mid-box crossing still
-                # rejects, so no single sub-point measurement vetoes.
-                _h = max(s.bbox[3] - s.bbox[1], 0.1)
-                _sz = max(float(s.size or 0.0), 0.1)
-                _htol = decoration_gap_tol(_sz)
-                _kiss = max(_htol, _h / 3.0)
-                if (s.bbox[3] <= ry + _kiss
-                    and -_kiss <= ry - s.bbox[3] <= decoration_tight(_sz)):
-                    above_rows.add(_lr)
-                if (s.bbox[1] >= ry - _kiss
-                    and -_kiss <= s.bbox[1] - ry <= decoration_over(_h)):
-                    below_rows.add(_lr)
+            if _bar_above(s, ry):
+                above_rows.add(_lr)
+            if _bar_below(s, ry):
+                below_rows.add(_lr)
     if not above_rows or not below_rows:
         return False
     if -1 in above_rows or -1 in below_rows:
