@@ -36,9 +36,10 @@ def test_equation_page_vec_and_frac_latex() -> None:
     # Print-verified by zoom (stacked vincula, no slash ink): eq2 is
     # three stacked fracs (v-v0)/t = dv/t = dv/dt; eq6 stacks (v0+v)/2;
     # eq7 stacks (cancelled v0+v)/2 = (0+v)/2 = v/2 = half-v. Residuals
-    # owned, not hidden: tree eq6 leaves +v outside the numerator, and
-    # both paths juxtapose the trailing stacked half (1 2 v) instead
-    # of assembling it — Layer-3 assembly debt.
+    # owned, not hidden: tree eq6 leaves +v outside the numerator.
+    # (Was: both paths juxtaposed the trailing stacked half (1 2 v) —
+    # Layer-3 debt, cleared when the binder learned box-thirds kiss:
+    # the bar sits in the glyph's padding third, not through its ink.)
     legacy = [
         r"d = v_{ave.} t = \frac{1}{2} vt \to \vec{d} = \frac{1}{2} vt = \frac{1}{2} (at) t = \frac{1}{2} at^{2}",
         r"\vec{d} = \vec{v}_{o} t + \frac{1}{2} \vec{a} t^{2}",
@@ -48,12 +49,12 @@ def test_equation_page_vec_and_frac_latex() -> None:
         r"v = at",
         r"v_{ave.} = v 0 / 2 + v",
         r"v_{ave.} = \cancel{\frac{v_{0}+v}{2}} = "
-        r"\frac{0+v}{2} = \frac{v}{2} = 1 2 v",
+        r"\frac{0+v}{2} = \frac{v}{2} = \frac{1}{2} v",
     ]
     treed = list(legacy)
     treed[6] = r"v_{ave.} = \frac{v0}{2} + v"
     treed[7] = (r"v_{ave.} = \frac{\cancel{v_{0}}+v}{2} = "
-                r"\frac{0+v}{2} = \frac{v}{2} = 1 2 v")
+                r"\frac{0+v}{2} = \frac{v}{2} = \frac{1}{2} v")
     for tree, want in ((False, legacy), (True, treed)):
         nodes = _run("e_equations.pdf", tree=tree)
         got = [n["content"]["latex"]

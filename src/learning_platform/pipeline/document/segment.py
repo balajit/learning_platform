@@ -1094,14 +1094,19 @@ def _is_fraction_bar(rule: tuple[float, float, float, float],
                 # Full-size ink: tight to the bar on its side, within a
                 # fraction of the span's own height — underline-depth
                 # below, strikethrough-depth through, nothing looser.
+                # Box thirds: a kiss reaching at most the edge third
+                # counts as padding (extraction boxes bleed ~that far),
+                # not struck-through glyph — mid-box crossing still
+                # rejects, so no single sub-point measurement vetoes.
                 _h = max(s.bbox[3] - s.bbox[1], 0.1)
                 _sz = max(float(s.size or 0.0), 0.1)
                 _htol = decoration_gap_tol(_sz)
-                if (s.bbox[3] <= ry + _htol
-                    and 0 <= ry - s.bbox[3] <= decoration_tight(_sz)):
+                _kiss = max(_htol, _h / 3.0)
+                if (s.bbox[3] <= ry + _kiss
+                    and -_kiss <= ry - s.bbox[3] <= decoration_tight(_sz)):
                     above_rows.add(_lr)
-                if (s.bbox[1] >= ry - _htol
-                    and 0 <= s.bbox[1] - ry <= decoration_over(_h)):
+                if (s.bbox[1] >= ry - _kiss
+                    and -_kiss <= s.bbox[1] - ry <= decoration_over(_h)):
                     below_rows.add(_lr)
     if not above_rows or not below_rows:
         return False

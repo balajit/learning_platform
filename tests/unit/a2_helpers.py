@@ -38,8 +38,9 @@ def _norm_cell(s, grouping=True):
     # grouping spaces ('6.022140 76', '9.806 65', '(80) 10') are
     # print-faithful and the transcription carries them. Fold U+2212
     # to ASCII minus (print minus sign; fusion folds it, the tree
-    # preserves native).
-    s = s.replace("−", "-")
+    # preserves native) and U+2219 to middle dot (extractor glyph for
+    # the print middot; same class as the minus fold).
+    s = s.replace("−", "-").replace("∙", "·")
     # KaTeX-equivalent spacing: '\times'/'\cdot'/middle-dot join
     # spaced at top level, so print-tight ('3.00×10⁸', 'J·s') and
     # spaced ('3.00 × 10⁸', 'J · s') compare equal — the ink order is
