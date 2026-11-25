@@ -56,11 +56,18 @@ def _project_table_c():
                 except StopIteration:
                     cells.append("")
                     continue
-                cells.append(
-                    _norm_cell(
-                        "".join(x.get("text", "") for x in cc.get("content", [])), grouping=False
+                # Equation-kind cells project their latex (the pipeline's
+                # interpretation); text cells project joined run text.
+                _md = cc.get("metadata") or {}
+                if _md.get("kind") == "equation" and _md.get("latex"):
+                    cells.append(_norm_cell(_md["latex"], grouping=False))
+                else:
+                    cells.append(
+                        _norm_cell(
+                            "".join(x.get("text", "") for x in cc.get("content", [])),
+                            grouping=False,
+                        )
                     )
-                )
         grid.append(cells)
     rows = [cells for cells in grid if any(cells)]
     return {"headers": headers, "rows": rows}

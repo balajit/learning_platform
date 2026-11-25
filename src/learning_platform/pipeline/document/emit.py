@@ -956,6 +956,40 @@ def _typed_table_rows(
             return False
         if all(ln.is_display_math for ln in text_lines):
             return True
+        # Bar-bound stack: a bound vinculum with tight ink above and
+        # below (the same predicate the segment binder used, evaluated
+        # on the merged cell line) — stacked halves form \frac via
+        # _merged_cell_line + _equation_latex. Phase 2 bar-side
+        # assignment guarantees the halves share this cell.
+        try:
+            from learning_platform.pipeline.document import (
+                segment as _segment_mod,
+            )
+        except Exception:  # noqa: BLE001 — typing degrades to text
+            _segment_mod = None
+        if _segment_mod is not None:
+            try:
+                _merged = _merged_cell_line(text_lines)
+                _bbars = list(getattr(_merged, "bars", []) or [])
+                # Single-stack only: the assembler's contract covers one
+                # vinculum with tight halves above/below. Multi-bar
+                # cells (nested/stacked mega-fractions) stay text until
+                # the tree proves multi-stack assembly — admitting them
+                # now emits confident mis-nestings (\frac{A^{2}}{m}
+                # \frac{·}{2·} ...), worse than honest flat text.
+                if len(_bbars) == 1:
+                    try:
+                        _bar0 = _bbars[0]
+                        _rule = (float(_bar0[0]), float(_bar0[1]),
+                                 float(_bar0[2]), float(_bar0[3]))
+                    except (TypeError, ValueError, IndexError):
+                        _rule = None
+                    if (_rule is not None
+                            and _segment_mod._is_fraction_bar(
+                                _rule, [_merged])):
+                        return True
+            except Exception:  # noqa: BLE001 — never blocks typing
+                pass
         # Display-math lines stayed home (group owns its ink): admit by the
         # same rule the merge gate uses — relation with operands on both
         # sides, never a narrating sentence.
