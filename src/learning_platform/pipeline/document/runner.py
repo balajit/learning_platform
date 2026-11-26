@@ -227,7 +227,7 @@ def extract_page_layout(page, abs_path: str,
     # Lattice regions once per page: shared by the chain (via resolve) and
     # the repair path below, so the fence holds everywhere with one detect.
     table_regions = find_table_regions(page)
-    layout = resolve_page(detect_page(segment_page(page), page), page)
+    layout = resolve_page(detect_page(segment_page(page, doc_id=abs_path), page), page)
     layout = verify_layout(abs_path, layout)
     first = count_issues(layout)
     history = [{"attempt": 1, "issues": first, "families": [],

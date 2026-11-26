@@ -58,11 +58,19 @@ def _norm_cell(s, grouping=True):
     # (both sides symmetrically, so real digit diffs still fail).
     # The grouping flag is retained for call compatibility; single
     # word spaces ('newton volt') are always preserved. NOTE: the
-    # digit regex below strips ALL digit-space-digit, including
-    # value-separating spaces ('6.67 10' -> '6.6710') — broader than
-    # grouping-only. Narrowing it needs a full pin run to prove no
-    # green pin depended on the over-strip; until then this is a
-    # known masking risk, documented not hidden.
+    # digit regex below strips a digit-space-digit gap only beside a
+    # complete SI group: 3 digits immediately left or right of the gap
+    # ('299 792 458', '1 000', '9.806 65', '6.673 84(80)',
+    # '10 973731.6'). 3 is the notation's own group width (thousands /
+    # thousandths), not a tuned threshold — same class as the 2-letter
+    # prose bar. Value separators ('6.67 10', juxtaposed sci notation
+    # with the operator dropped) never sit beside a 3-group, so they
+    # survive; fusing those would merge two values. Narrowed
+    # 2026-11-25 after inventorying every digit gap on exact B/C/D
+    # truth + emitted cells (all L>=3-or-R>=3 gaps are grouping) with
+    # the full transcription + pin batteries green. Accepted residual:
+    # adjacent values where either side runs 3+ digits ('100 200')
+    # still fuse — spacing is deprioritized.
     # Fold U+2212 to ASCII minus (print minus sign; fusion folds it,
     # preserves native) and U+2219 to middle dot (extractor glyph for
     # the print middot; same class as the minus fold).
@@ -92,7 +100,7 @@ def _norm_cell(s, grouping=True):
     # on the joined line (not per part): a group can straddle an
     # emit line-break ('1 000  100' arrives as two parts), and
     # stripping per part misses it on one side only.
-    joined = re.sub(r"(?<=\d) (?=\d)", "", joined)
+    joined = re.sub(r"(?<=\d{3}) (?=\d)|(?<=\d) (?=\d{3})", "", joined)
     # Join-spacing relaxation: the source preserves spaces where
     # possible (renderers join de-glued tokens with uniform spaces,
     # and emit joins lines the same way), so a single space counts

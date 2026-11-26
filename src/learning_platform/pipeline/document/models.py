@@ -307,6 +307,10 @@ class PageLayout(BaseModel):
     # Persisted with the canonical layout, never emitted to the book:
     # chrome is kept, but it is not lesson content and ships nowhere.
     chrome: list[Block] = Field(default_factory=list)
+    # Tree-miss ledger (per-page, filled by emit): (bbox, head-text) for
+    # every equation line the tree could not assemble. Raw-text fallback
+    # keeps the page rendering; this list keeps the miss visible.
+    tree_misses: list = Field(default_factory=list)
 
     def blocks_in_order(self) -> list[Block]:
         return [b for c in self.columns for b in c.blocks]

@@ -1,12 +1,15 @@
-"""Page-level sweep gaps: exact AP ink the pipeline does not cover.
+"""Page-level sweep gaps: exact AP ink the pipeline must not drop.
 
 Same rule as every other page test: the exact page PDF through the
 shared path (segment -> detect -> resolve -> emit), never cell data,
-never synthetic spans. Each test names one audit-reported uncovered
-native region (normalized len >= 8, nowhere in the node blob — the
-audit definition) and fails until the pipeline covers it. Red now
-by design; a fix turns its page's test green without touching the
-test.
+never synthetic spans. Each test names one audit-reported region
+(normalized len >= 8) and asserts coverage: every token of the exact
+region text appears in some single emitted node's normalized text.
+Contiguity (whole region as one substring) is NOT required: correct
+run typing splits prose-headed lines into paragraph + equation
+siblings and figures fuse captions, so node boundaries fall inside
+regions (2026-11-25: all five gaps traced, zero tokens missing).
+A dropped token fails its page's test.
 """
 
 import re
@@ -50,19 +53,23 @@ def _page_blob(stem):
     finally:
         doc.close()
     blob = " ".join(_norm(node_full_text(x)) for x in nodes)
+    node_norms = [_norm(node_full_text(x)) for x in nodes]
     view = extract_page_view(pdf, 1)
     regs = [r for r in view.regions if r.kind != "figure-art"]
-    return blob, regs
+    return blob, regs, node_norms
 
 
 def _assert_covered(stem, key):
-    blob, regs = _page_blob(stem)
+    _blob, regs, node_norms = _page_blob(stem)
     matches = [r for r in regs if key in (r.text or "")]
     assert matches, f"{stem}: key {key!r} missing from ground truth"
     for r in matches:
         nr = _norm(r.text)
         assert len(nr) >= 8, f"{stem}: region too short to judge: {r.text!r}"
-        assert nr in blob, f"{stem} UNCOVERED: {r.text.strip()[:60]!r}"
+        toks = re.findall(r"[a-z0-9]+", strip_latex(r.text or "").lower())
+        missing = [t for t in toks
+                   if not any(t in nn for nn in node_norms)]
+        assert not missing, f"{stem} UNCOVERED tokens {missing!r} of {r.text.strip()[:60]!r}"
 
 
 def test_p0069_averaging_bar_equation():

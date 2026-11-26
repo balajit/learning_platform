@@ -201,10 +201,13 @@ def main():
         tot_add += add
         tot_unhomed += len(unhomed)
         tot_uncovered += len(uncovered)
+        _misses = [list(m) for m in (getattr(lay, "tree_misses", None) or [])]
         pages.append({'page': pno, 'native_words': sum(nw.values()),
                       'dropped': drop, 'added': add, 'unhomed': len(unhomed),
                       'unhomed_texts': unhomed[:5], 'uncovered': len(uncovered),
                       'uncovered_texts': uncovered[:5],
+                      'tree_misses': len(_misses),
+                      'tree_miss_texts': [str(m[1])[:60] for m in _misses[:5]],
                       'misplaced': len(misplaced),
                       'misplaced_texts': misplaced[:5],
                       'miss_tok_n': sum(v for _, v in miss_tok),
@@ -253,6 +256,10 @@ def main():
     print('pages w/ UNCOVERED ink:', [(p['page'], p['uncovered']) for p in wu2[:8]])
     for p in wu2[:3]:
         print(f"  p{p['page']} uncovered:", p['uncovered_texts'][:3])
+    wu4 = [p for p in pages if p.get('tree_misses')]
+    print('pages w/ TREE MISSES:', [(p['page'], p['tree_misses']) for p in wu4[:8]])
+    for p in wu4[:3]:
+        print(f"  p{p['page']} tree misses:", p['tree_miss_texts'][:3])
     wu3 = [p for p in pages if p.get('misplaced')]
     print('pages w/ MISPLACED ink:', [(p['page'], p['misplaced']) for p in wu3[:8]])
     for p in wu3[:3]:

@@ -106,6 +106,7 @@ def emit_nodes(layout: PageLayout) -> list[dict]:
     Single renderer: the PEMDAS tree assembles every equation line.
     """
     nodes: list[dict] = []
+    layout.tree_misses = []
     order = 0
     for ci, col in enumerate(layout.columns):
         for bi, block in enumerate(col.blocks):
@@ -193,84 +194,76 @@ def emit_nodes(layout: PageLayout) -> list[dict]:
                         order += 1
             elif block.kind in (BlockKind.LINED_FIELD_GROUP, getattr(BlockKind, "MATRIXED_GROUP", "matrixed-group")):
                 nodes.append(_lined_field_group_node(
-                    layout, block, group, True, order, column_no=ci))
+                    layout, block, group, True, order, column_no=ci,
+                    misses=layout.tree_misses))
                 order += 1
             elif block.kind == BlockKind.BULLET_LIST:
                 nodes.append(_list_node(layout, block, group, False, order, column_no=ci))
                 order += 1
             elif block.kind == BlockKind.HEADING:
+                _pairs = [_split_line_for_emit(ln) for ln in block.lines]
                 if (block.lines and all(getattr(ln, "math_track", False) for ln in block.lines)
-                        and all(is_display_math_line(list(getattr(ln, "spans", None) or []),
-                                                     getattr(ln, "bars", ())) for ln in block.lines)):
-                    # Math track + display shape: every line carries math ink
-                    # AND reads as display math (relation or math-majority
-                    # without prose words). The heading label is a fallback
-                    # misclassification. Route per-line through the equation
-                    # renderer (text fallback mirrors EQUATION_SET below).
-                    # Prose-with-inline-math stays a heading: the display
-                    # gate (not bare math-track) decides.
-                    for ln in block.lines:
-                        latex = (_equation_latex(ln).strip()
-                                 or ln.text.strip())
+                        and all(is_display_math_line(list(getattr(_w, "spans", None) or []),
+                                                     getattr(_w, "bars", ())) for _, _w in _pairs)):
+                    # Math track + display shape on the math remainder:
+                    # run typing first (prose head splits off), the display
+                    # gate judges the remainder — never the glued whole.
+                    for _ln, (_head, _w) in zip(block.lines, _pairs):
+                        if _head is not None:
+                            order = _emit_head_paragraph(
+                                _head, _ln, layout, group, order, nodes,
+                                column_no=ci)
+                        latex = (_equation_latex(_w, layout.tree_misses).strip()
+                                 or _w.text.strip())
                         nodes.append(_equation_node(
-                            layout, latex, ln.bbox, group, True, order,
-                            column_no=ci, spans=getattr(ln, "spans", ()),
-                            bars=getattr(ln, "bars", ())))
+                            layout, latex, _w.bbox, group, True, order,
+                            column_no=ci, spans=getattr(_w, "spans", ()),
+                            bars=getattr(_w, "bars", ())))
                         order += 1
                 else:
                     nodes.append(_heading_node(layout, block, group, False, order, column_no=ci))
                     order += 1
             elif block.kind == BlockKind.EQUATION_SET:
                 for ln in block.lines:
-                    _head, _rest = _split_prose_head(
-                        list(getattr(ln, "spans", None) or []))
-                    if _head and hasattr(ln, "model_copy"):
+                    _head, _w = _split_line_for_emit(ln)
+                    if _head is not None:
                         # Run typing: prose head emits as its own paragraph
                         # node (ink conserved, never dropped, never latexed);
-                        # the math remainder assembles alone below. Real
-                        # models throughout (validators run on copies).
-                        _hb = _line_bbox(list(_head))
-                        try:
-                            _hl = ln.model_copy(update={
-                                "spans": list(_head), "bbox": _hb})
-                            _pb = Block(kind=BlockKind.PROSE, lines=[_hl],
-                                        bbox=_hb)
-                        except Exception:  # noqa: BLE001 — never blocks emit
-                            _hl, _pb = None, None
-                        if _hl is not None and _pb is not None:
-                            nodes.append(_paragraph_node(
-                                layout, _pb, group, False, order,
-                                text=_hl.text.strip(), column_no=ci))
-                            order += 1
-                            try:
-                                ln = ln.model_copy(update={
-                                    "spans": list(_rest)})
-                            except Exception:  # noqa: BLE001
-                                pass
-                    latex = (_equation_latex(ln).strip()
+                        # the math remainder assembles alone below.
+                        order = _emit_head_paragraph(
+                            _head, ln, layout, group, order, nodes,
+                            column_no=ci)
+                        ln = _w
+                    latex = (_equation_latex(ln, layout.tree_misses).strip()
                              or ln.text.strip())
                     nodes.append(_equation_node(layout, latex, ln.bbox, group, True, order,
                                                    column_no=ci, spans=getattr(ln, "spans", ()),
                                                    bars=getattr(ln, "bars", ())))
                     order += 1
             else:
-                # Math track, gated by the display-line classifier: every
-                # line math-tracked AND display-math routes per-line through
+                # Math track, gated by the display-line classifier on the math
+                # remainder: run typing first, then every remainder
+                # math-tracked AND display-math routes per-line through
                 # the equation renderer. The bare all-lines test overreached
                 # (p1393: 9 'where…'-sentences became KaTeX English); the
                 # classifier keeps prose-with-inline-math in prose while
                 # real display lines ('L = …', fraction rows) route out.
+                _pairs = [_split_line_for_emit(ln) for ln in block.lines]
                 if (block.lines and all(getattr(ln, "math_track", False) for ln in block.lines)
                         and all(is_display_math_line(
-                            list(getattr(ln, "spans", None) or []),
-                            getattr(ln, "bars", ())) for ln in block.lines)):
-                    for ln in block.lines:
-                        latex = (_equation_latex(ln).strip()
-                                 or ln.text.strip())
+                            list(getattr(_w, "spans", None) or []),
+                            getattr(_w, "bars", ())) for _, _w in _pairs)):
+                    for _ln, (_head, _w) in zip(block.lines, _pairs):
+                        if _head is not None:
+                            order = _emit_head_paragraph(
+                                _head, _ln, layout, group, order, nodes,
+                                column_no=ci)
+                        latex = (_equation_latex(_w, layout.tree_misses).strip()
+                                 or _w.text.strip())
                         nodes.append(_equation_node(
-                            layout, latex, ln.bbox, group, True, order,
-                            column_no=ci, spans=getattr(ln, "spans", ()),
-                            bars=getattr(ln, "bars", ())))
+                            layout, latex, _w.bbox, group, True, order,
+                            column_no=ci, spans=getattr(_w, "spans", ()),
+                            bars=getattr(_w, "bars", ())))
                         order += 1
                     continue
                 text = "\n".join(ln.text for ln in block.lines).strip()
@@ -843,10 +836,10 @@ def _table_node(layout: PageLayout, block: Block, group: str, anchor: bool, orde
                     try:
                         if len(_grp) == 1:
                             _lx = _equation_latex(
-                                _grp[0]).strip()
+                                _grp[0], layout.tree_misses).strip()
                         else:
                             _lx = _equation_latex(
-                                _merged_cell_line(_grp)).strip()
+                                _merged_cell_line(_grp), layout.tree_misses).strip()
                     except Exception:  # noqa: BLE001 — fall back below
                         _lx = ""
                     if _lx:
@@ -913,6 +906,7 @@ def _typed_table_rows(
     x_bands: list[tuple],
     grid_rows: list[int],
     row_bands: list[tuple],
+    misses: list | None = None,
 ) -> list[dict]:
     """Typed cell content for a matrixed (line-drawn) grid.
 
@@ -960,7 +954,8 @@ def _typed_table_rows(
     except Exception:  # noqa: BLE001 — typing degrades to text, never blocks emit
         _resolve_mod = None
 
-    def _cell_is_equation(text_lines: list, extra_bars=()) -> bool:
+    def _cell_is_equation(text_lines: list, extra_bars=(),
+                                misses: list | None = None) -> bool:
         if not text_lines:
             return False
         if all(ln.is_display_math for ln in text_lines):
@@ -1022,7 +1017,7 @@ def _typed_table_rows(
                         # path the cell will use, else honest text.
                         try:
                             _trial = _equation_latex(
-                                _merged).strip()
+                                _merged, misses).strip()
                         except Exception:  # noqa: BLE001 — trial fails: text
                             _trial = ""
                         if _trial.count("\\frac{") >= len(_rules):
@@ -1121,7 +1116,8 @@ def _typed_table_rows(
                     rect = None
             fig = _figure_in_cell(rect)
             text_lines = [ln for ln in lines if ln.text.strip()]
-            if _cell_is_equation(text_lines, extra_bars=_cbars):
+            if _cell_is_equation(text_lines, extra_bars=_cbars,
+                                   misses=misses):
                 kind = "equation"
             elif fig is not None and not text_lines:
                 kind = "image"
@@ -1177,10 +1173,10 @@ def _typed_table_rows(
                         _asm_spans.append(_c)
                     _merged_pre.spans = _asm_spans
                 if len(text_lines) == 1:
-                    latex = _equation_latex(text_lines[0]).strip()
+                    latex = _equation_latex(text_lines[0], misses).strip()
                 else:
                     latex = _equation_latex(
-                        _merged_pre).strip()
+                        _merged_pre, misses).strip()
                 # Unresolved ledger: a considered bar that did not
                 # conclude — admitted but flat (assembly failed), or
                 # assembled without structure. Reported per cell, never
@@ -1333,6 +1329,7 @@ def _table_cell_runs(text_lines: list) -> list[dict]:
 
 def _lined_field_group_node(
     layout: PageLayout, block: Block, group: str, anchor: bool, order: int, column_no: int = 0,
+    misses: list | None = None,
 ) -> dict:
     """MatrixedGroup mapped as a canonical table node.
 
@@ -1349,7 +1346,8 @@ def _lined_field_group_node(
         row_bands = [tuple(b) for b in (getattr(mg, "row_bands", []) or [])]
         headers = [str(c or "") for c in (cells[0] if cells else [])]
         rows, _unresolved_cells = _typed_table_rows(
-            layout, block, cells, x_bands, grid_rows, row_bands)
+            layout, block, cells, x_bands, grid_rows, row_bands,
+            misses=misses)
         col_count = len(x_bands) or (len(headers) if headers else 0)
         row_count = len(rows)
         grid = None
@@ -1925,16 +1923,58 @@ def _split_prose_head(spans: list) -> tuple:
     return _head, _rest
 
 
-def _equation_latex(ln) -> str:
+def _split_line_for_emit(ln) -> tuple:
+    """Run-type one line: (head|None, work-line with math remainder).
+
+    Shared by every equation-routed branch (HEADING, EQUATION_SET,
+    else math-track) so run typing is one law, not three copies.
+    No thresholds: delegates to _split_prose_head; the copy keeps
+    math_track/bars/bbox, only spans narrow to the remainder.
+    """
+    try:
+        _head, _rest = _split_prose_head(
+            list(getattr(ln, "spans", None) or []))
+    except Exception:  # noqa: BLE001 — split never blocks emit
+        return None, ln
+    if _head and hasattr(ln, "model_copy"):
+        try:
+            return _head, ln.model_copy(update={"spans": list(_rest)})
+        except Exception:  # noqa: BLE001 — fall through unsplit
+            return None, ln
+    return None, ln
+
+
+def _emit_head_paragraph(head, ln, layout, group, order, nodes,
+                         column_no: int = 0) -> int:
+    """Emit a prose-head paragraph sibling; return the next order.
+
+    Ink conserved: the head's own spans render as paragraph text,
+    never latexed; the caller assembles the remainder alone below.
+    Never raises past the caller (order unchanged on failure).
+    """
+    try:
+        _hb = _line_bbox(list(head))
+        _hl = ln.model_copy(update={"spans": list(head), "bbox": _hb})
+        _pb = Block(kind=BlockKind.PROSE, lines=[_hl], bbox=_hb)
+        nodes.append(_paragraph_node(
+            layout, _pb, group, False, order,
+            text=_hl.text.strip(), column_no=column_no))
+        return order + 1
+    except Exception:  # noqa: BLE001 — never blocks emit
+        return order
+
+
+def _equation_latex(ln, misses: list | None = None) -> str:
     """KaTeX for one equation line, via the single PEMDAS-tree renderer.
 
     Tokenize the spans and assemble the tree; on failure (or empty
-    result) the line renders raw text at the call site, so output is
-    never lost. Regrouped lines (fenced table lines, merged bands: spans from
-    several native lines) read x-with-y — their stream order is
-    regrouping order, not print order. Native single-source lines keep
-    stream order: blind re-sorting once scrambled stacked display
-    equations.
+    result) the miss is appended to ``misses`` (bbox, head-text) when a
+    collector is given, and the line renders raw text at the call site,
+    so output is never lost. Regrouped lines (fenced table lines, merged
+    bands: spans from several native lines) read x-with-y — their stream
+    order is regrouping order, not print order. Native single-source
+    lines keep stream order: blind re-sorting once scrambled stacked
+    display equations.
     """
     try:
         _spans = list(ln.spans)
@@ -1962,6 +2002,14 @@ def _equation_latex(ln) -> str:
                 return text
     except Exception:  # noqa: BLE001 — miss degrades to raw text below
         pass
+    if misses is not None:
+        try:
+            _bb = tuple(float(v) for v in ln.bbox)
+            _ht = "".join(str(getattr(s, "text", "") or "")
+                          for s in _spans)[:40]
+            misses.append((_bb, _ht))
+        except Exception:  # noqa: BLE001 — ledger never blocks render
+            pass
     return ""
 
 

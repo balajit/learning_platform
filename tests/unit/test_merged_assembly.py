@@ -910,3 +910,78 @@ def test_assign_span_words_keeps_overlapping_word_box():
     except TypeError:
         got = _assign(["Quantity "], words)
     assert got == [words], got
+
+
+def test_tree_miss_is_ledgered_not_silent():
+    """RED: a tree miss must land in the per-page ledger, not vanish
+    into raw-text fallback. Empty line -> "" plus exactly one miss
+    entry; without a collector it still degrades (never raises)."""
+    from learning_platform.pipeline.document.emit import _equation_latex
+    from learning_platform.pipeline.document.models import Line
+
+    ln = Line(spans=[], bbox=(0.0, 100.0, 10.0, 112.0))
+    misses: list = []
+    assert _equation_latex(ln, misses=misses) == ""
+    assert len(misses) == 1
+    assert _equation_latex(ln) == ""
+
+
+def _heading_prose_head_layout(kind_name: str):
+    """Exact p0069 prose-headed ink in a HEADING/PROSE block.
+
+    Same spans the EQUATION_SET path splits; other branches must
+    route the same way (run typing, not whole-line gating)."""
+    from learning_platform.pipeline.document.models import (
+        Block,
+        BlockKind,
+        Column,
+        Line,
+        PageLayout,
+    )
+
+    spans = _prose_head_spans()
+    ln = Line(spans=list(spans), bbox=(0.0, 100.0, 300.0, 112.0),
+              math_track=True)
+    kind = BlockKind.HEADING if kind_name == "heading" else BlockKind.PROSE
+    b = Block(kind=kind, lines=[ln], bbox=(0.0, 100.0, 300.0, 112.0))
+    lay = PageLayout(page_no=0, width=612.0, height=792.0,
+                     columns=[Column(x0=0.0, x1=612.0, blocks=[b])])
+    return lay, spans
+
+
+def test_heading_branch_splits_prose_head():
+    """RED: HEADING math path must run-type like EQUATION_SET.
+
+    Exact p0069 'The equation ...' ink in a HEADING block must emit
+    paragraph ('The equation') + equation siblings — never a single
+    glued heading. Ink conservation: every input token's text
+    appears in output."""
+    from learning_platform.pipeline.document.emit import emit_nodes
+
+    lay, spans = _heading_prose_head_layout("heading")
+    nodes = emit_nodes(lay)
+    kinds = [n["content"]["type"] for n in nodes]
+    assert kinds == ["paragraph", "equation"], kinds
+    out = " ".join(str(n["content"]) for n in nodes)
+    for s in spans:
+        t = (s.text or "").strip()
+        if t:
+            assert t in out, t
+
+
+def test_else_branch_splits_prose_head():
+    """RED: else math-track path must run-type like EQUATION_SET.
+
+    Same exact ink in a PROSE block must emit paragraph + equation
+    siblings, never a glued paragraph. Ink conservation holds."""
+    from learning_platform.pipeline.document.emit import emit_nodes
+
+    lay, spans = _heading_prose_head_layout("prose")
+    nodes = emit_nodes(lay)
+    kinds = [n["content"]["type"] for n in nodes]
+    assert kinds == ["paragraph", "equation"], kinds
+    out = " ".join(str(n["content"]) for n in nodes)
+    for s in spans:
+        t = (s.text or "").strip()
+        if t:
+            assert t in out, t

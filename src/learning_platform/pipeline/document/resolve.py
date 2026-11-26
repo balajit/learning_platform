@@ -1093,7 +1093,7 @@ def _strip_text(ln) -> str:
 def _is_sentence(text: str) -> bool:
     """Generic sentence test (typography, never content).
 
-    3+ letter-words plus terminal period reads as narration, not a
+    2+ letter-words plus terminal period reads as narration, not a
     displayed equation — even with an embedded relation
     ("no y-intercept (b = 0)."). Display math doesn't narrate.
     A trailing closer ("…0).") still counts as terminal.

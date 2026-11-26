@@ -35,7 +35,7 @@ def _run(name):
     kinds = dict(Counter(n.get("content", {}).get("type") for n in nodes))
     lx = [n["content"].get("latex", "") for n in nodes
           if n.get("content", {}).get("type") == "equation"]
-    return kinds, len(nodes), lx
+    return kinds, len(nodes), lx, list(lay.tree_misses)
 
 
 def test_render_pins_cover_all_fixtures():
@@ -49,7 +49,8 @@ def test_render_pins_cover_all_fixtures():
 def test_render_pins_match():
     for pin in sorted(PINS.glob("*.json")):
         want = json.loads(pin.read_text())
-        kinds, nodes, lx = _run(pin.stem)
+        kinds, nodes, lx, misses = _run(pin.stem)
         assert kinds == want["kinds"], f"{pin.stem}: kinds drift"
         assert nodes == want["nodes"], f"{pin.stem}: node count drift"
         assert lx == want["latex"], f"{pin.stem}: equation latex drift"
+        assert misses == [], f"{pin.stem}: tree misses {misses!r}"

@@ -146,12 +146,22 @@ if TYPE_CHECKING:
     from learning_platform.pipeline.document.models import MatrixedGroup
 
 # Cross-page repeating header/footer cache — stores line refs for retroactive marking.
-_SEEN_TOP: dict[str, list] = {}
-_SEEN_BOT: dict[str, list] = {}
+# Keyed (doc_id, normalized text): repeats elect per document, so one
+# document's running head never marks another document's body.
+# doc_id None is the shared process-global bucket (single-page and
+# legacy callers); production passes the document path.
+_SEEN_TOP: dict = {}
+_SEEN_BOT: dict = {}
 
-def clear_furniture_cache() -> None:
-    _SEEN_TOP.clear()
-    _SEEN_BOT.clear()
+def clear_furniture_cache(doc_id=None) -> None:
+    if doc_id is None:
+        _SEEN_TOP.clear()
+        _SEEN_BOT.clear()
+        return
+    for _c in (_SEEN_TOP, _SEEN_BOT):
+        for _k in [k for k in _c
+                   if isinstance(_k, tuple) and _k and _k[0] == doc_id]:
+            del _c[_k]
 
 def _furniture_keeper(lst: list) -> object | None:
     """Elect the one canonical instance among repeating furniture lines.
@@ -191,7 +201,7 @@ def _clear_furniture(ln) -> None:
         s.furniture_role = "none"  # type: ignore
 
 
-def finalize_furniture(layouts: list) -> None:
+def finalize_furniture(layouts: list, doc_id=None) -> None:
     """Document-level repetition: a top/bottom candidate repeating on ≥2 pages
     at similar x is furniture — but only after the first occurrence.
 
@@ -203,7 +213,9 @@ def finalize_furniture(layouts: list) -> None:
     # Use _SEEN_TOP/BOT collected during segment: any nt with ≥2
     # x-close entries is repeating — keep one, mark rest, filter via grid
     _fw = (layouts[0].width or DEGENERATE_PAGE_W_PT) if layouts else DEGENERATE_PAGE_W_PT
-    for nt, lst in list(_SEEN_TOP.items()):
+    for _k, lst in [(k, v) for k, v in list(_SEEN_TOP.items())
+                      if doc_id is None or (isinstance(k, tuple) and k
+                                             and k[0] == doc_id)]:
         if len(lst) < 2:
             continue
         if not any(abs(a.bbox[0]-b.bbox[0]) < furniture_repeat_x(_fw)
@@ -215,7 +227,9 @@ def finalize_furniture(layouts: list) -> None:
                 _clear_furniture(ln)
             else:
                 _mark_furniture(ln, "header")
-    for nt, lst in list(_SEEN_BOT.items()):
+    for _k, lst in [(k, v) for k, v in list(_SEEN_BOT.items())
+                      if doc_id is None or (isinstance(k, tuple) and k
+                                             and k[0] == doc_id)]:
         if len(lst) < 2:
             continue
         if not any(abs(a.bbox[0]-b.bbox[0]) < furniture_repeat_x(_fw)
@@ -1248,7 +1262,8 @@ def _bar_below(span, ry: float) -> bool:
 
 
 def _is_fraction_bar(rule: tuple[float, float, float, float],
-                     lines: list) -> bool:
+                     lines: list, table_boxes: tuple | None = None,
+                     repeated_geoms: set | None = None) -> bool:
     """True when ink stacks directly above AND below the rule at
     overlapping x: a stacked-fraction vinculum, never a text
     decoration. Marked script spans count (sub/super halves), and so
@@ -1260,7 +1275,11 @@ def _is_fraction_bar(rule: tuple[float, float, float, float],
     table row-rule has text above and below that belong to different
     rows (it separates them); a vinculum binds halves of one visual
     row. Lines without grid info (test doubles) fall back to the
-    geometry verdict so unit fixtures keep working.
+    geometry verdict so unit fixtures keep working. Length never
+    decides: only bounds (ruled-lattice regions via table_boxes),
+    repetition (recurring identical geometry via repeated_geoms),
+    and tightness vote. Callers without lattice knowledge keep the
+    old row veto exactly.
     """
     rx0, ry, rx1, _th = rule
     above_rows: set = set()
@@ -1286,8 +1305,63 @@ def _is_fraction_bar(rule: tuple[float, float, float, float],
         return False
     if -1 in above_rows or -1 in below_rows:
         return True  # no grid info: geometry verdict stands
-    # Shared row = one row's halves (vinculum), not a row separator.
-    return bool((above_rows & below_rows) - {-1})
+    if (above_rows & below_rows) - {-1}:
+        return True  # shared row: halves of one visual row (vinculum)
+    # Disjoint rows: without lattice knowledge the conservative
+    # verdict stands (row veto) — the splitter law needs bounds to
+    # judge against, and repetition needs the rule set. Only the
+    # lattice-aware binding site passes table_boxes/repeated_geoms.
+    # Shared-row True above already keeps working vincula (including
+    # recurring ones); the checks below only ever admit what the old
+    # veto rejected, never remove what it kept.
+    if table_boxes is None and repeated_geoms is None:
+        return False
+    # Splitter law: a separator runs end to end of a ruled-table
+    # region containing it. A short rule is content (vinculum), never
+    # structure — tight ink on both sides already established.
+    # Inside a ruled box the row veto stands (table behavior frozen).
+    # Splitter law, row half: a row separator runs end to end of the
+    # row ink it would split. Ordinal, no thresholds: if the rule
+    # covers the full x-extent of the above+below rows' ink it spans
+    # everything (separator/page rule) and the veto fires; a shorter
+    # rule is content, and tight ink on both sides admits it.
+    # Outside every box a non-covering rule cannot split anything.
+    try:
+        _tbs = [tuple(float(v) for v in tb) for tb in (table_boxes or ())]
+    except (TypeError, ValueError):
+        _tbs = []
+    if _tbs:
+        try:
+            _ccx = (float(rule[0]) + float(rule[2])) / 2.0
+            _ccy = float(rule[1])
+        except (TypeError, ValueError, IndexError):
+            return False
+        for _tb in _tbs:
+            try:
+                if _tb[0] <= _ccx <= _tb[2] and _tb[1] <= _ccy <= _tb[3]:
+                    return False
+            except (TypeError, IndexError):
+                continue
+    # Repeated ruling veto: identical rule geometry recurring at
+    # distinct y's is a drawn ruling repeating at row pitch (table
+    # separators repeat exactly; a vinculum's geometry is unique to
+    # its fraction). Exact float equality, no thresholds. Reached
+    # only for bars the old veto rejected, so a repeated identical
+    # tall fraction degrades exactly as before — never worse.
+    try:
+        _rg = (float(rule[0]), float(rule[2]))
+    except (TypeError, ValueError, IndexError):
+        return False
+    try:
+        if repeated_geoms is not None and _rg in repeated_geoms:
+            return False
+    except TypeError:
+        pass
+    # No ruled box claims this rule and its geometry is unique:
+    # tight ink on both sides admits it. Length never decides.
+    # Only bounds (ruled boxes), repetition (recurring identical
+    # geometry), and tightness vote.
+    return True
 
 
 def _mark_text_decorations(page, lines: list,
@@ -1523,7 +1597,8 @@ def _keep_cluster_ids(lines: list, med_h: float) -> list[int]:
     return out
 
 
-def segment_page(page, doc_units: dict | None = None) -> PageLayout:
+def segment_page(page, doc_units: dict | None = None,
+                 doc_id=None) -> PageLayout:
     """Segment one fitz page into a PageLayout."""
     width, height = float(page.rect.width), float(page.rect.height)
     try:
@@ -1946,6 +2021,7 @@ def segment_page(page, doc_units: dict | None = None) -> PageLayout:
                 and len(_ln.text.strip()) < CHROME_MAX_LEN)
             role = "none"
             nt = " ".join(_ln.text.strip().lower().split())
+            _ntk = (doc_id, nt)
             # Rail header at top (grid_col in rail via profile col_snap) is furniture even without repetition — grid, not x literal.
             # Two guardrails keep real titles: repeats still collapse
             # (first-wins), but a unique bold/oversize masthead or a
@@ -1963,7 +2039,7 @@ def segment_page(page, doc_units: dict | None = None) -> PageLayout:
                 and len(_ln.text.strip()) < CHROME_MAX_LEN
             ):
                 # use grid col, not x<0.15*width literal — rail band is where grid_col is rail
-                _seen = _SEEN_TOP.get(nt, [])
+                _seen = _SEEN_TOP.get(_ntk, [])
                 _is_repeat = any(
                     abs(prev.bbox[0] - _ln.bbox[0]) < furniture_repeat_x(width)
                     for prev in _seen
@@ -1982,9 +2058,9 @@ def segment_page(page, doc_units: dict | None = None) -> PageLayout:
                         and getattr(_ln, "bullet", "none") == "none"
                     if _no_ev:
                         role = "header"
-                _SEEN_TOP.setdefault(nt, []).append(_ln)
+                _SEEN_TOP.setdefault(_ntk, []).append(_ln)
             elif _is_top_candidate and nt:
-                seen = _SEEN_TOP.get(nt, [])
+                seen = _SEEN_TOP.get(_ntk, [])
                 is_repeat = any(
                     abs(prev.bbox[0] - _ln.bbox[0])
                     < furniture_repeat_x(width)
@@ -1995,9 +2071,9 @@ def segment_page(page, doc_units: dict | None = None) -> PageLayout:
                     # until finalize_furniture elects the single keeper, so
                     # the first occurrence is never lost mid-stream.
                     role = "header"
-                _SEEN_TOP.setdefault(nt, []).append(_ln)
+                _SEEN_TOP.setdefault(_ntk, []).append(_ln)
             elif _is_bot_candidate and nt:
-                seen = _SEEN_BOT.get(nt, [])
+                seen = _SEEN_BOT.get(_ntk, [])
                 is_repeat = any(
                     abs(prev.bbox[0] - _ln.bbox[0])
                     < furniture_repeat_x(width)
@@ -2007,7 +2083,7 @@ def segment_page(page, doc_units: dict | None = None) -> PageLayout:
                     # Same first-wins discipline as headers: repeats are
                     # marked here, the keeper is elected at finalize.
                     role = "footer"
-                _SEEN_BOT.setdefault(nt, []).append(_ln)
+                _SEEN_BOT.setdefault(_ntk, []).append(_ln)
             if _ln.grid_col in _rail_drop_cols:
                 # Full rail band (mid-page labels too, not just the top
                 # header): label-only art-free rail beside a main column.
@@ -2143,11 +2219,28 @@ def segment_page(page, doc_units: dict | None = None) -> PageLayout:
     # bars with ink tight above AND below ride on every line they touch,
     # so emit can split band-merged rows (mv²/r) the text gates cannot
     # see. Runs after marks/decorations so _is_fraction_bar observes
-    # final geometry; table row-rules fail the shared-row test there
-    # (they separate rows instead of binding one row's halves).
+    # final geometry; table row-rules fail the gated test there
+    # (inside a ruled box, disjoint rows still read as separators;
+    # outside every box a short tight rule binds its row's halves).
     try:
         _all_rules = _horizontal_rules(page)
-        _vins = [r for r in _all_rules if _is_fraction_bar(r, lines)] if _all_rules else []
+        # Rule-set repetition map: identical bar geometry at distinct
+        # y's repeats a drawn ruling at row pitch (see _is_fraction_bar).
+        # Best-effort and exact-only; never blocks binding.
+        _geom_ys: dict = {}
+        try:
+            for _rr in _all_rules or []:
+                try:
+                    _geom_ys.setdefault(
+                        (float(_rr[0]), float(_rr[2])), set()).add(
+                            float(_rr[1]))
+                except (TypeError, ValueError, IndexError):
+                    continue
+        except Exception:  # noqa: BLE001 — repetition never blocks binding
+            _geom_ys = {}
+        _repeated = {_g for _g, _ys in _geom_ys.items() if len(_ys) > 1}
+        _vins = [r for r in _all_rules if _is_fraction_bar(
+            r, lines, region_boxes, _repeated)] if _all_rules else []
         if _vins:
             for _ln in lines:
                 try:
