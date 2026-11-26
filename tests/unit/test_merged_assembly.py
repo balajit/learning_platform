@@ -950,18 +950,25 @@ def _heading_prose_head_layout(kind_name: str):
 
 
 def test_heading_branch_splits_prose_head():
-    """RED: HEADING math path must run-type like EQUATION_SET.
+    """HEADING math path merges prose head + identified math.
 
     Exact p0069 'The equation ...' ink in a HEADING block must emit
-    paragraph ('The equation') + equation siblings — never a single
-    glued heading. Ink conservation: every input token's text
-    appears in output."""
+    ONE paragraph (never paragraph + equation siblings, never a glued
+    heading): the head renders as text, the remainder as one inline
+    math run carrying the tree latex in metadata. Ink conservation:
+    every input token's text appears in output."""
     from learning_platform.pipeline.document.emit import emit_nodes
 
     lay, spans = _heading_prose_head_layout("heading")
     nodes = emit_nodes(lay)
     kinds = [n["content"]["type"] for n in nodes]
-    assert kinds == ["paragraph", "equation"], kinds
+    assert kinds == ["paragraph"], kinds
+    runs = (nodes[0]["content"].get("text", {}) or {}).get("runs", [])
+    math = [r for r in runs
+            if isinstance(r, dict) and (r.get("metadata") or {}).get("math")]
+    assert math, "merged paragraph carries no inline math run"
+    assert any((r.get("metadata") or {}).get("latex") for r in math), (
+        "math run carries no tree latex")
     out = " ".join(str(n["content"]) for n in nodes)
     for s in spans:
         t = (s.text or "").strip()
@@ -970,16 +977,21 @@ def test_heading_branch_splits_prose_head():
 
 
 def test_else_branch_splits_prose_head():
-    """RED: else math-track path must run-type like EQUATION_SET.
+    """Else math-track path merges prose head + identified math.
 
-    Same exact ink in a PROSE block must emit paragraph + equation
-    siblings, never a glued paragraph. Ink conservation holds."""
+    Same exact ink in a PROSE block must emit ONE paragraph with an
+    inline math run, never paragraph + equation siblings. Ink
+    conservation holds."""
     from learning_platform.pipeline.document.emit import emit_nodes
 
     lay, spans = _heading_prose_head_layout("prose")
     nodes = emit_nodes(lay)
     kinds = [n["content"]["type"] for n in nodes]
-    assert kinds == ["paragraph", "equation"], kinds
+    assert kinds == ["paragraph"], kinds
+    runs = (nodes[0]["content"].get("text", {}) or {}).get("runs", [])
+    math = [r for r in runs
+            if isinstance(r, dict) and (r.get("metadata") or {}).get("math")]
+    assert math, "merged paragraph carries no inline math run"
     out = " ".join(str(n["content"]) for n in nodes)
     for s in spans:
         t = (s.text or "").strip()

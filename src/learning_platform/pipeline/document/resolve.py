@@ -58,6 +58,8 @@ from learning_platform.pipeline.document.profile import (
     frag_small,
     FRAG_TEXT_MAX_LEN,
     frag_xoverlap,
+    FULL_WIDTH_FRACTION,
+    FURNITURE_ART_H_RATIO,
     grid_row_gutter,
     head_pitch,
     HEAD_SINGLE_MAX_LEN,
@@ -279,13 +281,81 @@ def resolve_page(layout: PageLayout, page=None, toc_titles=None) -> PageLayout:
     _remark_grid_cells(layout)
     _attach_labels(layout)
     _dedupe_label_flow(layout)
+    _segregate_art_chrome(layout)
     _finalize_roles(layout)
     _merge_heading_runs(layout)
     _promote_toc_headings(layout, toc_titles)
     _drop_empty_blocks(layout)
     _order_row_lines(layout)
     _revalidate_line_markers(layout)
+    _assign_zones(layout)
     return layout
+
+
+def _assign_zones(layout: PageLayout) -> None:
+    """Assign every body block to a layout zone (envelope phase 1).
+
+    TABLE/FIGURE blocks anchor their own zone each (table-zone /
+    figure-zone by kind) — side-by-side or stacked tables can never
+    share one, which keeps JJ/KK rows and DD/EE tables apart
+    downstream. All other body blocks group by x-overlap union
+    (strict overlap; touching bands stay separate) into body zones;
+    full-width titles merge whatever they touch, harmlessly, since
+    anchored zones never merge. Ids order top-to-bottom then
+    left-to-right — deterministic. Chrome (non-body section) takes
+    no zone; emit only reads body blocks.
+    """
+    _flow = [b for col in layout.columns for b in col.blocks
+             if getattr(b, "section", "body") == "body"]
+    _groups: list[list] = []
+    _anchored: list = []
+    for _b in _flow:
+        if _b.kind in (BlockKind.FIGURE, BlockKind.TABLE):
+            _anchored.append([_b])
+        else:
+            _groups.append([_b])
+    _parent = list(range(len(_groups)))
+
+    def _find(_i):
+        while _parent[_i] != _i:
+            _parent[_i] = _parent[_parent[_i]]
+            _i = _parent[_i]
+        return _i
+
+    for _i in range(len(_groups)):
+        for _j in range(_i + 1, len(_groups)):
+            _a, _b = _groups[_i][0], _groups[_j][0]
+            try:
+                _a0, _a1 = float(_a.bbox[0]), float(_a.bbox[2])
+                _b0, _b1 = float(_b.bbox[0]), float(_b.bbox[2])
+            except (TypeError, ValueError, IndexError):
+                continue
+            if min(_a1, _b1) - max(_a0, _b0) > 0:
+                _ri, _rj = _find(_i), _find(_j)
+                if _ri != _rj:
+                    _parent[_ri] = _rj
+    _merged: dict[int, list] = {}
+    for _i in range(len(_groups)):
+        _merged.setdefault(_find(_i), []).append(_groups[_i][0])
+    _zones: list[tuple] = []
+    for _g in _anchored:
+        _zones.append(_g)
+    _zones.extend(list(_g) for _g in _merged.values())
+
+    def _key(_g):
+        try:
+            return (min(float(b.bbox[1]) for b in _g),
+                    min(float(b.bbox[0]) for b in _g))
+        except (TypeError, ValueError, IndexError):
+            return (0.0, 0.0)
+
+    for _n, _g in enumerate(sorted(_zones, key=_key)):
+        _zid = f"z{_n}"
+        for _b in _g:
+            try:
+                _b.zone_id = _zid
+            except (AttributeError, ValueError):
+                continue
 
 
 def _revalidate_line_markers(layout: PageLayout) -> None:
@@ -689,6 +759,20 @@ def _strip_margin_notes(layout: PageLayout) -> None:
         if not starts:
             continue
         body_x0 = starts[len(starts) // MARGIN_BODY_QUARTILE]
+        # Segment-vetted equation fragments never strip: a short
+        # relation-free shard sharing a keep-cluster with a display-math
+        # line ('ave.' beside 'd = v') is equation ink the merge gate
+        # reclaims downstream — not a rail note. The quartile is text
+        # census; art census shifts (released frames, new art) can move
+        # it under a shard. Same-cluster membership is segment's own
+        # vetting (math ink, x-touch), so sparing it adds no new
+        # judgment — just ordering safety before the merge runs.
+        _dm_kc = set(
+            int(getattr(ln, "keep_cluster", -1))
+            for b in col.blocks for ln in b.lines
+            if getattr(ln, "is_display_math", False)
+            and int(getattr(ln, "keep_cluster", -1)) >= 0
+        )
         for b in col.blocks:
             if b.kind != BlockKind.PROSE:
                 continue
@@ -701,7 +785,13 @@ def _strip_margin_notes(layout: PageLayout) -> None:
                         and not ln.is_display_math
                         and ln.bbox[0] <= body_x0 - rejoin_margin(_mu)
                         and ln.bbox[1] >= rejoin_margin_top(layout.height)):
-                    chrome.append(ln)
+                    _kc = int(getattr(ln, "keep_cluster", -1))
+                    if (_kc >= 0 and _kc in _dm_kc
+                            and len(t) <= FRAG_TEXT_MAX_LEN
+                            and not _RELATION_RE.search(t)):
+                        keep.append(ln)  # equation shard: merge reclaims
+                    else:
+                        chrome.append(ln)
                 else:
                     keep.append(ln)
             b.lines[:] = keep
@@ -2859,6 +2949,68 @@ def _segregate_chrome(layout: PageLayout) -> None:
                                    role_confidence=1.0))
 
 
+def _segregate_art_chrome(layout: PageLayout) -> None:
+    """Move margin-zone furniture art out of flow into layout.chrome.
+
+    Text furniture stashes to chrome; vector/image art in the same
+    margin bands must too (ap_p0001's trademark footer shards,
+    chem_p12's full-bleed footer banner). A margin figure is chrome
+    only when glyph-scale (box height within furniture multiple of
+    the page's own median line height — furniture type runs smaller
+    than body) or full-bleed (banner spans the measure); captioned
+    and labeled figures never move, and anything tall stays (chem's
+    same-zone molecule, the cover logo). Section-tagged FIGURE blocks
+    stashed like text chrome; emit reads body only, so chrome ships
+    nowhere outside the canonical document. Runs after label
+    attachment so captions/labels guard first.
+    """
+    try:
+        _ph = float(getattr(layout, "height", 0.0) or 0.0)
+    except (TypeError, ValueError):
+        return
+    if _ph <= 0:
+        return
+    try:
+        _med = sorted(
+            s.size for b in layout.blocks_in_order() for l in b.lines
+            for s in l.spans if (s.text or "").strip() and s.size > 0)
+        _med = _med[len(_med) // 2] if _med else 0.0
+    except Exception:  # noqa: BLE001 — no sizes, no art chrome
+        return
+    if _med <= 0:
+        return
+    try:
+        _w = float(getattr(layout, "width", 0.0) or 0.0)
+    except (TypeError, ValueError):
+        _w = 0.0
+    _band = margin_band(_ph)
+    for col in layout.columns:
+        keep = []
+        for b in col.blocks:
+            if (b.kind != BlockKind.FIGURE or b.section != "body"
+                    or (b.caption or "").strip() or (b.labels or [])):
+                keep.append(b)
+                continue
+            try:
+                x0, y0, x1, y1 = (float(v) for v in b.bbox)
+            except (TypeError, ValueError):
+                keep.append(b)
+                continue
+            _h, _fw = y1 - y0, x1 - x0
+            in_foot = y1 > _ph - _band
+            in_head = y0 < _band
+            if not (in_foot or in_head):
+                keep.append(b)
+                continue
+            if (_h <= FURNITURE_ART_H_RATIO * _med
+                    or (_w > 0 and _fw >= FULL_WIDTH_FRACTION * _w)):
+                b.section = "footer" if in_foot else "header"
+                layout.chrome.append(b)
+            else:
+                keep.append(b)
+        col.blocks[:] = keep
+
+
 def _overlap(a: tuple, b: tuple) -> float:
     ix0, iy0 = max(a[0], b[0]), max(a[1], b[1])
     ix1, iy1 = min(a[2], b[2]), min(a[3], b[3])
@@ -3070,25 +3222,38 @@ def _attach_labels(layout: PageLayout) -> None:
                     continue
                 overlaps = [(_overlap(line.bbox, fb) if fb else 0.0) for fb in fig_boxes]
                 best = max(overlaps) if overlaps else 0.0
-                # Deep inside art (>80% covered), geometry trumps the
-                # sentence heuristic: body flow never runs through a
-                # figure's interior, so an in-diagram legend fragment
-                # ('slope = (constant) velocity', 'and, more than') is
-                # diagram ink even when it reads as prose. The math guard
-                # still holds for wordless shards ('FT' = flattened F_T
-                # stays in flow): only a line carrying a real word (a 3+
-                # letter run) can be a legend. Edge-touching lines keep
-                # both guards (derivation steps stay in the reading flow).
-                deep_legend = (
-                    best > LABEL_DEEP_COVER_FRAC and len(text) >= LABEL_DEEP_MIN_LEN
-                    and len(re.findall(r"[A-Za-z]{3,}", text)) >= 1
-                )
+                # Caption by pattern + adjacency (never containment):
+                # a 'Figure/Example/Table N' line next to art belongs to
+                # the art, however long the caption runs. Proximity, not
+                # enclosure — interior text with no pattern flows on.
+                _cap = re.match(r"(?i)^(figure|example|table)\s*\d+", text)
+                _near_idx = -1
+                if _cap:
+                    for i, fb in enumerate(fig_boxes):
+                        if (line.bbox[0] >= fb[0] - _pad
+                                and line.bbox[1] >= fb[1] - _pad
+                                and line.bbox[2] <= fb[2] + _pad
+                                and line.bbox[3] <= fb[3] + _pad):
+                            _near_idx = i
+                            break
+                if _cap and (best > 0 or _near_idx >= 0):
+                    owner = (int(max(range(len(figures)),
+                                     key=lambda i: overlaps[i]))
+                             if best > 0 and overlaps else _near_idx)
+                    figures[owner].labels.append(
+                        FigureLabel(
+                            text=text,
+                            bbox=line.bbox,
+                            overlap=round(best, TWIN_ROUND_NDIGITS),
+                        )
+                    )
+                    consumed.add(id(line))
+                    continue
                 if (
                     text
                     and len(text) < LABEL_MAX_LEN_CHARS
-                    and (deep_legend
-                         or (not _SENTENCE_RE.search(text)
-                             and not _looks_like_math(text)))
+                    and (not _SENTENCE_RE.search(text)
+                         and not _looks_like_math(text))
                 ):
                     owner = int(max(range(len(figures)), key=lambda i: overlaps[i])) if overlaps else 0
                     if best <= LABEL_NEAR_MIN_COVER and len(text) < LABEL_NEAR_MAX_LEN:

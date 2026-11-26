@@ -141,7 +141,8 @@ class MathNode:
     Kinds: atom (literal ink), frac (num, den), sup/sub (base, script),
     group (tight parens over one child), sqrt (radicand), rel (lhs, op,
     rhs), add (terms with signs), mul (juxtaposed/× factors), vec
-    (arrow base), cancel (struck child). Rendering is a pure walk.
+    (arrow base), bar (overbar base), cancel (struck child).
+    Rendering is a pure walk.
     """
 
     kind: str
@@ -179,6 +180,9 @@ def _latex(text: str) -> str:
         base = text[:-1] if text.endswith("\u20d7") else ""
         inner = _latex(base) if base else ""
         return "\\vec{" + inner + "}" if inner else ""
+    if text.endswith("\u0304") and len(text) > 1:
+        inner = _latex(text[:-1])
+        return "\\bar{" + inner + "}" if inner else text
     if text == "\u2212" or text in ("\u2013", "\u2014", "\u2012"):
         return "-"
     return text.translate(_ESC)
@@ -198,6 +202,8 @@ def _render(node: MathNode, tight: bool = False) -> str:
         return "\\cancel{" + _render(node.kids[0], tight) + "}"
     if k == "vec":
         return "\\vec{" + _render(node.kids[0], tight) + "}"
+    if k == "bar":
+        return "\\bar{" + _render(node.kids[0], tight) + "}"
     if k == "sub":
         return _render(node.kids[0], tight) + "_{" + "".join(
             _render(c, True) for c in node.kids[1:]) + "}"
@@ -1929,6 +1935,9 @@ def parse_equation(toks: list[MathToken], bars=()) -> MathNode | None:
         base = MathNode(kind="atom", text=(t.text or "").strip())
         if base.text.endswith("\u20d7") and len(base.text) > 1:
             base = MathNode(kind="vec",
+                            kids=[MathNode(kind="atom", text=base.text[:-1])])
+        if base.text.endswith("\u0304") and len(base.text) > 1:
+            base = MathNode(kind="bar",
                             kids=[MathNode(kind="atom", text=base.text[:-1])])
         base = _attach_scripts(base, k)
         if t.cancelled and base.kind != "cancel":

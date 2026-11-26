@@ -39,6 +39,7 @@ from learning_platform.presentation.models import (
     CodeBlockNode,
     ContentNode,
     DefinitionNode,
+    EqRun,
     EquationNode,
     FigureNode,
     FormAreaNode,
@@ -133,6 +134,15 @@ def _text_run_to_inline(run: TextRun) -> InlineRun:
 
     if run.link_target:
         return LinkRun(text=run.text, href=run.link_target)
+    try:
+        _md = run.metadata or {}
+    except AttributeError:
+        _md = {}
+    if isinstance(_md, dict) and _md.get("math"):
+        # Inline math: tree latex rides in metadata, native text stays
+        # the run text — EqRun carries the latex for KaTeX clients.
+        _lx = _md.get("latex") or run.text
+        return EqRun(latex=str(_lx))
     if font and font.is_bold:
         return BoldRun(text=run.text)
     if font and font.is_italic:

@@ -221,6 +221,19 @@ class Block(BaseModel):
     table_cols: int = 0  # TABLE blocks only: grid cols from the rule lattice
     table_cells: list[list[str]] = Field(default_factory=list)  # row-major cleaned cell text
     table_cell_lines: list = Field(default_factory=list)  # fenced per-cell Lines
+    # Art provenance (FIGURE blocks only): image-backed art vs connected
+    # vector strokes. The emit tick-drop fires only on solitary strokes
+    # (art_strokes < 2 without art_image) — connected artwork and raster
+    # images are never ticks, wherever they sit on the grid.
+    art_strokes: int = 0
+    art_image: bool = False
+    # Layout envelope (phase 1): zone membership for band/region
+    # grouping; arrow endpoints for callout linkage (FIGURE blocks
+    # whose cluster typed as a callout arrow: head points at the
+    # explained ink, tail at the explaining text). Empty = unset.
+    zone_id: str = ""
+    arrow_head: tuple[float, ...] = ()
+    arrow_tail: tuple[float, ...] = ()
     # MATRIXED_GROUP / LINED_FIELD_GROUP blocks only: synthetic homework fields with no re lattice.
     # Columns are text x-bands (snapped at col_snap ±12) and rows are grid_row bands.
     matrixed_group: MatrixedGroup | None = None

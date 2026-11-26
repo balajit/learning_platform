@@ -190,6 +190,27 @@ def is_bullet_line(text: str) -> bool:
 # SYMBOL_FONTS above), not a measurement — lives here, not in profile.
 DISPLAY_REL_OPS = frozenset("=≠≤≥→<>≈∝≡")
 
+
+def has_equation_mark(spans, bars=()) -> bool:
+    """True when math remainder carries an equation identifier: a
+    vinculum (attached bar = division evidence) or top-level relation
+    ink with operands on both sides. Without either, math is running
+    ink (quantities, variables, operator fragments — p0044's 10^-27
+    kg, t_kinematics' lone vectors), never display math — the line
+    stays one text node. Span-local + text-shape only; the prose-word
+    test is the caller's (a relation wrapped in sentence prose is
+    still prose: is_display_math_line gates that path already)."""
+    if bars:
+        return True
+    text = "".join(str(getattr(s, "text", "") or "") for s in (spans or []))
+    for i, ch in enumerate(text):
+        if ch in DISPLAY_REL_OPS:
+            left, right = text[:i].strip(), text[i + 1:].strip()
+            if (left and right and any(c.isalnum() for c in left)
+                    and any(c.isalnum() for c in right)):
+                return True
+    return False
+
 # Lowercase runs of this length are prose words, never math atoms
 # ('ave' passes at 3; 'where' fails). Threshold in profile.
 def _span_math_claim(s) -> bool:
@@ -213,7 +234,10 @@ def _span_math_claim(s) -> bool:
 
 def is_display_math_line(spans, bars=()) -> bool:
     """True when a tracked line reads as display math, not prose with
-    inline math. Bar-bound lines (fraction vincula) always qualify.
+    inline math. Bar-bound lines (fraction vincula) qualify — unless
+    they read as sentence prose: a prose-word run anywhere fails the
+    word test on every path (p0036: Example-box top edge binding a
+    quantity-bearing sentence must not route it to equation).
     Otherwise: a top-level relation with ink on both sides qualifies;
     without one, the line needs a majority of math-claimed ink and no
     prose word runs ('where λn is...' fails the word test and stays
@@ -221,9 +245,10 @@ def is_display_math_line(spans, bars=()) -> bool:
     spans = [s for s in (spans or []) if str(getattr(s, "text", "") or "").strip()]
     if not spans:
         return False
-    if bars:
-        return True
     text = "".join(str(getattr(s, "text", "") or "") for s in spans)
+    if bars:
+        return not re.search(
+            f"[a-z]{{{DISPLAY_WORD_RUN_MIN_LEN},}}", text)
     for i, ch in enumerate(text):
         if ch in DISPLAY_REL_OPS:
             left, right = text[:i].strip(), text[i + 1:].strip()

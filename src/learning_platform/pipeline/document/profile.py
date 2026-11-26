@@ -973,6 +973,17 @@ LABEL_TINY_MAX_LEN = 6
 LABEL_INIT_BEST = 0.6
 TICK_LABEL_MAX_LEN = 10
 MARGIN_BAND_RATIO = 0.06
+# Furniture art: a margin-zone figure is chrome only when glyph-scale
+# (furniture type runs smaller than the body median; the box analog
+# allows bearings) or full-bleed (banner/rules span the measure).
+# Height multiple of the page's own median line height — no points.
+FURNITURE_ART_H_RATIO = 1.5
+# Art row/stack assembly: same-band shards join across gutters this
+# wide; stacked parts join across gaps this tall with major x-overlap.
+# Multiples of the page's own median line height — never points.
+ART_ROW_GUTTER_RATIO = 2.0
+ART_STACK_GAP_RATIO = 1.5
+ART_STACK_XOVERLAP_RATIO = 0.5
 
 
 def margin_band(page_h: float) -> float:

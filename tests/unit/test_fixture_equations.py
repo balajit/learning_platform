@@ -36,9 +36,9 @@ def test_equation_page_vec_and_frac_latex() -> None:
     # eq7 stacks (cancelled v0+v)/2 = (0+v)/2 = v/2 = half-v. Fixed
     # 2026-11-25: splitter law admits the tall vinculum (short rule,
     # outside every ruled box); tree stacks +v inside the numerator.
+    # Order re-pinned 2026-11-26 per user print verdict (new order
+    # correct: ave-a first, displacement pair last).
     want = [
-        r"d = v_{ave.} t = \frac{1}{2} vt \to \vec{d} = \frac{1}{2} vt = \frac{1}{2} (at) t = \frac{1}{2} at^{2}",
-        r"\vec{d} = \vec{v}_{o} t + \frac{1}{2} \vec{a} t^{2}",
         r"\vec{a}_{ave.} = \frac{v-v_{0}}{t} = \frac{Δv}{t} = \frac{Δv}{Δt}",
         r"Δ = v v - v_{0} = \vec{a} t",
         r"d = (v_{ave.}) (t)",
@@ -46,6 +46,8 @@ def test_equation_page_vec_and_frac_latex() -> None:
         r"v_{ave.} = \frac{v_{0}+v}{2}",
         (r"v_{ave.} = \frac{\cancel{v_{0}}+v}{2} = "
          r"\frac{0+v}{2} = \frac{v}{2} = \frac{1}{2} v"),
+        r"d = v_{ave.} t = \frac{1}{2} vt \to \vec{d} = \frac{1}{2} vt = \frac{1}{2} (at) t = \frac{1}{2} at^{2}",
+        r"\vec{d} = \vec{v}_{o} t + \frac{1}{2} \vec{a} t^{2}",
     ]
     nodes = _run("e_equations.pdf")
     got = [n["content"]["latex"]

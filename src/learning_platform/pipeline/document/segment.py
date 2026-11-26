@@ -53,6 +53,9 @@ from learning_platform.pipeline.document.profile import (
     DEGENERATE_MED_H_PT,
     DEGENERATE_PAGE_H_PT,
     DEGENERATE_PAGE_W_PT,
+    ART_ROW_GUTTER_RATIO,
+    ART_STACK_GAP_RATIO,
+    ART_STACK_XOVERLAP_RATIO,
     equation_row_w,
     equation_row_x,
     figure_band_tol,
@@ -473,6 +476,111 @@ def _fold_ghost_arrows(ghosts: list, lines: list[Line]) -> int:
     return attached
 
 
+def _fold_overbars(lines: list) -> int:
+    """Fold raised dashes over single letters into overbars (v-bar).
+
+    A short dash ('-', '–', '—', '−') riding above one alpha letter —
+    x-contained in it, narrower than it, center raised past the script
+    tolerance, with no alnum ink flanking BOTH sides at its own height —
+    is print's overbar (average velocity v-bar), never a minus (operands
+    sit beside a minus at its height; a vinculum spans wider than one
+    letter). The dash voids (like PUA ghosts) and the letter gains a
+    combining macron (U+0304) the tree renders as \\bar{} — mirroring
+    the vector-arrow fold exactly (U+20D7 -> \\vec{}). Same-line only;
+    cross-line stacked marks are a different class. Relative geometry
+    only: containment, width order, script tolerance, flank classes.
+    """
+    _DASHES = ("-", "\u2013", "\u2014", "\u2212")
+    attached = 0
+    for ln in lines or []:
+        try:
+            spans = list(getattr(ln, "spans", None) or [])
+        except TypeError:
+            continue
+        for di, d in enumerate(spans):
+            try:
+                _dt = str(getattr(d, "text", "") or "")
+            except AttributeError:
+                continue
+            if _dt.strip() not in _DASHES:
+                continue
+            if getattr(d, "script_role", "none") not in ("none", None):
+                continue  # super/sub scripts are tree ink, never overbars
+            try:
+                _dx0, _dy0, _dx1, _dy1 = (float(v) for v in d.bbox)
+                _dsize = max(float(getattr(d, "size", 0) or 0.0), 1.0)
+            except (TypeError, ValueError, IndexError, AttributeError):
+                continue
+            _dw = _dx1 - _dx0
+            if _dw <= 0:
+                continue
+            _dcx, _dcy = (_dx0 + _dx1) / 2.0, (_dy0 + _dy1) / 2.0
+            best = None
+            for bi, s in enumerate(spans):
+                if bi == di:
+                    continue
+                try:
+                    _st = str(getattr(s, "text", "") or "")
+                except AttributeError:
+                    continue
+                if len(_st.strip()) != 1 or not _st.strip().isalpha():
+                    continue
+                if getattr(s, "script_role", "none") not in ("none", None):
+                    continue  # body letters only: no script-on-script bars
+                try:
+                    _sx0, _sy0, _sx1, _sy1 = (
+                        float(v) for v in s.bbox)
+                except (TypeError, ValueError, IndexError, AttributeError):
+                    continue
+                if _sx1 - _sx0 < _dw:
+                    continue  # wider than its letter: minus/vinculum
+                if min(_dx1, _sx1) - max(_dx0, _sx0) < 0.5 * _dw:
+                    continue  # not carried by this letter
+                _scy = (_sy0 + _sy1) / 2.0
+                try:
+                    _tol = script_shift_tol(_dsize)
+                except Exception:  # noqa: BLE001 — tolerance best-effort
+                    continue
+                if not (_dcy + _tol < _scy):
+                    continue  # not raised past tolerance: same-height ink
+                if bi > di:
+                    continue  # dash precedes its letter: not print order
+                if best is None or _sx0 > best[1]:
+                    best = (s, _sx0)
+            if best is None:
+                continue
+            _base = best[0]
+            # Flank veto: alnum ink ADJACENT on both sides at the dash's
+            # height is a binary operator, not an overbar (gap under one
+            # dash width counts as adjacent — relative, never points).
+            # The base below never counts; only side ink at dash height.
+            _left = _right = False
+            for s in spans:
+                if s is d or s is _base:
+                    continue
+                try:
+                    _st = str(getattr(s, "text", "") or "")
+                    _ox0, _oy0, _ox1, _oy1 = (
+                        float(v) for v in s.bbox)
+                except (TypeError, ValueError, IndexError, AttributeError):
+                    continue
+                if not any(c.isalnum() for c in _st):
+                    continue
+                if min(_oy1, _dy1) - max(_oy0, _dy0) <= 0:
+                    continue
+                if _ox1 <= _dx0 and _dx0 - _ox1 < _dw:
+                    _left = True
+                if _ox0 >= _dx1 and _ox0 - _dx1 < _dw:
+                    _right = True
+            if _left and _right:
+                continue
+            if not _base.text.endswith("\u0304"):
+                _base.text = _base.text + "\u0304"
+                d.text = ""
+                attached += 1
+    return attached
+
+
 def _recover_arrows_from_pixels(page, lines: list) -> int:
     """Arrow policy for pixel-blob recovery (extraction-time).
 
@@ -854,6 +962,12 @@ def _horizontal_rules(page) -> list[tuple[float, float, float, float]]:
                 else:
                     continue
             except (AttributeError, TypeError, ValueError, IndexError):
+                continue
+            if kind == "l" and abs(y1 - y0) > abs(x1 - x0):
+                # Steeper than diagonal: arrow shafts, fraction slashes,
+                # diagram strokes — never horizontal rules (verticals
+                # already fall out below via the min-length gate; this
+                # catches the diagonal middle). Aspect only, no sizes.
                 continue
             if x1 < x0:
                 x0, x1 = x1, x0
@@ -1263,7 +1377,8 @@ def _bar_below(span, ry: float) -> bool:
 
 def _is_fraction_bar(rule: tuple[float, float, float, float],
                      lines: list, table_boxes: tuple | None = None,
-                     repeated_geoms: set | None = None) -> bool:
+                     repeated_geoms: set | None = None,
+                     border_boxes: tuple | None = None) -> bool:
     """True when ink stacks directly above AND below the rule at
     overlapping x: a stacked-fraction vinculum, never a text
     decoration. Marked script spans count (sub/super halves), and so
@@ -1320,12 +1435,13 @@ def _is_fraction_bar(rule: tuple[float, float, float, float],
     # region containing it. A short rule is content (vinculum), never
     # structure — tight ink on both sides already established.
     # Inside a ruled box the row veto stands (table behavior frozen).
-    # Splitter law, row half: a row separator runs end to end of the
-    # row ink it would split. Ordinal, no thresholds: if the rule
-    # covers the full x-extent of the above+below rows' ink it spans
-    # everything (separator/page rule) and the veto fires; a shorter
-    # rule is content, and tight ink on both sides admits it.
-    # Outside every box a non-covering rule cannot split anything.
+    # Box-border veto: a rule overlapping a ruled region's top/bottom
+    # border stroke is box structure, never a vinculum — even when its
+    # center sits exactly on the border (p0036: Example-box top edge
+    # binding a quantity-bearing sentence). Rule-relative only: the
+    # edge must fall inside the rule's own y-interval widened by its
+    # own thickness, with x-overlap on the box. Interior fractions
+    # never touch a border, so they pass untouched.
     try:
         _tbs = [tuple(float(v) for v in tb) for tb in (table_boxes or ())]
     except (TypeError, ValueError):
@@ -1340,6 +1456,32 @@ def _is_fraction_bar(rule: tuple[float, float, float, float],
             try:
                 if _tb[0] <= _ccx <= _tb[2] and _tb[1] <= _ccy <= _tb[3]:
                     return False
+            except (TypeError, IndexError):
+                continue
+    # Box-border veto (bounds law, no sizes): the rule's own stroke
+    # interval against each ruled region's horizontal edges.
+    try:
+        _bbs = [tuple(float(v) for v in bb)
+                for bb in (list(table_boxes or ())
+                           + list(border_boxes or ()))]
+    except (TypeError, ValueError):
+        _bbs = []
+    if _bbs:
+        try:
+            _ry0 = min(float(rule[1]), float(rule[1]) + float(rule[3]))
+            _ry1 = max(float(rule[1]), float(rule[1]) + float(rule[3]))
+            _rth = max(float(rule[3]), 0.0)
+            _rx0, _rx1 = float(rule[0]), float(rule[2])
+        except (TypeError, ValueError, IndexError):
+            return False
+        for _bb in _bbs:
+            try:
+                _xo = min(_rx1, _bb[2]) - max(_rx0, _bb[0])
+                if _xo <= 0:
+                    continue
+                for _e in (_bb[1], _bb[3]):
+                    if _ry0 - _rth <= _e <= _ry1 + _rth:
+                        return False
             except (TypeError, IndexError):
                 continue
     # Repeated ruling veto: identical rule geometry recurring at
@@ -1701,8 +1843,9 @@ def segment_page(page, doc_units: dict | None = None,
     # Art boxes up front (shared with placement below): figure-caption
     # stacks beside art read in attach order, not page-column order —
     # caption/label lines touching art must not vote page bands.
-    art_kept, _art_regions = _collect_art_boxes(page, width, height, table_regions)
-    fig_zones = [b for b, k in art_kept if k == BlockKind.FIGURE]
+    art_kept, _art_regions, _released_boxes = _collect_art_boxes(
+        page, width, height, table_regions)
+    fig_zones = [b for b, k, _s, _im, _h, _t in art_kept if k == BlockKind.FIGURE]
 
     def _near_figure(lb) -> bool:
         pad = figure_pad(height)
@@ -1895,6 +2038,10 @@ def segment_page(page, doc_units: dict | None = None,
     # mark-driven arrow pass runs after Pass 0 below.
     _fold_vector_arrows(lines)
     _n_ghost = _fold_ghost_arrows(ghost_boxes, lines)
+    try:
+        _n_overbar = _fold_overbars(lines)
+    except Exception:  # noqa: BLE001 — overbars never block segmentation
+        _n_overbar = 0
     # Ghost leftovers (unattached PUA spans, blank spacers that rode
     # along) carry no readable ink past the fold — drop them before
     # grid placement so they never found bands or blocks.
@@ -1903,6 +2050,7 @@ def segment_page(page, doc_units: dict | None = None,
         _arec("fold_vector_arrows", "calls")
         _arec("fold_vector_arrows", "line_delta", len(lines) - _n0)
         _arec("fold_vector_arrows", "ghost_attached", _n_ghost)
+        _arec("fold_vector_arrows", "overbar_attached", _n_overbar)
     except Exception:  # noqa: BLE001
         pass
 
@@ -2240,7 +2388,13 @@ def segment_page(page, doc_units: dict | None = None,
             _geom_ys = {}
         _repeated = {_g for _g, _ys in _geom_ys.items() if len(_ys) > 1}
         _vins = [r for r in _all_rules if _is_fraction_bar(
-            r, lines, region_boxes, _repeated)] if _all_rules else []
+            r, lines, region_boxes, _repeated,
+            # Figure-box borders are structure too (p0036: Example-box
+            # top edge); border veto only, interiors still bind.
+            # Released text panels count as bounds as well (their
+            # borders are still drawn box structure, never vincula).
+            border_boxes=list(fig_zones) + list(_released_boxes)
+        )] if _all_rules else []
         if _vins:
             for _ln in lines:
                 try:
@@ -2302,7 +2456,15 @@ def segment_page(page, doc_units: dict | None = None,
     # ink. Marks spans cancelled; emit renders \cancel and pairs twins.
     # All bounds are fractions of the page's own median line height.
     try:
-        _cancel_zones = [b for b, k in (art_kept or [])] + region_boxes
+        # Skip zones are regions, not strokes: images, table lattices,
+        # and connected (>1-stroke) art. A singleton vector stroke is a
+        # stroke candidate itself — including the cancellation slashes
+        # _cancel_strokes is about to read. Zoning a slash skips the
+        # very span it strikes (e_equations eq7 lost its \cancel when
+        # the slash's own cluster became a zone). Stroke count rides
+        # on the kept entries; nothing new measured here.
+        _cancel_zones = [b for b, k, _s, _im, _h, _t in (art_kept or [])
+                         if _im or int(_s or 0) >= 2] + region_boxes
         _arec("cancel_strokes", "calls")
         _arec("cancel_strokes", "marked",
               _cancel_strokes(page, lines, med_h, _cancel_zones))
@@ -2318,7 +2480,7 @@ def segment_page(page, doc_units: dict | None = None,
     _ordered = _line_sort_key(lines)
     _pg_gaps_all = [b.bbox[1] - a.bbox[3] for a, b in zip(_ordered, _ordered[1:])]
     # Exclude art gaps via grid/profile geography: gap that overlaps a FIGURE/TABLE bbox is art, not text leading
-    _art_boxes_all = [b for b, k in (art_kept or [])] + region_boxes
+    _art_boxes_all = [b for b, k, _s, _im, _h, _t in (art_kept or [])] + region_boxes
     _pg_gaps = []
     for a, b in zip(_ordered, _ordered[1:]):
         gap = b.bbox[1] - a.bbox[3]
@@ -2516,7 +2678,7 @@ def segment_page(page, doc_units: dict | None = None,
     try:
         _ro_lines = [ln for _col in layout.columns for _b in _col.blocks
                      if _b.kind == BlockKind.PROSE for ln in _b.lines]
-        _ro_art = [b for b, _k in (art_kept or [])]
+        _ro_art = [b for b, _k, _s, _im, _h, _t in (art_kept or [])]
         _ro_groups = _rowonly_groups(_ro_lines, table_regions, _ro_art, med_h)
         for _ro_group, _ro_group_lines in _ro_groups:
             _ro_ids = {id(ln) for ln in _ro_group_lines}
@@ -3187,13 +3349,89 @@ def _make_block(lines: list[Line], med_size: float) -> Block:
                  grid_row1=max(getattr(ln, "grid_row", -1) for ln in lines))
 
 
-def _collect_art_boxes(page, width: float, height: float,
-                       table_regions) -> tuple[list, list]:
-    """Gather + dedupe figure/table art boxes (no column assignment).
+def _arrow_endpoints(items) -> tuple | None:
+    """Type a straight-shaft callout arrow: (tip, tail) or None.
 
-    Shared by the vote-exclusion zones (figure captions must not found
-    page bands) and _add_art_blocks placement, so the lattice/drawings
-    census runs once per page.
+    An arrow drawing is line-only ink: a 3-segment closed triangle
+    (the head) capping an elongated shaft, the longest segment
+    dominating the head's perimeter. Tip is the triangle vertex
+    farthest from the shaft's attach end; tail is the shaft's far
+    endpoint. Endpoint equality is exact (shared vector points);
+    size relations are ratios only — never points.
+    """
+    import math as _math
+
+    try:
+        segs = []
+        for _it in items or []:
+            if not _it or _it[0] != "l" or len(_it) < 3:
+                return None  # curved shafts don't type
+            try:
+                _p0, _p1 = _it[1], _it[2]
+                segs.append((float(_p0.x), float(_p0.y),
+                             float(_p1.x), float(_p1.y)))
+            except (AttributeError, TypeError, ValueError):
+                return None
+    except Exception:  # noqa: BLE001 — untyped ink stays untyped
+        return None
+    if len(segs) < 4:
+        return None
+    _pts = [(s[0], s[1]) for s in segs] + [(s[2], s[3]) for s in segs]
+    _tri = None
+    for _i in range(len(segs)):
+        for _j in range(_i + 1, len(segs)):
+            for _k in range(_j + 1, len(segs)):
+                _ends = [segs[_i], segs[_j], segs[_k]]
+                _vs = set()
+                for _s in _ends:
+                    _vs.add((_s[0], _s[1]))
+                    _vs.add((_s[2], _s[3]))
+                if len(_vs) == 3:
+                    _tri = _ends
+                    break
+            if _tri is not None:
+                break
+        if _tri is not None:
+            break
+    if _tri is None:
+        return None
+    _verts = list({(_s[0], _s[1]) for _s in _tri}
+                  | {(_s[2], _s[3]) for _s in _tri})
+    _per = sum(_math.hypot(_verts[(n + 1) % 3][0] - _verts[n][0],
+                           _verts[(n + 1) % 3][1] - _verts[n][1])
+               for n in range(3))
+    _rest = [s for s in segs if s not in _tri]
+    if not _rest:
+        return None
+    _shaft = max(_rest,
+                 key=lambda s: _math.hypot(s[2] - s[0], s[3] - s[1]))
+    _slen = _math.hypot(_shaft[2] - _shaft[0], _shaft[3] - _shaft[1])
+    if _slen <= _per:
+        return None  # head must not dominate the shaft
+    _cx = sum(v[0] for v in _verts) / 3.0
+    _cy = sum(v[1] for v in _verts) / 3.0
+    _e0, _e1 = (_shaft[0], _shaft[1]), (_shaft[2], _shaft[3])
+    _d0 = _math.hypot(_cx - _e0[0], _cy - _e0[1])
+    _d1 = _math.hypot(_cx - _e1[0], _cy - _e1[1])
+    _attach, _far = (_e0, _e1) if _d0 <= _d1 else (_e1, _e0)
+    _tip = max(_verts,
+               key=lambda v: _math.hypot(v[0] - _attach[0],
+                                         v[1] - _attach[1]))
+    return (_tip, _far)
+
+
+def _collect_art_boxes(page, width: float, height: float,
+                       table_regions) -> tuple[list, list, list]:
+    """Gather art regions (no column assignment).
+
+    Figures are art regions: raster images (minus glyphs) plus
+    clustered non-rule vector ink — never border rects. Shared by the
+    vote-exclusion zones and _add_art_blocks placement, so the
+    lattice/drawings census runs once per page. Returns (kept,
+    region_boxes, released): kept are (box, kind, stroke_count,
+    has_image) art entries; released are ruled borders (text flows;
+    borders still count as bounds downstream). Lattice regions own
+    real tables separately.
     """
     try:
         drawings = page.get_drawings()
@@ -3212,6 +3450,8 @@ def _collect_art_boxes(page, width: float, height: float,
             and h > art_min_h(height)
             and w < art_max_span(width)
             and h < art_max_span(height)):
+            if box[0] < 0 or box[1] < 0 or box[2] > width or box[3] > height:
+                continue  # page-bleed rect: off-page print edge, ignore
             boxes.append(box)
 
     def strictly_contains(outer: tuple, inner: tuple) -> bool:
@@ -3239,6 +3479,24 @@ def _collect_art_boxes(page, width: float, height: float,
         return False
 
     boxes = [b for b in boxes if not inside_table(b)]
+    # Border identity outlives the table filter: cell/grid rects stay
+    # bounds (bar veto) and never leaves, even though frames and art
+    # candidacy ignore table interiors from here on.
+    _all_borders = list(boxes)
+    for _br in drawings or []:
+        try:
+            _bd = _br.get("rect")
+            if _bd is None:
+                continue
+            _bbx = (float(_bd.x0), float(_bd.y0),
+                    float(_bd.x1), float(_bd.y1))
+        except (TypeError, ValueError, AttributeError):
+            continue
+        if not any(_k == "re" for _k in
+                   [k for k, *_ in _br.get("items", []) or []]):
+            continue
+        if _bbx not in _all_borders:
+            _all_borders.append(_bbx)
 
     # Keep large plot figures (e.g., p4 360×210) even if otherwise filtered — grid, not w/h pt, but large vs small via page median is art
     # Large vs small via page's own figure size median, not fixed pt
@@ -3255,12 +3513,11 @@ def _collect_art_boxes(page, width: float, height: float,
     except Exception:
         pass
 
-    # A ruled rect around other ruled rects is a table frame (its cells
-    # are structure, not separate art) — unless it holds raster art: a
-    # bordered figure panel is a figure, never a table. Lattice regions
-    # outrank everything below; this is for non-lattice frames only.
-    # A lone ruled rect is a figure frame or note box. Cell rects are
-    # suppressed — the table provider reconstructs the grid in DETECT.
+    # Bordered panels are never figures themselves: a ruled rect that
+    # contains other ruled rects is a frame (structure, not art) and a
+    # lone ruled rect is a text panel or note box. Either way the rect
+    # is bounds only — art inside (images, vector clusters) carries its
+    # own region below. Lattice regions own real tables separately.
     imaged: list[tuple[float, float, float, float]] = []
     try:
         from learning_platform.pipeline.document.markers import is_glyph_image
@@ -3276,18 +3533,422 @@ def _collect_art_boxes(page, width: float, height: float,
                     imaged.append(box)
     except Exception:  # noqa: BLE001 — best effort
         pass
-    tables: list[tuple[float, float, float, float]] = []
-    lone: list[tuple[float, float, float, float]] = []
-    for box in boxes:
-        if any(strictly_contains(other, box) for other in boxes):
+    # Figures are art regions, never border rects (replacement design):
+    # a ruled border is bounds only, even when it frames art. Frames
+    # resolve first (outermost in): a frame holding art is dropped (its
+    # art is kept separately); a frame holding only text/rules is
+    # released (text flows). What remains are lone rects, judged by
+    # interior evidence exactly like lone boxes below.
+    try:
+        _rules = _horizontal_rules(page)
+    except Exception:  # noqa: BLE001 — no rule layer
+        _rules = []
+    try:
+        _vrules = _vertical_rules(page)
+    except Exception:  # noqa: BLE001 — no vertical layer
+        _vrules = []
+    try:
+        from learning_platform.pipeline.document.profile import (
+            rule_min_len as _rule_min_len,
+        )
+        try:
+            _pw0 = float(page.rect.width)
+        except (TypeError, ValueError, AttributeError):
+            _pw0 = 0.0
+        _min_len = _rule_min_len(_pw0) if _pw0 > 0 else 0.0
+    except Exception:  # noqa: BLE001 — no dust gate without profile
+        _min_len = 0.0
+
+    def _is_rule(_bb: tuple[float, float, float, float]) -> bool:
+        try:
+            _mx0, _my0, _mx1, _my1 = (float(v) for v in _bb)
+        except (TypeError, ValueError):
+            return False
+        _mw, _mh = _mx1 - _mx0, _my1 - _my0
+        if _min_len > 0 and _mw < _min_len and _mh < _min_len:
+            return True  # vector dust carries no art ink
+        _mid = (_my0 + _my1) / 2.0
+        for _r in _rules or []:
+            try:
+                _rx0, _ry, _rx1, _rth = (float(v) for v in _r)
+            except (TypeError, ValueError, IndexError):
+                continue
+            if _ry <= _mid <= _ry + max(_rth, 0.0) and min(
+                    _mx1, _rx1) - max(_mx0, _rx0) > 0:
+                return True
+        _midx = (_mx0 + _mx1) / 2.0
+        for _r in _vrules or []:
+            try:
+                _vx, _vy0, _vy1, _vth = (float(v) for v in _r)
+            except (TypeError, ValueError, IndexError):
+                continue
+            if _vx <= _midx <= _vx + max(_vth, 0.0) and min(
+                    _my1, _vy1) - max(_my0, _vy0) > 0:
+                return True
+        return False
+
+    try:
+        _drawn: list[tuple[float, float, float, float]] = []
+        _draw_src: list = []  # parallel: source drawing per _drawn entry
+        for _d in drawings or []:
+            try:
+                _r = _d.get("rect")
+                if _r is None:
+                    continue
+                _drawn.append((float(_r.x0), float(_r.y0),
+                               float(_r.x1), float(_r.y1)))
+                _draw_src.append(_d)
+            except (TypeError, ValueError, AttributeError):
+                continue
+    except Exception:  # noqa: BLE001 — no vector layer
+        _drawn = []
+        _draw_src = []
+
+    # Cancel-claimed strokes are text markup, never art (eq7 slash):
+    # a steep short slash through a text line's central band belongs
+    # to the text it strikes. Same gates + geometry _cancel_strokes
+    # uses (profile steep/length laws, central-band crossing), read
+    # off the native text layer here so the claim holds before Line
+    # objects exist. Claimed boxes never enter _leaf below.
+    _markup_boxes: set[tuple[float, float, float, float]] = set()
+    try:
+        _tbands: list[tuple[float, float, float, float]] = []
+        _tsizes: list[float] = []
+        try:
+            _td = page.get_text("dict")
+        except Exception:  # noqa: BLE001 — no text layer
+            _td = {}
+        for _tb in (_td.get("blocks", []) or []):
+            for _tl in (_tb.get("lines", []) or []):
+                _xs = []
+                for _ts in (_tl.get("spans", []) or []):
+                    try:
+                        _tt = str(_ts.get("text", "") or "")
+                    except Exception:  # noqa: BLE001 — bad span
+                        continue
+                    if not _tt.strip():
+                        continue
+                    try:
+                        _sb = _ts.get("bbox")
+                        _sx0, _sy0, _sx1, _sy1 = (float(v) for v in _sb)
+                        _sz = float(_ts.get("size", 0) or 0)
+                    except (TypeError, ValueError):
+                        continue
+                    _xs.append((_sx0, _sy0, _sx1, _sy1))
+                    if _sz > 0:
+                        _tsizes.append(_sz)
+                if _xs:
+                    _tbands.append((min(x[0] for x in _xs),
+                                    min(x[1] for x in _xs),
+                                    max(x[2] for x in _xs),
+                                    max(x[3] for x in _xs)))
+        _tmed = sorted(_tsizes)[len(_tsizes) // 2] if _tsizes else 0.0
+        if _tbands and _tmed > 0:
+            import math as _math
+            for _d in drawings or []:
+                try:
+                    _bb = _d.get("rect")
+                    if _bb is None:
+                        continue
+                    _bbox = (float(_bb.x0), float(_bb.y0),
+                             float(_bb.x1), float(_bb.y1))
+                    _items = _d.get("items", []) or []
+                except (TypeError, ValueError, AttributeError):
+                    continue
+                for _it in _items:
+                    if not _it or _it[0] != "l" or len(_it) < 3:
+                        continue
+                    try:
+                        _p0, _p1 = _it[1], _it[2]
+                        _ax0, _ay0 = float(_p0.x), float(_p0.y)
+                        _ax1, _ay1 = float(_p1.x), float(_p1.y)
+                    except (AttributeError, TypeError, ValueError):
+                        continue
+                    _dx, _dy = abs(_ax1 - _ax0), abs(_ay1 - _ay0)
+                    if _dy < cancel_steep(_dx):
+                        continue  # near-horizontal: rules, not slashes
+                    if not (cancel_len_min(_tmed)
+                            <= _math.hypot(_dx, _dy)
+                            <= cancel_len_max(_tmed)):
+                        continue  # dots and axes, never cancellations
+                    if any(_seg_hits_inner(_ax0, _ay0, _ax1, _ay1, *_tb)
+                           for _tb in _tbands):
+                        _markup_boxes.add(_bbox)
+                        break
+    except Exception:  # noqa: BLE001 — markup filter never blocks art
+        _markup_boxes = set()
+
+    def _holds_art(_box: tuple[float, float, float, float]) -> bool:
+        # Raster art or non-rule vector ink strictly inside (the box's
+        # own border never counts; rules never count).
+        if any(strictly_contains(_box, _img) for _img in imaged):
+            return True
+        for _dr in _drawn:
+            if _dr == _box:
+                continue
+            if strictly_contains(_box, _dr) and not (
+                    strictly_contains(_dr, _box)):
+                if _is_rule(_dr):
+                    continue
+                return True
+        return False
+
+    released: list[tuple[float, float, float, float]] = []
+    _work = list(boxes)
+    _changed = True
+    while _changed:
+        _changed = False
+        for _b in list(_work):
+            if not any(_o != _b and strictly_contains(_b, _o)
+                       for _o in _work):
+                continue
+            _work.remove(_b)
+            _changed = True
+            if not _holds_art(_b):
+                released.append(_b)  # text/rules only: flows as text
+            # Art-bearing frames drop: the art regions below carry them.
+    # Borders are never figures — not even art-backed ones. The art
+    # inside (images, vector clusters) carries its own tight region;
+    # the border rect only ever counts as bounds (bar veto). Every
+    # surviving border releases here.
+    for box in _work:
+        try:
+            if (box[0] < 0 or box[1] < 0 or box[2] > width
+                    or box[3] > height):
+                continue  # page-bleed rect: off-page, ignore entirely
+        except (TypeError, IndexError):
+            pass
+        released.append(box)
+    # Vector-ink clusters: leaf non-rule drawings grouped by proximity
+    # (transitive closure over padded overlap — page-relative slop, no
+    # absolute points). Rules never cluster (vincula/underlines/grid
+    # are structure); containers never cluster (borders are bounds).
+    # Each cluster is one art region; singletons count — a lone vector
+    # stroke is ink, and the rule set is the arbiter that keeps
+    # hairlines out.
+    _leaf: list[tuple[float, float, float, float]] = []
+    _leaf_di: list[int] = []  # parallel: source drawing index per leaf
+    for _di, _dr in enumerate(_drawn):
+        if _is_rule(_dr):
             continue
-        if any(strictly_contains(box, other) for other in boxes):
-            if any(strictly_contains(box, img) for img in imaged):
-                lone.append(box)  # figure panel: art wins over frame typing
-            else:
-                tables.append(box)
+        if _dr in _all_borders:
+            continue  # border rects are bounds, never strokes
+        if _dr in _markup_boxes:
+            continue  # cancel-claimed: text markup, never art
+        # (table-interior grid rects included: the lattice provider,
+        # not art candidacy, owns everything inside a table region)
+        try:
+            _dw, _dh = float(_dr[2]) - float(_dr[0]), float(_dr[3]) - float(_dr[1])
+        except (TypeError, ValueError, IndexError):
+            continue
+        _mn = min(_dw, _dh)
+        _mx = max(_dw, _dh)
+        if _mn > 0 and _mx / _mn >= 50.0:
+            # Hairline rect: a 50:1 sliver is linear ink, never 2-D
+            # art. Dimensionless aspect — no tuned sizes: bonds, arrows
+            # and swatches all sit far below it, page rules, vincula
+            # and underlines far above. Assembled clusters re-check
+            # below (dashed rules union into slivers too).
+            continue
+        # Containers are bounds, not art: a rect holding other ink is
+        # a border/frame, never a leaf stroke.
+        _container = any(
+            _o != _dr and strictly_contains(_dr, _o)
+            for _o in _drawn)
+        if not _container:
+            _container = any(strictly_contains(_dr, _im)
+                             for _im in imaged)
+        if _container:
+            continue
+        _leaf.append(_dr)
+        _leaf_di.append(_di)
+    try:
+        _px = art_contain(width)
+        _py = art_contain(height)
+    except Exception:  # noqa: BLE001 — zero slop, exact overlap only
+        _px = _py = 0.0
+    _parent = list(range(len(_leaf)))
+
+    def _find(_i: int) -> int:
+        while _parent[_i] != _i:
+            _parent[_i] = _parent[_parent[_i]]
+            _i = _parent[_i]
+        return _i
+
+    def _union(_i: int, _j: int) -> None:
+        _ri, _rj = _find(_i), _find(_j)
+        if _ri != _rj:
+            _parent[_ri] = _rj
+
+    for _i in range(len(_leaf)):
+        for _j in range(_i + 1, len(_leaf)):
+            _a, _b = _leaf[_i], _leaf[_j]
+            # Connected ink joins (touching counts: strokes meet at
+            # shared points); co-paneled ink joins (a border scopes its
+            # contents even when dotted/dashed). Both are geometric,
+            # never measured.
+            _touch = (min(_a[2], _b[2]) - max(_a[0], _b[0]) >= 0
+                      and min(_a[3], _b[3]) - max(_a[1], _b[1]) >= 0)
+            if not _touch:
+                _touch = any(
+                    strictly_contains(_bx, _a)
+                    and strictly_contains(_bx, _b)
+                    for _bx in boxes)
+            if _touch:
+                _union(_i, _j)
+            elif (min(_a[2] + _px, _b[2] + _px)
+                    - max(_a[0] - _px, _b[0] - _px) > 0
+                    and min(_a[3] + _py, _b[3] + _py)
+                    - max(_a[1] - _py, _b[1] - _py) > 0):
+                _union(_i, _j)
+    _groups: dict[int, list[int]] = {}
+    for _i in range(len(_leaf)):
+        _groups.setdefault(_find(_i), []).append(_i)
+    _cluster_items: list[tuple[tuple, list]] = []
+    for _members in _groups.values():
+        _xs0 = [_leaf[_i][0] for _i in _members]
+        _ys0 = [_leaf[_i][1] for _i in _members]
+        _xs1 = [_leaf[_i][2] for _i in _members]
+        _ys1 = [_leaf[_i][3] for _i in _members]
+        _bx0, _by0, _bx1, _by1 = (min(_xs0), min(_ys0),
+                                  max(_xs1), max(_ys1))
+        _bw, _bh = _bx1 - _bx0, _by1 - _by0
+        _bmn, _bmx = ((min(_bw, _bh), max(_bw, _bh))
+                      if _bw > 0 and _bh > 0 else (0.0, max(_bw, _bh)))
+        if _bmn > 0 and _bmx / _bmn >= 50.0:
+            continue  # assembled hairline (dashed/dotted rule):
+            # linear ink all the way down, never 2-D art. Same
+            # dimensionless aspect law as the per-stroke gate.
+        _cluster_items.append(((_bx0, _by0, _bx1, _by1),
+                              list(_members)))
+
+    # Row/stack assembly for vector shards (cover-logo grammar): shards
+    # of one visual share a y-band with small gutters (logo wordmark,
+    # 'College' row, split 'Physics' halves) or stack with a tiny gap
+    # and x-overlap (logo mark over wordmark, footer trademark rows).
+    # Same grammar as equation-row assembly, med-relative throughout
+    # — never points. Raster images never merge by proximity (each
+    # image is one figure by construction); only the imageless
+    # clusters below assemble.
+    try:
+        _art_med = float(_tmed) if _tmed > 0 else 0.0
+    except (NameError, TypeError, ValueError):  # noqa: BLE001
+        _art_med = 0.0
+    if not _art_med:
+        _art_med = float(DEGENERATE_MED_H_PT)
+    _gutter = ART_ROW_GUTTER_RATIO * _art_med
+    _mparent = list(range(len(_cluster_items)))
+
+    def _mfind(_i):
+        while _mparent[_i] != _i:
+            _mparent[_i] = _mparent[_mparent[_i]]
+            _i = _mparent[_i]
+        return _i
+
+    def _munion(_i, _j):
+        _ri, _rj = _mfind(_i), _mfind(_j)
+        if _ri != _rj:
+            _mparent[_ri] = _rj
+
+    for _i in range(len(_cluster_items)):
+        for _j in range(_i + 1, len(_cluster_items)):
+            _a = _cluster_items[_i][0]
+            _b = _cluster_items[_j][0]
+            _yov = min(_a[3], _b[3]) - max(_a[1], _b[1])
+            _xov = min(_a[2], _b[2]) - max(_a[0], _b[0])
+            if _yov > 0:
+                _xgap = max(_b[0] - _a[2], _a[0] - _b[2])
+                if _xgap <= _gutter:
+                    _munion(_i, _j)
+                    continue
+            _ygap = max(_b[1] - _a[3], _a[1] - _b[3])
+            # Stacked parts of one visual (logo mark over wordmark,
+            # footer trademark rows): tiny gap plus major x-overlap.
+            # Art spacing runs looser than math stacks, so the gap
+            # allows ART_STACK_GAP_RATIO pitches; the overlap fraction
+            # is what keeps stacked but separate neighbors apart.
+            # Measured: logo 10.1, footer rows 3.2 merge; no fixture
+            # pair splits wrongly.
+            _narrow = min(_a[2] - _a[0], _b[2] - _b[0])
+            if (0 <= _ygap <= ART_STACK_GAP_RATIO * _art_med
+                    and _narrow > 0
+                    and _xov >= ART_STACK_XOVERLAP_RATIO * _narrow):
+                _munion(_i, _j)
+    _mgroups: dict[int, list[int]] = {}
+    for _i in range(len(_cluster_items)):
+        _mgroups.setdefault(_mfind(_i), []).append(_i)
+    _merged_items: list[tuple[tuple, list]] = []
+    for _ms in _mgroups.values():
+        if len(_ms) == 1:
+            _merged_items.append(_cluster_items[_ms[0]])
+            continue
+        _ux0 = min(_cluster_items[_i][0][0] for _i in _ms)
+        _uy0 = min(_cluster_items[_i][0][1] for _i in _ms)
+        _ux1 = max(_cluster_items[_i][0][2] for _i in _ms)
+        _uy1 = max(_cluster_items[_i][0][3] for _i in _ms)
+        _um: list = []
+        for _i in _ms:
+            _um.extend(_cluster_items[_i][1])
+        _merged_items.append(((_ux0, _uy0, _ux1, _uy1), _um))
+    _cluster_items = _merged_items
+    # Callout-arrow typing: a merged group from exactly one drawing
+    # with shaft-plus-head geometry types as an arrow (tip, tail).
+    # Multi-drawing groups never type (merged art is a scene, not a
+    # stroke); untyped groups flow on exactly as before.
+    _arrow_of: dict[int, tuple] = {}
+    for _ci, (_cb, _cm) in enumerate(_cluster_items):
+        try:
+            _ds = {_leaf_di[_m] for _m in _cm}
+        except (IndexError, TypeError):
+            continue
+        if len(_ds) != 1:
+            continue
+        try:
+            _dd = _draw_src[next(iter(_ds))]
+            _items = _dd.get("items", []) or []
+        except (IndexError, AttributeError, TypeError):
+            continue
+        _a = _arrow_endpoints(_items)
+        if _a is not None:
+            _arrow_of[_ci] = _a
+    # Annotation absorption: imageless shards touching or overlapping
+    # a raster image belong to that image's figure (chem bond/arrow
+    # bits on molecule art) — never orphan figures. Owner is max
+    # overlap, touching counts; absorbed boxes union into the image
+    # entry. Images never absorb each other, and untouched shards
+    # still stand alone below.
+    _absorbed: dict[int, list] = {}
+    _solo: list[tuple[tuple, list, object]] = []
+    for _ci, (_b, _m) in enumerate(_cluster_items):
+        _best, _best_area = -1, -1.0
+        for _ii, _im in enumerate(imaged):
+            _ix = min(_b[2], _im[2]) - max(_b[0], _im[0])
+            _iy = min(_b[3], _im[3]) - max(_b[1], _im[1])
+            if _ix < 0 or _iy < 0:
+                continue  # daylight: separate figures
+            if _ix * _iy > _best_area:
+                _best, _best_area = _ii, _ix * _iy
+        if _best < 0:
+            # Arrow identity rides the solo entry (absorbed strokes
+            # join the image's figure and lose stroke identity).
+            _solo.append((_b, _m, _arrow_of.get(_ci)))
         else:
-            lone.append(box)
+            _absorbed.setdefault(_best, []).append((_b, _m))
+    _img_items: list[tuple[tuple, list]] = []
+    for _ii, _im in enumerate(imaged):
+        _ab = _absorbed.get(_ii, [])
+        if not _ab:
+            _img_items.append((_im, []))
+            continue
+        _ux0 = min([_im[0]] + [_b[0] for _b, _ in _ab])
+        _uy0 = min([_im[1]] + [_b[1] for _b, _ in _ab])
+        _ux1 = max([_im[2]] + [_b[2] for _b, _ in _ab])
+        _uy1 = max([_im[3]] + [_b[3] for _b, _ in _ab])
+        _um: list = []
+        for _b, _m in _ab:
+            _um.extend(_m)
+        _img_items.append(((_ux0, _uy0, _ux1, _uy1), _um))
+    _cluster_items = _solo
 
     def iou(a: tuple, b: tuple) -> float:
         ix0, iy0 = max(a[0], b[0]), max(a[1], b[1])
@@ -3298,29 +3959,35 @@ def _collect_art_boxes(page, width: float, height: float,
         ua = (a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - inter
         return inter / ua if ua > 0 else 0.0
 
-    # Lattice regions outrank everything (they carry row/col dims);
-    # old-path frames overlapping a region are the same table, not a second.
-    tables = [b for b in tables
-              if not any(iou(b, rb) > ART_REGION_OVERLAP_RATIO for rb in region_boxes)]
-    cands: list[tuple[tuple, object, int]] = (
-        [(b, BlockKind.TABLE, 1) for b in tables]
-        + [(b, BlockKind.FIGURE, 2) for b in imaged]
-        + [(b, BlockKind.FIGURE, 0) for b in lone]
+    # Art regions only: raster images plus clustered vector ink.
+    # Border rects are bounds, never figures; frames resolved above;
+    # the lattice provider owns real tables (region_boxes), so the
+    # old-path frame table kind is gone — kept entries are FIGURE.
+    # Provenance rides along (stroke count, image flag) so emit's
+    # tick-drop fires only on solitary strokes, never on connected
+    # artwork or raster images.
+    cands: list = (
+        [(b, BlockKind.FIGURE, 2, 0, True, (), ()) for b, _m in _img_items]
+        + [(b, BlockKind.FIGURE, 0, len(_m), False,
+            (_a[0] if _a else ()), (_a[1] if _a else ()))
+           for b, _m, _a in _cluster_items]
     )
     cands.sort(key=lambda c: -c[2])
-    kept: list[tuple[tuple, object]] = []
-    for box, kind, _rank in cands:
+    kept: list = []
+    for box, kind, _rank, _strokes, _img, _head, _tail in cands:
         dup = False
-        for i, (kb, _kk) in enumerate(kept):
+        for i, (kb, _kk, _ks, _ki, _kh, _kt) in enumerate(kept):
             if iou(box, kb) > ART_IOU_RATIO:
                 kbx = (min(kb[0], box[0]), min(kb[1], box[1]),
                        max(kb[2], box[2]), max(kb[3], box[3]))
-                kept[i] = (kbx, _kk)  # higher-rank kind wins; box is the union
+                kept[i] = (kbx, _kk, _ks + _strokes,
+                           _ki or _img,
+                           _kh or _head, _kt or _tail)
                 dup = True
                 break
         if not dup:
-            kept.append((box, kind))
-    return kept, region_boxes
+            kept.append((box, kind, _strokes, _img, _head, _tail))
+    return kept, region_boxes, released
 
 
 def _verify_tables(table_regions, text_blocks) -> list[dict]:
@@ -4503,11 +5170,12 @@ def _add_art_blocks(page, layout: PageLayout, width: float, height: float,
     region_boxes = [reg["bbox"] for reg in table_regions]
     kept = art_kept if art_kept is not None else _collect_art_boxes(
         page, width, height, table_regions)[0]
-    # Panel hygiene (generic): an art box must contain art. Drop image boxes
-    # strictly inside a kept frame — the frame render already covers them
-    # (inset magnifiers excepted; rare, noted). Text-only frames are KEPT:
-    # they own labels (callouts attach to the frame) and panel structure
-    # is a census-phase concern, not a segment drop rule.
+    # Panel hygiene (generic): an art box must contain art. Drop image
+    # boxes strictly inside a larger kept art region — the region render
+    # already covers them (inset magnifiers excepted; rare, noted).
+    # Border rects never arrive here: _collect_art_boxes releases them
+    # (bounds only), so every kept box is image or vector ink by
+    # construction.
     def strictly_inside(inner: tuple, outer: tuple) -> bool:
         _xtol = art_contain(width)
         _ytol = art_contain(height)
@@ -4519,20 +5187,16 @@ def _add_art_blocks(page, layout: PageLayout, width: float, height: float,
             and inner[3] <= outer[3] + _ytol
         )
 
-    # Dim-less old-path tables are ruled art frames, not data: normalize
-    # to FIGURE first so absorption below is order-free.
-    kept = [
-        (box, BlockKind.FIGURE if kind == BlockKind.TABLE else kind)
-        for box, kind in kept
-    ]
-    kept2: list[tuple[tuple, object]] = []
-    for box, kind in kept:
+    # No TABLE kind arrives anymore (frames release upstream; the
+    # lattice provider owns real tables), so no normalization needed.
+    kept2: list = []
+    for box, kind, _strokes, _img, _head, _tail in kept:
         if kind == BlockKind.FIGURE and any(
             strictly_inside(box, kb)
-            for kb, kk in kept if kb != box and kk == BlockKind.FIGURE
+            for kb, kk, _s, _i, _h, _t in kept if kb != box and kk == BlockKind.FIGURE
         ):
-            continue  # inner image covered by its frame's render
-        kept2.append((box, kind))
+            continue  # inner image covered by its art's render
+        kept2.append((box, kind, _strokes, _img, _head, _tail))
     def _art_column(box: tuple) -> int:
         # Art belongs to the column its center falls in — never default
         # to column 0 (rail). A figure at x=365 centered in the body is
@@ -4552,7 +5216,7 @@ def _add_art_blocks(page, layout: PageLayout, width: float, height: float,
                 best, best_d = i, d
         return best
 
-    for box, kind in kept2:
+    for box, kind, _strokes, _img, _head, _tail in kept2:
         rows, cols, cells = 0, 0, []
         if kind == BlockKind.TABLE:
             for reg in table_regions:
@@ -4562,10 +5226,12 @@ def _add_art_blocks(page, layout: PageLayout, width: float, height: float,
                     break
         layout.columns[_art_column(box)].blocks.append(
             Block(kind=kind, bbox=box, role_confidence=ROLE_CONF_UNRESOLVED, unresolved=True,
-                   table_rows=rows, table_cols=cols, table_cells=cells)
-        )
+                   table_rows=rows, table_cols=cols, table_cells=cells,
+                   art_strokes=int(_strokes or 0), art_image=bool(_img),
+                   arrow_head=tuple(float(v) for v in (_head or ())),
+                   arrow_tail=tuple(float(v) for v in (_tail or ()))))
     for reg in table_regions:
-        if not any(_iou(reg["bbox"], kb) > ART_REGION_OVERLAP_RATIO for kb, _kk in kept):
+        if not any(_iou(reg["bbox"], kb) > ART_REGION_OVERLAP_RATIO for kb, _kk, _ks, _ki, _kh, _kt in kept):
             layout.columns[_art_column(reg["bbox"])].blocks.append(
                 Block(kind=BlockKind.TABLE, bbox=reg["bbox"],
                        role_confidence=ROLE_CONF_UNRESOLVED, unresolved=True,

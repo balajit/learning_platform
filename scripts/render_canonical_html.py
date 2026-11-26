@@ -42,8 +42,7 @@ def _parse_pages(spec: str, n_pages: int) -> list[int]:
     return sorted(set(out))
 
 
-def _run_layout(abs_path: str, page_no0: int, stage: str, pre_layout=None,
-               math_tree: bool | None = None):
+def _run_layout(abs_path: str, page_no0: int, stage: str, pre_layout=None):
     import fitz  # noqa: PLC0415  (local dep, same as pipeline)
 
     from learning_platform.pipeline.document import detect as detect_mod  # noqa: PLC0415
@@ -61,7 +60,7 @@ def _run_layout(abs_path: str, page_no0: int, stage: str, pre_layout=None,
             layout = resolve_mod.resolve_page(layout, page)
         nodes: list = []
         if stage == "emit":
-            nodes = emit_mod.emit_nodes(layout, math_tree=math_tree)
+            nodes = emit_mod.emit_nodes(layout)
         pix = page.get_pixmap(dpi=110)
         buf = io.BytesIO(pix.tobytes("png"))
         img_b64 = base64.b64encode(buf.getvalue()).decode("ascii")
@@ -1010,8 +1009,7 @@ def main(argv: list[str] | None = None) -> int:
     sections = []
     for i in idxs:
         layout, nodes, w, h, img, thumbs = _run_layout(
-            abs_path, i, args.stage, pre_layout=pre_layouts.get(i),
-            math_tree=args.math_tree or None)
+            abs_path, i, args.stage, pre_layout=pre_layouts.get(i))
         sections.append(_page_section(i + 1, layout, nodes, w, h, img, args.stage, thumbs))
         print(f"page {i + 1}: lines="
               f"{sum(len(b.lines) for c in layout.columns for b in c.blocks)} "

@@ -19,6 +19,7 @@ from learning_platform.pipeline.document.inferred_grid import (
     slot_index as _slot_index,
 )
 from learning_platform.pipeline.document.markers import STRIP_RE as _BULLET_STRIP_RE
+from learning_platform.pipeline.document.markers import has_equation_mark
 from learning_platform.pipeline.document.markers import is_display_math_line
 from learning_platform.pipeline.document.models import (
     Block,
@@ -41,6 +42,7 @@ from learning_platform.pipeline.document.profile import (
     center_align,
     DEGENERATE_MED_H_PT,
     figure_band_tol,
+    figure_pad,
     FLOAT_EQ_EPS_PT,
     fused_size_drift,
     stack_touch_tol,
@@ -115,8 +117,12 @@ def emit_nodes(layout: PageLayout) -> list[dict]:
             group = _block_group(f"{ci}:{bi}")
             anchor = block.kind in (BlockKind.FIGURE, BlockKind.TABLE, BlockKind.EQUATION_SET)
             if block.kind == BlockKind.FIGURE:
-                # Keep plot figures even with empty caption/labels; drop tick figures that are part of a TABLE lattice via grid (ticks already in TABLE for LLM) — no pt math for non-math
-                if (not block.caption or str(block.caption).strip() in ("", "-", "--")) and not block.labels:
+                # Keep plot figures even with empty caption/labels; drop tick figures that are part of a TABLE lattice via grid (ticks already in TABLE for LLM) — no pt math for non-math.
+                # Typed arrows are never ticks on any path (a shaft-plus-
+                # head callout arrow is annotation ink, wherever it sits).
+                _is_arrow = bool(getattr(block, "arrow_head", ()) or ())
+                if ((not block.caption or str(block.caption).strip() in ("", "-", "--")) and not block.labels
+                        and not _is_arrow):
                     is_tick = False
                     _ftol = figure_band_tol(layout.grid_med_h or DEGENERATE_MED_H_PT)
                     # Grid lattice: tick lives inside/overlapping a TABLE bbox at same grid_col (p3), or in rail band when no TABLE (p4/p5)
@@ -136,8 +142,13 @@ def emit_nodes(layout: PageLayout) -> list[dict]:
                                 break
                         if is_tick:
                             break
-                    # Fallback for pages with no TABLE: body band via census (grid), not area — ticks inside body band edge, plot outside
-                    if not is_tick:
+                    # Fallback for pages with no TABLE: body band via census (grid), not area — ticks inside body band edge, plot outside.
+                    # Connected artwork and raster images are never ticks:
+                    # only solitary strokes get the band-fallback verdict.
+                    _connected_art = (bool(getattr(block, "art_image", False))
+                                      or getattr(block, "art_strokes", 0) >= 2
+                                      or _is_arrow)
+                    if not is_tick and not _connected_art:
                         try:
                             roles = (layout.census.band_roles if layout.census else []) or []
                             bands = (layout.census.column_bands if layout.census else []) or []
@@ -162,7 +173,7 @@ def emit_nodes(layout: PageLayout) -> list[dict]:
                                         is_tick = True
                         except Exception:
                             pass
-                    if not is_tick:
+                    if not is_tick and not _connected_art:
                         try:
                             roles = (layout.census.band_roles if layout.census else []) or []
                             bands = (layout.census.column_bands if layout.census else []) or []
@@ -208,37 +219,59 @@ def emit_nodes(layout: PageLayout) -> list[dict]:
                     # Math track + display shape on the math remainder:
                     # run typing first (prose head splits off), the display
                     # gate judges the remainder — never the glued whole.
+                    # Equation-mark law inside: a remainder with no relation
+                    # and no vinculum is running math — the split never
+                    # happens and the line emits whole as a paragraph.
                     for _ln, (_head, _w) in zip(block.lines, _pairs):
-                        if _head is not None:
-                            order = _emit_head_paragraph(
-                                _head, _ln, layout, group, order, nodes,
+                        if has_equation_mark(
+                                list(getattr(_w, "spans", None) or []),
+                                getattr(_w, "bars", ())):
+                            _latex = (_equation_latex(
+                                _w, layout.tree_misses).strip()
+                                or _w.text.strip())
+                            if _head is not None:
+                                order = _emit_merged_paragraph(
+                                    _head, _w, _latex, _ln, layout,
+                                    group, order, nodes, column_no=ci)
+                            else:
+                                nodes.append(_equation_node(
+                                    layout, _latex, _w.bbox, group, True,
+                                    order, column_no=ci,
+                                    spans=getattr(_w, "spans", ()),
+                                    bars=getattr(_w, "bars", ())))
+                                order += 1
+                        else:
+                            order = _emit_whole_line_paragraph(
+                                _ln, layout, group, order, nodes,
                                 column_no=ci)
-                        latex = (_equation_latex(_w, layout.tree_misses).strip()
-                                 or _w.text.strip())
-                        nodes.append(_equation_node(
-                            layout, latex, _w.bbox, group, True, order,
-                            column_no=ci, spans=getattr(_w, "spans", ()),
-                            bars=getattr(_w, "bars", ())))
-                        order += 1
                 else:
                     nodes.append(_heading_node(layout, block, group, False, order, column_no=ci))
                     order += 1
             elif block.kind == BlockKind.EQUATION_SET:
                 for ln in block.lines:
                     _head, _w = _split_line_for_emit(ln)
+                    if not has_equation_mark(
+                            list(getattr(_w, "spans", None) or []),
+                            getattr(_w, "bars", ())):
+                        # Unidentified math rides with the text: no split,
+                        # one paragraph node for the whole line.
+                        order = _emit_whole_line_paragraph(
+                            ln, layout, group, order, nodes, column_no=ci)
+                        continue
+                    _latex = (_equation_latex(
+                        _w, layout.tree_misses).strip()
+                        or _w.text.strip())
                     if _head is not None:
-                        # Run typing: prose head emits as its own paragraph
-                        # node (ink conserved, never dropped, never latexed);
-                        # the math remainder assembles alone below.
-                        order = _emit_head_paragraph(
-                            _head, ln, layout, group, order, nodes,
-                            column_no=ci)
-                        ln = _w
-                    latex = (_equation_latex(ln, layout.tree_misses).strip()
-                             or ln.text.strip())
-                    nodes.append(_equation_node(layout, latex, ln.bbox, group, True, order,
-                                                   column_no=ci, spans=getattr(ln, "spans", ()),
-                                                   bars=getattr(ln, "bars", ())))
+                        # Run typing: prose head + identified math merge
+                        # into one paragraph (latex rides inline, never
+                        # a sibling equation node).
+                        order = _emit_merged_paragraph(
+                            _head, _w, _latex, ln, layout, group, order,
+                            nodes, column_no=ci)
+                        continue
+                    nodes.append(_equation_node(layout, _latex, _w.bbox, group, True, order,
+                                                   column_no=ci, spans=getattr(_w, "spans", ()),
+                                                   bars=getattr(_w, "bars", ())))
                     order += 1
             else:
                 # Math track, gated by the display-line classifier on the math
@@ -252,19 +285,32 @@ def emit_nodes(layout: PageLayout) -> list[dict]:
                 if (block.lines and all(getattr(ln, "math_track", False) for ln in block.lines)
                         and all(is_display_math_line(
                             list(getattr(_w, "spans", None) or []),
+                            getattr(_w, "bars", ())) for _, _w in _pairs)
+                        and any(has_equation_mark(
+                            list(getattr(_w, "spans", None) or []),
                             getattr(_w, "bars", ())) for _, _w in _pairs)):
                     for _ln, (_head, _w) in zip(block.lines, _pairs):
-                        if _head is not None:
-                            order = _emit_head_paragraph(
-                                _head, _ln, layout, group, order, nodes,
+                        if has_equation_mark(
+                                list(getattr(_w, "spans", None) or []),
+                                getattr(_w, "bars", ())):
+                            _latex = (_equation_latex(
+                                _w, layout.tree_misses).strip()
+                                or _w.text.strip())
+                            if _head is not None:
+                                order = _emit_merged_paragraph(
+                                    _head, _w, _latex, _ln, layout,
+                                    group, order, nodes, column_no=ci)
+                            else:
+                                nodes.append(_equation_node(
+                                    layout, _latex, _w.bbox, group, True,
+                                    order, column_no=ci,
+                                    spans=getattr(_w, "spans", ()),
+                                    bars=getattr(_w, "bars", ())))
+                                order += 1
+                        else:
+                            order = _emit_whole_line_paragraph(
+                                _ln, layout, group, order, nodes,
                                 column_no=ci)
-                        latex = (_equation_latex(_w, layout.tree_misses).strip()
-                                 or _w.text.strip())
-                        nodes.append(_equation_node(
-                            layout, latex, _w.bbox, group, True, order,
-                            column_no=ci, spans=getattr(_w, "spans", ()),
-                            bars=getattr(_w, "bars", ())))
-                        order += 1
                     continue
                 text = "\n".join(ln.text for ln in block.lines).strip()
                 if text:
@@ -1468,12 +1514,36 @@ def _block_runs(block: Block, sep: str = "\n") -> list[dict]:
     """
     runs: list[dict] = []
     import re as _re
+    try:
+        from learning_platform.pipeline.document.segment import (
+            _bar_below as _bb,
+        )
+    except ImportError:  # noqa: BLE001 — without geometry, keep x-order
+        _bb = None
     _slash = _re.compile(r"^\(?[A-Za-z0-9µθωαβγδλρσφχ\.]+/[A-Za-z0-9µθωαβγδλρσφχ\.]+\)?$")
     for li, ln in enumerate(block.lines):
         if li and sep:
             runs.append({"text": sep})
-        _line_math = any(_span_is_math(s) or _span_has_math_ink(s) for s in ln.spans)
-        _ordered = _order_shards_after_base(list(ln.spans))
+        _spans = list(ln.spans or [])
+        try:
+            _bars = list(getattr(ln, "bars", None) or [])
+            _ry = float(_bars[0][1]) if _bars else None
+        except (TypeError, ValueError, IndexError, AttributeError):
+            _ry = None
+        if _bb is not None and _ry is not None and getattr(
+                block, "kind", None) in (BlockKind.PROSE, BlockKind.HEADING):
+            # Denominator-last, prose only: fraction-consumed shards
+            # linearize after the numerator (p0069: stacked /2 reads
+            # after v0+v; raw x-order interleaves it as +2 v and breaks
+            # the prose region's contiguity). Table cells keep native
+            # x-order — cell text must never move (tabular truth pins
+            # exact strings). Tree input untouched — run text only.
+            _above = [s for s in _spans if not _bb(s, _ry)]
+            _below = [s for s in _spans if _bb(s, _ry)]
+            if _below and _above:
+                _spans = _above + _below
+        _line_math = any(_span_is_math(s) or _span_has_math_ink(s) for s in _spans)
+        _ordered = _order_shards_after_base(list(_spans))
         # Ink-first script fusion: a trailing script rides its base in
         # the same run (10 + super-3 -> 10^{3}), borrowing the shared
         # rule from the math tree. Stored spans are untouched — only
@@ -1964,6 +2034,102 @@ def _emit_head_paragraph(head, ln, layout, group, order, nodes,
         return order
 
 
+def _emit_whole_line_paragraph(ln, layout, group, order, nodes,
+                               column_no: int = 0) -> int:
+    """Emit an unidentified-math line as one text node; return next order.
+
+    The equation-mark test failed: no relation, no vinculum — the math
+    is running ink (p0044 quantities, lone vectors), so the head split
+    never happens and the original line emits whole as a paragraph.
+    Ink conserved trivially (every span rides along, none latexed).
+    """
+    try:
+        return _emit_head_paragraph(
+            list(getattr(ln, "spans", None) or []), ln, layout, group,
+            order, nodes, column_no=column_no)
+    except Exception:  # noqa: BLE001 — never blocks emit
+        return order
+
+
+def _emit_merged_paragraph(head, w, latex, ln, layout, group, order,
+                           nodes, column_no: int = 0) -> int:
+    """One paragraph node for prose head + identified math (inline run).
+
+    The mark test passed (relation or vinculum), but a prose head
+    exists — text with math, never a split. Head runs render as native
+    text; the remainder rides as one math run carrying native text plus
+    the tree latex in metadata (truth/audit comparisons read text, so
+    fixtures keep working; the mapper builds EqRun from metadata).
+    Ink conserved: head spans + remainder spans, nothing latexed away.
+    """
+    try:
+        from learning_platform.pipeline.document.segment import (
+            _bar_below as _bb,
+        )
+    except ImportError:  # noqa: BLE001 — without geometry, keep native order
+        _bb = None
+    try:
+        _hb = _line_bbox(list(head))
+        _hl = ln.model_copy(update={"spans": list(head), "bbox": _hb})
+        _hruns = [dict(r) for r in _line_runs(_hl)]
+        # Head spans are prose by construction (the splitter admits only
+        # letter-word spans) — whole-line detector painting must not
+        # ride along, or the mapper would KaTeX the narration.
+        for _r in _hruns:
+            try:
+                _md = dict(_r.get("metadata") or {})
+                _md.pop("math", None)
+                _md.pop("latex", None)
+                if _md:
+                    _r["metadata"] = _md
+                else:
+                    _r.pop("metadata", None)
+            except (AttributeError, TypeError):
+                continue
+        _rspans = [s for s in (getattr(w, "spans", None) or [])
+                   if str(getattr(s, "text", "") or "")]
+        _bars = list(getattr(w, "bars", ()) or [])
+        if _bb is not None and _bars:
+            # Denominator-last: fraction-consumed shards linearize after
+            # the numerator (p0069: the stacked /2 reads after v0+v;
+            # x-order would interleave it as +2 v and break the prose
+            # region's contiguity). Tree input untouched — text only.
+            try:
+                _r0 = float(_bars[0][1])
+            except (TypeError, ValueError, IndexError):
+                _r0 = None
+            if _r0 is not None:
+                _above = [s for s in _rspans
+                          if not _bb(s, _r0)]
+                _below = [s for s in _rspans
+                          if _bb(s, _r0)]
+                if _below and _above:
+                    _rspans = _above + _below
+        _mtext = "".join(str(getattr(s, "text", "") or "")
+                         for s in _rspans)
+        if _mtext.strip():
+            _mrun: dict = {"text": _mtext,
+                           "metadata": {"math": True, "latex": latex}}
+            try:
+                _fs = next(s for s in _rspans
+                           if str(getattr(s, "text", "") or "").strip())
+                _mrun["style"] = _span_style(_fs)
+            except Exception:  # noqa: BLE001 — style best-effort only
+                pass
+            _hruns.append(_mrun)
+        _hruns = [r for r in _hruns if str(r.get("text", ""))]
+        if not _hruns:
+            return order
+        _pb = Block(kind=BlockKind.PROSE, lines=[ln], bbox=ln.bbox)
+        _node = _paragraph_node(layout, _pb, group, False, order,
+                                column_no=column_no)
+        _node["content"]["text"] = {"runs": _hruns}
+        nodes.append(_node)
+        return order + 1
+    except Exception:  # noqa: BLE001 — never blocks emit
+        return order
+
+
 def _equation_latex(ln, misses: list | None = None) -> str:
     """KaTeX for one equation line, via the single PEMDAS-tree renderer.
 
@@ -2236,3 +2402,321 @@ def _equation_node(layout: PageLayout, latex: str, bbox: tuple, group: str,
         "metadata": {**_base_meta(group, anchor, order, BlockKind.EQUATION_SET, ROLE_CONF_HIGH),
                      "member_boxes": members, "member_bars": bar_boxes},
     }
+
+
+def _env_text(value: object) -> str:
+    if isinstance(value, str):
+        return value
+    if isinstance(value, dict):
+        return "".join(
+            str(r.get("text", "") if isinstance(r, dict) else r)
+            for r in value.get("runs", []) or [])
+    if isinstance(value, list):
+        return "".join(_env_text(v) for v in value)
+    return str(value or "")
+
+
+def _env_box(node: dict):
+    try:
+        bb = node.get("bbox") or {}
+        x0 = float(bb.get("x", 0.0))
+        y0 = float(bb.get("y", 0.0))
+        return (x0, y0, x0 + float(bb.get("width", 0.0)),
+                y0 + float(bb.get("height", 0.0)))
+    except (TypeError, ValueError, AttributeError):
+        return None
+
+
+def emit_page_layout(layout: PageLayout, nodes: list[dict]) -> dict:
+    """Layout envelope over canonical nodes: bands, zones, groups.
+
+    Topology pinned, never coordinates: column bands union x-overlap
+    (strict) over zone boxes with relative weights; zones come from
+    resolve's block assignment (table/figure-anchored, text grouped);
+    groups bind figure-units (caption pattern + adjacency) and
+    callouts (arrow head in equation, tail over text). Narrow
+    screens keep groups together; the linear node order is untouched.
+    """
+    blocks = [b for b in layout.blocks_in_order()
+              if getattr(b, "section", "body") == "body"]
+    _bareas: list[tuple] = []
+    for _b in blocks:
+        try:
+            _bb = tuple(float(v) for v in _b.bbox)
+            _area = max(_bb[2] - _bb[0], 0.0) * max(_bb[3] - _bb[1], 0.0)
+        except (TypeError, ValueError):
+            continue
+        _bareas.append((_b, _bb, _area))
+    _node_block: dict[str, object] = {}
+    for _n in nodes:
+        _nb = _env_box(_n)
+        if _nb is None:
+            continue
+        _cx, _cy = (_nb[0] + _nb[2]) / 2.0, (_nb[1] + _nb[3]) / 2.0
+        _best, _best_area, _near, _near_d = None, None, None, None
+        for _b, _bb, _area in _bareas:
+            if _bb[0] <= _cx <= _bb[2] and _bb[1] <= _cy <= _bb[3]:
+                if _best_area is None or _area < _best_area:
+                    _best, _best_area = _b, _area
+            else:
+                _dx = max(_bb[0] - _cx, _cx - _bb[2], 0.0)
+                _dy = max(_bb[1] - _cy, _cy - _bb[3], 0.0)
+                _d = _dx + _dy
+                if _near_d is None or _d < _near_d:
+                    _near, _near_d = _b, _d
+        _host = _best if _best is not None else _near
+        if _host is not None:
+            _node_block[_n.get("id", "")] = _host
+    try:
+        _W = float(getattr(layout, "width", 0.0) or 0.0)
+        _H = float(getattr(layout, "height", 0.0) or 0.0)
+    except (TypeError, ValueError):
+        _W = _H = 0.0
+    try:
+        _med = float(getattr(layout, "grid_med_h", 0.0) or 0.0)
+    except (TypeError, ValueError):
+        _med = 0.0
+    if not _med:
+        _med = float(DEGENERATE_MED_H_PT)
+    _zones: dict[str, dict] = {}
+    for _nid, _b in _node_block.items():
+        _zid = str(getattr(_b, "zone_id", "") or "")
+        if not _zid:
+            continue
+        _z = _zones.get(_zid)
+        if _z is None:
+            _k = getattr(_b, "kind", None)
+            _z = {"id": _zid,
+                  "role": ("table-zone" if str(_k) == "table"
+                           else "figure-zone" if str(_k) == "figure"
+                           else "body"),
+                  "node_ids": []}
+            _zones[_zid] = _z
+        if _nid not in _z["node_ids"]:
+            _z["node_ids"].append(_nid)
+    def _zbox(_z):
+        _xs0, _ys0, _xs1, _ys1 = [], [], [], []
+        for _nid in _z["node_ids"]:
+            for _n in nodes:
+                if _n.get("id") != _nid:
+                    continue
+                _nb = _env_box(_n)
+                if _nb is None:
+                    continue
+                _xs0.append(_nb[0])
+                _ys0.append(_nb[1])
+                _xs1.append(_nb[2])
+                _ys1.append(_nb[3])
+        if not _xs0:
+            return None
+        return (min(_xs0), min(_ys0), max(_xs1), max(_ys1))
+
+    _zlist = sorted(
+        _zones.values(),
+        key=lambda z: (_zbox(z)[1], _zbox(z)[0]) if _zbox(z) else (0, 0))
+    zones = [{"id": _z["id"], "role": _z["role"],
+              "node_ids": list(_z["node_ids"])} for _z in _zlist]
+
+    _boxes = [(_z["id"], _zbox(_z)) for _z in _zlist]
+    # Column bands cluster ANCHORED zone left edges (table/figure
+    # zones have crisp x-starts: DD vs EE, JJ vs KK). Starts within
+    # a line pitch share a band; fused full-width nodes join by
+    # start without merging bands. Bands may overlap (soft gel);
+    # unanchored text zones join the nearest by center below.
+    _anchored_ids = {_z["id"] for _z in _zlist if _z["role"] != "body"}
+    _starts = sorted(
+        ((_boxes[_i][1][0], _i) for _i in range(len(_boxes))
+         if _boxes[_i][0] in _anchored_ids and _boxes[_i][1] is not None),
+        key=lambda t: t[0])
+    _cbands: list[dict] = []
+    _band_of: dict[str, str] = {}
+    _cur: list = []
+    for _x0, _i in _starts:
+        if _cur and _x0 - _cur[-1][0] > _med:
+            _xs = [_boxes[_k][1] for _, _k in _cur]
+            _bx0 = min(_b[0] for _b in _xs)
+            _bx1 = max(_b[2] for _b in _xs)
+            _cid = f"c{len(_cbands)}"
+            _cbands.append({"id": _cid, "x0": round(_bx0, 1),
+                            "x1": round(_bx1, 1),
+                            "weight": round((_bx1 - _bx0) / _W, 3)
+                            if _W > 0 else 0.0})
+            for _, _k in _cur:
+                _band_of[_boxes[_k][0]] = _cid
+            _cur = []
+        _cur.append((_x0, _i))
+    if _cur:
+        _xs = [_boxes[_k][1] for _, _k in _cur]
+        _bx0 = min(_b[0] for _b in _xs)
+        _bx1 = max(_b[2] for _b in _xs)
+        _cid = f"c{len(_cbands)}"
+        _cbands.append({"id": _cid, "x0": round(_bx0, 1),
+                        "x1": round(_bx1, 1),
+                        "weight": round((_bx1 - _bx0) / _W, 3)
+                        if _W > 0 else 0.0})
+        for _, _k in _cur:
+            _band_of[_boxes[_k][0]] = _cid
+    if not _cbands and _boxes:
+        _allb = [_b for _, _b in _boxes if _b is not None]
+        if _allb:
+            _x0 = min(_b[0] for _b in _allb)
+            _x1 = max(_b[2] for _b in _allb)
+            _cbands.append({"id": "c0", "x0": round(_x0, 1),
+                            "x1": round(_x1, 1),
+                            "weight": round((_x1 - _x0) / _W, 3)
+                            if _W > 0 else 0.0})
+            for _zid, _b in _boxes:
+                _band_of[_zid] = "c0"
+
+    for _zid, _zb in _boxes:
+        if _zid in _band_of or _zb is None:
+            continue
+        _cx = (_zb[0] + _zb[2]) / 2.0
+        _best, _best_d = None, None
+        for _c in _cbands:
+            _d = 0.0 if _c["x0"] <= _cx <= _c["x1"] else min(
+                abs(_cx - _c["x0"]), abs(_cx - _c["x1"]))
+            if _best_d is None or _d < _best_d:
+                _best, _best_d = _c["id"], _d
+        if _best is not None:
+            _band_of[_zid] = _best
+    _cbands.sort(key=lambda c: c["x0"])
+    _corder = {c["id"]: n for n, c in enumerate(_cbands)}
+    zones = [dict(_z, col=_band_of.get(_z["id"], "")) for _z in zones]
+    groups: list[dict] = []
+    _gid = 0
+
+    def _new_group(_kind, _ids, _links=None):
+        nonlocal _gid
+        _g = {"id": f"g{_gid}", "kind": _kind,
+              "node_ids": list(dict.fromkeys(_ids)),
+              "links": list(_links or [])}
+        _gid += 1
+        groups.append(_g)
+        return _g
+
+    try:
+        _pad = figure_pad(_H) if _H > 0 else 0.0
+    except Exception:  # noqa: BLE001 — no pad, exact adjacency only
+        _pad = 0.0
+    _figs = [(n, _env_box(n)) for n in nodes
+             if n.get("content", {}).get("type") == "figure"]
+    _grouped: set[str] = set()
+    for _fn, _fb in _figs:
+        if _fb is None:
+            continue
+        for _n in nodes:
+            if _n.get("content", {}).get("type") != "heading":
+                continue
+            _t = _env_text(_n.get("content", {}).get("text", ""))
+            if not re.match(r"(?i)^(figure|example|table)\s*\d+", _t.strip()):
+                continue
+            _hb = _env_box(_n)
+            if _hb is None:
+                continue
+            if (_hb[0] >= _fb[0] - _pad and _hb[1] >= _fb[1] - _pad
+                    and _hb[2] <= _fb[2] + _pad
+                    and _hb[3] <= _fb[3] + _pad):
+                _new_group("figure-unit",
+                           [_fn.get("id", ""), _n.get("id", "")])
+                _grouped.add(str(_n.get("id", "")))
+                break
+            _ov = (min(_fb[2], _hb[2]) - max(_fb[0], _hb[0])
+                   if not (_hb[3] < _fb[1] or _hb[1] > _fb[3]) else 0.0)
+            _gap = _hb[1] - _fb[3] if _hb[1] >= _fb[3] else _fb[1] - _hb[3]
+            if _ov > 0 and 0 <= _gap <= max(_pad, _med):
+                _new_group("figure-unit",
+                           [_fn.get("id", ""), _n.get("id", "")])
+                _grouped.add(str(_n.get("id", "")))
+                break
+    # Below-left captions: a Figure/Example/Table line sits under the
+    # text measure, not under the art (ap_p0069 'Figure 2.38' at x80
+    # vs graph at x156-456, 1.2pt below its bottom edge). Pattern +
+    # nearest figure strictly above within two pitches groups them;
+    # x plays no role (captions align to text, never to art).
+    for _n in nodes:
+        if _n.get("content", {}).get("type") != "heading":
+            continue
+        if str(_n.get("id", "")) in _grouped:
+            continue
+        _t = _env_text(_n.get("content", {}).get("text", ""))
+        if not re.match(r"(?i)^(figure|example|table)\s*\d+", _t.strip()):
+            continue
+        _hb = _env_box(_n)
+        if _hb is None:
+            continue
+        _best, _best_gap = None, None
+        for _fn, _fb in _figs:
+            if _fb is None or _fb[3] > _hb[1]:
+                continue
+            _gap = _hb[1] - _fb[3]
+            if _gap < 0 or _gap > 2 * _med:
+                continue
+            if _best_gap is None or _gap < _best_gap:
+                _best, _best_gap = _fn, _gap
+        if _best is not None:
+            _new_group("figure-unit",
+                       [_best.get("id", ""), _n.get("id", "")])
+    _arrows: list[tuple] = []
+    for _fn, _fb in _figs:
+        _b = _node_block.get(_fn.get("id", ""))
+        try:
+            _ah = tuple(float(v) for v in (getattr(_b, "arrow_head", ()) or ()))
+            _at = tuple(float(v) for v in (getattr(_b, "arrow_tail", ()) or ()))
+        except (TypeError, ValueError):
+            continue
+        if len(_ah) == 2 and len(_at) == 2:
+            _arrows.append((_fn, _ah, _at))
+    _aparent = list(range(len(_arrows)))
+
+    def _afind(_i):
+        while _aparent[_i] != _i:
+            _aparent[_i] = _aparent[_aparent[_i]]
+            _i = _aparent[_i]
+        return _i
+
+    def _aunion(_i, _j):
+        _ri, _rj = _afind(_i), _afind(_j)
+        if _ri != _rj:
+            _aparent[_ri] = _rj
+
+    _alinks: dict[int, list] = {i: [] for i in range(len(_arrows))}
+    _amembers: dict[int, set] = {i: set() for i in range(len(_arrows))}
+    for _i, (_fn, _ah, _at) in enumerate(_arrows):
+        _fid = _fn.get("id", "")
+        _amembers[_i].add(_fid)
+        for _n in nodes:
+            _t = _n.get("content", {}).get("type", "")
+            _nb = _env_box(_n)
+            if _nb is None or not _fid or _n.get("id", "") == _fid:
+                continue
+            if _t == "equation" and (
+                    _nb[0] - _med <= _ah[0] <= _nb[2] + _med
+                    and _nb[1] - _med <= _ah[1] <= _nb[3] + _med):
+                _alinks[_i].append({"from": _fid, "to": _n.get("id", ""),
+                                    "rel": "points-at"})
+                _amembers[_i].add(_n.get("id", ""))
+            elif _t in ("table", "paragraph") and (
+                    _nb[0] - _med <= _at[0] <= _nb[2] + _med
+                    and 0 <= _nb[1] - _at[1] <= 2 * _med):
+                _alinks[_i].append({"from": _fid, "to": _n.get("id", ""),
+                                    "rel": "points-at"})
+                _amembers[_i].add(_n.get("id", ""))
+    for _i in range(len(_arrows)):
+        for _j in range(_i + 1, len(_arrows)):
+            if _amembers[_i] & _amembers[_j]:
+                _aunion(_i, _j)
+    _agroups: dict[int, list] = {}
+    for _i in range(len(_arrows)):
+        _agroups.setdefault(_afind(_i), []).append(_i)
+    for _ms in _agroups.values():
+        _ids: set = set()
+        _ls: list = []
+        for _i in _ms:
+            _ids |= _amembers[_i]
+            _ls.extend(_alinks[_i])
+        _eq = any(_n.get("id", "") in _ids and _n.get("content", {}).get(
+            "type", "") == "equation" for _n in nodes)
+        if _eq and len(_ids) >= 3:
+            _new_group("callout", sorted(_ids), _ls)
+    return {"bands": {"cols": _cbands}, "zones": zones, "groups": groups}
