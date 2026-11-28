@@ -152,6 +152,7 @@ class MathToken:
     grid_col: int = -1  # pure-bbox grid column of the source span
     source_references: tuple[str, ...] = ()
     transformation_ids: tuple[str, ...] = ()
+    geometry_authority: str = "inferred_span"
 
     def classify(self) -> MathToken:
         """Fill role_kind from glyph class (idempotent, no geometry)."""
@@ -184,6 +185,7 @@ class MathToken:
             "cancelled": self.cancelled,
             "claimed_by": _json_value(self.claimed_by),
             "font": self.font,
+            "geometry_authority": self.geometry_authority,
             "grid_col": self.grid_col,
             "grid_row": self.grid_row,
             "group": self.group,
@@ -535,10 +537,20 @@ def tokenize(spans: list) -> list[MathToken]:
             words = list(getattr(s, "word_boxes", []) or [])
             grid = (int(getattr(s, "grid_row", -1) or -1),
                     int(getattr(s, "grid_col", -1) or -1))
+            provenance = getattr(s, "provenance", None)
             source_references = _stable_ids(
-                getattr(s, "source_references", getattr(s, "source_reference", None)))
+                getattr(provenance, "source_reference", None)
+                or getattr(s, "source_references", getattr(s, "source_reference", None)))
+            provenance_transforms = getattr(provenance, "transformation_ids", ())
+            span_transforms = tuple(
+                getattr(record, "transformation_id", "")
+                for record in (getattr(s, "transformations", ()) or ())
+                if getattr(record, "transformation_id", "")
+            )
             transformation_ids = _stable_ids(
-                getattr(s, "transformation_ids", getattr(s, "transformation_id", None)))
+                (*provenance_transforms, *span_transforms,
+                 *getattr(s, "transformation_ids", ()),
+                 *getattr(s, "transformation_id", ())))
         if not t.strip():
             try:
                 _w = float(bb[2]) - float(bb[0])
@@ -555,8 +567,10 @@ def tokenize(spans: list) -> list[MathToken]:
                     "role": role, "cancelled": cancelled,
                     "font": font, "marker": marker, "words": words,
                     "grid": grid, "gap_before": bool(_gap_before or _leading),
-                    "source_references": source_references,
-                    "transformation_ids": transformation_ids})
+                     "source_references": source_references,
+                     "transformation_ids": transformation_ids,
+                     "geometry_authority": (
+                         "native_word" if words else "inferred_span")})
         _gap_before = False
     # Lone-o-to-zero disambiguation (math font/role neighborhood, never
     # content): a text-font 'o'/'O' beside relation/digit/paren ink in a
@@ -617,10 +631,12 @@ def tokenize(spans: list) -> list[MathToken]:
         for piece in _slice_token(r["text"], r["bbox"], r["size"],
                                   r["role"], r["cancelled"], r["font"],
                                   r.get("words", []),
-                                  r.get("grid", (-1, -1)),
-                                  r.get("source_references", ()),
-                                  r.get("transformation_ids", ())):
+                                   r.get("grid", (-1, -1)),
+                                   r.get("source_references", ()),
+                                   r.get("transformation_ids", ())):
             piece["marker"] = piece.get("marker", r["marker"])
+            piece["geometry_authority"] = r.get(
+                "geometry_authority", "inferred_span")
             sliced.append(piece)
         # The raw span's own boundary rides the head piece; interior
         # word boundaries come from _split_run itself and stand.
@@ -698,8 +714,14 @@ def tokenize(spans: list) -> list[MathToken]:
                 "size": a["size"], "role": "none",
                 "cancelled": bool(a.get("cancelled") or h.get("cancelled")
                                   or c.get("cancelled")),
-                "font": a.get("font", ""), "marker": False,
-                "grid": _grids.pop() if len(_grids) == 1 else (-1, -1),
+                 "font": a.get("font", ""), "marker": False,
+                 "geometry_authority": (
+                     "native_word" if {
+                         a.get("geometry_authority"),
+                         h.get("geometry_authority"),
+                         c.get("geometry_authority"),
+                     } == {"native_word"} else "inferred_span"),
+                 "grid": _grids.pop() if len(_grids) == 1 else (-1, -1),
                 "gap_before": bool(a.get("gap_before")),
                 "source_references": tuple(dict.fromkeys(
                     (*a.get("source_references", ()),
@@ -720,6 +742,8 @@ def tokenize(spans: list) -> list[MathToken]:
                        marker=bool(t.get("marker", False)),
                        source_references=tuple(t.get("source_references", ())),
                        transformation_ids=tuple(t.get("transformation_ids", ())),
+                       geometry_authority=str(
+                           t.get("geometry_authority", "inferred_span")),
                        grid_row=int(t.get("grid", (-1, -1))[0]),
                       grid_col=int(t.get("grid", (-1, -1))[1])).classify()
             for t in fused if (t.get("text") or "").strip()]

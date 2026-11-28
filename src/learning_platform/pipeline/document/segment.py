@@ -3137,46 +3137,93 @@ def segment_page(page, doc_units: dict | None = None,
 
 
 def _attach_table_topologies(layout: PageLayout, *, native_tables=()) -> None:
-    """Attach one validated topology to every compatibility table grid."""
+    """Attach one validated topology to every compatibility table grid.
+
+    Native candidates are reconciled by deterministic geometry rather than
+    first-match list order. A tie remains unresolved and falls back to the
+    compatibility projection with an explicit finding.
+    """
     from learning_platform.pipeline.document.table_topology import (
         topology_from_legacy_grid,
         topology_from_native_table,
     )
 
-    def overlap(left, right) -> float:
+    def geometry_score(left, right) -> tuple[float, float, float] | None:
         try:
-            ix = max(0.0, min(left[2], right[2]) - max(left[0], right[0]))
-            iy = max(0.0, min(left[3], right[3]) - max(left[1], right[1]))
+            lx0, ly0, lx1, ly1 = (float(value) for value in left)
+            rx0, ry0, rx1, ry1 = (float(value) for value in right)
+            ix = max(0.0, min(lx1, rx1) - max(lx0, rx0))
+            iy = max(0.0, min(ly1, ry1) - max(ly0, ry0))
             intersection = ix * iy
-            area = max(0.0, left[2] - left[0]) * max(0.0, left[3] - left[1])
-            return intersection / area if area else 0.0
-        except (TypeError, IndexError, ZeroDivisionError):
-            return 0.0
+            left_area = max(0.0, lx1 - lx0) * max(0.0, ly1 - ly0)
+            right_area = max(0.0, rx1 - rx0) * max(0.0, ry1 - ry0)
+            union = left_area + right_area - intersection
+            if not left_area or not right_area or not union:
+                return None
+            return (intersection / left_area, intersection / right_area,
+                    intersection / union)
+        except (TypeError, ValueError, IndexError, ZeroDivisionError):
+            return None
+
+    def candidate_key(candidate) -> str:
+        reference = getattr(candidate, "source_reference", None)
+        stable_id = getattr(reference, "stable_id", None)
+        return str(stable_id or getattr(candidate, "detection_method", ""))
+
+    def native_match(block, remaining):
+        scored = []
+        for index, candidate in enumerate(remaining):
+            score = geometry_score(block.bbox, getattr(candidate, "bbox", None))
+            if score is None or score[0] < 0.5:
+                continue
+            dimensions = (
+                int(getattr(candidate, "row_count", 0) or 0) == int(block.table_rows or 0),
+                int(getattr(candidate, "column_count", 0) or 0) == int(block.table_cols or 0),
+            )
+            scored.append((score, dimensions, candidate_key(candidate), index, candidate))
+        if not scored:
+            return None, False
+        scored.sort(key=lambda item: (
+            -item[1][0], -item[1][1], -item[0][2], -item[0][0],
+            -item[0][1], item[2]))
+        best = scored[0]
+        tied = [item for item in scored
+                if item[1] == best[1] and item[0] == best[0]]
+        if len(tied) > 1:
+            return None, True
+        return best[4], False
 
     remaining = list(native_tables or ())
 
     for block in layout.blocks_in_order():
         if block.kind == BlockKind.TABLE and block.table_cells:
-            native = None
-            for candidate in remaining:
-                if overlap(block.bbox, getattr(candidate, "bbox", None)) >= 0.5:
-                    native = candidate
-                    remaining.remove(candidate)
-                    break
+            native, ambiguous = native_match(block, remaining)
             if native is not None:
+                remaining.remove(native)
                 block.table_topology = topology_from_native_table(
                     native,
                     compatibility_colspans=tuple(block.table_cell_spans),
                     compatibility_rowspans=tuple(block.table_cell_rowspans),
                 ).to_dict()
             else:
-                block.table_topology = topology_from_legacy_grid(
+                topology = topology_from_legacy_grid(
                     block.table_cells,
                     row_count=block.table_rows,
                     column_count=block.table_cols,
                     colspans=tuple(block.table_cell_spans),
                     rowspans=tuple(block.table_cell_rowspans),
-                ).to_dict()
+                )
+                payload = topology.to_dict()
+                if ambiguous:
+                    payload["status"] = "unresolved"
+                    payload["observation_status"] = "ambiguous_native_match"
+                    payload.setdefault("findings", []).append({
+                        "code": "ambiguous-native-table-match",
+                        "message": "multiple native table candidates have equal geometry evidence",
+                        "coordinates": [],
+                        "unresolved": True,
+                    })
+                block.table_topology = payload
         elif block.matrixed_group is not None and block.matrixed_group.cells:
             group = block.matrixed_group
             block.table_topology = topology_from_legacy_grid(

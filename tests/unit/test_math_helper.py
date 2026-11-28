@@ -21,6 +21,11 @@ from learning_platform.pipeline.document.math_reconstruction import (
     MathReconstructionStatus,
     reconstruct_equation,
 )
+from learning_platform.pipeline.document.models import (
+    Span,
+    SpanProvenance,
+    TransformationRecord,
+)
 
 
 def tk(text, x0, y0=100.0, x1=None, y1=112.0, size=10.0, role="none",
@@ -35,6 +40,36 @@ def test_tokenize_splits_relations_and_parens():
     assert toks[0].role_kind == "operand"
     assert toks[1].role_kind == "relation"
     assert toks[2].role_kind == "paren"
+
+
+def test_tokenize_reads_span_provenance_and_marks_geometry_authority():
+    span = Span(
+        text="x",
+        bbox=(0.0, 0.0, 5.0, 8.0),
+        word_boxes=[["x", 0.0, 0.0, 5.0, 8.0]],
+        provenance=SpanProvenance(
+            source_reference="doc/page/1/span/0@capture",
+            transformation_ids=["tx/normalized"],
+        ),
+        transformations=[TransformationRecord(
+            transformation_id="tx/display",
+            source_reference="doc/page/1/span/0@capture",
+            transformation_type="glyph_mapping",
+            original_value="x",
+            resulting_value="x",
+            reason="test",
+            algorithm="test",
+            algorithm_version="1",
+        )],
+    )
+
+    tokens = tokenize([span])
+
+    assert len(tokens) == 1
+    assert tokens[0].source_references == ("doc/page/1/span/0@capture",)
+    assert tokens[0].transformation_ids == ("tx/normalized", "tx/display")
+    assert tokens[0].geometry_authority == "native_word"
+    assert tokens[0].to_dict()["geometry_authority"] == "native_word"
 
 
 def test_hyphen_joiner_keeps_unit_whole():
