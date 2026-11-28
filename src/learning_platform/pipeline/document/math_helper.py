@@ -157,16 +157,11 @@ class MathToken:
     def classify(self) -> MathToken:
         """Fill role_kind from glyph class (idempotent, no geometry)."""
         tx = (self.text or "").strip()
+        spec = symbol_spec(tx)
         if not tx:
             self.role_kind = "blank"
-        elif tx in REL_OPS:
-            self.role_kind = "relation"
-        elif tx in ADD_OPS or tx in MUL_OPS:
-            self.role_kind = "operator"
-        elif tx == "/":
-            self.role_kind = "slash"
-        elif tx in "()[]{}":
-            self.role_kind = "paren"
+        elif spec is not None:
+            self.role_kind = spec.category
         elif self.role in ("sub", "super"):
             self.role_kind = "script"
         elif tx in _PUNCT or len(tx) != len(tx.strip(".,;:!?\"'’‘")):
@@ -254,9 +249,54 @@ _CMD = {
     "±": r"\pm", "≈": r"\approx", "∝": r"\propto", "∈": r"\in",
     "≡": r"\equiv",
     "∀": r"\forall", "∃": r"\exists", "∘": r"\circ", "′": r"\prime",
+    "∉": r"\notin", "⊂": r"\subset", "⊆": r"\subseteq",
+    "⊃": r"\supset", "⊇": r"\supseteq", "∪": r"\cup",
+    "∩": r"\cap", "∧": r"\land", "∨": r"\lor",
+    "⇒": r"\Rightarrow", "⇔": r"\Leftrightarrow",
 }
 _ESC = str.maketrans({"&": r"\&", "%": r"\%", "#": r"\#", "$": r"\$",
                       "~": r"\~", "_": r"\_", "{": r"\{", "}": r"\}"})
+
+
+@dataclass(frozen=True, slots=True)
+class MathSymbolSpec:
+    """Shared lexical and rendering contract for one math symbol."""
+
+    category: str
+    latex: str | None = None
+    parser_role: str = "infix"
+    precedence: int = 0
+    associativity: str = "left"
+
+
+_SYMBOL_REGISTRY: dict[str, MathSymbolSpec] = {
+    **{symbol: MathSymbolSpec("relation", _CMD.get(symbol))
+       for symbol in ("=", "→", "<", ">", "≤", "≥", "≠", "≈", "∝", "≡",
+                      "∈", "∉", "⊂", "⊆", "⊃", "⊇")},
+    **{symbol: MathSymbolSpec("operator", _CMD.get(symbol), precedence=20)
+       for symbol in ("+", "-", "−", "×", "⋅", "·", "*", "÷", "∪", "∩",
+                      "∧", "∨", "⇒", "⇔")},
+    "/": MathSymbolSpec("slash", precedence=30),
+    "⁄": MathSymbolSpec("slash", precedence=30),
+    **{symbol: MathSymbolSpec("paren", parser_role="delimiter")
+       for symbol in "()[]{}"},
+    **{symbol: MathSymbolSpec("punct") for symbol in (",", ";", ":")},
+}
+
+
+def symbol_spec(text: str) -> MathSymbolSpec | None:
+    """Return the one shared parser/rendering specification for a glyph."""
+    return _SYMBOL_REGISTRY.get((text or "").strip())
+
+
+# Keep compatibility names as projections of the central registry.
+REL_OPS = frozenset(symbol for symbol, spec in _SYMBOL_REGISTRY.items()
+                    if spec.category == "relation")
+ADD_OPS = frozenset({"+", "-", "−"})
+MUL_OPS = frozenset(symbol for symbol, spec in _SYMBOL_REGISTRY.items()
+                    if spec.category == "operator" and symbol not in ADD_OPS)
+_DIVISION_MARKS = frozenset(symbol for symbol, spec in _SYMBOL_REGISTRY.items()
+                            if spec.category == "slash" or symbol == "÷")
 
 
 def _latex(text: str) -> str:
@@ -384,7 +424,7 @@ def _split_run(text: str, bbox, size: float, role: str, cancelled: bool,
     second separator vanishes. Proportional slicing (existing
     mechanism, no new numerics)."""
     parts = [m.group(0) for m in re.finditer(
-        r"[=≠≤≥≈∝≡→<>()·⋅]|[^\s=≠≤≥≈∝≡→<>()·⋅]+", text)]
+        r"[=≠≤≥≈∝≡→<>()·⋅∈∉⊂⊆⊃⊇∪∩∧∨⇒⇔]|[^\s=≠≤≥≈∝≡→<>()·⋅∈∉⊂⊆⊃⊇∪∩∧∨⇒⇔]+", text)]
     if len(parts) <= 1 or (
             any(p in ("(", ")") for p in parts)
             and any(p.isalpha() and len(p) >= WORD_MIN_LEN for p in parts)):
@@ -400,7 +440,7 @@ def _split_run(text: str, bbox, size: float, role: str, cancelled: bool,
     # '101325Pa' would eat a print word space). Relation-adjacent
     # pieces (no whitespace between) keep the legacy fuse behavior.
     bounds = [m.span() for m in re.finditer(
-        r"[=≠≤≥≈∝≡→<>()·⋅]|[^\s=≠≤≥≈∝≡→<>()·⋅]+", text)]
+        r"[=≠≤≥≈∝≡→<>()·⋅∈∉⊂⊆⊃⊇∪∩∧∨⇒⇔]|[^\s=≠≤≥≈∝≡→<>()·⋅∈∉⊂⊆⊃⊇∪∩∧∨⇒⇔]+", text)]
     out, x, _prev_end = [], bx0, None
     for p, (_s, _e) in zip(parts, bounds, strict=True):
         w = (bx1 - bx0) * len(p) / total

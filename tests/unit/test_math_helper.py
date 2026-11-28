@@ -14,6 +14,7 @@ from learning_platform.pipeline.document.math_helper import (
     attach_scripts,
     lock_parens,
     parse_equation,
+    symbol_spec,
     tokenize,
 )
 from learning_platform.pipeline.document.math_reconstruction import (
@@ -70,6 +71,14 @@ def test_tokenize_reads_span_provenance_and_marks_geometry_authority():
     assert tokens[0].transformation_ids == ("tx/normalized", "tx/display")
     assert tokens[0].geometry_authority == "native_word"
     assert tokens[0].to_dict()["geometry_authority"] == "native_word"
+
+
+def test_symbol_registry_shares_set_and_logic_semantics():
+    assert symbol_spec("∈").category == "relation"
+    assert symbol_spec("∈").latex == r"\in"
+    assert symbol_spec("∪").category == "operator"
+    assert symbol_spec("⇒").latex == r"\Rightarrow"
+    assert tokenize([{"text": "A∈B", "bbox": (0, 0, 30, 10)}])[1].role_kind == "relation"
 
 
 def test_hyphen_joiner_keeps_unit_whole():

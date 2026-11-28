@@ -30,7 +30,7 @@ focused assertion as proof of source fidelity.
 | E-01 | Reproduced and corrected locally | Tokenization reads `Span.provenance.source_reference` and transformation IDs. | New real-`Span` tokenizer test | Character-level references still require capture-path coverage. |
 | E-02 | Partially addressed | Existing reconstruction annotates ownership deterministically. | Math reconstruction tests | Parser-native consumption must replace post-parse authority. |
 | E-03 | Partially addressed | Unsupported advanced glyphs fail closed. | Unsupported math tests | Required construct inventory remains incomplete. |
-| E-04 | Open | Existing classifications are distributed across helper/parser code. | Existing math tests | Central symbol registry remains to be implemented. |
+| E-04 | Partially corrected | A shared `MathSymbolSpec` registry now drives token classification and provides parser/rendering metadata for relations, operators, delimiters, set, and logic symbols. | `test_math_helper.py`, `test_table_operators.py` | Full parser precedence integration and complete symbol inventory remain. |
 | E-05 | Partially addressed | Reconstruction results expose statuses and token dispositions. | Completeness/math tests | Production miss-ledger coverage remains incomplete. |
 | E-06 | Partially corrected | Tokens now serialize geometry authority for word/span paths. | New tokenizer test | Native character geometry path remains open. |
 | C-01 | Partially corrected | Generated topology now includes physical-observation dispositions and logical-coordinate dispositions. | Topology and ledger tests | Archive/canonical completeness must consume these records in every production path. |
@@ -72,6 +72,14 @@ The topology attachment stage now has a public lifecycle name and is invoked by
 and alignment proposals even when a ruled candidate is present, preventing one
 accepted table from suppressing independent borderless-table evidence.
 
+### Shared mathematical symbol registry
+
+`math_helper.py` now exposes one registry-backed `MathSymbolSpec` contract for
+token category, parser role, precedence, associativity, and LaTeX mapping. The
+existing compatibility sets are projections of that registry, and token
+classification plus relation/operator splitting recognize common set and logic
+symbols without silently treating them as operands.
+
 ## Gate status
 
 | Gate | Status | Evidence |
@@ -82,7 +90,7 @@ accepted table from suppressing independent borderless-table evidence.
 | G3 — Detection | Partial pass | Independent text/alignment evaluation is active; reconciliation and borderless promotion remain open |
 | G4 — Table emission | Partial pass | Header/body source mapping and rowspan regression pass; removed-row projection remains |
 | G5 — Math provenance | Partial pass | Provenance/geometry focused tests pass; capture-path coverage remains open |
-| G6 — Math semantics | Not started | Parser-native ownership and construct registry remain open |
+| G6 — Math semantics | Partial pass | Shared symbol registry and negative unsupported outcomes pass; parser-native ownership and advanced constructs remain |
 | G7 — Completeness | Not started | Cell/token production-path accounting remains open |
 | G8 — End-to-end fidelity | Blocked | Source comparison exists; visual canonical rendering evidence remains unavailable |
 | G9 — Regression | Blocked | Full suite remains red and failure-level closure is incomplete |
