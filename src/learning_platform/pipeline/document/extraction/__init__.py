@@ -6,6 +6,8 @@ from learning_platform.pipeline.document.extraction.capture import (
     derive_text_representation,
 )
 from learning_platform.pipeline.document.extraction.models import (
+    BoundingBox,
+    CoordinateSystem,
     CoverageStatus,
     DocumentExtraction,
     ElementInventory,
@@ -32,6 +34,8 @@ from learning_platform.pipeline.document.extraction.models import (
 
 __all__ = [
     "CoverageStatus",
+    "BoundingBox",
+    "CoordinateSystem",
     "DocumentExtraction",
     "ElementInventory",
     "ExtractionCoverage",

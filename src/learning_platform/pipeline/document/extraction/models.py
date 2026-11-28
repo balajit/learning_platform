@@ -16,10 +16,36 @@ from pydantic import BaseModel, ConfigDict, Field
 
 BBox = tuple[float, float, float, float]
 Point = tuple[float, float]
+Matrix = tuple[float, float, float, float, float, float]
 
 
 class EvidenceModel(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
+
+
+class CoordinateSystem(EvidenceModel):
+    """The coordinate basis for a captured point, box, or page rectangle."""
+
+    name: str
+    origin: Literal["top-left", "bottom-left", "unknown"]
+    axis_y: Literal["down", "up", "unknown"]
+    unit: Literal["point", "unknown"]
+
+
+def normalized_coordinate_system() -> CoordinateSystem:
+    return CoordinateSystem(
+        name="mupdf-top-left-y-down-unrotated",
+        origin="top-left",
+        axis_y="down",
+        unit="point",
+    )
+
+
+class BoundingBox(EvidenceModel):
+    """A box whose coordinate basis cannot be confused with another box."""
+
+    values: BBox
+    coordinate_system: CoordinateSystem
 
 
 class CoverageStatus(StrEnum):
@@ -86,8 +112,31 @@ class TextRepresentation(EvidenceModel):
 
 
 class PageGeometry(EvidenceModel):
+    """Source and normalized geometry captured from one native page."""
+
+    media_box: BoundingBox | None = None
+    crop_box: BoundingBox | None = None
+    page_rect: BoundingBox
     width: float
     height: float
+    source_width: float
+    source_height: float
+    rotation: int = 0
+    transformation_matrix: Matrix | None = None
+    rotation_matrix: Matrix | None = None
+    derotation_matrix: Matrix | None = None
+    coordinate_origin: Literal["top-left", "bottom-left", "unknown"] = "top-left"
+    coordinate_unit: Literal["point", "unknown"] = "point"
+    original_coordinate_system: CoordinateSystem
+    normalized_coordinate_system: CoordinateSystem
+    display_coordinate_system: CoordinateSystem
+
+    @property
+    def normalized_page_rect(self) -> BoundingBox:
+        return BoundingBox(
+            values=(0.0, 0.0, self.source_width, self.source_height),
+            coordinate_system=self.normalized_coordinate_system,
+        )
 
 
 class RawCharacter(EvidenceModel):
@@ -100,6 +149,7 @@ class RawCharacter(EvidenceModel):
     synthetic: bool | None = None
     source_reference: SourceReference
     text_representation: TextRepresentation | None = None
+    bbox_coordinate_system: CoordinateSystem = Field(default_factory=normalized_coordinate_system)
 
 
 class RawSpan(EvidenceModel):
@@ -122,6 +172,7 @@ class RawSpan(EvidenceModel):
     characters: tuple[RawCharacter, ...] = ()
     source_reference: SourceReference
     text_representation: TextRepresentation | None = None
+    bbox_coordinate_system: CoordinateSystem = Field(default_factory=normalized_coordinate_system)
 
 
 class RawLine(EvidenceModel):
@@ -130,6 +181,7 @@ class RawLine(EvidenceModel):
     writing_direction: Point | None = None
     spans: tuple[RawSpan, ...] = ()
     source_reference: SourceReference
+    bbox_coordinate_system: CoordinateSystem = Field(default_factory=normalized_coordinate_system)
 
 
 class RawTextBlock(EvidenceModel):
@@ -137,6 +189,7 @@ class RawTextBlock(EvidenceModel):
     block_type: int | None = None
     lines: tuple[RawLine, ...] = ()
     source_reference: SourceReference
+    bbox_coordinate_system: CoordinateSystem = Field(default_factory=normalized_coordinate_system)
 
 
 class RawWord(EvidenceModel):
@@ -151,6 +204,7 @@ class RawWord(EvidenceModel):
     span_reference: SourceReference | None = None
     source_reference: SourceReference
     text_representation: TextRepresentation | None = None
+    bbox_coordinate_system: CoordinateSystem = Field(default_factory=normalized_coordinate_system)
 
 
 class RawImage(EvidenceModel):
@@ -161,6 +215,7 @@ class RawImage(EvidenceModel):
     rects: tuple[BBox, ...] = ()
     metadata_json: str
     source_reference: SourceReference
+    bbox_coordinate_system: CoordinateSystem = Field(default_factory=normalized_coordinate_system)
 
 
 class RawImageOccurrence(EvidenceModel):
@@ -173,6 +228,7 @@ class RawImageOccurrence(EvidenceModel):
     resource_reference: SourceReference | None = None
     source_reference: SourceReference
     extraction_failure: str | None = None
+    bbox_coordinate_system: CoordinateSystem = Field(default_factory=normalized_coordinate_system)
 
 
 class RawImageResource(EvidenceModel):
@@ -204,6 +260,7 @@ class RawDrawing(EvidenceModel):
     items_json: str = "[]"
     metadata_json: str
     source_reference: SourceReference
+    bbox_coordinate_system: CoordinateSystem = Field(default_factory=normalized_coordinate_system)
 
 
 class RawTableCell(EvidenceModel):
@@ -222,6 +279,7 @@ class RawTableCell(EvidenceModel):
     merged: bool | None = None
     merge_origin: tuple[int, int] | None = None
     source_references: tuple[SourceReference, ...] = ()
+    bbox_coordinate_system: CoordinateSystem = Field(default_factory=normalized_coordinate_system)
 
 
 class RawTable(EvidenceModel):
@@ -234,6 +292,7 @@ class RawTable(EvidenceModel):
     extraction_warnings: tuple[str, ...] = ()
     metadata_json: str = "{}"
     source_reference: SourceReference
+    bbox_coordinate_system: CoordinateSystem = Field(default_factory=normalized_coordinate_system)
 
 
 class RawNativeObject(EvidenceModel):
@@ -243,13 +302,14 @@ class RawNativeObject(EvidenceModel):
     bbox: BBox | None = None
     metadata_json: str
     source_reference: SourceReference
+    bbox_coordinate_system: CoordinateSystem = Field(default_factory=normalized_coordinate_system)
 
 
 class PageExtraction(EvidenceModel):
     """Complete typed projection of one page's captured native facets."""
 
-    schema_version: str = "3"
-    coordinate_system: str = "mupdf-top-left-y-down"
+    schema_version: str = "4"
+    coordinate_system: str = "mupdf-top-left-y-down-unrotated"
     provider: str = "pymupdf"
     provider_version: str | None = None
     engine_version: str | None = None
@@ -347,7 +407,7 @@ class ElementInventory(EvidenceModel):
 class DocumentExtraction(EvidenceModel):
     """Document-level declarations plus immutable page-native inventories."""
 
-    schema_version: str = "3"
+    schema_version: str = "4"
     provider: str = "pymupdf"
     provider_version: str | None = None
     engine_version: str | None = None

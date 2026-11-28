@@ -15,6 +15,12 @@ class _Page:
         height = 400.0
 
     rect = _Rect()
+    rotation = 0
+    mediabox = (0.0, 0.0, 300.0, 400.0)
+    cropbox = (0.0, 0.0, 300.0, 400.0)
+    transformation_matrix = (1.0, 0.0, 0.0, -1.0, 0.0, 400.0)
+    rotation_matrix = (1.0, 0.0, 0.0, 1.0, 0.0, 0.0)
+    derotation_matrix = (1.0, 0.0, 0.0, 1.0, 0.0, 0.0)
 
     def __init__(self) -> None:
         self.calls: list[str] = []
@@ -100,6 +106,58 @@ def test_capture_preserves_raw_character_and_explicit_missing_values() -> None:
     assert character[0].source_reference.page_number == 3
     assert context.evidence.words[0].span_reference is not None
     assert context.evidence.words[0].span_reference.native_position == (0, 0, 0)
+    assert context.evidence.geometry.media_box is not None
+    assert context.evidence.geometry.media_box.coordinate_system.name == "pdf-bottom-left-y-up"
+    assert context.evidence.geometry.page_rect.coordinate_system.name == (
+        "mupdf-top-left-y-down-displayed"
+    )
+    assert context.evidence.geometry.normalized_coordinate_system.name == (
+        "mupdf-top-left-y-down-unrotated"
+    )
+    assert character[0].bbox_coordinate_system.name == "mupdf-top-left-y-down-unrotated"
+
+
+def test_capture_preserves_rotated_and_cropped_page_geometry() -> None:
+    import pymupdf
+
+    from learning_platform.pipeline.document.extraction import capture_page
+
+    document = pymupdf.open()
+    page = document.new_page(width=200, height=100)
+    page.set_cropbox(pymupdf.Rect(20, 10, 180, 90))
+    page.set_rotation(90)
+
+    geometry = capture_page(page, "document-1", 1).evidence.geometry
+
+    assert geometry.media_box is not None
+    assert geometry.media_box.values == (0.0, 0.0, 200.0, 100.0)
+    assert geometry.crop_box is not None
+    assert geometry.crop_box.values == (20.0, 10.0, 180.0, 90.0)
+    assert geometry.page_rect.values == (0.0, 0.0, 80.0, 160.0)
+    assert (geometry.width, geometry.height, geometry.rotation) == (80.0, 160.0, 90)
+    assert geometry.rotation_matrix == (0.0, 1.0, -1.0, 0.0, 80.0, 0.0)
+    assert geometry.transformation_matrix == (1.0, 0.0, 0.0, -1.0, 0.0, 80.0)
+    assert geometry.normalized_page_rect.values == (0.0, 0.0, 200.0, 100.0)
+
+
+def test_capture_document_keeps_mixed_page_sizes_and_rotations() -> None:
+    import pymupdf
+
+    from learning_platform.pipeline.document.extraction import capture_document
+
+    document = pymupdf.open()
+    first = document.new_page(width=612, height=792)
+    second = document.new_page(width=1000, height=300)
+    second.set_rotation(90)
+
+    evidence = capture_document(document, "document-1")
+
+    assert [page.geometry.page_rect.values for page in evidence.pages] == [
+        (0.0, 0.0, 612.0, 792.0),
+        (0.0, 0.0, 300.0, 1000.0),
+    ]
+    assert [page.geometry.rotation for page in evidence.pages] == [0, 90]
+    assert first is not None
 
 
 def test_capture_is_deterministic_and_round_trips() -> None:

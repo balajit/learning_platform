@@ -11,6 +11,8 @@ from typing import Any, Literal, Protocol, cast
 
 from learning_platform.pipeline.document.extraction.models import (
     BBox,
+    BoundingBox,
+    CoordinateSystem,
     CoverageStatus,
     DocumentExtraction,
     ElementInventory,
@@ -42,9 +44,119 @@ class _PageRect(Protocol):
     height: float
 
 
+_MUPDF_COORDINATES = CoordinateSystem(
+    name="mupdf-top-left-y-down-unrotated",
+    origin="top-left",
+    axis_y="down",
+    unit="point",
+)
+_PDF_COORDINATES = CoordinateSystem(
+    name="pdf-bottom-left-y-up",
+    origin="bottom-left",
+    axis_y="up",
+    unit="point",
+)
+
+
+def _matrix(value: object) -> tuple[float, float, float, float, float, float] | None:
+    if isinstance(value, Sequence) and not isinstance(value, (str, bytes)) and len(value) >= 6:
+        try:
+            return tuple(float(value[index]) for index in range(6))  # type: ignore[return-value]
+        except (TypeError, ValueError):
+            return None
+    if all(hasattr(value, name) for name in ("a", "b", "c", "d", "e", "f")):
+        try:
+            return tuple(float(getattr(value, name)) for name in ("a", "b", "c", "d", "e", "f"))  # type: ignore[return-value]
+        except (TypeError, ValueError):
+            return None
+    return None
+
+
+def _geometry_box(value: object, coordinate_system: CoordinateSystem) -> BoundingBox | None:
+    box = _bbox(value)
+    return BoundingBox(values=box, coordinate_system=coordinate_system) if box else None
+
+
+def _page_geometry(page: object, warnings: list[str]) -> PageGeometry:
+    """Capture source page boxes and the native-to-working coordinate contract."""
+    try:
+        page_rect = cast("_Page", page).rect
+        width = float(page_rect.width)
+        height = float(page_rect.height)
+    except Exception as exc:  # noqa: BLE001 — malformed geometry is explicit
+        warnings.append(f"geometry capture failed: {exc!r}")
+        width = height = 0.0
+        page_rect = None
+    try:
+        media_values = _bbox(cast("_Page", page).mediabox)
+    except Exception as exc:  # noqa: BLE001 — optional page boxes vary by provider
+        warnings.append(f"mediabox capture failed: {exc!r}")
+        media_values = None
+    source_width = media_values[2] - media_values[0] if media_values else width
+    source_height = media_values[3] - media_values[1] if media_values else height
+
+    def _read_box(name: str) -> BoundingBox | None:
+        try:
+            coordinate_system = (
+                _PDF_COORDINATES
+                if name in {"mediabox", "cropbox"}
+                else _MUPDF_COORDINATES
+            )
+            return _geometry_box(getattr(page, name), coordinate_system)
+        except Exception as exc:  # noqa: BLE001 — optional page boxes vary by provider
+            warnings.append(f"{name} capture failed: {exc!r}")
+            return None
+
+    try:
+        rotation = int(getattr(page, "rotation", 0) or 0) % 360
+    except (TypeError, ValueError):
+        rotation = 0
+        warnings.append("page rotation is unavailable or invalid")
+
+    def _read_matrix(name: str) -> tuple[float, float, float, float, float, float] | None:
+        try:
+            return _matrix(getattr(page, name))
+        except Exception as exc:  # noqa: BLE001 — optional page matrices
+            warnings.append(f"{name} capture failed: {exc!r}")
+            return None
+
+    return PageGeometry(
+        media_box=_read_box("mediabox"),
+        crop_box=_read_box("cropbox"),
+        page_rect=BoundingBox(
+            values=_bbox(page_rect) or (0.0, 0.0, width, height),
+            coordinate_system=CoordinateSystem(
+                name="mupdf-top-left-y-down-displayed",
+                origin="top-left",
+                axis_y="down",
+                unit="point",
+            ),
+        ),
+        width=width,
+        height=height,
+        source_width=source_width,
+        source_height=source_height,
+        rotation=rotation,
+        transformation_matrix=_read_matrix("transformation_matrix"),
+        rotation_matrix=_read_matrix("rotation_matrix"),
+        derotation_matrix=_read_matrix("derotation_matrix"),
+        coordinate_origin="top-left",
+        coordinate_unit="point",
+        original_coordinate_system=_PDF_COORDINATES,
+        normalized_coordinate_system=_MUPDF_COORDINATES,
+        display_coordinate_system=CoordinateSystem(
+            name="mupdf-top-left-y-down-displayed",
+            origin="top-left",
+            axis_y="down",
+            unit="point",
+        ),
+    )
+
+
 class _Page(Protocol):
     number: int
     rect: _PageRect
+    mediabox: object
 
     def get_text(self, kind: str) -> Any: ...
 
@@ -770,11 +882,7 @@ def capture_page(
             page_number = int(page.number) + 1
         except Exception:  # noqa: BLE001 — page mocks may not expose number
             page_number = 0
-    try:
-        geometry = PageGeometry(width=float(page.rect.width), height=float(page.rect.height))
-    except Exception as exc:  # noqa: BLE001 — malformed page geometry is explicit
-        warnings.append(f"geometry capture failed: {exc!r}")
-        geometry = PageGeometry(width=0.0, height=0.0)
+    geometry = _page_geometry(page, warnings)
 
     try:
         raw_dict = page.get_text("rawdict") or {}
@@ -831,7 +939,7 @@ def capture_page(
     )
 
     identity_payload = {
-        "coordinate_system": "mupdf-top-left-y-down",
+        "coordinate_system": geometry.normalized_coordinate_system.name,
         "provider": "pymupdf",
         "provider_version": provider_version,
         "engine_version": engine_version,
@@ -1188,7 +1296,7 @@ def capture_page(
         )
 
     evidence = PageExtraction(
-        coordinate_system="mupdf-top-left-y-down",
+        coordinate_system=geometry.normalized_coordinate_system.name,
         provider_version=provider_version,
         engine_version=engine_version,
         document_id=document_id,
@@ -1213,7 +1321,14 @@ def capture_page(
             if span.text_representation is not None
             for transformation in span.text_representation.transformations
         ),
-        coverage=all_coverages,
+        coverage=(
+            ExtractionCoverage(
+                facet="page_geometry",
+                status=(CoverageStatus.OBSERVED if geometry.width > 0 and geometry.height > 0
+                        else CoverageStatus.FAILED),
+            ),
+            *all_coverages,
+        ),
         extraction_warnings=tuple(warnings),
         inventory=inventory,
     )
