@@ -89,7 +89,7 @@ def _native_lines(page) -> list[tuple[str, float, float]]:
     return out
 
 
-def find_table_regions(page) -> list[dict]:
+def find_table_regions(page, *, raise_errors: bool = False) -> list[dict]:
     """Return [{'bbox', 'rows', 'cols'}] data-table regions on one page."""
     width, height = float(page.rect.width), float(page.rect.height)
     try:
@@ -98,6 +98,8 @@ def find_table_regions(page) -> list[dict]:
             vertical_strategy="lines_strict",
         ).tables or []
     except Exception:  # noqa: BLE001 — table finder unavailable
+        if raise_errors:
+            raise
         return []
     out = []
     # Native text once per page, only when a frame-scale candidate needs

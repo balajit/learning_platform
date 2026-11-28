@@ -44,10 +44,35 @@ class SpanProvenance(BaseModel):
     source_reference: str | None = None
     detector: Detector = Detector.PYMUPDF
     confidence: float = 1.0
+    transformation_ids: list[str] = Field(default_factory=list)
+
+
+class TransformationRecord(BaseModel):
+    transformation_id: str
+    source_reference: str | None = None
+    transformation_type: str
+    original_value: str
+    resulting_value: str
+    reason: str
+    algorithm: str
+    algorithm_version: str
+    confidence: float | None = None
 
 
 class Span(BaseModel):
     text: str = ""
+    raw_text: str = ""
+    normalized_text: str = ""
+    display_text: str = ""
+    mapping_status: Literal[
+        "direct_unicode",
+        "known_font_mapping",
+        "heuristic_recovery",
+        "ocr_derived",
+        "unresolved",
+    ] = "direct_unicode"
+    transformations: list[TransformationRecord] = Field(default_factory=list)
+    transformation_limitation: str | None = None
     bbox: tuple[float, float, float, float] = (0.0, 0.0, 0.0, 0.0)
     size: float = 0.0
     is_bold: bool = False

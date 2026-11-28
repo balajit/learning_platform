@@ -1,0 +1,318 @@
+"""Tests for immutable native page extraction evidence."""
+
+from __future__ import annotations
+
+import json
+
+import pytest
+
+
+class _Page:
+    number = 2
+
+    class _Rect:
+        width = 300.0
+        height = 400.0
+
+    rect = _Rect()
+
+    def __init__(self) -> None:
+        self.calls: list[str] = []
+
+    def get_text(self, kind: str):
+        self.calls.append(kind)
+        if kind == "rawdict":
+            return {
+                "width": 300.0,
+                "height": 400.0,
+                "blocks": [{
+                    "type": 0,
+                    "bbox": (10.0, 20.0, 50.0, 32.0),
+                    "lines": [{
+                        "bbox": (10.0, 20.0, 50.0, 32.0),
+                        "wmode": 0,
+                        "dir": (1.0, 0.0),
+                        "spans": [{
+                            "font": "TestFont",
+                            "size": 12.0,
+                            "bbox": (10.0, 20.0, 50.0, 32.0),
+                            "origin": (10.0, 30.0),
+                            "chars": [
+                                {"c": "A", "bbox": (10.0, 20.0, 18.0, 32.0),
+                                 "origin": (10.0, 30.0)},
+                                {"bbox": (18.0, 20.0, 26.0, 32.0)},
+                            ],
+                        }],
+                    }],
+                }],
+            }
+        if kind == "dict":
+            return {
+                "blocks": [{
+                    "type": 0,
+                    "bbox": (10.0, 20.0, 50.0, 32.0),
+                    "lines": [{
+                        "bbox": (10.0, 20.0, 50.0, 32.0),
+                        "spans": [{"text": "Source fidelity", "font": "TestFont", "size": 12.0,
+                                   "bbox": (10.0, 20.0, 50.0, 32.0),
+                                   "origin": (10.0, 30.0)}],
+                    }],
+                }],
+            }
+        if kind == "words":
+            return [(10.0, 20.0, 50.0, 32.0, "A", 0, 0, 0)]
+        raise AssertionError(kind)
+
+    def get_images(self, full: bool = False):
+        self.calls.append("images")
+        return []
+
+    def get_drawings(self):
+        self.calls.append("drawings")
+        return []
+
+    def get_links(self):
+        self.calls.append("links")
+        return []
+
+    def annots(self):
+        self.calls.append("annotations")
+        return []
+
+    def widgets(self):
+        self.calls.append("widgets")
+        return []
+
+
+def test_capture_preserves_raw_character_and_explicit_missing_values() -> None:
+    from learning_platform.pipeline.document.extraction import capture_page
+
+    context = capture_page(_Page(), "document-1", 3)
+    character = context.evidence.text_blocks[0].lines[0].spans[0].characters
+
+    assert character[0].text == "A"
+    assert character[0].bbox == (10.0, 20.0, 18.0, 32.0)
+    assert character[0].origin == (10.0, 30.0)
+    assert character[1].text is None
+    assert character[1].bbox == (18.0, 20.0, 26.0, 32.0)
+    assert character[1].origin is None
+    assert character[0].source_reference.native_position == (0, 0, 0, 0)
+    assert character[0].source_reference.page_number == 3
+    assert context.evidence.words[0].span_reference is not None
+    assert context.evidence.words[0].span_reference.native_position == (0, 0, 0)
+
+
+def test_capture_is_deterministic_and_round_trips() -> None:
+    from learning_platform.pipeline.document.extraction import PageExtraction, capture_page
+
+    first = capture_page(_Page(), "document-1", 3).evidence
+    second = capture_page(_Page(), "document-1", 3).evidence
+
+    assert first.extraction_id == second.extraction_id
+    assert first.canonical_json() == second.canonical_json()
+    assert first.evidence_digest() == second.evidence_digest()
+    assert PageExtraction.model_validate(json.loads(first.canonical_json())) == first
+
+
+def test_capture_evidence_is_frozen_recursively() -> None:
+    from learning_platform.pipeline.document.extraction import capture_page
+
+    evidence = capture_page(_Page(), "document-1", 3).evidence
+
+    with pytest.raises((AttributeError, TypeError, ValueError)):
+        evidence.page_number = 4  # type: ignore[misc]
+    with pytest.raises((AttributeError, TypeError, ValueError)):
+        evidence.text_blocks[0].lines[0].spans[0].text = "changed"  # type: ignore[misc]
+    assert isinstance(evidence.text_blocks, tuple)
+    assert isinstance(evidence.text_blocks[0].lines, tuple)
+
+
+def test_context_caches_legacy_dict_and_words_inputs() -> None:
+    from learning_platform.pipeline.document.extraction import capture_page
+    from learning_platform.pipeline.document.segment import segment_page
+
+    page = _Page()
+    context = capture_page(page, "document-1", 3)
+    segment_page(page, extraction_context=context)
+
+    assert page.calls.count("rawdict") == 1
+    assert page.calls.count("dict") == 1
+    assert page.calls.count("words") == 1
+
+
+def test_segmented_span_points_to_immutable_source_reference() -> None:
+    from learning_platform.pipeline.document.extraction import capture_page
+    from learning_platform.pipeline.document.segment import segment_page
+
+    page = _Page()
+    context = capture_page(page, "document-1", 3)
+    layout = segment_page(page, doc_id="document-1", extraction_context=context)
+    span = layout.blocks_in_order()[0].lines[0].spans[0]
+
+    assert span.provenance.source_reference is not None
+    assert context.evidence.extraction_id in span.provenance.source_reference
+
+
+def test_text_representations_keep_raw_text_and_record_font_transformations() -> None:
+    from learning_platform.pipeline.document.extraction import derive_text_representation
+
+    known = derive_text_representation("\uf041", "Symbol")
+    assert known.raw_text == "\uf041"
+    assert known.normalized_text == "\uf041"
+    assert known.display_text == "Α"
+    assert known.mapping_status == "known_font_mapping"
+    assert known.transformations[0].transformation_type == "font_specific_decoding"
+    assert known.transformations[0].original_value == "\uf041"
+
+    unresolved = derive_text_representation("\uf072", "Calibri")
+    assert unresolved.raw_text == "\uf072"
+    assert unresolved.display_text == ""
+    assert unresolved.mapping_status == "unresolved"
+    assert unresolved.limitation is not None
+    assert unresolved.transformations[0].transformation_type == "private_use_handling"
+
+
+def test_text_transformations_are_deterministic_and_round_trip() -> None:
+    import json
+
+    from learning_platform.pipeline.document.extraction import derive_text_representation
+    from learning_platform.pipeline.document.extraction.models import TextRepresentation
+
+    first = derive_text_representation("ﬁ", "TestFont")
+    second = derive_text_representation("ﬁ", "TestFont")
+    assert (
+        first.transformations[0].transformation_id
+        == second.transformations[0].transformation_id
+    )
+    assert first.display_text == "fi"
+    assert TextRepresentation.model_validate(json.loads(first.model_dump_json())) == first
+
+
+def test_filtered_text_blocks_keep_original_native_block_index() -> None:
+    from learning_platform.pipeline.document.extraction import capture_page
+    from learning_platform.pipeline.document.segment import (
+        clear_furniture_cache,
+        segment_page,
+    )
+
+    clear_furniture_cache()
+    page = _Page()
+    raw = page.get_text
+    page.get_text = lambda kind: (
+        {"blocks": [{"type": 1, "bbox": (0, 0, 1, 1)}, *raw(kind)["blocks"]]}
+        if kind in ("rawdict", "dict") else raw(kind)
+    )
+    context = capture_page(page, "document-1", 3)
+    layout = segment_page(page, doc_id="document-1", extraction_context=context)
+    spans = [
+        span
+        for block in layout.blocks_in_order()
+        for line in block.lines
+        for span in line.spans
+    ]
+    span = next(span for span in spans if span.raw_text == "Source fidelity")
+    assert span.provenance.block_index == 1
+    assert span.provenance.source_reference is not None
+    assert "/span/1.0.0@" in span.provenance.source_reference
+    clear_furniture_cache()
+
+
+def test_native_inventory_distinguishes_image_resource_and_occurrences() -> None:
+    import pymupdf
+
+    from learning_platform.pipeline.document.extraction import capture_page
+
+    document = pymupdf.open()
+    page = document.new_page(width=100, height=100)
+    pixmap = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 4, 3), False)
+    pixmap.clear_with(255)
+    page.insert_image(pymupdf.Rect(10, 10, 30, 25), pixmap=pixmap)
+    xref = page.get_images(full=True)[0][0]
+    page.insert_image(pymupdf.Rect(40, 40, 60, 55), xref=xref)
+
+    evidence = capture_page(page, "document-1", 1).evidence
+
+    assert len(evidence.image_resources) == 1
+    assert len(evidence.image_occurrences) == 2
+    assert evidence.image_resources[0].image_sha256 is not None
+    assert evidence.image_resources[0].image_bytes_base64 is not None
+    assert evidence.inventory is not None
+    assert evidence.inventory.images == 1
+    assert evidence.inventory.image_occurrences == 2
+    assert evidence.evidence_digest() == capture_page(
+        page, "document-1", 1,
+    ).evidence.evidence_digest()
+
+
+def test_document_inventory_captures_document_facets() -> None:
+    import pymupdf
+
+    from learning_platform.pipeline.document.extraction import capture_document
+
+    document = pymupdf.open()
+    document.set_metadata({"title": "Inventory test"})
+    document.new_page()
+
+    evidence = capture_document(document, "document-1", pages=[document[0]])
+
+    assert evidence.page_count == 1
+    assert '"title":"Inventory test"' in evidence.metadata_json
+    assert evidence.pages[0].page_number == 1
+    assert {item.facet for item in evidence.coverage} >= {
+        "metadata", "table_of_contents", "embedded_files", "security", "pages",
+    }
+
+
+def test_document_capture_enumerates_pages_and_deduplicates_resources() -> None:
+    import pymupdf
+
+    from learning_platform.pipeline.document.extraction import capture_document
+
+    document = pymupdf.open()
+    pixmap = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 4, 3), False)
+    pixmap.clear_with(255)
+    page = document.new_page(width=100, height=100)
+    page.insert_image(pymupdf.Rect(10, 10, 30, 25), pixmap=pixmap)
+    xref = page.get_images(full=True)[0][0]
+    page = document.new_page(width=100, height=100)
+    page.insert_image(pymupdf.Rect(40, 40, 60, 55), xref=xref)
+
+    evidence = capture_document(document, "document-1")
+
+    assert len(evidence.pages) == 2
+    assert len(evidence.image_resources) == 1
+    assert sum(len(page.image_occurrences) for page in evidence.pages) == 2
+    page_coverage = next(item for item in evidence.coverage if item.facet == "pages")
+    assert page_coverage.status.value == "observed"
+    assert page_coverage.detail is None
+
+
+def test_drawing_and_native_objects_retain_source_payloads() -> None:
+    import pymupdf
+
+    from learning_platform.pipeline.document.extraction import capture_page
+
+    document = pymupdf.open()
+    page = document.new_page(width=200, height=200)
+    page.draw_rect(pymupdf.Rect(10, 10, 80, 60), color=(1, 0, 0), fill=(0, 1, 0), width=2)
+    page.insert_link({"kind": pymupdf.LINK_URI, "from": pymupdf.Rect(10, 70, 80, 90),
+                      "uri": "https://example.invalid/resource"})
+    page.add_text_annot((20, 100), "review note")
+    widget = pymupdf.Widget()
+    widget.field_name = "answer"
+    widget.field_type = pymupdf.PDF_WIDGET_TYPE_TEXT
+    widget.field_value = "42"
+    widget.rect = pymupdf.Rect(20, 130, 100, 150)
+    page.add_widget(widget)
+    page = document.reload_page(page)
+
+    evidence = capture_page(page, "document-1", 1).evidence
+
+    assert evidence.drawings[0].items_json != "[]"
+    assert evidence.drawings[0].line_width == 2.0
+    assert evidence.links[0].kind == "link"
+    assert "example.invalid" in evidence.links[0].metadata_json
+    assert evidence.annotations[0].kind == "annotation"
+    assert "review note" in evidence.annotations[0].metadata_json
+    assert evidence.widgets[0].kind == "widget"
+    assert "answer" in evidence.widgets[0].metadata_json

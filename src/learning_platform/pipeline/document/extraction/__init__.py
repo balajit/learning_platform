@@ -1,8 +1,14 @@
 """Immutable native evidence captured from one PyMuPDF page."""
 
-from learning_platform.pipeline.document.extraction.capture import capture_page
+from learning_platform.pipeline.document.extraction.capture import (
+    capture_document,
+    capture_page,
+    derive_text_representation,
+)
 from learning_platform.pipeline.document.extraction.models import (
     CoverageStatus,
+    DocumentExtraction,
+    ElementInventory,
     ExtractionCoverage,
     PageExtraction,
     PageExtractionContext,
@@ -10,16 +16,24 @@ from learning_platform.pipeline.document.extraction.models import (
     RawCharacter,
     RawDrawing,
     RawImage,
+    RawImageOccurrence,
+    RawImageResource,
     RawLine,
     RawNativeObject,
     RawSpan,
+    RawTable,
+    RawTableCell,
     RawTextBlock,
     RawWord,
     SourceReference,
+    TextRepresentation,
+    TextTransformation,
 )
 
 __all__ = [
     "CoverageStatus",
+    "DocumentExtraction",
+    "ElementInventory",
     "ExtractionCoverage",
     "PageExtraction",
     "PageExtractionContext",
@@ -27,11 +41,19 @@ __all__ = [
     "RawCharacter",
     "RawDrawing",
     "RawImage",
+    "RawImageOccurrence",
+    "RawImageResource",
     "RawLine",
     "RawNativeObject",
     "RawSpan",
     "RawTextBlock",
+    "RawTable",
+    "RawTableCell",
     "RawWord",
     "SourceReference",
+    "TextRepresentation",
+    "TextTransformation",
     "capture_page",
+    "capture_document",
+    "derive_text_representation",
 ]

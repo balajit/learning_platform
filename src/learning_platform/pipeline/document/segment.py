@@ -9,6 +9,7 @@ assigns final roles. Never drops ink: every span lands in exactly one line.
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import re
 from typing import TYPE_CHECKING
@@ -50,12 +51,12 @@ from learning_platform.pipeline.document.profile import (
     decoration_under,
     decoration_weight_floor,
     decoration_weight,
-    DEGENERATE_MED_H_PT,
-    DEGENERATE_PAGE_H_PT,
-    DEGENERATE_PAGE_W_PT,
     ART_ROW_GUTTER_RATIO,
     ART_STACK_GAP_RATIO,
     ART_STACK_XOVERLAP_RATIO,
+    DEGENERATE_MED_H_PT,
+    DEGENERATE_PAGE_H_PT,
+    DEGENERATE_PAGE_W_PT,
     equation_row_w,
     equation_row_x,
     figure_band_tol,
@@ -74,12 +75,11 @@ from learning_platform.pipeline.document.profile import (
     furniture_title_top,
     furniture_title_x,
     furniture_top,
-    seg_row_vgap_max,
+    HEAD_SCAN_WINDOW_CHARS,
     grid_row_vgap_min,
     grid_row_xoverlap,
-    stack_touch_tol,
     head_pitch,
-    HEAD_SCAN_WINDOW_CHARS,
+    seg_row_vgap_max,
     indent_noise,
     indent_subord,
     inset_band,
@@ -123,17 +123,18 @@ from learning_platform.pipeline.document.profile import (
     rule_min_len,
     script_shift_tol,
     script_size_floor,
+    STACKED_MAX_LEN,
     sort_same_band_y,
     sort_x_tol,
+    stack_touch_tol,
     stacked_gap_below,
-    STACKED_MAX_LEN,
     stacked_x_overlap,
     stitch_tol,
-    stroke_slop_limit,
     strike_band,
     strike_center,
     strike_mid,
     strike_overlap,
+    stroke_slop_limit,
     TABLE_COVERAGE_MIN_FRAC,
     TABLE_MIN_LINES,
     table_pad,
@@ -260,28 +261,29 @@ from learning_platform.pipeline.document.models import (
     PageLayout,
     Span,
     SpanProvenance,
+    TransformationRecord,
 )
-
 from learning_platform.pipeline.document.table_builder import (
     _comma_join_boxes,
     _ink_tag,
     _is_sentence_lite,
     _split_cell_columns,
-    audit_ink,
-    snapshot_ink,
-    _matrixed_group,
     _matrixed_groups,
+    _matrixed_group,
     _mg_interior_verticals,
     _rebuild_inferred_grid,
-    _rect_rule_edges,
     _rule_cross_verified,
     _rule_levels,
+    _rect_rule_edges,
     _stub_ok,
+    audit_ink,
+    snapshot_ink,
     _trim_empty_edge_levels,
 )
 
 _LOG = logging.getLogger(__name__)
 
+from learning_platform.pipeline.document.extraction import derive_text_representation
 from learning_platform.pipeline.document.markers import (
     _DOTTED_CODE,
     BULLET_RE,
@@ -289,7 +291,6 @@ from learning_platform.pipeline.document.markers import (
     STRIP_RE,
     SUB_BULLET_RE,
     _is_o_marker_debris,
-    clean_span_text,
     decode_pi_slots,
     is_stacked_suffix,
     is_symbol_font,
@@ -299,6 +300,45 @@ from learning_platform.pipeline.document.markers import (
 # A line carrying no left-edge information: pure numbers/symbols
 # (diagram labels, axis ticks, '5 15 5 -15 5' innards).
 _NUMERIC_RE = re.compile(r"^[\d\s\.\,\+\-\^\_\(\)°×÷∙·/\\]+$")
+
+
+def _append_span_transformation(
+    span: Span,
+    transformation_type: str,
+    original_value: str,
+    resulting_value: str,
+    reason: str,
+    algorithm: str,
+    algorithm_version: str,
+    confidence: float | None,
+) -> None:
+    """Append a deterministic derived-layout transformation record."""
+    source_reference = span.provenance.source_reference
+    payload = (
+        source_reference,
+        transformation_type,
+        original_value,
+        resulting_value,
+        reason,
+        algorithm,
+        algorithm_version,
+        confidence,
+    )
+    transformation_id = hashlib.sha256(repr(payload).encode("utf-8")).hexdigest()
+    span.transformations.append(TransformationRecord(
+        transformation_id=transformation_id,
+        source_reference=source_reference,
+        transformation_type=transformation_type,
+        original_value=original_value,
+        resulting_value=resulting_value,
+        reason=reason,
+        algorithm=algorithm,
+        algorithm_version=algorithm_version,
+        confidence=confidence,
+    ))
+    span.provenance.transformation_ids.append(transformation_id)
+    if span.mapping_status == "direct_unicode":
+        span.mapping_status = "heuristic_recovery"
 
 
 def _iou(a: tuple, b: tuple) -> float:
@@ -453,7 +493,13 @@ def _fold_vector_arrows(lines: list[Line]) -> None:
                 if best is None or gap < best_gap or (gap == best_gap and ov > best_ov):
                     best, best_ov, best_gap = s, ov, gap
         if best is not None and not best.text.endswith("\u20d7"):
+            _append_span_transformation(
+                best, "symbol_recovery", best.text, best.text + "\u20d7",
+                "positionally attach a recovered vector arrow to its letter",
+                "_fold_vector_arrows", "1", 1.0,
+            )
             best.text = best.text + "\u20d7"
+            best.display_text = best.text
 
 
 def _fold_ghost_arrows(ghosts: list, lines: list[Line]) -> int:
@@ -489,7 +535,13 @@ def _fold_ghost_arrows(ghosts: list, lines: list[Line]) -> int:
                 if best is None or gap < best_gap or (gap == best_gap and ov > best_ov):
                     best, best_ov, best_gap = s, ov, gap
         if best is not None and not best.text.endswith("\u20d7"):
+            _append_span_transformation(
+                best, "symbol_recovery", best.text, best.text + "\u20d7",
+                "positionally attach a recovered vector arrow to its letter",
+                "_fold_ghost_arrows", "1", 1.0,
+            )
             best.text = best.text + "\u20d7"
+            best.display_text = best.text
             attached += 1
     return attached
 
@@ -593,8 +645,20 @@ def _fold_overbars(lines: list) -> int:
             if _left and _right:
                 continue
             if not _base.text.endswith("\u0304"):
+                _append_span_transformation(
+                    _base, "symbol_recovery", _base.text, _base.text + "\u0304",
+                    "positionally attach a recovered overbar to its letter",
+                    "_fold_overbars", "1", 1.0,
+                )
                 _base.text = _base.text + "\u0304"
+                _base.display_text = _base.text
+                _append_span_transformation(
+                    d, "character_removal", d.text, "",
+                    "the dash is represented by the attached overbar",
+                    "_fold_overbars", "1", 1.0,
+                )
                 d.text = ""
+                d.display_text = ""
                 attached += 1
     return attached
 
@@ -736,11 +800,23 @@ def _fold_marked_arrows(lines: list[Line]) -> int:
                     if best is None or gap < best_gap or (gap == best_gap and ov > best_ov):
                         best, best_ov, best_gap = t, ov, gap
             if best is not None and not best.text.endswith("\u20d7"):
+                _append_span_transformation(
+                    best, "symbol_recovery", best.text, best.text + "\u20d7",
+                    "positionally attach a measured vector arrow to its letter",
+                    "_fold_marked_arrows", "1", 1.0,
+                )
                 best.text = best.text + "\u20d7"
+                best.display_text = best.text
                 try:
                     _det = getattr(getattr(s, "provenance", None), "detector", None)
                     if getattr(_det, "value", _det) == "synthetic":
+                        _append_span_transformation(
+                            s, "character_removal", s.text, "",
+                            "synthetic arrow evidence is represented by the attached combining mark",
+                            "_fold_marked_arrows", "1", 1.0,
+                        )
                         s.text = ""
+                        s.display_text = ""
                 except Exception:
                     pass
                 attached += 1
@@ -1769,7 +1845,10 @@ def segment_page(page, doc_units: dict | None = None,
     else:
         raw_blocks = page.get_text("dict").get("blocks", [])
     text_blocks = [b for b in raw_blocks if b.get("type", 0) == 0]
-    raw_index = {id(b): i for i, b in enumerate(raw_blocks)}
+    text_block_native_indexes = [
+        index for index, block in enumerate(raw_blocks)
+        if block.get("type", 0) == 0
+    ]
     # Native word atoms once per page (raw block/line coordinates): the
     # span loop below matches them to spans by exact text equality.
     # Mock pages (unit tests) may lack word extraction — empty is fallback.
@@ -1966,13 +2045,14 @@ def segment_page(page, doc_units: dict | None = None,
 
     lines: list[Line] = []
     ghost_boxes: list[tuple] = []  # PUA-dropped arrow/bullet boxes (never lines)
-    for bi, b in enumerate(text_blocks):
+    for filtered_bi, b in enumerate(text_blocks):
+        native_bi = text_block_native_indexes[filtered_bi]
         for li, ln in enumerate(b.get("lines", [])):
             spans = [s for s in ln.get("spans", []) if str(s.get("text", ""))]
             if not spans:
                 continue
             line_words = words_by_line.get(
-                (raw_index.get(id(b), -1), li), [])
+                (native_bi, li), [])
             span_words = _assign_span_words(
                 [str(s.get("text", "")) for s in spans], line_words,
                 [tuple(s.get("bbox") or (0, 0, 0, 0)) for s in spans])
@@ -2006,7 +2086,18 @@ def segment_page(page, doc_units: dict | None = None,
             for si, s in enumerate(spans):
                 sb = s.get("bbox") or [0, 0, 0, 0]
                 bold, italic = _span_style(s)
-                cleaned, had_symbol = clean_span_text(str(s.get("text", "")), s.get("font"))
+                raw_text = str(s.get("text", ""))
+                source_reference = (
+                    extraction_context.span_reference(native_bi, li, si)
+                    if extraction_context is not None else None
+                )
+                representation = derive_text_representation(
+                    raw_text,
+                    s.get("font"),
+                    source_reference,
+                )
+                cleaned = representation.display_text
+                had_symbol = representation.mapping_status != "direct_unicode"
                 # Pi-font private slots (MathematicalPi C0 charges): raw
                 # control codes are never servable — remap convicted
                 # slots, drop the rest, flag kept either way.
@@ -2019,13 +2110,28 @@ def segment_page(page, doc_units: dict | None = None,
                 # not math evidence by itself — position decides later
                 # (_fold_vector_arrows reattaches arrows to their letter).
                 # Symbol-font ink still counts (formula typography).
-                if is_symbol_font(s.get("font")):
-                    symbol_ink = True
-                elif had_symbol and cleaned:
+                if is_symbol_font(s.get("font")) or had_symbol and cleaned:
                     symbol_ink = True
                 out_spans.append(
                     Span(
                         text=cleaned,
+                        raw_text=raw_text,
+                        normalized_text=representation.normalized_text,
+                        display_text=cleaned,
+                        mapping_status=representation.mapping_status,
+                        transformations=[TransformationRecord(
+                            transformation_id=item.transformation_id,
+                            source_reference=item.source_reference.stable_id
+                            if item.source_reference is not None else None,
+                            transformation_type=item.transformation_type,
+                            original_value=item.original_value,
+                            resulting_value=item.resulting_value,
+                            reason=item.reason,
+                            algorithm=item.algorithm,
+                            algorithm_version=item.algorithm_version,
+                            confidence=item.confidence,
+                        ) for item in representation.transformations],
+                        transformation_limitation=representation.limitation,
                         bbox=(float(sb[0]), float(sb[1]), float(sb[2]), float(sb[3])),
                         size=float(s.get("size", 0) or 0),
                         is_bold=bold,
@@ -2038,9 +2144,10 @@ def segment_page(page, doc_units: dict | None = None,
                         word_id=(_word_ids[si]
                                  if si < len(_word_ids) else -1),
                         provenance=SpanProvenance(
-                            block_index=bi, line_index=li, span_index=si,
+                            block_index=native_bi, line_index=li, span_index=si,
+                            transformation_ids=[item.transformation_id for item in representation.transformations],
                             source_reference=(
-                                extraction_context.span_reference(bi, li, si).stable_id
+                                source_reference.stable_id
                                 if extraction_context is not None else None
                             ),
                             detector=Detector.PYMUPDF, confidence=1.0,

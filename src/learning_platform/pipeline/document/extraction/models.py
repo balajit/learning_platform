@@ -25,6 +25,7 @@ class EvidenceModel(BaseModel):
 class CoverageStatus(StrEnum):
     OBSERVED = "observed"
     ABSENT = "absent"
+    PARTIAL = "partial"
     UNSUPPORTED = "unsupported"
     FAILED = "failed"
 
@@ -53,6 +54,37 @@ class SourceReference(EvidenceModel):
         )
 
 
+class TextTransformation(EvidenceModel):
+    """One deterministic change from captured text to derived text."""
+
+    transformation_id: str
+    source_reference: SourceReference | None = None
+    transformation_type: str
+    original_value: str
+    resulting_value: str
+    reason: str
+    algorithm: str
+    algorithm_version: str
+    confidence: float | None = None
+
+
+class TextRepresentation(EvidenceModel):
+    """Native text plus normalized and presentation selections."""
+
+    raw_text: str
+    normalized_text: str
+    display_text: str
+    mapping_status: Literal[
+        "direct_unicode",
+        "known_font_mapping",
+        "heuristic_recovery",
+        "ocr_derived",
+        "unresolved",
+    ] = "direct_unicode"
+    transformations: tuple[TextTransformation, ...] = ()
+    limitation: str | None = None
+
+
 class PageGeometry(EvidenceModel):
     width: float
     height: float
@@ -60,21 +92,36 @@ class PageGeometry(EvidenceModel):
 
 class RawCharacter(EvidenceModel):
     text: str | None = None
+    raw_text: str | None = None
+    normalized_text: str | None = None
+    display_text: str | None = None
     bbox: BBox | None = None
     origin: Point | None = None
     synthetic: bool | None = None
     source_reference: SourceReference
+    text_representation: TextRepresentation | None = None
 
 
 class RawSpan(EvidenceModel):
     text: str | None = None
+    raw_text: str | None = None
+    normalized_text: str | None = None
+    display_text: str | None = None
     font: str | None = None
     size: float | None = None
     bbox: BBox | None = None
     origin: Point | None = None
     writing_direction: Point | None = None
+    flags: int | None = None
+    color: int | None = None
+    char_flags: int | None = None
+    alpha: int | None = None
+    ascender: float | None = None
+    descender: float | None = None
+    rendering_metadata_json: str = "{}"
     characters: tuple[RawCharacter, ...] = ()
     source_reference: SourceReference
+    text_representation: TextRepresentation | None = None
 
 
 class RawLine(EvidenceModel):
@@ -94,12 +141,16 @@ class RawTextBlock(EvidenceModel):
 
 class RawWord(EvidenceModel):
     text: str | None = None
+    raw_text: str | None = None
+    normalized_text: str | None = None
+    display_text: str | None = None
     bbox: BBox | None = None
     block_index: int | None = None
     line_index: int | None = None
     word_index: int | None = None
     span_reference: SourceReference | None = None
     source_reference: SourceReference
+    text_representation: TextRepresentation | None = None
 
 
 class RawImage(EvidenceModel):
@@ -112,9 +163,76 @@ class RawImage(EvidenceModel):
     source_reference: SourceReference
 
 
+class RawImageOccurrence(EvidenceModel):
+    """One placement of an image resource on a page."""
+
+    xref: int | None = None
+    bbox: BBox | None = None
+    matrix_json: str | None = None
+    metadata_json: str
+    resource_reference: SourceReference | None = None
+    source_reference: SourceReference
+    extraction_failure: str | None = None
+
+
+class RawImageResource(EvidenceModel):
+    """One embedded image resource, shared by any number of occurrences."""
+
+    xref: int | None = None
+    smask: int | None = None
+    width: int | None = None
+    height: int | None = None
+    image_format: str | None = None
+    colorspace: str | None = None
+    alpha: bool | None = None
+    image_sha256: str | None = None
+    image_bytes_base64: str | None = None
+    metadata_json: str
+    source_reference: SourceReference
+    extraction_failure: str | None = None
+
+
 class RawDrawing(EvidenceModel):
     bbox: BBox | None = None
+    drawing_type: str | None = None
+    color_json: str | None = None
+    fill_json: str | None = None
+    line_width: float | None = None
+    opacity: float | None = None
+    fill_opacity: float | None = None
+    close_path: bool | None = None
+    items_json: str = "[]"
     metadata_json: str
+    source_reference: SourceReference
+
+
+class RawTableCell(EvidenceModel):
+    row_index: int
+    column_index: int
+    bbox: BBox | None = None
+    raw_text: str | None = None
+    extracted_text: str | None = None
+    status: Literal[
+        "extracted",
+        "empty_source_cell",
+        "no_extractable_text",
+        "extraction_failed",
+        "geometry_inferred",
+    ]
+    merged: bool | None = None
+    merge_origin: tuple[int, int] | None = None
+    source_references: tuple[SourceReference, ...] = ()
+
+
+class RawTable(EvidenceModel):
+    bbox: BBox | None = None
+    row_count: int
+    column_count: int
+    detection_method: str
+    confidence: float | None = None
+    cells: tuple[RawTableCell, ...] = ()
+    extraction_warnings: tuple[str, ...] = ()
+    metadata_json: str = "{}"
     source_reference: SourceReference
 
 
@@ -130,7 +248,7 @@ class RawNativeObject(EvidenceModel):
 class PageExtraction(EvidenceModel):
     """Complete typed projection of one page's captured native facets."""
 
-    schema_version: str = "1"
+    schema_version: str = "3"
     coordinate_system: str = "mupdf-top-left-y-down"
     provider: str = "pymupdf"
     provider_version: str | None = None
@@ -142,12 +260,17 @@ class PageExtraction(EvidenceModel):
     text_blocks: tuple[RawTextBlock, ...] = ()
     words: tuple[RawWord, ...] = ()
     images: tuple[RawImage, ...] = ()
+    image_resources: tuple[RawImageResource, ...] = ()
+    image_occurrences: tuple[RawImageOccurrence, ...] = ()
     drawings: tuple[RawDrawing, ...] = ()
+    tables: tuple[RawTable, ...] = ()
     links: tuple[RawNativeObject, ...] = ()
     annotations: tuple[RawNativeObject, ...] = ()
     widgets: tuple[RawNativeObject, ...] = ()
+    transformations: tuple[TextTransformation, ...] = ()
     coverage: tuple[ExtractionCoverage, ...] = ()
     extraction_warnings: tuple[str, ...] = ()
+    inventory: ElementInventory | None = None
 
     def canonical_json(self) -> str:
         """Return deterministic JSON suitable for persistence or hashing."""
@@ -198,3 +321,60 @@ class PageExtractionContext(EvidenceModel):
 
     def extraction_dict(self) -> dict[str, Any]:
         return self.evidence.model_dump(mode="json")
+
+
+class ElementInventory(EvidenceModel):
+    """Counts of native elements observed during one page capture."""
+
+    text_blocks: int = 0
+    text_spans: int = 0
+    characters: int = 0
+    words: int = 0
+    images: int = 0
+    image_occurrences: int = 0
+    drawings: int = 0
+    tables: int = 0
+    table_cells: int = 0
+    links: int = 0
+    annotations: int = 0
+    widgets: int = 0
+    unsupported_elements: int = 0
+    failed_elements: int = 0
+    unsupported_facets: int = 0
+    failed_facets: int = 0
+
+
+class DocumentExtraction(EvidenceModel):
+    """Document-level declarations plus immutable page-native inventories."""
+
+    schema_version: str = "3"
+    provider: str = "pymupdf"
+    provider_version: str | None = None
+    engine_version: str | None = None
+    document_id: str
+    page_count: int
+    metadata_json: str = "{}"
+    toc_json: str = "[]"
+    embedded_files_json: str = "[]"
+    named_destinations_json: str = "{}"
+    optional_content_json: str = "{}"
+    security_json: str = "{}"
+    image_resources: tuple[RawImageResource, ...] = ()
+    pages: tuple[PageExtraction, ...] = ()
+    page_failures_json: str = "[]"
+    coverage: tuple[ExtractionCoverage, ...] = ()
+    extraction_warnings: tuple[str, ...] = ()
+
+    def canonical_json(self) -> str:
+        return json.dumps(
+            self.model_dump(mode="json"),
+            ensure_ascii=False,
+            sort_keys=True,
+            separators=(",", ":"),
+        )
+
+    def evidence_digest(self) -> str:
+        return hashlib.sha256(self.canonical_json().encode("utf-8")).hexdigest()
+
+
+PageExtraction.model_rebuild()
