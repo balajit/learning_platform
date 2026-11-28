@@ -3070,6 +3070,15 @@ def segment_page(page, doc_units: dict | None = None,
                         _mg.cell_spans = [
                             (r - 1, c, w) for r, c, w in _mg.cell_spans if r > 0
                         ]
+                        _mg.row_spans = [
+                            (r - 1, c, h) for r, c, h in _mg.row_spans if r > 0
+                        ]
+                        _mg.cell_bars = {
+                            (r - 1, c): bars for (r, c), bars in _mg.cell_bars.items()
+                            if r > 0
+                        }
+                        for _line in _b.lines:
+                            _line.grid_row = max(-1, int(getattr(_line, "grid_row", -1)) - 1)
                         _b.bbox = (
                             _b.bbox[0],
                             min((ln.bbox[1] for ln in _b.lines), default=_b.bbox[1]),

@@ -2777,12 +2777,42 @@ def _rebuild_inferred_grid(block, h_rules, h_raw, v_rules, layout, snap,
     for line in new_lines:
         text = str(getattr(line, "text", "") or "").strip()
         row = int(getattr(line, "grid_row", -1))
-        col = int(getattr(line, "grid_col", -1))
+        try:
+            center_x = (float(line.bbox[0]) + float(line.bbox[2])) / 2.0
+        except (TypeError, ValueError, IndexError, AttributeError):
+            center_x = None
+        col = next((index for index, (left, right) in enumerate(slots)
+                    if center_x is not None and left <= center_x <= right),
+                   int(getattr(line, "grid_col", -1)))
+        row = _span_top.get((row, col), row)
         if not text or not (0 <= row < len(mg.cells) and 0 <= col < len(slots)):
             continue
         existing_cell = str(mg.cells[row][col] or "")
-        if not existing_cell.strip():
+        if (not existing_cell.strip() or
+                not any(character.isalnum() for character in existing_cell)):
             mg.cells[row][col] = (str(mg.cells[row][col] or "") + " " + text).strip()
+    # A row-span survivor can have its text stamped on an interior sub-row
+    # after line splitting. Recover that observed text at the span origin;
+    # this is ownership repair, not invented content.
+    for span_row, span_col, span_height in _row_spans:
+        if not (0 <= span_row < len(mg.cells) and 0 <= span_col < len(slots)):
+            continue
+        if str(mg.cells[span_row][span_col] or "").strip():
+            continue
+        left, right = slots[span_col]
+        recovered = []
+        for line in new_lines:
+            line_row = int(getattr(line, "grid_row", -1))
+            if not (span_row <= line_row < span_row + span_height):
+                continue
+            try:
+                center_x = (float(line.bbox[0]) + float(line.bbox[2])) / 2.0
+            except (TypeError, ValueError, IndexError, AttributeError):
+                continue
+            if left <= center_x <= right and str(line.text or "").strip():
+                recovered.append(str(line.text).strip())
+        if recovered:
+            mg.cells[span_row][span_col] = " ".join(dict.fromkeys(recovered))
     mg.grid_rows = list(range(nsub))
     mg.row_bands = [(float(levels[_subrows[sri][0]]),
                      float(levels[_subrows[sri][1]]))

@@ -24,8 +24,8 @@ focused assertion as proof of source fidelity.
 | T-03 | Open | Existing validator distinguishes unresolved findings but not all completeness dimensions. | `test_table_topology.py` | Add extraction/content/confidence validation states. |
 | T-04 | Partially corrected | Production-generated topologies now serialize exhaustive logical-coordinate and physical-observation dispositions. | `test_table_topology.py`, `test_table_ledger.py` | Add production runner assertions and explicit missing-disposition negative cases. |
 | T-05 | Partially corrected | Text and alignment strategies are now evaluated even when ruled candidates are accepted; proposals remain separate from accepted regions. | `test_table_regions.py`, pipeline table-region selection | Promotion/reconciliation of borderless proposals remains open. |
-| T-06 | Partially corrected | Canonical projection preserves source columns and retains body rowspan origin after header promotion. | New topology emission regression | Removed-row and multi-header projection cases remain. |
-| T-07 | Open | Existing row remapping handles selected rows but needs span-interruption validation. | Emitter tests | Add removed-row rowspan cases. |
+| T-06 | Corrected for current header projection | Canonical projection preserves source columns and retains body rowspan origin after header promotion. | Topology emission regression and table typing selection | Multi-header projection cases remain. |
+| T-07 | Partially corrected | Header-row removal now remaps cells, rowspans, cell bars, and line grid rows together. | `test_table_typing.py`, synthetic table/ledger selection | Arbitrary removed-row span interruption remains. |
 | T-08 | Reproduced and corrected locally | Native matching now ranks deterministic geometry/dimension evidence and leaves ties unresolved. | Topology/extraction focused suite | Add runner-level competing-candidate integration coverage. |
 | E-01 | Reproduced and corrected locally | Tokenization reads `Span.provenance.source_reference` and transformation IDs. | New real-`Span` tokenizer test | Character-level references still require capture-path coverage. |
 | E-02 | Partially addressed | Existing reconstruction annotates ownership deterministically. | Math reconstruction tests | Parser-native consumption must replace post-parse authority. |
@@ -88,6 +88,14 @@ for logical coordinates, physical cells, equation tokens, and non-success math
 statuses, while adding unresolved findings instead of treating absent
 canonical content as complete.
 
+### Inferred-grid coordinate remapping
+
+The inferred-grid header cleanup previously removed the first cell row while
+leaving row spans, cell-bar keys, and line grid rows in their old coordinates.
+The cleanup now remaps all related structures together. A conservation repair
+also recovers observed text at the owning rowspan origin when line splitting
+places it on an interior sub-row.
+
 ## Gate status
 
 | Gate | Status | Evidence |
@@ -96,7 +104,7 @@ canonical content as complete.
 | G1 — Lifecycle | Partial pass | Named topology stage is shared by both runner paths; explicit eligible-table runner assertions remain |
 | G2 — Table topology | Partial pass | Production constructors emit exhaustive dispositions; runner-level conservation proof remains |
 | G3 — Detection | Partial pass | Independent text/alignment evaluation is active; reconciliation and borderless promotion remain open |
-| G4 — Table emission | Partial pass | Header/body source mapping and rowspan regression pass; removed-row projection remains |
+| G4 — Table emission | Partial pass | Header/body source mapping and inferred-grid remapping pass; arbitrary removed-row projection remains |
 | G5 — Math provenance | Partial pass | Provenance/geometry focused tests pass; capture-path coverage remains open |
 | G6 — Math semantics | Partial pass | Shared symbol registry and negative unsupported outcomes pass; parser-native ownership and advanced constructs remain |
 | G7 — Completeness | Partial pass | Layout topology and cached math results are ledgered; full source-to-canonical integration remains |
