@@ -7,6 +7,7 @@ PDFs, which is where behavioral drift gets caught.
 """
 
 from learning_platform.pipeline.document.math_helper import (
+    MathNode,
     MathToken,
     _is_mulop,
     _twin_dedupe,
@@ -14,6 +15,11 @@ from learning_platform.pipeline.document.math_helper import (
     lock_parens,
     parse_equation,
     tokenize,
+)
+from learning_platform.pipeline.document.math_reconstruction import (
+    MathReconstructionResult,
+    MathReconstructionStatus,
+    reconstruct_equation,
 )
 
 
@@ -289,3 +295,75 @@ def test_inline_slash_mixed_number_keeps_slash_and_siblings():
     node2 = parse_equation(half_x, bars=[])
     assert node2 is not None
     assert node2.to_latex() == "1 / 2 x"
+
+
+def test_math_node_serializes_nested_children_in_order():
+    node = MathNode(
+        kind="frac",
+        kids=[
+            MathNode(kind="sup", kids=[MathNode(kind="atom", text="x"),
+                                         MathNode(kind="atom", text="2")]),
+            MathNode(kind="group", kids=[MathNode(kind="atom", text="y")]),
+        ],
+        token_indexes=(0, 1, 2),
+        source_references=("doc/page/1/span/0@capture",),
+    )
+
+    serialized = node.to_dict()
+
+    assert serialized["kind"] == "frac"
+    assert [child["kind"] for child in serialized["children"]] == ["sup", "group"]
+    assert serialized["children"][0]["children"][1]["text"] == "2"
+    assert serialized["token_indexes"] == [0, 1, 2]
+    assert serialized["source_references"] == ["doc/page/1/span/0@capture"]
+
+
+def test_reconstruction_result_preserves_source_references_and_ownership():
+    tokens = [
+        MathToken(text="x", bbox=(0, 0, 5, 5), source_references=("span/x",)),
+        MathToken(text="2", bbox=(5, -3, 8, 0), role="super",
+                  source_references=("span/two",), transformation_ids=("tx/zero",)),
+    ]
+    result = reconstruct_equation(tokens, fallback_text="x2")
+
+    assert result.status == MathReconstructionStatus.RECONSTRUCTED.value
+    assert result.source_references == ("span/x", "span/two")
+    assert result.transformation_ids == ("tx/zero",)
+    assert [token["token_index"] for token in result.tokens] == [0, 1]
+    assert result.token_ownership[1]["token_index"] == 1
+    assert result.to_dict()["node"]["kind"] == "sup"
+
+
+def test_reconstruction_result_does_not_fabricate_parser_success():
+    tokens = [MathToken(text="", bbox=(0, 0, 0, 0))]
+
+    result = reconstruct_equation(tokens, fallback_text="unreadable")
+    unsupported = reconstruct_equation(
+        tokens, fallback_text="integral", status=MathReconstructionStatus.UNSUPPORTED,
+        unsupported_constructs=("integral",),
+    )
+
+    assert result.status == MathReconstructionStatus.PRESERVED_UNRESOLVED.value
+    assert result.node is None
+    assert result.fallback_text == "unreadable"
+    assert unsupported.status == MathReconstructionStatus.UNSUPPORTED.value
+    assert unsupported.node is None
+
+
+def test_reconstruction_result_statuses_are_validated():
+    assert MathReconstructionResult(status="extraction_failure").status == "extraction_failure"
+
+    try:
+        MathReconstructionResult(status="success")
+    except ValueError as exc:
+        assert "unsupported math reconstruction status" in str(exc)
+    else:
+        raise AssertionError("invalid status must be rejected")
+
+
+def test_reconstruction_serialization_is_deterministic():
+    tokens = [MathToken(text="a", bbox=(0, 0, 5, 5), source_references=("span/a",))]
+    first = reconstruct_equation(tokens).to_json()
+    second = reconstruct_equation(tokens).to_json()
+
+    assert first == second

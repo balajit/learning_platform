@@ -90,6 +90,41 @@ class SourceReference(EvidenceModel):
             f"{self.element_type}/{position}@{self.extraction_id}"
         )
 
+    @classmethod
+    def from_stable_id(cls, value: str) -> SourceReference:
+        """Parse a stable reference without accepting ambiguous identifiers."""
+        if not isinstance(value, str) or "@" not in value:
+            raise ValueError("invalid source reference")
+        prefix, extraction_id = value.rsplit("@", 1)
+        parts = prefix.split("/")
+        if len(parts) != 5 or parts[1] != "page" or not extraction_id:
+            raise ValueError("invalid source reference")
+        document_id, _, page_text, element_type, position_text = parts
+        if not document_id or not element_type:
+            raise ValueError("invalid source reference")
+        try:
+            page_number = int(page_text)
+        except ValueError as exc:
+            raise ValueError("invalid source page") from exc
+        if page_number < 1:
+            raise ValueError("source page must be positive")
+        if position_text == "root":
+            position: tuple[int, ...] = ()
+        else:
+            try:
+                position = tuple(int(item) for item in position_text.split("."))
+            except ValueError as exc:
+                raise ValueError("invalid native position") from exc
+            if not position or any(item < 0 for item in position):
+                raise ValueError("native position must be non-negative")
+        return cls(
+            document_id=document_id,
+            page_number=page_number,
+            element_type=element_type,
+            native_position=position,
+            extraction_id=extraction_id,
+        )
+
 
 class AssetReference(EvidenceModel):
     """A content-addressed binary referenced by extraction evidence."""
@@ -502,6 +537,50 @@ class DocumentExtraction(EvidenceModel):
 
     def evidence_digest(self) -> str:
         return hashlib.sha256(self.canonical_json().encode("utf-8")).hexdigest()
+
+    def reference_index(self) -> dict[str, object]:
+        """Index every captured native object and transformation by stable ID."""
+        index: dict[str, object] = {}
+
+        def add(value: object) -> None:
+            reference = getattr(value, "source_reference", None)
+            stable_id = getattr(reference, "stable_id", None)
+            if isinstance(stable_id, str):
+                index[stable_id] = value
+
+        for page in self.pages:
+            add(page)
+            for block in page.text_blocks:
+                add(block)
+                for line in block.lines:
+                    add(line)
+                    for span in line.spans:
+                        add(span)
+                        for character in span.characters:
+                            add(character)
+            for collection in (
+                page.words,
+                page.images,
+                page.image_resources,
+                page.image_occurrences,
+                page.drawings,
+                page.tables,
+                page.links,
+                page.annotations,
+                page.widgets,
+            ):
+                for item in collection:
+                    add(item)
+                    if isinstance(item, RawTable):
+                        for cell in item.cells:
+                            for reference in cell.source_references:
+                                index[reference.stable_id] = cell
+                            index[f"{item.source_reference.stable_id}/cell/"
+                                 f"{cell.row_index}.{cell.column_index}"] = cell
+            for transformation in page.transformations:
+                index[transformation.transformation_id] = transformation
+                index[f"transformation/{transformation.transformation_id}"] = transformation
+        return index
 
 
 PageExtraction.model_rebuild()

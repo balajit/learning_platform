@@ -22,27 +22,31 @@ with hand-built tokens. It is the single equation renderer.
 
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import dataclass, field
 
 from learning_platform.pipeline.document.profile import (
+    DEGENERATE_MED_SIZE_PT,
+    FLOAT_EQ_EPS_PT,
+    MATH_SCORE_GAP_WEIGHT,
+    QUORUM_MIN_COUNT,
+    TWIN_ROUND_NDIGITS,
+    WORD_MIN_LEN,
     bar_center_gap,
     bar_side_gap,
     center_align,
-    DEGENERATE_MED_SIZE_PT,
-    FLOAT_EQ_EPS_PT,
     frac_den_band,
     frac_num_band,
     fused_size_drift,
     math_ghost_left,
     math_ghost_vovl,
-    MATH_SCORE_GAP_WEIGHT,
-    QUORUM_MIN_COUNT,
     radical_overbar_gap,
     radical_overbar_tol,
     radical_run_gap,
     script_cluster_gap,
     script_displace_tol,
+    script_gap_ceiling,
     script_xoverlap_tol,
     small_size,
     stack_half_gap,
@@ -52,10 +56,7 @@ from learning_platform.pipeline.document.profile import (
     stack_xoverlap,
     subscript_pair_xoverlap,
     token_align_tol,
-    TWIN_ROUND_NDIGITS,
     walk_center_strict,
-    WORD_MIN_LEN,
-    script_gap_ceiling,
 )
 
 # Relation glyphs split an equation into left/right operands. Mirrors
@@ -75,6 +76,46 @@ _MINUS = frozenset({"−", "–", "—", "‐"})
 # sets — a '≠' inside a walk is legacy-literal, not a boundary).
 _WALK_REL = frozenset({"=", "→", "<", ">", "≤", "≥"})
 _WALK_STOP = _WALK_REL | frozenset({"/", ",", ";", ":"})
+
+
+def _stable_id(value) -> str | None:
+    """Return a stable source/transformation identifier without inventing one."""
+    if value is None:
+        return None
+    if isinstance(value, str):
+        return value
+    if isinstance(value, dict):
+        value = value.get("stable_id", value.get("id"))
+        return value if isinstance(value, str) else None
+    value = getattr(value, "stable_id", None)
+    return value if isinstance(value, str) else None
+
+
+def _stable_ids(value) -> tuple[str, ...]:
+    if value is None:
+        return ()
+    if isinstance(value, (str, dict)) or _stable_id(value) is not None:
+        value = (value,)
+    try:
+        values = value
+        out: list[str] = []
+        for item in values:
+            identifier = _stable_id(item)
+            if identifier is not None and identifier not in out:
+                out.append(identifier)
+        return tuple(out)
+    except TypeError:
+        return ()
+
+
+def _json_value(value):
+    if value is None or isinstance(value, (str, int, float, bool)):
+        return value
+    if isinstance(value, dict):
+        return {str(k): _json_value(value[k]) for k in sorted(value, key=str)}
+    if isinstance(value, (tuple, list)):
+        return [_json_value(item) for item in value]
+    return _stable_id(value)
 
 
 def _is_word_char(ch: str) -> bool:
@@ -109,6 +150,8 @@ class MathToken:
     # not geometry (split fragments); clusters tile by order, not gaps
     grid_row: int = -1  # pure-bbox grid row of the source span (-1 unknown)
     grid_col: int = -1  # pure-bbox grid column of the source span
+    source_references: tuple[str, ...] = ()
+    transformation_ids: tuple[str, ...] = ()
 
     def classify(self) -> MathToken:
         """Fill role_kind from glyph class (idempotent, no geometry)."""
@@ -133,6 +176,30 @@ class MathToken:
             self.role_kind = "punct"
         return self
 
+    def to_dict(self, token_index: int | None = None) -> dict[str, object]:
+        """Serialize observed token state without inventing source identity."""
+        result: dict[str, object] = {
+            "bbox": list(self.bbox),
+            "bound_to": self.bound_to,
+            "cancelled": self.cancelled,
+            "claimed_by": _json_value(self.claimed_by),
+            "font": self.font,
+            "grid_col": self.grid_col,
+            "grid_row": self.grid_row,
+            "group": self.group,
+            "marker": self.marker,
+            "order_bound": self.order_bound,
+            "role": self.role,
+            "role_kind": self.role_kind,
+            "size": self.size,
+            "source_references": list(self.source_references),
+            "text": self.text,
+            "transformation_ids": list(self.transformation_ids),
+        }
+        if token_index is not None:
+            result["token_index"] = token_index
+        return result
+
 
 @dataclass
 class MathNode:
@@ -148,9 +215,30 @@ class MathNode:
     kind: str
     text: str = ""
     kids: list = field(default_factory=list)
+    token_indexes: tuple[int, ...] = ()
+    source_references: tuple[str, ...] = ()
+    bbox: tuple | None = None
+    inference: str = "observed"
 
     def to_latex(self) -> str:
         return _render(self)
+
+    def to_dict(self) -> dict[str, object]:
+        """Serialize the tree with ordered children and explicit ownership."""
+        return {
+            "bbox": list(self.bbox) if self.bbox is not None else None,
+            "children": [child.to_dict() for child in self.kids],
+            "inference": self.inference,
+            "kind": self.kind,
+            "source_references": list(self.source_references),
+            "text": self.text,
+            "token_indexes": list(self.token_indexes),
+        }
+
+    def to_json(self) -> str:
+        """Return canonical JSON for stable archive and test comparisons."""
+        return json.dumps(self.to_dict(), ensure_ascii=False, sort_keys=True,
+                          separators=(",", ":"))
 
 
 # ---------------------------------------------------------------------------
@@ -284,7 +372,7 @@ def _pack_words(text: str, words) -> list[tuple[str, tuple]] | None:
 
 
 def _split_run(text: str, bbox, size: float, role: str, cancelled: bool,
-               font: str) -> list[dict]:
+                font: str, source_references=(), transformation_ids=()) -> list[dict]:
     """Today's relation/paren split over one (text, box) run.
 
     Middle dots split into own tokens too: native ink fuses both
@@ -301,7 +389,8 @@ def _split_run(text: str, bbox, size: float, role: str, cancelled: bool,
         # Prose-glued parens stay whole (splitting would fuse words).
         return [{"text": " ".join(text.split()), "bbox": tuple(bbox),
                  "size": size, "role": role, "cancelled": cancelled,
-                 "font": font}]
+                 "font": font, "source_references": tuple(source_references),
+                 "transformation_ids": tuple(transformation_ids)}]
     total = sum(len(p) for p in parts) or 1
     bx0, by0, bx1, by1 = (float(v) for v in bbox)
     # Whitespace between matches is a word boundary the ligature fuse
@@ -317,13 +406,16 @@ def _split_run(text: str, bbox, size: float, role: str, cancelled: bool,
                      and re.search(r"\s", text[_prev_end:_s] or ""))
         out.append({"text": p, "bbox": (x, by0, x + w, by1), "size": size,
                     "role": role, "cancelled": cancelled, "font": font,
-                    "gap_before": _gap})
+                    "gap_before": _gap,
+                    "source_references": tuple(source_references),
+                    "transformation_ids": tuple(transformation_ids)})
         x, _prev_end = x + w, _e
     return out
 
 
 def _slice_token(text: str, bbox, size: float, role: str, cancelled: bool,
-                 font: str, words=(), grid=(-1, -1)) -> list[dict]:
+                 font: str, words=(), grid=(-1, -1), source_references=(),
+                 transformation_ids=()) -> list[dict]:
     """Split relations/parens into own tokens, packed in native word boxes.
 
     When words cover the text exactly, each chunk subdivides inside its own
@@ -341,7 +433,8 @@ def _slice_token(text: str, bbox, size: float, role: str, cancelled: bool,
     for _ri, (run_text, run_box) in enumerate(runs):
         _mark = len(out)
         out.extend(_split_run(run_text, run_box, size, role,
-                              cancelled, font))
+                              cancelled, font, source_references,
+                              transformation_ids))
         if _ri and _mark < len(out):
             out[_mark]["gap_before"] = True
     for _p in out:
@@ -397,7 +490,7 @@ def reorder_fused_separators(items: list) -> list:
         except (TypeError, ValueError, IndexError):
             continue
         _vals = [_fixed[_i] for _i in _order]
-        for _slot, _v in zip(_g, _vals):
+        for _slot, _v in zip(_g, _vals, strict=True):
             _fixed[_slot] = _v
     return _fixed
 
@@ -429,6 +522,9 @@ def tokenize(spans: list) -> list[MathToken]:
             marker = bool(g("is_marker", False))
             words = list(g("word_boxes", []) or [])
             grid = (int(g("grid_row", -1) or -1), int(g("grid_col", -1) or -1))
+            source_references = _stable_ids(g("source_references", g("source_reference")))
+            transformation_ids = _stable_ids(
+                g("transformation_ids", g("transformation_id")))
         else:
             t, bb = str(s.text or ""), tuple(s.bbox)
             size = float(s.size or 0.0)
@@ -439,6 +535,10 @@ def tokenize(spans: list) -> list[MathToken]:
             words = list(getattr(s, "word_boxes", []) or [])
             grid = (int(getattr(s, "grid_row", -1) or -1),
                     int(getattr(s, "grid_col", -1) or -1))
+            source_references = _stable_ids(
+                getattr(s, "source_references", getattr(s, "source_reference", None)))
+            transformation_ids = _stable_ids(
+                getattr(s, "transformation_ids", getattr(s, "transformation_id", None)))
         if not t.strip():
             try:
                 _w = float(bb[2]) - float(bb[0])
@@ -454,7 +554,9 @@ def tokenize(spans: list) -> list[MathToken]:
         raw.append({"text": t, "bbox": tuple(bb), "size": size,
                     "role": role, "cancelled": cancelled,
                     "font": font, "marker": marker, "words": words,
-                    "grid": grid, "gap_before": bool(_gap_before or _leading)})
+                    "grid": grid, "gap_before": bool(_gap_before or _leading),
+                    "source_references": source_references,
+                    "transformation_ids": transformation_ids})
         _gap_before = False
     # Lone-o-to-zero disambiguation (math font/role neighborhood, never
     # content): a text-font 'o'/'O' beside relation/digit/paren ink in a
@@ -515,7 +617,9 @@ def tokenize(spans: list) -> list[MathToken]:
         for piece in _slice_token(r["text"], r["bbox"], r["size"],
                                   r["role"], r["cancelled"], r["font"],
                                   r.get("words", []),
-                                  r.get("grid", (-1, -1))):
+                                  r.get("grid", (-1, -1)),
+                                  r.get("source_references", ()),
+                                  r.get("transformation_ids", ())):
             piece["marker"] = piece.get("marker", r["marker"])
             sliced.append(piece)
         # The raw span's own boundary rides the head piece; interior
@@ -544,6 +648,12 @@ def tokenize(spans: list) -> list[MathToken]:
                 max(merged[-1]["bbox"][3], tk["bbox"][3]))
             if tk.get("grid", (-1, -1)) != merged[-1].get("grid", (-1, -1)):
                 merged[-1]["grid"] = (-1, -1)
+            merged[-1]["source_references"] = tuple(dict.fromkeys(
+                (*merged[-1].get("source_references", ()),
+                 *tk.get("source_references", ()))))
+            merged[-1]["transformation_ids"] = tuple(dict.fromkeys(
+                (*merged[-1].get("transformation_ids", ()),
+                 *tk.get("transformation_ids", ()))))
         else:
             merged.append(dict(tk))
     # Compound-unit hyphen fuse: letter-hyphen-letter with tight gaps.
@@ -590,7 +700,15 @@ def tokenize(spans: list) -> list[MathToken]:
                                   or c.get("cancelled")),
                 "font": a.get("font", ""), "marker": False,
                 "grid": _grids.pop() if len(_grids) == 1 else (-1, -1),
-                "gap_before": bool(a.get("gap_before"))})
+                "gap_before": bool(a.get("gap_before")),
+                "source_references": tuple(dict.fromkeys(
+                    (*a.get("source_references", ()),
+                     *h.get("source_references", ()),
+                     *c.get("source_references", ())))),
+                "transformation_ids": tuple(dict.fromkeys(
+                    (*a.get("transformation_ids", ()),
+                     *h.get("transformation_ids", ()),
+                     *c.get("transformation_ids", ()))))})
     # Lone-o mapping already ran on whole spans above (legacy parity);
     # fused pieces carry the mapped text forward.
     fused = reorder_fused_separators(fused)
@@ -599,8 +717,10 @@ def tokenize(spans: list) -> list[MathToken]:
                       role=str(t.get("role", "none") or "none"),
                       cancelled=bool(t.get("cancelled", False)),
                       font=str(t.get("font", "") or ""),
-                      marker=bool(t.get("marker", False)),
-                      grid_row=int(t.get("grid", (-1, -1))[0]),
+                       marker=bool(t.get("marker", False)),
+                       source_references=tuple(t.get("source_references", ())),
+                       transformation_ids=tuple(t.get("transformation_ids", ())),
+                       grid_row=int(t.get("grid", (-1, -1))[0]),
                       grid_col=int(t.get("grid", (-1, -1))[1])).classify()
             for t in fused if (t.get("text") or "").strip()]
 
@@ -1247,7 +1367,7 @@ def _defers_to_bar(toks, ids, i, j, bars, ref_h, groups, done, units
         except Exception:  # noqa: BLE001 — unknown scale: no decline
             return False
         for k in _live:
-            if k == i or k == j:
+            if k in (i, j):
                 continue
             t = toks[k]
             tx = (t.text or "").strip()

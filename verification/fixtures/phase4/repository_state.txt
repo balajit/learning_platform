@@ -1,0 +1,23 @@
+## feat/pdf-extraction-integrity-reconstruction
+ M docs/learning_platform_Arch_Eng_Recommendations.md
+ M src/learning_platform/pipeline/document/completeness.py
+ M src/learning_platform/pipeline/document/emit.py
+ M src/learning_platform/pipeline/document/extraction/__init__.py
+ M src/learning_platform/pipeline/document/extraction/capture.py
+ M src/learning_platform/pipeline/document/extraction/models.py
+ M src/learning_platform/pipeline/document/math_helper.py
+ M src/learning_platform/pipeline/document/models.py
+ M src/learning_platform/pipeline/document/resolve.py
+ M src/learning_platform/pipeline/document/segment.py
+ M src/learning_platform/pipeline/document/structure.py
+ M src/learning_platform/verification/census.py
+ M tests/unit/test_completeness.py
+ M tests/unit/test_math_helper.py
+?? docs/plans/pdf-extraction-integrity-and-reconstruction-design.md
+?? docs/review_112826.md
+?? src/learning_platform/pipeline/document/extraction/limits.py
+?? src/learning_platform/pipeline/document/math_reconstruction.py
+?? src/learning_platform/pipeline/document/table_topology.py
+?? tests/unit/test_extraction_resource_limits.py
+?? tests/unit/test_table_topology.py
+?? verification/fixtures/phase4/

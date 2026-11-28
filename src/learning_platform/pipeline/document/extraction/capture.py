@@ -9,6 +9,10 @@ import unicodedata
 from collections.abc import Mapping, Sequence
 from typing import Any, Literal, Protocol, cast
 
+from learning_platform.pipeline.document.extraction.limits import (
+    ExtractionLimits,
+    limit_failure,
+)
 from learning_platform.pipeline.document.extraction.models import (
     BBox,
     BoundingBox,
@@ -855,6 +859,8 @@ def capture_page(
     page: _Page,
     document_id: str,
     page_number: int | None = None,
+    *,
+    limits: ExtractionLimits | None = None,
 ) -> PageExtractionContext:
     """Capture coordinated native page inputs and immutable evidence.
 
@@ -1305,6 +1311,32 @@ def capture_page(
         failed_facets=failed_count,
     )
 
+    limit_failures: list[ExtractionFailure] = []
+    observed_limits = {
+        "max_text_characters": sum(
+            len(char.text or "")
+            for block in text_blocks
+            for line in block.lines
+            for span in line.spans
+            for char in span.characters
+        ),
+        "max_images": len(image_resource_models),
+        "max_drawings": len(drawing_models),
+        "max_table_cells": sum(len(table.cells) for table in table_models),
+        "max_ocr_regions": 0,
+    }
+    for name, observed in observed_limits.items():
+        configured = getattr(limits, name, None) if limits is not None else None
+        if configured is not None and observed > configured:
+            limit_failures.append(ExtractionFailure(
+                code="RESOURCE_LIMIT_EXCEEDED",
+                stage="capture",
+                message=json.dumps(limit_failure(name, configured, observed), sort_keys=True),
+                page_number=page_number,
+                recoverable=False,
+            ))
+    failures = failures + tuple(limit_failures)
+
     def _rebind(records: tuple[RawNativeObject, ...]) -> tuple[RawNativeObject, ...]:
         return tuple(
             item.model_copy(update={
@@ -1404,6 +1436,7 @@ def capture_document(
     document_id: str,
     *,
     pages: Sequence[object] | None = None,
+    limits: ExtractionLimits | None = None,
 ) -> DocumentExtraction:
     """Capture document declarations and optionally all page-native evidence."""
     warnings: list[str] = []
@@ -1466,6 +1499,9 @@ def capture_document(
     page_coverage = ExtractionCoverage(facet="pages", status=CoverageStatus.ABSENT)
     page_failures: list[dict[str, object]] = []
     requested_pages = pages
+    if limits is not None and limits.max_pages is not None and page_count > limits.max_pages:
+        page_failures.append(limit_failure("max_pages", limits.max_pages, page_count))
+        requested_pages = []
     if requested_pages is None:
         try:
             requested_pages = [native_document[index] for index in range(page_count)]
@@ -1478,7 +1514,9 @@ def capture_document(
         for index, page in enumerate(requested_pages):
             try:
                 page_records.append(
-                    capture_page(cast("_Page", page), document_id, index + 1).evidence,
+                    capture_page(
+                        cast("_Page", page), document_id, index + 1, limits=limits,
+                    ).evidence,
                 )
             except Exception as exc:  # noqa: BLE001
                 warnings.append(f"page {index + 1} capture failed: {exc!r}")

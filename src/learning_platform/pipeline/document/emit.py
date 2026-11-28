@@ -24,6 +24,9 @@ from learning_platform.pipeline.document.markers import (
 )
 from learning_platform.pipeline.document.markers import has_equation_mark
 from learning_platform.pipeline.document.markers import is_display_math_line
+from learning_platform.pipeline.document.math_reconstruction import (
+    reconstruct_equation,
+)
 from learning_platform.pipeline.document.models import (
     Block,
     BlockKind,
@@ -35,7 +38,6 @@ from learning_platform.pipeline.document.profile import (
     arrow_row_gap,
     art_row_overlap,
     bar_center_gap,
-    merge_overlap,
     bar_side_gap,
     base_back,
     base_daylight,
@@ -48,9 +50,9 @@ from learning_platform.pipeline.document.profile import (
     figure_pad,
     FLOAT_EQ_EPS_PT,
     fused_size_drift,
-    stack_touch_tol,
     LABEL_NEAR_MAX_LEN,
     MATH_SCORE_GAP_WEIGHT,
+    merge_overlap,
     pair_daylight,
     pair_vovl,
     peer_floor,
@@ -87,6 +89,7 @@ from learning_platform.pipeline.document.profile import (
     workspace_gap,
     script_gap_ceiling,
 )
+
 
 def _new_id(seed: str | None = None) -> str:
     """Emit ids deterministic per (page, area, kind, order) when seeded.
@@ -238,7 +241,8 @@ def emit_nodes(layout: PageLayout) -> list[dict]:
                                     layout, _latex, _w.bbox, group, True,
                                     order, column_no=ci,
                                     spans=getattr(_w, "spans", ()),
-                                    bars=getattr(_w, "bars", ())))
+                                    bars=getattr(_w, "bars", ()),
+                                    math_metadata=_math_reconstruction_metadata(_w)))
                                 order += 1
                         else:
                             order = _emit_whole_line_paragraph(
@@ -271,7 +275,8 @@ def emit_nodes(layout: PageLayout) -> list[dict]:
                         continue
                     nodes.append(_equation_node(layout, _latex, _w.bbox, group, True, order,
                                                    column_no=ci, spans=getattr(_w, "spans", ()),
-                                                   bars=getattr(_w, "bars", ())))
+                                                   bars=getattr(_w, "bars", ()),
+                                                   math_metadata=_math_reconstruction_metadata(_w)))
                     order += 1
             else:
                 # Math track, gated by the display-line classifier on the math
@@ -305,7 +310,8 @@ def emit_nodes(layout: PageLayout) -> list[dict]:
                                     layout, _latex, _w.bbox, group, True,
                                     order, column_no=ci,
                                     spans=getattr(_w, "spans", ()),
-                                    bars=getattr(_w, "bars", ())))
+                                    bars=getattr(_w, "bars", ()),
+                                    math_metadata=_math_reconstruction_metadata(_w)))
                                 order += 1
                         else:
                             order = _emit_whole_line_paragraph(
@@ -493,6 +499,7 @@ def _insert_workspace_boxes(layout: PageLayout, nodes: list[dict]) -> None:
                 "block_group_anchor": True,
                 "block_group_role": "anchor",
                 "workspace": True,
+                "provenance_status": "synthetic",
             },
         }
         try:
@@ -878,6 +885,10 @@ def _table_node(layout: PageLayout, block: Block, group: str, anchor: bool, orde
         _resolve_mod = None
 
     cells = block.table_cells or []
+    topology = getattr(block, "table_topology", None)
+    topology_payload = (
+        topology.to_dict() if hasattr(topology, "to_dict") else topology
+    )
     cell_lines = getattr(block, "table_cell_lines", None) or []
     if getattr(block, "rowonly_group", None) is not None:
         headers: list = []
@@ -972,6 +983,8 @@ def _table_node(layout: PageLayout, block: Block, group: str, anchor: bool, orde
                     _ln.text.strip() for _ln in _grp))
             _latex = " ".join(_parts)
             _meta: dict = {"kind": kind}
+            if topology_payload is not None:
+                _meta["table_topology"] = topology_payload
             _sentence = bool(_text_lines) and _resolve_mod is not None and bool(
                 _resolve_mod._is_sentence(
                     " ".join(ln.text.strip() for ln in _text_lines)))
@@ -1010,7 +1023,10 @@ def _table_node(layout: PageLayout, block: Block, group: str, anchor: bool, orde
             "column_count": block.table_cols or (len(cells[0]) if cells else 0),
             "row_count": len(rows),
             "caption": block.caption,
-            "metadata": {"source": _source},
+            "metadata": {
+                "source": _source,
+                "table_topology": topology_payload,
+            },
         },
         "page": layout.page_no,
         "seq": order,
@@ -1598,6 +1614,10 @@ def _lined_field_group_node(
     grid_rows, no re lattice) rides in content metadata for audit.
     """
     mg = getattr(block, "lined_group", None) or getattr(block, "matrixed_group", None)
+    topology = getattr(block, "table_topology", None)
+    topology_payload = (
+        topology.to_dict() if hasattr(topology, "to_dict") else topology
+    )
     if mg is not None:
         cells = getattr(mg, "cells", []) or []
         x_bands = [tuple(b) for b in (getattr(mg, "x_bands", []) or [])]
@@ -1645,6 +1665,7 @@ def _lined_field_group_node(
                 "x_bands": [list(b) for b in x_bands],
                 "grid_rows": list(grid_rows),
                 **({"grid": grid} if grid is not None else {}),
+                "table_topology": topology_payload,
                 **({"unresolved": _unresolved_cells}
                    if _unresolved_cells else {}),
             },
@@ -1830,7 +1851,7 @@ def _add_span_provenance(metadata: dict, span: object) -> None:
         if reference not in refs:
             refs.append(reference)
     transformation_ids = [
-        str(getattr(item, "transformation_id"))
+        str(item.transformation_id)
         for item in (getattr(span, "transformations", []) or [])
         if isinstance(getattr(item, "transformation_id", None), str)
     ]
@@ -2346,8 +2367,14 @@ def _emit_merged_paragraph(head, w, latex, ln, layout, group, order,
         _mtext = "".join(str(getattr(s, "text", "") or "")
                          for s in _rspans)
         if _mtext.strip():
-            _mrun: dict = {"text": _mtext,
-                           "metadata": {"math": True, "latex": latex}}
+            _mrun: dict = {
+                "text": _mtext,
+                "metadata": {
+                    "math": True,
+                    "latex": latex,
+                    "math_reconstruction": _math_reconstruction_metadata(w),
+                },
+            }
             try:
                 _fs = next(s for s in _rspans
                            if str(getattr(s, "text", "") or "").strip())
@@ -2398,10 +2425,13 @@ def _equation_latex(ln, misses: list | None = None) -> str:
         _spans = _seat_overlapping_middots(_spans)
     try:
         toks = _math_helper.tokenize(_spans)
-        node = _math_helper.parse_equation(
-            toks, bars=list(getattr(ln, "bars", []) or []))
-        if node is not None:
-            text = node.to_latex()
+        result = reconstruct_equation(
+            toks,
+            bars=list(getattr(ln, "bars", []) or []),
+            fallback_text=str(getattr(ln, "text", "") or ""),
+        )
+        if result.node is not None:
+            text = result.latex
             if text.strip():
                 return text
     except Exception:  # noqa: BLE001 — miss degrades to raw text below
@@ -2415,6 +2445,27 @@ def _equation_latex(ln, misses: list | None = None) -> str:
         except Exception:  # noqa: BLE001 — ledger never blocks render
             pass
     return ""
+
+
+def _math_reconstruction_metadata(ln) -> dict[str, object]:
+    """Return structural math evidence without changing the LaTeX API."""
+    try:
+        spans = list(getattr(ln, "spans", ()) or ())
+        tokens = _math_helper.tokenize(spans)
+        result = reconstruct_equation(
+            tokens,
+            bars=list(getattr(ln, "bars", ()) or ()),
+            fallback_text=str(getattr(ln, "text", "") or ""),
+        )
+        return result.to_dict()
+    except Exception as exc:  # noqa: BLE001 — preserve explicit outcome
+        return {
+            "status": "extraction_failure",
+            "diagnostics": [type(exc).__name__],
+            "fallback_text": str(getattr(ln, "text", "") or ""),
+            "latex": "",
+            "node": None,
+        }
 
 
 _OVERLAPPED_MIDDOTS = frozenset({"\u00b7", "\u2219", "\u22c5", "\u2022", "\uf0d7"})
@@ -2599,7 +2650,7 @@ def _seat_overlapping_middots(spans: list) -> list:
 
 def _equation_node(layout: PageLayout, latex: str, bbox: tuple, group: str,
                    anchor: bool, order: int, column_no: int = 0, spans: object = (),
-                   bars: object = ()) -> dict:
+                   bars: object = (), math_metadata: dict[str, object] | None = None) -> dict:
     # A bullet-marked line promoted to display math sheds its marker
     # (list chrome, not math): "o 𝑱= ..." renders as "𝑱= ...".
     cleaned = _BULLET_STRIP_RE.sub("", latex).strip() or latex
@@ -2619,14 +2670,14 @@ def _equation_node(layout: PageLayout, latex: str, bbox: tuple, group: str,
                         "size": float(getattr(sp, "size", 0.0) or 0.0),
                         "metadata": {
                             "source_references": [
-                                getattr(getattr(sp, "provenance", None), "source_reference")
+                                getattr(sp, "provenance", None).source_reference
                             ]
                             if isinstance(
                                 getattr(getattr(sp, "provenance", None), "source_reference", None),
                                 str,
                             ) else [],
                             "transformation_ids": [
-                                str(getattr(item, "transformation_id"))
+                                str(item.transformation_id)
                                 for item in (getattr(sp, "transformations", []) or [])
                                 if isinstance(getattr(item, "transformation_id", None), str)
                             ],
@@ -2651,8 +2702,15 @@ def _equation_node(layout: PageLayout, latex: str, bbox: tuple, group: str,
         "bbox": _bbox_tuple(bbox),
         "style": None,
         "level": 0,
-        "metadata": {**_base_meta(group, anchor, order, BlockKind.EQUATION_SET, ROLE_CONF_HIGH),
-                     "member_boxes": members, "member_bars": bar_boxes},
+        "metadata": {
+            **_base_meta(group, anchor, order, BlockKind.EQUATION_SET, ROLE_CONF_HIGH),
+            "member_boxes": members,
+            "member_bars": bar_boxes,
+            "math_reconstruction": math_metadata or {
+                "status": "preserved_unresolved",
+                "fallback_text": "",
+            },
+        },
     }
 
 

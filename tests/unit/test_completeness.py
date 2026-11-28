@@ -12,6 +12,12 @@ from learning_platform.pipeline.document.extraction import (
     DocumentExtraction,
     PageExtraction,
     PageGeometry,
+    RawLine,
+    RawSpan,
+    RawTextBlock,
+    SourceReference,
+    build_extraction_archive,
+    ExtractionCoverage,
 )
 from learning_platform.pipeline.document.models import PageLayout
 
@@ -50,16 +56,41 @@ def test_completeness_reports_missing_page_and_untraceable_node() -> None:
 
 
 def test_completeness_can_be_complete_with_warnings_without_projection_failure() -> None:
-    evidence = DocumentExtraction(document_id="doc-1", page_count=1, pages=(_page(),))
+    page = _page()
+    reference = SourceReference(
+        document_id="doc-1",
+        page_number=1,
+        element_type="span",
+        native_position=(0, 0, 0),
+        extraction_id=page.extraction_id,
+    )
+    page = page.model_copy(update={
+        "text_blocks": (RawTextBlock(
+            lines=(RawLine(
+                spans=(RawSpan(text="source", source_reference=reference),),
+                source_reference=SourceReference(
+                    document_id="doc-1", page_number=1, element_type="line",
+                    native_position=(0, 0), extraction_id=page.extraction_id,
+                ),
+            ),),
+            source_reference=SourceReference(
+                document_id="doc-1", page_number=1, element_type="text_block",
+                native_position=(0,), extraction_id=page.extraction_id,
+            ),
+        ),),
+    })
+    evidence = DocumentExtraction(document_id="doc-1", page_count=1, pages=(page,))
+    archive = build_extraction_archive(evidence)
     node = DocumentNode(
         page=1,
-        source={"page": 1, "element_ref": "doc-1/page/1/span/0@page-1"},
+        source={"page": 1, "element_ref": reference.stable_id},
         content=Paragraph(),
     )
     report = verify_completeness(
         evidence,
         [PageLayout(page_no=1)],
         [node],
+        archive=archive,
         native_census={1: {"text_lines": 0}},
     )
 
@@ -87,6 +118,45 @@ def test_invalid_emitted_node_is_preserved_as_validation_failure() -> None:
     assert failures[0]["code"] == "NODE_VALIDATION_FAILED"
     assert failures[0]["page"] == 3
     assert failures[0]["record"] == invalid
+
+
+def test_nonexistent_reference_is_not_traceability() -> None:
+    evidence = DocumentExtraction(document_id="doc-1", page_count=1, pages=(_page(),))
+    node = DocumentNode(
+        page=1,
+        source={"page": 1, "element_ref": "doc-1/page/1/span/0@missing"},
+        content=Paragraph(),
+    )
+
+    report = verify_completeness(evidence, [PageLayout(page_no=1)], [node])
+
+    assert report.provenance_coverage["unresolved_nodes"] == 1
+    assert any(row["outcome"] == "unresolved" for row in report.accounting)
+
+
+def test_wrong_document_reference_is_rejected() -> None:
+    evidence = DocumentExtraction(document_id="doc-1", page_count=1, pages=(_page(),))
+    node = DocumentNode(
+        page=1,
+        source={"page": 1, "element_ref": "other/page/1/span/0@page-1"},
+        content=Paragraph(),
+    )
+
+    report = verify_completeness(evidence, [PageLayout(page_no=1)], [node])
+
+    assert any("another document" in item["reason"] for item in report.unresolved_elements)
+
+
+def test_unsupported_coverage_is_accounted_without_being_a_failure() -> None:
+    page = _page().model_copy(update={
+        "coverage": (ExtractionCoverage(facet="widgets", status="unsupported"),),
+    })
+    evidence = DocumentExtraction(document_id="doc-1", page_count=1, pages=(page,))
+
+    report = verify_completeness(evidence, [PageLayout(page_no=1)], [])
+
+    assert any(row["outcome"] == "unsupported" for row in report.accounting)
+    assert not any(item.get("facet") == "widgets" for item in report.failed_elements)
 
 
 def test_extraction_failure_codes_are_classified() -> None:

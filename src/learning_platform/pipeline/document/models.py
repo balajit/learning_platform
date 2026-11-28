@@ -9,7 +9,7 @@ can point at the ink it came from.
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -269,6 +269,7 @@ class Block(BaseModel):
     table_cell_lines: list = Field(default_factory=list)  # fenced per-cell Lines
     table_cell_spans: list[tuple[int, int, int]] = Field(default_factory=list)  # (row, col, width): full-width rows span, never split
     table_cell_rowspans: list[tuple[int, int, int]] = Field(default_factory=list)  # (row, col, height): tall unruled cells span down, never split
+    table_topology: Any = None  # validated shared topology, when available
     # Ink ledger (table_builder audit): per-phase accounting reports,
     # e.g. {"fold": {...}}. Additive only — never read by layout
     # logic, only by tests and the UI.

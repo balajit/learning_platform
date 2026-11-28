@@ -75,10 +75,10 @@ from learning_platform.pipeline.document.profile import (
     furniture_title_top,
     furniture_title_x,
     furniture_top,
-    HEAD_SCAN_WINDOW_CHARS,
     grid_row_vgap_min,
     grid_row_xoverlap,
     head_pitch,
+    HEAD_SCAN_WINDOW_CHARS,
     seg_row_vgap_max,
     indent_noise,
     indent_subord,
@@ -106,9 +106,9 @@ from learning_platform.pipeline.document.profile import (
     rejoin_daylight,
     rejoin_gap_ceil,
     rejoin_gap_floor,
-    REJOIN_HEADING_MAX_LEN,
     rejoin_heading_size,
     rejoin_indent_step,
+    REJOIN_HEADING_MAX_LEN,
     REJOIN_MIN_TEXT_LEN,
     rejoin_samex,
     REJOIN_SIZE_DRIFT_FRAC,
@@ -138,10 +138,10 @@ from learning_platform.pipeline.document.profile import (
     TABLE_COVERAGE_MIN_FRAC,
     TABLE_MIN_LINES,
     table_pad,
-    TWIN_ROUND_NDIGITS,
     vertical_run_aspect,
     vertical_run_tall,
     vote_x,
+    TWIN_ROUND_NDIGITS,
     zone_pad,
 )
 
@@ -162,8 +162,10 @@ def clear_furniture_cache(doc_id=None) -> None:
         _SEEN_BOT.clear()
         return
     for _c in (_SEEN_TOP, _SEEN_BOT):
-        for _k in [k for k in _c
-                   if isinstance(_k, tuple) and _k and _k[0] == doc_id]:
+        for _k in [
+            key for key in _c
+            if isinstance(key, tuple) and key and key[0] == doc_id
+        ]:
             del _c[_k]
 
 def _furniture_keeper(lst: list) -> object | None:
@@ -248,7 +250,10 @@ def finalize_furniture(layouts: list, doc_id=None) -> None:
     for layout in layouts:
         for col in layout.columns:
             for b in col.blocks:
-                b.lines[:] = [ln for ln in b.lines if getattr(ln, "furniture_role", "none") not in ("header","footer")]
+                b.lines[:] = [
+                    ln for ln in b.lines
+                    if getattr(ln, "furniture_role", "none") not in ("header", "footer")
+                ]
         # also drop empty blocks
         for col in layout.columns:
             col.blocks[:] = [b for b in col.blocks if b.lines or b.kind in ("figure","table")]
@@ -272,9 +277,9 @@ from learning_platform.pipeline.document.table_builder import (
     _matrixed_group,
     _mg_interior_verticals,
     _rebuild_inferred_grid,
+    _rect_rule_edges,
     _rule_cross_verified,
     _rule_levels,
-    _rect_rule_edges,
     _stub_ok,
     audit_ink,
     snapshot_ink,
@@ -1945,7 +1950,7 @@ def segment_page(page, doc_units: dict | None = None,
     # stacks beside art read in attach order, not page-column order —
     # caption/label lines touching art must not vote page bands.
     art_kept, _art_regions, _released_boxes = _collect_art_boxes(
-        page, width, height, table_regions)
+        page, width, height, table_regions, text_blocks=text_blocks)
     fig_zones = [b for b, k, _s, _im in art_kept if k == BlockKind.FIGURE]
 
     def _near_figure(lb) -> bool:
@@ -3018,6 +3023,30 @@ def segment_page(page, doc_units: dict | None = None,
     return layout
 
 
+def _attach_table_topologies(layout: PageLayout) -> None:
+    """Attach one validated topology to every compatibility table grid."""
+    from learning_platform.pipeline.document.table_topology import topology_from_legacy_grid
+
+    for block in layout.blocks_in_order():
+        if block.kind == BlockKind.TABLE and block.table_cells:
+            block.table_topology = topology_from_legacy_grid(
+                block.table_cells,
+                row_count=block.table_rows,
+                column_count=block.table_cols,
+                colspans=tuple(block.table_cell_spans),
+                rowspans=tuple(block.table_cell_rowspans),
+            ).to_dict()
+        elif block.matrixed_group is not None and block.matrixed_group.cells:
+            group = block.matrixed_group
+            block.table_topology = topology_from_legacy_grid(
+                group.cells,
+                row_count=group.n_rows,
+                column_count=group.n_cols,
+                colspans=tuple(group.cell_spans),
+                rowspans=tuple(group.row_spans),
+            ).to_dict()
+
+
 def _finish_census(layout: PageLayout, table_regions, text_blocks) -> None:
     """Table verification + band provenance, frozen into the census."""
     checks = _verify_tables(table_regions, text_blocks)
@@ -3640,7 +3669,7 @@ def _make_block(lines: list[Line], med_size: float) -> Block:
 
 
 def _collect_art_boxes(page, width: float, height: float,
-                       table_regions) -> tuple[list, list, list]:
+                       table_regions, *, text_blocks=None) -> tuple[list, list, list]:
     """Gather art regions (no column assignment).
 
     Figures are art regions: raster images (minus glyphs) plus
@@ -3830,10 +3859,7 @@ def _collect_art_boxes(page, width: float, height: float,
     try:
         _tbands: list[tuple[float, float, float, float]] = []
         _tsizes: list[float] = []
-        try:
-            _td = page.get_text("dict")
-        except Exception:  # noqa: BLE001 — no text layer
-            _td = {}
+        _td = {"blocks": text_blocks} if text_blocks is not None else {}
         for _tb in (_td.get("blocks", []) or []):
             for _tl in (_tb.get("lines", []) or []):
                 _xs = []

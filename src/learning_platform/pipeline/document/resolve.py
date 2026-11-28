@@ -301,6 +301,9 @@ def resolve_page(layout: PageLayout, page=None, toc_titles=None) -> PageLayout:
     _order_row_lines(layout)
     _revalidate_line_markers(layout)
     _assign_zones(layout)
+    from learning_platform.pipeline.document.segment import _attach_table_topologies
+
+    _attach_table_topologies(layout)
     return layout
 
 

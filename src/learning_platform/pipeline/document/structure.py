@@ -328,10 +328,7 @@ async def attach_book(
         except Exception:  # noqa: BLE001 — completeness remains explicit below
             _LOG.exception("independent native census failed for %s", abs_path)
     if extraction_binding is not None:
-        from learning_platform.pipeline.document.extraction import (
-            DocumentExtraction,
-            PageExtraction,
-        )
+        from learning_platform.pipeline.document.extraction import PageExtraction
 
         page_evidence = [
             PageExtraction.model_validate(payload)
@@ -341,15 +338,20 @@ async def attach_book(
             if isinstance(payload, dict)
         ]
 
-        completeness_evidence = DocumentExtraction(
-            document_id=str(document_id),
-            page_count=extraction_binding.page_count,
-            pages=tuple(page_evidence),
-        )
+        completeness_evidence = _archive.evidence if _archive is not None else None
+        if completeness_evidence is None:
+            from learning_platform.pipeline.document.extraction import DocumentExtraction
+
+            completeness_evidence = DocumentExtraction(
+                document_id=str(document_id),
+                page_count=extraction_binding.page_count,
+                pages=tuple(page_evidence),
+            )
         completeness_report = verify_completeness(
             completeness_evidence,
             layouts,
             nodes,
+            archive=_archive,
             native_census=native_census,
             archive_assets=list(_archive.assets) if _archive is not None else [],
             node_validation_failures=validation_failures,
