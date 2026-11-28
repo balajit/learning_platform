@@ -329,69 +329,71 @@ def inspect_table_regions(
                 "geometry_status": geometry_status,
             })
             continue
-    if not out:
+    # Evaluate text and alignment strategies even when a ruled candidate was
+    # accepted. A ruled table elsewhere on the page must not suppress a
+    # borderless-table proposal.
+    try:
+        text_tables = page.find_tables(
+            vertical_strategy="text",
+            horizontal_strategy="text",
+            min_words_vertical=3,
+            min_words_horizontal=1,
+        ).tables or []
+    except Exception as exc:  # noqa: BLE001 - text proposals are optional
+        observations.append({
+            "strategy": "text",
+            "status": "error",
+            "reason": f"provider-error:{type(exc).__name__}",
+            "geometry_status": geometry_status,
+            "evidence": ["proposal-provider-unavailable"],
+        })
+        text_tables = []
+    for table in text_tables:
         try:
-            text_tables = page.find_tables(
-                vertical_strategy="text",
-                horizontal_strategy="text",
-                min_words_vertical=3,
-                min_words_horizontal=1,
-            ).tables or []
-        except Exception as exc:  # noqa: BLE001 - text proposals are optional
+            rows, cols = int(table.row_count), int(table.col_count)
+            box = tuple(float(value) for value in table.bbox)
+        except (AttributeError, TypeError, ValueError):
             observations.append({
                 "strategy": "text",
                 "status": "error",
-                "reason": f"provider-error:{type(exc).__name__}",
+                "reason": "malformed-proposal",
                 "geometry_status": geometry_status,
-                "evidence": ["proposal-provider-unavailable"],
             })
-            text_tables = []
-        for table in text_tables:
-            try:
-                rows, cols = int(table.row_count), int(table.col_count)
-                box = tuple(float(value) for value in table.bbox)
-            except (AttributeError, TypeError, ValueError):
-                observations.append({
-                    "strategy": "text",
-                    "status": "error",
-                    "reason": "malformed-proposal",
-                    "geometry_status": geometry_status,
-                })
-                continue
-            if rows < 1 or cols < 1 or box[2] <= box[0] or box[3] <= box[1]:
-                observations.append({
-                    "strategy": "text",
-                    "status": "rejected",
-                    "reason": "invalid-proposal",
-                    "bbox": box,
-                    "rows": rows,
-                    "columns": cols,
-                    "geometry_status": geometry_status,
-                })
-                continue
+            continue
+        if rows < 1 or cols < 1 or box[2] <= box[0] or box[3] <= box[1]:
             observations.append({
                 "strategy": "text",
-                "status": "proposed",
-                "reason": "ambiguous-frame-or-table",
+                "status": "rejected",
+                "reason": "invalid-proposal",
                 "bbox": box,
                 "rows": rows,
                 "columns": cols,
                 "geometry_status": geometry_status,
-                "evidence": [
-                    "provider-text-strategy",
-                    "virtual-aligned-edges",
-                    "descriptive-cell-content",
-                ],
-                "confidence": 0.45,
             })
-        proposal = _alignment_proposal(page, width, height, native_line_boxes)
-        if proposal is not None:
-            observations.append({
-                **proposal,
-                "status": "proposed",
-                "reason": "borderless-alignment-candidate",
-                "geometry_status": geometry_status,
-            })
+            continue
+        observations.append({
+            "strategy": "text",
+            "status": "proposed",
+            "reason": "ambiguous-frame-or-table",
+            "bbox": box,
+            "rows": rows,
+            "columns": cols,
+            "geometry_status": geometry_status,
+            "evidence": [
+                "provider-text-strategy",
+                "virtual-aligned-edges",
+                "descriptive-cell-content",
+            ],
+            "confidence": 0.45,
+        })
+    proposal = _alignment_proposal(page, width, height, native_line_boxes)
+    if proposal is not None:
+        observations.append({
+            **proposal,
+            "status": "proposed",
+            "reason": "borderless-alignment-candidate",
+            "geometry_status": geometry_status,
+        })
     return out, observations
 
 

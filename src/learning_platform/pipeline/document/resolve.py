@@ -307,14 +307,14 @@ def resolve_page(
     _order_row_lines(layout)
     _revalidate_line_markers(layout)
     _assign_zones(layout)
-    from learning_platform.pipeline.document.segment import _attach_table_topologies
+    from learning_platform.pipeline.document.segment import attach_table_topologies
 
     native_tables = ()
     if extraction_context is not None:
         native_tables = getattr(
             getattr(extraction_context, "evidence", None), "tables", ()
         ) or ()
-    _attach_table_topologies(layout, native_tables=native_tables)
+    attach_table_topologies(layout, native_tables=native_tables)
     return layout
 
 

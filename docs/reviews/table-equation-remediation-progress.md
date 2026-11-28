@@ -19,11 +19,11 @@ focused assertion as proof of source fidelity.
 
 | ID | Verified status | Current correction | Tests | Remaining limitation |
 | --- | --- | --- | --- | --- |
-| T-01 | Partially reproduced | `resolve_page()` currently attaches topology; authoritative stage contract remains open. | Existing topology/lifecycle tests | Both runner paths need explicit integration proof. |
+| T-01 | Partially corrected | `resolve_page()` now calls the named public `attach_table_topologies()` lifecycle stage; both runner paths converge through it. | `test_document_extraction.py`, `test_extraction_loop.py` plus focused contracts | Add explicit assertions that each runner path produced topology for an eligible native table. |
 | T-02 | Reproduced limitation | Native merge facts are not fabricated. | Native topology tests | Provider merge coverage remains incomplete. |
 | T-03 | Open | Existing validator distinguishes unresolved findings but not all completeness dimensions. | `test_table_topology.py` | Add extraction/content/confidence validation states. |
 | T-04 | Partially corrected | Production-generated topologies now serialize exhaustive logical-coordinate and physical-observation dispositions. | `test_table_topology.py`, `test_table_ledger.py` | Add production runner assertions and explicit missing-disposition negative cases. |
-| T-05 | Partially addressed | Candidate observations are retained by the existing detector. | Table-region tests | Borderless promotion and reconciliation remain open. |
+| T-05 | Partially corrected | Text and alignment strategies are now evaluated even when ruled candidates are accepted; proposals remain separate from accepted regions. | `test_table_regions.py`, pipeline table-region selection | Promotion/reconciliation of borderless proposals remains open. |
 | T-06 | Partially corrected | Canonical projection preserves source columns and retains body rowspan origin after header promotion. | New topology emission regression | Removed-row and multi-header projection cases remain. |
 | T-07 | Open | Existing row remapping handles selected rows but needs span-interruption validation. | Emitter tests | Add removed-row rowspan cases. |
 | T-08 | Reproduced and corrected locally | Native matching now ranks deterministic geometry/dimension evidence and leaves ties unresolved. | Topology/extraction focused suite | Add runner-level competing-candidate integration coverage. |
@@ -33,7 +33,7 @@ focused assertion as proof of source fidelity.
 | E-04 | Open | Existing classifications are distributed across helper/parser code. | Existing math tests | Central symbol registry remains to be implemented. |
 | E-05 | Partially addressed | Reconstruction results expose statuses and token dispositions. | Completeness/math tests | Production miss-ledger coverage remains incomplete. |
 | E-06 | Partially corrected | Tokens now serialize geometry authority for word/span paths. | New tokenizer test | Native character geometry path remains open. |
-| C-01 | Partially addressed | Completeness and topology models exist. | Completeness/topology tests | Physical-cell dispositions are not yet authoritative for all paths. |
+| C-01 | Partially corrected | Generated topology now includes physical-observation dispositions and logical-coordinate dispositions. | Topology and ledger tests | Archive/canonical completeness must consume these records in every production path. |
 | C-02 | Open | Direct contract tests pass for several components. | Existing focused tests | Full production runner qualification remains required. |
 
 ## Implemented in this checkpoint
@@ -65,14 +65,21 @@ canonical projection now intersects logical row spans with retained body rows
 instead of retaining a source rowspan that crosses a promoted header boundary.
 Regression coverage proves body source-row ownership and rowspan preservation.
 
+### Lifecycle and candidate-strategy integration
+
+The topology attachment stage now has a public lifecycle name and is invoked by
+`resolve_page()` for both active runner paths. Table inspection evaluates text
+and alignment proposals even when a ruled candidate is present, preventing one
+accepted table from suppressing independent borderless-table evidence.
+
 ## Gate status
 
 | Gate | Status | Evidence |
 | --- | --- | --- |
 | G0 — Baseline | Pass with blockers | `table-equation-remediation-baseline.md`, current and parent-focused runs |
-| G1 — Lifecycle | In progress | Current topology call exists in `resolve_page`; runner integration tests still required |
+| G1 — Lifecycle | Partial pass | Named topology stage is shared by both runner paths; explicit eligible-table runner assertions remain |
 | G2 — Table topology | Partial pass | Production constructors emit exhaustive dispositions; runner-level conservation proof remains |
-| G3 — Detection | Not started | Candidate strategy expansion and fixture coverage remain open |
+| G3 — Detection | Partial pass | Independent text/alignment evaluation is active; reconciliation and borderless promotion remain open |
 | G4 — Table emission | Partial pass | Header/body source mapping and rowspan regression pass; removed-row projection remains |
 | G5 — Math provenance | Partial pass | Provenance/geometry focused tests pass; capture-path coverage remains open |
 | G6 — Math semantics | Not started | Parser-native ownership and construct registry remain open |

@@ -3136,7 +3136,7 @@ def segment_page(page, doc_units: dict | None = None,
     return layout
 
 
-def _attach_table_topologies(layout: PageLayout, *, native_tables=()) -> None:
+def attach_table_topologies(layout: PageLayout, *, native_tables=()) -> None:
     """Attach one validated topology to every compatibility table grid.
 
     Native candidates are reconciled by deterministic geometry rather than
@@ -3233,6 +3233,11 @@ def _attach_table_topologies(layout: PageLayout, *, native_tables=()) -> None:
                 colspans=tuple(group.cell_spans),
                 rowspans=tuple(group.row_spans),
             ).to_dict()
+
+
+# Compatibility alias for existing focused callers. Production code imports
+# the public lifecycle stage above so ownership is explicit.
+_attach_table_topologies = attach_table_topologies
 
 
 def _finish_census(layout: PageLayout, table_regions, text_blocks) -> None:
