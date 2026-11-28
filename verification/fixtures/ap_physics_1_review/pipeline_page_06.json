@@ -1,21 +1,28 @@
 {
   "document": "AP_Physics_1_Review.pdf",
-  "pipeline": "pipeline3",
+  "pipeline": "pipeline",
   "page": 6,
   "checks": {
     "attribution": {
       "status": "pass",
       "score": 1.0,
       "evidence": [],
-      "action": "none"
+      "action": "none",
+      "node_ids": [],
+      "region_ids": [],
+      "items": []
     },
     "recall": {
       "status": "pass",
-      "score": 1.0,
+      "score": 0.991,
       "evidence": [
-        "token recall 1.000 (212/212)"
+        "token recall 0.991 (219/221)",
+        "1 low-match native lines, e.g. '\ud835\udfd0+ \ud835\udfd0\ud835\udc82\u2206\ud835\udc99'"
       ],
-      "action": "none"
+      "action": "none",
+      "node_ids": [],
+      "region_ids": [],
+      "items": []
     },
     "columns": {
       "status": "pass",
@@ -24,15 +31,21 @@
         "native major bands=1 node major bands=1",
         "order inversions=2"
       ],
-      "action": "none"
+      "action": "none",
+      "node_ids": [],
+      "region_ids": [],
+      "items": []
     },
     "equations": {
       "status": "pass",
       "score": 1.0,
       "evidence": [
-        "equations=5 drifted=0 uncovered_math_lines=0"
+        "equations=7 drifted=0 uncovered_math_lines=0"
       ],
-      "action": "none"
+      "action": "none",
+      "node_ids": [],
+      "region_ids": [],
+      "items": []
     },
     "lists": {
       "status": "pass",
@@ -40,7 +53,10 @@
       "evidence": [
         "native bullets=13 canonical items=13 double_bullets=0"
       ],
-      "action": "none"
+      "action": "none",
+      "node_ids": [],
+      "region_ids": [],
+      "items": []
     },
     "scripts": {
       "status": "pass",
@@ -48,7 +64,10 @@
       "evidence": [
         "script marks 12/12 recovered"
       ],
-      "action": "none"
+      "action": "none",
+      "node_ids": [],
+      "region_ids": [],
+      "items": []
     },
     "figures_tables_labels": {
       "status": "pass",
@@ -56,7 +75,10 @@
       "evidence": [
         "figures=1 tables=0 native_art=1 native_grids=0"
       ],
-      "action": "none"
+      "action": "none",
+      "node_ids": [],
+      "region_ids": [],
+      "items": []
     },
     "duplicates": {
       "status": "pass",
@@ -64,7 +86,10 @@
       "evidence": [
         "duplicate groups=0"
       ],
-      "action": "none"
+      "action": "none",
+      "node_ids": [],
+      "region_ids": [],
+      "items": []
     },
     "fusion": {
       "status": "pass",
@@ -72,7 +97,10 @@
       "evidence": [
         "fused_nodes=0"
       ],
-      "action": "none"
+      "action": "none",
+      "node_ids": [],
+      "region_ids": [],
+      "items": []
     },
     "shatter": {
       "status": "pass",
@@ -80,24 +108,178 @@
       "evidence": [
         "shattered_blocks=0"
       ],
-      "action": "none"
+      "action": "none",
+      "node_ids": [],
+      "region_ids": [],
+      "items": []
     },
     "cross_type_duplicates": {
       "status": "pass",
       "score": 1.0,
       "evidence": [
-        "label_flow_dupes=0"
+        "no figure labels"
       ],
-      "action": "none"
+      "action": "none",
+      "node_ids": [],
+      "region_ids": [],
+      "items": []
     },
     "list_legitimacy": {
-      "status": "pass",
-      "score": 1.0,
+      "status": "fail",
+      "score": 0.0,
       "evidence": [
-        "illegitimate_lists=0"
+        "illegitimate_lists=1",
+        "non-bulleted list item: ' \u2022Displacement (meters)  '"
       ],
-      "action": "none"
+      "action": "flagged",
+      "node_ids": [],
+      "region_ids": [],
+      "items": []
+    },
+    "relative_placement": {
+      "status": "fail",
+      "score": 0.0,
+      "evidence": [
+        "placement_violations=13 judged=7 skipped=0",
+        "sub '\ud835\udc87' not lowered below its base baseline",
+        "sub '\ud835\udc8a' not lowered below its base baseline",
+        "script '\u2206\ud835\udc99' detached from its base"
+      ],
+      "action": "flagged",
+      "node_ids": [
+        "0120f55d-a210-5d2d-b724-56daefb1a857",
+        "1f7273a1-1221-5c10-a82a-5a40f5da4009",
+        "22fbd9d7-705d-5e9d-9e0c-dda35b2336c5",
+        "4c342db3-7ee1-5b9c-80b5-46c51e8f6ff0",
+        "5b4f6f99-7377-528b-b864-9160ab495dbf",
+        "7012c7f4-204e-5aa2-81ca-5a9698e65128",
+        "ad9ee213-b679-5191-ab9d-fb15be6adc1b",
+        "e0d368f2-11f5-5211-bbce-cb9233dce76e",
+        "eea01453-d939-5590-bbfc-4cb20d0256f0"
+      ],
+      "region_ids": [],
+      "items": [
+        {
+          "severity": "degraded",
+          "subkind": "internal-order",
+          "message": "sub '\ud835\udc87' not lowered below its base baseline",
+          "node_ids": [
+            "7012c7f4-204e-5aa2-81ca-5a9698e65128"
+          ],
+          "region_ids": []
+        },
+        {
+          "severity": "degraded",
+          "subkind": "internal-order",
+          "message": "sub '\ud835\udc8a' not lowered below its base baseline",
+          "node_ids": [
+            "7012c7f4-204e-5aa2-81ca-5a9698e65128"
+          ],
+          "region_ids": []
+        },
+        {
+          "severity": "degraded",
+          "subkind": "internal-order",
+          "message": "script '\u2206\ud835\udc99' detached from its base",
+          "node_ids": [
+            "eea01453-d939-5590-bbfc-4cb20d0256f0"
+          ],
+          "region_ids": []
+        },
+        {
+          "severity": "fail",
+          "subkind": "boundary-fusion",
+          "message": "equation straddles its neighbor",
+          "node_ids": [
+            "eea01453-d939-5590-bbfc-4cb20d0256f0",
+            "e0d368f2-11f5-5211-bbce-cb9233dce76e"
+          ],
+          "region_ids": []
+        },
+        {
+          "severity": "degraded",
+          "subkind": "internal-order",
+          "message": "script '\u2206\ud835\udc97' detached from its base",
+          "node_ids": [
+            "1f7273a1-1221-5c10-a82a-5a40f5da4009"
+          ],
+          "region_ids": []
+        },
+        {
+          "severity": "fail",
+          "subkind": "boundary-fusion",
+          "message": "equation straddles its neighbor",
+          "node_ids": [
+            "1f7273a1-1221-5c10-a82a-5a40f5da4009",
+            "ad9ee213-b679-5191-ab9d-fb15be6adc1b"
+          ],
+          "region_ids": []
+        },
+        {
+          "severity": "degraded",
+          "subkind": "internal-order",
+          "message": "sub '\ud835\udc87' not lowered below its base baseline",
+          "node_ids": [
+            "0120f55d-a210-5d2d-b724-56daefb1a857"
+          ],
+          "region_ids": []
+        },
+        {
+          "severity": "degraded",
+          "subkind": "internal-order",
+          "message": "sub '\ud835\udc8a' not lowered below its base baseline",
+          "node_ids": [
+            "0120f55d-a210-5d2d-b724-56daefb1a857"
+          ],
+          "region_ids": []
+        },
+        {
+          "severity": "degraded",
+          "subkind": "internal-order",
+          "message": "sub '\ud835\udc8a' not lowered below its base baseline",
+          "node_ids": [
+            "22fbd9d7-705d-5e9d-9e0c-dda35b2336c5"
+          ],
+          "region_ids": []
+        },
+        {
+          "severity": "degraded",
+          "subkind": "internal-order",
+          "message": "sub '\ud835\udc87' not lowered below its base baseline",
+          "node_ids": [
+            "5b4f6f99-7377-528b-b864-9160ab495dbf"
+          ],
+          "region_ids": []
+        },
+        {
+          "severity": "degraded",
+          "subkind": "internal-order",
+          "message": "sub '\ud835\udc8a' not lowered below its base baseline",
+          "node_ids": [
+            "5b4f6f99-7377-528b-b864-9160ab495dbf"
+          ],
+          "region_ids": []
+        },
+        {
+          "severity": "degraded",
+          "subkind": "internal-order",
+          "message": "sub '\ud835\udc8a' not lowered below its base baseline",
+          "node_ids": [
+            "4c342db3-7ee1-5b9c-80b5-46c51e8f6ff0"
+          ],
+          "region_ids": []
+        },
+        {
+          "severity": "degraded",
+          "subkind": "internal-order",
+          "message": "sub '\ud835\udc87' not lowered below its base baseline",
+          "node_ids": [
+            "4c342db3-7ee1-5b9c-80b5-46c51e8f6ff0"
+          ],
+          "region_ids": []
+        }
+      ]
     }
   },
-  "page_verdict": "pass"
+  "page_verdict": "fail"
 }

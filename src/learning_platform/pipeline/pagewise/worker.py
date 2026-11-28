@@ -9,7 +9,7 @@ land in ``lp_document_units``; per-stage outcomes go to
 from __future__ import annotations
 
 import logging
-from uuid import UUID
+from typing import TYPE_CHECKING
 
 from learning_platform.infrastructure.persistence.models.document_units import (
     PAGE_SCANNED,
@@ -24,6 +24,9 @@ from learning_platform.pipeline.pagewise.scripts import recover_line_text
 from learning_platform.stages.division import UnitPlan, plan_from_document
 
 _LOG = logging.getLogger(__name__)
+
+if TYPE_CHECKING:
+    from uuid import UUID
 
 
 async def prescan_and_plan(session: object, process_id: UUID, abs_path: str) -> list[object]:
@@ -87,7 +90,12 @@ async def scan_unit_pages(
     *,
     commit_each_page: bool = True,
 ) -> int:
-    """Extract PyMuPDF text nodes for one unit's pages, persisting per page.
+    """Run the legacy lightweight text scan for one unit's pages.
+
+    The queued v3 runner is authoritative for native extraction and uses
+    ``capture_page()`` before segment/detect/resolve/verify. This callable
+    pagewise fallback remains for incremental scan/backfill workflows and
+    deliberately emits only its historical lightweight node contract.
 
     Returns the number of pages scanned.  Each page commits (when the caller
     commits per call) so progress survives crashes mid-unit.

@@ -374,3 +374,105 @@ def test_drawing_and_native_objects_retain_source_payloads() -> None:
     assert "review note" in evidence.annotations[0].metadata_json
     assert evidence.widgets[0].kind == "widget"
     assert "answer" in evidence.widgets[0].metadata_json
+
+
+def test_extraction_archive_externalizes_image_assets_and_is_deterministic(tmp_path) -> None:
+    import hashlib
+    import json
+
+    import pymupdf
+
+    from learning_platform.pipeline.document.extraction import (
+        build_extraction_archive,
+        capture_document,
+        load_extraction_archive,
+    )
+
+    document = pymupdf.open()
+    pixmap = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 4, 3), False)
+    pixmap.clear_with(255)
+    page = document.new_page(width=100, height=100)
+    page.insert_image(pymupdf.Rect(10, 10, 30, 25), pixmap=pixmap)
+    evidence = capture_document(document, "document-1")
+    source = b"source-pdf-bytes"
+
+    first = build_extraction_archive(
+        evidence,
+        source_bytes=source,
+        source_filename=r"C:\private\input.pdf",
+        extraction_configuration={"capture": "native"},
+        normalization_version="1",
+        pipeline_version="test",
+    )
+    second = build_extraction_archive(
+        evidence,
+        source_bytes=source,
+        source_filename=r"C:\private\input.pdf",
+        extraction_configuration={"capture": "native"},
+        normalization_version="1",
+        pipeline_version="test",
+    )
+
+    assert first.manifest_json() == second.manifest_json()
+    assert first.evidence_json() == second.evidence_json()
+    assert first.assets[0].reference.sha256 == hashlib.sha256(first.assets[0].payload).hexdigest()
+    assert first.evidence.image_resources[0].image_bytes_base64 is None
+    assert first.evidence.image_resources[0].asset_reference is not None
+    assert first.manifest.source_filename == "input.pdf"
+    assert first.manifest.source_sha256 == hashlib.sha256(source).hexdigest()
+    assert json.loads(first.evidence_json())["schema_version"] == "7"
+    assert first.evidence.stable_id == "document-1"
+    assert first.evidence.pages[0].stable_id.endswith(
+        f"/page/1@{first.evidence.pages[0].extraction_id}"
+    )
+
+    output = first.write(tmp_path / "archive")
+    assert (output / "manifest.json").is_file()
+    assert (output / "evidence.json").is_file()
+    assert (
+        output / first.assets[0].reference.relative_path
+    ).read_bytes() == first.assets[0].payload
+    loaded = load_extraction_archive(output)
+    assert loaded.manifest_json() == first.manifest_json()
+    assert loaded.evidence_json() == first.evidence_json()
+
+
+def test_extraction_archive_rejects_existing_destination_and_bad_asset_digest(tmp_path) -> None:
+    import base64
+
+    from learning_platform.pipeline.document.extraction import (
+        DocumentExtraction,
+        RawImageResource,
+        SourceReference,
+        build_extraction_archive,
+    )
+
+    reference = SourceReference(
+        document_id="document-1",
+        page_number=1,
+        element_type="image_resource",
+        extraction_id="extraction-1",
+    )
+    resource = RawImageResource(
+        image_sha256="0" * 64,
+        image_bytes_base64=base64.b64encode(b"asset").decode("ascii"),
+        metadata_json="{}",
+        source_reference=reference,
+    )
+    evidence = DocumentExtraction(
+        document_id="document-1",
+        page_count=0,
+        image_resources=(resource,),
+    )
+
+    import pytest
+
+    with pytest.raises(ValueError, match="digest"):
+        build_extraction_archive(evidence)
+
+    destination = tmp_path / "archive"
+    destination.mkdir()
+    with pytest.raises(FileExistsError):
+        build_extraction_archive(DocumentExtraction(document_id="document-1", page_count=0)).write(
+            destination,
+        )

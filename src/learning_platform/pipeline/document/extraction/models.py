@@ -62,6 +62,17 @@ class ExtractionCoverage(EvidenceModel):
     detail: str | None = None
 
 
+class ExtractionFailure(EvidenceModel):
+    """Typed failure or bounded degradation recorded in source evidence."""
+
+    code: str
+    stage: str
+    message: str
+    page_number: int | None = None
+    element_reference: str | None = None
+    recoverable: bool = True
+
+
 class SourceReference(EvidenceModel):
     """Stable reference into one immutable page capture."""
 
@@ -80,6 +91,16 @@ class SourceReference(EvidenceModel):
         )
 
 
+class AssetReference(EvidenceModel):
+    """A content-addressed binary referenced by extraction evidence."""
+
+    asset_id: str
+    sha256: str
+    relative_path: str
+    media_type: str | None = None
+    byte_size: int | None = None
+
+
 class TextTransformation(EvidenceModel):
     """One deterministic change from captured text to derived text."""
 
@@ -92,6 +113,40 @@ class TextTransformation(EvidenceModel):
     algorithm: str
     algorithm_version: str
     confidence: float | None = None
+
+
+class OcrRegionOutcome(EvidenceModel):
+    """Auditable OCR/native reconciliation result for one image region."""
+
+    region_id: str
+    bbox: BBox
+    coordinate_system: CoordinateSystem
+    status: Literal[
+        "native_text_available",
+        "ocr_required",
+        "ocr_completed",
+        "ocr_failed",
+        "ocr_empty",
+        "intentionally_excluded",
+        "unresolved",
+    ]
+    reconciliation: Literal[
+        "native_only",
+        "ocr_only",
+        "both_preserved",
+        "duplicate_suppressed",
+        "excluded",
+        "unresolved",
+    ]
+    provider: str | None = None
+    provider_version: str | None = None
+    source_image_reference: str | None = None
+    source_image_sha256: str | None = None
+    native_text: str = ""
+    ocr_text: str = ""
+    confidence: float | None = None
+    transformations: tuple[TextTransformation, ...] = ()
+    detail: str | None = None
 
 
 class TextRepresentation(EvidenceModel):
@@ -243,6 +298,7 @@ class RawImageResource(EvidenceModel):
     alpha: bool | None = None
     image_sha256: str | None = None
     image_bytes_base64: str | None = None
+    asset_reference: AssetReference | None = None
     metadata_json: str
     source_reference: SourceReference
     extraction_failure: str | None = None
@@ -308,7 +364,7 @@ class RawNativeObject(EvidenceModel):
 class PageExtraction(EvidenceModel):
     """Complete typed projection of one page's captured native facets."""
 
-    schema_version: str = "4"
+    schema_version: str = "7"
     coordinate_system: str = "mupdf-top-left-y-down-unrotated"
     provider: str = "pymupdf"
     provider_version: str | None = None
@@ -331,6 +387,12 @@ class PageExtraction(EvidenceModel):
     coverage: tuple[ExtractionCoverage, ...] = ()
     extraction_warnings: tuple[str, ...] = ()
     inventory: ElementInventory | None = None
+    ocr_regions: tuple[OcrRegionOutcome, ...] = ()
+    failures: tuple[ExtractionFailure, ...] = ()
+
+    @property
+    def stable_id(self) -> str:
+        return f"{self.document_id}/page/{self.page_number}@{self.extraction_id}"
 
     def canonical_json(self) -> str:
         """Return deterministic JSON suitable for persistence or hashing."""
@@ -407,7 +469,7 @@ class ElementInventory(EvidenceModel):
 class DocumentExtraction(EvidenceModel):
     """Document-level declarations plus immutable page-native inventories."""
 
-    schema_version: str = "4"
+    schema_version: str = "7"
     provider: str = "pymupdf"
     provider_version: str | None = None
     engine_version: str | None = None
@@ -424,6 +486,11 @@ class DocumentExtraction(EvidenceModel):
     page_failures_json: str = "[]"
     coverage: tuple[ExtractionCoverage, ...] = ()
     extraction_warnings: tuple[str, ...] = ()
+    failures: tuple[ExtractionFailure, ...] = ()
+
+    @property
+    def stable_id(self) -> str:
+        return self.document_id
 
     def canonical_json(self) -> str:
         return json.dumps(

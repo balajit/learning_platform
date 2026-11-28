@@ -1,154 +1,242 @@
 {
   "pages": {
     "1": {
-      "p2": "pass",
-      "p3": "pass",
+      "baseline": "pass",
+      "pipeline": "pass",
       "promoted": false,
       "regressed": false,
-      "p3_failing_checks": {}
+      "failing_checks": {}
     },
     "2": {
-      "p2": "fail",
-      "p3": "pass",
+      "baseline": "fail",
+      "pipeline": "pass",
       "promoted": true,
       "regressed": false,
-      "p3_failing_checks": {}
+      "failing_checks": {}
     },
     "3": {
-      "p2": "fail",
-      "p3": "pass",
+      "baseline": "fail",
+      "pipeline": "pass",
       "promoted": true,
       "regressed": false,
-      "p3_failing_checks": {}
+      "failing_checks": {}
     },
     "4": {
-      "p2": "fail",
-      "p3": "pass",
+      "baseline": "fail",
+      "pipeline": "pass",
       "promoted": true,
       "regressed": false,
-      "p3_failing_checks": {}
+      "failing_checks": {}
     },
     "5": {
-      "p2": "fail",
-      "p3": "pass",
-      "promoted": true,
-      "regressed": false,
-      "p3_failing_checks": {}
-    },
-    "6": {
-      "p2": "fail",
-      "p3": "pass",
-      "promoted": true,
-      "regressed": false,
-      "p3_failing_checks": {}
-    },
-    "7": {
-      "p2": "fail",
-      "p3": "pass",
-      "promoted": true,
-      "regressed": false,
-      "p3_failing_checks": {}
-    },
-    "8": {
-      "p2": "fail",
-      "p3": "pass",
-      "promoted": true,
-      "regressed": false,
-      "p3_failing_checks": {}
-    },
-    "9": {
-      "p2": "fail",
-      "p3": "pass",
-      "promoted": true,
-      "regressed": false,
-      "p3_failing_checks": {}
-    },
-    "10": {
-      "p2": "fail",
-      "p3": "pass",
-      "promoted": true,
-      "regressed": false,
-      "p3_failing_checks": {}
-    },
-    "11": {
-      "p2": "fail",
-      "p3": "fail",
+      "baseline": "fail",
+      "pipeline": "fail",
       "promoted": false,
       "regressed": false,
-      "p3_failing_checks": {
+      "failing_checks": {
+        "relative_placement": [
+          "placement_violations=1 judged=1 skipped=0",
+          "equation straddles its neighbor"
+        ]
+      }
+    },
+    "6": {
+      "baseline": "fail",
+      "pipeline": "fail",
+      "promoted": false,
+      "regressed": false,
+      "failing_checks": {
+        "list_legitimacy": [
+          "illegitimate_lists=1",
+          "non-bulleted list item: ' \u2022Displacement (meters)  '"
+        ],
+        "relative_placement": [
+          "placement_violations=13 judged=7 skipped=0",
+          "sub '\ud835\udc87' not lowered below its base baseline"
+        ]
+      }
+    },
+    "7": {
+      "baseline": "fail",
+      "pipeline": "fail",
+      "promoted": false,
+      "regressed": false,
+      "failing_checks": {
+        "equations": [
+          "equations=3 drifted=2 uncovered_math_lines=0",
+          "drifted: ('\ud835\udeab\ud835\udc99 \ud835\udc97_{\ud835\udc99\ud835\udc8a} = \ud835\udc97_{\ud835\udc8a} \ud835\udc82_{\ud835\udc9a} = \ud835\udfce', 154.3)"
+        ],
+        "shatter": [
+          "shattered_blocks=1",
+          "native block 2 (16 lines) over 6 homes"
+        ],
+        "relative_placement": [
+          "placement_violations=5 judged=3 skipped=0",
+          "sub '\ud835\udc99\ud835\udc8a' not lowered below its base baseline"
+        ]
+      }
+    },
+    "8": {
+      "baseline": "fail",
+      "pipeline": "fail",
+      "promoted": false,
+      "regressed": false,
+      "failing_checks": {
+        "shatter": [
+          "shattered_blocks=1",
+          "native block 2 (7 lines) over 3 homes"
+        ],
+        "relative_placement": [
+          "placement_violations=2 judged=5 skipped=0",
+          "sub '\ud835\udc88' not lowered below its base baseline"
+        ]
+      }
+    },
+    "9": {
+      "baseline": "fail",
+      "pipeline": "fail",
+      "promoted": false,
+      "regressed": false,
+      "failing_checks": {
+        "relative_placement": [
+          "placement_violations=2 judged=1 skipped=0",
+          "sub '\ud835\udc88' not lowered below its base baseline"
+        ]
+      }
+    },
+    "10": {
+      "baseline": "fail",
+      "pipeline": "pass",
+      "promoted": true,
+      "regressed": false,
+      "failing_checks": {}
+    },
+    "11": {
+      "baseline": "fail",
+      "pipeline": "fail",
+      "promoted": false,
+      "regressed": false,
+      "failing_checks": {
         "shatter": [
           "shattered_blocks=1",
           "native block 12 (3 lines) over 3 homes"
+        ],
+        "relative_placement": [
+          "placement_violations=14 judged=10 skipped=0",
+          "sub '\ud835\udc87' not lowered below its base baseline"
         ]
       }
     },
     "12": {
-      "p2": "fail",
-      "p3": "pass",
-      "promoted": true,
+      "baseline": "fail",
+      "pipeline": "fail",
+      "promoted": false,
       "regressed": false,
-      "p3_failing_checks": {}
+      "failing_checks": {
+        "relative_placement": [
+          "placement_violations=14 judged=6 skipped=0",
+          "sub '\ud835\udc87' not lowered below its base baseline"
+        ]
+      }
     },
     "13": {
-      "p2": "fail",
-      "p3": "pass",
-      "promoted": true,
+      "baseline": "fail",
+      "pipeline": "fail",
+      "promoted": false,
       "regressed": false,
-      "p3_failing_checks": {}
+      "failing_checks": {
+        "equations": [
+          "equations=11 drifted=3 uncovered_math_lines=0",
+          "drifted: ('\ud835\udf49 = \ud835\udc6d_{\u22a5} \u2219\ud835\udc93 = \ud835\udc6d\u2219\ud835\udc93_{\u22a5}', 133.3)"
+        ],
+        "shatter": [
+          "shattered_blocks=1",
+          "native block 19 (4 lines) over 3 homes"
+        ],
+        "relative_placement": [
+          "placement_violations=12 judged=11 skipped=0",
+          "sub '\u22a5' not lowered below its base baseline"
+        ]
+      }
     },
     "14": {
-      "p2": "fail",
-      "p3": "pass",
-      "promoted": true,
+      "baseline": "fail",
+      "pipeline": "fail",
+      "promoted": false,
       "regressed": false,
-      "p3_failing_checks": {}
+      "failing_checks": {
+        "relative_placement": [
+          "placement_violations=10 judged=7 skipped=0",
+          "sub '\ud835\udc8a' not lowered below its base baseline"
+        ]
+      }
     },
     "15": {
-      "p2": "fail",
-      "p3": "pass",
+      "baseline": "fail",
+      "pipeline": "pass",
       "promoted": true,
       "regressed": false,
-      "p3_failing_checks": {}
+      "failing_checks": {}
     },
     "16": {
-      "p2": "fail",
-      "p3": "pass",
-      "promoted": true,
+      "baseline": "fail",
+      "pipeline": "fail",
+      "promoted": false,
       "regressed": false,
-      "p3_failing_checks": {}
+      "failing_checks": {
+        "equations": [
+          "equations=5 drifted=3 uncovered_math_lines=0",
+          "drifted: ('\ud835\udc7b = \ud835\udfd0\ud835\udf45\u221a \\\\frac{\ud835\udc8e}{\ud835\udc8c^{/}}', 187.4)"
+        ],
+        "shatter": [
+          "shattered_blocks=1",
+          "native block 16 (11 lines) over 4 homes"
+        ],
+        "relative_placement": [
+          "placement_violations=1 judged=5 skipped=0",
+          "equation straddles its neighbor"
+        ]
+      }
     },
     "17": {
-      "p2": "fail",
-      "p3": "pass",
-      "promoted": true,
+      "baseline": "fail",
+      "pipeline": "fail",
+      "promoted": false,
       "regressed": false,
-      "p3_failing_checks": {}
+      "failing_checks": {
+        "equations": [
+          "equations=7 drifted=1 uncovered_math_lines=0",
+          "drifted: ('\ud835\udc6d_{\ud835\udc69} = \ud835\udf46_{\ud835\udc87} \ud835\udc7d_{\ud835\udc94\ud835\udc96\ud835\udc83} \ud835\udc88', 154.0)"
+        ],
+        "shatter": [
+          "shattered_blocks=2",
+          "native block 10 (6 lines) over 3 homes"
+        ],
+        "relative_placement": [
+          "placement_violations=13 judged=7 skipped=0",
+          "script '\ud835\udc68' detached from its base"
+        ]
+      }
     },
     "18": {
-      "p2": "fail",
-      "p3": "pass",
-      "promoted": true,
+      "baseline": "fail",
+      "pipeline": "fail",
+      "promoted": false,
       "regressed": false,
-      "p3_failing_checks": {}
+      "failing_checks": {
+        "relative_placement": [
+          "placement_violations=6 judged=2 skipped=0",
+          "sub '\ud835\udfcf' not lowered below its base baseline"
+        ]
+      }
     }
   },
   "promote": [
     2,
     3,
     4,
-    5,
-    6,
-    7,
-    8,
-    9,
     10,
-    12,
-    13,
-    14,
-    15,
-    16,
-    17,
-    18
+    15
   ],
   "regressions": [],
   "verdict": "fail"

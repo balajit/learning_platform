@@ -1,0 +1,21 @@
+# 20. Final instruction
+
+Act as the principal engineer responsible for the integrity of the learning-platform document extraction architecture.
+
+Do not optimize for the number of files created or the amount of code written.
+
+Optimize for:
+
+1. Source fidelity.
+2. Complete extraction accounting.
+3. Deterministic behavior.
+4. Auditable transformations.
+5. Correct provenance.
+6. Reliable canonical representation.
+7. Preservation of existing learning-platform behavior.
+8. Operational safety.
+9. Independently verifiable completeness.
+
+The desired result is not merely a better PDF text extractor.
+
+It is a source-preserving document extraction foundation upon which all downstream document intelligence, learning-content generation, search, indexing and AI-assisted processing can reliably depend.

@@ -12,14 +12,207 @@ from the file path — one file, one document, one book.
 
 from __future__ import annotations
 
+import hashlib
 import logging
+from pathlib import Path
 from types import SimpleNamespace
-from uuid import UUID
+from typing import TYPE_CHECKING
 
+from learning_platform.pipeline.document.completeness import verify_completeness
 from learning_platform.pipeline.document.emit import emit_nodes
-from learning_platform.pipeline.document.models import PageLayout
+from learning_platform.pipeline.document.extraction import (
+    DocumentExtraction,
+    ExtractionCoverage,
+    build_extraction_archive,
+    load_extraction_archive,
+)
+
+if TYPE_CHECKING:
+    from uuid import UUID
+
+    from learning_platform.pipeline.document.extraction import ExtractionArchive
+    from learning_platform.pipeline.document.models import PageLayout
 
 _LOG = logging.getLogger(__name__)
+
+
+def _json_reference_counts(value: object) -> tuple[int, int]:
+    """Count stable source and transformation references in a page model."""
+    if isinstance(value, dict):
+        references = value.get("source_reference")
+        source_count = 1 if isinstance(references, dict) else 0
+        transformation_count = 1 if isinstance(value.get("transformation_id"), str) else 0
+        for item in value.values():
+            nested_sources, nested_transformations = _json_reference_counts(item)
+            source_count += nested_sources
+            transformation_count += nested_transformations
+        return source_count, transformation_count
+    if isinstance(value, list):
+        counts = [_json_reference_counts(item) for item in value]
+        return sum(item[0] for item in counts), sum(item[1] for item in counts)
+    return 0, 0
+
+
+def _archive_path(source_path: str, archive_id: str) -> Path:
+    return Path(f"{source_path}.extraction-archive-{archive_id}")
+
+
+def _source_digest(source_path: str) -> tuple[str | None, int | None]:
+    try:
+        digest = hashlib.sha256()
+        size = 0
+        with Path(source_path).open("rb") as source:
+            for chunk in iter(lambda: source.read(1024 * 1024), b""):
+                digest.update(chunk)
+                size += len(chunk)
+        return digest.hexdigest(), size
+    except OSError:
+        return None, None
+
+
+def _archive_binding(
+    source_path: str,
+    document_id: UUID,
+    page_rows: list[object],
+    layouts: list[PageLayout],
+) -> tuple[object | None, ExtractionArchive | None]:
+    from learning_platform.models.document import (
+        ExtractionBinding,
+        ExtractionCompleteness,
+        ExtractionPageBinding,
+    )
+
+    evidence_pages = []
+    page_bindings: list[ExtractionPageBinding] = []
+    for row in sorted(page_rows, key=lambda item: int(getattr(item, "page_no", 0))):
+        envelope = getattr(row, "nodes_json", None)
+        extraction_payload = envelope.get("extraction") if isinstance(envelope, dict) else None
+        if not isinstance(extraction_payload, dict):
+            page_bindings.append(ExtractionPageBinding(
+                page_number=int(getattr(row, "page_no", 0)),
+                status="unavailable",
+            ))
+            continue
+        try:
+            from learning_platform.pipeline.document.extraction import PageExtraction
+
+            page = PageExtraction.model_validate(extraction_payload)
+        except Exception:  # noqa: BLE001 — incomplete page rows remain explicit
+            page_bindings.append(ExtractionPageBinding(
+                page_number=int(getattr(row, "page_no", 0)),
+                status="failed",
+            ))
+            continue
+        source_count, transformation_count = _json_reference_counts(extraction_payload)
+        evidence_pages.append(page)
+        page_bindings.append(ExtractionPageBinding(
+            page_number=page.page_number,
+            extraction_id=page.extraction_id,
+            geometry=page.geometry.model_dump(mode="json"),
+            source_reference_count=source_count,
+            transformation_count=transformation_count,
+            status="captured",
+        ))
+
+    page_count = max(
+        len(page_rows),
+        max((layout.page_no for layout in layouts), default=0),
+    )
+    if Path(source_path).is_file():
+        try:
+            import pymupdf
+
+            with pymupdf.open(source_path) as document:
+                page_count = max(page_count, int(document.page_count))
+        except Exception:  # noqa: BLE001 — source page count remains bounded by rows
+            pass
+    source_sha256, source_size = _source_digest(source_path)
+    evidence = DocumentExtraction(
+        document_id=str(document_id),
+        page_count=page_count,
+        pages=tuple(evidence_pages),
+        provider=(evidence_pages[0].provider if evidence_pages else "pymupdf"),
+        provider_version=(evidence_pages[0].provider_version if evidence_pages else None),
+        engine_version=(evidence_pages[0].engine_version if evidence_pages else None),
+        coverage=(ExtractionCoverage(
+            facet="pages",
+            status=(
+                "observed" if len(evidence_pages) == page_count else
+                "partial" if evidence_pages else "failed"
+            ),
+            detail=f"{len(evidence_pages)} of {page_count} pages captured",
+        ),),
+    )
+    ocr_by_page = {page.page_number: page.ocr_regions for page in evidence_pages}
+    if ocr_by_page:
+        evidence = evidence.model_copy(update={
+            "pages": tuple(
+                page.model_copy(update={"ocr_regions": ocr_by_page.get(page.page_number, ())})
+                for page in evidence.pages
+            ),
+        })
+    ocr_providers = sorted({
+        outcome.provider
+        for page in evidence.pages
+        for outcome in page.ocr_regions
+        if outcome.provider
+    })
+    ocr_versions = sorted({
+        outcome.provider_version
+        for page in evidence.pages
+        for outcome in page.ocr_regions
+        if outcome.provider_version
+    })
+    archive = build_extraction_archive(
+        evidence,
+        source_sha256=source_sha256,
+        source_size=source_size,
+        source_filename=Path(source_path).name,
+        extraction_configuration={
+            "runner": "document.v3",
+            "native_capture": "pymupdf.page",
+            "semantic_stages": ["segment", "detect", "resolve", "verify", "structure"],
+        },
+        normalization_version="document-v3",
+        ocr_provider=ocr_providers[0] if ocr_providers else None,
+        ocr_provider_version=ocr_versions[0] if ocr_versions else None,
+        pipeline_version="document.v3",
+    )
+    destination = _archive_path(source_path, archive.archive_id)
+    if Path(source_path).is_file():
+        if destination.exists():
+            archive = load_extraction_archive(destination)
+        else:
+            archive.write(destination)
+    verified_pages = len(layouts)
+    failed_verifications = sum(
+        1 for layout in layouts if any(f.severity == "fail" for f in layout.findings)
+    )
+    failed_pages = sum(item.status == "failed" for item in page_bindings)
+    completeness = ExtractionCompleteness(
+        status=(
+            "complete"
+            if page_count and len(evidence_pages) == page_count and not failed_verifications
+            else "failed" if failed_pages == page_count and page_count
+            else "partial"
+        ),
+        expected_pages=page_count,
+        captured_pages=len(evidence_pages),
+        failed_pages=failed_pages,
+        verified_pages=verified_pages,
+        failed_verifications=failed_verifications,
+        warnings=list(archive.manifest.extraction_warnings),
+    )
+    return ExtractionBinding(
+        manifest_id=archive.manifest_id,
+        archive_id=archive.archive_id,
+        source_sha256=archive.manifest.source_sha256 or "",
+        extraction_schema_version=archive.manifest.extraction_schema_version,
+        extraction_status=completeness.status,
+        page_count=page_count,
+        page_geometries=page_bindings,
+        completeness=completeness,
+    ), archive
 
 
 def layouts_to_nodes(layouts: list[PageLayout]) -> list[dict]:
@@ -32,6 +225,7 @@ def layouts_to_nodes(layouts: list[PageLayout]) -> list[dict]:
 
 def build_pages_and_units(
     node_dicts: list[dict],
+    validation_failures: list[dict] | None = None,
 ) -> tuple[list[object], list[object], list[object]] | None:
     """Validate node dicts, group into pages, and build learning units.
 
@@ -46,7 +240,15 @@ def build_pages_and_units(
     for entry in node_dicts:
         try:
             nodes.append(DocumentNode.model_validate(entry))
-        except Exception:  # noqa: BLE001 — skip corrupt emits, never fail the caller
+        except Exception as exc:  # noqa: BLE001 — preserve invalid emit evidence
+            if validation_failures is not None:
+                validation_failures.append({
+                    "code": "NODE_VALIDATION_FAILED",
+                    "page": entry.get("page", 0),
+                    "node_id": entry.get("id"),
+                    "record": entry,
+                    "error": str(exc),
+                })
             _LOG.debug("dropping unvalidatable node", exc_info=True)
     if not nodes:
         return None
@@ -99,10 +301,75 @@ async def attach_book(
     from learning_platform.stages.book_assembler.assembler import BookAssembler
 
     node_dicts = layouts_to_nodes(layouts)
-    built = build_pages_and_units(node_dicts)
+    validation_failures: list[dict] = []
+    built = build_pages_and_units(node_dicts, validation_failures)
     if built is None:
         return 0
     _, units, nodes = built
+
+    try:
+        page_rows = await DocumentPageRepository(session).find_by_process(process_id)  # type: ignore[arg-type]
+    except AttributeError:
+        page_rows = []
+    extraction_binding, _archive = _archive_binding(abs_path, document_id, page_rows, layouts)
+    completeness_report = None
+    native_census: dict[int, dict] = {}
+    if Path(abs_path).is_file():
+        try:
+            import pymupdf
+
+            from learning_platform.verification.census import native_census as _native_census
+
+            with pymupdf.open(abs_path) as source_document:
+                native_census = {
+                    index + 1: _native_census(page)
+                    for index, page in enumerate(source_document)
+                }
+        except Exception:  # noqa: BLE001 — completeness remains explicit below
+            _LOG.exception("independent native census failed for %s", abs_path)
+    if extraction_binding is not None:
+        from learning_platform.pipeline.document.extraction import (
+            DocumentExtraction,
+            PageExtraction,
+        )
+
+        page_evidence = [
+            PageExtraction.model_validate(payload)
+            for row in page_rows
+            if isinstance(getattr(row, "nodes_json", None), dict)
+            for payload in [row.nodes_json.get("extraction")]
+            if isinstance(payload, dict)
+        ]
+
+        completeness_evidence = DocumentExtraction(
+            document_id=str(document_id),
+            page_count=extraction_binding.page_count,
+            pages=tuple(page_evidence),
+        )
+        completeness_report = verify_completeness(
+            completeness_evidence,
+            layouts,
+            nodes,
+            native_census=native_census,
+            archive_assets=list(_archive.assets) if _archive is not None else [],
+            node_validation_failures=validation_failures,
+        )
+        extraction_binding = extraction_binding.model_copy(update={
+            "completeness_report_id": completeness_report.report_id,
+            "completeness_report": {
+                "extraction_status": completeness_report.extraction_status.value,
+                "projection_status": completeness_report.projection_status.value,
+                "native_inventory": completeness_report.native_inventory,
+                "archived_inventory": completeness_report.archived_inventory,
+                "normalized_inventory": completeness_report.normalized_inventory,
+                "semantic_inventory": completeness_report.semantic_inventory,
+                "ocr_coverage": completeness_report.ocr_coverage,
+                "provenance_coverage": completeness_report.provenance_coverage,
+                "asset_integrity": completeness_report.asset_integrity,
+                "finding_count": len(completeness_report.findings),
+            },
+            "extraction_status": completeness_report.extraction_status.value,
+        })
 
     # Stable ids: every builder that processes these layouts (book attach
     # here, in-memory plans, reprocessing) must derive identical unit ids
@@ -129,8 +396,19 @@ async def attach_book(
 
     from pathlib import Path as _Path
 
+    from learning_platform.models.document import DocumentMetadata
+
     document = CanonicalDocument(
-        source=abs_path, title=_Path(abs_path).name, nodes=nodes,
+        source=abs_path,
+        title=_Path(abs_path).name,
+        metadata=DocumentMetadata(
+            title=_Path(abs_path).name,
+            page_count=extraction_binding.page_count if extraction_binding else 0,
+            file_size=extraction_binding.source_size if extraction_binding else 0,
+            checksum=extraction_binding.source_sha256 if extraction_binding else "",
+            extraction=extraction_binding,
+        ),
+        nodes=nodes,
     )
     # The book row FK-references lp_documents: persist the canonical
     # document first (upsert — reruns replace). Without this, save_book

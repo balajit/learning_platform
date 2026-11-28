@@ -3209,6 +3209,16 @@ def _fold_table_text(layout: PageLayout, page=None, table_regions=None) -> None:
         # the text grid) so emit builds cell content from spans — math
         # flags, fusion, equations — instead of flat strings.
         t.table_cell_lines = line_grid
+        # A ruled title/header table keeps header values in the canonical
+        # header shell, but header ink is not a body-band line. Preserve the
+        # cell values for emission while removing that row from body-line
+        # ownership. This is geometry-driven and applies to any column count.
+        if len(grid) > 1 and grid and len(grid[0]) > 1:
+            _title = str(grid[0][0] or "").strip()
+            _title_only = _title and not any(str(v or "").strip() for v in grid[0][1:])
+            _header_complete = sum(bool(str(v or "").strip()) for v in grid[1]) >= 2
+            if _title_only and _header_complete and len(line_grid) == len(grid):
+                line_grid[1] = [[] for _ in line_grid[1]]
         # Ink ledger, fold phase: overlapping input vs fenced cells with
         # span-traced wall fragments, per-cell-box containment, row-box
         # fallback for spanned full-width rows. Report-only: attached

@@ -2768,8 +2768,81 @@ def segment_page(page, doc_units: dict | None = None,
         _lg_snap = med_h
     try:
         _lg_groups = _matrixed_groups(lines, table_regions, _lg_snap, page)
+        # Adjacent groups with the same inferred columns are two detection
+        # fragments of one ruled table. Merge only contiguous, strongly
+        # overlapping fragments; separate tables keep their ownership.
+        _merged_groups = []
+        for _mg, _mlines in sorted(_lg_groups, key=lambda x: x[0].bbox[1]):
+            if _merged_groups:
+                _prev_mg, _prev_lines = _merged_groups[-1]
+                _px0, _py0, _px1, _py1 = _prev_mg.bbox
+                _x0, _y0, _x1, _y1 = _mg.bbox
+                _x_overlap = max(0.0, min(_px1, _x1) - max(_px0, _x0))
+                _min_width = max(1.0, min(_px1 - _px0, _x1 - _x0))
+                _same_columns = _prev_mg.n_cols == _mg.n_cols
+                if (_same_columns and _x_overlap / _min_width >= 0.8
+                        and 0 <= _y0 - _py1 <= max(30.0, _lg_snap * 6.0)):
+                    _prev_lines_for_merge = list(_prev_lines)
+                    _prev_cells_for_merge = list(_prev_mg.cells or [])
+                    _prev_rows_for_merge = list(_prev_mg.grid_rows or [])
+                    _prev_bands_for_merge = list(_prev_mg.row_bands or [])
+                    if _prev_cells_for_merge:
+                        _first = _prev_cells_for_merge[0]
+                        if (sum(bool(str(v or '').strip()) for v in _first) == 1
+                                and len(_prev_cells_for_merge) > 1):
+                            _first_row = min(
+                                (int(getattr(ln, 'grid_row', -1))
+                                 for ln in _prev_lines_for_merge),
+                                default=-1,
+                            )
+                            _prev_lines_for_merge = [
+                                ln for ln in _prev_lines_for_merge
+                                if int(getattr(ln, 'grid_row', -1)) != _first_row
+                            ]
+                            _prev_cells_for_merge = _prev_cells_for_merge[1:]
+                            _prev_rows_for_merge = _prev_rows_for_merge[1:]
+                            _prev_bands_for_merge = _prev_bands_for_merge[1:]
+                    _cells = list(_prev_mg.cells or []) + list(_mg.cells or [])
+                    _cells = _prev_cells_for_merge + list(_mg.cells or [])
+                    _rows = _prev_rows_for_merge + list(_mg.grid_rows or [])
+                    _bands = _prev_bands_for_merge + list(_mg.row_bands or [])
+                    _prev_mg = _prev_mg.model_copy(update={
+                        "bbox": (min(_px0, _x0), min(_py0, _y0),
+                                 max(_px1, _x1), max(_py1, _y1)),
+                        "cells": _cells,
+                        "grid_rows": _rows,
+                        "row_bands": _bands,
+                    })
+                    _merged_groups[-1] = (_prev_mg, _prev_lines_for_merge + _mlines)
+                    continue
+            _merged_groups.append((_mg, list(_mlines)))
+        _lg_groups = _merged_groups
         for _lg_group, _lg_lines in _lg_groups:
             _lg_ids = {id(ln) for ln in _lg_lines}
+            # A title-only top row is structural furniture. Keep it in the
+            # normal flow while the remaining header/data grid owns the ink.
+            _title_ids = set()
+            if len(_lg_group.cells or []) > 1:
+                _first = list(_lg_group.cells[0] or [])
+                if sum(bool(str(v or '').strip()) for v in _first) == 1:
+                    _min_grid_row = min(
+                        (int(getattr(ln, 'grid_row', -1)) for ln in _lg_lines),
+                        default=-1,
+                    )
+                    _title_ids = {
+                        id(ln) for ln in _lg_lines
+                        if int(getattr(ln, 'grid_row', -1)) == _min_grid_row
+                    }
+                    _lg_lines = [ln for ln in _lg_lines if id(ln) not in _title_ids]
+                    _lg_group.cells = _lg_group.cells[1:]
+                    _lg_group.grid_rows = _lg_group.grid_rows[1:]
+                    _lg_group.row_bands = _lg_group.row_bands[1:]
+                    _lg_group.bbox = (
+                        _lg_group.bbox[0],
+                        min((ln.bbox[1] for ln in _lg_lines), default=_lg_group.bbox[1]),
+                        _lg_group.bbox[2], _lg_group.bbox[3],
+                    )
+                    _lg_ids = {id(ln) for ln in _lg_lines}
             # Single ownership: pull grouped lines out of every flow block.
             for _col in layout.columns:
                 for _b in _col.blocks:
@@ -2839,16 +2912,17 @@ def segment_page(page, doc_units: dict | None = None,
             for _b in list(_col.blocks):
                 if _b.kind != BlockKind.MATRIXED_GROUP:
                     continue
-                if _b.matrixed_group is None or bool(
-                        getattr(_b.matrixed_group, "inferred", False)):
+                if _b.matrixed_group is None:
                     continue
-                try:
-                    _rebuild_inferred_grid(_b, _ig_h, _ig_h_raw, _ig_v,
-                                           layout, _lg_snap,
-                                           _ig_etol, _ig_frames, page=page)
-                except Exception:  # noqa: BLE001 — keep verified grid
-                    _LOG.debug("inferred grid rebuild failed; keeping MG",
-                               exc_info=True)
+                _was_inferred = bool(getattr(_b.matrixed_group, "inferred", False))
+                if not _was_inferred:
+                    try:
+                        _rebuild_inferred_grid(_b, _ig_h, _ig_h_raw, _ig_v,
+                                               layout, _lg_snap,
+                                               _ig_etol, _ig_frames, page=page)
+                    except Exception:  # noqa: BLE001 — keep verified grid
+                        _LOG.debug("inferred grid rebuild failed; keeping MG",
+                                   exc_info=True)
                 try:
                     try:
                         _pw = float(page.rect.width)
@@ -2858,6 +2932,31 @@ def segment_page(page, doc_units: dict | None = None,
                 except Exception:  # noqa: BLE001 — keep shared grid
                     _LOG.debug("cell column split failed; keeping MG",
                                exc_info=True)
+                _mg = _b.matrixed_group
+                if _mg is not None and len(_mg.cells or []) > 1:
+                    _first = list(_mg.cells[0] or [])
+                    _second = list(_mg.cells[1] or [])
+                    if (sum(bool(str(v or '').strip()) for v in _first) == 1
+                            and sum(bool(str(v or '').strip()) for v in _second) >= 2):
+                        _title_row = min(
+                            (int(getattr(ln, 'grid_row', -1)) for ln in _b.lines),
+                            default=-1,
+                        )
+                        _b.lines[:] = [
+                            ln for ln in _b.lines
+                            if int(getattr(ln, 'grid_row', -1)) != _title_row
+                        ]
+                        _mg.cells = _mg.cells[1:]
+                        _mg.grid_rows = _mg.grid_rows[1:]
+                        _mg.row_bands = _mg.row_bands[1:]
+                        _mg.cell_spans = [
+                            (r - 1, c, w) for r, c, w in _mg.cell_spans if r > 0
+                        ]
+                        _b.bbox = (
+                            _b.bbox[0],
+                            min((ln.bbox[1] for ln in _b.lines), default=_b.bbox[1]),
+                            _b.bbox[2], _b.bbox[3],
+                        )
     except Exception:  # noqa: BLE001 — rebuild never blocks segment
         pass
     # RowonlyMatrixedGroup: single-column row stacks with no stable
@@ -2868,7 +2967,9 @@ def segment_page(page, doc_units: dict | None = None,
         _ro_lines = [ln for _col in layout.columns for _b in _col.blocks
                      if _b.kind == BlockKind.PROSE for ln in _b.lines]
         _ro_art = [b for b, _k, _s, _im in (art_kept or [])]
-        _ro_groups = _rowonly_groups(_ro_lines, table_regions, _ro_art, med_h)
+        _ro_groups = _rowonly_groups(
+            _ro_lines, table_regions, _ro_art, med_h, page=page
+        )
         for _ro_group, _ro_group_lines in _ro_groups:
             _ro_ids = {id(ln) for ln in _ro_group_lines}
             for _col in layout.columns:
@@ -3730,11 +3831,7 @@ def _collect_art_boxes(page, width: float, height: float,
         _tbands: list[tuple[float, float, float, float]] = []
         _tsizes: list[float] = []
         try:
-            _td = (
-                {"blocks": extraction_context.dict_blocks()}
-                if extraction_context is not None
-                else page.get_text("dict")
-            )
+            _td = page.get_text("dict")
         except Exception:  # noqa: BLE001 — no text layer
             _td = {}
         for _tb in (_td.get("blocks", []) or []):
@@ -3813,6 +3910,7 @@ def _collect_art_boxes(page, width: float, height: float,
         return False
 
     released: list[tuple[float, float, float, float]] = []
+    frame_art_boxes: list[tuple[float, float, float, float]] = []
     _work = list(boxes)
     _changed = True
     while _changed:
@@ -3825,11 +3923,12 @@ def _collect_art_boxes(page, width: float, height: float,
             _changed = True
             if not _holds_art(_b):
                 released.append(_b)  # text/rules only: flows as text
+            elif any(strictly_contains(_b, _im) for _im in imaged):
+                frame_art_boxes.append(_b)
             # Art-bearing frames drop: the art regions below carry them.
-    # Borders are never figures — not even art-backed ones. The art
-    # inside (images, vector clusters) carries its own tight region;
-    # the border rect only ever counts as bounds (bar veto). Every
-    # surviving border releases here.
+    # Text-only borders are bounds and release into flow. An outer border
+    # that contains real raster/vector art is the authored figure boundary;
+    # preserve it so the canonical figure owns the complete panel.
     for box in _work:
         try:
             if (box[0] < 0 or box[1] < 0 or box[2] > width
@@ -3837,6 +3936,13 @@ def _collect_art_boxes(page, width: float, height: float,
                 continue  # page-bleed rect: off-page, ignore entirely
         except (TypeError, IndexError):
             pass
+        if _holds_art(box):
+            _img_inside = any(strictly_contains(box, _im) for _im in imaged)
+            if _img_inside:
+                # Defer this boundary to the normal candidate union below;
+                # it must participate in duplicate/containment coalescing.
+                frame_art_boxes.append(box)
+                continue
         released.append(box)
     # Vector-ink clusters: leaf non-rule drawings grouped by proximity
     # (transitive closure over padded overlap — page-relative slop, no
@@ -4062,7 +4168,8 @@ def _collect_art_boxes(page, width: float, height: float,
     # tick-drop fires only on solitary strokes, never on connected
     # artwork or raster images.
     cands: list = (
-        [(b, BlockKind.FIGURE, 2, 0, True) for b, _m in _img_items]
+        [(b, BlockKind.FIGURE, 3, 0, True) for b in frame_art_boxes]
+        + [(b, BlockKind.FIGURE, 2, 0, True) for b, _m in _img_items]
         + [(b, BlockKind.FIGURE, 0, len(_m), False)
            for b, _m in _cluster_items]
     )
@@ -4201,7 +4308,9 @@ def _lane_count(piece: list) -> int:
 
 
 
-def _rowonly_groups(lines: list, table_regions, art_boxes, med_h: float) -> list:
+def _rowonly_groups(
+    lines: list, table_regions, art_boxes, med_h: float, page=None
+) -> list:
     """Single-column row stacks with no stable x subdivision.
 
     The row-only sibling of :func:`_matrixed_groups`: runs of stub lines
@@ -4303,6 +4412,38 @@ def _rowonly_groups(lines: list, table_regions, art_boxes, med_h: float) -> list
         for piece in segs:
             if len(piece) < QUORUM_MIN_COUNT:
                 continue
+            # A shallow inset run inside a page-sized writing frame is a
+            # worksheet/form row, not a semantic table. Keep the text flow
+            # generic regardless of the frame's column count.
+            try:
+                _pb = (
+                    min(float(ln.bbox[0]) for ln in piece),
+                    min(float(ln.bbox[1]) for ln in piece),
+                    max(float(ln.bbox[2]) for ln in piece),
+                    max(float(ln.bbox[3]) for ln in piece),
+                )
+                from learning_platform.pipeline.document.tables import find_frame_boxes
+                _frames = find_frame_boxes(page) if page is not None else []
+                _inside_shallow_frame = False
+                for _frame in _frames:
+                    _fb = tuple(float(v) for v in _frame.get("bbox", ()))
+                    if len(_fb) != 4 or not (
+                        _fb[0] < _pb[0] and _pb[2] < _fb[2]
+                        and _fb[1] < _pb[1] and _pb[3] < _fb[3]
+                    ):
+                        continue
+                    _fw, _fh = _fb[2] - _fb[0], _fb[3] - _fb[1]
+                    _inside_shallow_frame = (
+                        _fw > 0 and _fh > 0
+                        and (_pb[2] - _pb[0]) / _fw < 0.75
+                        and (_pb[3] - _pb[1]) / _fh < 0.15
+                    )
+                    if _inside_shallow_frame:
+                        break
+                if _inside_shallow_frame:
+                    continue
+            except Exception:
+                pass
             try:
                 if _lane_count(piece) >= len(piece):
                     continue  # every line its own lane: debris, not a stack

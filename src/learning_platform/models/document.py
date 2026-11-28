@@ -215,6 +215,45 @@ class SourceLocation(BaseModel):
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 
+class ExtractionPageBinding(BaseModel):
+    """Compact canonical pointer to one page in immutable evidence."""
+
+    page_number: int
+    extraction_id: str | None = None
+    geometry: dict[str, Any] = Field(default_factory=dict)
+    source_reference_count: int = 0
+    transformation_count: int = 0
+    status: Literal["captured", "failed", "unavailable"] = "unavailable"
+
+
+class ExtractionCompleteness(BaseModel):
+    """Document-level accounting for captured and verified page evidence."""
+
+    status: Literal["complete", "partial", "failed", "unknown"] = "unknown"
+    expected_pages: int = 0
+    captured_pages: int = 0
+    failed_pages: int = 0
+    verified_pages: int = 0
+    failed_verifications: int = 0
+    warnings: list[str] = Field(default_factory=list)
+
+
+class ExtractionBinding(BaseModel):
+    """Canonical-document link to the immutable extraction archive."""
+
+    manifest_id: str = ""
+    archive_id: str = ""
+    source_sha256: str = ""
+    source_size: int = 0
+    extraction_schema_version: str = ""
+    extraction_status: Literal["complete", "partial", "failed", "unknown"] = "unknown"
+    page_count: int = 0
+    page_geometries: list[ExtractionPageBinding] = Field(default_factory=list)
+    completeness: ExtractionCompleteness = Field(default_factory=ExtractionCompleteness)
+    completeness_report_id: str = ""
+    completeness_report: dict[str, Any] = Field(default_factory=dict)
+
+
 # ──────────────────────────────────────────────────────────────────────────────
 # Styling Models
 # ──────────────────────────────────────────────────────────────────────────────
@@ -821,6 +860,7 @@ class DocumentMetadata(BaseModel):
     file_type: str = ""
     checksum: str = ""
     custom: dict[str, Any] = Field(default_factory=dict)
+    extraction: ExtractionBinding | None = None
 
 
 # ──────────────────────────────────────────────────────────────────────────────

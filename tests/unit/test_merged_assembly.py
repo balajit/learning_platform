@@ -824,7 +824,7 @@ def _prose_head_spans():
     from learning_platform.pipeline.document import segment as _seg
 
     _seg.clear_furniture_cache()
-    doc = fitz.open("pdfs/ap_physics/p0069.pdf")
+    doc = fitz.open("tests/unit/fixtures/pdfs/ap_p0069.pdf")
     try:
         page = doc[0]
         lay = _seg.segment_page(page)

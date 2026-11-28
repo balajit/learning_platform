@@ -220,6 +220,7 @@ def extract_page_layout(page, abs_path: str,
     """
     from learning_platform.pipeline.document.detect import detect_page
     from learning_platform.pipeline.document.extraction import capture_page
+    from learning_platform.pipeline.document.extraction import OcrRegionOutcome
     from learning_platform.pipeline.document.resolve import resolve_page
     from learning_platform.pipeline.document.segment import segment_page
     from learning_platform.pipeline.document.tables import find_table_regions
@@ -513,6 +514,12 @@ async def _process_unit_pages(
             )
             layout = detect_page(layout, page)
             layout = resolve_page(layout, page, toc_titles=toc_by_page.get(pno))
+            extraction = extraction.model_copy(update={
+                "ocr_regions": tuple(
+                    OcrRegionOutcome.model_validate(item)
+                    for item in layout.ocr_region_outcomes
+                ),
+            })
             return verify_layout(abs_path, layout), extraction
 
     results = await asyncio.gather(*(asyncio.to_thread(one, p) for p in range(start, end + 1)))

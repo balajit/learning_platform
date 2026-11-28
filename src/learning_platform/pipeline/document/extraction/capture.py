@@ -17,6 +17,8 @@ from learning_platform.pipeline.document.extraction.models import (
     DocumentExtraction,
     ElementInventory,
     ExtractionCoverage,
+    ExtractionFailure,
+    OcrRegionOutcome,
     PageExtraction,
     PageExtractionContext,
     PageGeometry,
@@ -1254,6 +1256,24 @@ def capture_page(
         drawing_coverage, link_coverage, annotation_coverage,
         widget_coverage, table_coverage,
     )
+    failure_code_by_facet = {
+        "rawdict": "TEXT_EXTRACTION_FAILED",
+        "dict": "TEXT_EXTRACTION_FAILED",
+        "words": "TEXT_EXTRACTION_FAILED",
+        "image_extraction": "IMAGE_EXTRACTION_FAILED",
+        "drawings": "DRAWING_EXTRACTION_FAILED",
+        "tables": "TABLE_EXTRACTION_FAILED",
+    }
+    failures = tuple(
+        ExtractionFailure(
+            code=failure_code_by_facet.get(coverage.facet, "SERIALIZATION_FAILED"),
+            stage="capture",
+            message=coverage.detail or f"{coverage.facet} capture failed",
+            page_number=page_number,
+        )
+        for coverage in all_coverages
+        if coverage.status == CoverageStatus.FAILED
+    )
     unsupported_count = sum(
         coverage.status == CoverageStatus.UNSUPPORTED
         for coverage in all_coverages
@@ -1331,6 +1351,12 @@ def capture_page(
         ),
         extraction_warnings=tuple(warnings),
         inventory=inventory,
+        failures=failures,
+        ocr_regions=tuple(
+            OcrRegionOutcome.model_validate(item)
+            for item in getattr(page, "_ocr_region_outcomes", [])
+            if isinstance(item, dict)
+        ),
     )
     return PageExtractionContext(
         evidence=evidence,
@@ -1475,7 +1501,7 @@ def capture_document(
             ),
         )
 
-    unique_resources: dict[tuple[str, int], RawImageResource] = {}
+    unique_resources: dict[tuple[str, str | int], RawImageResource] = {}
     for page in captured_pages:
         for resource in page.image_resources:
             key = (
@@ -1483,7 +1509,7 @@ def capture_document(
                 resource.xref,
             ) if resource.xref is not None else (
                 "reference",
-                hash(resource.source_reference.stable_id),
+                resource.source_reference.stable_id,
             )
             unique_resources.setdefault(key, resource)
 

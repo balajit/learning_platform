@@ -152,6 +152,15 @@ class DocumentPageRepository(BaseRepository[DocumentPageRow]):
         )
         return (await self._session.execute(stmt)).scalars().first()
 
+    async def find_by_process(self, process_id: UUID) -> list[DocumentPageRow]:
+        """Return all pages for a process in source page order."""
+        stmt = (
+            select(DocumentPageRow)
+            .where(DocumentPageRow.process_id == process_id)
+            .order_by(DocumentPageRow.page_no.asc())
+        )
+        return list((await self._session.execute(stmt)).scalars().all())
+
     async def find_by_unit(self, unit_id: UUID) -> list[DocumentPageRow]:
         stmt = (
             select(DocumentPageRow)

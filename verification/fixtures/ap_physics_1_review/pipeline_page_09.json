@@ -1,31 +1,40 @@
 {
   "document": "AP_Physics_1_Review.pdf",
-  "pipeline": "pipeline3",
+  "pipeline": "pipeline",
   "page": 9,
   "checks": {
     "attribution": {
       "status": "pass",
       "score": 1.0,
       "evidence": [],
-      "action": "none"
+      "action": "none",
+      "node_ids": [],
+      "region_ids": [],
+      "items": []
     },
     "recall": {
       "status": "pass",
       "score": 0.9939,
       "evidence": [
-        "token recall 0.994 (163/164)",
+        "token recall 0.994 (164/165)",
         "1 low-match native lines, e.g. '\ud835\udc6d\ud835\udc88= \ud835\udc6e\ud835\udc8e\ud835\udc74'"
       ],
-      "action": "none"
+      "action": "none",
+      "node_ids": [],
+      "region_ids": [],
+      "items": []
     },
     "columns": {
       "status": "pass",
       "score": 1.0,
       "evidence": [
         "native major bands=1 node major bands=1",
-        "order inversions=0"
+        "order inversions=1"
       ],
-      "action": "none"
+      "action": "none",
+      "node_ids": [],
+      "region_ids": [],
+      "items": []
     },
     "equations": {
       "status": "pass",
@@ -33,7 +42,10 @@
       "evidence": [
         "equations=1 drifted=0 uncovered_math_lines=0"
       ],
-      "action": "none"
+      "action": "none",
+      "node_ids": [],
+      "region_ids": [],
+      "items": []
     },
     "lists": {
       "status": "pass",
@@ -41,7 +53,10 @@
       "evidence": [
         "native bullets=13 canonical items=13 double_bullets=0"
       ],
-      "action": "none"
+      "action": "none",
+      "node_ids": [],
+      "region_ids": [],
+      "items": []
     },
     "scripts": {
       "status": "pass",
@@ -49,7 +64,10 @@
       "evidence": [
         "script marks 16/16 recovered"
       ],
-      "action": "none"
+      "action": "none",
+      "node_ids": [],
+      "region_ids": [],
+      "items": []
     },
     "figures_tables_labels": {
       "status": "pass",
@@ -57,7 +75,10 @@
       "evidence": [
         "figures=2 tables=0 native_art=2 native_grids=2"
       ],
-      "action": "none"
+      "action": "none",
+      "node_ids": [],
+      "region_ids": [],
+      "items": []
     },
     "duplicates": {
       "status": "pass",
@@ -65,7 +86,10 @@
       "evidence": [
         "duplicate groups=0"
       ],
-      "action": "none"
+      "action": "none",
+      "node_ids": [],
+      "region_ids": [],
+      "items": []
     },
     "fusion": {
       "status": "pass",
@@ -73,7 +97,10 @@
       "evidence": [
         "fused_nodes=0"
       ],
-      "action": "none"
+      "action": "none",
+      "node_ids": [],
+      "region_ids": [],
+      "items": []
     },
     "shatter": {
       "status": "pass",
@@ -81,15 +108,21 @@
       "evidence": [
         "shattered_blocks=0"
       ],
-      "action": "none"
+      "action": "none",
+      "node_ids": [],
+      "region_ids": [],
+      "items": []
     },
     "cross_type_duplicates": {
       "status": "pass",
       "score": 1.0,
       "evidence": [
-        "label_flow_dupes=0"
+        "no figure labels"
       ],
-      "action": "none"
+      "action": "none",
+      "node_ids": [],
+      "region_ids": [],
+      "items": []
     },
     "list_legitimacy": {
       "status": "pass",
@@ -97,8 +130,47 @@
       "evidence": [
         "illegitimate_lists=0"
       ],
-      "action": "none"
+      "action": "none",
+      "node_ids": [],
+      "region_ids": [],
+      "items": []
+    },
+    "relative_placement": {
+      "status": "fail",
+      "score": 0.0,
+      "evidence": [
+        "placement_violations=2 judged=1 skipped=0",
+        "sub '\ud835\udc88' not lowered below its base baseline",
+        "equation straddles its neighbor"
+      ],
+      "action": "flagged",
+      "node_ids": [
+        "21d02a22-05d7-50be-91b2-3af572c639fd",
+        "b679dac2-de21-5bbc-b782-b8e872b2d846"
+      ],
+      "region_ids": [],
+      "items": [
+        {
+          "severity": "degraded",
+          "subkind": "internal-order",
+          "message": "sub '\ud835\udc88' not lowered below its base baseline",
+          "node_ids": [
+            "b679dac2-de21-5bbc-b782-b8e872b2d846"
+          ],
+          "region_ids": []
+        },
+        {
+          "severity": "fail",
+          "subkind": "boundary-fusion",
+          "message": "equation straddles its neighbor",
+          "node_ids": [
+            "b679dac2-de21-5bbc-b782-b8e872b2d846",
+            "21d02a22-05d7-50be-91b2-3af572c639fd"
+          ],
+          "region_ids": []
+        }
+      ]
     }
   },
-  "page_verdict": "pass"
+  "page_verdict": "fail"
 }

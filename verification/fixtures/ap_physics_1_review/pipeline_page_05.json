@@ -1,21 +1,27 @@
 {
   "document": "AP_Physics_1_Review.pdf",
-  "pipeline": "pipeline3",
+  "pipeline": "pipeline",
   "page": 5,
   "checks": {
     "attribution": {
       "status": "pass",
       "score": 1.0,
       "evidence": [],
-      "action": "none"
+      "action": "none",
+      "node_ids": [],
+      "region_ids": [],
+      "items": []
     },
     "recall": {
       "status": "pass",
       "score": 1.0,
       "evidence": [
-        "token recall 1.000 (376/376)"
+        "token recall 1.000 (375/375)"
       ],
-      "action": "none"
+      "action": "none",
+      "node_ids": [],
+      "region_ids": [],
+      "items": []
     },
     "columns": {
       "status": "pass",
@@ -24,7 +30,10 @@
         "native major bands=0 node major bands=0",
         "order inversions=0"
       ],
-      "action": "none"
+      "action": "none",
+      "node_ids": [],
+      "region_ids": [],
+      "items": []
     },
     "equations": {
       "status": "pass",
@@ -32,7 +41,10 @@
       "evidence": [
         "equations=1 drifted=0 uncovered_math_lines=0"
       ],
-      "action": "none"
+      "action": "none",
+      "node_ids": [],
+      "region_ids": [],
+      "items": []
     },
     "lists": {
       "status": "pass",
@@ -40,7 +52,10 @@
       "evidence": [
         "native bullets=7 canonical items=7 double_bullets=0"
       ],
-      "action": "none"
+      "action": "none",
+      "node_ids": [],
+      "region_ids": [],
+      "items": []
     },
     "scripts": {
       "status": "pass",
@@ -48,15 +63,21 @@
       "evidence": [
         "script marks 0/0 recovered"
       ],
-      "action": "none"
+      "action": "none",
+      "node_ids": [],
+      "region_ids": [],
+      "items": []
     },
     "figures_tables_labels": {
       "status": "pass",
       "score": 1.0,
       "evidence": [
-        "figures=1 tables=0 native_art=1 native_grids=0"
+        "figures=0 tables=0 native_art=1 native_grids=0"
       ],
-      "action": "none"
+      "action": "none",
+      "node_ids": [],
+      "region_ids": [],
+      "items": []
     },
     "duplicates": {
       "status": "pass",
@@ -64,7 +85,10 @@
       "evidence": [
         "duplicate groups=0"
       ],
-      "action": "none"
+      "action": "none",
+      "node_ids": [],
+      "region_ids": [],
+      "items": []
     },
     "fusion": {
       "status": "pass",
@@ -72,7 +96,10 @@
       "evidence": [
         "fused_nodes=0"
       ],
-      "action": "none"
+      "action": "none",
+      "node_ids": [],
+      "region_ids": [],
+      "items": []
     },
     "shatter": {
       "status": "pass",
@@ -80,15 +107,21 @@
       "evidence": [
         "shattered_blocks=0"
       ],
-      "action": "none"
+      "action": "none",
+      "node_ids": [],
+      "region_ids": [],
+      "items": []
     },
     "cross_type_duplicates": {
       "status": "pass",
       "score": 1.0,
       "evidence": [
-        "label_flow_dupes=0"
+        "no figure labels"
       ],
-      "action": "none"
+      "action": "none",
+      "node_ids": [],
+      "region_ids": [],
+      "items": []
     },
     "list_legitimacy": {
       "status": "pass",
@@ -96,8 +129,37 @@
       "evidence": [
         "illegitimate_lists=0"
       ],
-      "action": "none"
+      "action": "none",
+      "node_ids": [],
+      "region_ids": [],
+      "items": []
+    },
+    "relative_placement": {
+      "status": "fail",
+      "score": 0.0,
+      "evidence": [
+        "placement_violations=1 judged=1 skipped=0",
+        "equation straddles its neighbor"
+      ],
+      "action": "flagged",
+      "node_ids": [
+        "012bc9b8-30b9-526a-8b4e-7136f9a985b4",
+        "fd8f964d-66b0-54e4-891f-e0c05a008836"
+      ],
+      "region_ids": [],
+      "items": [
+        {
+          "severity": "fail",
+          "subkind": "boundary-fusion",
+          "message": "equation straddles its neighbor",
+          "node_ids": [
+            "012bc9b8-30b9-526a-8b4e-7136f9a985b4",
+            "fd8f964d-66b0-54e4-891f-e0c05a008836"
+          ],
+          "region_ids": []
+        }
+      ]
     }
   },
-  "page_verdict": "pass"
+  "page_verdict": "fail"
 }

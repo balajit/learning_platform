@@ -1270,6 +1270,24 @@ def _matrixed_groups(
             except Exception:
                 continue
             cand_bbox = (cx0, cy0, cx1, cy1)
+            # A shallow inset grid inside a page-sized writing frame is a
+            # worksheet/form layout, not a data table. Real tables occupy
+            # most of their owning frame or have their own compact frame.
+            _owner_frame = None
+            for _fb in _fr_boxes:
+                if (_fb[0] < cx0 < _fb[2] and _fb[0] < cx1 < _fb[2]
+                        and _fb[1] < cy0 < _fb[3] and _fb[1] < cy1 < _fb[3]):
+                    _fa = (_fb[2] - _fb[0]) * (_fb[3] - _fb[1])
+                    if _owner_frame is None or _fa < _owner_frame[0]:
+                        _owner_frame = (_fa, _fb)
+            if _owner_frame is not None:
+                _, _fb = _owner_frame
+                _fw = _fb[2] - _fb[0]
+                _fh = _fb[3] - _fb[1]
+                if (_fw > 0 and _fh > 0
+                        and (cx1 - cx0) / _fw < 0.75
+                        and (cy1 - cy0) / _fh < 0.15):
+                    continue
             # Backstop: a candidate straddling a provided region's edge
             # (lines outside, overlap within) is still that table's —
             # overlap with a verified lattice region vetoes.
@@ -2593,16 +2611,28 @@ def _rebuild_inferred_grid(block, h_rules, h_raw, v_rules, layout, snap,
     # split (structural, not voted).
     _row_spans: list = []
     _span_top: dict = {}
+    def _slot_has_ink(start, end, slot) -> bool:
+        sx0, sx1 = slots[slot]
+        for _sri in range(start, end):
+            for _ln in (_subrows[_sri][2] or []):
+                try:
+                    lx0, lx1 = float(_ln.bbox[0]), float(_ln.bbox[2])
+                except (TypeError, ValueError, IndexError, AttributeError):
+                    continue
+                _lc = (lx0 + lx1) / 2.0
+                if sx0 <= _lc <= sx1:
+                    return True
+        return False
     for si in range(len(slots)):
         top = 0
         for sri in range(nsub):
             if sri > 0 and (_sub_row[sri] != _sub_row[sri - 1]
                              or _cut_applies(sri, si)):
-                if sri - top > 1:
+                if sri - top > 1 and _slot_has_ink(top, sri, si):
                     _row_spans.append((top, si, sri - top))
                 top = sri
             _span_top[(sri, si)] = top
-        if nsub - top > 1:
+        if nsub - top > 1 and _slot_has_ink(top, nsub, si):
             _row_spans.append((top, si, nsub - top))
     _cell_h = {(r, c): h for r, c, h in _row_spans}
     # Per-row unions (infer order parallels rows 1:1).
@@ -2718,7 +2748,13 @@ def _rebuild_inferred_grid(block, h_rules, h_raw, v_rules, layout, snap,
                      if 0 <= r < len(new_cells) and 0 <= s < len(slots)]
     # Rowspan records (top sub-row, slot, height): uncovered columns
     # always span soft cuts (lines-only scope, pooled ink).
-    mg.row_spans = [(int(r), int(s), int(h)) for r, s, h in _row_spans]
+    mg.row_spans = [
+        (int(r), int(s), int(h))
+        for r, s, h in _row_spans
+        if 0 <= r < len(new_cells)
+        and 0 <= s < len(new_cells[r])
+        and str(new_cells[r][s] or '').strip()
+    ]
     # Cell bar map (the ledger's evidence end): stitched runs strictly
     # inside a sub-row band belong to the cells they overlap. Cut
     # levels are sub-row edges by construction, so dividers belong to

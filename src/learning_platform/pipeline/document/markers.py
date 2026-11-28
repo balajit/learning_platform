@@ -136,6 +136,29 @@ def is_symbol_font(font: str | None) -> bool:
     return any(key in lowered for key in SYMBOL_FONTS)
 
 
+def has_math_evidence(line) -> bool:
+    """Return whether a line carries structural math evidence.
+
+    This is deliberately evidence-only: callers still decide whether the
+    line belongs to an equation, table, or prose block using geometry and
+    ownership rules.
+    """
+    if bool(getattr(line, "is_display_math", False)):
+        return True
+    if bool(getattr(line, "has_math", False)):
+        return True
+    if bool(getattr(line, "math_track", False)):
+        return True
+    if bool(getattr(line, "bars", None)):
+        return True
+    return any(
+        getattr(span, "script_role", "none") in ("sub", "super", "arrow")
+        or bool(getattr(span, "cancelled", False))
+        or bool(getattr(span, "is_strikethrough", False))
+        for span in (getattr(line, "spans", None) or [])
+    )
+
+
 def clean_span_text(text: str, font: str | None) -> tuple[str, bool]:
     """Strip font-private codepoints; remap where the font role allows.
 

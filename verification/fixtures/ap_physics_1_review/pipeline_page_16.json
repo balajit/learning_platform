@@ -1,38 +1,53 @@
 {
   "document": "AP_Physics_1_Review.pdf",
-  "pipeline": "pipeline3",
+  "pipeline": "pipeline",
   "page": 16,
   "checks": {
     "attribution": {
       "status": "pass",
       "score": 1.0,
       "evidence": [],
-      "action": "none"
+      "action": "none",
+      "node_ids": [],
+      "region_ids": [],
+      "items": []
     },
     "recall": {
       "status": "pass",
       "score": 1.0,
       "evidence": [
-        "token recall 1.000 (339/339)"
+        "token recall 1.000 (343/343)"
       ],
-      "action": "none"
+      "action": "none",
+      "node_ids": [],
+      "region_ids": [],
+      "items": []
     },
     "columns": {
       "status": "pass",
       "score": 1.0,
       "evidence": [
         "native major bands=1 node major bands=1",
-        "order inversions=0"
+        "order inversions=4"
       ],
-      "action": "none"
+      "action": "none",
+      "node_ids": [],
+      "region_ids": [],
+      "items": []
     },
     "equations": {
-      "status": "pass",
-      "score": 1.0,
+      "status": "fail",
+      "score": 0.5,
       "evidence": [
-        "equations=0 drifted=0 uncovered_math_lines=0"
+        "equations=5 drifted=3 uncovered_math_lines=0",
+        "drifted: ('\ud835\udc7b = \ud835\udfd0\ud835\udf45\u221a \\\\frac{\ud835\udc8e}{\ud835\udc8c^{/}}', 187.4)",
+        "drifted: (', h = L - Lcos\u03f4', 129.5)",
+        "drifted: ('\ud835\udc7b = \ud835\udfd0\ud835\udf45\u221a \\\\frac{\ud835\udc73}{\ud835\udc88^{/}}', 193.3)"
       ],
-      "action": "none"
+      "action": "flagged",
+      "node_ids": [],
+      "region_ids": [],
+      "items": []
     },
     "lists": {
       "status": "pass",
@@ -40,7 +55,10 @@
       "evidence": [
         "native bullets=38 canonical items=38 double_bullets=0"
       ],
-      "action": "none"
+      "action": "none",
+      "node_ids": [],
+      "region_ids": [],
+      "items": []
     },
     "scripts": {
       "status": "pass",
@@ -48,7 +66,10 @@
       "evidence": [
         "script marks 8/8 recovered"
       ],
-      "action": "none"
+      "action": "none",
+      "node_ids": [],
+      "region_ids": [],
+      "items": []
     },
     "figures_tables_labels": {
       "status": "pass",
@@ -56,7 +77,10 @@
       "evidence": [
         "figures=4 tables=0 native_art=4 native_grids=0"
       ],
-      "action": "none"
+      "action": "none",
+      "node_ids": [],
+      "region_ids": [],
+      "items": []
     },
     "duplicates": {
       "status": "pass",
@@ -64,7 +88,10 @@
       "evidence": [
         "duplicate groups=0"
       ],
-      "action": "none"
+      "action": "none",
+      "node_ids": [],
+      "region_ids": [],
+      "items": []
     },
     "fusion": {
       "status": "pass",
@@ -72,23 +99,33 @@
       "evidence": [
         "fused_nodes=0"
       ],
-      "action": "none"
+      "action": "none",
+      "node_ids": [],
+      "region_ids": [],
+      "items": []
     },
     "shatter": {
-      "status": "pass",
-      "score": 1.0,
+      "status": "fail",
+      "score": 0.0,
       "evidence": [
-        "shattered_blocks=0"
+        "shattered_blocks=1",
+        "native block 16 (11 lines) over 4 homes"
       ],
-      "action": "none"
+      "action": "flagged",
+      "node_ids": [],
+      "region_ids": [],
+      "items": []
     },
     "cross_type_duplicates": {
       "status": "pass",
       "score": 1.0,
       "evidence": [
-        "label_flow_dupes=0"
+        "no figure labels"
       ],
-      "action": "none"
+      "action": "none",
+      "node_ids": [],
+      "region_ids": [],
+      "items": []
     },
     "list_legitimacy": {
       "status": "pass",
@@ -96,8 +133,37 @@
       "evidence": [
         "illegitimate_lists=0"
       ],
-      "action": "none"
+      "action": "none",
+      "node_ids": [],
+      "region_ids": [],
+      "items": []
+    },
+    "relative_placement": {
+      "status": "fail",
+      "score": 0.0,
+      "evidence": [
+        "placement_violations=1 judged=5 skipped=0",
+        "equation straddles its neighbor"
+      ],
+      "action": "flagged",
+      "node_ids": [
+        "027fda47-43f6-5247-92e0-e96f9543c098",
+        "16193874-2d91-5a28-be9d-30b5b3bd1dc0"
+      ],
+      "region_ids": [],
+      "items": [
+        {
+          "severity": "fail",
+          "subkind": "boundary-fusion",
+          "message": "equation straddles its neighbor",
+          "node_ids": [
+            "027fda47-43f6-5247-92e0-e96f9543c098",
+            "16193874-2d91-5a28-be9d-30b5b3bd1dc0"
+          ],
+          "region_ids": []
+        }
+      ]
     }
   },
-  "page_verdict": "pass"
+  "page_verdict": "fail"
 }

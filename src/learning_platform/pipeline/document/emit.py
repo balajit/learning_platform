@@ -18,7 +18,10 @@ from learning_platform.pipeline.document import math_helper as _math_helper
 from learning_platform.pipeline.document.inferred_grid import (
     slot_index as _slot_index,
 )
-from learning_platform.pipeline.document.markers import STRIP_RE as _BULLET_STRIP_RE
+from learning_platform.pipeline.document.markers import (
+    STRIP_RE as _BULLET_STRIP_RE,
+    has_math_evidence,
+)
 from learning_platform.pipeline.document.markers import has_equation_mark
 from learning_platform.pipeline.document.markers import is_display_math_line
 from learning_platform.pipeline.document.models import (
@@ -188,8 +191,11 @@ def emit_nodes(layout: PageLayout) -> list[dict]:
             elif block.kind == BlockKind.TABLE:
                 if block.table_rows > 0 and block.table_cells:
                     # Lattice table: real table node from the grid extract.
-                    nodes.append(_table_node(layout, block, group, True, order, column_no=ci))
-                    order += 1
+                    table_nodes = _table_nodes(
+                        layout, block, group, True, order, column_no=ci,
+                    )
+                    nodes.extend(table_nodes)
+                    order += len(table_nodes)
                 else:
                     # No grid (legacy art table): keep art + lines visible.
                     nodes.append(_figure_node(layout, block, group, True, order, column_no=ci))
@@ -326,9 +332,74 @@ def emit_nodes(layout: PageLayout) -> list[dict]:
             n["metadata"]["block_group_role"] = "anchor"
             seen_anchor.add(g)
     _insert_workspace_boxes(layout, nodes)
+    block_provenance = {
+        _block_group(f"{ci}:{bi}"): _block_provenance(block)
+        for ci, column in enumerate(layout.columns)
+        for bi, block in enumerate(column.blocks)
+    }
     for i, n in enumerate(nodes):
         n["seq"] = i
+        _attach_extraction_provenance(n, block_provenance.get(n.get("metadata", {}).get("block_group")))
     return nodes
+
+
+def _block_provenance(block: Block) -> tuple[list[str], list[str]]:
+    references: list[str] = []
+    transformations: list[str] = []
+    for line in block.lines:
+        for span in line.spans:
+            reference = getattr(getattr(span, "provenance", None), "source_reference", None)
+            if isinstance(reference, str) and reference not in references:
+                references.append(reference)
+            for transformation in getattr(span, "transformations", []) or []:
+                transformation_id = getattr(transformation, "transformation_id", None)
+                if isinstance(transformation_id, str) and transformation_id not in transformations:
+                    transformations.append(transformation_id)
+    return references, transformations
+
+
+def _attach_extraction_provenance(
+    node: dict,
+    fallback: tuple[list[str], list[str]] | None = None,
+) -> None:
+    """Transfer layout span provenance without copying native evidence."""
+    references: list[str] = []
+    transformations: list[str] = []
+    def visit(value: object) -> None:
+        if isinstance(value, dict):
+            metadata = value.get("metadata")
+            if isinstance(metadata, dict):
+                for reference in metadata.get("source_references", []) or []:
+                    if isinstance(reference, str) and reference not in references:
+                        references.append(reference)
+                for transformation in metadata.get("transformation_ids", []) or []:
+                    if isinstance(transformation, str) and transformation not in transformations:
+                        transformations.append(transformation)
+            for child in value.values():
+                visit(child)
+        elif isinstance(value, list):
+            for child in value:
+                visit(child)
+
+    visit(node.get("content", {}))
+    if not references and fallback is not None:
+        references.extend(fallback[0])
+    if not transformations and fallback is not None:
+        transformations.extend(fallback[1])
+    if not references:
+        return
+    first = references[0]
+    node["source"] = {
+        "page": int(node.get("page", 0) or 0),
+        "element_ref": first,
+        "metadata": {
+            "extraction_source_references": references,
+            "extraction_transformation_ids": transformations,
+        },
+    }
+    node.setdefault("metadata", {})["extraction_source_references"] = references
+    if transformations:
+        node["metadata"]["extraction_transformation_ids"] = transformations
 
 
 def _insert_workspace_boxes(layout: PageLayout, nodes: list[dict]) -> None:
@@ -690,6 +761,11 @@ def _cell_is_equation(text_lines: list, require_relation: bool = False) -> bool:
     """
     if not text_lines:
         return False
+    if all(has_math_evidence(line) for line in text_lines):
+        if not require_relation:
+            return True
+        if any(getattr(line, "bars", None) for line in text_lines):
+            return True
     if not require_relation and all(ln.is_display_math for ln in text_lines):
         return True
     try:
@@ -809,12 +885,16 @@ def _table_node(layout: PageLayout, block: Block, group: str, anchor: bool, orde
         body_lines = cell_lines
         _source = "rowonly"
     else:
-        # No header inference: every lattice row is body content, styled
-        # as-is. The first row is data — promoting it would silently
-        # drop it (row-only groups already work this way).
-        headers: list = []
-        body = cells
-        body_lines = cell_lines if len(cell_lines) == len(cells) else []
+        # Ruled lattices expose their first complete row as table headers.
+        # Row-only groups intentionally keep every row as body data because
+        # they have no evidence for a header boundary.
+        headers = [
+            str(value or "")
+            for value in (cells[0] if cells else [])
+            if str(value or "").strip()
+        ]
+        body = cells[1:] if cells else []
+        body_lines = cell_lines[1:] if len(cell_lines) == len(cells) else []
         _source = "lattice"
     rows = []
     # Spanning cells (full-width rows): one cell with colspan, covered
@@ -941,6 +1021,52 @@ def _table_node(layout: PageLayout, block: Block, group: str, anchor: bool, orde
         "level": 0,
         "metadata": _base_meta(group, anchor, order, block.kind, block.role_confidence),
     }
+
+
+def _table_nodes(
+    layout: PageLayout,
+    block: Block,
+    group: str,
+    anchor: bool,
+    order: int,
+    column_no: int = 0,
+) -> list[dict]:
+    """Emit title/header shells separately when a ruled table has both."""
+    cells = block.table_cells or []
+    if len(cells) < 2 or not cells[0]:
+        return [_table_node(layout, block, group, anchor, order, column_no)]
+    title = str(cells[0][0] or "").strip()
+    rest = [str(value or "").strip() for value in cells[0][1:]]
+    has_title_row = (
+        len(cells[0]) > 1
+        and len(cells[1]) > 1
+        and bool(title)
+        and not any(rest)
+    )
+    if not has_title_row:
+        return [_table_node(layout, block, group, anchor, order, column_no)]
+    has_header_row = len(cells) > 1 and any(str(value or "").strip() for value in cells[1])
+    header_values = [str(value or "").strip() for value in cells[1]]
+    complete_header = len(header_values) == len(cells[0]) and all(header_values)
+    title_cells = [cells[0]] + (cells[2:] if complete_header else cells[1:])
+    title_lines = list(block.table_cell_lines or [])
+    if complete_header and len(title_lines) == len(cells):
+        title_lines = [title_lines[0]] + title_lines[2:]
+    title_block = block.model_copy(update={
+        "table_cells": title_cells,
+        "table_cell_lines": title_lines,
+        "table_rows": len(title_cells),
+    })
+    header_block = block.model_copy(update={
+        "table_cells": [cells[1]] if has_header_row else [],
+        "table_cell_lines": [block.table_cell_lines[1]]
+        if has_header_row and len(block.table_cell_lines) == len(cells) else [],
+        "table_rows": 1 if has_header_row else 0,
+    })
+    return [
+        _table_node(layout, title_block, group, anchor, order, column_no),
+        _table_node(layout, header_block, group, False, order + 1, column_no),
+    ]
 
 
 def _typed_table_rows(
@@ -1663,6 +1789,7 @@ def _block_runs(block: Block, sep: str = "\n") -> list[dict]:
                 _md = runs[-1].get("metadata") or {}
                 _md = dict(_md)
                 _md["math"] = True
+                _add_span_provenance(_md, s)
                 runs[-1]["metadata"] = _md
                 _prev_k = _k
                 continue
@@ -1679,6 +1806,7 @@ def _block_runs(block: Block, sep: str = "\n") -> list[dict]:
                 if any(_slash.match(p) for p in _parts if "/" in p):
                     _math = True
             md = {"math": True} if _math else {}
+            _add_span_provenance(md, s)
             if _cancelled:
                 md = dict(md)
                 md["cancelled"] = True
@@ -1692,6 +1820,26 @@ def _block_runs(block: Block, sep: str = "\n") -> list[dict]:
                 run["metadata"] = md
             runs.append(run)
     return [r for r in runs if r.get("text")] or [{"text": ""}]
+
+
+def _add_span_provenance(metadata: dict, span: object) -> None:
+    provenance = getattr(span, "provenance", None)
+    reference = getattr(provenance, "source_reference", None)
+    if isinstance(reference, str):
+        refs = metadata.setdefault("source_references", [])
+        if reference not in refs:
+            refs.append(reference)
+    transformation_ids = [
+        str(getattr(item, "transformation_id"))
+        for item in (getattr(span, "transformations", []) or [])
+        if isinstance(getattr(item, "transformation_id", None), str)
+    ]
+    if not transformation_ids:
+        return
+    ids = metadata.setdefault("transformation_ids", [])
+    for transformation_id in transformation_ids:
+        if transformation_id not in ids:
+            ids.append(transformation_id)
 
 
 def _is_script_shard(span) -> bool:
@@ -2468,7 +2616,21 @@ def _equation_node(layout: PageLayout, latex: str, bbox: tuple, group: str,
         members.append({"text": str(getattr(sp, "text", "")),
                         "x": x0, "y": y0, "width": x1 - x0, "height": y1 - y0,
                         "role": role if role != "none" else "base",
-                        "size": float(getattr(sp, "size", 0.0) or 0.0)})
+                        "size": float(getattr(sp, "size", 0.0) or 0.0),
+                        "metadata": {
+                            "source_references": [
+                                getattr(getattr(sp, "provenance", None), "source_reference")
+                            ]
+                            if isinstance(
+                                getattr(getattr(sp, "provenance", None), "source_reference", None),
+                                str,
+                            ) else [],
+                            "transformation_ids": [
+                                str(getattr(item, "transformation_id"))
+                                for item in (getattr(sp, "transformations", []) or [])
+                                if isinstance(getattr(item, "transformation_id", None), str)
+                            ],
+                        }})
     bar_boxes: list[dict] = []
     for b in (bars or []):
         try:
@@ -2575,9 +2737,10 @@ def emit_page_layout(layout: PageLayout, nodes: list[dict]) -> dict:
         _z = _zones.get(_zid)
         if _z is None:
             _k = getattr(_b, "kind", None)
+            _kv = str(getattr(_k, "value", _k))
             _z = {"id": _zid,
-                  "role": ("table-zone" if str(_k) == "table"
-                           else "figure-zone" if str(_k) == "figure"
+                  "role": ("table-zone" if _kv in {"table", "matrixed-group"}
+                            else "figure-zone" if str(_k) == "figure"
                            else "body"),
                   "node_ids": []}
             _zones[_zid] = _z

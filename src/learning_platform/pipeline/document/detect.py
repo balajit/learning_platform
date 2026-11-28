@@ -12,6 +12,7 @@ without touching stages.
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import re
 from typing import Protocol
@@ -1074,48 +1075,100 @@ def _ocr_textless_pages(layout: PageLayout, page, ocr: OcrProvider | None) -> No
         ]
     else:
         text_boxes = []
-    figures = [b for b in layout.blocks_in_order() if b.kind == BlockKind.FIGURE]
+    all_figures = [b for b in layout.blocks_in_order() if b.kind == BlockKind.FIGURE]
     figures = [
         b
-        for b in figures
+        for b in all_figures
         if (b.bbox[2] - b.bbox[0]) * (b.bbox[3] - b.bbox[1]) > (
             FIGURE_PANEL_MIN_AREA_FRAC
             * (layout.width or DEGENERATE_PAGE_W_PT)
             * (layout.height or DEGENERATE_PAGE_H_PT)
         )
     ]
+    excluded_figures = [b for b in all_figures if b not in figures]
+    outcomes: list[dict] = [
+        _ocr_outcome(
+            figure,
+            "intentionally_excluded",
+            "excluded",
+            detail="image region below OCR eligibility area threshold",
+        )
+        for figure in excluded_figures
+    ]
     # Only voids: a figure overlapping native text needs no OCR.
     voids = [
         b for b in figures
         if not any(_overlap(ln_box, b.bbox) > 0.0 for ln_box in text_boxes)
     ]
+    native_figures = [figure for figure in figures if figure not in voids]
+    for figure in native_figures:
+        native_text = " ".join(
+            line.text
+            for block in layout.blocks_in_order()
+            for line in block.lines
+            if _overlap(line.bbox, figure.bbox) > 0.0
+        )
+        outcomes.append(_ocr_outcome(
+            figure,
+            "native_text_available",
+            "native_only",
+            native_text=native_text,
+            detail="native text overlaps image region",
+        ))
     if not voids:
+        layout.ocr_region_outcomes.extend(outcomes)
         return
     if ocr is None:
         from learning_platform.pipeline.document.ocr_provider import TorchRapidOcrProvider
 
         ocr = TorchRapidOcrProvider(line_filter=english_line_filter)
+    provider_name = type(ocr).__name__
+    provider_version = getattr(ocr, "version", None)
     try:
         import pymupdf
     except Exception:  # noqa: BLE001 — no renderer, no OCR
+        layout.ocr_region_outcomes.extend(
+            _ocr_outcome(fig, "unresolved", "unresolved", detail="page renderer unavailable")
+            for fig in voids
+        )
         return
     scale = OCR_RENDER_SCALE
     for fig in voids:
+        source_image = _figure_image_identity(page, fig)
+        base_outcome = _ocr_outcome(
+            fig, "ocr_required", "unresolved", **source_image,
+        )
+        base_outcome["provider"] = provider_name
+        base_outcome["provider_version"] = str(provider_version) if provider_version else None
         try:
             pix = page.get_pixmap(
                 matrix=pymupdf.Matrix(scale, scale),
                 clip=pymupdf.Rect(*fig.bbox),
             )
             png = pix.tobytes("png")
-            found = ocr.ocr_region(png)
-        except Exception:  # noqa: BLE001 — OCR failure degrades, never blocks
+            found = _ocr_lines(ocr, png)
+        except Exception as exc:  # noqa: BLE001 — OCR failure degrades, never blocks
             _LOG.debug("OCR failed for figure region", exc_info=True)
+            outcomes.append({**base_outcome, "status": "ocr_failed", "detail": type(exc).__name__})
             continue
         if not found:
+            outcomes.append({**base_outcome, "status": "ocr_empty", "reconciliation": "ocr_only"})
             continue
+        ocr_text = " ".join(text for text, _box, _confidence in found)
+        confidence_values = [score for _text, _box, score in found if score is not None]
+        outcomes.append({
+            **base_outcome,
+            "status": "ocr_completed",
+            "reconciliation": "ocr_only",
+            "ocr_text": ocr_text,
+            "confidence": (
+                sum(confidence_values) / len(confidence_values)
+                if confidence_values else None
+            ),
+        })
         lines: list[Line] = []
         labels: list[tuple[str, tuple]] = []
-        for text, (x0, y0, x1, y1) in found:
+        for text, (x0, y0, x1, y1), confidence in found:
             box = (
                 fig.bbox[0] + x0 / scale, fig.bbox[1] + y0 / scale,
                 fig.bbox[0] + x1 / scale, fig.bbox[1] + y1 / scale,
@@ -1127,7 +1180,10 @@ def _ocr_textless_pages(layout: PageLayout, page, ocr: OcrProvider | None) -> No
             if _is_prose_with_inline_math(text):
                 span = Span(
                     text=text, bbox=box, size=DEGENERATE_MED_SIZE_PT,
-                    provenance=SpanProvenance(detector=_Det.OCR, confidence=DET_CONF_HIGH),
+                    provenance=SpanProvenance(
+                        detector=_Det.OCR,
+                        confidence=confidence if confidence is not None else DET_CONF_HIGH,
+                    ),
                 )
                 lines.append(Line(spans=[span], bbox=box))
             elif text.strip():
@@ -1149,6 +1205,83 @@ def _ocr_textless_pages(layout: PageLayout, page, ocr: OcrProvider | None) -> No
             if fig in col.blocks:
                 col.blocks.insert(col.blocks.index(fig) + 1, block)
                 break
+    layout.ocr_region_outcomes.extend(outcomes)
+
+
+def _ocr_lines(ocr: OcrProvider, png: bytes) -> list[tuple[str, tuple[float, float, float, float], float | None]]:
+    method = getattr(ocr, "ocr_region_with_confidence", None)
+    if method is not None:
+        return list(method(png))
+    return [(text, box, None) for text, box in ocr.ocr_region(png)]
+
+
+def _figure_image_identity(page, figure: Block) -> dict[str, str | None]:
+    try:
+        rows = list(page.get_images(full=True) or [])
+    except Exception:  # noqa: BLE001 — image identity is explicit unknown
+        return {"source_image_reference": None, "source_image_sha256": None}
+    if not rows:
+        return {"source_image_reference": None, "source_image_sha256": None}
+    xref = rows[0][0] if isinstance(rows[0], (list, tuple)) and rows[0] else None
+    digest = None
+    try:
+        extracted = page.parent.extract_image(xref) if xref is not None else None
+        data = extracted.get("image") if isinstance(extracted, dict) else None
+        digest = hashlib.sha256(data).hexdigest() if isinstance(data, bytes) else None
+    except Exception:  # noqa: BLE001
+        pass
+    return {
+        "source_image_reference": f"xref:{xref}" if isinstance(xref, int) else None,
+        "source_image_sha256": digest,
+    }
+
+
+def _ocr_outcome(
+    figure: Block,
+    status: str,
+    reconciliation: str,
+    *,
+    detail: str | None = None,
+    source_image_reference: str | None = None,
+    source_image_sha256: str | None = None,
+    native_text: str = "",
+) -> dict:
+    region_id = hashlib.sha256(
+        f"{figure.bbox[0]}:{figure.bbox[1]}:{figure.bbox[2]}:{figure.bbox[3]}".encode()
+    ).hexdigest()
+    return {
+        "region_id": region_id,
+        "bbox": tuple(float(value) for value in figure.bbox),
+        "coordinate_system": {
+            "name": "mupdf-top-left-y-down-unrotated",
+            "origin": "top-left",
+            "axis_y": "down",
+            "unit": "point",
+        },
+        "status": status,
+        "reconciliation": reconciliation,
+        "provider": "unknown",
+        "provider_version": None,
+        "source_image_reference": source_image_reference,
+        "source_image_sha256": source_image_sha256,
+        "native_text": native_text,
+        "ocr_text": "",
+        "confidence": None,
+        "transformations": [{
+            "transformation_id": hashlib.sha256(
+                f"ocr:{region_id}".encode()
+            ).hexdigest(),
+            "source_reference": None,
+            "transformation_type": "ocr_reconciliation",
+            "original_value": "",
+            "resulting_value": "",
+            "reason": "OCR is a separate representation of image-region content",
+            "algorithm": "ocr_provider",
+            "algorithm_version": "1",
+            "confidence": None,
+        }],
+        "detail": detail,
+    }
 
 
 def _confirm_art_blocks(layout: PageLayout, page, tables: TableStructureProvider) -> None:

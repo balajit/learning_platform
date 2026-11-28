@@ -21,8 +21,7 @@ landed (study-plan tries the v3 namespace id first, falls back to P2).
 UI code untouched; P2 behavior untouched.
 
 ## 1. Corpus and fixtures
-Source PDF (immutable fixture input):
-`/Users/rajani/workspace/apps/master-it-backend/uploads/796/AP_Physics_1_Review.pdf`
+Source PDF: caller-supplied immutable fixture input, `AP_Physics_1_Review.pdf`.
 
 | Page(s) | Content | Pins these failure modes |
 |---|---|---|

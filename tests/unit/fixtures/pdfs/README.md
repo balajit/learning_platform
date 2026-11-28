@@ -4,6 +4,14 @@ Source PDFs (licensed course material, internal use only — do not
 redistribute): A2_Physics Reference Tables (20 pp), 04d_Equations of
 Motion, 01a/01d/02a study-skills pages.
 
+The `ap_p0072.pdf`, `ap_p0075.pdf`, and `ap_p0087.pdf` fixtures are one-page
+extracts from the replacement source
+`~/Downloads/college-physics-ap-courses-2e.pdf`. Their source pages are 85,
+88, and 102 respectively. The existing `ap_p0069.pdf` remains the original
+fixture. The replacement edition preserves the same kinematics topics but
+stores several equations as vector artwork rather than text-layer glyphs, so
+page-sweep assertions use verified prose regions for the replacement pages.
+
 ## Transcription convention (KaTeX, locked)
 
 - Sci notation: `6.67 \times 10^{-11}` (always `\times`, never juxtaposed)

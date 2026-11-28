@@ -1,38 +1,52 @@
 {
   "document": "AP_Physics_1_Review.pdf",
-  "pipeline": "pipeline3",
+  "pipeline": "pipeline",
   "page": 7,
   "checks": {
     "attribution": {
       "status": "pass",
       "score": 1.0,
       "evidence": [],
-      "action": "none"
+      "action": "none",
+      "node_ids": [],
+      "region_ids": [],
+      "items": []
     },
     "recall": {
       "status": "pass",
       "score": 1.0,
       "evidence": [
-        "token recall 1.000 (171/171)"
+        "token recall 1.000 (180/180)"
       ],
-      "action": "none"
+      "action": "none",
+      "node_ids": [],
+      "region_ids": [],
+      "items": []
     },
     "columns": {
       "status": "pass",
       "score": 1.0,
       "evidence": [
-        "native major bands=0 node major bands=0",
-        "order inversions=0"
+        "native major bands=0 node major bands=1",
+        "order inversions=1"
       ],
-      "action": "none"
+      "action": "none",
+      "node_ids": [],
+      "region_ids": [],
+      "items": []
     },
     "equations": {
-      "status": "pass",
-      "score": 1.0,
+      "status": "fail",
+      "score": 0.5,
       "evidence": [
-        "equations=0 drifted=0 uncovered_math_lines=0"
+        "equations=3 drifted=2 uncovered_math_lines=0",
+        "drifted: ('\ud835\udeab\ud835\udc99 \ud835\udc97_{\ud835\udc99\ud835\udc8a} = \ud835\udc97_{\ud835\udc8a} \ud835\udc82_{\ud835\udc9a} = \ud835\udfce', 154.3)",
+        "drifted: ('\ud835\udc97_{\ud835\udc99\ud835\udc8a} = \ud835\udc97 \ud835\udc1c\ud835\udc28\ud835\udc2c\ud835\udf3d', 175.3)"
       ],
-      "action": "none"
+      "action": "flagged",
+      "node_ids": [],
+      "region_ids": [],
+      "items": []
     },
     "lists": {
       "status": "pass",
@@ -40,7 +54,10 @@
       "evidence": [
         "native bullets=16 canonical items=16 double_bullets=0"
       ],
-      "action": "none"
+      "action": "none",
+      "node_ids": [],
+      "region_ids": [],
+      "items": []
     },
     "scripts": {
       "status": "pass",
@@ -48,7 +65,10 @@
       "evidence": [
         "script marks 24/24 recovered"
       ],
-      "action": "none"
+      "action": "none",
+      "node_ids": [],
+      "region_ids": [],
+      "items": []
     },
     "figures_tables_labels": {
       "status": "pass",
@@ -56,7 +76,10 @@
       "evidence": [
         "figures=1 tables=0 native_art=1 native_grids=0"
       ],
-      "action": "none"
+      "action": "none",
+      "node_ids": [],
+      "region_ids": [],
+      "items": []
     },
     "duplicates": {
       "status": "pass",
@@ -64,7 +87,10 @@
       "evidence": [
         "duplicate groups=0"
       ],
-      "action": "none"
+      "action": "none",
+      "node_ids": [],
+      "region_ids": [],
+      "items": []
     },
     "fusion": {
       "status": "pass",
@@ -72,23 +98,33 @@
       "evidence": [
         "fused_nodes=0"
       ],
-      "action": "none"
+      "action": "none",
+      "node_ids": [],
+      "region_ids": [],
+      "items": []
     },
     "shatter": {
-      "status": "pass",
-      "score": 1.0,
+      "status": "fail",
+      "score": 0.0,
       "evidence": [
-        "shattered_blocks=0"
+        "shattered_blocks=1",
+        "native block 2 (16 lines) over 6 homes"
       ],
-      "action": "none"
+      "action": "flagged",
+      "node_ids": [],
+      "region_ids": [],
+      "items": []
     },
     "cross_type_duplicates": {
       "status": "pass",
       "score": 1.0,
       "evidence": [
-        "label_flow_dupes=0"
+        "no figure labels"
       ],
-      "action": "none"
+      "action": "none",
+      "node_ids": [],
+      "region_ids": [],
+      "items": []
     },
     "list_legitimacy": {
       "status": "pass",
@@ -96,8 +132,75 @@
       "evidence": [
         "illegitimate_lists=0"
       ],
-      "action": "none"
+      "action": "none",
+      "node_ids": [],
+      "region_ids": [],
+      "items": []
+    },
+    "relative_placement": {
+      "status": "degraded",
+      "score": 0.5,
+      "evidence": [
+        "placement_violations=5 judged=3 skipped=0",
+        "sub '\ud835\udc99\ud835\udc8a' not lowered below its base baseline",
+        "sub '\ud835\udc8a' not lowered below its base baseline",
+        "sub '\ud835\udc9a' not lowered below its base baseline"
+      ],
+      "action": "flagged",
+      "node_ids": [
+        "1be03707-2f78-5f4a-9108-12d660512cc8",
+        "4611549f-b969-5339-88e7-612cf4ed9cda",
+        "d48c9349-db00-5f27-a3fd-a0804acc5742"
+      ],
+      "region_ids": [],
+      "items": [
+        {
+          "severity": "degraded",
+          "subkind": "internal-order",
+          "message": "sub '\ud835\udc99\ud835\udc8a' not lowered below its base baseline",
+          "node_ids": [
+            "1be03707-2f78-5f4a-9108-12d660512cc8"
+          ],
+          "region_ids": []
+        },
+        {
+          "severity": "degraded",
+          "subkind": "internal-order",
+          "message": "sub '\ud835\udc8a' not lowered below its base baseline",
+          "node_ids": [
+            "1be03707-2f78-5f4a-9108-12d660512cc8"
+          ],
+          "region_ids": []
+        },
+        {
+          "severity": "degraded",
+          "subkind": "internal-order",
+          "message": "sub '\ud835\udc9a' not lowered below its base baseline",
+          "node_ids": [
+            "1be03707-2f78-5f4a-9108-12d660512cc8"
+          ],
+          "region_ids": []
+        },
+        {
+          "severity": "degraded",
+          "subkind": "internal-order",
+          "message": "sub '\ud835\udc99\ud835\udc8a' not lowered below its base baseline",
+          "node_ids": [
+            "4611549f-b969-5339-88e7-612cf4ed9cda"
+          ],
+          "region_ids": []
+        },
+        {
+          "severity": "degraded",
+          "subkind": "internal-order",
+          "message": "sub '\ud835\udc9a\ud835\udc87' not lowered below its base baseline",
+          "node_ids": [
+            "d48c9349-db00-5f27-a3fd-a0804acc5742"
+          ],
+          "region_ids": []
+        }
+      ]
     }
   },
-  "page_verdict": "pass"
+  "page_verdict": "fail"
 }

@@ -7,10 +7,23 @@ on ``lp_document_process`` and ``lp_pipeline_logs``.
 from __future__ import annotations
 
 import asyncio
-from enum import Enum
+from enum import StrEnum
 
 
-class PipelineErrorCode(str, Enum):
+class PipelineErrorCode(StrEnum):
+    SOURCE_INVALID = "SOURCE_INVALID"
+    SOURCE_ENCRYPTED = "SOURCE_ENCRYPTED"
+    PAGE_READ_FAILED = "PAGE_READ_FAILED"
+    TEXT_EXTRACTION_FAILED = "TEXT_EXTRACTION_FAILED"
+    IMAGE_EXTRACTION_FAILED = "IMAGE_EXTRACTION_FAILED"
+    DRAWING_EXTRACTION_FAILED = "DRAWING_EXTRACTION_FAILED"
+    TABLE_EXTRACTION_FAILED = "TABLE_EXTRACTION_FAILED"
+    OCR_FAILED = "OCR_FAILED"
+    NORMALIZATION_FAILED = "NORMALIZATION_FAILED"
+    NODE_VALIDATION_FAILED = "NODE_VALIDATION_FAILED"
+    ASSET_PERSISTENCE_FAILED = "ASSET_PERSISTENCE_FAILED"
+    SERIALIZATION_FAILED = "SERIALIZATION_FAILED"
+    RESOURCE_LIMIT_EXCEEDED = "RESOURCE_LIMIT_EXCEEDED"
     PARSER_TIMEOUT = "PARSER_TIMEOUT"
     PARSER_OOM = "PARSER_OOM"
     PARSER_MALFORMED_PDF = "PARSER_MALFORMED_PDF"
@@ -33,6 +46,7 @@ class PipelineErrorCode(str, Enum):
 # Mapping of exception substrings / types to error codes.
 # Order matters — first match wins.
 _SUBSTRING_MAP: list[tuple[str, PipelineErrorCode]] = [
+    ("encrypted", PipelineErrorCode.SOURCE_ENCRYPTED),
     ("quota", PipelineErrorCode.ENRICHER_LLM_QUOTA),
     ("rate limit", PipelineErrorCode.ENRICHER_LLM_QUOTA),
     ("429", PipelineErrorCode.ENRICHER_LLM_QUOTA),

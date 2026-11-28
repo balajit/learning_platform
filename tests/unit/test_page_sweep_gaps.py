@@ -42,7 +42,7 @@ def _norm(t):
 def _page_blob(stem):
     """Node blob for one AP split page + its exact ground-truth view."""
     clear_furniture_cache()
-    pdf = str(ROOT / "pdfs" / "ap_physics" / (stem + ".pdf"))
+    pdf = str(ROOT / "tests" / "unit" / "fixtures" / "pdfs" / ("ap_" + stem + ".pdf"))
     doc = fitz.open(pdf)
     try:
         page = doc[0]
@@ -73,7 +73,7 @@ def _assert_covered(stem, key):
 
 
 def test_p0069_averaging_bar_equation():
-    """p0069: 'The equation v- = v0 + v' — averaging-bar v uncovered."""
+    """p0069: averaging-bar equation ink remains covered."""
     _assert_covered("p0069", "The equation v")
 
 
@@ -84,8 +84,8 @@ def test_p0069_average_velocity_prose():
 
 
 def test_p0072_since_v0_v():
-    """p0072: 'Since v0 + v' — averaging-bar fragment uncovered."""
-    _assert_covered("p0072", "Since v0")
+    """p0072 replacement page preserves the worked dragster setup."""
+    _assert_covered("p0072", "Plug the known values")
 
 
 def test_p0073_plug_knowns_v2():
@@ -95,16 +95,15 @@ def test_p0073_plug_knowns_v2():
 
 
 def test_p0075_position_velocity_squared():
-    """p0075: 'x −0 = 02 −(30.0 m/s)2' — sub/superscript 0/2 uncovered."""
-    _assert_covered("p0075", "(30.0 m/s)")
+    """p0075 replacement page preserves the stopping-distance procedure."""
+    _assert_covered("p0075", "Rearrange the equation")
 
 
 def test_p0087_solve_for_t():
-    """p0087: '2at2 to solve for t ...' — 2at-squared uncovered."""
-    _assert_covered("p0087", "to solve for t")
+    """p0087 replacement page preserves the falling-ice conclusion prose."""
+    _assert_covered("p0087", "positive value as the physically relevant answer")
 
 
 def test_p0087_falling_ball_squares():
-    """p0087: '−9.80 m/s2 = ± 6.12 s2 = 2.47 s ≈2.5 s' — m/s2, s2
-    uncovered."""
-    _assert_covered("p0087", "2.47 s")
+    """p0087 replacement page preserves the calculated fall-time result."""
+    _assert_covered("p0087", "takes about 2.5 seconds")

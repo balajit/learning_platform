@@ -192,6 +192,8 @@ def test_runner_segments_and_marks_stubs_degraded(tmp_path) -> None:
                 row = sorted(pages, key=lambda r: r.page_no)[0]
                 assert isinstance(row.nodes_json, dict)
                 assert row.nodes_json["layout"]["page_no"] == row.page_no
+                assert row.nodes_json["extraction"]["page_number"] == row.page_no
+                assert row.nodes_json["extraction"]["text_blocks"]
                 from learning_platform.core.source_identity import document_id_for_path
                 from learning_platform.infrastructure.persistence.repositories.book import (
                     BookRepository,
@@ -200,6 +202,23 @@ def test_runner_segments_and_marks_stubs_degraded(tmp_path) -> None:
                 book = await BookRepository(session).find_by_document(document_id_for_path(pdf))
                 assert book is not None
                 assert book.document_id == document_id_for_path(pdf)
+                from learning_platform.infrastructure.persistence.repositories.document import (
+                    DocumentRepository,
+                )
+
+                canonical = await DocumentRepository(session).find_document(
+                    document_id_for_path(pdf)
+                )
+                assert canonical is not None
+                assert canonical.metadata.extraction is not None
+                assert canonical.metadata.extraction.archive_id
+                assert canonical.metadata.extraction.source_sha256
+                assert canonical.metadata.extraction.completeness.captured_pages == 1
+                assert any(
+                    node.source.element_ref
+                    for node in canonical.nodes
+                    if node.page == 1
+                )
         finally:
             await eng.dispose()
 
@@ -425,6 +444,38 @@ def test_ocr_recovers_textless_page() -> None:
     assert kinds and all(k == BlockKind.PROSE for k in kinds)
     dets = {s.provenance.detector for b in out.blocks_in_order() for ln in b.lines for s in ln.spans}
     assert dets == {Detector.OCR}
+    assert out.ocr_region_outcomes
+    outcome = out.ocr_region_outcomes[0]
+    assert outcome["status"] == "ocr_completed"
+    assert outcome["reconciliation"] == "ocr_only"
+    assert outcome["source_image_reference"] is not None
+    assert outcome["ocr_text"] == "Scanned Lecture Notes Second line here"
+
+
+def test_ocr_empty_and_failure_are_explicit() -> None:
+    from learning_platform.pipeline.document.detect import detect_page
+    from learning_platform.pipeline.document.segment import segment_page
+
+    class _FailingOcr(_StubOcr):
+        def ocr_region(self, image_bytes):
+            self.calls += 1
+            raise RuntimeError("provider unavailable")
+
+    doc, page = _textless_page_with_image(["No OCR result"])
+    try:
+        layout = segment_page(page)
+        failed = detect_page(layout, page, ocr=_FailingOcr([]))
+    finally:
+        doc.close()
+    assert failed.ocr_region_outcomes[0]["status"] == "ocr_failed"
+
+    doc, page = _textless_page_with_image(["No OCR result"])
+    try:
+        layout = segment_page(page)
+        empty = detect_page(layout, page, ocr=_StubOcr([]))
+    finally:
+        doc.close()
+    assert empty.ocr_region_outcomes[0]["status"] == "ocr_empty"
 
 
 def test_live_torch_ocr_smoke() -> None:
