@@ -791,7 +791,6 @@ def rowonly_pad(med_h: float) -> float:
     """Row-only pad from live line height, in points."""
     return ROWONLY_PAD_RATIO * max(float(med_h or 0.0), 0.1)
 RHYTHM_MAX_RATIO = 4.0
-MATRIXED_MIN_COLS = 3
 MATRIXED_FURNITURE_TOP_ROWS = 3
 MATRIXED_OVERLAP_RATIO = 0.3
 

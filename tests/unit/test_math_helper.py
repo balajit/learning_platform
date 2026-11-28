@@ -241,3 +241,51 @@ def test_tokenize_splits_fused_middle_dots():
     assert latex.count(r"\cdot") == 2, latex
     for t in toks:  # ink conservation: every token survives
         assert (t.text or "").strip() in latex or r"\cdot" in latex
+
+
+def test_stacked_fraction_does_not_attach_to_whole_number():
+    """Mixed number 3 1/2: a complete stacked pair with daylight before
+    it is a sibling, never the whole number's script. RED: attach must
+    leave the pair unbound so no downstream promotion can render
+    3^{1/2}; the pair still assembles as a fraction on its own."""
+    toks = [tk("3", 0.0, 100.0, 10.0, 112.0),
+            tk("1", 22.0, 88.0, 28.0, 98.0, size=6.0, role="super"),
+            tk("2", 22.0, 104.0, 28.0, 114.0, size=6.0, role="sub")]
+    bound = attach_scripts([t for t in toks])
+    assert bound.get(0, []) == []
+    assert all(i not in (1, 2) for v in bound.values() for i in v)
+    fresh = [tk("3", 0.0, 100.0, 10.0, 112.0),
+             tk("1", 22.0, 88.0, 28.0, 98.0, size=6.0, role="super"),
+             tk("2", 22.0, 104.0, 28.0, 114.0, size=6.0, role="sub")]
+    node = parse_equation(fresh, bars=[])
+    assert node is not None
+    assert node.to_latex() == "3 \\frac{1}{2}"
+
+
+def test_inline_slash_mixed_number_keeps_slash_and_siblings():
+    """Inline '3 1/2' and '1/2x': guard pin, green from the start.
+
+    The slash token must survive (never eaten, never fused into a
+    superscript), the fraction stays a sibling, and a following full
+    size factor stays its own factor. No stacked ink here — this pins
+    the slash path while the stacked case above pins the vertical
+    path."""
+    toks = [tk("3", 0.0, 100.0, 10.0, 112.0),
+            tk("1", 22.0, 100.0, 28.0, 112.0),
+            tk("/", 30.0, 100.0, 34.0, 112.0),
+            tk("2", 36.0, 100.0, 42.0, 112.0)]
+    bound = attach_scripts([t for t in toks])
+    assert bound == {}
+    node = parse_equation(toks, bars=[])
+    assert node is not None
+    assert node.to_latex() == "3 1 / 2"
+
+    half_x = [tk("1", 0.0, 100.0, 6.0, 112.0),
+              tk("/", 8.0, 100.0, 12.0, 112.0),
+              tk("2", 14.0, 100.0, 20.0, 112.0),
+              tk("x", 26.0, 100.0, 34.0, 112.0)]
+    bound2 = attach_scripts([t for t in half_x])
+    assert bound2 == {}
+    node2 = parse_equation(half_x, bars=[])
+    assert node2 is not None
+    assert node2.to_latex() == "1 / 2 x"

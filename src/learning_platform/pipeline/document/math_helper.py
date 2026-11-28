@@ -664,6 +664,46 @@ def _median_size(toks: list[MathToken]) -> float:
     return sizes[len(sizes) // 2] if sizes else 0.0
 
 
+def _in_standalone_fraction(toks: list, k: int, ref_h: float,
+                             bar_claimed: dict | None = None) -> bool:
+    """True when script k is half of a complete stacked fraction with
+    no base owner (daylight before it): a mixed number's or factor's
+    fraction half, never anyone's script. Reuses the proven pair
+    geometry plus the owner veto — a tight raised stack keeps its
+    owner and still binds (exponent path untouched). Bar-claimed ink
+    is fraction ink already: never skipped here. No new thresholds.
+    """
+    try:
+        tk = toks[k]
+    except (IndexError, TypeError, AttributeError):
+        return False
+    if getattr(tk, "role", "none") not in ("sub", "super"):
+        return False
+    if getattr(tk, "marker", False):
+        return False
+    if bar_claimed is not None and k in bar_claimed:
+        return False
+    for j, t in enumerate(toks):
+        if j == k:
+            continue
+        if getattr(t, "role", "none") not in ("sub", "super"):
+            continue
+        if getattr(t, "marker", False):
+            continue
+        if bar_claimed is not None and j in bar_claimed:
+            continue
+        if getattr(t, "group", None) != getattr(tk, "group", None):
+            continue
+        try:
+            if _stacked_pair(toks, k, j, ref_h):
+                return True
+            if _stacked_pair(toks, j, k, ref_h):
+                return True
+        except Exception:  # noqa: BLE001 — geometry best-effort
+            continue
+    return False
+
+
 def attach_scripts(toks: list[MathToken], groups: dict | None = None,
                    bar_claimed: dict | None = None) -> dict:
     """Bind script ink to its base; returns base idx -> [script idxs].
@@ -827,6 +867,9 @@ def attach_scripts(toks: list[MathToken], groups: dict | None = None,
             continue  # list chrome never rides as a script
         if not (s.role in ("sub", "super") or (s.size > 0 and _small(s))):
             continue
+        if _in_standalone_fraction(toks, i, ref, bar_claimed):
+            continue  # complete fraction with daylight: sibling ink,
+            # never a script (mixed number / factor, not an exponent)
         m = _base_of(i)
         if m is None and s.role in ("sub", "super"):
             # Proven script, no geometric base: trust the Pass-0 proof.
@@ -934,6 +977,14 @@ def script_base_span(spans: list, k: int) -> int | None:
             return None
         if tx.strip() in REL_OPS or tx.strip() in ("/", ",", ";",
                                                    ":", "(", ")"):
+            return None
+        # Padded phrases never own scripts (generic, not content: a base
+        # is a token, never words with surrounding space). Stop here —
+        # never look past text for a base. Single-token bases ('10',
+        # 'He', 'sin') still bind; fellow-script chaining above is
+        # untouched.
+        if len(tx.split()) > 1 or (tx != tx.strip()
+                                   and any(c.isalnum() for c in tx)):
             return None
         try:
             gap = sb[0] - tb[2]

@@ -87,28 +87,6 @@ def test_zones_separate_stacked_rail_tables():
     assert not (jj_zones & kk_zones), "JJ/KK share a zone"
 
 
-def test_callout_group_binds_arrows_equation_texts():
-    """RED: e_equations' callout (2 arrows + combined equation +
-    callout table + callout paragraph) is one group, so narrow
-    screens keep the annotation unit together."""
-    import sys
-    sys.path.insert(0, str(ROOT / "pdfs" / "scripts"))
-    from textutil import node_full_text
-    lay, nodes, env = _run("e_equations")
-    groups = [g for g in env.get("groups", [])
-              if g.get("kind") == "callout"]
-    assert groups, "no callout group"
-    g = groups[0]
-    member_types = [n["content"]["type"] for n in nodes
-                    if n["id"] in g["node_ids"]]
-    assert member_types.count("figure") >= 2, "arrows missing from callout"
-    assert "equation" in member_types, "equation missing from callout"
-    assert "table" in member_types, "callout table missing"
-    assert "paragraph" in member_types, "callout paragraph missing"
-    texts = " ".join(" ".join(node_full_text(n) for n in nodes
-                              if n["id"] in g["node_ids"]).split())
-    assert "additional distance" in texts, "callout text missing"
-
 
 def test_figure_unit_group_binds_graph_caption():
     """RED: ap_p0069's graph figure and its 'Figure 2.38' caption

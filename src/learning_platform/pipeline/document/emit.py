@@ -117,12 +117,8 @@ def emit_nodes(layout: PageLayout) -> list[dict]:
             group = _block_group(f"{ci}:{bi}")
             anchor = block.kind in (BlockKind.FIGURE, BlockKind.TABLE, BlockKind.EQUATION_SET)
             if block.kind == BlockKind.FIGURE:
-                # Keep plot figures even with empty caption/labels; drop tick figures that are part of a TABLE lattice via grid (ticks already in TABLE for LLM) — no pt math for non-math.
-                # Typed arrows are never ticks on any path (a shaft-plus-
-                # head callout arrow is annotation ink, wherever it sits).
-                _is_arrow = bool(getattr(block, "arrow_head", ()) or ())
-                if ((not block.caption or str(block.caption).strip() in ("", "-", "--")) and not block.labels
-                        and not _is_arrow):
+                # Keep plot figures even with empty caption/labels; drop tick figures that are part of a TABLE lattice via grid (ticks already in TABLE for LLM) — no pt math for non-math
+                if (not block.caption or str(block.caption).strip() in ("", "-", "--")) and not block.labels:
                     is_tick = False
                     _ftol = figure_band_tol(layout.grid_med_h or DEGENERATE_MED_H_PT)
                     # Grid lattice: tick lives inside/overlapping a TABLE bbox at same grid_col (p3), or in rail band when no TABLE (p4/p5)
@@ -145,9 +141,7 @@ def emit_nodes(layout: PageLayout) -> list[dict]:
                     # Fallback for pages with no TABLE: body band via census (grid), not area — ticks inside body band edge, plot outside.
                     # Connected artwork and raster images are never ticks:
                     # only solitary strokes get the band-fallback verdict.
-                    _connected_art = (bool(getattr(block, "art_image", False))
-                                      or getattr(block, "art_strokes", 0) >= 2
-                                      or _is_arrow)
+                    _connected_art = bool(getattr(block, "art_image", False)) or getattr(block, "art_strokes", 0) >= 2
                     if not is_tick and not _connected_art:
                         try:
                             roles = (layout.census.band_roles if layout.census else []) or []
@@ -317,7 +311,6 @@ def emit_nodes(layout: PageLayout) -> list[dict]:
                     nodes.append(_paragraph_node(layout, block, group, False, order, text=text, column_no=ci))
                     order += 1
     _assign_layout_rows(layout.page_no, nodes, layout.grid_med_h or DEGENERATE_MED_H_PT)
-    _link_table_title_headers(nodes)
     _order_nodes_by_row(nodes)
     _group_figure_neighbors(nodes)
     # Every group needs an anchor for UI co-rendering; single-node groups
@@ -786,37 +779,6 @@ def _cell_line_groups(lns: list) -> list[list]:
     return groups
 
 
-def _link_table_title_headers(nodes: list) -> None:
-    """Link split lattice bands without promoting cells (0.5).
-
-    Ruled tables often segment as a title band + data band + a
-    header-only band (Table B: 22-row data node, 1-row header node).
-    The bands stay separate nodes — no cell is promoted to a header
-    or title anywhere — but each carries the other's id in content
-    metadata so downstream can co-render: a header-only table node
-    points at its data sibling and vice versa. Same-page adjacent
-    table nodes only; figure nodes and row-only groups never link.
-    """
-    tabs = [n for n in nodes
-            if n.get("content", {}).get("type") == "table"]
-    for a, b in zip(tabs, tabs[1:]):
-        try:
-            ca, cb = a.get("content", {}), b.get("content", {})
-            ar, br = bool(ca.get("rows")), bool(cb.get("rows"))
-            if ar == br:
-                continue
-            data, head = (b, a) if ar else (a, b)
-            dc, hc = data.get("content", {}), head.get("content", {})
-            if not hc.get("headers"):
-                continue
-            if dc.get("metadata", {}).get("title_headers_from"):
-                continue
-            dc.setdefault("metadata", {})["title_headers_from"] = head.get("id")
-            hc.setdefault("metadata", {})["data_table"] = data.get("id")
-        except Exception:  # noqa: BLE001 — linkage never blocks emit
-            continue
-
-
 def _table_node(layout: PageLayout, block: Block, group: str, anchor: bool, order: int, column_no: int = 0) -> dict:
     """Canonical table node from lattice cells (row-major cleaned text).
 
@@ -847,14 +809,46 @@ def _table_node(layout: PageLayout, block: Block, group: str, anchor: bool, orde
         body_lines = cell_lines
         _source = "rowonly"
     else:
-        headers = [str(c or "") for c in (cells[0] if cells else [])]
-        body = cells[1:]
-        body_lines = cell_lines[1:] if len(cell_lines) == len(cells) else []
+        # No header inference: every lattice row is body content, styled
+        # as-is. The first row is data — promoting it would silently
+        # drop it (row-only groups already work this way).
+        headers: list = []
+        body = cells
+        body_lines = cell_lines if len(cell_lines) == len(cells) else []
         _source = "lattice"
     rows = []
+    # Spanning cells (full-width rows): one cell with colspan, covered
+    # cells skipped — same boundary-crosser contract as matrixed grids.
+    # Tall cells (unruled runs down): one cell with rowspan, covered
+    # cells below skipped the same way.
+    _span_at: dict = {}
+    _rowspan_at: dict = {}
+    _covered: set = set()
+    for _span in getattr(block, "table_cell_spans", None) or []:
+        try:
+            _sr, _ss, _sw = int(_span[0]), int(_span[1]), int(_span[2])
+        except (TypeError, ValueError, IndexError):
+            continue
+        if _sw < 2:
+            continue
+        _span_at[(_sr, _ss)] = _sw
+        for _k in range(1, _sw):
+            _covered.add((_sr, _ss + _k))
+    for _span in getattr(block, "table_cell_rowspans", None) or []:
+        try:
+            _sr, _sc, _sh = int(_span[0]), int(_span[1]), int(_span[2])
+        except (TypeError, ValueError, IndexError):
+            continue
+        if _sh < 2:
+            continue
+        _rowspan_at[(_sr, _sc)] = _sh
+        for _k in range(1, _sh):
+            _covered.add((_sr + _k, _sc))
     for _ri, line in enumerate(body):
         _cells = []
         for _ci, c in enumerate(line):
+            if (_ri, _ci) in _covered:
+                continue
             _lns = []
             try:
                 _lns = list((body_lines[_ri][_ci] if _ci < len(body_lines[_ri]) else []) or [])
@@ -875,10 +869,12 @@ def _table_node(layout: PageLayout, block: Block, group: str, anchor: bool, orde
             _reads = []
             _parts = []
             for _grp in _cell_line_groups(_text_lines):
-                _gscripts = any(
-                    getattr(x, "script_role", "none") in ("sub", "super")
-                    for _ln in _grp for x in (_ln.spans or []))
-                if (kind == "equation" or _gscripts) and _grp:
+                # Fusion needs a bar binding or a relation — stacked
+                # scripts alone never fuse (same ink, no stamps). Bar-bound
+                # halves assemble; everything else stays text runs.
+                _grp_bars = [b for ln in _grp
+                             for b in (getattr(ln, "bars", None) or [])]
+                if (kind == "equation" or _grp_bars) and _grp:
                     try:
                         if len(_grp) == 1:
                             _lx = _equation_latex(
@@ -919,6 +915,8 @@ def _table_node(layout: PageLayout, block: Block, group: str, anchor: bool, orde
                     for ln in _text_lines for x in (ln.spans or [])):
                 _meta["has_script"] = True
             _cells.append({"content": _content, "header": False,
+                           "col_span": _span_at.get((_ri, _ci), 1),
+                           "row_span": _rowspan_at.get((_ri, _ci), 1),
                            "metadata": _meta})
         rows.append({"cells": _cells})
     return {
@@ -929,7 +927,7 @@ def _table_node(layout: PageLayout, block: Block, group: str, anchor: bool, orde
             "type": "table",
             "headers": headers,
             "rows": rows,
-            "column_count": block.table_cols or len(headers),
+            "column_count": block.table_cols or (len(cells[0]) if cells else 0),
             "row_count": len(rows),
             "caption": block.caption,
             "metadata": {"source": _source},
@@ -992,6 +990,26 @@ def _typed_table_rows(
         except (TypeError, ValueError, IndexError):
             continue
         per_cell.setdefault((ri, ci), []).append(ln)
+
+    # Script-fragment join (additive grouping repair): extraction can
+    # split a raised/lowered script into its own line inside an
+    # otherwise correct cell. Same single trigger as the lattice path
+    # (shared band, x-touch, role asymmetry) — one logic, two call
+    # sites. Geography untouched; only atom boundaries move.
+    try:
+        from learning_platform.pipeline.document.tables import (
+            join_script_fragments as _join_frag,
+        )
+    except Exception:  # noqa: BLE001 — render the split lines
+        _join_frag = None
+    if _join_frag is not None:
+        for _k, _lns in list(per_cell.items()):
+            if len(_lns) < 2:
+                continue
+            try:
+                per_cell[_k] = _join_frag(_lns)
+            except Exception:  # noqa: BLE001 — keep the split lines
+                continue
 
     figures = [b for b in layout.blocks_in_order() if b.kind == BlockKind.FIGURE]
 
@@ -1253,13 +1271,13 @@ def _typed_table_rows(
                     meta["has_script"] = True
             row_cells.append({
                 "content": content,
-                "header": ri == 0,
+                "header": False,
                 "metadata": meta,
                 "col": ci,
                 "col_span": _w,
                 "row_span": _h,
             })
-        typed_rows.append({"cells": row_cells, "is_header": ri == 0, "metadata": {}})
+        typed_rows.append({"cells": row_cells, "is_header": False, "metadata": {}})
     return typed_rows, _unresolved
 
 
@@ -1326,7 +1344,10 @@ def _table_cell_runs(text_lines: list) -> list[dict]:
 
     Pool the cell's line spans; cluster by y-overlap (same baseline);
     stable x-sort within clusters; clusters in y order. Same spans,
-    reordered — ink conservation by construction. Table cells only:
+    reordered — ink conservation by construction. Stacked scripts join
+    the cluster they stack over (x-overlap, not centers) and read
+    top-first within it, so a stacked 4-over-2 prints in order.
+    Table cells only:
     native extraction often lists same-baseline shards in stream order
     (``d, ,( , )dLh`` for print ``d, d, (L,h)``); the global merge order
     stays untouched (equation assembly owns it).
@@ -1345,6 +1366,45 @@ def _table_cell_runs(text_lines: list) -> list[dict]:
         except (TypeError, IndexError):
             sy0, sy1 = 0.0, 0.0
         sh = max(sy1 - sy0, 0.0)
+        # Stacked scripts join the cluster they stack over (x-overlap),
+        # not the one their center matches: a raised digit and a dropped
+        # digit at the same x are one stacked unit with the base column
+        # below, wherever the centers sit. Same-baseline debris keeps
+        # the center test below (unchanged).
+        _role = str(getattr(s, "script_role", "none") or "none")
+        if _role in ("sub", "super") and sh > 0:
+            try:
+                _sx0 = float(s.bbox[0])
+                _sx1 = float(s.bbox[2])
+            except (TypeError, IndexError, AttributeError):
+                _sx0 = _sx1 = None
+            _joined = False
+            if _sx0 is not None:
+                _best, _best_ov = -1, 0.0
+                for _ci, _cl in enumerate(clusters):
+                    try:
+                        _cxs = ([float(m.bbox[0]) for m in _cl[2]]
+                                + [float(m.bbox[2]) for m in _cl[2]])
+                    except (TypeError, IndexError, AttributeError):
+                        continue
+                    if not _cxs:
+                        continue
+                    _ovx = min(_sx1, max(_cxs)) - max(_sx0, min(_cxs))
+                    _ovy = min(sy1, _cl[1]) - max(sy0, _cl[0])
+                    if _ovx > 0 and _ovy > 0 and _ovx > _best_ov:
+                        _best, _best_ov = _ci, _ovx
+                if _best >= 0:
+                    _cl = clusters[_best]
+                    _cl[2].append(s)
+                    _cl[0] = min(_cl[0], sy0)
+                    _cl[1] = max(_cl[1], sy1)
+                    if _cl[4] > 0:
+                        _cl[4] = min(_cl[4], sh)
+                    else:
+                        _cl[4] = sh
+                    _joined = True
+            if _joined:
+                continue
         # Same-baseline join mirrors the visual-line merge gate
         # (ratified: overlap past half the min height PLUS aligned
         # centers). Overlap alone merges stacked numerator/denominator
@@ -1369,6 +1429,33 @@ def _table_cell_runs(text_lines: list) -> list[dict]:
         if not cl:
             continue  # safety: never emit empty separator lines
         cl = sorted(cl, key=lambda s: float(s.bbox[0]))
+        # Stacked scripts read top-first: a sub sitting left of the
+        # super it stacks under (extractor x-order) still prints after
+        # it. Swap adjacent stacked sub-before-super pairs only —
+        # same-band sequences keep x-order, base text never moves.
+        _swapped = True
+        _guard = 0
+        while _swapped and _guard <= len(cl) * len(cl):
+            _swapped = False
+            _guard += 1
+            for _k in range(len(cl) - 1):
+                _a, _b = cl[_k], cl[_k + 1]
+                if (str(getattr(_a, "script_role", "none") or "none") != "sub"
+                        or str(getattr(_b, "script_role", "none") or "none") != "super"):
+                    continue
+                try:
+                    _ax0, _ax1 = float(_a.bbox[0]), float(_a.bbox[2])
+                    _bx0, _bx1 = float(_b.bbox[0]), float(_b.bbox[2])
+                    _ay0, _ay1 = float(_a.bbox[1]), float(_a.bbox[3])
+                    _by0, _by1 = float(_b.bbox[1]), float(_b.bbox[3])
+                except (TypeError, IndexError, AttributeError):
+                    continue
+                _ah = max(_ay1 - _ay0, 0.0)
+                _bh = max(_by1 - _by0, 0.0)
+                if (min(_ax1, _bx1) - max(_ax0, _bx0) > 0
+                        and _by1 <= _ay0 + max(_ah, _bh, 0.1)):
+                    cl[_k], cl[_k + 1] = cl[_k + 1], cl[_k]
+                    _swapped = True
         pseudo.append(SimpleNamespace(spans=cl))
     return _block_runs(SimpleNamespace(lines=pseudo), sep=" ")
 
@@ -1390,11 +1477,13 @@ def _lined_field_group_node(
         x_bands = [tuple(b) for b in (getattr(mg, "x_bands", []) or [])]
         grid_rows = list(getattr(mg, "grid_rows", []) or [])
         row_bands = [tuple(b) for b in (getattr(mg, "row_bands", []) or [])]
-        headers = [str(c or "") for c in (cells[0] if cells else [])]
+        # No header inference: every grid row is body content, styled
+        # as-is.
+        headers: list = []
         rows, _unresolved_cells = _typed_table_rows(
             layout, block, cells, x_bands, grid_rows, row_bands,
             misses=misses)
-        col_count = len(x_bands) or (len(headers) if headers else 0)
+        col_count = len(x_bands) or (len(cells[0]) if cells else 0)
         row_count = len(rows)
         grid = None
         if bool(getattr(mg, "inferred", False)):
@@ -1406,7 +1495,8 @@ def _lined_field_group_node(
                 "rows": [{"y0": float(r[0]), "y1": float(r[1])} for r in row_bands],
                 "rules": {"outer_frame": bool(getattr(mg, "outer_frame", False)),
                           "rows": "observed", "columns": "none",
-                          "segments": [[float(s[0]), float(s[1]), float(s[2])]
+                          "segments": [[float(s[0]), float(s[1]), float(s[2]),
+                                        float(s[3]) if len(s) > 3 else 0.0]
                                        for s in (getattr(mg, "rule_segments", []) or [])]},
                 "provenance": {"columns": "inferred", "rows": "ruled"},
             }
@@ -1421,7 +1511,7 @@ def _lined_field_group_node(
             "type": "table",
             "headers": headers,
             "rows": rows,
-            "column_count": col_count or len(headers),
+            "column_count": col_count,
             "row_count": row_count,
             "caption": "",
             "metadata": {
@@ -2430,12 +2520,11 @@ def _env_box(node: dict):
 def emit_page_layout(layout: PageLayout, nodes: list[dict]) -> dict:
     """Layout envelope over canonical nodes: bands, zones, groups.
 
-    Topology pinned, never coordinates: column bands union x-overlap
-    (strict) over zone boxes with relative weights; zones come from
-    resolve's block assignment (table/figure-anchored, text grouped);
-    groups bind figure-units (caption pattern + adjacency) and
-    callouts (arrow head in equation, tail over text). Narrow
-    screens keep groups together; the linear node order is untouched.
+    Topology pinned, never coordinates: column bands cluster anchored
+    zone left edges with relative weights; zones come from resolve's
+    block assignment (table/figure-anchored, text grouped); groups
+    bind figure-units (caption pattern + adjacency). Narrow screens
+    keep groups together; the linear node order is untouched.
     """
     blocks = [b for b in layout.blocks_in_order()
               if getattr(b, "section", "body") == "body"]
@@ -2657,66 +2746,4 @@ def emit_page_layout(layout: PageLayout, nodes: list[dict]) -> dict:
         if _best is not None:
             _new_group("figure-unit",
                        [_best.get("id", ""), _n.get("id", "")])
-    _arrows: list[tuple] = []
-    for _fn, _fb in _figs:
-        _b = _node_block.get(_fn.get("id", ""))
-        try:
-            _ah = tuple(float(v) for v in (getattr(_b, "arrow_head", ()) or ()))
-            _at = tuple(float(v) for v in (getattr(_b, "arrow_tail", ()) or ()))
-        except (TypeError, ValueError):
-            continue
-        if len(_ah) == 2 and len(_at) == 2:
-            _arrows.append((_fn, _ah, _at))
-    _aparent = list(range(len(_arrows)))
-
-    def _afind(_i):
-        while _aparent[_i] != _i:
-            _aparent[_i] = _aparent[_aparent[_i]]
-            _i = _aparent[_i]
-        return _i
-
-    def _aunion(_i, _j):
-        _ri, _rj = _afind(_i), _afind(_j)
-        if _ri != _rj:
-            _aparent[_ri] = _rj
-
-    _alinks: dict[int, list] = {i: [] for i in range(len(_arrows))}
-    _amembers: dict[int, set] = {i: set() for i in range(len(_arrows))}
-    for _i, (_fn, _ah, _at) in enumerate(_arrows):
-        _fid = _fn.get("id", "")
-        _amembers[_i].add(_fid)
-        for _n in nodes:
-            _t = _n.get("content", {}).get("type", "")
-            _nb = _env_box(_n)
-            if _nb is None or not _fid or _n.get("id", "") == _fid:
-                continue
-            if _t == "equation" and (
-                    _nb[0] - _med <= _ah[0] <= _nb[2] + _med
-                    and _nb[1] - _med <= _ah[1] <= _nb[3] + _med):
-                _alinks[_i].append({"from": _fid, "to": _n.get("id", ""),
-                                    "rel": "points-at"})
-                _amembers[_i].add(_n.get("id", ""))
-            elif _t in ("table", "paragraph") and (
-                    _nb[0] - _med <= _at[0] <= _nb[2] + _med
-                    and 0 <= _nb[1] - _at[1] <= 2 * _med):
-                _alinks[_i].append({"from": _fid, "to": _n.get("id", ""),
-                                    "rel": "points-at"})
-                _amembers[_i].add(_n.get("id", ""))
-    for _i in range(len(_arrows)):
-        for _j in range(_i + 1, len(_arrows)):
-            if _amembers[_i] & _amembers[_j]:
-                _aunion(_i, _j)
-    _agroups: dict[int, list] = {}
-    for _i in range(len(_arrows)):
-        _agroups.setdefault(_afind(_i), []).append(_i)
-    for _ms in _agroups.values():
-        _ids: set = set()
-        _ls: list = []
-        for _i in _ms:
-            _ids |= _amembers[_i]
-            _ls.extend(_alinks[_i])
-        _eq = any(_n.get("id", "") in _ids and _n.get("content", {}).get(
-            "type", "") == "equation" for _n in nodes)
-        if _eq and len(_ids) >= 3:
-            _new_group("callout", sorted(_ids), _ls)
     return {"bands": {"cols": _cbands}, "zones": zones, "groups": groups}

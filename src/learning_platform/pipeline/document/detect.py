@@ -481,6 +481,32 @@ def _overlap(a: tuple, b: tuple) -> float:
     return ((ix1 - ix0) * (iy1 - iy0) / area) if area > 0 else 0.0
 
 
+def _in_same_ruled_table(a, b, table_boxes) -> bool:
+    """Both line centers strictly inside one ruled-table box.
+
+    Ruled tables own their row structure: stacked text across two of
+    their lines is row content, never a fraction to rejoin — the fold
+    assigns by lattice rows instead. Strictly inside (border ink is
+    bounds, never content); same box required.
+    """
+    try:
+        _acx = (float(a.bbox[0]) + float(a.bbox[2])) / 2.0
+        _acy = (float(a.bbox[1]) + float(a.bbox[3])) / 2.0
+        _bcx = (float(b.bbox[0]) + float(b.bbox[2])) / 2.0
+        _bcy = (float(b.bbox[1]) + float(b.bbox[3])) / 2.0
+    except (TypeError, ValueError, IndexError, AttributeError):
+        return False
+    for _tb in table_boxes or []:
+        try:
+            _x0, _y0, _x1, _y1 = (float(v) for v in _tb)
+        except (TypeError, ValueError):
+            continue
+        if (_x0 < _acx < _x1 and _y0 < _acy < _y1
+                and _x0 < _bcx < _x1 and _y0 < _bcy < _y1):
+            return True
+    return False
+
+
 def _mark_stacked_fractions(layout: PageLayout) -> None:
     """Rejoin same-size stacked fractions into one inline-math line (D5).
 
@@ -494,6 +520,14 @@ def _mark_stacked_fractions(layout: PageLayout) -> None:
     """
     figs = [b.bbox for b in layout.blocks_in_order()
             if b.kind == BlockKind.FIGURE]
+    # Ruled-table boxes (real grids only: multi-column, never row-only
+    # singles): rows inside one are established by its ruling, never by
+    # stacking text across them — unless a vinculum binds the pair
+    # (bars still prove division anywhere).
+    _rtabs = [b.bbox for b in layout.blocks_in_order()
+              if b.kind == BlockKind.TABLE
+              and getattr(b, "rowonly_group", None) is None
+              and int(getattr(b, "table_cols", 0) or 0) > 1]
     # Row-relation map over the whole page: two relation-bearing rows
     # never stack as fraction halves (seen through relation-free slivers).
     _row_rel: dict = {}
@@ -519,10 +553,18 @@ def _mark_stacked_fractions(layout: PageLayout) -> None:
             if _subscript_cluster(layout.blocks_in_order(), ln, ln.bbox[0]):
                 merged.append(ln)
                 continue
+            # Ruled tables own their rows: stacked text across two lines
+            # inside one is row content, never a fraction — unless a
+            # vinculum binds the pair (bars still prove division).
+            if _in_same_ruled_table(prev, ln, _rtabs) and not (
+                    getattr(prev, "bars", None) or getattr(ln, "bars", None)):
+                merged.append(ln)
+                continue
             if _stacked_pair(prev, ln, med_h, figs, med_size, _row_rel):
                 from learning_platform.pipeline.document.models import Span as _Span
 
-                slash = _Span(text="/", bbox=ln.bbox, size=_size_of(prev),
+                slash = _Span(text="/", bbox=ln.bbox,
+                              size=_size_of(prev),
                                 grid_row=int(getattr(prev, "grid_row", -1)),
                                 grid_col=int(getattr(prev, "grid_col", -1)))
                 prev.spans.extend([slash, *ln.spans])
@@ -684,6 +726,10 @@ def _mark_stacked_fractions(layout: PageLayout) -> None:
             if oln.bbox[1] - ln.bbox[3] > suffix_gap(cmed):
                 continue
             if _subscript_cluster(order, oln, oln.bbox[0]):
+                continue
+            # Same ruled-table guard as the in-block pass above.
+            if _in_same_ruled_table(ln, oln, _rtabs) and not (
+                    getattr(ln, "bars", None) or getattr(oln, "bars", None)):
                 continue
             if _stacked_pair(ln, oln, cmed, figs, cmed_size, _row_rel):
                 best = (ob, oln)

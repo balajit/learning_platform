@@ -63,7 +63,6 @@ from learning_platform.pipeline.document.profile import (
     grid_row_gutter,
     head_pitch,
     HEAD_SINGLE_MAX_LEN,
-    header_wide_line,
     LABEL_DEEP_COVER_FRAC,
     LABEL_DEEP_MIN_LEN,
     LABEL_INIT_BEST,
@@ -117,7 +116,6 @@ from learning_platform.pipeline.document.profile import (
     rejoin_swap_tall,
     rejoin_wrap_gap_min,
     ROLE_CONF_HIGH,
-    ROLE_CONF_MID,
     sameline_gutter,
     seam_meet_gutter,
     seam_y_overlap,
@@ -232,6 +230,21 @@ def resolve_page(layout: PageLayout, page=None, toc_titles=None) -> PageLayout:
     # otherwise ride the wrap upward or fuse into the open list item.
     # Coordinates (outdent) + font (bold/head pattern) prove the split.
     _split_head_lines(layout)
+    # Frame walls split BEFORE any merge: a native line fused across
+    # two bordered frames ('Name Notation Symbol Nuclide Half-Life
+    # Decay Mode' over DD+EE) must split at the wall first, or every
+    # downstream union (wraps, math rows, row tables) inherits the
+    # fusion. Walls come from border touch-union frames; the height
+    # ratio gate lives in frame_wall_splits (table borders split text
+    # rows, fragment-scale rects never do).
+    try:
+        from learning_platform.pipeline.document.tables import (
+            find_frame_boxes,
+        )
+        _frames = find_frame_boxes(page) if page is not None else []
+    except Exception:  # noqa: BLE001 — no frames, no splits
+        _frames = []
+    _split_at_frame_walls(layout, _frames)
     # Wrap rejoin runs BEFORE splitting: mixed-block splitting is the
     # load-bearing separator — an over-eager prose merge that grabs
     # equation debris is split back apart by math status, while a late
@@ -276,7 +289,6 @@ def resolve_page(layout: PageLayout, page=None, toc_titles=None) -> PageLayout:
     _segregate_chrome(layout)
     _coalesce_same_y_row_shards_grid(layout)
     _merge_math_groups(layout, table_regions)
-    _detect_header_grid_as_table_grid(layout)
     _fold_table_text(layout, page, table_regions)
     _remark_grid_cells(layout)
     _attach_labels(layout)
@@ -1510,6 +1522,64 @@ def _all_bold(ln) -> bool:
     return bool(inky) and all(s.is_bold for s in inky)
 
 
+def _split_at_frame_walls(layout: PageLayout, frames: list) -> None:
+    """Split wall-straddling lines at border-frame verticals.
+
+    A frame's outer vertical edge running through a line's x-range
+    (with y-overlap, frame tall vs the line per frame_wall_splits)
+    proves the line fuses two frames' ink: spans partition by wall
+    into fragments, one per side. Model copies (flags ride along);
+    unsplittable lines stay whole — splitting never drops ink.
+    """
+    import bisect
+
+    for col in layout.columns:
+        for block in col.blocks:
+            out = []
+            for ln in block.lines:
+                try:
+                    x0, y0, x1, y1 = (float(v) for v in ln.bbox)
+                    lh = y1 - y0
+                except (TypeError, ValueError, IndexError):
+                    out.append(ln)
+                    continue
+                try:
+                    from learning_platform.pipeline.document.tables import (
+                        frame_wall_splits as _walls,
+                    )
+                    walls = _walls(ln.bbox, frames, lh)
+                except Exception:  # noqa: BLE001 — keep whole line
+                    walls = []
+                if not walls:
+                    out.append(ln)
+                    continue
+                groups: dict[int, list] = {}
+                for s in list(getattr(ln, "spans", []) or []):
+                    try:
+                        bb = s.bbox
+                        cx = (float(bb[0]) + float(bb[2])) / 2.0
+                    except (TypeError, IndexError, AttributeError):
+                        cx = x0
+                    groups.setdefault(bisect.bisect_right(walls, cx), []).append(s)
+                if len(groups) < 2:
+                    out.append(ln)
+                    continue
+                for gi in sorted(groups):
+                    g = groups[gi]
+                    try:
+                        xs = [float(s.bbox[0]) for s in g] + [
+                            float(s.bbox[2]) for s in g]
+                        ys = [float(s.bbox[1]) for s in g] + [
+                            float(s.bbox[3]) for s in g]
+                        out.append(ln.model_copy(update={
+                            "spans": g,
+                            "bbox": (min(xs), min(ys), max(xs), max(ys)),
+                        }))
+                    except Exception:  # noqa: BLE001 — keep survivors
+                        out.extend(g and [ln] or [])
+            block.lines[:] = out
+
+
 def _split_head_lines(layout: PageLayout) -> None:
     """Split term-head lines out of prose blocks (D3).
 
@@ -2004,65 +2074,6 @@ def _coalesce_same_y_row_shards_grid(layout):
         for ob, oln in group:
             oln.is_display_math = True
             oln.symbol_ink = True
-
-def _detect_header_grid_as_table_grid(layout):
-    # Never reconsider lines already owned by a MATRIXED_GROUP block:
-    # the group is the single owner of its text union.
-    _mg_boxes = [b.bbox for b in layout.blocks_in_order()
-                 if b.kind.value == "matrixed-group"]
-    _mg_ids: set[int] = set()
-    for b in layout.blocks_in_order():
-        if b.kind.value == "matrixed-group":
-            for ln in b.lines:
-                _mg_ids.add(id(ln))
-
-    def _inside_mg(ln) -> bool:
-        if id(ln) in _mg_ids:
-            return True
-        cx = (ln.bbox[0] + ln.bbox[2]) / 2.0
-        cy = (ln.bbox[1] + ln.bbox[3]) / 2.0
-        return any(mb[0] <= cx <= mb[2] and mb[1] <= cy <= mb[3]
-                   for mb in _mg_boxes)
-
-    headings = []
-    for b in layout.blocks_in_order():
-        if b.kind.value != "heading" or len(b.lines) != 1:
-            continue
-        ln = b.lines[0]
-        if _inside_mg(ln):
-            continue
-        _wide = int(header_wide_line(getattr(layout, "grid_med_h", DEGENERATE_MED_H_PT)))
-        if len(ln.text.strip()) > _wide or _is_sentence(ln.text):
-            continue
-        headings.append((b, ln))
-    if len(headings) < 2:
-        return
-    from collections import defaultdict
-    by_grid = defaultdict(list)
-    for b, ln in headings:
-        by_grid[int(getattr(ln, "grid_row", -1))].append((b, ln))
-    for grid_row, row in by_grid.items():
-        if grid_row < 0 or len(row) < 2:
-            continue
-        cols = [int(getattr(ln, "grid_col", -1)) for _, ln in row]
-        if max(cols) - min(cols) < 1:
-            continue
-        row.sort(key=lambda x: int(getattr(x[1], "grid_col", -1)))
-        from learning_platform.pipeline.document.models import Block as _Block
-        texts = [ln.text.strip() for _, ln in row]
-        bboxes = [ln.bbox for _, ln in row]
-        x0 = min(b[0] for b in bboxes)
-        y0 = min(b[1] for b in bboxes)
-        x1 = max(b[2] for b in bboxes)
-        y1 = max(b[3] for b in bboxes)
-        for ob, _ in row:
-            ob.lines.clear()
-            ob.section = "chrome"
-        layout.columns[0].blocks.append(
-            _Block(kind="table", lines=[], bbox=(x0, y0, x1, y1),
-                   table_rows=1, table_cols=len(texts), table_cells=[texts],
-                   role_confidence=ROLE_CONF_MID)
-        )
 
 def _strip_display_head(ln) -> tuple | None:
     """Split leading prose + trailing coda off a display-math line.
@@ -3020,6 +3031,57 @@ def _overlap(a: tuple, b: tuple) -> float:
     return ((ix1 - ix0) * (iy1 - iy0) / area) if area > 0 else 0.0
 
 
+def _center_in_box(bb, box) -> bool:
+    """Center-in-box ownership test (same idiom as cell homing).
+
+    A line belongs to the table whose box holds its center — the same
+    rule assign_cells uses for cells. Boolean geometry, no fraction.
+    """
+    try:
+        _cx = (float(bb[0]) + float(bb[2])) / 2.0
+        _cy = (float(bb[1]) + float(bb[3])) / 2.0
+        return (float(box[0]) <= _cx <= float(box[2])
+                and float(box[1]) <= _cy <= float(box[3]))
+    except (TypeError, ValueError, IndexError):
+        return False
+
+
+def _expand_box_for_withheld(box, lines, frac) -> tuple:
+    """Grow the fold box to withheld ink that touches it.
+
+    Lines with 0 < cover <= frac intersect the box but fail the
+    fraction filter — typically ink overhanging a ruling-derived
+    extent (headers wider than their grid). The box grows to their
+    union; lines with no intersection never move it (no invention).
+    Pure geometry; the caller iterates to a fixed point.
+    """
+    try:
+        _box = [float(v) for v in box]
+    except (TypeError, ValueError, IndexError):
+        return box
+    if len(_box) != 4 or _box[2] <= _box[0] or _box[3] <= _box[1]:
+        return box
+    _grown = list(_box)
+    for _ln in lines or []:
+        try:
+            _bb = tuple(float(v) for v in _ln.bbox)
+        except (TypeError, ValueError, IndexError, AttributeError):
+            continue
+        if len(_bb) != 4 or _bb[2] <= _bb[0] or _bb[3] <= _bb[1]:
+            continue
+        try:
+            _c = _overlap(_bb, tuple(_box))
+        except Exception:  # noqa: BLE001 — unscored line, skip
+            continue
+        if not (0.0 < _c <= frac):
+            continue
+        _grown[0] = min(_grown[0], _bb[0])
+        _grown[1] = min(_grown[1], _bb[1])
+        _grown[2] = max(_grown[2], _bb[2])
+        _grown[3] = max(_grown[3], _bb[3])
+    return tuple(_grown)
+
+
 def _fold_table_text(layout: PageLayout, page=None, table_regions=None) -> None:
     """Fold text lines strictly inside a confirmed table into the table node.
 
@@ -3033,7 +3095,7 @@ def _fold_table_text(layout: PageLayout, page=None, table_regions=None) -> None:
     Resolved regions may be threaded in (one detection per page); otherwise
     re-detected here.
     """
-    from learning_platform.pipeline.document.tables import assign_cells, find_table_regions
+    from learning_platform.pipeline.document.tables import assign_cells, find_table_regions, spanning_rows, tall_cell_spans
 
     tables = [
         b for b in layout.blocks_in_order()
@@ -3056,20 +3118,580 @@ def _fold_table_text(layout: PageLayout, page=None, table_regions=None) -> None:
                 break
         if reg is None:
             continue
-        overlapping = [
+        _flow_lines = [
             ln for b in layout.blocks_in_order() if b.kind not in (BlockKind.TABLE, BlockKind.LINED_FIELD_GROUP, getattr(BlockKind, "MATRIXED_GROUP", "matrixed-group"))
-            for ln in b.lines if _overlap(ln.bbox, t.bbox) > TABLE_LINE_COVER_FRAC
+            for ln in b.lines or []
         ]  # LINED_FIELD_GROUP has no re lattice — never fold into TABLE; TABLE is re lattice only
-        assigned = assign_cells(reg, overlapping)
+        # Fold admission (compare-driven): a line belongs to the table
+        # when its center sits in the box (same idiom as cell homing)
+        # OR its cover fraction passes — the old fraction-only filter
+        # dropped overhanging ink the homing rules would have placed
+        # correctly. The box then grows to withheld ink that touches
+        # it (headers wider than their ruling) and admission repeats
+        # to a fixed point: each round strictly grows the box over
+        # finite ink, so the loop always terminates. Growth gate: only
+        # center-OUTSIDE touching lines grow the box. A center-inside
+        # line already belongs to the table — stretching the frame to
+        # its overhang draws an edge where print has none (Table A
+        # header pulled the frame 200.2 to 208.1); the overhang stays
+        # fenced ink, recorded as overflow, never lost.
+        _fold_box = tuple(float(v) for v in t.bbox)
+        while True:
+            def _grow_out(_ln) -> bool:
+                try:
+                    _bb = tuple(float(v) for v in _ln.bbox)
+                except (TypeError, ValueError, IndexError,
+                        AttributeError):
+                    return True  # unscored: the grower skips it safely
+                return not _center_in_box(_bb, _fold_box)
+            try:
+                _grow_cands = [ln for ln in _flow_lines
+                               if _grow_out(ln)]
+            except (TypeError, AttributeError):
+                _grow_cands = list(_flow_lines)
+            _grown = _expand_box_for_withheld(
+                _fold_box, _grow_cands, TABLE_LINE_COVER_FRAC)
+            try:
+                _same = (len(_grown) == 4 and len(_fold_box) == 4
+                         and all(abs(float(a) - float(b)) <= 0.0
+                                 for a, b in zip(_grown, _fold_box)))
+            except (TypeError, ValueError):
+                _same = True
+            _fold_box = tuple(float(v) for v in _grown)
+            if _same:
+                break
+        if _fold_box != tuple(float(v) for v in t.bbox):
+            try:
+                t.bbox = _fold_box
+            except Exception:  # noqa: BLE001 — extent stays as detected
+                pass
+        def _admit(_ln) -> bool:
+            try:
+                _bb = tuple(float(v) for v in _ln.bbox)
+            except (TypeError, ValueError, IndexError, AttributeError):
+                return False
+            if len(_bb) != 4:
+                return False
+            if _center_in_box(_bb, _fold_box):
+                return True
+            try:
+                return _overlap(_bb, tuple(float(v) for v in _fold_box)) \
+                    > TABLE_LINE_COVER_FRAC
+            except Exception:  # noqa: BLE001 — unscored line stays out
+                return False
+
+        overlapping = [ln for ln in _flow_lines if _admit(ln)]
+        # Ink ledger, fold-phase entry: the fold input by value (every
+        # overlapping line must land in exactly one fenced cell).
+        try:
+            from learning_platform.pipeline.document.table_builder import (
+                snapshot_ink as _snap_ink,
+            )
+        except Exception:  # noqa: BLE001 — ledger unavailable, fold stands
+            _snap_ink = None
+        _fold_before = _snap_ink(overlapping) if _snap_ink else {}
+        assigned = assign_cells(reg, overlapping, page)
         if assigned is None:
             continue
         grid, line_grid, done = assigned
         t.table_cells = grid
         t.table_rows, t.table_cols = len(grid), max((len(r) for r in grid), default=0)
+        t.table_cell_spans = spanning_rows(reg.get("table"), grid, line_grid)
+        # Tall unruled cells: a top-inked run of empties with no print
+        # divider across the column spans down (record-only; the grid,
+        # the fenced lines, and the ledger census stand unchanged).
+        try:
+            t.table_cell_rowspans = tall_cell_spans(
+                reg.get("table"), grid, line_grid, page)
+        except Exception:  # noqa: BLE001 — no spans, lattice stands
+            t.table_cell_rowspans = []
         # Fenced lines ride the block: per-cell Line lists (same shape as
         # the text grid) so emit builds cell content from spans — math
         # flags, fusion, equations — instead of flat strings.
         t.table_cell_lines = line_grid
+        # Ink ledger, fold phase: overlapping input vs fenced cells with
+        # span-traced wall fragments, per-cell-box containment, row-box
+        # fallback for spanned full-width rows. Report-only: attached
+        # to the block, never alters grid, spans, or flow.
+        try:
+            from learning_platform.pipeline.document.table_builder import (
+                audit_ink as _audit_ink,
+            )
+            _fold_groups: dict = {}
+            _fold_boxes: dict = {}
+            _fold_universe: list = []
+            _reg_rows = list((reg.get("table").rows or [])
+                             if reg.get("table") is not None else [])
+            for _bi, _brow in enumerate(line_grid or []):
+                try:
+                    _row_cells = list(_reg_rows[_bi].cells or [])
+                except (TypeError, IndexError, AttributeError):
+                    _row_cells = []
+                try:
+                    _row_box = tuple(
+                        float(v) for v in _reg_rows[_bi].bbox)
+                    _row_box = _row_box if len(_row_box) == 4 else None
+                except (TypeError, ValueError, IndexError,
+                        AttributeError):
+                    _row_box = None
+                for _ci, _cl in enumerate(_brow or []):
+                    _addr = (_bi, _ci)
+                    try:
+                        _fold_groups[_addr] = list(_cl or [])
+                    except TypeError:
+                        _fold_groups[_addr] = []
+                    _fold_universe.append(_addr)
+                    try:
+                        _cb = _row_cells[_ci]
+                        _cbox = tuple(float(v) for v in _cb)
+                        _cbox = _cbox if len(_cbox) == 4 else None
+                    except (TypeError, ValueError, IndexError):
+                        _cbox = None
+                    if _cbox is not None:
+                        _fold_boxes[_addr] = _cbox
+            for _sp in (t.table_cell_spans or []):
+                try:
+                    _sr = int(_sp[0])
+                except (TypeError, ValueError, IndexError):
+                    continue
+                _rb = None
+                try:
+                    _rb = tuple(float(v) for v in _reg_rows[_sr].bbox)
+                    _rb = _rb if len(_rb) == 4 else None
+                except (TypeError, ValueError, IndexError, AttributeError):
+                    _rb = None
+                if _rb is not None:
+                    _fold_boxes[(_sr, 0)] = _rb
+            if _snap_ink is not None:
+                _withheld: list = []
+                try:
+                    for _ln in _flow_lines:
+                        try:
+                            _bbw = tuple(float(v) for v in _ln.bbox)
+                        except (TypeError, ValueError, IndexError,
+                                AttributeError):
+                            continue
+                        if len(_bbw) != 4:
+                            continue
+                        try:
+                            _c = _overlap(
+                                _bbw, tuple(float(v) for v in _fold_box))
+                        except Exception:  # noqa: BLE001 — unscored
+                            continue
+                        if _center_in_box(_bbw, _fold_box):
+                            continue  # admitted by center, not withheld
+                        if 0.0 < _c <= TABLE_LINE_COVER_FRAC:
+                            try:
+                                _wt = str(_ln.text or "")[:40]
+                            except (TypeError, AttributeError):
+                                _wt = ""
+                            _withheld.append(
+                                {"text": _wt, "bbox": list(_bbw),
+                                 "cover": round(_c, 4)})
+                            if len(_withheld) >= 25:
+                                break
+                except Exception:  # noqa: BLE001 — withheld is best-effort
+                    _withheld = []
+                _fold_rep = _audit_ink(
+                    dict(_fold_before), _fold_groups,
+                    boxes=_fold_boxes, universe=_fold_universe)
+                _fold_rep["withheld"] = _withheld
+                # Image census with ownership: each intersecting image
+                # is homed to the cell whose box holds its center (same
+                # idiom as line homing); unowned images stay visible
+                # with at=null instead of vanishing from the story.
+                _fold_rep["images"] = []
+                _img_boxes: list = []
+                if page is not None:
+                    try:
+                        for _im in page.get_images(full=True):
+                            try:
+                                _ib = page.get_image_bbox(_im)
+                                _ix = (float(_ib.x0), float(_ib.y0),
+                                       float(_ib.x1), float(_ib.y1))
+                            except Exception:  # noqa: BLE001 — no bbox
+                                continue
+                            _fb = tuple(float(v) for v in _fold_box)
+                            if not (_ix[2] < _fb[0] or _ix[0] > _fb[2]
+                                    or _ix[3] < _fb[1] or _ix[1] > _fb[3]):
+                                _img_boxes.append(_ix)
+                                if len(_img_boxes) >= 10:
+                                    break
+                    except Exception:  # noqa: BLE001 — image layer best
+                        pass
+                for _ix in _img_boxes:
+                    _owner, _adj = None, []
+                    try:
+                        _cx = (_ix[0] + _ix[2]) / 2.0
+                        _cy = (_ix[1] + _ix[3]) / 2.0
+                        for _a, _bx in _fold_boxes.items():
+                            if _bx[0] <= _cx <= _bx[2] \
+                                    and _bx[1] <= _cy <= _bx[3]:
+                                _owner = _a
+                                break
+                        if _owner is not None:
+                            for _ln in _fold_groups.get(_owner, []) or []:
+                                try:
+                                    _adj.append(str(_ln.text or "")[:24])
+                                except (TypeError, AttributeError):
+                                    continue
+                                if len(_adj) >= 3:
+                                    break
+                    except (TypeError, ValueError):
+                        _owner, _adj = None, []
+                    _fold_rep["images"].append(
+                        {"bbox": [round(v, 1) for v in _ix],
+                         "at": _owner, "adjacent": _adj})
+                # Residue strokes: glyph-scale vector ink near fenced
+                # text (own line-height scale, never points). Ticks and
+                # ruling are long; radicals, vincula, and check-marks
+                # are short and hug a baseline — recorded, not dropped.
+                _fold_rep["residue"] = []
+                if page is not None:
+                    try:
+                        _hs = []
+                        for _ls in _fold_groups.values():
+                            for _ln in _ls or []:
+                                try:
+                                    _bb = tuple(float(v)
+                                                for v in _ln.bbox)
+                                except (TypeError, ValueError,
+                                        IndexError, AttributeError):
+                                    continue
+                                if len(_bb) == 4 and _bb[3] > _bb[1]:
+                                    _hs.append(_bb[3] - _bb[1])
+                        _hs.sort()
+                        _med = _hs[len(_hs) // 2] if _hs else 0.0
+                        if _med > 0:
+                            _fb = tuple(float(v) for v in _fold_box)
+                            for _dr in page.get_drawings() or []:
+                                try:
+                                    _items = list(_dr.get("items", [])
+                                                  or [])
+                                except (TypeError, AttributeError):
+                                    continue
+                                for _it in _items:
+                                    if not _it:
+                                        continue
+                                    _sb = None
+                                    try:
+                                        if _it[0] == "l":
+                                            _p0, _p1 = _it[1], _it[2]
+                                            _sb = (
+                                                min(float(_p0.x),
+                                                    float(_p1.x)),
+                                                min(float(_p0.y),
+                                                    float(_p1.y)),
+                                                max(float(_p0.x),
+                                                    float(_p1.x)),
+                                                max(float(_p0.y),
+                                                    float(_p1.y)))
+                                        elif _it[0] in ("c", "qu"):
+                                            _pts = [
+                                                p for p in _it[1]
+                                                if hasattr(p, "x")
+                                                and hasattr(p, "y")]
+                                            _xs = [float(p.x)
+                                                   for p in _pts]
+                                            _ys = [float(p.y)
+                                                   for p in _pts]
+                                            if _xs and _ys:
+                                                _sb = (min(_xs),
+                                                       min(_ys),
+                                                       max(_xs),
+                                                       max(_ys))
+                                    except (TypeError, ValueError,
+                                            AttributeError):
+                                        continue
+                                    if _sb is None:
+                                        continue
+                                    if not ((_sb[2] - _sb[0]) < _med
+                                            and (_sb[3] - _sb[1])
+                                            < _med):
+                                        continue
+                                    if (_sb[2] < _fb[0]
+                                            or _sb[0] > _fb[2]
+                                            or _sb[3] < _fb[1]
+                                            or _sb[1] > _fb[3]):
+                                        continue
+                                    _near_addrs: list = []
+                                    _near_texts: list = []
+                                    for _ga, _ls in _fold_groups.items():
+                                        for _ln in _ls or []:
+                                            try:
+                                                _lb = tuple(
+                                                    float(v) for v in
+                                                    _ln.bbox)
+                                            except (TypeError,
+                                                    ValueError,
+                                                    IndexError,
+                                                    AttributeError):
+                                                continue
+                                            if len(_lb) != 4:
+                                                continue
+                                            _gap_x = max(
+                                                _lb[0] - _sb[2],
+                                                _sb[0] - _lb[2], 0.0)
+                                            _gap_y = max(
+                                                _lb[1] - _sb[3],
+                                                _sb[1] - _lb[3], 0.0)
+                                            if (_gap_x <= _med
+                                                    and _gap_y
+                                                    <= _med):
+                                                if _ga not in \
+                                                        _near_addrs:
+                                                    _near_addrs.append(
+                                                        _ga)
+                                                if len(_near_texts) < 2:
+                                                    try:
+                                                        _near_texts.append(
+                                                            str(_ln.text
+                                                                or "")[:24])
+                                                    except (TypeError,
+                                                            AttributeError):
+                                                        continue
+                                            if len(_near_addrs) >= 3:
+                                                break
+                                        if len(_near_addrs) >= 3:
+                                            break
+                                    if _near_addrs:
+                                        _fold_rep["residue"].append(
+                                            {"bbox": [round(v, 1)
+                                                      for v in _sb],
+                                             "of": _near_addrs,
+                                             "line": _near_texts})
+                                        if len(_fold_rep["residue"]) \
+                                                >= 40:
+                                            break
+                                if len(_fold_rep["residue"]) >= 40:
+                                    break
+                    except Exception:  # noqa: BLE001 — residue best-effort
+                        pass
+                # Lane-division evidence: a multi-lane address whose
+                # lanes are split by a drawn vertical rule is a real
+                # sub-grid the lattice never cut (cell-split territory);
+                # undivided lanes need column detection. Rules must span
+                # the address's full ink extent — partial ticks never
+                # divide. Informational; the audit never cuts rows.
+                _fold_rep["divided_lanes"] = []
+                try:
+                    for _ml in _fold_rep.get("multi_lane", []):
+                        _ma = _ml.get("at")
+                        _mxs = [float(v) for v in (_ml.get("xs", []) or [])]
+                        if len(_mxs) < 2 or _ma not in _fold_groups:
+                            continue
+                        _mlns = [ln for ln in (_fold_groups.get(_ma, [])
+                                               or [])]
+                        _my0, _my1 = None, None
+                        for _ln in _mlns:
+                            try:
+                                _lb = tuple(float(v) for v in _ln.bbox)
+                            except (TypeError, ValueError, IndexError,
+                                    AttributeError):
+                                continue
+                            if len(_lb) != 4:
+                                continue
+                            _my0 = _lb[1] if _my0 is None \
+                                else min(_my0, _lb[1])
+                            _my1 = _lb[3] if _my1 is None \
+                                else max(_my1, _lb[3])
+                        if _my0 is None or not (_my1 > _my0):
+                            continue
+                        _divs: list = []
+                        try:
+                            _draws = page.get_drawings() or []
+                        except Exception:  # noqa: BLE001 — no vector
+                            _draws = []
+                        for _dr in _draws:
+                            try:
+                                _items = list(_dr.get("items", []) or [])
+                            except (TypeError, AttributeError):
+                                continue
+                            for _it in _items:
+                                if not _it or _it[0] != "l":
+                                    continue
+                                try:
+                                    _p0, _p1 = _it[1], _it[2]
+                                    _vx0 = float(_p0.x)
+                                    _vx1 = float(_p1.x)
+                                    _vy0 = float(_p0.y)
+                                    _vy1 = float(_p1.y)
+                                except (TypeError, ValueError,
+                                        AttributeError):
+                                    continue
+                                if abs(_vx1 - _vx0) > max(
+                                        float(_dr.get("width", 0.0)
+                                              or 0.0), 1.0):
+                                    continue  # not vertical
+                                _vx = (_vx0 + _vx1) / 2.0
+                                _inside = False
+                                for _xa, _xb in zip(sorted(_mxs),
+                                                    sorted(_mxs)[1:]):
+                                    if _xa < _vx < _xb:
+                                        _inside = True
+                                        break
+                                if not _inside:
+                                    continue
+                                if min(_vy0, _vy1) <= _my0 and \
+                                        max(_vy0, _vy1) >= _my1:
+                                    _divs.append(
+                                        [round(_vx, 1),
+                                         round(min(_vy0, _vy1), 1),
+                                         round(max(_vy0, _vy1), 1)])
+                                    if len(_divs) >= 8:
+                                        break
+                            if len(_divs) >= 8:
+                                break
+                        _fold_rep["divided_lanes"].append(
+                            {"at": _ma, "lanes": _ml.get("lanes"),
+                             "divided": bool(_divs),
+                             "dividers": _divs})
+                except Exception:  # noqa: BLE001 — evidence best-effort
+                    pass
+                # Lattice column inference: subdivide multi-lane cells
+                # whose lanes are separated by evidenced boundaries
+                # (drawn verticals, image edges, span-free gutters).
+                # Separator runs never cut (within-column alignment).
+                # Store is per-address sub-cells; the parent grid, emit,
+                # and flow are untouched (ragged unions are a later
+                # stage) — the viewer renders the subdivision.
+                _fold_rep["subdivided"] = []
+                try:
+                    from learning_platform.pipeline.document.table_builder import (
+                        subdivide_lattice_cell as _subdivide,
+                    )
+                    for _ml in _fold_rep.get("multi_lane", []):
+                        _ma = _ml.get("at")
+                        if _ma not in _fold_groups:
+                            continue
+                        try:
+                            _ri, _ci = int(_ma[0]), int(_ma[1])
+                        except (TypeError, ValueError, IndexError):
+                            continue
+                        _cbox = _fold_boxes.get(_ma)
+                        if _cbox is None:
+                            continue
+                        _clns = [ln for ln in
+                                 (_fold_groups.get(_ma, []) or [])]
+                        if len(_clns) < 2:
+                            continue
+                        _cimgs = []
+                        for _im in _fold_rep.get("images", []):
+                            try:
+                                _ib = tuple(float(v)
+                                            for v in _im.get("bbox", []))
+                            except (TypeError, ValueError):
+                                continue
+                            if len(_ib) != 4:
+                                continue
+                            if not (_ib[2] < _cbox[0]
+                                    or _ib[0] > _cbox[2]
+                                    or _ib[3] < _cbox[1]
+                                    or _ib[1] > _cbox[3]):
+                                _cimgs.append(_ib)
+                        try:
+                            _op = _subdivide(list(_clns),
+                                             tuple(float(v)
+                                                   for v in _cbox),
+                                             page=page,
+                                             image_boxes=_cimgs)
+                        except Exception:  # noqa: BLE001 — no split
+                            _op = None
+                        if not _op:
+                            continue
+                        try:
+                            _subs = t.table_subcells
+                            if not isinstance(_subs, dict):
+                                _subs = {}
+                                t.table_subcells = _subs
+                        except (TypeError, AttributeError):
+                            continue
+                        _addrs = []
+                        _sboxes: dict = {}
+                        for _si, _sb in enumerate(_op.get("boxes", [])):
+                            _key = (_ri, _ci, int(_si))
+                            try:
+                                _lns = list(_op.get("items", {})
+                                            .get(_si, []))
+                            except (TypeError, AttributeError):
+                                _lns = []
+                            try:
+                                _sbox = [float(v) for v in _sb]
+                            except (TypeError, ValueError):
+                                continue
+                            if len(_sbox) != 4:
+                                continue
+                            _subs[_key] = {"box": _sbox,
+                                           "lines": _lns}
+                            _sboxes[_key] = _sbox
+                            _addrs.append(_key)
+                        if not _addrs:
+                            continue
+                        # Re-home image and residue evidence to the
+                        # sub-boxes that now own the ink (center-in-box,
+                        # same idiom as the table-level homing).
+                        try:
+                            for _im in _fold_rep.get("images", []):
+                                try:
+                                    if tuple(_im.get("at", ())) != \
+                                            (_ri, _ci):
+                                        continue
+                                    _bb = [float(v) for v in
+                                           _im.get("bbox", [])]
+                                except (TypeError, ValueError,
+                                        AttributeError):
+                                    continue
+                                if len(_bb) != 4:
+                                    continue
+                                _cx = (_bb[0] + _bb[2]) / 2.0
+                                _cy = (_bb[1] + _bb[3]) / 2.0
+                                for _sk, _sb in _sboxes.items():
+                                    if _sb[0] <= _cx <= _sb[2] \
+                                            and _sb[1] <= _cy \
+                                            <= _sb[3]:
+                                        _im["at"] = _sk
+                                        break
+                            for _rs in _fold_rep.get("residue", []):
+                                try:
+                                    _of = [tuple(o)
+                                           for o in (_rs.get("of", [])
+                                                     or [])]
+                                except (TypeError, AttributeError):
+                                    continue
+                                if (_ri, _ci) not in _of:
+                                    continue
+                                try:
+                                    _rb = [float(v) for v in
+                                           _rs.get("bbox", [])]
+                                except (TypeError, ValueError,
+                                        AttributeError):
+                                    continue
+                                if len(_rb) != 4:
+                                    continue
+                                _cx = (_rb[0] + _rb[2]) / 2.0
+                                _cy = (_rb[1] + _rb[3]) / 2.0
+                                _new_of = []
+                                for _sk, _sb in _sboxes.items():
+                                    if _sb[0] <= _cx <= _sb[2] \
+                                            and _sb[1] <= _cy \
+                                            <= _sb[3]:
+                                        _new_of.append(_sk)
+                                if _new_of:
+                                    _rs["of"] = _new_of
+                        except Exception:  # noqa: BLE001 — keep parent
+                            pass
+                        _fold_rep["subdivided"].append(
+                            {"at": list(_ma)
+                             if isinstance(_ma, (tuple, list))
+                             else _ma,
+                             "boundaries": _op.get("boundaries", []),
+                             "evidence": _op.get("evidence", {}),
+                             "subs": _addrs})
+                except Exception:  # noqa: BLE001 — inference never blocks
+                    pass
+                t.table_audit = {"fold": _fold_rep}
+        except Exception:  # noqa: BLE001 — ledger never blocks the fold
+            pass
         # Grid backfill (0.7): the assignment knows each fenced line's
         # true (band, col); stamp it so tree threading can trust
         # grid_row/grid_col instead of the coarse segment id. Indices

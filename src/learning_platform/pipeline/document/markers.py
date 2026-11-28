@@ -67,6 +67,42 @@ _SYMBOL_GREEK = {
 _SYMBOL_PUNCT = {0xB4: "×", 0xD7: "·", 0xBA: "≡"}
 
 
+# MathematicalPi pi-font C0 slots, verified by raster on Chemistry
+# chap08 p29: code 1 sits superscripted as the + charge (Ba2+ clip),
+# code 2 as the − charge (S2O3 2- clip), code 6 full-size as the ×
+# in "1.413 × 10−18 J" (mercury clip); six independent charge
+# positions agree (Ba/Cu/Al +, S2O3/Br/NO2 −). Subset Differences
+# names (/H11001 …) are per-document hashes, so only these three
+# raster-convicted codes map — every other C0 slot in a pi face
+# drops (flag kept), never served raw.
+_PI_CHARGE_SLOTS = {0x01: "+", 0x02: "−", 0x06: "×"}
+
+
+def decode_pi_slots(text: str, font: str | None) -> tuple[str, bool]:
+    """Remap pi-font private C0 slots; returns (text, had_pi).
+
+    MathematicalPi faces ship charges and symbols at C0 control codes
+    with a degenerate ToUnicode (space only), so extraction yields raw
+    control chars. Only raster-convicted slots map; anything else
+    private drops with the flag set (same precedent as unmappable PUA
+    above). Non-pi fonts pass through untouched.
+    """
+    if not text or "mathematicalpi" not in str(font or "").lower():
+        return text, False
+    out: list[str] = []
+    touched = False
+    for ch in text:
+        o = ord(ch)
+        if o < 0x20:
+            touched = True
+            if o in _PI_CHARGE_SLOTS:
+                out.append(_PI_CHARGE_SLOTS[o])
+            # else: unmappable private slot — dropped, flag kept
+        else:
+            out.append(ch)
+    return "".join(out), touched
+
+
 def is_stacked_suffix(a_box: tuple, b_box: tuple, b_len: int) -> bool:
     """True when tiny line b is stacked onto a's end region (fraction
     denominator 's' under sentence-ending '...10m', stacked 'm'/'s').

@@ -91,7 +91,6 @@ from learning_platform.pipeline.document.profile import (
     MATH_TRACK_ATOM_MAX_LEN,
     MATH_TRACK_CHARS,
     MATRIXED_FURNITURE_TOP_ROWS,
-    MATRIXED_MIN_COLS,
     matrixed_overlap,
     merge_overlap,
     MERGE_SAME_SIZE_DRIFT_FRAC,
@@ -263,6 +262,24 @@ from learning_platform.pipeline.document.models import (
     SpanProvenance,
 )
 
+from learning_platform.pipeline.document.table_builder import (
+    _comma_join_boxes,
+    _ink_tag,
+    _is_sentence_lite,
+    _split_cell_columns,
+    audit_ink,
+    snapshot_ink,
+    _matrixed_group,
+    _matrixed_groups,
+    _mg_interior_verticals,
+    _rebuild_inferred_grid,
+    _rect_rule_edges,
+    _rule_cross_verified,
+    _rule_levels,
+    _stub_ok,
+    _trim_empty_edge_levels,
+)
+
 _LOG = logging.getLogger(__name__)
 
 from learning_platform.pipeline.document.markers import (
@@ -273,6 +290,7 @@ from learning_platform.pipeline.document.markers import (
     SUB_BULLET_RE,
     _is_o_marker_debris,
     clean_span_text,
+    decode_pi_slots,
     is_stacked_suffix,
     is_symbol_font,
     strip_marker,
@@ -895,6 +913,67 @@ def _assign_span_words(raw_texts: list[str], words: list,
     return out
 
 
+def _assign_word_ids(raw_texts: list[str], words: list,
+                      boxes: list | None = None) -> list[int]:
+    """Native word index per span (-1 when unknowable). Fallback only.
+
+    Runs only when :func:`_assign_span_words` abstains despite matching
+    text keys (granularity mismatch: size-split spans vs whole native
+    words, e.g. ``10`` / ``−2`` vs ``"10−2"``). A span strictly inside
+    exactly one native word's x-range (with y-overlap, the existing
+    idiom) takes that word's index; zero or multiple containers, text
+    mismatch, or unpaired boxes yield -1, leaving those spans to the
+    existing logic untouched. Same-word spans then attach by identity
+    (extractor ground truth), never by re-derived geometry.
+    """
+    try:
+        _n = len(raw_texts)
+    except TypeError:
+        return []
+    if _n == 0:
+        return []
+    try:
+        _key = "".join(re.sub(r"\s+", "", t) for t in raw_texts)
+        _wkey = "".join(str(w[0]) for w in words)
+    except (TypeError, IndexError):
+        return [-1] * _n
+    if not words or not _key or _key != _wkey:
+        return [-1] * _n
+    try:
+        _paired = boxes is not None and len(boxes) == _n
+    except TypeError:
+        _paired = False
+    if not _paired:
+        return [-1] * _n
+    out = []
+    for _t, _sb in zip(raw_texts, boxes):
+        try:
+            _sx0, _sy0, _sx1, _sy1 = (float(v) for v in _sb)
+        except (TypeError, ValueError, IndexError):
+            out.append(-1)
+            continue
+        if not (_sx1 > _sx0 and _sy1 > _sy0):
+            out.append(-1)
+            continue
+        _hit = None
+        for _wi, _w in enumerate(words):
+            try:
+                _wx0, _wy0, _wx1, _wy1 = (
+                    float(_w[1]), float(_w[2]),
+                    float(_w[3]), float(_w[4]))
+            except (TypeError, ValueError, IndexError):
+                continue
+            if not (_wx0 <= _sx0 and _sx1 <= _wx1
+                    and min(_sy1, _wy1) - max(_sy0, _wy0) > 0):
+                continue
+            if _hit is not None:
+                _hit = None
+                break
+            _hit = _wi
+        out.append(-1 if _hit is None else _hit)
+    return out
+
+
 def _span_hex_color(value: object) -> str:
     """Native span color int → display hex; "" when unknown.
 
@@ -1252,69 +1331,6 @@ def _stitch_v(
     return out
 
 
-def _rule_cross_verified(
-    cand_bbox: tuple[float, float, float, float],
-    h_rules: list[tuple[float, float, float, float]],
-    v_rules: list[tuple[float, float, float, float]],
-) -> bool:
-    """True when rules prove a compartment grid over the candidate union.
-
-    Either arm fires (OR): the classic arm needs >=1 horizontal and >=1
-    vertical rule spanning the text union with a strict-inside intersection
-    (one H x one V crossing is four boxes — the minimal matrix); the row
-    arm needs >=2 full-span (both margins) horizontals with no vertical
-    required (row-ruled tables and lined writing areas).
-
-    Thickness/length-blind: spanning is a fraction of the candidate bbox,
-    continuity was already established by stitching, intersection is
-    topological. Larger k x m grids satisfy the same test.
-    """
-    cx0, cy0, cx1, cy1 = cand_bbox
-    cw, ch = cx1 - cx0, cy1 - cy0
-    if cw <= 0 or ch <= 0:
-        return False
-    spanning_h: list[tuple[float, float, float, float]] = []
-    full_h: list[tuple[float, float, float, float]] = []
-    for x0, y, x1, _th in h_rules:
-        if not (cy0 <= y <= cy1):
-            continue
-        # H must cover both margins of the candidate (fraction, not points).
-        lo_ok = x0 <= cx0 + rule_cross_edge(cw)
-        hi_ok = x1 >= cx1 - rule_cross_edge(cw)
-        cover = (min(x1, cx1) - max(x0, cx0)) / cw
-        if (lo_ok and hi_ok) or cover >= RULE_CROSS_COVER_FRAC:
-            spanning_h.append((x0, y, x1, _th))
-            if lo_ok and hi_ok:
-                full_h.append((x0, y, x1, _th))
-    spanning_v: list[tuple[float, float, float, float]] = []
-    for x, y0, y1, _th in v_rules:
-        if not (cx0 <= x <= cx1):
-            continue
-        lo_ok = y0 <= cy0 + rule_cross_edge(ch)
-        hi_ok = y1 >= cy1 - rule_cross_edge(ch)
-        cover = (min(y1, cy1) - max(y0, cy0)) / ch
-        if (lo_ok and hi_ok) or cover >= RULE_CROSS_COVER_FRAC:
-            spanning_v.append((x, y0, y1, _th))
-    if not spanning_h or not spanning_v:
-        # OR arm: two full-span horizontals are row structure by themselves.
-        # One horizontal plus one vertical crossing makes four boxes (the
-        # minimal matrix); two margin-to-margin horizontals prove row bands
-        # with no vertical needed (row-ruled tables, lined writing areas).
-        # Stitching already merged collinear fragments, so entries are
-        # distinct visual lines — no second tolerance invented here.
-        return len(full_h) >= 2
-    for hx0, hy, hx1, hth in spanning_h:
-        for vx, vy0, vy1, vth in spanning_v:
-            if hx0 < vx < hx1 and vy0 < hy < vy1:
-                return True
-            # Joint-square tolerance in the rules' own scale: an
-            # intersection within one thickness still counts as a cross.
-            tol = max(hth, vth)
-            if (hx0 - tol <= vx <= hx1 + tol
-                    and vy0 - tol <= hy <= vy1 + tol
-                    and cx0 < vx < cx1 and cy0 < hy < cy1):
-                return True
-    return False
 
 
 def _bar_above(span, ry: float) -> bool:
@@ -1845,7 +1861,7 @@ def segment_page(page, doc_units: dict | None = None,
     # caption/label lines touching art must not vote page bands.
     art_kept, _art_regions, _released_boxes = _collect_art_boxes(
         page, width, height, table_regions)
-    fig_zones = [b for b, k, _s, _im, _h, _t in art_kept if k == BlockKind.FIGURE]
+    fig_zones = [b for b, k, _s, _im in art_kept if k == BlockKind.FIGURE]
 
     def _near_figure(lb) -> bool:
         pad = figure_pad(height)
@@ -1954,6 +1970,27 @@ def segment_page(page, doc_units: dict | None = None,
             span_words = _assign_span_words(
                 [str(s.get("text", "")) for s in spans], line_words,
                 [tuple(s.get("bbox") or (0, 0, 0, 0)) for s in spans])
+            # Word-identity fallback (authoritative-first scripting):
+            # when box assignment abstains on granularity mismatch,
+            # record each span's native word index instead (-1 when
+            # unknowable). Same-word spans attach by identity; the
+            # geometry path below decides everything else, untouched.
+            try:
+                _abstained = bool(span_words) and all(
+                    not _sw for _sw in span_words)
+            except TypeError:
+                _abstained = False
+            if _abstained:
+                try:
+                    _word_ids = _assign_word_ids(
+                        [str(s.get("text", "")) for s in spans],
+                        line_words,
+                        [tuple(s.get("bbox") or (0, 0, 0, 0))
+                         for s in spans])
+                except Exception:  # noqa: BLE001 — untyped, as before
+                    _word_ids = []
+            else:
+                _word_ids = []
             lb = ln.get("bbox") or [0, 0, 0, 0]
             box = (float(lb[0]), float(lb[1]), float(lb[2]), float(lb[3]))
             dominant = max(spans, key=lambda s: (len(str(s.get("text", ""))), float(s.get("size", 0) or 0)))
@@ -1964,6 +2001,13 @@ def segment_page(page, doc_units: dict | None = None,
                 sb = s.get("bbox") or [0, 0, 0, 0]
                 bold, italic = _span_style(s)
                 cleaned, had_symbol = clean_span_text(str(s.get("text", "")), s.get("font"))
+                # Pi-font private slots (MathematicalPi C0 charges): raw
+                # control codes are never servable — remap convicted
+                # slots, drop the rest, flag kept either way.
+                pi_text, had_pi = decode_pi_slots(cleaned, s.get("font"))
+                if had_pi:
+                    cleaned = pi_text
+                    symbol_ink = True
                 # A private-use codepoint in a TEXT font (Calibri U+F072:
                 # bullet substitute, vector arrow, wrapped-tail glyph) is
                 # not math evidence by itself — position decides later
@@ -1985,6 +2029,8 @@ def segment_page(page, doc_units: dict | None = None,
                         color=_span_hex_color(s.get("color")),
                         origin_y=float((s.get("origin") or [0, 0])[1]),
                         word_boxes=span_words[si] if si < len(span_words) else [],
+                        word_id=(_word_ids[si]
+                                 if si < len(_word_ids) else -1),
                         provenance=SpanProvenance(
                             block_index=bi, line_index=li, span_index=si,
                             detector=Detector.PYMUPDF, confidence=1.0,
@@ -2463,7 +2509,7 @@ def segment_page(page, doc_units: dict | None = None,
         # very span it strikes (e_equations eq7 lost its \cancel when
         # the slash's own cluster became a zone). Stroke count rides
         # on the kept entries; nothing new measured here.
-        _cancel_zones = [b for b, k, _s, _im, _h, _t in (art_kept or [])
+        _cancel_zones = [b for b, k, _s, _im in (art_kept or [])
                          if _im or int(_s or 0) >= 2] + region_boxes
         _arec("cancel_strokes", "calls")
         _arec("cancel_strokes", "marked",
@@ -2480,7 +2526,7 @@ def segment_page(page, doc_units: dict | None = None,
     _ordered = _line_sort_key(lines)
     _pg_gaps_all = [b.bbox[1] - a.bbox[3] for a, b in zip(_ordered, _ordered[1:])]
     # Exclude art gaps via grid/profile geography: gap that overlaps a FIGURE/TABLE bbox is art, not text leading
-    _art_boxes_all = [b for b, k, _s, _im, _h, _t in (art_kept or [])] + region_boxes
+    _art_boxes_all = [b for b, k, _s, _im in (art_kept or [])] + region_boxes
     _pg_gaps = []
     for a, b in zip(_ordered, _ordered[1:]):
         gap = b.bbox[1] - a.bbox[3]
@@ -2648,6 +2694,23 @@ def segment_page(page, doc_units: dict | None = None,
         _ig_h = _stitch_h(_horizontal_rules(page))
         _ig_h_raw = _horizontal_rules(page)
         _ig_v = _stitch_v(_vertical_rules(page))
+        # The interior-verticals gate must see rect-drawn dividers too:
+        # otherwise a verified grid rebuilds into slot mush that pulls
+        # neighboring bands in. Horizontal levels stay stroke-only
+        # (short rect ticks must not become row bands).
+        try:
+            from learning_platform.pipeline.document.tables import (
+                find_frame_boxes as _find_frames,
+            )
+            _ig_frames = _find_frames(page)
+        except Exception:  # noqa: BLE001 — no frames, unbounded pull
+            _ig_frames = []
+        try:
+            _, _ig_rv = _rect_rule_edges(page)
+            if _ig_rv:
+                _ig_v = _stitch_v(list(_ig_v) + _ig_rv)
+        except Exception:  # noqa: BLE001 — line rules still gate
+            pass
         try:
             _ig_etol = col_assign_snap(float(width))
         except (TypeError, ValueError):
@@ -2665,9 +2728,18 @@ def segment_page(page, doc_units: dict | None = None,
                 try:
                     _rebuild_inferred_grid(_b, _ig_h, _ig_h_raw, _ig_v,
                                            layout, _lg_snap,
-                                           _ig_etol)
+                                           _ig_etol, _ig_frames, page=page)
                 except Exception:  # noqa: BLE001 — keep verified grid
                     _LOG.debug("inferred grid rebuild failed; keeping MG",
+                               exc_info=True)
+                try:
+                    try:
+                        _pw = float(page.rect.width)
+                    except (TypeError, ValueError, AttributeError):
+                        _pw = None
+                    _split_cell_columns(_b, _ig_v, width=_pw)
+                except Exception:  # noqa: BLE001 — keep shared grid
+                    _LOG.debug("cell column split failed; keeping MG",
                                exc_info=True)
     except Exception:  # noqa: BLE001 — rebuild never blocks segment
         pass
@@ -2678,7 +2750,7 @@ def segment_page(page, doc_units: dict | None = None,
     try:
         _ro_lines = [ln for _col in layout.columns for _b in _col.blocks
                      if _b.kind == BlockKind.PROSE for ln in _b.lines]
-        _ro_art = [b for b, _k, _s, _im, _h, _t in (art_kept or [])]
+        _ro_art = [b for b, _k, _s, _im in (art_kept or [])]
         _ro_groups = _rowonly_groups(_ro_lines, table_regions, _ro_art, med_h)
         for _ro_group, _ro_group_lines in _ro_groups:
             _ro_ids = {id(ln) for ln in _ro_group_lines}
@@ -3349,77 +3421,6 @@ def _make_block(lines: list[Line], med_size: float) -> Block:
                  grid_row1=max(getattr(ln, "grid_row", -1) for ln in lines))
 
 
-def _arrow_endpoints(items) -> tuple | None:
-    """Type a straight-shaft callout arrow: (tip, tail) or None.
-
-    An arrow drawing is line-only ink: a 3-segment closed triangle
-    (the head) capping an elongated shaft, the longest segment
-    dominating the head's perimeter. Tip is the triangle vertex
-    farthest from the shaft's attach end; tail is the shaft's far
-    endpoint. Endpoint equality is exact (shared vector points);
-    size relations are ratios only — never points.
-    """
-    import math as _math
-
-    try:
-        segs = []
-        for _it in items or []:
-            if not _it or _it[0] != "l" or len(_it) < 3:
-                return None  # curved shafts don't type
-            try:
-                _p0, _p1 = _it[1], _it[2]
-                segs.append((float(_p0.x), float(_p0.y),
-                             float(_p1.x), float(_p1.y)))
-            except (AttributeError, TypeError, ValueError):
-                return None
-    except Exception:  # noqa: BLE001 — untyped ink stays untyped
-        return None
-    if len(segs) < 4:
-        return None
-    _pts = [(s[0], s[1]) for s in segs] + [(s[2], s[3]) for s in segs]
-    _tri = None
-    for _i in range(len(segs)):
-        for _j in range(_i + 1, len(segs)):
-            for _k in range(_j + 1, len(segs)):
-                _ends = [segs[_i], segs[_j], segs[_k]]
-                _vs = set()
-                for _s in _ends:
-                    _vs.add((_s[0], _s[1]))
-                    _vs.add((_s[2], _s[3]))
-                if len(_vs) == 3:
-                    _tri = _ends
-                    break
-            if _tri is not None:
-                break
-        if _tri is not None:
-            break
-    if _tri is None:
-        return None
-    _verts = list({(_s[0], _s[1]) for _s in _tri}
-                  | {(_s[2], _s[3]) for _s in _tri})
-    _per = sum(_math.hypot(_verts[(n + 1) % 3][0] - _verts[n][0],
-                           _verts[(n + 1) % 3][1] - _verts[n][1])
-               for n in range(3))
-    _rest = [s for s in segs if s not in _tri]
-    if not _rest:
-        return None
-    _shaft = max(_rest,
-                 key=lambda s: _math.hypot(s[2] - s[0], s[3] - s[1]))
-    _slen = _math.hypot(_shaft[2] - _shaft[0], _shaft[3] - _shaft[1])
-    if _slen <= _per:
-        return None  # head must not dominate the shaft
-    _cx = sum(v[0] for v in _verts) / 3.0
-    _cy = sum(v[1] for v in _verts) / 3.0
-    _e0, _e1 = (_shaft[0], _shaft[1]), (_shaft[2], _shaft[3])
-    _d0 = _math.hypot(_cx - _e0[0], _cy - _e0[1])
-    _d1 = _math.hypot(_cx - _e1[0], _cy - _e1[1])
-    _attach, _far = (_e0, _e1) if _d0 <= _d1 else (_e1, _e0)
-    _tip = max(_verts,
-               key=lambda v: _math.hypot(v[0] - _attach[0],
-                                         v[1] - _attach[1]))
-    return (_tip, _far)
-
-
 def _collect_art_boxes(page, width: float, height: float,
                        table_regions) -> tuple[list, list, list]:
     """Gather art regions (no column assignment).
@@ -3589,7 +3590,6 @@ def _collect_art_boxes(page, width: float, height: float,
 
     try:
         _drawn: list[tuple[float, float, float, float]] = []
-        _draw_src: list = []  # parallel: source drawing per _drawn entry
         for _d in drawings or []:
             try:
                 _r = _d.get("rect")
@@ -3597,12 +3597,10 @@ def _collect_art_boxes(page, width: float, height: float,
                     continue
                 _drawn.append((float(_r.x0), float(_r.y0),
                                float(_r.x1), float(_r.y1)))
-                _draw_src.append(_d)
             except (TypeError, ValueError, AttributeError):
                 continue
     except Exception:  # noqa: BLE001 — no vector layer
         _drawn = []
-        _draw_src = []
 
     # Cancel-claimed strokes are text markup, never art (eq7 slash):
     # a steep short slash through a text line's central band belongs
@@ -3727,8 +3725,7 @@ def _collect_art_boxes(page, width: float, height: float,
     # stroke is ink, and the rule set is the arbiter that keeps
     # hairlines out.
     _leaf: list[tuple[float, float, float, float]] = []
-    _leaf_di: list[int] = []  # parallel: source drawing index per leaf
-    for _di, _dr in enumerate(_drawn):
+    for _dr in _drawn:
         if _is_rule(_dr):
             continue
         if _dr in _all_borders:
@@ -3761,7 +3758,6 @@ def _collect_art_boxes(page, width: float, height: float,
         if _container:
             continue
         _leaf.append(_dr)
-        _leaf_di.append(_di)
     try:
         _px = art_contain(width)
         _py = art_contain(height)
@@ -3891,26 +3887,6 @@ def _collect_art_boxes(page, width: float, height: float,
             _um.extend(_cluster_items[_i][1])
         _merged_items.append(((_ux0, _uy0, _ux1, _uy1), _um))
     _cluster_items = _merged_items
-    # Callout-arrow typing: a merged group from exactly one drawing
-    # with shaft-plus-head geometry types as an arrow (tip, tail).
-    # Multi-drawing groups never type (merged art is a scene, not a
-    # stroke); untyped groups flow on exactly as before.
-    _arrow_of: dict[int, tuple] = {}
-    for _ci, (_cb, _cm) in enumerate(_cluster_items):
-        try:
-            _ds = {_leaf_di[_m] for _m in _cm}
-        except (IndexError, TypeError):
-            continue
-        if len(_ds) != 1:
-            continue
-        try:
-            _dd = _draw_src[next(iter(_ds))]
-            _items = _dd.get("items", []) or []
-        except (IndexError, AttributeError, TypeError):
-            continue
-        _a = _arrow_endpoints(_items)
-        if _a is not None:
-            _arrow_of[_ci] = _a
     # Annotation absorption: imageless shards touching or overlapping
     # a raster image belong to that image's figure (chem bond/arrow
     # bits on molecule art) — never orphan figures. Owner is max
@@ -3918,8 +3894,8 @@ def _collect_art_boxes(page, width: float, height: float,
     # entry. Images never absorb each other, and untouched shards
     # still stand alone below.
     _absorbed: dict[int, list] = {}
-    _solo: list[tuple[tuple, list, object]] = []
-    for _ci, (_b, _m) in enumerate(_cluster_items):
+    _solo: list[tuple[tuple, list]] = []
+    for _b, _m in _cluster_items:
         _best, _best_area = -1, -1.0
         for _ii, _im in enumerate(imaged):
             _ix = min(_b[2], _im[2]) - max(_b[0], _im[0])
@@ -3929,9 +3905,7 @@ def _collect_art_boxes(page, width: float, height: float,
             if _ix * _iy > _best_area:
                 _best, _best_area = _ii, _ix * _iy
         if _best < 0:
-            # Arrow identity rides the solo entry (absorbed strokes
-            # join the image's figure and lose stroke identity).
-            _solo.append((_b, _m, _arrow_of.get(_ci)))
+            _solo.append((_b, _m))
         else:
             _absorbed.setdefault(_best, []).append((_b, _m))
     _img_items: list[tuple[tuple, list]] = []
@@ -3967,26 +3941,24 @@ def _collect_art_boxes(page, width: float, height: float,
     # tick-drop fires only on solitary strokes, never on connected
     # artwork or raster images.
     cands: list = (
-        [(b, BlockKind.FIGURE, 2, 0, True, (), ()) for b, _m in _img_items]
-        + [(b, BlockKind.FIGURE, 0, len(_m), False,
-            (_a[0] if _a else ()), (_a[1] if _a else ()))
-           for b, _m, _a in _cluster_items]
+        [(b, BlockKind.FIGURE, 2, 0, True) for b, _m in _img_items]
+        + [(b, BlockKind.FIGURE, 0, len(_m), False)
+           for b, _m in _cluster_items]
     )
     cands.sort(key=lambda c: -c[2])
     kept: list = []
-    for box, kind, _rank, _strokes, _img, _head, _tail in cands:
+    for box, kind, _rank, _strokes, _img in cands:
         dup = False
-        for i, (kb, _kk, _ks, _ki, _kh, _kt) in enumerate(kept):
+        for i, (kb, _kk, _ks, _ki) in enumerate(kept):
             if iou(box, kb) > ART_IOU_RATIO:
                 kbx = (min(kb[0], box[0]), min(kb[1], box[1]),
                        max(kb[2], box[2]), max(kb[3], box[3]))
                 kept[i] = (kbx, _kk, _ks + _strokes,
-                           _ki or _img,
-                           _kh or _head, _kt or _tail)
+                           _ki or _img)  # union keeps all provenance
                 dup = True
                 break
         if not dup:
-            kept.append((box, kind, _strokes, _img, _head, _tail))
+            kept.append((box, kind, _strokes, _img))
     return kept, region_boxes, released
 
 
@@ -4027,282 +3999,8 @@ def _verify_tables(table_regions, text_blocks) -> list[dict]:
     return out
 
 
-def _is_sentence_lite(text: str) -> bool:
-    """Two akin words before a terminal period: prose, not a stub."""
-    t = (text or "").strip()
-    if not t.endswith("."):
-        return False
-    return len(re.findall(r"[A-Za-z]{2,}", t[:-1])) >= 2
 
 
-def _stub_ok(ln) -> bool:
-    """A stub cell: short, non-sentence, non-bullet text.
-
-    Shared by matrixed and row-only grouping: stubs are labels, values,
-    and fragments — never sentences, never list items.
-    """
-    if getattr(ln, "bullet", "none") != "none":
-        return False
-    t = (ln.text or "").strip()
-    if not t or len(t) > REJOIN_STUB_MAX_LEN:
-        return False
-    return not _is_sentence_lite(t)
-
-
-def _matrixed_group(
-    lines: list,
-    table_regions,
-    col_snap: float,
-    page=None,
-    h_rules: list | None = None,
-    v_rules: list | None = None,
-) -> tuple[MatrixedGroup | None, list]:
-    """First verified MatrixedGroup, or (None, []).
-
-    Compatibility wrapper: real pages can hold several grids (page8 has
-    two). Prefer :func:`_matrixed_groups`; this returns its first hit so
-    existing callers keep working.
-    """
-    groups = _matrixed_groups(lines, table_regions, col_snap, page,
-                              h_rules, v_rules)
-    if not groups:
-        return None, []
-    return groups[0]
-
-
-def _matrixed_groups(
-    lines: list,
-    table_regions,
-    col_snap: float,
-    page=None,
-    h_rules: list | None = None,
-    v_rules: list | None = None,
-) -> list[tuple[MatrixedGroup, list]]:
-    """Rule-cross-verified compartment grids (open line-drawn tables).
-
-    Text proposes (systematic row/column repetition), vector rules dispose:
-    a candidate fires only when >=1 continuous horizontal and >=1 continuous
-    vertical rule span its text union and intersect strictly inside it
-    (1H x 1V = 4 boxes minimum). Two aligned number rows with no rules
-    propose but never verify. Closed ``re`` lattice regions (real TABLEs)
-    always win: any candidate overlapping one is skipped.
-
-    Thickness/length-blind: spanning is a bbox fraction, stitching tolerance
-    is the runs' own thickness, intersection is topological.
-    Returns a list of (group, involved_lines); callers must move (not copy)
-    the lines into the group block so each Line has a single owner.
-    """
-    try:
-        from learning_platform.pipeline.document.models import MatrixedGroup
-    except Exception:
-        return []
-    if not lines:
-        return []
-    table_regions = table_regions or []
-    # No profile snap: derive from the page's own line heights (column
-    # x-proximity at the scale of a line step, never absolute points).
-    snap = float(col_snap) if col_snap and col_snap > 0 else _line_med_h(*lines) or 0.0
-    if h_rules is None or v_rules is None:
-        if page is None:
-            return []
-        try:
-            h_rules = _horizontal_rules(page)
-            v_rules = _vertical_rules(page)
-        except Exception:
-            return []
-    # Stitch fragments into continuous runs: same-y H segments (Q1/Q2
-    # dividers interleave in x-sort) and same-x V segments split by the
-    # H joint must rejoin before spanning is measured.
-    try:
-        h_rules = _stitch_h(list(h_rules or []))
-        v_rules = _stitch_v(list(v_rules or []))
-    except Exception:
-        pass
-
-    by_row: dict[int, list] = {}
-    for ln in lines:
-        r = int(getattr(ln, "grid_row", -1))
-        if r >= 0:
-            by_row.setdefault(r, []).append(ln)
-    if not by_row:
-        return []
-
-    def _cols_of(lns: list) -> list[int]:
-        return sorted({int(getattr(ln, "grid_col", -1)) for ln in lns
-                       if int(getattr(ln, "grid_col", -1)) >= 0})
-
-    def _x_center_for(col_id: int, lns: list) -> float | None:
-        xs = [ln.bbox[0] for ln in lns
-              if int(getattr(ln, "grid_col", -1)) == col_id]
-        return (sum(xs) / len(xs)) if xs else None
-
-    # Candidate headers: >=3 distinct x-bands of stub cells (systematic,
-    # not coincidental). Furniture rows at grid 0-2 never head a group.
-    out: list[tuple[MatrixedGroup, list]] = []
-    claimed: set[int] = set()
-    headers: list[tuple[int, list[int], list, list]] = []
-    for r in sorted(by_row.keys()):
-        if r < MATRIXED_FURNITURE_TOP_ROWS:
-            continue
-        lns = by_row[r]
-        if len(lns) < 2 or not all(_stub_ok(ln) for ln in lns):
-            continue
-        cols = _cols_of(lns)
-        if len(cols) >= MATRIXED_MIN_COLS:
-            # Header may split across two adjacent grid rows (page8:
-            # 'Desired Constant' above 'Quantity Equation (Known) Measured').
-            # Absorb the row above when it holds >=2 stubs sharing bands.
-            pre: list = []
-            pr = r - 1
-            if pr in by_row and pr >= MATRIXED_FURNITURE_TOP_ROWS:
-                plns = by_row[pr]
-                if (len(plns) >= 2 and all(_stub_ok(ln) for ln in plns)
-                        and not any(id(ln) in claimed for ln in plns)):
-                    pcols = _cols_of(plns)
-                    if len(pcols) >= 2:
-                        shared_pre = sum(
-                            1 for c in pcols
-                            if c in cols or any(
-                                abs((_x_center_for(c, plns) or 0.0)
-                                    - (_x_center_for(c0, lns) or 0.0)) <= snap
-                                for c0 in cols
-                                if _x_center_for(c, plns) is not None
-                                and _x_center_for(c0, lns) is not None))
-                        if shared_pre >= 2:
-                            pre = list(plns)
-                            cols = sorted(set(cols) | set(pcols))
-            headers.append((r, cols, pre + list(lns), pre))
-    for header_row, cols0, row0, pre in headers:
-        if any(id(ln) in claimed for ln in row0):
-            continue
-        # Contiguous data rows only (dr == 1): a sentence, bullet, or long
-        # line closes the group — the body must not leak in (page8 Q stems).
-        data_rows: list[int] = []
-        r = header_row + 1
-        while r in by_row:
-            lns = by_row[r]
-            if (not lns or len(lns) < 1
-                    or not all(_stub_ok(ln) for ln in lns)):
-                break
-            shared = 0
-            for c in _cols_of(lns):
-                xc = _x_center_for(c, lns)
-                if xc is None:
-                    continue
-                if c in cols0:
-                    shared += 1
-                    continue
-                for c0 in cols0:
-                    xc0 = _x_center_for(c0, row0)
-                    if xc0 is not None and abs(xc - xc0) <= snap:
-                        shared += 1
-                        break
-            if shared < 2:
-                break
-            if any(id(ln) in claimed for ln in lns):
-                break
-            data_rows.append(r)
-            r += 1
-        if not data_rows:
-            continue
-        cand_lines = list(row0)
-        for dr in data_rows:
-            cand_lines.extend(by_row[dr])
-        try:
-            cx0 = min(float(ln.bbox[0]) for ln in cand_lines)
-            cy0 = min(float(ln.bbox[1]) for ln in cand_lines)
-            cx1 = max(float(ln.bbox[2]) for ln in cand_lines)
-            cy1 = max(float(ln.bbox[3]) for ln in cand_lines)
-        except Exception:
-            continue
-        cand_bbox = (cx0, cy0, cx1, cy1)
-        # Real TABLEs win: overlap with a verified lattice region vetoes.
-        vetoed = False
-        for reg in table_regions:
-            try:
-                rb = reg.get("bbox") if isinstance(reg, dict) else reg
-                if rb is None:
-                    continue
-                if not (float(rb[3]) < cy0 or float(rb[1]) > cy1):
-                    # Same band: check x overlap too (fraction of candidate).
-                    ov = (min(float(rb[2]), cx1) - max(float(rb[0]), cx0))
-                    if ov > matrixed_overlap(cx1 - cx0):
-                        vetoed = True
-                        break
-            except Exception:
-                continue
-        if vetoed:
-            continue
-        # 2x2 minimum: header + >=1 data row, >=2 filled columns.
-        if len(data_rows) < 1:
-            continue
-        if not _rule_cross_verified(cand_bbox, h_rules or [], v_rules or []):
-            continue  # aligned text with no dividing rules: stay flow
-        for ln in cand_lines:
-            claimed.add(id(ln))
-        # Build columns as distinct grid_col ids involved (sorted by x).
-        all_cols = sorted(set(cols0) | {
-            int(getattr(ln, "grid_col", -1)) for dr in data_rows
-            for ln in by_row[dr] if int(getattr(ln, "grid_col", -1)) >= 0})
-        x_bands: list[tuple[float, float]] = []
-        col_to_idx: dict[int, int] = {}
-        for c in all_cols:
-            lns = [ln for ln in cand_lines if int(getattr(ln, "grid_col", -1)) == c]
-            if not lns:
-                continue
-            bx0 = min(float(ln.bbox[0]) for ln in lns)
-            bx1 = max(float(ln.bbox[2]) for ln in lns)
-            x_bands.append((bx0, bx1))
-            col_to_idx[c] = len(x_bands) - 1
-        if len(x_bands) < 2:
-            for ln in cand_lines:
-                claimed.discard(id(ln))
-            continue
-        grid_rows = (([header_row - 1] if pre else []) + [header_row]
-                     + data_rows)
-        row_bands = [(min(float(ln.bbox[1]) for ln in by_row[r]),
-                      max(float(ln.bbox[3]) for ln in by_row[r]))
-                     for r in grid_rows]
-        cells: list[list[str]] = [["" for _ in x_bands] for _ in grid_rows]
-        row_idx = {r: i for i, r in enumerate(grid_rows)}
-        for ln in cand_lines:
-            rr = int(getattr(ln, "grid_row", -1))
-            cc = int(getattr(ln, "grid_col", -1))
-            if rr not in row_idx:
-                continue
-            ci = col_to_idx.get(cc)
-            if ci is None:
-                xc = float(ln.bbox[0])
-                ci = min(range(len(x_bands)),
-                         key=lambda i: abs(x_bands[i][0] - xc))
-                if abs(x_bands[ci][0] - xc) > snap:
-                    continue
-            ri = row_idx[rr]
-            txt = ln.text.strip()
-            cells[ri][ci] = (cells[ri][ci] + " " + txt).strip() if cells[ri][ci] else txt
-        # Two-tier header: a split header row (page8 'Desired Constant'
-        # above 'Quantity Equation (Known) Measured') merges per column
-        # into the header row so the canonical table has no blank heads.
-        if pre and len(cells) >= 2:
-            merged_head = [
-                (cells[0][i] + " " + cells[1][i]).strip()
-                for i in range(len(x_bands))
-            ]
-            cells = [merged_head] + cells[2:]
-            grid_rows = grid_rows[1:]
-            row_bands = row_bands[1:]
-        try:
-            bx0 = min(b[0] for b in x_bands)
-            bx1 = max(b[1] for b in x_bands)
-            by0 = min(b[0] for b in row_bands)
-            by1 = max(b[1] for b in row_bands)
-        except Exception:
-            bx0, bx1, by0, by1 = cx0, cx1, cy0, cy1
-        group = MatrixedGroup(bbox=(bx0, by0, bx1, by1), x_bands=x_bands,
-                              grid_rows=grid_rows, row_bands=row_bands,
-                              cells=cells)
-        out.append((group, cand_lines))
-    return out
 
 
 # A stub value never ends with one of these: prepositions, conjunctions,
@@ -4380,648 +4078,6 @@ def _lane_count(piece: list) -> int:
     return lanes
 
 
-def _mg_interior_verticals(bbox, v_rules) -> bool:
-    """True when a vertical rule crosses the group's middle strictly inside.
-
-    Frame edges ride the bbox boundary (strict inequality excludes them);
-    only a divider crossing the vertical middle counts. A short tick that
-    never spans the middle is debris, not a column separator.
-    """
-    try:
-        gx0, gy0, gx1, gy1 = (float(v) for v in bbox)
-    except (TypeError, ValueError):
-        return True  # unknown geometry: keep the verified grid
-    if gx1 <= gx0 or gy1 <= gy0:
-        return True
-    midy = (gy0 + gy1) / 2.0
-    for rule in v_rules or []:
-        try:
-            x, y0, y1 = float(rule[0]), float(rule[1]), float(rule[2])
-        except (TypeError, ValueError, IndexError):
-            continue
-        if gx0 < x < gx1 and y0 < midy < y1:
-            return True
-    return False
-
-
-def _rule_levels(h_rules, bx0: float, bx1: float) -> list[float]:
-    """Rule y-levels with a midpoint inside the group x-range.
-
-    Levels cluster by the rules' own thickness (data's print weight, no
-    constant): coincident sub-rules from tiled underlines share a level.
-    """
-    ys: list[tuple[float, float]] = []
-    for rule in h_rules or []:
-        try:
-            x0, y, x1, th = (float(rule[0]), float(rule[1]),
-                             float(rule[2]), float(rule[3]))
-        except (TypeError, ValueError, IndexError):
-            continue
-        if bx0 <= (x0 + x1) / 2.0 <= bx1:
-            ys.append((y, max(th, 0.0)))
-    ys.sort()
-    levels: list[float] = []
-    for y, th in ys:
-        if levels and abs(y - levels[-1]) <= max(th, 0.0):
-            continue
-        levels.append(y)
-    return levels
-
-
-def _comma_join_boxes(boxes: list) -> list:
-    """Merge daylight runs bridged by a bare comma (intra-cell pair joiner).
-
-    's , s-'-style unit pairs print daylight around the comma, but the
-    comma proves one cell — punctuation never starts a column, so a
-    lone comma run unconditionally joins its neighbors (no distance
-    gate: the gutter consensus, not a threshold, decides columns).
-    Unions keep every span (ink conservation).
-    """
-    runs = sorted(boxes, key=lambda t: (t[0], t[1]))
-    out: list = []
-    i = 0
-    while i < len(runs):
-        x0, x1, members = runs[i]
-        if len(members) == 1 and (getattr(members[0], "text", "") or "").strip() == ",":
-            if out and i + 1 < len(runs):
-                px0, px1, pm = out[-1]
-                nx0, nx1, nm = runs[i + 1]
-                out[-1] = (px0, nx1, pm + members + nm)
-                i += 2
-                continue
-            if out:
-                px0, px1, pm = out[-1]
-                out[-1] = (px0, x1, pm + members)
-                i += 1
-                continue
-            if i + 1 < len(runs):
-                nx0, nx1, nm = runs[i + 1]
-                out.append((x0, nx1, members + nm))
-                i += 2
-                continue
-        out.append((x0, x1, members))
-        i += 1
-    return out
-
-
-def _trim_empty_edge_levels(levels, lo_li, hi_li, pool, center_y):
-    """Shrink a level window past outer intervals holding no usable ink.
-
-    Pure helper for the edge-chrome rule: a leading/trailing rule with
-    no ink before the next rule is frame chrome, not a table row.
-    Returns (lo, hi) level indices; NaN centers never count as ink.
-    Callers keep bands aligned by level index, never by position.
-    """
-    import math
-
-    _centers = []
-    for ln in pool:
-        try:
-            cy = float(center_y(ln))
-        except (TypeError, ValueError):
-            continue
-        if not math.isnan(cy):
-            _centers.append(cy)
-    if not _centers:
-        return lo_li, hi_li  # no usable positions: unknown, not empty
-
-    def _has_ink(a, b):
-        return any(a < cy <= b for cy in _centers)
-
-    lo, hi = lo_li, hi_li
-    while lo + 1 < hi and not _has_ink(levels[lo], levels[lo + 1]):
-        lo += 1
-    while hi - 1 > lo and not _has_ink(levels[hi - 1], levels[hi]):
-        hi -= 1
-    return lo, hi
-
-
-def _rebuild_inferred_grid(block, h_rules, h_raw, v_rules, layout, snap,
-                         edge_tol) -> bool:
-    """Rebuild a column-less matrixed group on data-consensus slots.
-
-    Gate: ruled rows with zero interior verticals (columns have no ink).
-    Row bands come from h-rule levels; slots from a global vertical-edge
-    consensus over content boxes (never spaces); boxes land by
-    containment, boundary-crossers become colspans, recurrent interior
-    edges split sub-columns. Header/top bands the group missed are
-    pulled in under single ownership. Two tolerances, both existing:
-    snap (line-step scale) for frame/row checks, edge_tol (column-
-    assign x snap) for boundary clustering. Returns True when rebuilt.
-    """
-    from learning_platform.pipeline.document import inferred_grid as _ig
-
-    mg = getattr(block, "matrixed_group", None)
-    if mg is None:
-        return False
-    try:
-        bx0, by0, bx1, by1 = (float(v) for v in mg.bbox)
-    except (TypeError, ValueError):
-        return False
-    if _mg_interior_verticals(mg.bbox, v_rules):
-        return False  # real grid: the verified bands stand
-    try:
-        tol = float(snap) if snap and float(snap) > 0 else 0.0
-        edge_tol = float(edge_tol) if edge_tol and float(edge_tol) > 0 else 0.0
-    except (TypeError, ValueError):
-        tol, edge_tol = 0.0, 0.0
-    if tol <= 0 or edge_tol <= 0:
-        return False
-    levels = _rule_levels(h_rules, bx0, bx1)
-    if len(levels) < 2:
-        return False
-    # Bottom edge: content past the last rule (luminous intensity) has no
-    # closing rule. The verified group's own extent bounds the table —
-    # that bbox survived rule verification and furniture vetoes already.
-    if by1 > levels[-1]:
-        levels = list(levels) + [by1]
-
-    def _center_y(ln) -> float:
-        try:
-            return (float(ln.bbox[1]) + float(ln.bbox[3])) / 2.0
-        except (TypeError, IndexError):
-            return float("nan")
-
-    def _center_x(ln) -> float:
-        try:
-            return (float(ln.bbox[0]) + float(ln.bbox[2])) / 2.0
-        except (TypeError, IndexError):
-            return float("nan")
-
-    def _usable(ln) -> bool:
-        try:
-            if not (ln.text or "").strip():
-                return False
-        except AttributeError:
-            return False
-        if getattr(ln, "furniture_role", "none") != "none":
-            return False
-        cx = _center_x(ln)
-        return bx0 <= cx <= bx1
-
-    owned = [ln for ln in (block.lines or []) if _usable(ln)]
-    # Pullable: same-band lines from prose/heading blocks (header and
-    # top rows the group missed). TABLE/FIGURE/matrixed/lined groups
-    # and equation sets are never reconsidered.
-    _pull_kinds = (BlockKind.PROSE, BlockKind.HEADING, BlockKind.BULLET_LIST)
-    extra: list = []
-    for _col in layout.columns:
-        for _b in _col.blocks:
-            if _b is block or _b.kind not in _pull_kinds:
-                continue
-            for ln in _b.lines or []:
-                if _usable(ln):
-                    extra.append((_b, ln))
-    pool = list(owned) + [ln for _, ln in extra]
-
-    # ---- Clean-slate grid (user rule): end-to-end rules are the rows.
-    # 1. TRUE ROWS: a level whose raw segments jointly cover the content
-    #    width (chain test, edge_tol) is a row boundary, full stop. Rows
-    #    split directly at those levels — no band/group/sub-row tiers.
-    # 2. COLUMNS: global edge consensus over row contents (existing).
-    # 3. PARTIALS: a non-boundary run spanning >=1 full slot width splits
-    #    only the slots it covers (sub-rows); uncovered slots span with
-    #    pooled ink. Runs contained in one slot (vincula, minus, ticks)
-    #    are cell-internal — never a boundary.
-    # 4. FRAME: outer levels bounding empty intervals are chrome.
-    # Horizontal structure from lines (+slot geometry) only — ink never
-    # creates or destroys a row.
-    all_bands: list[list] = []
-    all_bids: list[int] = []
-    for i in range(1, len(levels)):
-        members = [ln for ln in pool
-                   if levels[i - 1] < _center_y(ln) <= levels[i]]
-        if members:
-            all_bands.append(members)
-            all_bids.append(i - 1)
-    if not all_bands:
-        return False
-    _span_xs: list[float] = []
-    for members in all_bands:
-        for ln in members:
-            for s in ln.spans or []:
-                if (s.text or "").strip():
-                    try:
-                        _span_xs.append(float(s.bbox[0]))
-                        _span_xs.append(float(s.bbox[2]))
-                    except (TypeError, IndexError):
-                        continue
-    if not _span_xs:
-        return False
-    _cx0, _cx1 = min(_span_xs), max(_span_xs)
-    # Runs/segments per level (lines only): stitched runs plus the raw
-    # tile segments behind them. Single source of truth for tile votes,
-    # boundary tests and scoped splits below.
-    _runs_at: dict[int, list] = {}
-    _segs_at: dict[int, list] = {}
-    for li in range(len(levels)):
-        _ly = float(levels[li])
-        _runs_at[li] = [r for r in (h_rules or [])
-                        if abs(float(r[1]) - _ly) <= max(float(r[3]), 0.0)
-                        and bx0 <= (float(r[0]) + float(r[2])) / 2.0 <= bx1]
-        _ss: list[tuple[float, float]] = []
-        for rule in h_raw or []:
-            try:
-                rx0, ry, rx1, rth = (float(rule[0]), float(rule[1]),
-                                    float(rule[2]), float(rule[3]))
-            except (TypeError, ValueError, IndexError):
-                continue
-            if rx1 - rx0 <= 0:
-                continue
-            if abs(ry - _ly) > max(rth, 0.0):
-                continue
-            if not (bx0 <= (rx0 + rx1) / 2.0 <= bx1):
-                continue
-            _ss.append((rx0, rx1))
-        _ss.sort()
-        _segs_at[li] = _ss
-    # Joint cover (chain test): segments bridging the content width with
-    # only edge_tol daylight are one end-to-end rule, tiled or solid.
-    def _joint_cover(li) -> bool:
-        _cur, _ok = _cx0, False
-        for sx0, sx1 in _segs_at.get(li, []):
-            if sx0 > _cur + edge_tol:
-                break
-            _cur = max(_cur, sx1)
-        else:
-            _ok = _cur >= _cx1 - edge_tol
-        return _ok
-    _level_edges: dict[int, list[float]] = {}
-    for li in range(len(levels)):
-        _level_edges[li] = sorted(
-            {max(sx0, _cx0) for sx0, _ in _segs_at.get(li, [])} |
-            {min(sx1, _cx1) for _, sx1 in _segs_at.get(li, [])}) \
-            if _joint_cover(li) else []
-    # Frame trim (user rule): outer levels bounding empty intervals are
-    # chrome. Then the table extent: rows intersecting the verified
-    # group plus >=2-line neighbors (titles/footnotes stay out).
-    _tlo, _thi = _trim_empty_edge_levels(levels, 0, len(levels) - 1,
-                                         pool, _center_y)
-    _hard = {li for li in range(_tlo, _thi + 1) if _level_edges.get(li)}
-    _bounds = sorted(set([_tlo] + sorted(_hard) + [_thi]))
-    rows: list = []  # (top_li, bot_li, members)
-    for k in range(len(_bounds) - 1):
-        t, b = _bounds[k], _bounds[k + 1]
-        members = [ln for ln in pool
-                   if levels[t] < _center_y(ln) <= levels[b]]
-        if members:
-            rows.append((t, b, members))
-    if not rows:
-        return False
-    core = [ri for ri, (_, _, members) in enumerate(rows)
-            if any(by0 <= _center_y(ln) <= by1 for ln in members)]
-    if not core:
-        return False
-    lo, hi = min(core), max(core)
-    while lo - 1 >= 0 and len(rows[lo - 1][2]) >= 2:
-        lo -= 1
-    while hi + 1 < len(rows) and len(rows[hi + 1][2]) >= 2:
-        hi += 1
-    rows = rows[lo:hi + 1]
-    while len(rows) > 1 and len(rows[0][2]) < 2:
-        rows.pop(0)
-    while len(rows) > 1 and len(rows[-1][2]) < 2:
-        rows.pop()
-    if not rows:
-        return False
-    # Dropped edge chrome, for the record (trimmed levels excluded from
-    # emitted rule segments below).
-    _dropped_edge_levels = (
-        [float(levels[li]) for li in range(0, _tlo)]
-        + [float(levels[li]) for li in range(_thi + 1, len(levels))])
-
-    row_boxes: list[list] = []
-    for _t, _b, members in rows:
-        items: list = []
-        for ln in members:
-            for s in ln.spans or []:
-                if (s.text or "").strip():
-                    try:
-                        items.append((float(s.bbox[0]), float(s.bbox[2]), s))
-                    except (TypeError, IndexError):
-                        continue
-        items = _comma_join_boxes([(x0, x1, [p]) for x0, x1, p in items])
-        row_boxes.append(items)
-    if not any(row_boxes):
-        return False
-    xs = [x for row in row_boxes for x, _, _ in row]
-    xs += [x for row in row_boxes for _, x, _ in row]
-    # Tile-edge votes per row (own top/bottom levels only).
-    row_rule_xs: list[list[float]] = []
-    for _t, _b, _ in rows:
-        row_rule_xs.append(_level_edges.get(_t, [])
-                           + _level_edges.get(_b, []))
-    res = _ig.infer_slots(row_boxes, min(xs), max(xs), edge_tol,
-                          row_rule_xs=row_rule_xs)
-    slots = res["slots"]
-    if len(slots) < 2:
-        return False  # no columns evidenced: keep the verified grid
-
-    assign, spans = res["assign"], res["spans"]
-    # union_slot maps each union (by id) to its leftmost slot.
-    union_slot: dict[int, int] = {}
-    for row in assign:
-        for si, payloads in enumerate(row):
-            for u in payloads:
-                union_slot[id(u)] = si
-    # ---- Scoped splits (user rule step 3): a partial run filling
-    # one-or-more full column widths splits only those columns.
-    def _run_slots(rx0, rx1) -> set:
-        out: set = set()
-        for si, (sa, sb) in enumerate(slots):
-            try:
-                _ov = min(float(rx1), float(sb)) - max(float(rx0), float(sa))
-            except (TypeError, ValueError):
-                continue
-            if _ov > edge_tol:
-                out.add(si)
-        return out
-
-    _soft_runs: dict = {}
-    # Nearest-level attribution for splits: each stitched run votes a
-    # soft cut only at its own level. Inclusive buckets (_runs_at)
-    # bleed fat neighbors into thin levels (name divider 0.48pt into
-    # the 0.44pt-distant vinculum level), promoting vincula to cuts.
-    # Votes, tile edges, and drawn segments keep the inclusive buckets;
-    # only the split decision uses attribution.
-    _own_runs: dict[int, list] = {}
-    if levels:
-        for r in (h_rules or []):
-            try:
-                rx0, ry, rx1, rth = (float(r[0]), float(r[1]),
-                                     float(r[2]), float(r[3]))
-            except (TypeError, ValueError, IndexError):
-                continue
-            if rx1 - rx0 <= 0:
-                continue
-            if not (bx0 <= (rx0 + rx1) / 2.0 <= bx1):
-                continue
-            try:
-                _bi = min(range(len(levels)),
-                          key=lambda li: abs(float(levels[li]) - ry))
-            except (TypeError, ValueError):
-                continue
-            _own_runs.setdefault(_bi, []).append(r)
-    for li in range(_tlo, _thi + 1):
-        if li in _hard:
-            continue
-        _sr = []
-        for r in _own_runs.get(li, []):
-            try:
-                rx0, rx1 = float(r[0]), float(r[2])
-            except (TypeError, ValueError, IndexError):
-                continue
-            if len(_run_slots(rx0, rx1)) >= 2:
-                _sr.append((rx0, rx1))
-        if _sr:
-            _soft_runs[li] = _sr
-    # else: internal-only level (or no runs): never a boundary.
-
-    # Sub-rows: soft levels strictly inside a row split it; a cut applies
-    # per column by slot overlap (lines-only scope). Uncovered columns
-    # always span the cut (rowspan, pooled ink) — no ink votes. Rows
-    # never merge across hard boundaries: cuts live strictly inside one
-    # row, so cross-row spanning is structurally impossible.
-    #
-    # Bar-side assignment (cell scope): a line carrying bound vincula
-    # (ln.bars, observed pre-rebuild) joins the sub-row holding its
-    # bar, not the one holding its center — a stacked stack never
-    # straddles a soft cut. Same-row only; bars from adjacent rows
-    # never pull. Lines without bars keep the center rule verbatim.
-    def _assign_subrow(ln, cy, _edges):
-        _ci = next((c for c in range(len(_edges) - 1)
-                    if levels[_edges[c]] < cy <= levels[_edges[c + 1]]),
-                   None)
-        _best, _bd = None, None
-        try:
-            _cy = float(cy)
-        except (TypeError, ValueError):
-            return _ci
-        for _br in getattr(ln, "bars", None) or []:
-            try:
-                _ry = float(_br[1])
-            except (TypeError, ValueError, IndexError):
-                continue
-            _bi = next((c for c in range(len(_edges) - 1)
-                        if levels[_edges[c]] < _ry <= levels[_edges[c + 1]]),
-                       None)
-            if _bi is None or _bi == _ci:
-                continue
-            _d = abs(_ry - _cy)
-            if _bd is None or _d < _bd:
-                _best, _bd = _bi, _d
-        return _best if _best is not None else _ci
-    _subrows: list = []  # (top_li, bot_li, member lines)
-    _sub_row: list = []  # row idx per sub-row
-    for ri, (_t, _b, members) in enumerate(rows):
-        _cuts = sorted({li for li in _soft_runs if _t < li < _b})
-        _edges = [_t] + _cuts + [_b]
-        _buckets: dict = {}
-        for ln in members:
-            _cy = _center_y(ln)
-            _ai = _assign_subrow(ln, _cy, _edges)
-            if _ai is not None:
-                _buckets.setdefault(_ai, []).append(ln)
-        for c in range(len(_edges) - 1):
-            _mem = _buckets.get(c, [])
-            if _mem:
-                _subrows.append((_edges[c], _edges[c + 1], _mem))
-                _sub_row.append(ri)
-    nsub = len(_subrows)
-    if not nsub:
-        return False
-
-    def _cut_applies(sri, si) -> bool:
-        # Soft cut between sub-row sri-1 and sri: the cut level is the
-        # top edge of sub-row sri. Applies iff a soft run there overlaps
-        # the slot.
-        _li = _subrows[sri][0]
-        for rx0, rx1 in _soft_runs.get(_li, []):
-            try:
-                _ov = min(float(rx1), slots[si][1]) - max(float(rx0), slots[si][0])
-            except (TypeError, ValueError):
-                continue
-            if _ov > edge_tol:
-                return True
-        return False
-
-    # Rowspan: walk sub-rows per slot; merge across cuts that do not
-    # apply in that slot. Hard boundaries never appear inside a row, so
-    # cross-row spanning is impossible; row identity still forces the
-    # split (structural, not voted).
-    _row_spans: list = []
-    _span_top: dict = {}
-    for si in range(len(slots)):
-        top = 0
-        for sri in range(nsub):
-            if sri > 0 and (_sub_row[sri] != _sub_row[sri - 1]
-                             or _cut_applies(sri, si)):
-                if sri - top > 1:
-                    _row_spans.append((top, si, sri - top))
-                top = sri
-            _span_top[(sri, si)] = top
-        if nsub - top > 1:
-            _row_spans.append((top, si, nsub - top))
-    _cell_h = {(r, c): h for r, c, h in _row_spans}
-    # Per-row unions (infer order parallels rows 1:1).
-    def _row_unions(ri):
-        return list(row_boxes[ri])
-    # Colspan records already reference rows; the survivor is the row's
-    # topmost sub-row topping a cell in that slot.
-    _sub_of_row: dict = {}
-    for sri, ri in enumerate(_sub_row):
-        _sub_of_row.setdefault(ri, []).append(sri)
-    _sub_spans = []
-    for r, s, w in spans:
-        try:
-            _ri, _si, _w = int(r), int(s), int(w)
-        except (TypeError, ValueError):
-            continue
-        if not (0 <= _ri < len(row_boxes) and 0 <= _si < len(slots)):
-            continue
-        _tops = [sri for sri in _sub_of_row.get(_ri, [])
-                 if _span_top.get((sri, _si), sri) == sri]
-        if not _tops:
-            continue  # row fully covered here: no survivor to widen
-        _sub_spans.append((min(_tops), _si, _w))
-    new_cells: list[list[str]] = [["" for _ in slots] for _ in range(nsub)]
-    for sri in range(nsub):
-        for si in range(len(slots)):
-            if _span_top.get((sri, si), sri) != sri:
-                continue  # filler under a rowspan survivor
-            h = _cell_h.get((sri, si), 1)
-            spans_pool = []
-            for k in range(h):
-                if sri + k >= nsub:
-                    break
-                _ra, _rz, _rmem = _subrows[sri + k]
-                _ri = _sub_row[sri + k]
-                for ln in _rmem:
-                    for s in ln.spans or []:
-                        # Slot via the row's unions (identity scan); the
-                        # sub-row owns only its member lines, so soft cuts
-                        # are respected even when a union spans the cut.
-                        for _, _, u in _row_unions(_ri):
-                            if any(sp is s for sp in u):
-                                if union_slot.get(id(u)) == si:
-                                    spans_pool.append(s)
-                                break
-            spans_pool.sort(key=lambda s: (float(s.bbox[0]), float(s.bbox[1])))
-            new_cells[sri][si] = "".join((s.text or "") for s in spans_pool)
-    new_lines: list = []
-    pulled_ids: set[int] = set()
-    for sri, (_a, _z, members) in enumerate(_subrows):
-        _ri = _sub_row[sri]
-        # Emit lines: whole lines stay whole; multi-slot lines split.
-        # grid_row stamps the sub-row (visual row after soft splits).
-        for ln in members:
-            touched: dict[int, list] = {}
-            for s in ln.spans or []:
-                # find this span's union slot
-                for _, _, u in _row_unions(_ri):
-                    if any(sp is s for sp in u):
-                        si = union_slot.get(id(u))
-                        if si is not None:
-                            touched.setdefault(si, []).append(s)
-                        break
-            if len(touched) <= 1:
-                ln.grid_row = sri
-                new_lines.append(ln)
-                pulled_ids.add(id(ln))
-            else:
-                for si in sorted(touched):
-                    part = sorted(touched[si],
-                                  key=lambda s: (float(s.bbox[0]),
-                                                 float(s.bbox[1])))
-                    xs0 = [float(s.bbox[0]) for s in part]
-                    xs1 = [float(s.bbox[2]) for s in part]
-                    ys0 = [float(s.bbox[1]) for s in part]
-                    ys1 = [float(s.bbox[3]) for s in part]
-                    new_lines.append(Line(
-                        spans=list(part),
-                        bbox=(min(xs0), min(ys0), max(xs1), max(ys1)),
-                        grid_row=sri, grid_col=int(getattr(ln, "grid_col", -1)),
-                        is_display_math=bool(getattr(ln, "is_display_math", False)),
-                        has_math=bool(getattr(ln, "has_math", False)),
-                        symbol_ink=bool(getattr(ln, "symbol_ink", False)),
-                        reading_index=int(getattr(ln, "reading_index", -1)),
-                        stream_index=int(getattr(ln, "stream_index", -1)),
-                        bars=[b for b in (getattr(ln, "bars", []) or [])
-                              if min(xs0) <= (b[0] + b[2]) / 2.0 <= max(xs1)]))
-                pulled_ids.add(id(ln))
-    # Move pulled lines out of their source blocks (single owner).
-    for _col in layout.columns:
-        for _b in _col.blocks:
-            if _b is block or _b.kind == BlockKind.TABLE:
-                continue
-            _b.lines[:] = [ln for ln in _b.lines if id(ln) not in pulled_ids]
-        _col.blocks[:] = [b for b in _col.blocks
-                          if b.lines or b.kind in (BlockKind.FIGURE,
-                                                   BlockKind.TABLE)]
-    new_lines.sort(key=lambda ln: (float(ln.bbox[1]), float(ln.bbox[0])))
-    try:
-        xs0 = [float(ln.bbox[0]) for ln in new_lines]
-        xs1 = [float(ln.bbox[2]) for ln in new_lines]
-        ys0 = [float(ln.bbox[1]) for ln in new_lines]
-        ys1 = [float(ln.bbox[3]) for ln in new_lines]
-    except (TypeError, IndexError):
-        return False
-    mg.x_bands = [(float(a), float(b)) for a, b in slots]
-    mg.cells = new_cells
-    mg.grid_rows = list(range(nsub))
-    mg.row_bands = [(float(levels[_subrows[sri][0]]),
-                     float(levels[_subrows[sri][1]]))
-                    for sri in range(nsub)]
-    mg.cell_spans = [(int(r), int(s), int(w)) for r, s, w in _sub_spans
-                     if 0 <= r < len(new_cells) and 0 <= s < len(slots)]
-    # Rowspan records (top sub-row, slot, height): uncovered columns
-    # always span soft cuts (lines-only scope, pooled ink).
-    mg.row_spans = [(int(r), int(s), int(h)) for r, s, h in _row_spans]
-    # Cell bar map (the ledger's evidence end): stitched runs strictly
-    # inside a sub-row band belong to the cells they overlap. Cut
-    # levels are sub-row edges by construction, so dividers belong to
-    # no cell; internal levels hold vincula. Nearest-level attribution
-    # (above) keeps fat neighbors out. Bar-less pre-rebuild binding
-    # leaves halves split; the map reunites them at admission.
-    _cell_bars: dict = {}
-    for sri, (_sa, _sb, _smem) in enumerate(_subrows):
-        for li in range(_sa + 1, _sb):
-            for r in _own_runs.get(li, []):
-                try:
-                    rx0, ry, rx1 = float(r[0]), float(r[1]), float(r[2])
-                    _rth = float(r[3])
-                except (TypeError, ValueError, IndexError):
-                    continue
-                for si in _run_slots(rx0, rx1):
-                    _cell_bars.setdefault((int(sri), int(si)), []).append(
-                        (rx0, ry, rx1, _rth))
-    mg.cell_bars = _cell_bars
-    mg.inferred = True
-    # Observed rule segments in the used row range (trimmed edges
-    # excluded): the UI draws exactly these, never inferred interiors.
-    _seg_lo = max(rows[0][0], _tlo)
-    _seg_hi = min(rows[-1][1], _thi)
-    mg.rule_segments = []
-    for li in range(_seg_lo, _seg_hi + 1):
-        try:
-            _ly = float(levels[li])
-        except (TypeError, ValueError, IndexError):
-            continue
-        for r in _runs_at.get(li, []):
-            try:
-                mg.rule_segments.append((float(r[0]), _ly, float(r[2])))
-            except (TypeError, ValueError, IndexError):
-                continue
-    # Outer frame: the grid's own bbox boundary. The extractor drops the
-    # hairline frame rects (no vertical rules survive), but the framed
-    # look is observed on the page — the UI draws the bbox edge, never
-    # any inferred interior.
-    mg.outer_frame = True
-    block.lines = new_lines
-    block.bbox = (min(xs0), min(ys0), max(xs1), max(ys1))
-    block.grid_row0 = 0
-    block.grid_row1 = nsub - 1
-    return True
 
 
 def _rowonly_groups(lines: list, table_regions, art_boxes, med_h: float) -> list:
@@ -5148,6 +4204,39 @@ def _rowonly_groups(lines: list, table_regions, art_boxes, med_h: float) -> list
             groups.append((RowonlyMatrixedGroup(
                 bbox=(bx0, by0, bx1, by1), grid_rows=grid_rows,
                 row_bands=row_bands, rows=texts), list(piece)))
+    # Ink ledger, rowonly formation: each involved line has exactly one
+    # owner (no double-claim across stacks) and no stack line was
+    # mutated while grouping. Lines the filters reject (display math,
+    # symbols, furniture, non-stubs, debris) stay in flow by design —
+    # the census records involved vs input counts so the remainder is
+    # visible, never silent.
+    try:
+        _rseen: dict = {}
+        for _g, _pc in groups:
+            for _ln in _pc or []:
+                try:
+                    _rseen.setdefault(id(_ln), []).append(_g)
+                except Exception:  # noqa: BLE001 — unhashable leaf
+                    continue
+        for _g, _pc in groups:
+            _rrep = audit_ink(snapshot_ink(_pc), {"rows": list(_pc or [])})
+            for _ln in _pc or []:
+                try:
+                    if len(_rseen.get(id(_ln), [])) > 1:
+                        _rrep["duplicates"].append(
+                            {"at": "formation", **_ink_tag(_ln)})
+                except Exception:  # noqa: BLE001 — keep the report
+                    continue
+            _rrep["clean"] = not any(_rrep[k] for k in
+                                     ("unowned", "duplicates", "foreign",
+                                      "scattered", "moved",
+                                      "span_missing"))
+            try:
+                _g.audit["formation"] = _rrep
+            except (TypeError, AttributeError):
+                pass
+    except Exception:  # noqa: BLE001 — ledger never blocks grouping
+        pass
     return groups
 
 
@@ -5190,13 +4279,13 @@ def _add_art_blocks(page, layout: PageLayout, width: float, height: float,
     # No TABLE kind arrives anymore (frames release upstream; the
     # lattice provider owns real tables), so no normalization needed.
     kept2: list = []
-    for box, kind, _strokes, _img, _head, _tail in kept:
+    for box, kind, _strokes, _img in kept:
         if kind == BlockKind.FIGURE and any(
             strictly_inside(box, kb)
-            for kb, kk, _s, _i, _h, _t in kept if kb != box and kk == BlockKind.FIGURE
+            for kb, kk, _s, _i in kept if kb != box and kk == BlockKind.FIGURE
         ):
             continue  # inner image covered by its art's render
-        kept2.append((box, kind, _strokes, _img, _head, _tail))
+        kept2.append((box, kind, _strokes, _img))
     def _art_column(box: tuple) -> int:
         # Art belongs to the column its center falls in — never default
         # to column 0 (rail). A figure at x=365 centered in the body is
@@ -5216,7 +4305,7 @@ def _add_art_blocks(page, layout: PageLayout, width: float, height: float,
                 best, best_d = i, d
         return best
 
-    for box, kind, _strokes, _img, _head, _tail in kept2:
+    for box, kind, _strokes, _img in kept2:
         rows, cols, cells = 0, 0, []
         if kind == BlockKind.TABLE:
             for reg in table_regions:
@@ -5227,11 +4316,9 @@ def _add_art_blocks(page, layout: PageLayout, width: float, height: float,
         layout.columns[_art_column(box)].blocks.append(
             Block(kind=kind, bbox=box, role_confidence=ROLE_CONF_UNRESOLVED, unresolved=True,
                    table_rows=rows, table_cols=cols, table_cells=cells,
-                   art_strokes=int(_strokes or 0), art_image=bool(_img),
-                   arrow_head=tuple(float(v) for v in (_head or ())),
-                   arrow_tail=tuple(float(v) for v in (_tail or ()))))
+                   art_strokes=int(_strokes or 0), art_image=bool(_img)))
     for reg in table_regions:
-        if not any(_iou(reg["bbox"], kb) > ART_REGION_OVERLAP_RATIO for kb, _kk, _ks, _ki, _kh, _kt in kept):
+        if not any(_iou(reg["bbox"], kb) > ART_REGION_OVERLAP_RATIO for kb, _kk, _ks, _ki in kept):
             layout.columns[_art_column(reg["bbox"])].blocks.append(
                 Block(kind=BlockKind.TABLE, bbox=reg["bbox"],
                        role_confidence=ROLE_CONF_UNRESOLVED, unresolved=True,

@@ -70,6 +70,12 @@ class Span(BaseModel):
     # Empty = unmatched (mock pages, extraction skew) → span-box fallback.
     # Token subdivision packs inside these boxes and never crosses one.
     word_boxes: list = Field(default_factory=list)
+    # Native word index into the segment line's word list (-1 unknown).
+    # Assigned only when the span's x-range sits strictly inside exactly
+    # one native word (same-word grouping is extractor ground truth, so
+    # script attachment consults it before geometry). Survivable through
+    # model_copy like every other field.
+    word_id: int = -1
     furniture_role: Literal["none", "header", "footer", "rail"] = "none"  # Pass-0 furniture mark (like script_role)
 
 
@@ -125,6 +131,10 @@ class MatrixedGroup(BaseModel):
     grid_rows: list[int] = Field(default_factory=list)
     # Row y intervals paired with grid_rows (optional, page points).
     row_bands: list[tuple[float, float]] = Field(default_factory=list)
+    # Ink ledger (table_builder audit): per-phase accounting reports
+    # {"formation": {...}, "split": {...}, "rebuild": {...}}. Additive
+    # only — never read by layout logic, only by tests and the UI.
+    audit: dict = Field(default_factory=dict)
     # Row-major cell text aligned to (grid_rows × x_bands), empty string for blanks.
     cells: list[list[str]] = Field(default_factory=list)
 
@@ -154,16 +164,23 @@ class MatrixedGroup(BaseModel):
     # the slots they cover (lines-only scope); uncovered columns always
     # span — never an ink vote.
     row_spans: list[tuple[int, int, int]] = Field(default_factory=list)
+    # Vertical cell-split items keyed by explicit box number
+    # (grid_row, band, sub_index): ordered sub-cell Line lists from
+    # _split_cell. Absent key = pooled cell (never partial items).
+    # Grid dims, stamps, and bands stay byte-identical; the store only
+    # records which existing lines belong to which sub-cell, in place.
+    cell_items: dict = Field(default_factory=dict)
     # Per-cell geometric bars as {(sub-row, slot): [(x0, y, x1)]}:
     # stitched runs strictly inside the sub-row band, overlapping the
     # slot. Cut-level rules belong to no cell (row dividers, never
     # vincula). Lets admission see bars the pre-rebuild binder missed
     # when halves sat in different coarse rows — same ink, no stamps.
     cell_bars: dict = Field(default_factory=dict)
-    # Observed rule segments in the used range as (x0, y, x1) in page
-    # points (stitched runs; trimmed chrome excluded): the UI draws
-    # exactly these, never inferred interiors.
-    rule_segments: list[tuple[float, float, float]] = Field(default_factory=list)
+    # Observed rule segments in the used range as (x0, y, x1, weight) in
+    # page points (stitched runs incl. paired border ticks, with their
+    # own print weight; trimmed chrome excluded): the UI draws exactly
+    # these, never inferred interiors.
+    rule_segments: list[tuple[float, float, float, float]] = Field(default_factory=list)
     # Outer frame ink observed around the group (for the UI grid contract:
     # faithful rendering draws observed rules, never inferred ones).
     outer_frame: bool = False
@@ -189,6 +206,9 @@ class RowonlyMatrixedGroup(BaseModel):
     row_bands: list[tuple[float, float]] = Field(default_factory=list)
     # One text per row, top-to-bottom order. Never invent or drop rows.
     rows: list[str] = Field(default_factory=list)
+    # Ink ledger (table_builder audit): {"formation": {...}}. Additive
+    # only — never read by layout logic, only by tests and the UI.
+    audit: dict = Field(default_factory=dict)
 
     @property
     def n_rows(self) -> int:
@@ -221,6 +241,17 @@ class Block(BaseModel):
     table_cols: int = 0  # TABLE blocks only: grid cols from the rule lattice
     table_cells: list[list[str]] = Field(default_factory=list)  # row-major cleaned cell text
     table_cell_lines: list = Field(default_factory=list)  # fenced per-cell Lines
+    table_cell_spans: list[tuple[int, int, int]] = Field(default_factory=list)  # (row, col, width): full-width rows span, never split
+    table_cell_rowspans: list[tuple[int, int, int]] = Field(default_factory=list)  # (row, col, height): tall unruled cells span down, never split
+    # Ink ledger (table_builder audit): per-phase accounting reports,
+    # e.g. {"fold": {...}}. Additive only — never read by layout
+    # logic, only by tests and the UI.
+    table_audit: dict = Field(default_factory=dict)
+    # Lattice sub-cells: {(row, col, sub): {"box": [...], "lines": [...]}}.
+    # Written by the column-inference subdivision when a cell holds
+    # unseparated lanes; emit keeps the parent grid (ragged unions are
+    # a later stage), the viewer renders these. Additive only.
+    table_subcells: dict = Field(default_factory=dict)
     # Art provenance (FIGURE blocks only): image-backed art vs connected
     # vector strokes. The emit tick-drop fires only on solitary strokes
     # (art_strokes < 2 without art_image) — connected artwork and raster
@@ -228,12 +259,8 @@ class Block(BaseModel):
     art_strokes: int = 0
     art_image: bool = False
     # Layout envelope (phase 1): zone membership for band/region
-    # grouping; arrow endpoints for callout linkage (FIGURE blocks
-    # whose cluster typed as a callout arrow: head points at the
-    # explained ink, tail at the explaining text). Empty = unset.
+    # grouping. Empty = unset.
     zone_id: str = ""
-    arrow_head: tuple[float, ...] = ()
-    arrow_tail: tuple[float, ...] = ()
     # MATRIXED_GROUP / LINED_FIELD_GROUP blocks only: synthetic homework fields with no re lattice.
     # Columns are text x-bands (snapped at col_snap ±12) and rows are grid_row bands.
     matrixed_group: MatrixedGroup | None = None

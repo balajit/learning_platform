@@ -60,16 +60,25 @@ def _y_overlap(a: Box, b: Box) -> float:
     return min(a[3], b[3]) - max(a[1], b[1])
 
 
-def column_bands(boxes: list[Box], width: float) -> list[list[float]]:
-    """Cluster line left-edges into column bands. Pure x geometry."""
+def column_bands(boxes: list[Box], width: float,
+                 gap: float | None = None) -> list[list[float]]:
+    """Cluster line left-edges into column bands. Pure x geometry.
+
+    `gap` overrides the page-relative split tolerance with an explicit
+    point value (e.g. a measured space multiple); None keeps the
+    page-width rule, so existing callers are byte-identical.
+    """
     xs = sorted({round(b[0]) for b in boxes if b[2] > b[0] and b[3] > b[1]})
     bands: list[list[float]] = []
     cur: list[float] = []
-    gap = COL_GAP_TOL(width)
+    try:
+        _gap = float(gap) if gap is not None else COL_GAP_TOL(width)
+    except (TypeError, ValueError):
+        _gap = COL_GAP_TOL(width)
     for x in xs:
         if not cur:
             cur = [float(x)]
-        elif x - cur[-1] > gap:
+        elif x - cur[-1] > _gap:
             bands.append(cur)
             cur = [float(x)]
         else:
@@ -187,9 +196,10 @@ def refresh_layout_grid(layout) -> None:
             refresh_block_grid(b)
 
 
-def build_page_grid(boxes: list[Box], width: float) -> PageGrid:
+def build_page_grid(boxes: list[Box], width: float,
+                    gap: float | None = None) -> PageGrid:
     boxes = [(float(b[0]), float(b[1]), float(b[2]), float(b[3])) for b in boxes]
-    bands = column_bands(boxes, width)
+    bands = column_bands(boxes, width, gap=gap)
     rows = row_bands(boxes)
     hs = sorted(_h(b) for b in boxes if _h(b) > 0)
     med_h = hs[len(hs) // 2] if hs else 0.0
