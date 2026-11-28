@@ -11,6 +11,7 @@ focused assertion as proof of source fidelity.
 - Current revision at start: `7b5587c4fcd7e9c7fd14a904997450f3f3a1fd40`.
 - Current full suite: `36 failed, 1607 passed, 15 skipped, 12 deselected, 14 warnings`.
 - Current focused table/math/extraction suite: `22 failed, 123 passed, 7 warnings`.
+- Post-checkpoint focused topology/emission/math contracts: `48 passed, 1 warning` across the topology, ledger, synthetic E2E, math-helper, and extraction selections.
 - Current readiness: `NOT READY`.
 - Parent focused comparison: `39 failed, 50 passed, 6 warnings`; OCR model availability differed in the isolated parent worktree, so those results are causality evidence with an environment qualifier.
 
@@ -21,9 +22,9 @@ focused assertion as proof of source fidelity.
 | T-01 | Partially reproduced | `resolve_page()` currently attaches topology; authoritative stage contract remains open. | Existing topology/lifecycle tests | Both runner paths need explicit integration proof. |
 | T-02 | Reproduced limitation | Native merge facts are not fabricated. | Native topology tests | Provider merge coverage remains incomplete. |
 | T-03 | Open | Existing validator distinguishes unresolved findings but not all completeness dimensions. | `test_table_topology.py` | Add extraction/content/confidence validation states. |
-| T-04 | Open | Existing validator checks bounds/overlap/ownership references. | Topology invariant tests | Require exhaustive grid dispositions. |
+| T-04 | Partially corrected | Production-generated topologies now serialize exhaustive logical-coordinate and physical-observation dispositions. | `test_table_topology.py`, `test_table_ledger.py` | Add production runner assertions and explicit missing-disposition negative cases. |
 | T-05 | Partially addressed | Candidate observations are retained by the existing detector. | Table-region tests | Borderless promotion and reconciliation remain open. |
-| T-06 | Reproduced risk | Source coordinates are present in topology-backed emission. | Topology/emission tests | Header/body projection still needs complete mapping coverage. |
+| T-06 | Partially corrected | Canonical projection preserves source columns and retains body rowspan origin after header promotion. | New topology emission regression | Removed-row and multi-header projection cases remain. |
 | T-07 | Open | Existing row remapping handles selected rows but needs span-interruption validation. | Emitter tests | Add removed-row rowspan cases. |
 | T-08 | Reproduced and corrected locally | Native matching now ranks deterministic geometry/dimension evidence and leaves ties unresolved. | Topology/extraction focused suite | Add runner-level competing-candidate integration coverage. |
 | E-01 | Reproduced and corrected locally | Tokenization reads `Span.provenance.source_reference` and transformation IDs. | New real-`Span` tokenizer test | Character-level references still require capture-path coverage. |
@@ -56,15 +57,23 @@ geometry and row/column evidence rather than selected by first list match. Equal
 evidence remains unresolved and falls back to a compatibility projection with
 an explicit `ambiguous-native-table-match` finding.
 
+### Topology disposition accounting and span projection
+
+Production topology constructors now serialize an explicit disposition for
+every logical grid coordinate and every captured physical observation. The
+canonical projection now intersects logical row spans with retained body rows
+instead of retaining a source rowspan that crosses a promoted header boundary.
+Regression coverage proves body source-row ownership and rowspan preservation.
+
 ## Gate status
 
 | Gate | Status | Evidence |
 | --- | --- | --- |
 | G0 — Baseline | Pass with blockers | `table-equation-remediation-baseline.md`, current and parent-focused runs |
 | G1 — Lifecycle | In progress | Current topology call exists in `resolve_page`; runner integration tests still required |
-| G2 — Table topology | In progress | Existing topology contracts pass; exhaustive disposition contract remains open |
+| G2 — Table topology | Partial pass | Production constructors emit exhaustive dispositions; runner-level conservation proof remains |
 | G3 — Detection | Not started | Candidate strategy expansion and fixture coverage remain open |
-| G4 — Table emission | Not started | Projection authority and row-span regression coverage remain open |
+| G4 — Table emission | Partial pass | Header/body source mapping and rowspan regression pass; removed-row projection remains |
 | G5 — Math provenance | Partial pass | Provenance/geometry focused tests pass; capture-path coverage remains open |
 | G6 — Math semantics | Not started | Parser-native ownership and construct registry remain open |
 | G7 — Completeness | Not started | Cell/token production-path accounting remains open |

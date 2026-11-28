@@ -940,9 +940,21 @@ def _topology_cell_projection(block: Block, *, promote_header: bool) -> dict | N
             headers[cell["source_column"]] = cell["content"]
 
     first_body_row = 1 if simple_header else 0
+    projected: list[dict] = []
+    for cell in cells:
+        source_start = cell["row"]
+        source_stop = min(source_rows, source_start + cell["row_span"])
+        retained_start = max(first_body_row, source_start)
+        retained_stop = source_stop
+        if retained_start >= retained_stop:
+            continue
+        projected_cell = dict(cell)
+        projected_cell["row"] = retained_start - first_body_row
+        projected_cell["row_span"] = retained_stop - retained_start
+        projected.append(projected_cell)
     rows = [
-        [cell for cell in cells if cell["row"] == source_row]
-        for source_row in range(first_body_row, source_rows)
+        [cell for cell in projected if cell["row"] == emitted_row]
+        for emitted_row in range(max(0, source_rows - first_body_row))
     ]
     return {
         "headers": headers,

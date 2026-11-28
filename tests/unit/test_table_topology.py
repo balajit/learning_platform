@@ -120,6 +120,38 @@ def test_emission_uses_topology_spans_and_omits_covered_cells() -> None:
     assert row["cells"][1]["metadata"]["source_coordinates"]["column"] == 2
 
 
+def test_header_projection_preserves_body_rowspan_source_origin() -> None:
+    from learning_platform.pipeline.document.models import Block, BlockKind
+    from learning_platform.pipeline.document.table_topology import topology_from_legacy_grid
+
+    block = Block(
+        kind=BlockKind.TABLE,
+        table_rows=3,
+        table_cols=2,
+        table_cells=[["H1", "H2"], ["body", "tail"], ["", "last"]],
+        table_cell_rowspans=[(1, 0, 2)],
+    )
+    block.table_topology = topology_from_legacy_grid(
+        block.table_cells,
+        row_count=3,
+        column_count=2,
+        rowspans=((1, 0, 2),),
+    ).to_dict()
+
+    content = _emit_table(block)
+
+    first_body_cell = content["rows"][0]["cells"][0]
+    assert first_body_cell["row_span"] == 2
+    assert first_body_cell["metadata"]["source_coordinates"] == {
+        "row": 1,
+        "column": 0,
+        "row_span": 2,
+        "col_span": 1,
+        "state": "observed_content",
+        "provenance": "compatibility",
+    }
+
+
 def test_rowspan_and_colspan_can_be_combined() -> None:
     topology = TableTopology(
         rows=3,
@@ -284,6 +316,14 @@ def test_native_table_topology_preserves_physical_source_observations() -> None:
     assert topology.physical_cells[0].source_references == (reference.stable_id,)
     assert topology.cells[0].provenance is ProvenanceKind.NATIVE
     assert topology.cells[0].merge_provenance is None
+    assert topology.coordinate_dispositions == (
+        (0, 0, "logical_cell"),
+        (0, 1, "logical_cell"),
+    )
+    assert topology.physical_dispositions == (
+        (0, 0, "observed_content"),
+        (0, 1, "physical_empty"),
+    )
 
 
 def test_native_table_topology_does_not_assert_compatibility_spans() -> None:

@@ -8,7 +8,7 @@ adopt the contract without changing compatibility projections.
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
@@ -123,11 +123,17 @@ class TableTopology:
     status: str = "valid"
     observation_status: str = "compatibility_projection"
     findings: tuple[TopologyFinding, ...] = ()
+    coordinate_dispositions: tuple[tuple[int, int, str], ...] = ()
+    physical_dispositions: tuple[tuple[int, int, str], ...] = ()
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "cells", tuple(self.cells))
         object.__setattr__(self, "physical_cells", tuple(self.physical_cells))
         object.__setattr__(self, "findings", tuple(self.findings))
+        object.__setattr__(self, "coordinate_dispositions",
+                           tuple(tuple(item) for item in self.coordinate_dispositions))
+        object.__setattr__(self, "physical_dispositions",
+                           tuple(tuple(item) for item in self.physical_dispositions))
 
     def to_dict(self) -> dict[str, object]:
         """Return a JSON-compatible representation with stable ordering."""
@@ -182,6 +188,103 @@ def _rectangle(cell: LogicalTableCell) -> Iterable[tuple[int, int]]:
             yield row, column
 
 
+def _with_dispositions(topology: TableTopology) -> TableTopology:
+    """Attach exhaustive source-grid and physical-observation dispositions."""
+    occupied: dict[tuple[int, int], list[LogicalTableCell]] = {}
+    for cell in topology.cells:
+        for coordinate in _rectangle(cell):
+            occupied.setdefault(coordinate, []).append(cell)
+    coordinates = []
+    for row in range(topology.rows):
+        for column in range(topology.columns):
+            owners = occupied.get((row, column), [])
+            if not owners:
+                disposition = "unresolved"
+            elif any(owner.row == row and owner.column == column for owner in owners):
+                disposition = (
+                    "explicit_logical_absence"
+                    if any(owner.state is CellState.LOGICAL_ABSENCE for owner in owners)
+                    else "logical_cell"
+                )
+            else:
+                disposition = "merged_continuation"
+            coordinates.append((row, column, disposition))
+    physical = tuple(
+        (cell.row, cell.column, cell.state.value)
+        for cell in topology.physical_cells
+    )
+    return replace(
+        topology,
+        coordinate_dispositions=tuple(coordinates),
+        physical_dispositions=physical,
+    )
+
+
+def _validate_dispositions(
+    topology: TableTopology,
+    findings: list[TopologyFinding],
+) -> None:
+    """Validate explicitly supplied conservation records.
+
+    Hand-built compatibility test topologies may omit the records; production
+    constructors populate them through ``_with_dispositions``.
+    """
+    if topology.coordinate_dispositions:
+        expected = {(row, column)
+                    for row in range(topology.rows)
+                    for column in range(topology.columns)}
+        seen: set[tuple[int, int]] = set()
+        allowed = {"logical_cell", "merged_continuation",
+                   "explicit_logical_absence", "unresolved"}
+        for row, column, disposition in topology.coordinate_dispositions:
+            coordinate = (int(row), int(column))
+            if coordinate in seen:
+                findings.append(TopologyFinding(
+                    "duplicate_coordinate_disposition",
+                    "more than one disposition claims a logical grid coordinate",
+                    coordinate,
+                ))
+            seen.add(coordinate)
+            if coordinate not in expected:
+                findings.append(TopologyFinding(
+                    "coordinate_disposition_out_of_bounds",
+                    "coordinate disposition is outside the topology grid",
+                    coordinate,
+                ))
+            if disposition not in allowed:
+                findings.append(TopologyFinding(
+                    "invalid_coordinate_disposition",
+                    "unsupported logical coordinate disposition",
+                    (*coordinate, ),
+                ))
+        for coordinate in sorted(expected - seen):
+            findings.append(TopologyFinding(
+                "missing_coordinate_disposition",
+                "logical grid coordinate has no explicit disposition",
+                coordinate,
+                unresolved=True,
+            ))
+    if topology.physical_dispositions:
+        expected = {(cell.row, cell.column) for cell in topology.physical_cells}
+        seen: set[tuple[int, int]] = set()
+        for row, column, _disposition in topology.physical_dispositions:
+            coordinate = (int(row), int(column))
+            if coordinate in seen:
+                findings.append(TopologyFinding(
+                    "duplicate_physical_disposition",
+                    "more than one disposition claims a physical observation",
+                    coordinate,
+                ))
+            seen.add(coordinate)
+        for coordinate in sorted(expected - seen):
+            findings.append(TopologyFinding(
+                "missing_physical_disposition",
+                "physical observation has no explicit disposition",
+                coordinate,
+                unresolved=True,
+            ))
+
+
 def validate_table_topology(topology: TableTopology) -> TopologyValidation:
     """Validate bounds, ownership, merges, overlaps, and unresolved evidence.
 
@@ -191,6 +294,8 @@ def validate_table_topology(topology: TableTopology) -> TopologyValidation:
     """
     findings: list[TopologyFinding] = list(topology.findings)
     rows, columns = topology.rows, topology.columns
+
+    _validate_dispositions(topology, findings)
 
     if rows < 1:
         findings.append(TopologyFinding("invalid_dimensions", "rows must be positive", (rows,)))
@@ -374,12 +479,12 @@ def topology_from_legacy_grid(
                     reason="compatibility span projection",
                 ) if rowspan > 1 or colspan > 1 else None),
             ))
-    topology = TableTopology(
+    topology = _with_dispositions(TableTopology(
         rows=rows,
         columns=columns,
         cells=tuple(cells_out),
         physical_cells=tuple(physical),
-    )
+    ))
     validation = validate_table_topology(topology)
     return TableTopology(
         rows=rows,
@@ -389,6 +494,8 @@ def topology_from_legacy_grid(
         status="valid" if validation.valid else "unresolved",
         observation_status="compatibility_projection",
         findings=validation.findings,
+        coordinate_dispositions=topology.coordinate_dispositions,
+        physical_dispositions=topology.physical_dispositions,
     )
 
 
@@ -468,13 +575,13 @@ def topology_from_native_table(
             "resolved span proposals were retained separately and not asserted as native merges",
             unresolved=True,
         ))
-    topology = TableTopology(
+    topology = _with_dispositions(TableTopology(
         rows=rows,
         columns=columns,
         cells=tuple(cells_out),
         physical_cells=tuple(physical),
         findings=tuple(findings),
-    )
+    ))
     validation = validate_table_topology(topology)
     return TableTopology(
         rows=rows,
@@ -484,6 +591,8 @@ def topology_from_native_table(
         status="valid" if validation.valid else "unresolved",
         observation_status="native_observed",
         findings=validation.findings,
+        coordinate_dispositions=topology.coordinate_dispositions,
+        physical_dispositions=topology.physical_dispositions,
     )
 
 
