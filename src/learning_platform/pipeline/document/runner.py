@@ -219,6 +219,7 @@ def extract_page_layout(page, abs_path: str,
     per-attempt history for the dry run.
     """
     from learning_platform.pipeline.document.detect import detect_page
+    from learning_platform.pipeline.document.extraction import capture_page
     from learning_platform.pipeline.document.resolve import resolve_page
     from learning_platform.pipeline.document.segment import segment_page
     from learning_platform.pipeline.document.tables import find_table_regions
@@ -475,6 +476,7 @@ async def _process_unit_pages(
 
     from learning_platform.infrastructure.persistence.models.document_units import PAGE_FULL
     from learning_platform.pipeline.document.detect import detect_page
+    from learning_platform.pipeline.document.extraction import capture_page
     from learning_platform.pipeline.document.resolve import resolve_page
     from learning_platform.pipeline.document.segment import segment_page
     from learning_platform.pipeline.document.verify import verify_layout
@@ -499,21 +501,31 @@ async def _process_unit_pages(
     # unchanged. Best-effort: never blocks page processing.
     _doc_units: dict = measure_document_units(abs_path, start, end)
 
-    def one(pno: int) -> PageLayout:
+    def one(pno: int) -> tuple[PageLayout, object]:
         with pymupdf.open(abs_path) as doc:
             page = doc[pno - 1]
-            layout = segment_page(page, doc_units=_doc_units or None)
+            extraction = capture_page(page, str(document_id_for_path(abs_path)), pno)
+            layout = segment_page(
+                page,
+                doc_units=_doc_units or None,
+                doc_id=str(document_id_for_path(abs_path)),
+                extraction_context=extraction,
+            )
             layout = detect_page(layout, page)
             layout = resolve_page(layout, page, toc_titles=toc_by_page.get(pno))
-            return verify_layout(abs_path, layout)
+            return verify_layout(abs_path, layout), extraction
 
-    layouts = await asyncio.gather(*(asyncio.to_thread(one, p) for p in range(start, end + 1)))
-    for layout in layouts:
+    results = await asyncio.gather(*(asyncio.to_thread(one, p) for p in range(start, end + 1)))
+    layouts = [layout for layout, _ in results]
+    for layout, extraction in results:
         await page_repo.upsert_page(  # type: ignore[union-attr]
             process_id,
             layout.page_no,
             unit_id=unit.id,  # type: ignore[union-attr]
             depth=PAGE_FULL,
-            nodes_json={"layout": layout.model_dump(mode="json")},  # type: ignore[arg-type]
+            nodes_json={
+                "layout": layout.model_dump(mode="json"),
+                "extraction": extraction.extraction_dict(),
+            },  # type: ignore[arg-type]
         )
     return list(layouts)

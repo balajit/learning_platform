@@ -1756,7 +1756,7 @@ def _keep_cluster_ids(lines: list, med_h: float) -> list[int]:
 
 
 def segment_page(page, doc_units: dict | None = None,
-                 doc_id=None) -> PageLayout:
+                 doc_id=None, *, extraction_context=None) -> PageLayout:
     """Segment one fitz page into a PageLayout."""
     width, height = float(page.rect.width), float(page.rect.height)
     try:
@@ -1764,17 +1764,23 @@ def segment_page(page, doc_units: dict | None = None,
     except Exception:  # noqa: BLE001
         pno = 0
 
-    raw_blocks = page.get_text("dict").get("blocks", [])
+    if extraction_context is not None:
+        raw_blocks = extraction_context.dict_blocks()
+    else:
+        raw_blocks = page.get_text("dict").get("blocks", [])
     text_blocks = [b for b in raw_blocks if b.get("type", 0) == 0]
     raw_index = {id(b): i for i, b in enumerate(raw_blocks)}
     # Native word atoms once per page (raw block/line coordinates): the
     # span loop below matches them to spans by exact text equality.
     # Mock pages (unit tests) may lack word extraction — empty is fallback.
     words_by_line: dict[tuple[int, int], list] = {}
-    try:
-        word_rows = page.get_text("words") or []
-    except Exception:  # noqa: BLE001 — no word layer means no packing
-        word_rows = []
+    if extraction_context is not None:
+        word_rows = extraction_context.word_rows()
+    else:
+        try:
+            word_rows = page.get_text("words") or []
+        except Exception:  # noqa: BLE001 — no word layer means no packing
+            word_rows = []
     for _w in word_rows:
         try:
             if len(_w) < 8 or not str(_w[4] or "").strip():
@@ -2033,6 +2039,10 @@ def segment_page(page, doc_units: dict | None = None,
                                  if si < len(_word_ids) else -1),
                         provenance=SpanProvenance(
                             block_index=bi, line_index=li, span_index=si,
+                            source_reference=(
+                                extraction_context.span_reference(bi, li, si).stable_id
+                                if extraction_context is not None else None
+                            ),
                             detector=Detector.PYMUPDF, confidence=1.0,
                         ),
                     )
@@ -3613,7 +3623,11 @@ def _collect_art_boxes(page, width: float, height: float,
         _tbands: list[tuple[float, float, float, float]] = []
         _tsizes: list[float] = []
         try:
-            _td = page.get_text("dict")
+            _td = (
+                {"blocks": extraction_context.dict_blocks()}
+                if extraction_context is not None
+                else page.get_text("dict")
+            )
         except Exception:  # noqa: BLE001 — no text layer
             _td = {}
         for _tb in (_td.get("blocks", []) or []):

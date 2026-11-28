@@ -41,6 +41,7 @@ class SpanProvenance(BaseModel):
     block_index: int = 0
     line_index: int = 0
     span_index: int = 0
+    source_reference: str | None = None
     detector: Detector = Detector.PYMUPDF
     confidence: float = 1.0
 
