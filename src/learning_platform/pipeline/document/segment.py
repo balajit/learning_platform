@@ -2889,6 +2889,28 @@ def segment_page(page, doc_units: dict | None = None,
         # Adjacent groups with the same inferred columns are two detection
         # fragments of one ruled table. Merge only contiguous, strongly
         # overlapping fragments; separate tables keep their ownership.
+        try:
+            from learning_platform.pipeline.document.tables import find_frame_boxes
+            _merge_frames = find_frame_boxes(page)
+        except Exception:  # noqa: BLE001 — unframed pages keep current behavior
+            _merge_frames = []
+
+        def _frame_for_group(_bbox):
+            try:
+                _cx = (float(_bbox[0]) + float(_bbox[2])) / 2.0
+                _cy = (float(_bbox[1]) + float(_bbox[3])) / 2.0
+            except (TypeError, ValueError, IndexError):
+                return None
+            candidates = []
+            for _fi, _frame in enumerate(_merge_frames):
+                try:
+                    _fb = tuple(float(value) for value in _frame["bbox"])
+                except (KeyError, TypeError, ValueError):
+                    continue
+                if _fb[0] < _cx < _fb[2] and _fb[1] < _cy < _fb[3]:
+                    candidates.append(((_fb[2] - _fb[0]) * (_fb[3] - _fb[1]), _fi))
+            return min(candidates)[1] if candidates else None
+
         _merged_groups = []
         for _mg, _mlines in sorted(_lg_groups, key=lambda x: x[0].bbox[1]):
             if _merged_groups:
@@ -2898,7 +2920,14 @@ def segment_page(page, doc_units: dict | None = None,
                 _x_overlap = max(0.0, min(_px1, _x1) - max(_px0, _x0))
                 _min_width = max(1.0, min(_px1 - _px0, _x1 - _x0))
                 _same_columns = _prev_mg.n_cols == _mg.n_cols
+                _prev_frame = _frame_for_group(_prev_mg.bbox)
+                _current_frame = _frame_for_group(_mg.bbox)
+                _same_frame = (
+                    not _merge_frames
+                    or (_prev_frame is not None and _prev_frame == _current_frame)
+                )
                 if (_same_columns and _x_overlap / _min_width >= 0.8
+                        and _same_frame
                         and 0 <= _y0 - _py1 <= max(30.0, _lg_snap * 6.0)):
                     _prev_lines_for_merge = list(_prev_lines)
                     _prev_cells_for_merge = list(_prev_mg.cells or [])

@@ -47,7 +47,7 @@
 | F003 | `tests/unit/test_a2_transcribed.py::test_table_a_band_data_matches_transcription` | table transcription | observed; unclassified | A2 transcription |
 | F004 | `tests/unit/test_figure_conditions.py::test_mixed_panel_structured_interiors` | figure classification | observed; unclassified | figure conditions |
 | F005 | `tests/unit/test_figure_conditions.py::test_inline_images_flow_with_text` | figure/text ownership | observed; unclassified | figure conditions |
-| F006 | `tests/unit/test_frame_fence.py::test_two_column_ruled_table_identifies` | table detection | observed; unclassified | frame fence |
+| F006 | `tests/unit/test_frame_fence.py::test_two_column_ruled_table_identifies` | table detection | fixed in current checkpoint; frame-scoped group reconciliation prevents FF from merging with the preceding frame | frame-fence regression |
 | F007 | `tests/unit/test_lattice_subdivide.py::test_geometry_cell_splits_into_four_evidenced_columns` | table subdivision | observed; unclassified | lattice subdivision |
 | F008 | `tests/unit/test_merged_assembly.py::test_page_line_dedupes_overlapped_space_middot` | math assembly | fixed in current checkpoint; focused and full suite no longer fail | preserve source evidence in merged-assembly regression |
 | F009 | `tests/unit/test_merged_assembly.py::test_page_line_seats_fused_unit_middot` | math assembly | fixed in current checkpoint; focused and full suite no longer fail | preserve source evidence in merged-assembly regression |

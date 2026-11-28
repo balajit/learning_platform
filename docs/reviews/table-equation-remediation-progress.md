@@ -97,12 +97,22 @@ The cleanup now remaps all related structures together. A conservation repair
 also recovers observed text at the owning rowspan origin when line splitting
 places it on an interior sub-row.
 
+### Frame-scoped matrixed-group ownership
+
+Matrixed groups with matching columns were previously merged whenever their
+horizontal overlap and vertical gap looked compatible, even when separate
+ruled frames occupied the same page column. Group reconciliation now requires
+the same containing frame when frame evidence is available. The FF
+two-column-table production-path test passes; DD/EE/figure verification remains
+separate and unresolved.
+
 ## Latest remaining failure clusters
 
 The latest full run leaves 27 failures:
 
 - A1/A2 source-backed table extraction and transcription.
-- Frame-fence and lattice subdivision ownership.
+- Lattice subdivision ownership; frame-fence grouping is corrected for the FF
+  two-column case.
 - Figure/image and page-layout ownership.
 - Table verification/report-count expectations.
 - Render-pin behavior drift.
