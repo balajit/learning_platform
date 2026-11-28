@@ -49,15 +49,15 @@
 | F005 | `tests/unit/test_figure_conditions.py::test_inline_images_flow_with_text` | figure/text ownership | observed; unclassified | figure conditions |
 | F006 | `tests/unit/test_frame_fence.py::test_two_column_ruled_table_identifies` | table detection | observed; unclassified | frame fence |
 | F007 | `tests/unit/test_lattice_subdivide.py::test_geometry_cell_splits_into_four_evidenced_columns` | table subdivision | observed; unclassified | lattice subdivision |
-| F008 | `tests/unit/test_merged_assembly.py::test_page_line_dedupes_overlapped_space_middot` | math assembly | observed; unclassified | merged assembly |
-| F009 | `tests/unit/test_merged_assembly.py::test_page_line_seats_fused_unit_middot` | math assembly | observed; unclassified | merged assembly |
-| F010 | `tests/unit/test_merged_assembly.py::test_page_line_assembles_disjoint_stacks` | math assembly | observed; unclassified | merged assembly |
+| F008 | `tests/unit/test_merged_assembly.py::test_page_line_dedupes_overlapped_space_middot` | math assembly | fixed in current checkpoint; focused and full suite no longer fail | preserve source evidence in merged-assembly regression |
+| F009 | `tests/unit/test_merged_assembly.py::test_page_line_seats_fused_unit_middot` | math assembly | fixed in current checkpoint; focused and full suite no longer fail | preserve source evidence in merged-assembly regression |
+| F010 | `tests/unit/test_merged_assembly.py::test_page_line_assembles_disjoint_stacks` | math assembly | fixed in current checkpoint; focused and full suite no longer fail | preserve source evidence in merged-assembly regression |
 | F011 | `tests/unit/test_merged_assembly.py::test_cell_admits_disjoint_stacks` | table-cell math | observed; unclassified | merged assembly |
-| F012 | `tests/unit/test_merged_assembly.py::test_page_line_strips_script_padding` | script assembly | observed; unclassified | merged assembly |
-| F013 | `tests/unit/test_merged_assembly.py::test_page_line_keeps_pooled_halves_ordered` | fraction ordering | observed; unclassified | merged assembly |
-| F014 | `tests/unit/test_merged_assembly.py::test_page_line_covers_all_ink` | math accounting | observed; unclassified | merged assembly |
-| F015 | `tests/unit/test_merged_assembly.py::test_merged_cell_line_covers_all_ink` | table-cell math accounting | observed; unclassified | merged assembly |
-| F016 | `tests/unit/test_merged_assembly.py::test_resistance_stack_assembles_fraction` | fraction reconstruction | observed; unclassified | merged assembly |
+| F012 | `tests/unit/test_merged_assembly.py::test_page_line_strips_script_padding` | script assembly | fixed in current checkpoint; focused and full suite no longer fail | preserve source evidence in merged-assembly regression |
+| F013 | `tests/unit/test_merged_assembly.py::test_page_line_keeps_pooled_halves_ordered` | fraction ordering | fixed in current checkpoint; focused and full suite no longer fail | preserve source evidence in merged-assembly regression |
+| F014 | `tests/unit/test_merged_assembly.py::test_page_line_covers_all_ink` | math accounting | fixed in current checkpoint; focused and full suite no longer fail | preserve source evidence in merged-assembly regression |
+| F015 | `tests/unit/test_merged_assembly.py::test_merged_cell_line_covers_all_ink` | table-cell math accounting | fixed in current checkpoint; focused and full suite no longer fail | preserve source evidence in merged-assembly regression |
+| F016 | `tests/unit/test_merged_assembly.py::test_resistance_stack_assembles_fraction` | fraction reconstruction | fixed in current checkpoint; focused and full suite no longer fail | preserve source evidence in merged-assembly regression |
 | F017 | `tests/unit/test_merged_assembly.py::test_no_admission_flags_without_cell_claimed_bars` | math admission | observed; unclassified | merged assembly |
 | F018 | `tests/unit/test_merged_assembly.py::test_disjoint_multibar_cell_assembles_and_clears_ledger` | table-cell fraction | observed; unclassified | merged assembly |
 | F019 | `tests/unit/test_page_data_exact.py::test_page_carries_exact_table_data` | page/table fidelity | observed; unclassified | page data exact |
@@ -66,13 +66,13 @@
 | F022 | `tests/unit/test_render_pins.py::test_render_pins_cover_all_fixtures` | render coverage | observed; unclassified | render pins |
 | F023 | `tests/unit/test_render_pins.py::test_render_pins_match` | render determinism | observed; unclassified | render pins |
 | F024 | `tests/unit/test_script_fragment_join.py::test_dd_notation_fragments_join` | script joining | observed; unclassified | script fragment join |
-| F025 | `tests/unit/test_synth_table_e2e.py::test_lattice_e2e_single_table_conserves` | table end-to-end | pre-existing baseline; isolated | synthetic table E2E |
-| F026 | `tests/unit/test_synth_table_e2e.py::test_synth_render_pin_kinds_match[synth_lattice_three_col]` | table render pin | pre-existing baseline; isolated | synthetic table E2E |
+| F025 | `tests/unit/test_synth_table_e2e.py::test_lattice_e2e_single_table_conserves` | table end-to-end | fixed in current checkpoint; focused and full suite pass | retain conservation evidence |
+| F026 | `tests/unit/test_synth_table_e2e.py::test_synth_render_pin_kinds_match[synth_lattice_three_col]` | table render pin | fixed in current checkpoint; focused and full suite pass | retain render pin without regeneration |
 | F027 | `tests/unit/test_table_b_transcribed.py::test_table_b_matches_transcription` | table transcription | observed; unclassified | Table B transcription |
 | F028 | `tests/unit/test_table_c_transcribed.py::test_table_c_matches_transcription` | table transcription | observed; unclassified | Table C transcription |
 | F029 | `tests/unit/test_table_contract.py::test_all_fixture_tables_validate` | table contract | pre-existing baseline; isolated | table contract |
-| F030 | `tests/unit/test_table_ledger.py::test_fold_audit_present_and_clean_on_synth_lattice` | table accounting | pre-existing baseline; isolated | table ledger |
-| F031 | `tests/unit/test_table_typing.py::test_a2_p3_inferred_grid_shape` | inferred grid | pre-existing baseline; isolated | table typing |
+| F030 | `tests/unit/test_table_ledger.py::test_fold_audit_present_and_clean_on_synth_lattice` | table accounting | fixed in current checkpoint; focused and full suite pass | retain fold audit evidence |
+| F031 | `tests/unit/test_table_typing.py::test_a2_p3_inferred_grid_shape` | inferred grid | fixed in current checkpoint; header-remap correction preserves source ownership | retain A2 source conservation evidence |
 | F032 | `tests/unit/test_table_verify.py::test_ee_and_ff_pass_every_check` | table verification | observed; unclassified | table verification |
 | F033 | `tests/unit/test_table_verify.py::test_dd_ink_holds_but_emit_split_convicted` | table verification | observed; unclassified | table verification |
 | F034 | `tests/unit/test_table_verify.py::test_gg_figure_art_passes_caption_flagged` | figure/table verification | observed; unclassified | table verification |
@@ -89,7 +89,7 @@
 | Math assembly and table-cell equations | 12 | P1 risk; likely geometry, ownership, or duplicate reconstruction defects | `uv run --frozen pytest -q --tb=short -p no:cacheprovider tests/unit/test_merged_assembly.py tests/unit/test_script_fragment_join.py tests/unit/test_page_data_exact.py` |
 | Figure and page layout | 4 | Separate ownership/layout investigation; not automatically a table or math defect | `uv run --frozen pytest -q --tb=short -p no:cacheprovider tests/unit/test_figure_conditions.py tests/unit/test_page_layout.py` |
 | Render pins | 2 | Behavior drift evidence only; pins are not source truth | `uv run --frozen pytest -q --tb=short -p no:cacheprovider tests/unit/test_render_pins.py` |
-| Total | 38 | Full-suite baseline | Use focused commands above; reserve the full suite for phase checkpoints |
+| Total | 27 | Current full-suite checkpoint | Use focused commands above; reserve the full suite for phase checkpoints |
 
 ## Phase 0.1 Issue Entries
 
@@ -131,19 +131,20 @@
 - Current repair observation: the focused table/prose verification cluster is `9 failed, 34 passed`; remaining failures are duplicate synthetic table ownership, native/matrixed table overlap, inferred-grid rowspan placement, and downstream A2 verification counts. Source: requested regression repair.
 - Repair checkpoint: the focused table/prose cluster is now `8 failed, 53 passed`; synthetic duplicate table ownership and Cornell false-positive table emission are corrected, while inferred-grid content conservation, A2 normalization, and A2 verifier expectations remain open. Source: requested regression repair.
 - Full repair checkpoint: `38 failed, 1617 passed, 15 skipped, 12 deselected, 14 warnings` in approximately 186 seconds. This improves the prior `54 failed` checkpoint, but readiness remains blocked by frame-fence/topology, figure, math, layout, render-pin, verification, and source-sensitive transcription failures. Source: requested regression repair.
+- Current remediation checkpoint: `27 failed, 1619 passed, 15 skipped, 12 deselected, 14 warnings` in approximately 207 seconds. Nine failures were removed from the prior 36-failure checkpoint without changing assertions or render pins; remaining failures are source-sensitive table/transcription, frame/lattice, figure/layout, verification, render-pin, script-join, and table-cell math clusters. Source: gated table/equation remediation.
 
 ## Next Phase: Source-Grounded Defect Closure
 
 Priority order for the next implementation phase:
 
-1. Establish merge-base causality for every current failure. Run the focused failure clusters against the prior revision and classify each entry as `fixed`, `regressed`, `pre-existing`, `fixture`, `environment`, or `blocked`. Do not infer branch causality from the aggregate full-suite count.
+1. Establish remaining merge-base causality for every current failure. Parent focused and full comparisons exist; classify the remaining 27 entries as `fixed`, `regressed`, `pre-existing`, `fixture`, `environment`, or `blocked` at failure level.
 2. Reconcile the supplied 18-page source comparison. Preserve `AP_Physics_1_Review2.pdf` as the source artifact, improve the comparator's sparse-text/vector-art classification, and distinguish extraction loss, unsupported visual content, reconstruction defects, and comparison limitations. Keep visual claims blocked without an independently rendered canonical artifact.
 3. Finish table topology authority. Migrate matrixed, inferred-grid, and row-only emission/verification from compatibility-derived ownership to explicit topology projections with unresolved native-merge limitations. Resolve the intentional empty-header contract drift using source coordinates, not filtered convenience headers.
 4. Repair source-backed math defects. Requalify merged-assembly selectors against the supplied source, then fix only reproducible middot seating, fraction/bar ownership, script padding, pooled-half ordering, and table-cell equation issues. Keep unsupported advanced grammar fail-closed.
 5. Close figure and layout ownership gaps. Investigate picture-cell visibility, inline-image flow, mixed-panel interiors, stacked rail tables, and graph-caption association with native image/drawing evidence before changing thresholds.
 6. Clean changed-code static findings. Add strict annotations for new fidelity/math code and separate those findings from pre-existing `emit.py`/large-module Ruff debt. Do not perform unrelated formatter rewrites.
 7. Add controlled qualification evidence. Measure repeated canonical/archive/math/topology serialization, parser invocation counts, representative memory, and per-stage runtime; retain the existing resource/failure-injection tests and add only missing boundary cases.
-8. Re-run the full suite and update every ledger row plus the Phase 6 report. Readiness remains blocked until the full suite, source comparison, static checks, and visual/source limitations meet explicit exit criteria.
+8. Re-run the full suite and update every ledger row plus the table/equation qualification report. Readiness remains blocked until the full suite, source comparison, static checks, and visual/source limitations meet explicit exit criteria.
 
 Smallest feedback commands:
 

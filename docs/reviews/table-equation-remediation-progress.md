@@ -10,6 +10,7 @@ focused assertion as proof of source fidelity.
 
 - Current revision at start: `7b5587c4fcd7e9c7fd14a904997450f3f3a1fd40`.
 - Current full suite: `36 failed, 1607 passed, 15 skipped, 12 deselected, 14 warnings`.
+- Latest full suite: `27 failed, 1619 passed, 15 skipped, 12 deselected, 14 warnings` in approximately 207 seconds.
 - Current focused table/math/extraction suite: `22 failed, 123 passed, 7 warnings`.
 - Post-checkpoint focused topology/emission/math contracts: `48 passed, 1 warning` across the topology, ledger, synthetic E2E, math-helper, and extraction selections.
 - Current readiness: `NOT READY`.
@@ -95,6 +96,22 @@ leaving row spans, cell-bar keys, and line grid rows in their old coordinates.
 The cleanup now remaps all related structures together. A conservation repair
 also recovers observed text at the owning rowspan origin when line splitting
 places it on an interior sub-row.
+
+## Latest remaining failure clusters
+
+The latest full run leaves 27 failures:
+
+- A1/A2 source-backed table extraction and transcription.
+- Frame-fence and lattice subdivision ownership.
+- Figure/image and page-layout ownership.
+- Table verification/report-count expectations.
+- Render-pin behavior drift.
+- Script-fragment joining.
+- Table-cell math admission and conservation.
+
+The resolved merged-assembly, synthetic-table, table-ledger, and inferred-grid
+failures remain recorded as fixed in `test_ledger.md`; render pins and source
+transcriptions were not regenerated or weakened.
 
 ## Gate status
 
