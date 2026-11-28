@@ -862,6 +862,142 @@ def _cell_line_groups(lns: list) -> list[list]:
     return groups
 
 
+def _topology_cell_projection(block: Block, *, promote_header: bool) -> dict | None:
+    """Project logical source cells into canonical row coordinates.
+
+    Topology rows and columns are source coordinates.  When a simple first
+    row is promoted, only the row index changes for body cells; source columns
+    remain stable so empty header cells cannot shift later columns.
+    """
+    topology = getattr(block, "table_topology", None)
+    if not isinstance(topology, dict):
+        return None
+    try:
+        source_rows = int(topology.get("rows", 0))
+        source_columns = int(topology.get("columns", 0))
+    except (TypeError, ValueError):
+        return None
+    logical_cells = list(topology.get("cells") or [])
+    if source_rows < 1 or source_columns < 1 or not logical_cells:
+        return None
+
+    values = getattr(block, "table_cells", None) or []
+    line_rows = getattr(block, "table_cell_lines", None) or []
+
+    def value_at(row: int, column: int) -> str:
+        try:
+            return str(values[row][column] or "")
+        except (IndexError, TypeError):
+            return ""
+
+    def lines_at(row: int, column: int) -> list:
+        try:
+            return list((line_rows[row][column] or []) if line_rows else [])
+        except (IndexError, TypeError):
+            return []
+
+    cells: list[dict] = []
+    for raw in logical_cells:
+        try:
+            row = int(raw["row"])
+            column = int(raw["column"])
+            rowspan = max(1, int(raw.get("rowspan", 1)))
+            colspan = max(1, int(raw.get("colspan", 1)))
+        except (KeyError, TypeError, ValueError):
+            continue
+        if not (0 <= row < source_rows and 0 <= column < source_columns):
+            continue
+        cells.append({
+            "row": row,
+            "source_row": int(raw.get("source_row", row)),
+            "source_column": column,
+            "row_span": rowspan,
+            "col_span": colspan,
+            "state": str(raw.get("state", "observed_content")),
+            "provenance": str(raw.get("provenance", "unresolved")),
+            "content": value_at(row, column),
+            "lines": lines_at(row, column),
+        })
+    if not cells:
+        return None
+    cells.sort(key=lambda cell: (cell["source_row"], cell["source_column"]))
+
+    header_cells = [cell for cell in cells if cell["row"] == 0]
+    simple_header = bool(promote_header and header_cells)
+    if simple_header:
+        simple_header = (
+            len(header_cells) == source_columns
+            and all(
+                cell["row_span"] == 1 and cell["col_span"] == 1
+                for cell in header_cells
+            )
+            and {cell["source_column"] for cell in header_cells}
+            == set(range(source_columns))
+        )
+    headers = [""] * source_columns if simple_header else []
+    if simple_header:
+        for cell in header_cells:
+            headers[cell["source_column"]] = cell["content"]
+
+    first_body_row = 1 if simple_header else 0
+    rows = [
+        [cell for cell in cells if cell["row"] == source_row]
+        for source_row in range(first_body_row, source_rows)
+    ]
+    return {
+        "headers": headers,
+        "rows": rows,
+        "source_columns": source_columns,
+        "header_promoted": simple_header,
+        "status": str(topology.get("status", "unknown")),
+        "observation_status": str(topology.get("observation_status", "unknown")),
+    }
+
+
+def _remap_topology_rows(topology: object, source_rows: list[int]) -> object:
+    """Return a topology restricted to selected rows for a split table shell."""
+    if not isinstance(topology, dict):
+        return topology
+    selected = {row: index for index, row in enumerate(source_rows)}
+    if not selected:
+        return topology
+    remapped = dict(topology)
+    remapped["rows"] = len(source_rows)
+    remapped_cells = []
+    for raw in topology.get("cells") or []:
+        try:
+            source_row = int(raw["row"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if source_row not in selected:
+            continue
+        cell = dict(raw)
+        cell["row"] = selected[source_row]
+        cell["source_row"] = source_row
+        remapped_cells.append(cell)
+    remapped["cells"] = remapped_cells
+    remapped_physical = []
+    for raw in topology.get("physical_cells") or []:
+        try:
+            source_row = int(raw["row"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if source_row not in selected:
+            continue
+        cell = dict(raw)
+        cell["row"] = selected[source_row]
+        if cell.get("merge_origin") is not None:
+            origin_row, origin_column = cell["merge_origin"]
+            if origin_row in selected:
+                cell["merge_origin"] = [selected[origin_row], origin_column]
+            else:
+                cell["merge_origin"] = None
+        remapped_physical.append(cell)
+    remapped["physical_cells"] = remapped_physical
+    remapped["source_row_map"] = source_rows
+    return remapped
+
+
 def _table_node(layout: PageLayout, block: Block, group: str, anchor: bool, order: int, column_no: int = 0) -> dict:
     """Canonical table node from lattice cells (row-major cleaned text).
 
@@ -890,7 +1026,17 @@ def _table_node(layout: PageLayout, block: Block, group: str, anchor: bool, orde
         topology.to_dict() if hasattr(topology, "to_dict") else topology
     )
     cell_lines = getattr(block, "table_cell_lines", None) or []
-    if getattr(block, "rowonly_group", None) is not None:
+    projection = _topology_cell_projection(
+        block,
+        promote_header=getattr(block, "rowonly_group", None) is None,
+    )
+    if projection is not None:
+        headers = projection["headers"]
+        projected_rows = projection["rows"]
+        body = [[cell["content"] for cell in row] for row in projected_rows]
+        body_lines = [[cell["lines"] for cell in row] for row in projected_rows]
+        _source = "rowonly" if getattr(block, "rowonly_group", None) is not None else "lattice"
+    elif getattr(block, "rowonly_group", None) is not None:
         headers: list = []
         body = cells
         body_lines = cell_lines
@@ -938,13 +1084,21 @@ def _table_node(layout: PageLayout, block: Block, group: str, anchor: bool, orde
     for _ri, line in enumerate(body):
         _cells = []
         for _ci, c in enumerate(line):
-            if (_ri, _ci) in _covered:
+            _projected = projected_rows[_ri][_ci] if projection is not None else None
+            _source_column = (
+                _projected["source_column"] if _projected is not None else _ci
+            )
+            if projection is None and (_ri, _ci) in _covered:
                 continue
             _lns = []
-            try:
-                _lns = list((body_lines[_ri][_ci] if _ci < len(body_lines[_ri]) else []) or [])
-            except (IndexError, TypeError):
-                _lns = []
+            if _projected is not None:
+                _lns = list(_projected["lines"] or [])
+            else:
+                try:
+                    _lns = list((body_lines[_ri][_source_column]
+                                 if _source_column < len(body_lines[_ri]) else []) or [])
+                except (IndexError, TypeError):
+                    _lns = []
             _text_lines = [ln for ln in _lns if ln.text.strip()]
             if _cell_is_equation(_text_lines, require_relation=True):
                 kind = "equation"
@@ -983,6 +1137,15 @@ def _table_node(layout: PageLayout, block: Block, group: str, anchor: bool, orde
                     _ln.text.strip() for _ln in _grp))
             _latex = " ".join(_parts)
             _meta: dict = {"kind": kind}
+            if _projected is not None:
+                _meta["source_coordinates"] = {
+                    "row": _projected["source_row"],
+                    "column": _projected["source_column"],
+                    "row_span": _projected["row_span"],
+                    "col_span": _projected["col_span"],
+                    "state": _projected["state"],
+                    "provenance": _projected["provenance"],
+                }
             if topology_payload is not None:
                 _meta["table_topology"] = topology_payload
             _sentence = bool(_text_lines) and _resolve_mod is not None and bool(
@@ -1008,8 +1171,10 @@ def _table_node(layout: PageLayout, block: Block, group: str, anchor: bool, orde
                     for ln in _text_lines for x in (ln.spans or [])):
                 _meta["has_script"] = True
             _cells.append({"content": _content, "header": False,
-                           "col_span": _span_at.get((_ri, _ci), 1),
-                           "row_span": _rowspan_at.get((_ri, _ci), 1),
+                           "col_span": (_projected["col_span"] if _projected is not None
+                                         else _span_at.get((_ri, _ci), 1)),
+                           "row_span": (_projected["row_span"] if _projected is not None
+                                         else _rowspan_at.get((_ri, _ci), 1)),
                            "metadata": _meta})
         rows.append({"cells": _cells})
     return {
@@ -1020,7 +1185,8 @@ def _table_node(layout: PageLayout, block: Block, group: str, anchor: bool, orde
             "type": "table",
             "headers": headers,
             "rows": rows,
-            "column_count": block.table_cols or (len(cells[0]) if cells else 0),
+            "column_count": (projection["source_columns"] if projection is not None
+                              else block.table_cols or (len(cells[0]) if cells else 0)),
             "row_count": len(rows),
             "caption": block.caption,
             "metadata": {
@@ -1072,12 +1238,18 @@ def _table_nodes(
         "table_cells": title_cells,
         "table_cell_lines": title_lines,
         "table_rows": len(title_cells),
+        "table_topology": _remap_topology_rows(
+            block.table_topology,
+            [0] + (list(range(2, len(cells))) if complete_header else list(range(1, len(cells)))),
+        ),
     })
     header_block = block.model_copy(update={
         "table_cells": [cells[1]] if has_header_row else [],
         "table_cell_lines": [block.table_cell_lines[1]]
         if has_header_row and len(block.table_cell_lines) == len(cells) else [],
         "table_rows": 1 if has_header_row else 0,
+        "table_topology": _remap_topology_rows(block.table_topology, [1])
+        if has_header_row else None,
     })
     return [
         _table_node(layout, title_block, group, anchor, order, column_no),
@@ -1396,7 +1568,13 @@ def _typed_table_rows(
                         "latex": latex or "",
                     })
                 content = _block_runs(SimpleNamespace(lines=text_lines), sep=" ")
-                meta: dict = {"kind": kind, "latex": latex or None}
+                meta: dict = {
+                    "kind": kind,
+                    "latex": latex or None,
+                    "math_reconstruction": _math_reconstruction_metadata(
+                        _merged_pre if len(text_lines) != 1 else text_lines[0]
+                    ),
+                }
             elif kind in ("image", "mixed"):
                 content = (_block_runs(SimpleNamespace(lines=text_lines), sep=" ")
                            if text_lines else [])
@@ -1626,10 +1804,32 @@ def _lined_field_group_node(
         # No header inference: every grid row is body content, styled
         # as-is.
         headers: list = []
+        projection = _topology_cell_projection(block, promote_header=False)
         rows, _unresolved_cells = _typed_table_rows(
             layout, block, cells, x_bands, grid_rows, row_bands,
             misses=misses)
-        col_count = len(x_bands) or (len(cells[0]) if cells else 0)
+        if projection is not None:
+            projected_by_position = {
+                (cell["source_row"], cell["source_column"]): cell
+                for row in projection["rows"] for cell in row
+            }
+            for row_index, row in enumerate(rows):
+                for cell in row["cells"]:
+                    projected = projected_by_position.get((row_index, cell.get("col", -1)))
+                    if projected is None:
+                        continue
+                    cell["col_span"] = projected["col_span"]
+                    cell["row_span"] = projected["row_span"]
+                    cell.setdefault("metadata", {})["source_coordinates"] = {
+                        "row": projected["source_row"],
+                        "column": projected["source_column"],
+                        "row_span": projected["row_span"],
+                        "col_span": projected["col_span"],
+                        "state": projected["state"],
+                        "provenance": projected["provenance"],
+                    }
+        col_count = (projection["source_columns"] if projection is not None
+                     else len(x_bands) or (len(cells[0]) if cells else 0))
         row_count = len(rows)
         grid = None
         if bool(getattr(mg, "inferred", False)):
@@ -2407,6 +2607,28 @@ def _equation_latex(ln, misses: list | None = None) -> str:
     lines keep stream order: blind re-sorting once scrambled stacked
     display equations.
     """
+    cached = getattr(ln, "math_reconstruction", None)
+    if isinstance(cached, dict) and cached.get("status"):
+        return str(cached.get("latex", "") or "")
+    result = _math_reconstruction_result(ln)
+    if result is not None and result.node is not None and result.latex.strip():
+        return result.latex
+    if result is not None and result.status == "extraction_failure" and misses is not None:
+        try:
+            _bb = tuple(float(v) for v in ln.bbox)
+            _ht = "".join(str(getattr(s, "text", "") or "")
+                          for s in getattr(ln, "spans", ()) or ())[:40]
+            misses.append((_bb, _ht))
+        except Exception:  # noqa: BLE001 — ledger never blocks render
+            pass
+    return ""
+
+
+def _math_reconstruction_result(ln):
+    """Return the one cached reconstruction used by LaTeX and metadata."""
+    cached = getattr(ln, "math_reconstruction", None)
+    if isinstance(cached, dict) and cached.get("status"):
+        return None
     try:
         _spans = list(ln.spans)
     except (TypeError, AttributeError):
@@ -2430,34 +2652,36 @@ def _equation_latex(ln, misses: list | None = None) -> str:
             bars=list(getattr(ln, "bars", []) or []),
             fallback_text=str(getattr(ln, "text", "") or ""),
         )
-        if result.node is not None:
-            text = result.latex
-            if text.strip():
-                return text
-    except Exception:  # noqa: BLE001 — miss degrades to raw text below
-        pass
-    if misses is not None:
+        payload = result.to_dict()
         try:
-            _bb = tuple(float(v) for v in ln.bbox)
-            _ht = "".join(str(getattr(s, "text", "") or "")
-                          for s in _spans)[:40]
-            misses.append((_bb, _ht))
-        except Exception:  # noqa: BLE001 — ledger never blocks render
+            ln.math_reconstruction = payload
+        except (AttributeError, TypeError):
             pass
-    return ""
+        return result
+    except Exception as exc:  # noqa: BLE001 — preserve explicit outcome
+        try:
+            from learning_platform.pipeline.document.math_reconstruction import (
+                MathReconstructionResult,
+            )
+            result = MathReconstructionResult(
+                status="extraction_failure",
+                fallback_text=str(getattr(ln, "text", "") or ""),
+                diagnostics=(type(exc).__name__,),
+            )
+            ln.math_reconstruction = result.to_dict()
+            return result
+        except Exception:  # noqa: BLE001 — never block emit
+            return None
 
 
 def _math_reconstruction_metadata(ln) -> dict[str, object]:
     """Return structural math evidence without changing the LaTeX API."""
     try:
-        spans = list(getattr(ln, "spans", ()) or ())
-        tokens = _math_helper.tokenize(spans)
-        result = reconstruct_equation(
-            tokens,
-            bars=list(getattr(ln, "bars", ()) or ()),
-            fallback_text=str(getattr(ln, "text", "") or ""),
-        )
-        return result.to_dict()
+        result = _math_reconstruction_result(ln)
+        if result is not None:
+            return result.to_dict()
+        cached = getattr(ln, "math_reconstruction", None)
+        return dict(cached) if isinstance(cached, dict) else {}
     except Exception as exc:  # noqa: BLE001 — preserve explicit outcome
         return {
             "status": "extraction_failure",

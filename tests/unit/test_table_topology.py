@@ -10,6 +10,20 @@ from learning_platform.pipeline.document.table_topology import (
     TopologyFinding,
     validate_table_topology,
 )
+from learning_platform.pipeline.document.extraction import RawTable, RawTableCell, SourceReference
+
+
+def _emit_table(block):
+    from learning_platform.pipeline.document.emit import emit_nodes
+    from learning_platform.pipeline.document.models import Column, PageLayout
+
+    layout = PageLayout(
+        page_no=1,
+        width=100.0,
+        height=100.0,
+        columns=[Column(x0=0.0, x1=100.0, blocks=[block])],
+    )
+    return emit_nodes(layout)[0]["content"]
 
 
 def test_partial_colspan_occupies_only_requested_columns() -> None:
@@ -38,6 +52,72 @@ def test_partial_colspan_occupies_only_requested_columns() -> None:
 
     assert report.valid
     assert report.findings == ()
+
+
+def test_emission_preserves_empty_header_column_coordinates() -> None:
+    from learning_platform.pipeline.document.models import Block, BlockKind
+    from learning_platform.pipeline.document.table_topology import topology_from_legacy_grid
+
+    block = Block(
+        kind=BlockKind.TABLE,
+        table_rows=2,
+        table_cols=3,
+        table_cells=[["Name", "", "Value"], ["left", "middle", "right"]],
+    )
+    block.table_topology = topology_from_legacy_grid(
+        block.table_cells,
+        row_count=2,
+        column_count=3,
+    ).to_dict()
+
+    content = _emit_table(block)
+
+    assert content["headers"] == ["Name", "", "Value"]
+    row = content["rows"][0]
+    assert [cell["content"][0]["text"] for cell in row["cells"]] == [
+        "left", "middle", "right",
+    ]
+    assert [cell["metadata"]["source_coordinates"]["column"] for cell in row["cells"]] == [
+        0, 1, 2,
+    ]
+
+
+def test_emission_uses_topology_spans_and_omits_covered_cells() -> None:
+    from learning_platform.pipeline.document.models import Block, BlockKind
+    from learning_platform.pipeline.document.table_topology import topology_from_legacy_grid
+
+    block = Block(
+        kind=BlockKind.TABLE,
+        table_rows=3,
+        table_cols=3,
+        table_cells=[
+            ["H1", "H2", "H3"],
+            ["wide", "", "tail"],
+            ["bottom", "other", "last"],
+        ],
+        table_cell_spans=[(1, 0, 2)],
+    )
+    block.table_topology = topology_from_legacy_grid(
+        block.table_cells,
+        row_count=3,
+        column_count=3,
+        colspans=((1, 0, 2),),
+    ).to_dict()
+
+    content = _emit_table(block)
+
+    row = content["rows"][0]
+    assert len(row["cells"]) == 2
+    assert row["cells"][0]["col_span"] == 2
+    assert row["cells"][0]["metadata"]["source_coordinates"] == {
+        "row": 1,
+        "column": 0,
+        "row_span": 1,
+        "col_span": 2,
+        "state": "observed_content",
+        "provenance": "compatibility",
+    }
+    assert row["cells"][1]["metadata"]["source_coordinates"]["column"] == 2
 
 
 def test_rowspan_and_colspan_can_be_combined() -> None:
@@ -151,3 +231,121 @@ def test_unresolved_findings_and_serialization_are_deterministic() -> None:
     assert '"state":"unresolved"' in first
     assert not report.valid
     assert len(report.unresolved) == 2
+
+
+def test_native_table_topology_preserves_physical_source_observations() -> None:
+    from learning_platform.pipeline.document.table_topology import topology_from_native_table
+
+    reference = SourceReference(
+        document_id="doc-1",
+        page_number=1,
+        element_type="span",
+        native_position=(0, 0, 0),
+        extraction_id="page-1",
+    )
+    table = RawTable(
+        row_count=1,
+        column_count=2,
+        detection_method="native-lines-strict",
+        source_reference=SourceReference(
+            document_id="doc-1",
+            page_number=1,
+            element_type="table",
+            native_position=(0,),
+            extraction_id="page-1",
+        ),
+        cells=(
+            RawTableCell(
+                row_index=0,
+                column_index=0,
+                bbox=(10.0, 10.0, 50.0, 30.0),
+                extracted_text="left",
+                raw_text="left",
+                status="extracted",
+                source_references=(reference,),
+            ),
+            RawTableCell(
+                row_index=0,
+                column_index=1,
+                bbox=(50.0, 10.0, 90.0, 30.0),
+                extracted_text="",
+                raw_text="",
+                status="empty_source_cell",
+            ),
+        ),
+    )
+    topology = topology_from_native_table(table)
+    assert topology.status == "valid"
+    assert topology.observation_status == "native_observed"
+    assert [cell.state for cell in topology.physical_cells] == [
+        CellState.OBSERVED_CONTENT,
+        CellState.PHYSICAL_EMPTY,
+    ]
+    assert topology.physical_cells[0].source_references == (reference.stable_id,)
+    assert topology.cells[0].provenance is ProvenanceKind.NATIVE
+    assert topology.cells[0].merge_provenance is None
+
+
+def test_native_table_topology_does_not_assert_compatibility_spans() -> None:
+    from learning_platform.pipeline.document.table_topology import topology_from_native_table
+
+    table = RawTable(
+        row_count=1,
+        column_count=2,
+        detection_method="native-lines-strict",
+        source_reference=SourceReference(
+            document_id="doc-1",
+            page_number=1,
+            element_type="table",
+            native_position=(0,),
+            extraction_id="page-1",
+        ),
+        cells=(
+            RawTableCell(row_index=0, column_index=0, status="extracted"),
+            RawTableCell(row_index=0, column_index=1, status="extracted"),
+        ),
+    )
+    topology = topology_from_native_table(table, compatibility_colspans=((0, 0, 2),))
+    assert topology.status == "unresolved"
+    assert topology.observation_status == "native_observed"
+    assert any(f.code == "compatibility-spans-not-native" for f in topology.findings)
+    assert all(cell.colspan == 1 for cell in topology.cells)
+
+
+def test_attach_table_topologies_prefers_geometry_matched_native_table() -> None:
+    from learning_platform.pipeline.document.models import Block, BlockKind, Column, PageLayout
+    from learning_platform.pipeline.document.segment import _attach_table_topologies
+
+    table_ref = SourceReference(
+        document_id="doc-1",
+        page_number=1,
+        element_type="table",
+        native_position=(0,),
+        extraction_id="page-1",
+    )
+    native = RawTable(
+        bbox=(10.0, 10.0, 90.0, 50.0),
+        row_count=1,
+        column_count=2,
+        detection_method="native-lines-strict",
+        source_reference=table_ref,
+        cells=(
+            RawTableCell(row_index=0, column_index=0, status="extracted"),
+            RawTableCell(row_index=0, column_index=1, status="empty_source_cell"),
+        ),
+    )
+    block = Block(
+        kind=BlockKind.TABLE,
+        bbox=(10.0, 10.0, 90.0, 50.0),
+        table_rows=1,
+        table_cols=2,
+        table_cells=[["left", ""]],
+    )
+    layout = PageLayout(page_no=1, width=100.0, height=100.0,
+                        columns=[Column(x0=0.0, x1=100.0, blocks=[block])])
+    _attach_table_topologies(layout, native_tables=(native,))
+    assert block.table_topology["status"] == "valid"
+    assert block.table_topology["physical_cells"][0]["source_references"] == [
+        "doc-1/page/1/span/root@page-1"
+    ] or block.table_topology["physical_cells"][0]["source_references"] == []
+    assert block.table_topology["cells"][0]["provenance"] == "native"

@@ -204,7 +204,13 @@ def _lattice_row_key(ln, bands: list) -> tuple[int, int] | None:
 
 
 
-def resolve_page(layout: PageLayout, page=None, toc_titles=None) -> PageLayout:
+def resolve_page(
+    layout: PageLayout,
+    page=None,
+    toc_titles=None,
+    *,
+    extraction_context=None,
+) -> PageLayout:
     # Margin notes leave first: rail words fused onto paragraph baselines
     # ('honors', '(not AP®)' beside body text) would otherwise glue to
     # paragraph heads and split them. Chrome is stashed, never dropped.
@@ -303,7 +309,12 @@ def resolve_page(layout: PageLayout, page=None, toc_titles=None) -> PageLayout:
     _assign_zones(layout)
     from learning_platform.pipeline.document.segment import _attach_table_topologies
 
-    _attach_table_topologies(layout)
+    native_tables = ()
+    if extraction_context is not None:
+        native_tables = getattr(
+            getattr(extraction_context, "evidence", None), "tables", ()
+        ) or ()
+    _attach_table_topologies(layout, native_tables=native_tables)
     return layout
 
 

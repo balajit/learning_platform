@@ -1839,7 +1839,36 @@ def _keep_cluster_ids(lines: list, med_h: float) -> list[int]:
 def segment_page(page, doc_units: dict | None = None,
                  doc_id=None, *, extraction_context=None) -> PageLayout:
     """Segment one fitz page into a PageLayout."""
-    width, height = float(page.rect.width), float(page.rect.height)
+    geometry_status = "unavailable"
+    geometry_source = ""
+    geometry_coordinate_system = ""
+    table_candidate_observations: list[dict] = []
+    try:
+        captured_geometry = getattr(
+            getattr(extraction_context, "evidence", None), "geometry", None
+        )
+        captured_width = float(getattr(captured_geometry, "width", 0.0) or 0.0)
+        captured_height = float(getattr(captured_geometry, "height", 0.0) or 0.0)
+    except (AttributeError, TypeError, ValueError):
+        captured_geometry = None
+        captured_width = captured_height = 0.0
+    if captured_width > 0.0 and captured_height > 0.0:
+        width, height = captured_width, captured_height
+        geometry_status = "captured"
+        geometry_source = "page-extraction"
+        geometry_coordinate_system = str(
+            getattr(getattr(captured_geometry, "normalized_coordinate_system", None), "name", "")
+        )
+    else:
+        try:
+            width = float(page.rect.width)
+            height = float(page.rect.height)
+        except (AttributeError, TypeError, ValueError):
+            width = height = 0.0
+        if width > 0.0 and height > 0.0:
+            geometry_status = "provider"
+            geometry_source = "page-provider"
+            geometry_coordinate_system = "mupdf-top-left-y-down-displayed"
     try:
         pno = int(page.number) + 1
     except Exception:  # noqa: BLE001
@@ -1912,12 +1941,31 @@ def segment_page(page, doc_units: dict | None = None,
     # Table lattice up front: lines inside a data-table region read in
     # grid order, not page-column order — they must not vote page bands.
     # Computed once, reused by art placement below.
-    from learning_platform.pipeline.document.tables import find_table_regions
+    from learning_platform.pipeline.document.tables import inspect_table_regions
 
+    native_line_boxes = []
+    for block in text_blocks:
+        for line in block.get("lines", []):
+            text = "".join(str(span.get("text", "")) for span in line.get("spans", [])).strip()
+            box = line.get("bbox")
+            if not text or not box or len(box) != 4:
+                continue
+            try:
+                native_line_boxes.append((text, tuple(float(value) for value in box)))
+            except (TypeError, ValueError):
+                continue
     try:
-        table_regions = find_table_regions(page)
+        table_regions, table_candidate_observations = inspect_table_regions(
+            page, native_line_boxes=native_line_boxes
+        )
     except Exception:  # noqa: BLE001 — lattice is best-effort
         table_regions = []
+        table_candidate_observations = [{
+            "strategy": "native-lines-strict",
+            "status": "error",
+            "reason": "inspection-failed",
+            "geometry_status": "provider" if width > 0 and height > 0 else "unavailable",
+        }]
     region_boxes = [reg["bbox"] for reg in table_regions]
 
     def _native_heading_like(ln, med: float) -> bool:
@@ -2598,6 +2646,28 @@ def segment_page(page, doc_units: dict | None = None,
 
     if not lines:
         layout = PageLayout(page_no=pno, width=width, height=height,
+                            geometry_status=geometry_status,
+                            geometry_source=geometry_source,
+                            geometry_coordinate_system=geometry_coordinate_system,
+                            calibration_observations=[{
+                                "kind": "page-geometry",
+                                "status": geometry_status,
+                                "source": geometry_source or "unavailable",
+                            }, {
+                                "kind": "gap",
+                                "status": "unavailable",
+                                "sample_count": 0,
+                                "used_document_fallback": bool(doc_units),
+                            }, {
+                                "kind": "font-size",
+                                "status": "unavailable",
+                                "sample_count": 0,
+                            }, {
+                                "kind": "indent",
+                                "status": "unavailable",
+                                "sample_count": 0,
+                            }],
+                            table_candidate_observations=table_candidate_observations,
                             columns=[Column(x0=0.0, x1=width, blocks=[])])
         _add_art_blocks(page, layout, width, height, table_regions, art_kept)
         layout.census = _take_census(layout)
@@ -2667,6 +2737,24 @@ def segment_page(page, doc_units: dict | None = None,
     _indent_prof = _cal_indent(_marker_x0s, width, med_h)
     _indent_step = float(_indent_prof.get("indent_step", 0.0) or 0.0) or None
     _col_snap = float(_indent_prof.get("col_snap", 0.0) or 0.0) or None
+    calibration_observations = [
+        {
+            "kind": "gap",
+            "status": str(_prof.get("method", "unavailable")),
+            "sample_count": len(_pg_gaps),
+            "used_document_fallback": bool(not _pg_gaps and doc_units),
+        },
+        {
+            "kind": "font-size",
+            "status": str(_size_prof.get("method", "unavailable")),
+            "sample_count": sum(1 for ln in lines for span in ln.spans if span.size > 0),
+        },
+        {
+            "kind": "indent",
+            "status": str(_indent_prof.get("method", "unavailable")),
+            "sample_count": len(_marker_x0s),
+        },
+    ]
 
     # Assign columns; full-width lines read in column 0 at their y position.
     # Short lines prefer the band they START in: a stub ('Details',
@@ -2744,7 +2832,13 @@ def segment_page(page, doc_units: dict | None = None,
         blocks = _to_blocks(bucket, med_h, med_size, _break_override,
                             _indent_step=_indent_step)
         cols.append(Column(x0=x0, x1=x1, blocks=blocks))
-    layout = PageLayout(page_no=pno, width=width, height=height, columns=cols,
+    layout = PageLayout(page_no=pno, width=width, height=height,
+                       geometry_status=geometry_status,
+                       geometry_source=geometry_source,
+                       geometry_coordinate_system=geometry_coordinate_system,
+                       calibration_observations=calibration_observations,
+                       table_candidate_observations=table_candidate_observations,
+                       columns=cols,
                       grid_col_bands=_grid_bands, grid_n_rows=_grid_n_rows,
                       grid_med_h=_grid_med_h,
                       profile_break_gap=float(_prof.get("break_gap", 0.0) or 0.0),
@@ -3023,19 +3117,47 @@ def segment_page(page, doc_units: dict | None = None,
     return layout
 
 
-def _attach_table_topologies(layout: PageLayout) -> None:
+def _attach_table_topologies(layout: PageLayout, *, native_tables=()) -> None:
     """Attach one validated topology to every compatibility table grid."""
-    from learning_platform.pipeline.document.table_topology import topology_from_legacy_grid
+    from learning_platform.pipeline.document.table_topology import (
+        topology_from_legacy_grid,
+        topology_from_native_table,
+    )
+
+    def overlap(left, right) -> float:
+        try:
+            ix = max(0.0, min(left[2], right[2]) - max(left[0], right[0]))
+            iy = max(0.0, min(left[3], right[3]) - max(left[1], right[1]))
+            intersection = ix * iy
+            area = max(0.0, left[2] - left[0]) * max(0.0, left[3] - left[1])
+            return intersection / area if area else 0.0
+        except (TypeError, IndexError, ZeroDivisionError):
+            return 0.0
+
+    remaining = list(native_tables or ())
 
     for block in layout.blocks_in_order():
         if block.kind == BlockKind.TABLE and block.table_cells:
-            block.table_topology = topology_from_legacy_grid(
-                block.table_cells,
-                row_count=block.table_rows,
-                column_count=block.table_cols,
-                colspans=tuple(block.table_cell_spans),
-                rowspans=tuple(block.table_cell_rowspans),
-            ).to_dict()
+            native = None
+            for candidate in remaining:
+                if overlap(block.bbox, getattr(candidate, "bbox", None)) >= 0.5:
+                    native = candidate
+                    remaining.remove(candidate)
+                    break
+            if native is not None:
+                block.table_topology = topology_from_native_table(
+                    native,
+                    compatibility_colspans=tuple(block.table_cell_spans),
+                    compatibility_rowspans=tuple(block.table_cell_rowspans),
+                ).to_dict()
+            else:
+                block.table_topology = topology_from_legacy_grid(
+                    block.table_cells,
+                    row_count=block.table_rows,
+                    column_count=block.table_cols,
+                    colspans=tuple(block.table_cell_spans),
+                    rowspans=tuple(block.table_cell_rowspans),
+                ).to_dict()
         elif block.matrixed_group is not None and block.matrixed_group.cells:
             group = block.matrixed_group
             block.table_topology = topology_from_legacy_grid(

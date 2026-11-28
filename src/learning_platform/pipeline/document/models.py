@@ -126,6 +126,9 @@ class Line(BaseModel):
     reorder_reason: Literal["none", "wrap_merge", "equation_row",
                             "column_assign", "native_scramble",
                             "grid_fallback"] = "none"
+    # One cached, additive math reconstruction result for this line. Emitters
+    # read this result for both LaTeX and metadata so the two cannot diverge.
+    math_reconstruction: dict = Field(default_factory=dict)
 
     @property
     def text(self) -> str:
@@ -340,13 +343,33 @@ class PageCensus(BaseModel):
     column_bands: list[tuple[float, float]] = Field(default_factory=list)
 
 
+class TableCandidateObservation(BaseModel):
+    """Evidence for an accepted, rejected, or proposed table candidate."""
+
+    strategy: str
+    status: Literal["accepted", "rejected", "proposed", "error"]
+    reason: str = ""
+    bbox: tuple[float, float, float, float] | None = None
+    rows: int = 0
+    columns: int = 0
+    geometry_status: Literal["provider", "unavailable"] = "unavailable"
+    evidence: list[str] = Field(default_factory=list)
+
+
 class PageLayout(BaseModel):
     page_no: int = 0
     width: float = 0.0
     height: float = 0.0
+    # Geometry provenance is separate from the numeric dimensions. A fallback
+    # scale must not look like measured source geometry to downstream stages.
+    geometry_status: Literal["captured", "provider", "unavailable"] = "unavailable"
+    geometry_source: str = ""
+    geometry_coordinate_system: str = ""
+    calibration_observations: list[dict[str, object]] = Field(default_factory=list)
     columns: list[Column] = Field(default_factory=list)
     findings: list[RegionFinding] = Field(default_factory=list)
     census: PageCensus | None = None
+    table_candidate_observations: list[TableCandidateObservation] = Field(default_factory=list)
     grid_col_bands: list[tuple[float, float]] = Field(default_factory=list)
     grid_n_rows: int = 0
     grid_med_h: float = DEGENERATE_MED_H_PT

@@ -89,19 +89,109 @@ def _native_lines(page) -> list[tuple[str, float, float]]:
     return out
 
 
-def find_table_regions(page, *, raise_errors: bool = False) -> list[dict]:
-    """Return [{'bbox', 'rows', 'cols'}] data-table regions on one page."""
-    width, height = float(page.rect.width), float(page.rect.height)
+def _native_line_boxes(page) -> list[tuple[str, tuple[float, float, float, float]]]:
+    """Return native text-line boxes for conservative alignment proposals."""
+    try:
+        blocks = page.get_text("dict").get("blocks", [])
+    except Exception:  # noqa: BLE001 - candidate evidence is best effort
+        return []
+    out = []
+    for block in blocks:
+        if block.get("type", 0) != 0:
+            continue
+        for line in block.get("lines", []):
+            text = "".join(str(span.get("text", "")) for span in line.get("spans", [])).strip()
+            box = line.get("bbox")
+            if not text or not box or len(box) != 4:
+                continue
+            try:
+                out.append((text, tuple(float(value) for value in box)))
+            except (TypeError, ValueError):
+                continue
+    return out
+
+
+def _alignment_proposal(
+    page,
+    width: float,
+    height: float,
+    native_line_boxes: list[tuple[str, tuple[float, float, float, float]]] | None = None,
+) -> dict | None:
+    """Propose a borderless table from repeated local text alignments.
+
+    This is intentionally a proposal only. Resolution must reconcile it with
+    geometry and ownership evidence before it becomes a table region.
+    """
+    lines = native_line_boxes if native_line_boxes is not None else _native_line_boxes(page)
+    if len(lines) < 4 or width <= 0 or height <= 0:
+        return None
+    heights = sorted(box[3] - box[1] for _, box in lines if box[3] > box[1])
+    if not heights:
+        return None
+    tolerance = max(heights[len(heights) // 2] * 1.5, 2.0)
+    centers = sorted((box[0] + box[2]) / 2.0 for _, box in lines)
+    clusters: list[list[float]] = []
+    for center in centers:
+        if not clusters or center - clusters[-1][-1] > tolerance:
+            clusters.append([center])
+        else:
+            clusters[-1].append(center)
+    clusters = [cluster for cluster in clusters if len(cluster) >= 2]
+    if len(clusters) < 2:
+        return None
+    selected = [
+        (text, box)
+        for text, box in lines
+        if any(abs((box[0] + box[2]) / 2.0 - sum(cluster) / len(cluster)) <= tolerance
+               for cluster in clusters)
+    ]
+    if len(selected) < 4:
+        return None
+    x0 = min(box[0] for _, box in selected)
+    y0 = min(box[1] for _, box in selected)
+    x1 = max(box[2] for _, box in selected)
+    y1 = max(box[3] for _, box in selected)
+    if (x1 - x0) <= 0 or (y1 - y0) <= 0:
+        return None
+    return {
+        "bbox": (x0, y0, x1, y1),
+        "rows": 0,
+        "cols": len(clusters),
+        "strategy": "text-alignment",
+        "evidence": ["repeated-text-column-centers", "local-text-geometry"],
+    }
+
+
+def inspect_table_regions(
+    page,
+    *,
+    raise_errors: bool = False,
+    native_line_boxes: list[tuple[str, tuple[float, float, float, float]]] | None = None,
+) -> tuple[list[dict], list[dict]]:
+    """Return accepted regions and observations for all table strategies."""
+    try:
+        width, height = float(page.rect.width), float(page.rect.height)
+    except (AttributeError, TypeError, ValueError):
+        width = height = 0.0
+    geometry_status = "provider" if width > 0 and height > 0 else "unavailable"
+    observations: list[dict] = []
+    out = []
     try:
         tables = page.find_tables(
             horizontal_strategy="lines_strict",
             vertical_strategy="lines_strict",
         ).tables or []
-    except Exception:  # noqa: BLE001 — table finder unavailable
+    except Exception as exc:  # noqa: BLE001 - table finder is optional
         if raise_errors:
             raise
-        return []
-    out = []
+        observations.append({
+            "strategy": "native-lines-strict",
+            "status": "error",
+            "reason": f"provider-error:{type(exc).__name__}",
+            "geometry_status": geometry_status,
+            "evidence": ["provider-unavailable"],
+        })
+        tables = []
     # Native text once per page, only when a frame-scale candidate needs
     # the prose test below. Small regions never consult text at all.
     cached_lines: list | None = None
@@ -109,9 +199,25 @@ def find_table_regions(page, *, raise_errors: bool = False) -> list[dict]:
         try:
             rows, cols = int(t.row_count), int(t.col_count)
             if rows < 1 or cols < 1:
+                observations.append({
+                    "strategy": "native-lines-strict",
+                    "status": "rejected",
+                    "reason": "invalid-dimensions",
+                    "geometry_status": geometry_status,
+                })
                 continue
             box = tuple(float(v) for v in t.bbox)
             if hugs_all_edges(box, width, height):
+                observations.append({
+                    "strategy": "native-lines-strict",
+                    "status": "rejected",
+                    "reason": "page-border-frame",
+                    "bbox": box,
+                    "rows": rows,
+                    "columns": cols,
+                    "geometry_status": geometry_status,
+                    "evidence": ["all-four-page-edges"],
+                })
                 continue  # page box, never data
             span_w = (box[2] - box[0]) / width if width else 0.0
             span_h = (box[3] - box[1]) / height if height else 0.0
@@ -124,6 +230,16 @@ def find_table_regions(page, *, raise_errors: bool = False) -> list[dict]:
                 # (A2 p8/p18, GTO ledgers). Fractions only, no point sizes.
                 # Veto failure falls back to flow layout — ink is never lost.
                 if rows <= _FRAME_MAX_ROWS:
+                    observations.append({
+                        "strategy": "native-lines-strict",
+                        "status": "rejected",
+                        "reason": "shallow-frame-candidate",
+                        "bbox": box,
+                        "rows": rows,
+                        "columns": cols,
+                        "geometry_status": geometry_status,
+                        "evidence": ["page-span", "row-count"],
+                    })
                     continue
                 if cached_lines is None:
                     cached_lines = _native_lines(page)
@@ -133,11 +249,108 @@ def find_table_regions(page, *, raise_errors: bool = False) -> list[dict]:
                     sum(1 for tx in inside if _is_stub_text(tx)) / len(inside)
                     < _PROSE_MAX_STUB
                 ):
+                    observations.append({
+                        "strategy": "native-lines-strict",
+                        "status": "rejected",
+                        "reason": "prose-frame-candidate",
+                        "bbox": box,
+                        "rows": rows,
+                        "columns": cols,
+                        "geometry_status": geometry_status,
+                        "evidence": ["page-span", "prose-stub-ratio"],
+                    })
                     continue
-            out.append({"bbox": box, "rows": rows, "cols": cols, "table": t})
+            region = {
+                "bbox": box,
+                "rows": rows,
+                "cols": cols,
+                "table": t,
+                "strategy": "native-lines-strict",
+                "evidence": ["native-horizontal-lines", "native-vertical-lines"],
+            }
+            out.append(region)
+            observations.append({
+                "strategy": "native-lines-strict",
+                "status": "accepted",
+                "reason": "ruled-grid",
+                "bbox": box,
+                "rows": rows,
+                "columns": cols,
+                "geometry_status": geometry_status,
+                "evidence": region["evidence"],
+            })
         except Exception:  # noqa: BLE001 — skip malformed detections
+            observations.append({
+                "strategy": "native-lines-strict",
+                "status": "error",
+                "reason": "malformed-provider-candidate",
+                "geometry_status": geometry_status,
+            })
             continue
-    return out
+    if not out:
+        try:
+            text_tables = page.find_tables(
+                vertical_strategy="text",
+                horizontal_strategy="text",
+                min_words_vertical=3,
+                min_words_horizontal=1,
+            ).tables or []
+        except Exception as exc:  # noqa: BLE001 - text proposals are optional
+            observations.append({
+                "strategy": "text",
+                "status": "error",
+                "reason": f"provider-error:{type(exc).__name__}",
+                "geometry_status": geometry_status,
+                "evidence": ["proposal-provider-unavailable"],
+            })
+            text_tables = []
+        for table in text_tables:
+            try:
+                rows, cols = int(table.row_count), int(table.col_count)
+                box = tuple(float(value) for value in table.bbox)
+            except (AttributeError, TypeError, ValueError):
+                observations.append({
+                    "strategy": "text",
+                    "status": "error",
+                    "reason": "malformed-proposal",
+                    "geometry_status": geometry_status,
+                })
+                continue
+            if rows < 1 or cols < 1 or box[2] <= box[0] or box[3] <= box[1]:
+                observations.append({
+                    "strategy": "text",
+                    "status": "rejected",
+                    "reason": "invalid-proposal",
+                    "bbox": box,
+                    "rows": rows,
+                    "columns": cols,
+                    "geometry_status": geometry_status,
+                })
+                continue
+            observations.append({
+                "strategy": "text",
+                "status": "proposed",
+                "reason": "provider-text-alignment",
+                "bbox": box,
+                "rows": rows,
+                "columns": cols,
+                "geometry_status": geometry_status,
+                "evidence": ["provider-text-strategy", "virtual-aligned-edges"],
+            })
+        proposal = _alignment_proposal(page, width, height, native_line_boxes)
+        if proposal is not None:
+            observations.append({
+                **proposal,
+                "status": "proposed",
+                "reason": "borderless-alignment-candidate",
+                "geometry_status": geometry_status,
+            })
+    return out, observations
+
+
+def find_table_regions(page, *, raise_errors: bool = False) -> list[dict]:
+    """Return accepted ruled table regions, preserving compatibility."""
+    return inspect_table_regions(page, raise_errors=raise_errors)[0]
 
 
 def cleaned_cells(region: dict) -> list[list[str]]:

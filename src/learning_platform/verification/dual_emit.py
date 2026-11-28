@@ -22,14 +22,18 @@ def run_pipeline_pages(abs_path: str, page_nos: list[int]) -> dict[int, list[dic
     from learning_platform.pipeline.document.detect import detect_page
     from learning_platform.pipeline.document.emit import emit_nodes
     from learning_platform.pipeline.document.resolve import resolve_page
-    from learning_platform.pipeline.document.segment import segment_page
+    from learning_platform.pipeline.document.segment import (
+        clear_furniture_cache,
+        segment_page,
+    )
     from learning_platform.pipeline.document.verify import verify_layout
 
     out: dict[int, list[dict]] = {}
+    clear_furniture_cache(abs_path)
     doc = pymupdf.open(abs_path)
     try:
         for pno in page_nos:
-            layout = segment_page(doc[pno - 1])
+            layout = segment_page(doc[pno - 1], doc_id=abs_path)
             layout = detect_page(layout, doc[pno - 1])
             layout = resolve_page(layout, doc[pno - 1])
             layout = verify_layout(abs_path, layout)

@@ -27,6 +27,7 @@ class MathReconstructionStatus(StrEnum):
 
 
 _STATUS_VALUES = frozenset(status.value for status in MathReconstructionStatus)
+_UNSUPPORTED_GLYPHS = frozenset({"∫", "∬", "∭", "∮", "∑", "∏", "∐"})
 
 
 def _ordered_unique(values) -> tuple[str, ...]:
@@ -59,6 +60,94 @@ def _token_ownership(tokens: tuple[MathToken, ...]) -> tuple[dict[str, object], 
     )
 
 
+def _box(token: MathToken) -> tuple[float, float, float, float]:
+    try:
+        return tuple(float(value) for value in token.bbox)
+    except (TypeError, ValueError):
+        return (0.0, 0.0, 0.0, 0.0)
+
+
+def _text_matches(node_text: str, token_text: str, kind: str) -> bool:
+    node_text = (node_text or "").strip()
+    token_text = (token_text or "").strip()
+    if node_text == token_text:
+        return True
+    if kind == "vec" and token_text.endswith("\u20d7"):
+        return node_text == token_text[:-1]
+    if kind == "bar" and token_text.endswith("\u0304"):
+        return node_text == token_text[:-1]
+    if kind == "sqrt" and token_text.startswith("√"):
+        return node_text == token_text[1:].strip()
+    return False
+
+
+def _annotate_tree(node: MathNode, tokens: tuple[MathToken, ...]) -> tuple[int, ...]:
+    """Attach deterministic token ownership and source facts to a parsed tree."""
+    cursor = [0]
+    used: set[int] = set()
+
+    def find(text: str, kind: str) -> tuple[int, ...]:
+        candidates = list(range(cursor[0], len(tokens))) + list(range(0, cursor[0]))
+        for index in candidates:
+            if index in used:
+                continue
+            if _text_matches(text, tokens[index].text, kind):
+                used.add(index)
+                cursor[0] = max(cursor[0], index + 1)
+                return (index,)
+        return ()
+
+    def visit(current: MathNode) -> tuple[int, ...]:
+        indexes: list[int] = []
+        if current.kind in {"rel", "term"} and current.text:
+            indexes.extend(find(current.text, current.kind))
+        if current.kind == "atom":
+            indexes.extend(find(current.text, current.kind))
+        for child in current.kids:
+            indexes.extend(visit(child))
+        if current.kind in {"vec", "bar", "sqrt"} and not indexes:
+            indexes.extend(find(current.text, current.kind))
+        indexes = sorted(set(indexes))
+        current.token_indexes = tuple(indexes)
+        refs = []
+        boxes = []
+        for index in indexes:
+            token = tokens[index]
+            refs.extend(token.source_references)
+            boxes.append(_box(token))
+        for child in current.kids:
+            refs.extend(child.source_references)
+            if child.bbox is not None:
+                boxes.append(tuple(child.bbox))
+        current.source_references = _ordered_unique(refs)
+        if boxes:
+            current.bbox = (
+                min(box[0] for box in boxes),
+                min(box[1] for box in boxes),
+                max(box[2] for box in boxes),
+                max(box[3] for box in boxes),
+            )
+        current.inference = "observed" if indexes else "inferred"
+        return tuple(indexes)
+
+    return visit(node)
+
+
+def _deduplicated_indexes(tokens: tuple[MathToken, ...]) -> tuple[int, ...]:
+    seen: set[tuple[object, ...]] = set()
+    excluded: list[int] = []
+    for index, token in enumerate(tokens):
+        try:
+            key = ((token.text or "").strip(),
+                   tuple(round(float(value), 6) for value in token.bbox))
+        except (TypeError, ValueError):
+            continue
+        if key[0] and key in seen:
+            excluded.append(index)
+        seen.add(key)
+    return tuple(excluded)
+
+
 @dataclass(frozen=True, slots=True)
 class MathReconstructionResult:
     """Serializable reconstruction result with explicit uncertainty."""
@@ -74,6 +163,8 @@ class MathReconstructionResult:
     transformation_ids: tuple[str, ...] = ()
     tokens: tuple[dict[str, object], ...] = ()
     token_ownership: tuple[dict[str, object], ...] = ()
+    token_dispositions: tuple[dict[str, object], ...] = ()
+    accounting: dict[str, object] | None = None
 
     def __post_init__(self) -> None:
         if self.status not in _STATUS_VALUES:
@@ -89,7 +180,7 @@ class MathReconstructionResult:
 
     def to_dict(self) -> dict[str, object]:
         """Return deterministic, JSON-compatible reconstruction evidence."""
-        return {
+        result = {
             "diagnostics": list(self.diagnostics),
             "fallback_text": self.fallback_text,
             "latex": self.latex,
@@ -97,11 +188,14 @@ class MathReconstructionResult:
             "source_references": list(self.source_references),
             "status": self.status,
             "token_ownership": [dict(row) for row in self.token_ownership],
+            "token_dispositions": [dict(row) for row in self.token_dispositions],
             "tokens": [dict(token) for token in self.tokens],
             "transformation_ids": list(self.transformation_ids),
             "unsupported_constructs": list(self.unsupported_constructs),
             "warnings": list(self.warnings),
         }
+        result["accounting"] = _json_value(self.accounting or {})
+        return result
 
     def to_json(self) -> str:
         """Return canonical JSON suitable for stable evidence comparisons."""
@@ -128,7 +222,19 @@ def reconstruct_equation(
     the narrow statuses supported by the existing parser result.
     """
     token_tuple = tuple(tokens)
+    duplicate_indexes = set(_deduplicated_indexes(token_tuple))
     requested_status = status.value if isinstance(status, MathReconstructionStatus) else status
+    if requested_status is None:
+        unsupported = sorted({
+            glyph
+            for token in token_tuple
+            for glyph in (token.text or "")
+            if glyph in _UNSUPPORTED_GLYPHS
+        })
+        if unsupported:
+            requested_status = MathReconstructionStatus.UNSUPPORTED.value
+            unsupported_constructs = (*unsupported_constructs, *unsupported)
+            diagnostics = (*diagnostics, "unsupported-advanced-glyph")
     if requested_status in {
         MathReconstructionStatus.EXTRACTION_FAILURE.value,
         MathReconstructionStatus.UNSUPPORTED.value,
@@ -144,9 +250,46 @@ def reconstruct_equation(
             requested_status = MathReconstructionStatus.EXTRACTION_FAILURE.value
             diagnostics = (*diagnostics, type(exc).__name__)
 
+    represented_indexes: tuple[int, ...] = ()
+    if node is not None:
+        represented_indexes = _annotate_tree(node, token_tuple)
+    represented = set(represented_indexes)
+    excluded = set(duplicate_indexes)
+    for index, token in enumerate(token_tuple):
+        if not (token.text or "").strip():
+            excluded.add(index)
+    unresolved = set(range(len(token_tuple))) - represented - excluded
+    token_dispositions = tuple(
+        {
+            "token_index": index,
+            "disposition": (
+                "represented" if index in represented
+                else "excluded" if index in excluded
+                else "unresolved"
+            ),
+            "reason": (
+                "parser_node_ownership" if index in represented
+                else "duplicate_or_whitespace" if index in excluded
+                else "no_parser_node_owner"
+            ),
+        }
+        for index in range(len(token_tuple))
+    )
+    accounting = {
+        "input": list(range(len(token_tuple))),
+        "represented": sorted(represented),
+        "excluded": sorted(excluded),
+        "unresolved": sorted(unresolved),
+        "partition_valid": not (represented & excluded or represented & unresolved
+                                 or excluded & unresolved),
+    }
+    if unresolved and requested_status is None:
+        warnings = (*warnings, "unresolved-token-ownership")
     if requested_status is None:
         if node is None:
             result_status = MathReconstructionStatus.PRESERVED_UNRESOLVED.value
+        elif unresolved:
+            result_status = MathReconstructionStatus.PARTIALLY_RECONSTRUCTED.value
         elif warnings:
             result_status = MathReconstructionStatus.RECONSTRUCTED_WITH_WARNINGS.value
         else:
@@ -172,6 +315,8 @@ def reconstruct_equation(
         transformation_ids=transforms,
         tokens=serialized_tokens,
         token_ownership=_token_ownership(token_tuple),
+        token_dispositions=token_dispositions,
+        accounting=accounting,
     )
 
 

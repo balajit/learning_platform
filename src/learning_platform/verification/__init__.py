@@ -5,3 +5,7 @@ per-page + whole-document scorecards as committed JSON artifacts.
 """
 
 from __future__ import annotations
+
+from learning_platform.verification.fidelity import compare_document, write_report
+
+__all__ = ["compare_document", "write_report"]

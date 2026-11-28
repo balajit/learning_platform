@@ -2996,6 +2996,7 @@ def test_page_med_prefers_page_then_doc_then_phantom() -> None:
 
 def test_segment_page_accepts_doc_units() -> None:
     import fitz
+    from learning_platform.pipeline.document.extraction import capture_page
     from learning_platform.pipeline.document.segment import segment_page
     doc = fitz.open()
     page = doc.new_page(width=612, height=792)
@@ -3003,6 +3004,18 @@ def test_segment_page_accepts_doc_units() -> None:
     try:
         layout = segment_page(page, doc_units={"unit_line": 12.0})
         assert layout.doc_units == {"unit_line": 12.0}
+        assert layout.geometry_status == "provider"
+        assert layout.geometry_source == "page-provider"
+        assert {item["kind"] for item in layout.calibration_observations} == {
+            "gap", "font-size", "indent"
+        }
+        extraction = capture_page(page, "test-document", 1)
+        captured_layout = segment_page(page, extraction_context=extraction)
+        assert captured_layout.geometry_status == "captured"
+        assert captured_layout.geometry_source == "page-extraction"
+        assert captured_layout.geometry_coordinate_system == (
+            extraction.evidence.geometry.normalized_coordinate_system.name
+        )
         layout2 = segment_page(page)
         assert layout2.doc_units == {}
     finally:

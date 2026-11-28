@@ -334,6 +334,53 @@ def test_reconstruction_result_preserves_source_references_and_ownership():
     assert result.to_dict()["node"]["kind"] == "sup"
 
 
+def test_reconstruction_result_accounts_for_every_token_and_node_provenance():
+    tokens = [
+        MathToken(text="x", bbox=(0, 0, 5, 5), source_references=("span/x",)),
+        MathToken(text="2", bbox=(5, -3, 8, 0), role="super",
+                  source_references=("span/two",)),
+    ]
+
+    result = reconstruct_equation(tokens)
+
+    assert result.status == MathReconstructionStatus.RECONSTRUCTED.value
+    assert result.accounting == {
+        "input": [0, 1],
+        "represented": [0, 1],
+        "excluded": [],
+        "unresolved": [],
+        "partition_valid": True,
+    }
+    node = result.to_dict()["node"]
+    assert node["token_indexes"] == [0, 1]
+    assert node["source_references"] == ["span/x", "span/two"]
+    assert [row["disposition"] for row in result.token_dispositions] == [
+        "represented", "represented",
+    ]
+
+
+def test_reconstruction_result_exposes_duplicate_and_unresolved_tokens():
+    tokens = [
+        MathToken(text="x", bbox=(0, 0, 5, 5)),
+        MathToken(text="x", bbox=(0, 0, 5, 5)),
+        MathToken(text="?", bbox=(20, 0, 25, 5)),
+    ]
+
+    result = reconstruct_equation(
+        tokens,
+        status=MathReconstructionStatus.UNSUPPORTED,
+        unsupported_constructs=("unsupported-token",),
+    )
+
+    assert result.status == MathReconstructionStatus.UNSUPPORTED.value
+    assert result.accounting["excluded"] == [1]
+    assert result.accounting["unresolved"] == [0, 2]
+    assert result.accounting["partition_valid"] is True
+    assert result.token_dispositions[1]["reason"] == "duplicate_or_whitespace"
+    assert result.token_dispositions[0]["reason"] == "no_parser_node_owner"
+    assert result.token_dispositions[2]["reason"] == "no_parser_node_owner"
+
+
 def test_reconstruction_result_does_not_fabricate_parser_success():
     tokens = [MathToken(text="", bbox=(0, 0, 0, 0))]
 
@@ -348,6 +395,19 @@ def test_reconstruction_result_does_not_fabricate_parser_success():
     assert result.fallback_text == "unreadable"
     assert unsupported.status == MathReconstructionStatus.UNSUPPORTED.value
     assert unsupported.node is None
+
+
+def test_advanced_integral_is_explicitly_unsupported():
+    result = reconstruct_equation([
+        MathToken(text="∫", bbox=(0, 0, 5, 10)),
+        MathToken(text="x", bbox=(6, 0, 11, 10)),
+    ])
+
+    assert result.status == MathReconstructionStatus.UNSUPPORTED.value
+    assert result.node is None
+    assert result.latex == ""
+    assert result.unsupported_constructs == ("∫",)
+    assert result.accounting["unresolved"] == [0, 1]
 
 
 def test_reconstruction_result_statuses_are_validated():
@@ -367,3 +427,28 @@ def test_reconstruction_serialization_is_deterministic():
     second = reconstruct_equation(tokens).to_json()
 
     assert first == second
+
+
+def test_emitter_reuses_one_cached_reconstruction_for_latex_and_metadata():
+    from learning_platform.pipeline.document.emit import (
+        _equation_latex,
+        _math_reconstruction_metadata,
+    )
+    from learning_platform.pipeline.document.models import Line, Span
+
+    line = Line(
+        spans=[
+            Span(text="x", bbox=(0, 0, 5, 5), size=12.0),
+            Span(text="2", bbox=(5, -3, 8, 0), size=7.0, script_role="super"),
+        ],
+        bbox=(0, -3, 8, 5),
+        is_display_math=True,
+    )
+
+    latex = _equation_latex(line)
+    metadata = _math_reconstruction_metadata(line)
+
+    assert latex == metadata["latex"]
+    assert metadata["status"] == MathReconstructionStatus.RECONSTRUCTED.value
+    assert metadata["accounting"]["partition_valid"] is True
+    assert metadata["node"]["token_indexes"] == [0, 1]

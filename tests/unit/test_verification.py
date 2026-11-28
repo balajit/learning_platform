@@ -104,3 +104,68 @@ def test_duplicates_flagged(tmp_path) -> None:
              _node("paragraph", "Same line twice.")]
     card = run_page(pdf, 1, nodes, "pipeline")
     assert card["checks"]["duplicates"]["status"] == "degraded"
+
+
+def test_document_fidelity_report_separates_semantic_and_visual_status(tmp_path) -> None:
+    from learning_platform.verification.fidelity import compare_document, write_report
+
+    pdf = str(tmp_path / "fidelity.pdf")
+    _pdf_with_text(pdf, ["Alpha beta gamma.", "Delta epsilon zeta."])
+    nodes = {
+        1: [
+            _node("paragraph", "Alpha beta gamma.", box={"x": 72, "y": 60, "width": 180, "height": 12}),
+            _node("paragraph", "Delta epsilon zeta.", box={"x": 72, "y": 80, "width": 180, "height": 12}),
+        ],
+    }
+
+    report = compare_document(pdf, nodes)
+
+    assert report["dimensions"]["semantic"] == "pass"
+    assert report["dimensions"]["visual"]["status"] == "blocked"
+    assert report["verdict"] == "blocked"
+    assert report["pages"]["1"]["status"] == "pass"
+
+    output = tmp_path / "fidelity.json"
+    write_report(report, output)
+    assert output.read_text(encoding="utf-8").endswith("\n")
+
+
+def test_document_fidelity_report_classifies_missing_canonical_page(tmp_path) -> None:
+    from learning_platform.verification.fidelity import compare_document
+
+    pdf = str(tmp_path / "missing.pdf")
+    _pdf_with_text(pdf, ["First page."])
+    import fitz
+
+    doc = fitz.open(pdf)
+    doc.new_page(width=612, height=792)
+    doc.save(str(tmp_path / "two-pages.pdf"))
+    doc.close()
+
+    report = compare_document(str(tmp_path / "two-pages.pdf"), {1: []})
+
+    assert report["dimensions"]["page"] == "fail"
+    assert any(
+        item["stage"] == "extraction" and item["dimension"] == "page"
+        for item in report["discrepancies"]
+    )
+    assert report["verdict"] == "fail"
+
+
+def test_pipeline_page_runner_is_deterministic_across_repeated_runs(tmp_path) -> None:
+    import hashlib
+    import json
+
+    from learning_platform.verification.dual_emit import run_pipeline_pages
+
+    pdf = str(tmp_path / "repeat.pdf")
+    _pdf_with_text(pdf, ["v = x/t", "A deterministic source page."])
+
+    first = run_pipeline_pages(pdf, [1])
+    second = run_pipeline_pages(pdf, [1])
+
+    def digest(value) -> str:
+        payload = json.dumps(value, sort_keys=True, separators=(",", ":"))
+        return hashlib.sha256(payload.encode()).hexdigest()
+
+    assert digest(first) == digest(second)

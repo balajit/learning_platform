@@ -229,7 +229,14 @@ def extract_page_layout(page, abs_path: str,
     # Lattice regions once per page: shared by the chain (via resolve) and
     # the repair path below, so the fence holds everywhere with one detect.
     table_regions = find_table_regions(page)
-    layout = resolve_page(detect_page(segment_page(page, doc_id=abs_path), page), page)
+    extraction = capture_page(page, str(document_id_for_path(abs_path)), int(getattr(page, "number", 0)) + 1)
+    layout = resolve_page(
+        detect_page(
+            segment_page(page, doc_id=abs_path, extraction_context=extraction), page
+        ),
+        page,
+        extraction_context=extraction,
+    )
     layout = verify_layout(abs_path, layout)
     first = count_issues(layout)
     history = [{"attempt": 1, "issues": first, "families": [],
@@ -513,7 +520,12 @@ async def _process_unit_pages(
                 extraction_context=extraction,
             )
             layout = detect_page(layout, page)
-            layout = resolve_page(layout, page, toc_titles=toc_by_page.get(pno))
+            layout = resolve_page(
+                layout,
+                page,
+                toc_titles=toc_by_page.get(pno),
+                extraction_context=extraction,
+            )
             extraction = extraction.model_copy(update={
                 "ocr_regions": tuple(
                     OcrRegionOutcome.model_validate(item)

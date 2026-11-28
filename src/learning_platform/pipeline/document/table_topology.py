@@ -121,6 +121,7 @@ class TableTopology:
     cells: tuple[LogicalTableCell, ...] = ()
     physical_cells: tuple[PhysicalTableCell, ...] = ()
     status: str = "valid"
+    observation_status: str = "compatibility_projection"
     findings: tuple[TopologyFinding, ...] = ()
 
     def __post_init__(self) -> None:
@@ -386,6 +387,102 @@ def topology_from_legacy_grid(
         cells=topology.cells,
         physical_cells=topology.physical_cells,
         status="valid" if validation.valid else "unresolved",
+        observation_status="compatibility_projection",
+        findings=validation.findings,
+    )
+
+
+def topology_from_native_table(
+    table: object,
+    *,
+    compatibility_colspans: tuple[tuple[int, int, int], ...] = (),
+    compatibility_rowspans: tuple[tuple[int, int, int], ...] = (),
+) -> TableTopology:
+    """Build topology from captured physical cells without inventing merges."""
+    rows = int(getattr(table, "row_count", 0) or 0)
+    columns = int(getattr(table, "column_count", 0) or 0)
+    raw_cells = tuple(getattr(table, "cells", ()) or ())
+    physical: list[PhysicalTableCell] = []
+    for raw in raw_cells:
+        status = str(getattr(raw, "status", "unresolved"))
+        state = {
+            "extracted": CellState.OBSERVED_CONTENT,
+            "empty_source_cell": CellState.PHYSICAL_EMPTY,
+            "no_extractable_text": CellState.PHYSICAL_EMPTY,
+            "extraction_failed": CellState.EXTRACTION_FAILED,
+            "geometry_inferred": CellState.MISSING_GEOMETRY,
+        }.get(status, CellState.UNRESOLVED)
+        references = tuple(
+            reference.stable_id
+            for reference in (getattr(raw, "source_references", ()) or ())
+        )
+        physical.append(PhysicalTableCell(
+            row=int(getattr(raw, "row_index", 0)),
+            column=int(getattr(raw, "column_index", 0)),
+            state=state,
+            content=getattr(raw, "extracted_text", None),
+            bbox=getattr(raw, "bbox", None),
+            source_references=references,
+            merge_origin=getattr(raw, "merge_origin", None),
+        ))
+    physical_by_coordinate = {(cell.row, cell.column): cell for cell in physical}
+    cells_out: list[LogicalTableCell] = []
+    for row in range(rows):
+        for column in range(columns):
+            physical_cell = physical_by_coordinate.get((row, column))
+            if physical_cell is None:
+                cells_out.append(LogicalTableCell(
+                    row=row,
+                    column=column,
+                    state=CellState.UNRESOLVED,
+                    physical_cells=((row, column),),
+                    provenance=ProvenanceKind.UNRESOLVED,
+                    merge_provenance=MergeProvenance(
+                        kind=ProvenanceKind.UNRESOLVED,
+                        method="native_table_gap",
+                        reason="no captured physical cell at coordinate",
+                    ),
+                ))
+                continue
+            is_merged = physical_cell.merge_origin is not None or (
+                physical_cell.state is CellState.MERGED_CONTINUATION
+            )
+            cells_out.append(LogicalTableCell(
+                row=row,
+                column=column,
+                state=physical_cell.state,
+                merge_origin=physical_cell.merge_origin,
+                physical_cells=((row, column),),
+                source_references=physical_cell.source_references,
+                provenance=(ProvenanceKind.NATIVE if is_merged else ProvenanceKind.NATIVE),
+                merge_provenance=(MergeProvenance(
+                    kind=ProvenanceKind.NATIVE,
+                    method="captured-merge-origin",
+                    source_references=physical_cell.source_references,
+                ) if is_merged else None),
+            ))
+    findings: list[TopologyFinding] = []
+    if compatibility_colspans or compatibility_rowspans:
+        findings.append(TopologyFinding(
+            "compatibility-spans-not-native",
+            "resolved span proposals were retained separately and not asserted as native merges",
+            unresolved=True,
+        ))
+    topology = TableTopology(
+        rows=rows,
+        columns=columns,
+        cells=tuple(cells_out),
+        physical_cells=tuple(physical),
+        findings=tuple(findings),
+    )
+    validation = validate_table_topology(topology)
+    return TableTopology(
+        rows=rows,
+        columns=columns,
+        cells=topology.cells,
+        physical_cells=topology.physical_cells,
+        status="valid" if validation.valid else "unresolved",
+        observation_status="native_observed",
         findings=validation.findings,
     )
 

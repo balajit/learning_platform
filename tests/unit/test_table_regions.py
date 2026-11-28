@@ -215,3 +215,99 @@ def test_provider_prefers_lattice_falls_back_to_drawing(tmp_path) -> None:
         bdoc.close()
     assert grids and all(g["rows"] == 0 for g in grids)  # drawing fallback
     assert isinstance(DrawingGridProvider(), object)
+
+
+def test_table_candidate_observations_preserve_acceptance_evidence(tmp_path) -> None:
+    rulings = [("rect", (100, 100, 400, 150))]
+    rulings += [("line", ((200, 100), (200, 150))), ("line", ((300, 100), (300, 150)))]
+    doc = _page_with_grid(tmp_path, "observed.pdf", rulings,
+                          [(110.0, 130.0, "h0"), (210.0, 130.0, "h1"), (310.0, 130.0, "h2")])
+    try:
+        regions, observations = tables_mod.inspect_table_regions(doc[0])
+    finally:
+        doc.close()
+    assert regions and regions[0]["strategy"] == "native-lines-strict"
+    accepted = [item for item in observations if item["status"] == "accepted"]
+    assert accepted
+    assert accepted[0]["strategy"] == "native-lines-strict"
+    assert "native-horizontal-lines" in accepted[0]["evidence"]
+
+
+def test_segment_layout_retains_table_candidate_observations(tmp_path) -> None:
+    from learning_platform.pipeline.document.segment import segment_page
+
+    rulings = [("rect", (100, 100, 400, 150))]
+    rulings += [("line", ((200, 100), (200, 150))), ("line", ((300, 100), (300, 150)))]
+    doc = _page_with_grid(tmp_path, "layout-observed.pdf", rulings,
+                          [(110.0, 130.0, "h0"), (210.0, 130.0, "h1"), (310.0, 130.0, "h2")])
+    try:
+        layout = segment_page(doc[0])
+    finally:
+        doc.close()
+    accepted = [
+        item for item in layout.table_candidate_observations
+        if item.status == "accepted"
+    ]
+    assert accepted
+    assert accepted[0].strategy == "native-lines-strict"
+    assert accepted[0].geometry_status == "provider"
+
+
+def test_table_candidate_observations_preserve_rejected_frame_reason(tmp_path) -> None:
+    doc = _page_with_grid(tmp_path, "rejected-frame.pdf", _cornell_rulings(), _prose_texts())
+    try:
+        regions, observations = tables_mod.inspect_table_regions(doc[0])
+    finally:
+        doc.close()
+    assert regions == []
+    rejected = [item for item in observations if item["status"] == "rejected"]
+    assert rejected
+    assert rejected[0]["reason"] in {"shallow-frame-candidate", "prose-frame-candidate"}
+    assert rejected[0]["geometry_status"] == "provider"
+
+
+def test_borderless_alignment_is_retained_as_proposal() -> None:
+    from types import SimpleNamespace
+
+    page = SimpleNamespace(
+        rect=SimpleNamespace(width=400.0, height=400.0),
+        find_tables=lambda **_: SimpleNamespace(tables=[]),
+        get_text=lambda *_: {
+            "blocks": [{
+                "type": 0,
+                "lines": [{"bbox": (40.0, 40.0, 100.0, 52.0), "spans": [{"text": "a"}]},
+                           {"bbox": (200.0, 40.0, 260.0, 52.0), "spans": [{"text": "b"}]},
+                           {"bbox": (40.0, 80.0, 100.0, 92.0), "spans": [{"text": "c"}]},
+                           {"bbox": (200.0, 80.0, 260.0, 92.0), "spans": [{"text": "d"}]}],
+            }],
+        },
+    )
+    regions, observations = tables_mod.inspect_table_regions(page)
+    assert regions == []
+    proposals = [item for item in observations if item["status"] == "proposed"]
+    assert proposals
+    assert proposals[0]["strategy"] == "text-alignment"
+    assert "repeated-text-column-centers" in proposals[0]["evidence"]
+
+
+def test_provider_text_strategy_is_proposal_only() -> None:
+    from types import SimpleNamespace
+
+    class FinderPage:
+        rect = SimpleNamespace(width=400.0, height=400.0)
+
+        def find_tables(self, **kwargs):
+            if kwargs.get("vertical_strategy") == "text":
+                table = SimpleNamespace(row_count=2, col_count=2, bbox=(20, 20, 220, 100))
+                return SimpleNamespace(tables=[table])
+            return SimpleNamespace(tables=[])
+
+        def get_text(self, *_):
+            return {"blocks": []}
+
+    regions, observations = tables_mod.inspect_table_regions(FinderPage())
+    assert regions == []
+    assert any(
+        item["strategy"] == "text" and item["status"] == "proposed"
+        for item in observations
+    )
