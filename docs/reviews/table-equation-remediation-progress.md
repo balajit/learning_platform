@@ -31,9 +31,9 @@ focused assertion as proof of source fidelity.
 | E-02 | Partially addressed | Existing reconstruction annotates ownership deterministically. | Math reconstruction tests | Parser-native consumption must replace post-parse authority. |
 | E-03 | Partially addressed | Unsupported advanced glyphs fail closed. | Unsupported math tests | Required construct inventory remains incomplete. |
 | E-04 | Partially corrected | A shared `MathSymbolSpec` registry now drives token classification and provides parser/rendering metadata for relations, operators, delimiters, set, and logic symbols. | `test_math_helper.py`, `test_table_operators.py` | Full parser precedence integration and complete symbol inventory remain. |
-| E-05 | Partially addressed | Reconstruction results expose statuses and token dispositions. | Completeness/math tests | Production miss-ledger coverage remains incomplete. |
+| E-05 | Partially corrected | Completeness now records cached equation token dispositions and non-success reconstruction statuses in the canonical accounting ledger. | `test_completeness.py`, `test_verification.py`, `test_math_helper.py` | End-to-end miss-ledger comparison remains. |
 | E-06 | Partially corrected | Tokens now serialize geometry authority for word/span paths. | New tokenizer test | Native character geometry path remains open. |
-| C-01 | Partially corrected | Generated topology now includes physical-observation dispositions and logical-coordinate dispositions. | Topology and ledger tests | Archive/canonical completeness must consume these records in every production path. |
+| C-01 | Corrected for available layout topology | Completeness now accounts logical coordinates, physical observations, and unresolved topology dispositions separately from archive capture. | `test_completeness.py`, topology/ledger tests | Runner-level source-reference reconciliation remains. |
 | C-02 | Open | Direct contract tests pass for several components. | Existing focused tests | Full production runner qualification remains required. |
 
 ## Implemented in this checkpoint
@@ -80,6 +80,14 @@ existing compatibility sets are projections of that registry, and token
 classification plus relation/operator splitting recognize common set and logic
 symbols without silently treating them as operands.
 
+### Cell and token completeness accounting
+
+`completeness.verify_completeness()` now consumes layout topology dispositions
+and cached math reconstruction results. It emits deterministic accounting rows
+for logical coordinates, physical cells, equation tokens, and non-success math
+statuses, while adding unresolved findings instead of treating absent
+canonical content as complete.
+
 ## Gate status
 
 | Gate | Status | Evidence |
@@ -91,7 +99,7 @@ symbols without silently treating them as operands.
 | G4 — Table emission | Partial pass | Header/body source mapping and rowspan regression pass; removed-row projection remains |
 | G5 — Math provenance | Partial pass | Provenance/geometry focused tests pass; capture-path coverage remains open |
 | G6 — Math semantics | Partial pass | Shared symbol registry and negative unsupported outcomes pass; parser-native ownership and advanced constructs remain |
-| G7 — Completeness | Not started | Cell/token production-path accounting remains open |
+| G7 — Completeness | Partial pass | Layout topology and cached math results are ledgered; full source-to-canonical integration remains |
 | G8 — End-to-end fidelity | Blocked | Source comparison exists; visual canonical rendering evidence remains unavailable |
 | G9 — Regression | Blocked | Full suite remains red and failure-level closure is incomplete |
 | G10 — Release readiness | Blocked | Readiness remains `NOT READY` |

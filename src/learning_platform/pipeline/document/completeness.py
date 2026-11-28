@@ -295,6 +295,19 @@ def verify_completeness(
             page_findings.append(_finding(
                 "layout_coverage", "failed", page_number, "layout is missing",
             ))
+        else:
+            topology_rows, topology_unresolved, topology_findings = (
+                _layout_topology_accounting(layout, page_number)
+            )
+            accounting.extend(topology_rows)
+            unresolved.extend(topology_unresolved)
+            page_findings.extend(topology_findings)
+            math_rows, math_unresolved, math_findings = (
+                _layout_math_accounting(layout, page_number)
+            )
+            accounting.extend(math_rows)
+            unresolved.extend(math_unresolved)
+            page_findings.extend(math_findings)
         page_reports.append({
             "page": page_number,
             "native": native_census.get(page_number, {}) if native_census else {},
@@ -444,6 +457,128 @@ def _page_accounting(page: PageExtraction) -> list[dict[str, Any]]:
             "transformed", "native transformation was captured",
         ))
     return rows
+
+
+def _layout_topology_accounting(
+    layout: PageLayout,
+    page_number: int,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
+    """Account topology coordinates and physical observations in the layout.
+
+    Archive table-cell capture and canonical topology ownership are separate
+    layers. This ledger makes that distinction explicit and fail-closed for
+    unresolved positions.
+    """
+    rows: list[dict[str, Any]] = []
+    unresolved: list[dict[str, Any]] = []
+    findings: list[dict[str, Any]] = []
+    table_index = 0
+
+    def outcome(value: str, *, physical: bool) -> str:
+        if value in {"unresolved", "missing_geometry", "geometry_uncertain"}:
+            return "unresolved"
+        if value == "extraction_failed":
+            return "failed"
+        if value == "physical_empty":
+            return "explicitly_empty"
+        if value == "merged_continuation":
+            return "merged_into_logical_cell"
+        if value in {"logical_cell", "observed_content"}:
+            return "represented"
+        return "unsupported" if physical else "unresolved"
+
+    for block in layout.blocks_in_order():
+        topology = getattr(block, "table_topology", None)
+        if not isinstance(topology, dict):
+            continue
+        table_id = f"page/{page_number}/table/{table_index}"
+        table_index += 1
+        for row, column, disposition in topology.get("coordinate_dispositions") or ():
+            state = outcome(str(disposition), physical=False)
+            target = f"{table_id}/coordinate/{row}.{column}"
+            rows.append(_accounting(
+                "canonical", "table_coordinate", target, state,
+                f"logical coordinate disposition: {disposition}",
+                target_id=target,
+            ))
+            if state == "unresolved":
+                unresolved.append({
+                    "page": page_number,
+                    "table": table_id,
+                    "coordinate": [row, column],
+                    "reason": f"logical coordinate disposition: {disposition}",
+                })
+                findings.append(_finding(
+                    "table_coordinate_conservation", "failed", page_number, target,
+                ))
+        for row, column, disposition in topology.get("physical_dispositions") or ():
+            state = outcome(str(disposition), physical=True)
+            target = f"{table_id}/physical/{row}.{column}"
+            rows.append(_accounting(
+                "canonical", "physical_table_cell", target, state,
+                f"physical observation disposition: {disposition}",
+                target_id=target,
+            ))
+            if state == "unresolved":
+                unresolved.append({
+                    "page": page_number,
+                    "table": table_id,
+                    "physical": [row, column],
+                    "reason": f"physical observation disposition: {disposition}",
+                })
+                findings.append(_finding(
+                    "table_physical_conservation", "failed", page_number, target,
+                ))
+    return rows, unresolved, findings
+
+
+def _layout_math_accounting(
+    layout: PageLayout,
+    page_number: int,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
+    """Account cached math reconstruction tokens and unresolved misses."""
+    rows: list[dict[str, Any]] = []
+    unresolved: list[dict[str, Any]] = []
+    findings: list[dict[str, Any]] = []
+    line_index = 0
+    for block in layout.blocks_in_order():
+        for line in getattr(block, "lines", ()) or ():
+            result = getattr(line, "math_reconstruction", None)
+            if not isinstance(result, dict):
+                line_index += 1
+                continue
+            equation_id = f"page/{page_number}/equation/{line_index}"
+            for token in result.get("token_dispositions") or ():
+                token_index = token.get("token_index")
+                disposition = str(token.get("disposition", "unresolved"))
+                state = (
+                    "represented" if disposition == "represented"
+                    else "excluded" if disposition == "excluded"
+                    else "unresolved"
+                )
+                target = f"{equation_id}/token/{token_index}"
+                rows.append(_accounting(
+                    "canonical", "equation_token", target, state,
+                    str(token.get("reason", disposition)), target_id=target,
+                ))
+                if state == "unresolved":
+                    unresolved.append({
+                        "page": page_number,
+                        "equation": equation_id,
+                        "token_index": token_index,
+                        "reason": str(token.get("reason", disposition)),
+                    })
+                    findings.append(_finding(
+                        "equation_token_conservation", "failed", page_number, target,
+                    ))
+            status = str(result.get("status", "unresolved"))
+            if status not in {"reconstructed", "reconstructed_with_warnings"}:
+                rows.append(_accounting(
+                    "canonical", "equation", equation_id, "unresolved",
+                    f"math reconstruction status: {status}", target_id=equation_id,
+                ))
+            line_index += 1
+    return rows, unresolved, findings
 
 
 def _resolve_node_references(
