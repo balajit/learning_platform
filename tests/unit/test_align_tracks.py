@@ -143,6 +143,13 @@ def test_shared_gap_override_and_fallback():
     assert column_bands(boxes, WIDTH, gap="wide") == default
 
 
+def test_local_column_grouping_uses_observed_gutters():
+    from learning_platform.pipeline.document.grid import column_bands
+
+    boxes = [(80.0, 120.0, 150.0, 132.0), (200.0, 120.0, 270.0, 132.0)]
+    assert len(column_bands(boxes, WIDTH, local=True)) == 2
+
+
 # --- block-level scaffolding: always False, bit-identical ---
 
 def _mklines(dicts):

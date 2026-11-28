@@ -585,6 +585,60 @@ def test_ocr_provider_applies_injected_filter() -> None:
     assert not english_line_filter("二")
 
 
+def test_ocr_provider_retains_low_confidence_observations() -> None:
+    from types import SimpleNamespace
+
+    import learning_platform.pipeline.document.ocr_provider as prov_mod
+    from learning_platform.pipeline.document.ocr_provider import TorchRapidOcrProvider
+
+    import numpy as np
+
+    fake = SimpleNamespace(
+        boxes=np.array([
+            [[0, 0], [10, 0], [10, 10], [0, 10]],
+            [[12, 0], [22, 0], [22, 10], [12, 10]],
+        ]),
+        txts=("uncertain", "clear"),
+        scores=(0.1, 0.99),
+    )
+    prov_mod._engine = lambda arr: fake  # noqa: SLF001 — stub the singleton
+    try:
+        import io as _io
+
+        from PIL import Image as _Image
+
+        buf = _io.BytesIO()
+        _Image.new("RGB", (24, 12), "white").save(buf, format="PNG")
+        got = TorchRapidOcrProvider().ocr_region_with_confidence(buf.getvalue())
+    finally:
+        prov_mod._engine = None
+    assert [item[0] for item in got] == ["uncertain", "clear"]
+    assert [item[2] for item in got] == [0.1, 0.99]
+
+
+def test_ocr_outcome_records_confidence_policy_for_low_score() -> None:
+    from learning_platform.pipeline.document.detect import detect_page
+    from learning_platform.pipeline.document.segment import segment_page
+
+    class _ConfidenceOcr:
+        def ocr_region_with_confidence(self, image_bytes):
+            return [("Low confidence label", (80, 80, 400, 110), 0.1)]
+
+    doc, page = _textless_page_with_image(["Low confidence label"])
+    try:
+        layout = segment_page(page)
+        out = detect_page(
+            layout,
+            page,
+            ocr=_ConfidenceOcr(),
+        )
+    finally:
+        doc.close()
+    outcome = out.ocr_region_outcomes[0]
+    assert outcome["confidence_policy"] == "retain-with-confidence"
+    assert outcome["low_confidence_count"] == 1
+
+
 def test_table_lattice_emits_table_node() -> None:
     import fitz
 
@@ -2920,6 +2974,38 @@ def test_unique_top_title_survives_finalize() -> None:
     assert any("Only Title" in t for t in flow)
 
 
+def test_repeating_masthead_matches_normalized_x_across_page_sizes() -> None:
+    import fitz
+
+    from learning_platform.pipeline.document.segment import (
+        clear_furniture_cache,
+        finalize_furniture,
+        segment_page,
+    )
+
+    clear_furniture_cache()
+    doc = fitz.open()
+    doc.new_page(width=612.0, height=792.0)
+    doc.new_page(width=1224.0, height=792.0)
+    for page, x in ((doc[0], 72.0), (doc[1], 144.0)):
+        page.insert_text((x, 60.0), "Scaled Appendix Reference", fontsize=18)
+        page.insert_text((x, 400.0), "Body copy here.", fontsize=12)
+        page.insert_text((x, 430.0), "Filler body line one here.", fontsize=12)
+        page.insert_text((x, 460.0), "Filler body line two here.", fontsize=12)
+    try:
+        layouts = [segment_page(page) for page in doc]
+        finalize_furniture(layouts)
+        flows = [
+            [ln.text.strip() for block in layout.blocks_in_order() for ln in block.lines]
+            for layout in layouts
+        ]
+    finally:
+        clear_furniture_cache()
+        doc.close()
+    assert any("Scaled Appendix" in text for text in flows[0])
+    assert not any("Scaled Appendix" in text for text in flows[1])
+
+
 def test_section_label_survives_top_band() -> None:
     """A short colon label before dotted entries is content, not furniture."""
     import fitz
@@ -2985,6 +3071,14 @@ def test_display_line_short_atoms_no_relation() -> None:
     assert is_display_math_line([]) is False
 
 
+def test_long_relation_and_unicode_math_atoms_are_tracked() -> None:
+    from learning_platform.pipeline.document.markers import _math_text_signal
+
+    assert _math_text_signal("velocity = acceleration * time")
+    assert _math_text_signal("charge ∝ field strength")
+    assert not _math_text_signal("https://example.test/path/to/resource")
+
+
 def test_page_med_prefers_page_then_doc_then_phantom() -> None:
     from learning_platform.pipeline.document.profile import page_med
     assert page_med([9.0, 10.0, 11.0], {"unit_line": 12.0}, "unit_line", 99.0) == 10.0
@@ -2992,6 +3086,15 @@ def test_page_med_prefers_page_then_doc_then_phantom() -> None:
     assert page_med([], {}, "unit_line", 99.0) == 99.0
     assert page_med([], {"unit_line": 0}, "unit_line", 99.0) == 99.0
     assert page_med([0.0, -1.0], {"unit_glyph": 8.0}, "unit_glyph", 99.0) == 8.0
+
+
+def test_typography_calibration_preserves_source_precision() -> None:
+    from learning_platform.pipeline.document.profile import calibrate_sizes
+    from learning_platform.pipeline.document.scripts import _row_size_split
+
+    profile = calibrate_sizes([7.92, 12.0])
+    assert profile["small_size"] == 7.92
+    assert _row_size_split([7.92, 12.0]) == (12.0, 7.92)
 
 
 def test_segment_page_accepts_doc_units() -> None:

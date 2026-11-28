@@ -116,15 +116,16 @@ def _deep_rulings():
     return rulings
 
 
-def test_shallow_frame_with_stubs_vetoed(tmp_path) -> None:
-    # 04d case: the Cornell ruling full of equation stubs is still a
-    # layout frame (shallow lattice), not a data table.
+def test_shallow_frame_with_stubs_remains_candidate(tmp_path) -> None:
+    # A shallow, full-page candidate remains available for downstream
+    # classification instead of being rejected by row count or page span.
     doc = _page_with_grid(tmp_path, "shallow.pdf", _cornell_rulings(), _stub_texts())
     try:
         regs = tables_mod.find_table_regions(doc[0])
     finally:
         doc.close()
-    assert regs == []
+    assert len(regs) == 1
+    assert regs[0]["confidence"] is not None
 
 
 def test_hugs_all_edges() -> None:
@@ -253,17 +254,59 @@ def test_segment_layout_retains_table_candidate_observations(tmp_path) -> None:
     assert accepted[0].geometry_status == "provider"
 
 
-def test_table_candidate_observations_preserve_rejected_frame_reason(tmp_path) -> None:
+def test_table_candidate_observations_preserve_ambiguous_frame_reason(tmp_path) -> None:
     doc = _page_with_grid(tmp_path, "rejected-frame.pdf", _cornell_rulings(), _prose_texts())
     try:
         regions, observations = tables_mod.inspect_table_regions(doc[0])
     finally:
         doc.close()
     assert regions == []
-    rejected = [item for item in observations if item["status"] == "rejected"]
-    assert rejected
-    assert rejected[0]["reason"] in {"shallow-frame-candidate", "prose-frame-candidate"}
-    assert rejected[0]["geometry_status"] == "provider"
+    ambiguous = [item for item in observations if item["status"] == "proposed"]
+    assert ambiguous
+    assert ambiguous[0]["reason"] == "ambiguous-frame-or-table"
+    assert "descriptive-cell-content" in ambiguous[0]["evidence"]
+    assert ambiguous[0]["geometry_status"] == "provider"
+
+
+def test_ambiguous_frame_candidate_is_retained_as_diagnostic(tmp_path) -> None:
+    doc = _page_with_grid(tmp_path, "ambiguous-frame.pdf", _cornell_rulings(), _prose_texts())
+    page = doc[0]
+    _, observations = tables_mod.inspect_table_regions(page)
+    native_lines = tables_mod._native_lines(page)
+    doc.close()
+    # The classifier exposes the same evidence without making it a topology
+    # region; this is the downstream-resolution contract.
+    diagnostic = tables_mod._candidate_diagnostic(
+        (52.0, 70.0, 525.0, 703.0), 3, 2, 612.0, 792.0,
+        [text for text, *_ in native_lines],
+        ["page-span", "row-count"],
+    )
+    assert diagnostic["reason"] == "ambiguous-frame-or-table"
+    assert diagnostic["confidence"] is not None
+
+
+def test_alignment_proposal_retains_rows_cells_and_confidence() -> None:
+    from types import SimpleNamespace
+
+    page = SimpleNamespace(
+        rect=SimpleNamespace(width=400.0, height=400.0),
+        find_tables=lambda **_: SimpleNamespace(tables=[]),
+        get_text=lambda *_: {"blocks": []},
+    )
+    lines = [
+        ("a", (40.0, 40.0, 100.0, 52.0)),
+        ("b", (200.0, 40.0, 260.0, 52.0)),
+        ("c", (40.0, 80.0, 100.0, 92.0)),
+        ("d", (200.0, 80.0, 260.0, 92.0)),
+    ]
+    _, observations = tables_mod.inspect_table_regions(
+        page, native_line_boxes=lines,
+    )
+    proposal = next(item for item in observations if item["strategy"] == "text-alignment")
+    assert proposal["rows"] == 2
+    assert proposal["cols"] == 2
+    assert proposal["cells"] == [["a"], ["b"], ["c"], ["d"]]
+    assert proposal["confidence"] > 0
 
 
 def test_borderless_alignment_is_retained_as_proposal() -> None:

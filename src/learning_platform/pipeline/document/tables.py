@@ -22,28 +22,12 @@ import logging
 import re
 
 from learning_platform.pipeline.document.profile import (
-    TABLE_FRAME_MAX_ROWS,
-    TABLE_FRAME_SPAN_FRAC,
-    TABLE_PROSE_STUB_FRAC,
     TABLE_STUB_MAX_LEN,
     rule_cross_edge,
     table_border_margin,
 )
 
 _LOG = logging.getLogger(__name__)
-
-# A region spanning more than half the page in BOTH axes is frame-scale:
-# either a full-page data table or a layout frame. Smaller regions are
-# always kept — no frame can be that small, no data table needs defending.
-_FRAME_SPAN = TABLE_FRAME_SPAN_FRAC
-# Frame-scale lattices are shallow frames (Cornell ruling: 1–3 rows;
-# worksheet/A1 two-column frames: 2 rows) unless proven otherwise.
-# Deep lattices (A2 p8 6×3, p18 12×11, GTO ledgers 49×3) are data.
-_FRAME_MAX_ROWS = TABLE_FRAME_MAX_ROWS
-# Inside a deep frame-scale region, stubs (short non-sentence lines) below
-# half means prose-filled: paragraphs live in frames, values live in tables.
-# Observed: Cornell ≤0.37, WHS ≤0.29, GTO ledger 0.51, A2 data ≥0.98.
-_PROSE_MAX_STUB = TABLE_PROSE_STUB_FRAC
 
 _SENTENCE_RE = re.compile(r"[A-Za-z]{2,}.*\.\s*$")
 
@@ -59,6 +43,8 @@ def _is_stub_text(text: str) -> bool:
 def hugs_all_edges(box: tuple, width: float, height: float) -> bool:
     """True when the box is a page-border frame (all four edges at the rim)."""
     try:
+        # This compatibility helper describes page-border contact. Candidate
+        # table padding uses local geometry at its call sites.
         mx, my = table_border_margin(width), table_border_margin(height)
     except (TypeError, ValueError):
         return False
@@ -147,6 +133,15 @@ def _alignment_proposal(
     ]
     if len(selected) < 4:
         return None
+    row_tolerance = max(heights[len(heights) // 2] * 0.75, 1.0)
+    row_clusters: list[list[float]] = []
+    for center in sorted((box[1] + box[3]) / 2.0 for _, box in selected):
+        if not row_clusters or center - row_clusters[-1][-1] > row_tolerance:
+            row_clusters.append([center])
+        else:
+            row_clusters[-1].append(center)
+    if len(row_clusters) < 2:
+        return None
     x0 = min(box[0] for _, box in selected)
     y0 = min(box[1] for _, box in selected)
     x1 = max(box[2] for _, box in selected)
@@ -155,11 +150,82 @@ def _alignment_proposal(
         return None
     return {
         "bbox": (x0, y0, x1, y1),
-        "rows": 0,
+        "rows": len(row_clusters),
         "cols": len(clusters),
         "strategy": "text-alignment",
-        "evidence": ["repeated-text-column-centers", "local-text-geometry"],
+        "cells": [
+            [text for text, box in selected
+             if abs((box[1] + box[3]) / 2.0 - sum(row) / len(row)) <= row_tolerance
+             and abs((box[0] + box[2]) / 2.0 - sum(col) / len(col)) <= tolerance]
+            for row in row_clusters for col in clusters
+        ],
+        "evidence": ["repeated-text-column-centers", "repeated-text-row-centers",
+                     "local-text-geometry"],
+        "confidence": min(1.0, 0.35 + 0.1 * len(clusters) + 0.1 * len(row_clusters)),
     }
+
+
+def _candidate_diagnostic(box, rows, cols, width, height, texts, evidence):
+    status, reason, score, reasons = _classify_lattice(
+        box, rows, cols, width, height, texts, evidence,
+    )
+    return {
+        "strategy": "native-lines-strict",
+        "status": "proposed" if status == "accepted" else status,
+        "reason": "ambiguous-frame-or-table" if status == "accepted" else reason,
+        "bbox": box,
+        "rows": rows,
+        "columns": cols,
+        "geometry_status": "provider" if width > 0 and height > 0 else "unavailable",
+        "evidence": reasons,
+        "confidence": score,
+        "diagnostics": ["frame-evidence-retained"],
+    }
+
+
+def _classify_lattice(box, rows, cols, width, height, texts, evidence):
+    """Classify a candidate from combined evidence, never one veto feature."""
+    span_w = (box[2] - box[0]) / width if width else 0.0
+    span_h = (box[3] - box[1]) / height if height else 0.0
+    score = 0.0
+    reasons = list(evidence)
+    if rows > 1:
+        score += 0.18
+        reasons.append("multiple-row-structure")
+    if cols > 1:
+        score += 0.18
+        reasons.append("multiple-column-structure")
+    if span_w > 0 and span_h > 0:
+        score += min(0.18, 0.09 * span_w + 0.09 * span_h)
+    nonempty = [text.strip() for text in texts if text.strip()]
+    prose_ratio = 0.0
+    if nonempty:
+        score += 0.18
+        if len(nonempty) >= max(2, rows):
+            score += 0.12
+        prose_ratio = sum(not _is_stub_text(text) for text in nonempty) / len(nonempty)
+        reasons.append("descriptive-cell-content" if prose_ratio else "label-value-cell-content")
+        score -= 0.4 * prose_ratio
+    if span_w >= 0.5 and span_h >= 0.5:
+        reasons.append("large-region-is-supporting-evidence")
+        # A large shallow frame carrying many lines is a writing/layout
+        # frame, not a compact data table. Keep compact stub-filled frames as
+        # candidates; reject only when density or prose supplies the
+        # competing structural explanation.
+        if rows <= 3 and (
+            prose_ratio > 0.75
+            or len(nonempty) > max(rows * cols * 10, 20)
+        ):
+            reasons.append("dense-shallow-frame-content")
+            return (
+                "rejected",
+                "ambiguous-frame-or-table",
+                min(score, 1.0),
+                list(dict.fromkeys(reasons)),
+            )
+    status = "accepted" if score >= 0.45 else "proposed"
+    reason = "evidence-weighted-table" if status == "accepted" else "ambiguous-frame-or-table"
+    return status, reason, min(score, 1.0), list(dict.fromkeys(reasons))
 
 
 def inspect_table_regions(
@@ -192,8 +258,8 @@ def inspect_table_regions(
             "evidence": ["provider-unavailable"],
         })
         tables = []
-    # Native text once per page, only when a frame-scale candidate needs
-    # the prose test below. Small regions never consult text at all.
+    # Native text is evidence for every candidate. A page span, row count, or
+    # prose ratio is never an independent rejection rule.
     cached_lines: list | None = None
     for t in tables:
         try:
@@ -216,69 +282,45 @@ def inspect_table_regions(
                     "rows": rows,
                     "columns": cols,
                     "geometry_status": geometry_status,
-                    "evidence": ["all-four-page-edges"],
+                    "evidence": ["all-four-page-edges", "structural-frame"],
+                    "diagnostics": ["page-border-is-not-table-candidate"],
                 })
-                continue  # page box, never data
-            span_w = (box[2] - box[0]) / width if width else 0.0
-            span_h = (box[3] - box[1]) / height if height else 0.0
-            if span_w > _FRAME_SPAN and span_h > _FRAME_SPAN:
-                # Frame-scale: shallow lattices are layout frames (Cornell
-                # ruling, worksheet two-column frames — even when full of
-                # equation stubs, as on 04d pages). Deep lattices prove
-                # themselves by depth, then by content: prose-filled means
-                # frame, stub-filled means a real full-page data table
-                # (A2 p8/p18, GTO ledgers). Fractions only, no point sizes.
-                # Veto failure falls back to flow layout — ink is never lost.
-                if rows <= _FRAME_MAX_ROWS:
-                    observations.append({
-                        "strategy": "native-lines-strict",
-                        "status": "rejected",
-                        "reason": "shallow-frame-candidate",
-                        "bbox": box,
-                        "rows": rows,
-                        "columns": cols,
-                        "geometry_status": geometry_status,
-                        "evidence": ["page-span", "row-count"],
-                    })
-                    continue
-                if cached_lines is None:
-                    cached_lines = _native_lines(page)
-                inside = [tx for tx, cx, cy in cached_lines
-                          if box[0] <= cx <= box[2] and box[1] <= cy <= box[3]]
-                if inside and (
-                    sum(1 for tx in inside if _is_stub_text(tx)) / len(inside)
-                    < _PROSE_MAX_STUB
-                ):
-                    observations.append({
-                        "strategy": "native-lines-strict",
-                        "status": "rejected",
-                        "reason": "prose-frame-candidate",
-                        "bbox": box,
-                        "rows": rows,
-                        "columns": cols,
-                        "geometry_status": geometry_status,
-                        "evidence": ["page-span", "prose-stub-ratio"],
-                    })
-                    continue
+                continue
+            if cached_lines is None:
+                cached_lines = _native_lines(page)
+            inside = [tx for tx, cx, cy in cached_lines
+                      if box[0] <= cx <= box[2] and box[1] <= cy <= box[3]]
+            status, reason, score, evidence = _classify_lattice(
+                box, rows, cols, width, height, inside,
+                ["native-horizontal-lines", "native-vertical-lines"],
+            )
             region = {
                 "bbox": box,
                 "rows": rows,
                 "cols": cols,
                 "table": t,
                 "strategy": "native-lines-strict",
-                "evidence": ["native-horizontal-lines", "native-vertical-lines"],
+                "evidence": evidence,
+                "confidence": score,
             }
-            out.append(region)
+            if status == "accepted":
+                out.append(region)
             observations.append({
                 "strategy": "native-lines-strict",
-                "status": "accepted",
-                "reason": "ruled-grid",
+                "status": status,
+                "reason": reason,
                 "bbox": box,
                 "rows": rows,
                 "columns": cols,
                 "geometry_status": geometry_status,
                 "evidence": region["evidence"],
+                "confidence": score,
             })
+            if status == "accepted" and hugs_all_edges(box, width, height):
+                observations.append(_candidate_diagnostic(
+                    box, rows, cols, width, height, inside,
+                    ["all-four-page-edges", "accepted-native-grid"],
+                ))
         except Exception:  # noqa: BLE001 — skip malformed detections
             observations.append({
                 "strategy": "native-lines-strict",
@@ -330,12 +372,17 @@ def inspect_table_regions(
             observations.append({
                 "strategy": "text",
                 "status": "proposed",
-                "reason": "provider-text-alignment",
+                "reason": "ambiguous-frame-or-table",
                 "bbox": box,
                 "rows": rows,
                 "columns": cols,
                 "geometry_status": geometry_status,
-                "evidence": ["provider-text-strategy", "virtual-aligned-edges"],
+                "evidence": [
+                    "provider-text-strategy",
+                    "virtual-aligned-edges",
+                    "descriptive-cell-content",
+                ],
+                "confidence": 0.45,
             })
         proposal = _alignment_proposal(page, width, height, native_line_boxes)
         if proposal is not None:
@@ -349,7 +396,7 @@ def inspect_table_regions(
 
 
 def find_table_regions(page, *, raise_errors: bool = False) -> list[dict]:
-    """Return accepted ruled table regions, preserving compatibility."""
+    """Return accepted native regions, preserving compatibility."""
     return inspect_table_regions(page, raise_errors=raise_errors)[0]
 
 

@@ -14,16 +14,17 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from learning_platform.pipeline.document.profile import (
+    GRID_ROW_BREAK_COUNT,
     grid_band_left,
     grid_band_right,
     grid_col_gap,
+    grid_local_gap,
     grid_row_adj_left,
     grid_row_adj_right,
-    grid_row_vgap_max,
-    GRID_ROW_BREAK_COUNT,
     grid_row_break,
     grid_row_gutter,
     grid_row_overlap,
+    grid_row_vgap_max,
     grid_row_vgap_min,
     grid_row_xoverlap,
     grid_stack_gap,
@@ -61,7 +62,8 @@ def _y_overlap(a: Box, b: Box) -> float:
 
 
 def column_bands(boxes: list[Box], width: float,
-                 gap: float | None = None) -> list[list[float]]:
+                 gap: float | None = None,
+                 *, local: bool = False) -> list[list[float]]:
     """Cluster line left-edges into column bands. Pure x geometry.
 
     `gap` overrides the page-relative split tolerance with an explicit
@@ -72,7 +74,19 @@ def column_bands(boxes: list[Box], width: float,
     bands: list[list[float]] = []
     cur: list[float] = []
     try:
-        _gap = float(gap) if gap is not None else COL_GAP_TOL(width)
+        if gap is not None:
+            _gap = float(gap)
+        elif local:
+            ordered = sorted(
+                (float(b[0]), float(b[2])) for b in boxes if b[2] > b[0]
+            )
+            gaps = [x0 - previous_x1 for (_, previous_x1), (x0, _) in
+                    zip(ordered, ordered[1:], strict=False)
+                    if x0 > previous_x1]
+            widths = [float(b[2] - b[0]) for b in boxes if b[2] > b[0]]
+            _gap = grid_local_gap(widths, gaps, fallback=COL_GAP_TOL(width))
+        else:
+            _gap = COL_GAP_TOL(width)
     except (TypeError, ValueError):
         _gap = COL_GAP_TOL(width)
     for x in xs:
@@ -197,9 +211,9 @@ def refresh_layout_grid(layout) -> None:
 
 
 def build_page_grid(boxes: list[Box], width: float,
-                    gap: float | None = None) -> PageGrid:
+                    gap: float | None = None, *, local: bool = False) -> PageGrid:
     boxes = [(float(b[0]), float(b[1]), float(b[2]), float(b[3])) for b in boxes]
-    bands = column_bands(boxes, width, gap=gap)
+    bands = column_bands(boxes, width, gap=gap, local=local)
     rows = row_bands(boxes)
     hs = sorted(_h(b) for b in boxes if _h(b) > 0)
     med_h = hs[len(hs) // 2] if hs else 0.0
@@ -290,6 +304,4 @@ def grid_block_break(prev, ln, med_h: float) -> bool:
         return True
     if lr - pr > GRID_ROW_BREAK_COUNT:
         return True
-    if bb[1] - ba[3] > grid_row_break(med_h):
-        return True
-    return False
+    return bb[1] - ba[3] > grid_row_break(med_h)

@@ -98,11 +98,11 @@
 | C001-C006 | `review_112826_const_issues.md` items 1-6 | adaptive table candidate/frame/coverage/padding evidence | open | `pdf-extraction-constants-audit.md` |
 | C007-C008 | items 7-8 | adaptive normalized geometry; no fabricated page scale | partially implemented | `PageLayout.geometry_status`; 23 focused tests pass |
 | C009-C015 | items 9-15 | adaptive furniture/rail/census/plot/figure/art evidence | open | `pdf-extraction-constants-audit.md` |
-| C016-C018 | items 16-18 | adaptive/local calibration; bounded marker fallback | open | `pdf-extraction-constants-audit.md` |
-| C019-C022 | items 19-22 | adaptive math admission/grouping/stack evidence | open | `pdf-extraction-constants-audit.md` |
-| C023-C024 | items 23-24 | adaptive OCR and visual-content evidence | open | `pdf-extraction-constants-audit.md` |
+| C016-C018 | items 16-18 | adaptive/local calibration; bounded marker fallback | partially implemented | Precision-preserving size calibration and existing fallback observations; marker merge remains open; focused slice passes |
+| C019-C022 | items 19-22 | adaptive math admission/grouping/stack evidence | partially implemented | Shared Unicode/relation-aware admission signal is focused-tested; grouping, stacks, and parser grammar remain open |
+| C023-C024 | items 23-24 | adaptive OCR and visual-content evidence | partially implemented | Low-confidence OCR is retained with policy metadata; adaptive render scale and art ownership remain open; focused slice passes |
 | C025-C027 | items 25-27 | adaptive matrixed/row/column evidence | open | `pdf-extraction-constants-audit.md` |
-| C028-C029 | items 28-29 | adaptive cross-page geometry and bounded calibration fallback | open | `pdf-extraction-constants-audit.md` |
+| C028-C029 | items 28-29 | adaptive cross-page geometry and bounded calibration fallback | partially implemented | Cross-page furniture uses candidate-local normalized x; phantom numeric fallbacks remain bounded compatibility values; focused slice passes |
 | C030 | item 30 | adaptive/defer semantic profile ratios | blocked/deferred | Representative corpus required |
 
 ## Feedback Policy
@@ -127,3 +127,30 @@
 - Phase 6 qualification report: `docs/reviews/pdf-extraction-fidelity-verification.md`; final verdict remains `NOT READY`.
 - Phase 6 determinism: initial repeated-run mismatch was traced to unscoped furniture cache state in `verification.dual_emit.run_pipeline_pages`; runner now clears/scopes the cache by document path and the regression passes.
 - Phase 6 source comparison: 18/18 pages produced output from the supplied source; semantic comparison reports 17 discrepancies, visual status remains blocked.
+- Post-constants checkpoint: `54 failed, 1601 passed, 15 skipped, 12 deselected, 14 warnings` in approximately 184 seconds. This is worse than the recorded Phase 6 checkpoint, so the constants workstream is not ready for integration; failures remain concentrated in the dirty table/topology, figure, math, layout, render-pin, and verification clusters.
+- Current repair observation: the focused table/prose verification cluster is `9 failed, 34 passed`; remaining failures are duplicate synthetic table ownership, native/matrixed table overlap, inferred-grid rowspan placement, and downstream A2 verification counts. Source: requested regression repair.
+- Repair checkpoint: the focused table/prose cluster is now `8 failed, 53 passed`; synthetic duplicate table ownership and Cornell false-positive table emission are corrected, while inferred-grid content conservation, A2 normalization, and A2 verifier expectations remain open. Source: requested regression repair.
+- Full repair checkpoint: `38 failed, 1617 passed, 15 skipped, 12 deselected, 14 warnings` in approximately 186 seconds. This improves the prior `54 failed` checkpoint, but readiness remains blocked by frame-fence/topology, figure, math, layout, render-pin, verification, and source-sensitive transcription failures. Source: requested regression repair.
+
+## Next Phase: Source-Grounded Defect Closure
+
+Priority order for the next implementation phase:
+
+1. Establish merge-base causality for every current failure. Run the focused failure clusters against the prior revision and classify each entry as `fixed`, `regressed`, `pre-existing`, `fixture`, `environment`, or `blocked`. Do not infer branch causality from the aggregate full-suite count.
+2. Reconcile the supplied 18-page source comparison. Preserve `AP_Physics_1_Review2.pdf` as the source artifact, improve the comparator's sparse-text/vector-art classification, and distinguish extraction loss, unsupported visual content, reconstruction defects, and comparison limitations. Keep visual claims blocked without an independently rendered canonical artifact.
+3. Finish table topology authority. Migrate matrixed, inferred-grid, and row-only emission/verification from compatibility-derived ownership to explicit topology projections with unresolved native-merge limitations. Resolve the intentional empty-header contract drift using source coordinates, not filtered convenience headers.
+4. Repair source-backed math defects. Requalify merged-assembly selectors against the supplied source, then fix only reproducible middot seating, fraction/bar ownership, script padding, pooled-half ordering, and table-cell equation issues. Keep unsupported advanced grammar fail-closed.
+5. Close figure and layout ownership gaps. Investigate picture-cell visibility, inline-image flow, mixed-panel interiors, stacked rail tables, and graph-caption association with native image/drawing evidence before changing thresholds.
+6. Clean changed-code static findings. Add strict annotations for new fidelity/math code and separate those findings from pre-existing `emit.py`/large-module Ruff debt. Do not perform unrelated formatter rewrites.
+7. Add controlled qualification evidence. Measure repeated canonical/archive/math/topology serialization, parser invocation counts, representative memory, and per-stage runtime; retain the existing resource/failure-injection tests and add only missing boundary cases.
+8. Re-run the full suite and update every ledger row plus the Phase 6 report. Readiness remains blocked until the full suite, source comparison, static checks, and visual/source limitations meet explicit exit criteria.
+
+Smallest feedback commands:
+
+- Causality: `PYTHONDONTWRITEBYTECODE=1 uv run --frozen pytest -q --tb=short -p no:cacheprovider tests/unit/test_a1_p1_regression.py tests/unit/test_a2_transcribed.py tests/unit/test_table_b_transcribed.py tests/unit/test_table_c_transcribed.py tests/unit/test_table_x_equations.py`
+- Math: `PYTHONDONTWRITEBYTECODE=1 uv run --frozen pytest -q --tb=short -p no:cacheprovider tests/unit/test_merged_assembly.py tests/unit/test_script_fragment_join.py tests/unit/test_math_helper.py tests/unit/test_page_data_exact.py`
+- Figure/layout: `PYTHONDONTWRITEBYTECODE=1 uv run --frozen pytest -q --tb=short -p no:cacheprovider tests/unit/test_figure_conditions.py tests/unit/test_page_layout.py tests/unit/test_a1_p1_regression.py::test_geometry_picture_cell_visible`
+- Tables: `PYTHONDONTWRITEBYTECODE=1 uv run --frozen pytest -q --tb=short -p no:cacheprovider tests/unit/test_table_topology.py tests/unit/test_table_typing.py tests/unit/test_table_contract.py tests/unit/test_table_verify.py tests/unit/test_synth_table_e2e.py`
+- Qualification: `PYTHONDONTWRITEBYTECODE=1 uv run --frozen pytest -q --tb=line -p no:cacheprovider tests/unit/test_verification.py tests/unit/test_extraction_resource_limits.py tests/unit/test_completeness.py tests/unit/test_math_helper.py tests/unit/test_table_topology.py`
+
+Next-phase exit gate: all failure entries have evidence-backed classifications, no source-backed P1 defect is unexplained, the supplied 18-page report has explicit semantic/visual outcomes, and no assertion or render pin was weakened to obtain a pass.

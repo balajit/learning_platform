@@ -354,6 +354,9 @@ class TableCandidateObservation(BaseModel):
     columns: int = 0
     geometry_status: Literal["provider", "unavailable"] = "unavailable"
     evidence: list[str] = Field(default_factory=list)
+    confidence: float | None = None
+    cells: list[list[str]] = Field(default_factory=list)
+    diagnostics: list[str] = Field(default_factory=list)
 
 
 class PageLayout(BaseModel):

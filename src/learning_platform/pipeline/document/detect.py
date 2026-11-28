@@ -30,8 +30,6 @@ from learning_platform.pipeline.document.models import (
     PageLayout,
 )
 from learning_platform.pipeline.document.profile import (
-    absorb_overlap,
-    arrow_x_overlap,
     DEBRIS_MAX_LEN,
     DEBRIS_OPERATOR_MAX_LEN,
     DEGENERATE_MED_H_PT,
@@ -41,41 +39,44 @@ from learning_platform.pipeline.document.profile import (
     DET_CONF_HIGH,
     DET_CONF_LOW,
     DET_CONF_MID,
-    detect_merge_tol,
-    detect_panel_min_h,
     FIGURE_OVERLAP_FRAC,
     FIGURE_PANEL_MIN_AREA_FRAC,
     FRAC_BASE_MAX_LEN,
+    OCR_MIN_SCORE_FRAC,
+    OCR_RENDER_SCALE,
+    SENTENCE_MIN_WORDS,
+    STACKED_ALPHA_LEN_MAX,
+    STACKED_MAX_LEN,
+    STACKED_SUFFIX_LEN,
+    STACKED_TIGHT_LEN_MAX,
+    TABLE_GRID_MIN_COVER,
+    TABLE_ROLE_CONF,
+    absorb_overlap,
+    arrow_x_overlap,
+    detect_merge_tol,
+    detect_panel_min_h,
     ghost_arrow_gap,
-    stack_touch_tol,
     math_nonbody,
     math_shard_band,
     math_shift,
-    OCR_RENDER_SCALE,
+    page_med,
     rejoin_contain_back,
     rejoin_contain_fwd,
     rejoin_suffix_x,
     rowrel_yoverlap,
-    SENTENCE_MIN_WORDS,
     stack_above_tol,
     stack_num_x_tol,
-    STACKED_ALPHA_LEN_MAX,
+    stack_touch_tol,
     stacked_fullsize,
     stacked_gap_below,
-    STACKED_MAX_LEN,
     stacked_pair_gap,
     stacked_pair_xoverlap,
-    STACKED_SUFFIX_LEN,
-    STACKED_TIGHT_LEN_MAX,
     subscript_x_max,
     subscript_x_min,
     suffix_denom_slack,
-    suffix_gap_floor,
     suffix_gap,
-    page_med,
-    TABLE_GRID_MIN_COVER,
+    suffix_gap_floor,
     table_pad,
-    TABLE_ROLE_CONF,
     walk_center_strict,
 )
 
@@ -1027,9 +1028,7 @@ def _stacked_pair(a, b, med_h: float, figs: list, med_size: float = 0.0,
     )
     if tight_suffix:
         pass
-    elif len(ta) > STACKED_SUFFIX_LEN or len(tb) > STACKED_SUFFIX_LEN:
-        return False
-    elif _is_prose_with_inline_math(ta) or _is_prose_with_inline_math(tb):
+    elif len(ta) > STACKED_SUFFIX_LEN or len(tb) > STACKED_SUFFIX_LEN or _is_prose_with_inline_math(ta) or _is_prose_with_inline_math(tb):
         return False
     else:
         # Fraction pieces: digits/operators, or tiny alpha stacks
@@ -1140,6 +1139,8 @@ def _ocr_textless_pages(layout: PageLayout, page, ocr: OcrProvider | None) -> No
         )
         base_outcome["provider"] = provider_name
         base_outcome["provider_version"] = str(provider_version) if provider_version else None
+        base_outcome["confidence_threshold"] = OCR_MIN_SCORE_FRAC
+        base_outcome["confidence_policy"] = "retain-with-confidence"
         try:
             pix = page.get_pixmap(
                 matrix=pymupdf.Matrix(scale, scale),
@@ -1156,6 +1157,10 @@ def _ocr_textless_pages(layout: PageLayout, page, ocr: OcrProvider | None) -> No
             continue
         ocr_text = " ".join(text for text, _box, _confidence in found)
         confidence_values = [score for _text, _box, score in found if score is not None]
+        low_confidence_count = sum(
+            1 for _text, _box, score in found
+            if score is not None and score < OCR_MIN_SCORE_FRAC
+        )
         outcomes.append({
             **base_outcome,
             "status": "ocr_completed",
@@ -1165,6 +1170,7 @@ def _ocr_textless_pages(layout: PageLayout, page, ocr: OcrProvider | None) -> No
                 sum(confidence_values) / len(confidence_values)
                 if confidence_values else None
             ),
+            "low_confidence_count": low_confidence_count,
         })
         lines: list[Line] = []
         labels: list[tuple[str, tuple]] = []

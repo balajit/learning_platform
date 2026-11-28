@@ -12,6 +12,11 @@ fixture. The replacement edition preserves the same kinematics topics but
 stores several equations as vector artwork rather than text-layer glyphs, so
 page-sweep assertions use verified prose regions for the replacement pages.
 
+Source-captured geometry snapshots are retained only when their source PDF is
+available in this fixture set. Geometry snapshots without a processable local
+source PDF are not kept as independent fixture inputs; synthetic geometry
+coverage remains in the dedicated generated-fixture tests.
+
 ## Transcription convention (KaTeX, locked)
 
 - Sci notation: `6.67 \times 10^{-11}` (always `\times`, never juxtaposed)

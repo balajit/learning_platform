@@ -58,7 +58,7 @@ def calibrate_sizes(sizes: list[float]) -> dict:
     no small class. No fixed ratio.
     Returns {"body_size", "small_size" (0.0 when none), "method"}.
     """
-    vals = sorted({round(float(s), 1) for s in sizes if s and s > 0})
+    vals = sorted({float(s) for s in sizes if s and s > 0})
     if len(vals) < 2:
         body = vals[0] if vals else 0.0
         return {"body_size": body, "small_size": 0.0, "method": "fallback"}
@@ -699,6 +699,39 @@ TABLE_PAD_RATIO = 0.04
 def table_pad(h: float) -> float:
     """Table pad from live height, in points."""
     return TABLE_PAD_RATIO * max(float(h or 0.0), 1.0)
+
+
+def table_local_pad(
+    width: float,
+    height: float,
+    *,
+    stroke: float = 0.0,
+    cell: float = 0.0,
+    fallback: float = 0.0,
+) -> float:
+    """Return a table tolerance from measurements in the table's own region.
+
+    Stroke and cell measurements take precedence.  The local region scale is
+    only a bounded fallback, so small tables do not inherit a page-sized pad.
+    ``fallback`` is retained for providers that expose no local geometry.
+    """
+    values = [value for value in (
+        abs(float(stroke or 0.0)) * 2.0,
+        abs(float(cell or 0.0)) * 0.08,
+    ) if value > 0]
+    try:
+        local = min(abs(float(width)), abs(float(height))) * 0.01
+    except (TypeError, ValueError):
+        local = 0.0
+    if local > 0:
+        values.append(local)
+    try:
+        supplied = abs(float(fallback or 0.0))
+    except (TypeError, ValueError):
+        supplied = 0.0
+    if supplied > 0:
+        values.append(supplied)
+    return max(0.5, min(values)) if values else 0.5
 FIGURE_PAD_RATIO = 0.018
 
 
@@ -1405,6 +1438,25 @@ def grid_col_gap(page_w: float) -> float:
     return GRID_COL_GAP_RATIO * max(float(page_w or 0.0), 1.0)
 
 
+def grid_local_gap(
+    widths: list[float] | None = None,
+    gaps: list[float] | None = None,
+    *,
+    fallback: float = 0.0,
+) -> float:
+    """Estimate a column gutter from the current region, not page width."""
+    values = sorted(abs(float(value)) for value in (gaps or []) if value and value > 0)
+    if values:
+        return values[len(values) // 2] * 0.8
+    cell_widths = sorted(abs(float(value)) for value in (widths or []) if value and value > 0)
+    if cell_widths:
+        return cell_widths[len(cell_widths) // 2] * 0.25
+    try:
+        return max(0.5, abs(float(fallback)))
+    except (TypeError, ValueError):
+        return 0.5
+
+
 GRID_ROW_OVERLAP_RATIO = 0.4
 
 
@@ -1460,6 +1512,22 @@ GRID_ROW_BREAK_RATIO = 2.0
 def grid_row_break(med_h: float) -> float:
     """Row-break y-gap from live line height, in points."""
     return GRID_ROW_BREAK_RATIO * max(float(med_h or 0.0), 1.0)
+
+
+def adaptive_row_break(gaps: list[float] | None, med_h: float) -> float:
+    """Choose a row-break gap from the local gap distribution.
+
+    The largest meaningful gap separates row groups.  With no separation
+    evidence, retain the existing line-height fallback for compatibility.
+    """
+    vals = sorted(float(value) for value in (gaps or []) if value >= 0)
+    if len(vals) < 2:
+        return grid_row_break(med_h)
+    deltas = [(b - a, b) for a, b in zip(vals, vals[1:])]
+    delta, upper = max(deltas, key=lambda item: item[0])
+    if delta <= max(float(med_h or 0.0) * 0.25, 0.5):
+        return grid_row_break(med_h)
+    return max(upper, float(med_h or 0.0))
 
 
 GRID_ROW_VGAP_MIN_RATIO = -0.5

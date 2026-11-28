@@ -57,14 +57,22 @@ The report does not claim that all findings are branch-introduced. Branch causal
 
 The 30 issues in `docs/review_112826_const_issues.md` are fully inventoried in `docs/reviews/pdf-extraction-constants-audit.md`.
 
-- Items 1-6 and 25-27: adaptive table candidate/frame/grid evidence.
+- Items 1-6 and 25-27: adaptive table candidate/frame/grid evidence. The current increment removes unconditional native frame/prose vetoes, retains alignment rows/cells/confidence, derives local padding and column gutters, and records ambiguous/header fallback diagnostics; strict native topology remains the compatibility authority.
 - Items 7-8, 28-29: normalized geometry and explicit unavailable/fallback states.
 - Items 9-15 and 24: repeated-content and content-aware furniture/figure/art evidence.
 - Items 16-18 and 26-27: local, sample-size-aware calibration.
 - Items 19-23: geometry/font/Unicode/grammar-based math and OCR admission.
 - Item 30: separate physical normalization from semantic classification; defer unsupported changes until fixtures exist.
 
-The Phase 0.1 implementation adds geometry provenance to `PageLayout`, retains table candidate observations, and prefers captured normalized extraction geometry when available. PyMuPDF text/alignment candidates are deliberately proposal-only because the installed provider can over-segment prose. It does not claim that the semantic constants have been generalized yet. The two broad table focused failures rerun in this phase (`F029` and `F031`) reproduce independently and remain pre-existing baseline failures.
+The Phase 0.1 implementation adds geometry provenance to `PageLayout`, retains table candidate observations, and prefers captured normalized extraction geometry when available. The table constants increment removes unconditional native frame/prose vetoes, preserves inferred alignment rows/cells/confidence, uses local geometry padding and optional local column grouping, and records ambiguous/header fallback diagnostics. PyMuPDF text/alignment candidates remain proposal-only for compatibility because the installed provider can over-segment prose. The synthetic lattice audit remains a pre-existing residual failure.
+
+The next contained constants slice targets C028, C016-C017/C029, and C023. Cross-page furniture comparisons now have a page-local normalization target; typography calibration will preserve source precision and report evidence availability; OCR will retain low-confidence recognizer observations with explicit policy metadata rather than dropping them in the provider. These changes do not claim that semantic profile ratios, geometry normalization, or figure ownership are complete.
+
+Focused evidence for this slice is green: normalized furniture matching, precision-preserving calibration, and low-confidence OCR retention/policy tests pass. The broader figure and prose/math fixture clusters remain independently red and are not attributed to this slice.
+
+The math admission increment adds a shared Unicode/category and relation-aware signal for long or uncommon math text. It is intentionally admission-only: sentence-word safeguards still control display-equation promotion, and the reconstruction parser continues to report unsupported advanced glyphs explicitly.
+
+The subsequent full checkpoint regressed to `54 failed, 1601 passed, 15 skipped, 12 deselected, 14 warnings` after the dirty constants/topology changes. The implementation is therefore not ready for integration. The primary table false-positive cause was traced to large shallow writing frames; page-border rejection and dense-frame diagnostics were restored, but the remaining topology/matrixed failures require merge-base comparison before further heuristic changes.
 
 Phase 1 now passes captured `RawTable` observations from the runner through `resolve_page()` into topology construction. Native physical cell state, geometry, and source references survive. Compatibility spans are recorded as unresolved when native merge evidence is absent. Matrixed, inferred-grid, and row-only structures remain on compatibility topology until their source observation contracts are defined.
 

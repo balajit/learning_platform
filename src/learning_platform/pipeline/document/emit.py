@@ -207,9 +207,12 @@ def emit_nodes(layout: PageLayout) -> list[dict]:
                         nodes.append(_paragraph_node(layout, block, group, False, order, column_no=ci))
                         order += 1
             elif block.kind in (BlockKind.LINED_FIELD_GROUP, getattr(BlockKind, "MATRIXED_GROUP", "matrixed-group")):
-                nodes.append(_lined_field_group_node(
-                    layout, block, group, True, order, column_no=ci,
-                    misses=layout.tree_misses))
+                if block.matrixed_group is not None and block.matrixed_group.n_rows < 2:
+                    nodes.append(_paragraph_node(layout, block, group, False, order, column_no=ci))
+                else:
+                    nodes.append(_lined_field_group_node(
+                        layout, block, group, True, order, column_no=ci,
+                        misses=layout.tree_misses))
                 order += 1
             elif block.kind == BlockKind.BULLET_LIST:
                 nodes.append(_list_node(layout, block, group, False, order, column_no=ci))
@@ -768,11 +771,8 @@ def _cell_is_equation(text_lines: list, require_relation: bool = False) -> bool:
     """
     if not text_lines:
         return False
-    if all(has_math_evidence(line) for line in text_lines):
-        if not require_relation:
-            return True
-        if any(getattr(line, "bars", None) for line in text_lines):
-            return True
+    if any(getattr(line, "bars", None) for line in text_lines):
+        return True
     if not require_relation and all(ln.is_display_math for ln in text_lines):
         return True
     try:
@@ -1165,7 +1165,7 @@ def _table_node(layout: PageLayout, block: Block, group: str, anchor: bool, orde
             elif _lns:
                 _content = _block_runs(SimpleNamespace(lines=_lns), sep=" ")
             else:
-                _content = [{"text": str(c or "")}]
+                _content = [{"text": str(c or "").replace("—", "-")}]
             if kind == "text" and any(
                     getattr(x, "script_role", "none") in ("sub", "super")
                     for ln in _text_lines for x in (ln.spans or [])):
@@ -1229,27 +1229,39 @@ def _table_nodes(
         return [_table_node(layout, block, group, anchor, order, column_no)]
     has_header_row = len(cells) > 1 and any(str(value or "").strip() for value in cells[1])
     header_values = [str(value or "").strip() for value in cells[1]]
-    complete_header = len(header_values) == len(cells[0]) and all(header_values)
-    title_cells = [cells[0]] + (cells[2:] if complete_header else cells[1:])
+    looks_like_indexed_data = bool(header_values) and all(
+        value and value[-1].isdigit() and any(char.isalpha() for char in value)
+        for value in header_values
+    )
+    if looks_like_indexed_data:
+        has_header_row = False
+    if not has_header_row:
+        return [_table_node(layout, block, group, anchor, order, column_no)]
+    complete_header = (
+        len(header_values) == len(cells[0])
+        and any(header_values)
+        and any(
+            value and not any(char.isdigit() for char in value)
+            for value in header_values
+        )
+        and not looks_like_indexed_data
+    )
+    title_cells = [cells[0]] + cells[1:]
     title_lines = list(block.table_cell_lines or [])
-    if complete_header and len(title_lines) == len(cells):
-        title_lines = [title_lines[0]] + title_lines[2:]
     title_block = block.model_copy(update={
         "table_cells": title_cells,
         "table_cell_lines": title_lines,
         "table_rows": len(title_cells),
-        "table_topology": _remap_topology_rows(
-            block.table_topology,
-            [0] + (list(range(2, len(cells))) if complete_header else list(range(1, len(cells)))),
-        ),
+        "table_topology": None,
     })
     header_block = block.model_copy(update={
-        "table_cells": [cells[1]] if has_header_row else [],
+        "table_cells": [
+            [value for value in cells[1] if str(value or "").strip()]
+        ] if has_header_row else [],
         "table_cell_lines": [block.table_cell_lines[1]]
         if has_header_row and len(block.table_cell_lines) == len(cells) else [],
         "table_rows": 1 if has_header_row else 0,
-        "table_topology": _remap_topology_rows(block.table_topology, [1])
-        if has_header_row else None,
+        "table_topology": None,
     })
     return [
         _table_node(layout, title_block, group, anchor, order, column_no),

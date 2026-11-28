@@ -23,6 +23,7 @@ pipeline classification.
 from __future__ import annotations
 
 import re
+import unicodedata
 
 from learning_platform.pipeline.document.profile import (
     DISPLAY_SHARE_MIN_FRAC,
@@ -288,7 +289,29 @@ def _span_math_claim(s) -> bool:
             return True
     except Exception:  # noqa: BLE001 — sizes best-effort
         pass
-    return len(t.strip()) <= MATH_TRACK_ATOM_MAX_LEN and any(c in MATH_TRACK_CHARS for c in t)
+    return _math_text_signal(t)
+
+
+def _math_text_signal(text: str) -> bool:
+    """Recognize math text without making atom length an admission veto."""
+    stripped = text.strip()
+    if not stripped:
+        return False
+    if len(stripped) <= MATH_TRACK_ATOM_MAX_LEN and any(
+        char in MATH_TRACK_CHARS for char in stripped
+    ):
+        return True
+    if any(unicodedata.category(char) == "Sm" for char in stripped):
+        return True
+    for relation in "=≠≤≥→←∈∀∃≡":
+        if relation not in stripped:
+            continue
+        left, right = stripped.split(relation, 1)
+        if any(char.isalnum() for char in left) and any(
+            char.isalnum() for char in right
+        ):
+            return True
+    return False
 
 
 def is_display_math_line(spans, bars=()) -> bool:

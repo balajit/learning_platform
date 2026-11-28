@@ -3230,7 +3230,15 @@ def _fold_table_text(layout: PageLayout, page=None, table_regions=None) -> None:
         if len(grid) > 1 and grid and len(grid[0]) > 1:
             _title = str(grid[0][0] or "").strip()
             _title_only = _title and not any(str(v or "").strip() for v in grid[0][1:])
-            _header_complete = sum(bool(str(v or "").strip()) for v in grid[1]) >= 2
+            _header_values = [str(v or "").strip() for v in grid[1]]
+            _indexed_data = bool(_header_values) and all(
+                value and value[-1].isdigit() and any(char.isalpha() for char in value)
+                for value in _header_values
+            )
+            _header_complete = (
+                sum(bool(value) for value in _header_values) >= 2
+                and not _indexed_data
+            )
             if _title_only and _header_complete and len(line_grid) == len(grid):
                 line_grid[1] = [[] for _ in line_grid[1]]
         # Ink ledger, fold phase: overlapping input vs fenced cells with

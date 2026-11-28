@@ -88,8 +88,6 @@ from learning_platform.pipeline.document.profile import (
     MARKER_MERGE_X_MAX_PT,
     MARKER_MERGE_X_MIN_PT,
     marker_merge_y,
-    MATH_TRACK_ATOM_MAX_LEN,
-    MATH_TRACK_CHARS,
     MATRIXED_FURNITURE_TOP_ROWS,
     matrixed_overlap,
     merge_overlap,
@@ -138,6 +136,7 @@ from learning_platform.pipeline.document.profile import (
     TABLE_COVERAGE_MIN_FRAC,
     TABLE_MIN_LINES,
     table_pad,
+    table_local_pad,
     vertical_run_aspect,
     vertical_run_tall,
     vote_x,
@@ -206,9 +205,31 @@ def _clear_furniture(ln) -> None:
         s.furniture_role = "none"  # type: ignore
 
 
+def _furniture_x_fraction(ln) -> float | None:
+    """Return a cached furniture x position in the candidate page's units."""
+    try:
+        width = float(getattr(ln, "_furniture_page_width", 0.0) or 0.0)
+        if width <= 0:
+            return None
+        return float(ln.bbox[0]) / width
+    except (AttributeError, TypeError, ValueError, IndexError):
+        return None
+
+
+def _furniture_positions_match(left, right) -> bool:
+    """Compare furniture candidates in normalized page-local coordinates."""
+    left_x = _furniture_x_fraction(left)
+    right_x = _furniture_x_fraction(right)
+    if left_x is not None and right_x is not None:
+        return abs(left_x - right_x) < furniture_repeat_x(1.0)
+    return abs(left.bbox[0] - right.bbox[0]) < furniture_repeat_x(
+        DEGENERATE_PAGE_W_PT
+    )
+
+
 def finalize_furniture(layouts: list, doc_id=None) -> None:
     """Document-level repetition: a top/bottom candidate repeating on ≥2 pages
-    at similar x is furniture — but only after the first occurrence.
+    at similar normalized x is furniture — but only after the first occurrence.
 
     First-wins: the elected keeper (largest/boldest, earliest on ties) keeps
     ``furniture_role="none"`` so the masthead survives once; later repeats
@@ -217,13 +238,12 @@ def finalize_furniture(layouts: list, doc_id=None) -> None:
     No y/pt for non-math."""
     # Use _SEEN_TOP/BOT collected during segment: any nt with ≥2
     # x-close entries is repeating — keep one, mark rest, filter via grid
-    _fw = (layouts[0].width or DEGENERATE_PAGE_W_PT) if layouts else DEGENERATE_PAGE_W_PT
     for _k, lst in [(k, v) for k, v in list(_SEEN_TOP.items())
                       if doc_id is None or (isinstance(k, tuple) and k
                                              and k[0] == doc_id)]:
         if len(lst) < 2:
             continue
-        if not any(abs(a.bbox[0]-b.bbox[0]) < furniture_repeat_x(_fw)
+        if not any(_furniture_positions_match(a, b)
                    for i, a in enumerate(lst) for b in lst[i+1:]):
             continue
         keeper = _furniture_keeper(lst)
@@ -237,7 +257,7 @@ def finalize_furniture(layouts: list, doc_id=None) -> None:
                                              and k[0] == doc_id)]:
         if len(lst) < 2:
             continue
-        if not any(abs(a.bbox[0]-b.bbox[0]) < furniture_repeat_x(_fw)
+        if not any(_furniture_positions_match(a, b)
                    for i, a in enumerate(lst) for b in lst[i+1:]):
             continue
         keeper = _furniture_keeper(lst)
@@ -296,6 +316,7 @@ from learning_platform.pipeline.document.markers import (
     STRIP_RE,
     SUB_BULLET_RE,
     _is_o_marker_debris,
+    _math_text_signal,
     decode_pi_slots,
     is_stacked_suffix,
     is_symbol_font,
@@ -1990,7 +2011,7 @@ def segment_page(page, doc_units: dict | None = None,
         # content too — without the pad they vote a phantom band.
         # Page-relative (was a fixed 30pt).
         cx, cy = (x0 + x1) / 2.0, (y0 + y1) / 2.0
-        pad = table_pad(height)
+        pad = table_local_pad(width, height, fallback=table_pad(height))
         return any(rb[0] - pad <= cx <= rb[2] + pad and rb[1] - pad <= cy <= rb[3] + pad
                    for rb in region_boxes)
 
@@ -2238,8 +2259,7 @@ def segment_page(page, doc_units: dict | None = None,
             if _shift > script_shift_tol(_sz):
                 _ln.math_track = True
                 break
-            if (len(_tx.strip()) <= MATH_TRACK_ATOM_MAX_LEN
-                    and any(c in MATH_TRACK_CHARS for c in _tx)):
+            if _math_text_signal(_tx):
                 _ln.math_track = True
                 break
     lines = _merge_visual_lines(lines)
@@ -2386,6 +2406,7 @@ def segment_page(page, doc_units: dict | None = None,
             role = "none"
             nt = " ".join(_ln.text.strip().lower().split())
             _ntk = (doc_id, nt)
+            _ln._furniture_page_width = width  # type: ignore[attr-defined]
             # Rail header at top (grid_col in rail via profile col_snap) is furniture even without repetition — grid, not x literal.
             # Two guardrails keep real titles: repeats still collapse
             # (first-wins), but a unique bold/oversize masthead or a
@@ -2405,7 +2426,7 @@ def segment_page(page, doc_units: dict | None = None,
                 # use grid col, not x<0.15*width literal — rail band is where grid_col is rail
                 _seen = _SEEN_TOP.get(_ntk, [])
                 _is_repeat = any(
-                    abs(prev.bbox[0] - _ln.bbox[0]) < furniture_repeat_x(width)
+                    _furniture_positions_match(prev, _ln)
                     for prev in _seen
                 )
                 if _is_repeat or not (_title_like(_ln) or _section_label(_li)):
@@ -2426,8 +2447,7 @@ def segment_page(page, doc_units: dict | None = None,
             elif _is_top_candidate and nt:
                 seen = _SEEN_TOP.get(_ntk, [])
                 is_repeat = any(
-                    abs(prev.bbox[0] - _ln.bbox[0])
-                    < furniture_repeat_x(width)
+                    _furniture_positions_match(prev, _ln)
                     for prev in seen
                 )
                 if is_repeat:
@@ -2439,8 +2459,7 @@ def segment_page(page, doc_units: dict | None = None,
             elif _is_bot_candidate and nt:
                 seen = _SEEN_BOT.get(_ntk, [])
                 is_repeat = any(
-                    abs(prev.bbox[0] - _ln.bbox[0])
-                    < furniture_repeat_x(width)
+                    _furniture_positions_match(prev, _ln)
                     for prev in seen
                 )
                 if is_repeat:
@@ -4341,10 +4360,9 @@ def _collect_art_boxes(page, width: float, height: float,
 def _verify_tables(table_regions, text_blocks) -> list[dict]:
     """Verify each lattice region carries real grid ink.
 
-    A ruled lattice with empty cells (diagram frames, panel rulings) is
-    structure, not a data table. Verified = cell-text coverage ≥25% AND
-    ≥2 native text lines inside the region. Evidence per region, so the
-    gate can fail on phantom tables instead of serving them.
+    Return an evidence-weighted verification report. Coverage is one feature
+    among geometry, occupancy, row/column structure, and native text; it is
+    never a universal rejection threshold.
     """
     from learning_platform.pipeline.document.tables import cleaned_cells
 
@@ -4367,11 +4385,29 @@ def _verify_tables(table_regions, text_blocks) -> list[dict]:
                     or sum(len(r) for r in grid) or 1)
         nonempty = sum(1 for row in grid for c in row if str(c).strip())
         coverage = nonempty / total if total else 0.0
-        verified = bool(coverage >= TABLE_COVERAGE_MIN_FRAC and n_inside >= TABLE_MIN_LINES)
+        rows = int(reg.get("rows", 0) or 0)
+        cols = int(reg.get("cols", 0) or 0)
+        score = 0.0
+        evidence = []
+        if coverage > 0:
+            score += min(0.45, coverage * 0.45)
+            evidence.append("cell-occupancy")
+        if rows > 1:
+            score += 0.15
+            evidence.append("row-structure")
+        if cols > 1:
+            score += 0.15
+            evidence.append("column-structure")
+        if n_inside > 0:
+            score += min(0.15, n_inside / max(rows * cols, 1) * 0.15)
+            evidence.append("native-text-placement")
+        verified = score >= 0.35
         out.append({"bbox": [round(float(v), 1) for v in rb],
-                    "rows": int(reg.get("rows", 0)), "cols": int(reg.get("cols", 0)),
+                    "rows": rows, "cols": cols,
                     "coverage": round(coverage, TWIN_ROUND_NDIGITS), "n_lines": n_inside,
-                    "verified": verified})
+                    "verified": verified, "score": round(score, TWIN_ROUND_NDIGITS),
+                    "evidence": evidence,
+                    "diagnostics": ([] if verified else ["ambiguous-low-evidence"])})
     return out
 
 
