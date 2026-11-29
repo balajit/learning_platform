@@ -90,6 +90,146 @@ Stage A is ready for Stage B only when these design and implementation checks ar
 
 Stage A does not require that all candidates agree. Disagreement is an expected input to Stage C reconciliation.
 
+## Stage B — Detector-independent logical reconstruction
+
+Stage B consumes normalized observations and produces a provisional logical grid. It does not accept a candidate merely because a detector supplied it, and it does not mutate layout ownership.
+
+### Stage B input and output contracts
+
+Input is a page-local evidence set containing candidate regions, explicit and inferred boundary observations, physical cells, source line/span boxes, frame identity, coordinate-system identity, and detector-local statuses. Rejected candidates may contribute diagnostic evidence but cannot contribute accepted ownership.
+
+Output is a provisional `TableTopology` with rows, columns, logical cells, physical references, occupancy, boundary evidence IDs, source line/span IDs, confidence dimensions, and unresolved findings. The output is not canonical until Stage C reconciliation and Stage D validation succeed.
+
+### Row reconstruction algorithm
+
+For each candidate, row reconstruction follows this deterministic procedure:
+
+1. Select horizontal boundary evidence whose candidate region, frame, and coordinate system match. Verified horizontal rules are retained as observed boundaries; fragmented rules are joined only by the existing rule-stitching semantics in `segment._stitch_h()`/`table_builder._stitch_h()`.
+2. Sort source text boxes by vertical center, baseline, and stable source ID. Use the existing row bands supplied by lattice or inferred-grid paths without recomputing them.
+3. If explicit horizontal boundaries exist, create intervals between ordered boundaries and retain ruled empty intervals. If boundaries are incomplete, mark the missing intervals and use text bands only for provisional grouping.
+4. Cluster text boxes into visual bands using vertical overlap and the existing baseline/line-height tolerances. A continuation line joins the preceding logical row when it remains in the same column envelope, has compatible vertical progression, and the existing wrap/carry rules classify it as continuation; otherwise it starts a provisional row.
+5. A provisional text row is promoted to a logical row only when it has row evidence independent of a single text box. A wrapped line remains content in the prior row and does not create a new logical row.
+6. Explicit ruling wins over text clustering. A ruled empty interval is `EMPTY`; an interval with missing boundary evidence is `UNRESOLVED` when no safe row assignment exists.
+7. Record every source line/span either in one row candidate, as unassigned flow, or as unresolved evidence. No line is discarded during this procedure.
+
+### Column reconstruction algorithm
+
+Column reconstruction applies this precedence within the candidate scope:
+
+1. Verified interior vertical rules.
+2. Existing recurring horizontal-rule tile edges from `inferred_grid.infer_slots()`.
+3. Existing strict-majority text-gutter consensus from `inferred_grid.gap_mids_filtered()` and `consensus_boundaries()`.
+4. Recurring left/right alignment anchors.
+5. Right- and decimal-aligned numeric anchors only when they recur across qualified rows.
+
+The engine consumes boundaries already produced by the existing helpers; it does not copy their heuristics. For a path that already has slots, Stage B imports those slots and records their evidence. For a candidate with multiple independent boundary observations, it clusters observations by axis and coordinate using the existing path tolerance, stable sorting, and source evidence. It does not introduce a new arbitrary percentage or tolerance.
+
+Each cluster receives a stable boundary identity. A cluster is `observed` when supported by a rule/drawing; `inferred` when supported by qualified tile/gutter/alignment evidence; `fragmented` when observations do not form a continuous boundary; and `unresolved` when competing clusters cannot be selected. A boundary cluster with insufficient quorum is retained as diagnostic evidence but does not split the grid.
+
+### Occupancy and spans
+
+The row/column intervals form an `R × C` coordinate matrix. Source lines/spans are assigned by the existing geometry ownership idiom: center-in-cell first, bounded overlap fallback only where the existing path permits it, and unassigned flow otherwise.
+
+- `POPULATED` requires source content assigned to the cell.
+- `EMPTY` requires an observed physical empty cell or explicit ruled logical absence.
+- `SPANNED` is a covered coordinate with no independent content.
+- `UNRESOLVED` covers missing geometry, conflicting boundaries, or content that cannot be assigned safely.
+
+Colspan is proposed only when a source line/box crosses adjacent boundaries and the existing lattice/matrixed boundary-crosser rule supports that interpretation. Rowspan is proposed only when the existing `tall_cell_spans()` or inferred-grid scoped-cut logic shows a source cell continuing across otherwise empty coordinates and no full-width divider contradicts it. A missing boundary alone never proves a merge.
+
+### Insufficient or incompatible evidence
+
+Reconstruction terminates when all candidate boundaries have been consumed, no new existing helper output is available, or a bounded reconstruction iteration limit is reached. It returns the best explicit provisional topology plus findings; it never invents a boundary to force completion. Incompatible row/column dimensions create an unresolved conflict record and preserve both candidate observations. Physical content that cannot be mapped remains document flow or unresolved; it is not folded into the nearest logical cell merely to fill the matrix.
+
+### Reconstruction pseudocode
+
+The following is an algorithm contract, not implementation code:
+
+```text
+reconstruct(evidence_set):
+    region = normalize_region(evidence_set.coordinate_system, evidence_set.bbox)
+    row_boundaries = import_existing_rows(evidence_set)
+    if no explicit row boundaries:
+        row_boundaries = cluster_text_bands(evidence_set.text_boxes)
+    row_boundaries = classify_continuations_and_missing_edges(row_boundaries)
+
+    column_boundaries = import_verified_vertical_rules(evidence_set)
+    if no verified column boundaries:
+        column_boundaries = import_existing_tile_edges(evidence_set)
+    if no sufficient tile boundaries:
+        column_boundaries = import_existing_gutter_consensus(evidence_set)
+    if still insufficient:
+        column_boundaries = import_qualified_alignment_anchors(evidence_set)
+    column_boundaries = cluster_and_classify_boundaries(column_boundaries)
+
+    grid = make_coordinate_matrix(row_boundaries, column_boundaries)
+    for source_atom in ordered_source_atoms(evidence_set):
+        owner = existing_geometry_owner(source_atom, grid)
+        if owner is unique:
+            assign_content_atom(owner, source_atom)
+        elif owner is an exact supported boundary-crossing span:
+            mark_colspan_proposal(owner, source_atom)
+        else:
+            record_unassigned_or_unresolved(source_atom)
+
+    classify_occupancy(grid, physical_observations, source_assignments)
+    propose_existing_supported_rowspans_and_colspans(grid, evidence_set)
+    validate_bounds_overlap_and_source_mapping(grid)
+    return provisional_topology_and_findings(grid)
+```
+
+The function calls named `import_existing_*` are adapters to established outputs, not new copies of their algorithms. `cluster_and_classify_boundaries()` only reconciles already-produced observations; it must not replace `inferred_grid.consensus_boundaries()` or lattice rule stitching.
+
+Representative outcomes:
+
+| Evidence | Reconstruction result |
+| --- | --- |
+| Full horizontal and vertical lattice rules with four populated cells | Four `POPULATED` coordinates, observed boundaries, direct source mappings. |
+| Horizontal rules with no interior vertical rules and existing inferred-grid slots | Rows from rules, columns from inferred slots, hybrid provenance, no new slot heuristic. |
+| One long description line plus two continuation lines within the same column envelope | One logical row/cell with three source lines; no phantom rows. |
+| Ruled empty interval with no text | `EMPTY` only when the physical/rule evidence establishes the interval. |
+| Alignment proposal with recurring left edges but no independent row structure | Proposal retained; no accepted logical table. |
+| Two candidates with equal dimensions and equal source overlap but different boundary clusters | `UNRESOLVED` reconciliation with both candidate IDs; content remains unclaimed flow until a later decision. |
+
+## Stage C — Cross-path reconciliation
+
+Stage C compares provisional structures and candidate observations. The executable precedence matrix is:
+
+| Competing evidence | Decision |
+| --- | --- |
+| Native cells vs lattice cells | Preserve native cells as physical observations; reconcile geometry and source references explicitly. Native cells do not automatically win inferred merges. |
+| Lattice rules vs text alignment | Verified lattice boundaries control the same axis; alignment remains supporting or conflicting evidence. |
+| Matrixed group vs lattice region | Lattice-owned lines and rules are protected; matrixed candidates overlapping them are rejected or marked conflict according to existing ownership vetoes. |
+| Inferred-grid vs alignment proposal | Existing inferred-grid quorum and rule-tile evidence control; alignment proposal remains diagnostic unless independently qualified. |
+| Row-only vs multi-column candidate | Row-only can establish one column only when its existing qualification passes; it cannot manufacture or defeat verified multi-column structure. |
+| Equal-confidence candidates | No selection; emit an unresolved reconciliation with both candidate IDs. |
+| Different dimensions | Record a deterministic dimension conflict; select only when source references and precedence establish a strict winner. |
+| Missing source references | No silent promotion; candidate is degraded or unresolved. |
+| Rejected/proposal-only vs accepted candidate | Rejected/proposal-only evidence remains diagnostic and cannot override accepted ownership. |
+
+The comparison procedure sorts candidates by source-region identity, detector precedence, evidence completeness, and stable candidate ID. A tie after all defined comparisons is unresolved. Reconciliation never changes a detector’s original status.
+
+## Stage D — Conservation and topology validation
+
+Stage D validates the provisional/reconciled topology and produces a disposition partition before canonical projection. It combines `snapshot_ink()`/`audit_ink()` with topology-level content and structural accounting described in the data-model document. A dirty partition, invalid span, unknown physical reference, missing disposition, compatibility disagreement, or unresolved source required for an accepted cell prevents `status="accepted"`.
+
+## Stage E — Canonical projection and verification
+
+Stage E projects only the validated topology through existing `emit.py` functions. Legacy `table_cells`, `table_cell_lines`, and span fields remain compatibility views during migration. The emitter cannot fall back to them as a successful alternate when topology validation fails.
+
+## Separation of shared responsibilities
+
+`table_topology.py` remains the topology model and validator, but it must not become the owner of every table concern. The shared design separates four independently testable contracts:
+
+| Responsibility | Contract owner | Must not own |
+| --- | --- | --- |
+| Evidence normalization | Existing detector/capture adapters plus the normalized evidence contract | Logical spans, reconciliation precedence, or canonical emission. |
+| Logical reconstruction | A reconstruction boundary consuming normalized evidence and existing geometry helpers | Detector-specific acceptance, source ownership transfer, or candidate precedence. |
+| Reconciliation policy | A reconciliation boundary producing deterministic candidate conflicts and accepted evidence sets | Low-level cell geometry heuristics or canonical serialization. |
+| Topology model/validation | `table_topology.py` and its validator | Detector discovery, slot inference, candidate scoring, or pipeline orchestration. |
+
+These responsibilities may remain in a small number of existing modules, but their APIs and tests must remain separable. The implementation must not move all normalization, reconstruction, reconciliation, and validation into `table_topology.py` merely because it is the existing foundation.
+
 ## Component responsibilities
 
 ### Immutable extraction capture
@@ -120,6 +260,8 @@ Physical reconciliation groups observations that refer to the same page region a
 
 Logical reconstruction operates on reconciled physical observations plus text and rule evidence. It derives row bands, column boundaries, cell ownership, occupancy, and spans independently of the producer that supplied the evidence. It may accept a hybrid structure only when the contributing evidence is independently recorded and conservation passes.
 
+The reconstruction boundary reuses existing lattice and inferred-grid behavior by consuming their normalized outputs and calling their established helpers where appropriate. It does not duplicate `_rect_row_levels()`, `assign_cells()`, `infer_slots()`, `_rebuild_inferred_grid()`, or `_rowonly_groups()` in a new all-purpose implementation. New logic is limited to combining normalized evidence, creating explicit unresolved states, and producing topology inputs.
+
 ### Validation and projection
 
 `TableTopology` becomes the validated handoff. Canonical emission consumes a validated topology projection rather than treating legacy `table_cells`, `table_cell_spans`, or `MatrixedGroup.cells` as an independent authority. Compatibility fields remain populated during migration and are checked against the topology projection.
@@ -145,6 +287,26 @@ The preferred migration is:
 
 Detection must not move or delete lines. Ownership transfer remains a resolve/reconstruction responsibility, preserving the existing matrixed-first, lattice-protected, row-only-last behavior.
 
+### Actual lifecycle mapping
+
+```mermaid
+flowchart LR
+    S[segment_page]
+    D[detect_page]
+    R[resolve_page]
+    E[emit_nodes]
+    S --> A[Stage A evidence discovery and normalization]
+    A --> D
+    D --> B[Stage B provisional logical reconstruction]
+    B --> C[Stage C reconciliation]
+    C --> O[Ownership transfer at existing resolve boundary]
+    O --> V[Stage D topology and conservation validation]
+    V --> E
+    E --> F[Stage E canonical verification and completeness]
+```
+
+This is a conceptual responsibility map, not a request for five new pipeline functions. Existing participation is: `segment_page()` discovers and currently forms path-specific candidates; `detect_page()` annotates and confirms existing blocks; `resolve_page()` performs ownership-sensitive folding, inferred-grid processing, topology attachment, and the future Stage B–D handoff; `emit_nodes()` performs Stage E projection. The single-page repair path is `runner.extract_page_layout()`, while the unit/page orchestration path is `runner.run_pipeline()` through `_process_unit_pages()`; both must use the same normalized evidence and validation contract before any stage-boundary migration is considered.
+
 ## Ownership and conservation contract
 
 The contract applies to every source line, span, physical table cell, drawing boundary, and image observation that is claimed by a table candidate.
@@ -163,6 +325,38 @@ The existing `snapshot_ink()` and `audit_ink()` reports are reusable accounting 
 - Clean conservation with unresolved geometry or cells permits degraded/unresolved emission only when the unresolved records are serialized.
 - Dirty conservation, duplicate ownership, missing source evidence for claimed content, or invalid physical/logical mapping prevents successful table emission.
 - Rejected candidates leave their unclaimed content in normal document flow and preserve the rejected observation.
+
+### Canonical outcome contract
+
+The emission boundary consumes a validated topology result with one of four outcomes:
+
+| Outcome | Required conditions | Canonical behavior | Completeness behavior |
+| --- | --- | --- | --- |
+| `accepted` | Structural validation passes, conservation is clean, all emitted cells have traceable evidence, and no unresolved required conflict exists | Emit normal canonical table | Record represented physical/logical dispositions and successful projection. |
+| `accepted_unresolved` | Conservation is clean, unresolved cells/evidence are explicit, and projection can preserve them without inventing content | Emit a table marked unresolved/degraded at table and affected-cell metadata | Record unresolved dispositions and a non-success finding; never count unresolved positions as represented. |
+| `degraded` | Candidate remains useful but has incomplete geometry, unsupported evidence, or bounded resource degradation | Emit only if source content and uncertainty can be preserved; mark node degraded and retain diagnostics | Record failed/unsupported/unresolved outcomes and prevent page/document success. |
+| `rejected` | Dirty conservation, duplicate/lost content, invalid topology, unresolved required ownership, or compatibility mismatch | Do not emit a successful table; leave unclaimed source content in flow or emit an explicitly rejected diagnostic record outside normal table content | Record rejection reason and unresolved/failed findings. |
+
+`emit.py` must not fall back to legacy grids after a topology failure. Legacy fields may be used for diagnostics, but a compatibility/topology disagreement is itself a failed validation outcome.
+
+## Resource-limit contract
+
+The limits are lexically related and have one precedence rule: the occupancy-cell cap is the hard product cap. The maximum row and column dimensions are independent axis caps; if `rows * columns > max_occupancy_cells`, reconstruction degrades before allocating the full matrix and never truncates it.
+
+Initial design guardrails, subject to WP0 corpus measurement, are:
+
+| Resource | Initial bound | Exceeded behavior |
+| --- | ---: | --- |
+| Candidate regions per page | 64 | Keep first-class observations by stable order, mark excess candidates `degraded/resource_limit`, do not accept or silently discard them. |
+| Logical rows | 2,000 | Return bounded degraded evidence; preserve source observations without allocating a truncated grid. |
+| Logical columns | 256 | Return bounded degraded evidence; preserve source observations without allocating a truncated grid. |
+| Occupancy coordinates | 100,000 | Hard cap; if `R*C` exceeds it, do not construct the matrix. |
+| Boundary clusters | 100,000 per candidate | Stop clustering, preserve raw observations, return unresolved geometry. |
+| Boundary comparisons | 1,000,000 per candidate | Use stable source order and return degraded/unresolved when the budget is exhausted. |
+| Reconstruction iterations | 32 per candidate | Return the current bounded provisional structure as unresolved; never continue unbounded. |
+| Subdivision iterations | 32 per cell | Pool the cell and record the limit finding. |
+
+Spatial comparisons must use a deterministic sweep/index strategy: sort intervals by primary coordinate, compare only active overlapping intervals, and count each comparison. An implementation that cannot provide the active-set bound must use the explicit comparison budget and degrade when it is reached. WP0 must measure these values against the existing corpus before implementation finalizes them.
 
 ## Occupancy and outcomes
 

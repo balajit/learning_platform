@@ -20,6 +20,140 @@ Stage A approval therefore authorizes only the evidence contract and adapter des
 
 **Approval needed:** Confirm this narrow Stage A boundary before any implementation begins.
 
+## Decision resolution register
+
+The following records make OD1–OD13 explicit. A recommendation is not approval; every item marked owner approval remains blocked until the user accepts it.
+
+### OD1 — Evidence model placement
+
+- **Problem:** Evidence normalization, reconstruction, reconciliation, and topology validation must remain independently testable without duplicating models.
+- **Alternatives:** Put all records in existing modules; add one focused `table_evidence.py`; create separate evidence/reconstruction/reconciliation packages.
+- **Recommended decision:** Keep candidate summaries in `models.py`, topology in `table_topology.py`, and add one focused evidence module only if import boundaries require it. Keep reconstruction and reconciliation APIs separate even if implemented near existing modules.
+- **Data-model consequence:** `NormalizedTableEvidence` and boundary records remain distinct from `TableTopology`.
+- **Pipeline consequence:** Adapters produce evidence; topology does not discover candidates or run detector heuristics.
+- **Required tests:** Model serialization, adapter identity, no-ownership-mutation, and import-cycle tests.
+- **Owner approval:** Required if a new module is introduced; otherwise implementation-time confirmation is sufficient.
+
+### OD2 — Occupancy vocabulary compatibility
+
+- **Problem:** Logical occupancy must distinguish populated, empty, spanned, and unresolved without losing existing physical/extraction states.
+- **Alternatives:** Replace `CellState`; coexist with `CellState`; encode occupancy only as strings in metadata.
+- **Recommended decision:** Coexist. Add logical occupancy and preserve `CellState` plus existing `__post_init__` normalization.
+- **Data-model consequence:** Add immutable occupancy fields and deterministic compatibility mapping.
+- **Pipeline consequence:** Physical extraction status remains distinct from logical reconstruction status.
+- **Required tests:** Existing topology tests, round-trip serialization, empty-versus-spanned cases, and unresolved mapping tests.
+- **Owner approval:** Required.
+
+### OD3 — Topology authority migration
+
+- **Problem:** Legacy grids can currently remain emission authorities after topology is attached.
+- **Alternatives:** Immediate replacement; shadow comparison; staged projection.
+- **Recommended decision:** Shadow comparison followed by topology-authoritative projection. A mismatch cannot fall back to successful legacy emission.
+- **Data-model consequence:** Topology carries compatibility comparison findings and projection status.
+- **Pipeline consequence:** Emission must receive a validated outcome before selecting legacy compatibility views.
+- **Required tests:** Topology/legacy mismatch failure injection, all existing emission tests, both runner paths.
+- **Owner approval:** Required.
+
+### OD4 — Detection versus resolution boundary
+
+- **Problem:** Existing ownership work occurs in `segment_page()`, while `resolve_page()` already performs table folding and topology attachment.
+- **Alternatives:** Move all grouping to resolve; keep current boundaries; add shadow evidence first and move only if required.
+- **Recommended decision:** Keep current boundaries initially. Add evidence without moving ownership; consider migration only after before/after ownership traces prove equivalence.
+- **Data-model consequence:** Evidence records must survive between stages without relying on mutable line ownership.
+- **Pipeline consequence:** Matrixed-first, lattice-protected, row-only-last behavior remains unchanged.
+- **Required tests:** Lifecycle traces for both runner paths and frame/lattice ownership regressions.
+- **Owner approval:** Required for any stage-boundary movement.
+
+### OD5 — Conservation outcome semantics
+
+- **Problem:** Report-only audits can coexist with successful canonical output.
+- **Alternatives:** Continue report-only; reject all unresolved cells; allow explicit degraded/unresolved output with hard dirty-conservation rejection.
+- **Recommended decision:** Four outcomes: `accepted`, `accepted_unresolved`, `degraded`, `rejected`. Dirty conservation and invalid mapping cannot produce successful tables.
+- **Data-model consequence:** Topology and projection carry outcome and findings.
+- **Pipeline consequence:** `emit.py` cannot bypass the validation gate through legacy fields.
+- **Required tests:** Drop, duplicate, foreign, moved, missing-reference, compatibility-mismatch, and unresolved-cell injection.
+- **Owner approval:** Required.
+
+### OD6 — Borderless promotion
+
+- **Problem:** Alignment proposals exist but must not convert aligned prose into tables.
+- **Alternatives:** Never promote; promote on alignment alone; require independent row and column evidence plus conservation.
+- **Recommended decision:** Require independent repeated row structure and column/gutter/alignment evidence, false-positive guards, and clean ownership. Keep matrixed rule requirements unchanged.
+- **Data-model consequence:** Proposal status and evidence remain distinct from accepted candidate status.
+- **Pipeline consequence:** Stage A records proposals; Stage C decides only under explicit gates.
+- **Required tests:** Borderless positive, aligned prose, bullet lists, dimension disagreement, and missing-source cases.
+- **Owner approval:** Required.
+
+### OD7 — Docling convergence
+
+- **Problem:** Docling already has an ingestion-specific borderless grid fallback.
+- **Alternatives:** Leave independent; add evidence adapter; immediately migrate to shared reconstruction.
+- **Recommended decision:** Adapter first; later convergence only after source identity and geometry are sufficient.
+- **Data-model consequence:** Detector identity is `docling-borderless`; source limitations are explicit.
+- **Pipeline consequence:** No Docling output is labeled PyMuPDF lattice evidence.
+- **Required tests:** Existing parser2 tests, adapter serialization, cross-path identity, and rejected-grid preservation.
+- **Owner approval:** Required for shared convergence; adapter design may proceed only after Stage A approval.
+
+### OD8 — Native merge authority
+
+- **Problem:** Native capture may lack merge facts while compatibility logic proposes spans.
+- **Alternatives:** Trust geometry proposals; treat all provider cells as unmerged; accept only explicit provider merge origins.
+- **Recommended decision:** Accept only explicit native merge facts as native. Inferred spans retain inferred provenance; contradictions remain unresolved.
+- **Data-model consequence:** Native and inferred merge provenance remain distinct.
+- **Pipeline consequence:** Compatibility spans cannot silently upgrade native topology.
+- **Required tests:** Native cells without merge origins, explicit origins, contradictory proposals, and source mapping.
+- **Owner approval:** Required.
+
+### OD9 — Cross-page continuation
+
+- **Problem:** No qualified continuation model or ownership contract exists.
+- **Alternatives:** Implement now; infer from repeated headers; preserve evidence and degrade until qualified.
+- **Recommended decision:** Defer successful continuation; provide explicit unsupported/degraded results and evidence hooks.
+- **Data-model consequence:** Page/table identity must not imply continuation without a continuation record.
+- **Pipeline consequence:** No cross-page merge from repeated headers alone.
+- **Required tests:** Multi-page negative/degraded fixture and later positive fixture when source evidence exists.
+- **Owner approval:** Required.
+
+### OD10 — Nested tables
+
+- **Problem:** Existing nested cell-split tests do not establish nested semantic table hierarchy.
+- **Alternatives:** Add a hierarchy now; flatten; preserve ambiguity and degrade.
+- **Recommended decision:** Preserve ambiguity and evidence; defer successful nested hierarchy.
+- **Data-model consequence:** No second canonical hierarchy; unresolved nested candidate records remain possible.
+- **Pipeline consequence:** No destructive flattening or fabricated parent/child relation.
+- **Required tests:** Nested ambiguity fixture and no-false-success assertion.
+- **Owner approval:** Required.
+
+### OD11 — Rotated and scanned tables
+
+- **Problem:** Capture preserves geometry/rotation and OCR exists, but successful table reconstruction is not qualified.
+- **Alternatives:** Require success now; defer entirely; require explicit safe degradation and qualify success separately.
+- **Recommended decision:** Require coordinate preservation and explicit unsupported/degraded outcomes; defer successful support until fixtures/providers are qualified.
+- **Data-model consequence:** Geometry status and OCR detector identity remain explicit.
+- **Pipeline consequence:** No empty successful table substitutes for unavailable evidence.
+- **Required tests:** Rotated and image-only negative/degraded tests, then provider-backed positive tests.
+- **Owner approval:** Required.
+
+### OD12 — Resource limits
+
+- **Problem:** Axis maxima permit more coordinates than the occupancy cap, and spatial comparison bounds were previously underspecified.
+- **Alternatives:** Let axis maxima dominate; let occupancy cap dominate; dynamically truncate.
+- **Recommended decision:** Occupancy cap dominates allocation: if `R*C > 100,000`, do not allocate/truncate. Initial bounds are 64 candidates, 2,000 rows, 256 columns, 100,000 coordinates, 100,000 boundary clusters, 1,000,000 active interval comparisons, 32 reconstruction iterations, and 32 subdivisions per cell, subject to WP0 measurement.
+- **Data-model consequence:** Resource-limit findings and preserved raw evidence are serialized.
+- **Pipeline consequence:** Exceeding a limit yields degraded/unresolved, never silent truncation or success.
+- **Required tests:** Each limit, deterministic repeated result, and source preservation.
+- **Owner approval:** Required before implementation finalizes values.
+
+### OD13 — Current failure checkpoint
+
+- **Problem:** The 56/4/7 checkpoint is historical; the latest recorded qualification is 90 focused passes/6 warnings and 27 full-suite failures with 1,619 passes.
+- **Alternatives:** Start from historical result; use latest record without rerun; make WP0 a hard gate.
+- **Recommended decision:** WP0 is a hard gate. Record exact current focused/full commands and revisions, then classify the four named failures as hypotheses until reproduced.
+- **Data-model consequence:** None; failure records remain documentation evidence.
+- **Pipeline consequence:** No implementation readiness claim before baseline confirmation.
+- **Required tests:** The four named tests, focused selection, full configured suite, and failure-ledger update.
+- **Owner approval:** Required.
+
 ## OD1 — Exact evidence model placement
 
 **Question:** Should structured boundary and candidate evidence live directly in `models.py`/`TableCandidateObservation`, in `table_topology.py`, or in a small focused evidence module?

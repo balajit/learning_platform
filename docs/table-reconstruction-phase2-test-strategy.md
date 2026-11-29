@@ -2,7 +2,13 @@
 
 ## Status and evidence rule
 
-This document distinguishes existing coverage from new qualification. It does not claim tests were run during Phase 2 design. The recorded 56-pass/4-failure/7-warning checkpoint is stale and must be reestablished by WP0.
+This document distinguishes existing coverage from new qualification. It does not claim tests were run during Phase 2 design. The historical 56-pass/4-failure/7-warning checkpoint is not the current baseline. The latest recorded qualification record reports 90 passed and 6 warnings for its focused selection, 27 failed and 1,619 passed in the full configured suite, and `NOT READY`; WP0 must record the exact revisions and selections before implementation.
+
+| Record | Revision recorded by source report | Selection identity | Result | Design use |
+| --- | --- | --- | --- | --- |
+| Historical focused checkpoint | Previous frame-fence remediation line; exact focused command is in the session history | Earlier focused table cluster | 56 passed, 4 failed, 7 warnings | Historical failure context only. |
+| Latest qualification record | `5df26e4` in `docs/reviews/table-equation-reconstruction-qualification.md` | Focused topology/completeness/extraction/table/math/verification selection | 90 passed, 6 warnings | Latest focused evidence, not a full-suite result. |
+| Latest qualification record | `5df26e4` | Full configured suite | 27 failed, 1,619 passed, 15 skipped, 12 deselected, 14 warnings | Current recorded regression evidence; must still be re-established by WP0 for the implementation baseline. |
 
 ## Test layers
 
@@ -77,6 +83,22 @@ Stage A serialization tests must prove stable ordering of candidate IDs, boundar
 | T23 | Single-row quantity | `test_table_regions.py` explicitly qualifies 1×N lattices. | Add common topology and conservation assertion. |
 | T24 | Single-column row stack | Row-only fixtures and E2E tests qualify it. | Add topology occupancy and canonical degraded/rejected boundary tests. |
 
+## T01–T24 outcome policy
+
+Each case has a required outcome category. A safe degradation is a qualified result only when source evidence and the reason are preserved and no successful canonical table is claimed.
+
+| ID range/case | First reconstruction release outcome |
+| --- | --- |
+| T01–T17 | Mandatory successful reconstruction when the fixture provides the required evidence; failures are release blockers unless the case is explicitly marked unresolved by the source fixture. |
+| T18 Rotated table | Successful reconstruction is mandatory only if normalized coordinates preserve the table; otherwise explicit `unsupported`/`degraded` with source evidence is the qualified outcome. |
+| T19 Nested tables | Explicit `unresolved`/`degraded` with preserved evidence is acceptable for the first release; no false successful nested hierarchy. |
+| T20 Cross-page continuation | Explicit `unsupported`/`degraded` is acceptable until continuation evidence and ownership are implemented; repeated headers alone cannot produce success. |
+| T21 Shaded no-stroke table | Successful reconstruction is required only when independent text geometry evidence passes; otherwise safe rejection/degradation is the qualified outcome. |
+| T22 Scanned image-only table | Successful OCR-assisted reconstruction requires a deterministic qualified OCR provider; otherwise explicit unsupported/degraded output is required. |
+| T23–T24 | Mandatory successful reconstruction for the existing qualified single-row and row-only paths, with explicit degradation tests for insufficient evidence. |
+
+The outcome category is part of every fixture’s expected result. A test that confirms safe degradation does not count as successful feature support.
+
 ## Detector-disagreement tests
 
 Add synthetic and mocked-provider tests for:
@@ -90,6 +112,16 @@ Add synthetic and mocked-provider tests for:
 - Candidate with missing cell geometry and otherwise complete text.
 
 Each test must assert candidate IDs, precedence reason, unresolved conflict records, source ownership, and canonical outcome.
+
+## Stage and package coverage
+
+| Stage/package | Required qualification |
+| --- | --- |
+| Stage A / WP1–WP2 | Normalized evidence equality against existing detector results; stable IDs; no line movement; preserved rejected/proposed observations. |
+| Stage B / WP3 | Row/column algorithm examples, boundary clustering, continuation handling, occupancy, span proposals, bounded termination, and unresolved outputs. |
+| Stage C / WP4 | Precedence matrix, equal-confidence ties, dimension conflicts, native/inferred disagreements, and rejection preservation. |
+| Stage D / WP5 | Content, structural, physical, and logical conservation partitions; failure injection; no dirty successful emission. |
+| Stage E / WP6/WP9 | Both runner paths, topology-versus-legacy projection, canonical statuses, completeness findings, corpus regression, and source comparison. |
 
 ## Conservation and failure injection
 
@@ -107,6 +139,20 @@ Inject the following after each reconstruction stage:
 - Exceed a resource limit.
 
 Expected results are explicit: normal success is prohibited for dirty or structurally invalid results; degraded/unresolved output must preserve the evidence and finding; rejected candidates must leave source content in flow.
+
+The independent conservation assertions are:
+
+```text
+ContentAtoms = represented_once ⊔ explicitly_unresolved
+             ⊔ explicitly_unassigned_flow ⊔ extraction_failed
+StructuralEvidence = support ⊔ missing ⊔ conflicted ⊔ unsupported
+PhysicalObservations = represented ⊔ transformed ⊔ merged ⊔ explicit_empty
+                      ⊔ unsupported ⊔ failed ⊔ unresolved
+LogicalCoordinates = logical_cell ⊔ spanned_continuation
+                   ⊔ explicit_logical_absence ⊔ unresolved
+```
+
+Tests must verify disjointness and exhaustiveness for each partition, while allowing structural evidence to be referenced by multiple adjacent cells. `audit_ink()` covers content line/span accounting and must be cross-checked with topology-level physical and logical dispositions.
 
 ## Property invariants
 

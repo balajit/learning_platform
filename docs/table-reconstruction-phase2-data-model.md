@@ -15,6 +15,17 @@ The model must preserve four distinct things without collapsing them:
 
 Every derived record must retain a stable path to the source evidence that caused it.
 
+## Responsibility separation
+
+The data model deliberately keeps four contracts separate:
+
+- `NormalizedTableEvidence` describes what a detector/provider observed.
+- The reconstruction input/output contract describes how normalized observations become provisional rows, columns, occupancy, and mappings.
+- `TableReconciliation` describes how competing provisional observations are compared and which conflicts remain.
+- `TableTopology` stores the resulting physical/logical structure and validates bounds, ownership, dispositions, and serialization.
+
+`table_topology.py` must not become the implementation home for detector adapters, boundary clustering heuristics, candidate precedence, or canonical emission. A small evidence or reconstruction module is acceptable only when it preserves these contracts and avoids duplicating existing detector algorithms.
+
 ## Stage A normalization envelope
 
 Stage A normalizes observations without accepting a table structure. The envelope is conceptually a page-local immutable record:
@@ -39,7 +50,7 @@ class NormalizedTableEvidence:
     frame_id: str | None = None
     evidence_kinds: tuple[TableEvidenceKind, ...] = ()
     claimed_dimensions: tuple[int, int] | None = None
-    confidence: dict[str, float | None] = field(default_factory=dict)
+    confidence: ConfidenceVector = ConfidenceVector()
     competing_candidate_ids: tuple[str, ...] = ()
     missing_evidence: tuple[str, ...] = ()
     conflicts: tuple[str, ...] = ()
@@ -47,6 +58,93 @@ class NormalizedTableEvidence:
 ```
 
 This envelope is an internal design contract. It may be represented by Pydantic models, frozen dataclasses, or compatible existing models after implementation review. The critical properties are immutable source identity, deterministic serialization, explicit status, and no ownership mutation.
+
+## Identity, namespace, and coordinate contracts
+
+Candidate identity is deterministic and page-scoped. The proposed identity input is a canonical serialization of document identity, page number, detector name, strategy, normalized candidate bbox, claimed dimensions, and sorted primary source references:
+
+```text
+candidate_id = sha256(
+    schema_version + document_id + page_number + detector + strategy
+    + normalized_bbox + rows + columns + sorted(source_reference_ids)
+).hexdigest()
+```
+
+The digest is an identity key, not a confidence score. Equivalent repeated extraction runs produce the same ID when the captured source and schema version are the same. A changed extraction ID or schema version intentionally creates a new evidence identity rather than pretending continuity.
+
+Stable namespaces are explicit:
+
+| Namespace | Meaning | Relationship to extraction |
+| --- | --- | --- |
+| `doc:` | Stable document identity | Derived from the existing document identity contract. |
+| `page:` | Captured page identity | Includes document ID, page number, and extraction ID. |
+| `span:` | Native text span identity | Uses the existing `SourceReference` native position and extraction ID. |
+| `line:` | Stable captured/segmented line identity | Derived from page identity, native block/line position, and transformation lineage; synthetic fragments retain parent line IDs plus a deterministic fragment suffix. |
+| `draw:` | Native drawing identity | Uses page identity and drawing native position. |
+| `boundary:` | Normalized boundary identity | Hashes candidate ID, axis, normalized coordinate interval, kind, detector, and sorted supporting source IDs. |
+| `candidate:` | Normalized table candidate identity | Uses the candidate formula above. |
+| `cell:` | Physical or logical cell identity | Uses table/candidate identity plus coordinate and topology schema version. |
+
+All geometry carries the existing normalized MuPDF top-left/y-down point coordinate-system name. `original_bbox` preserves the producer observation; `bbox` is the normalized value in the declared coordinate system. A missing source reference is represented by an empty reference tuple plus a required `missing_source_reference` diagnostic and unresolved/degraded status; it is not represented by a fabricated ID.
+
+Duplicate source references are detected by namespace-qualified ID uniqueness within a candidate and by source-atom disposition checks at validation. Duplicate references in supporting evidence are allowed only when they are structural support records, not content ownership claims.
+
+## Boundary identity
+
+`TableBoundaryEvidence` requires an explicit `boundary_id`:
+
+```python
+@dataclass(frozen=True, slots=True)
+class TableBoundaryEvidence:
+    boundary_id: str
+    axis: Literal["x", "y"]
+    coordinate: float
+    start: float
+    end: float
+    kind: TableEvidenceKind
+    detector: str
+    source_references: tuple[str, ...] = ()
+    source_line_ids: tuple[str, ...] = ()
+    source_drawing_ids: tuple[str, ...] = ()
+    confidence: float | None = None
+    observed: bool = True
+    continuity: Literal["continuous", "fragmented", "missing", "conflicted"] = "continuous"
+    notes: tuple[str, ...] = ()
+```
+
+The boundary ID is generated from the candidate ID, axis, coordinates rounded only according to the existing coordinate serialization policy, kind, detector, and sorted support IDs. Boundary evidence is structural support and may be referenced by multiple adjacent cells; this is not duplicate content ownership.
+
+## Deep immutability
+
+Frozen dataclasses are insufficient when they contain mutable dictionaries. The final implementation must not use a mutable `dict` for frozen confidence or metadata fields. Preferred dependency-free forms are tuples of sorted immutable pairs:
+
+```python
+ConfidenceValues = tuple[tuple[str, float | None], ...]
+
+
+@dataclass(frozen=True, slots=True)
+class ConfidenceVector:
+    values: ConfidenceValues = ()
+
+    def as_dict(self) -> dict[str, float | None]:
+        return dict(self.values)
+```
+
+Equivalent Pydantic models should use `ConfigDict(frozen=True)` with tuples and recursively frozen nested records. No mutable mapping may be exposed as a stored field of a frozen evidence/topology record.
+
+## Existing-model compatibility
+
+The current `PhysicalTableCell` and `LogicalTableCell` are frozen dataclasses with `__post_init__` normalization of enum values, bboxes, physical coordinate tuples, source-reference tuples, and provenance. Additive fields must be appended while preserving those behaviors:
+
+```python
+# Existing behavior that must remain in __post_init__:
+object.__setattr__(self, "state", CellState(self.state))
+object.__setattr__(self, "provenance", ProvenanceKind(self.provenance))
+object.__setattr__(self, "physical_cells", tuple(tuple(c) for c in self.physical_cells))
+object.__setattr__(self, "source_references", tuple(self.source_references))
+```
+
+New source-line/span/observation IDs must likewise normalize to sorted tuples where order is not semantic. Existing constructor defaults and serialized field names remain readable. Compatibility conversion must be tested against the actual definitions in `document/table_topology.py`, not implemented by replacing the models with the examples in this document.
 
 Stage A normalization rules:
 
@@ -57,6 +155,36 @@ Stage A normalization rules:
 5. Record unavailable geometry or source references as missing evidence, not empty success.
 6. Preserve detector-local rejection reasons and audits.
 7. Never derive logical spans, occupancy, or canonical cells in the normalization step.
+
+## Logical reconstruction input/output contract
+
+The reconstruction boundary consumes normalized evidence and returns a provisional topology plus findings. It does not consume mutable `Block` ownership as its authority.
+
+```python
+@dataclass(frozen=True, slots=True)
+class LogicalReconstructionInput:
+    candidate_id: str
+    page_number: int
+    coordinate_system: str
+    region_bbox: BBox
+    observations: tuple[NormalizedTableEvidence, ...]
+    source_lines: tuple[str, ...] = ()
+    source_spans: tuple[str, ...] = ()
+    iteration_limit: int = 32
+
+
+@dataclass(frozen=True, slots=True)
+class LogicalReconstructionOutput:
+    topology: "TableTopology"
+    row_boundary_ids: tuple[str, ...] = ()
+    column_boundary_ids: tuple[str, ...] = ()
+    unresolved_source_ids: tuple[str, ...] = ()
+    findings: tuple["TopologyFinding", ...] = ()
+    iterations: int = 0
+    terminated_by: str = "evidence_exhausted"
+```
+
+The output is provisional until reconciliation and conservation validation complete. `terminated_by` is one of `evidence_exhausted`, `no_safe_boundary`, `conflict`, `resource_limit`, or `completed`; a non-completed value cannot silently produce an accepted topology.
 
 ## Proposed enums
 
@@ -108,32 +236,9 @@ class TableCandidateStatus(StrEnum):
 
 The existing `CellState`, `ProvenanceKind`, and `TableTopology.status` values should remain readable and serializable. A compatibility mapping should translate them to the new logical occupancy/disposition vocabulary rather than replacing old persisted values in one step.
 
-## Boundary evidence
+## Boundary evidence usage
 
-```python
-from dataclasses import dataclass, field
-from typing import Literal
-
-BBox = tuple[float, float, float, float]
-
-
-@dataclass(frozen=True, slots=True)
-class TableBoundaryEvidence:
-    axis: Literal["x", "y"]
-    coordinate: float
-    start: float
-    end: float
-    kind: TableEvidenceKind
-    detector: str
-    source_references: tuple[str, ...] = ()
-    source_line_ids: tuple[str, ...] = ()
-    source_drawing_ids: tuple[str, ...] = ()
-    confidence: float | None = None
-    observed: bool = True
-    notes: tuple[str, ...] = ()
-```
-
-`source_references` are immutable extraction references. `source_line_ids` and `source_drawing_ids` are stable evidence identifiers within the captured page; object identity and list order are not valid provenance. An inferred gutter may have no drawing reference but must identify the contributing source spans/lines and its detector.
+`TableBoundaryEvidence` is defined once in the identity section above. Candidate observations reference boundaries by `boundary_id` and preserve the complete boundary record. `source_references` are immutable extraction references; `source_line_ids` and `source_drawing_ids` are stable evidence identifiers within the captured page. Object identity and list order are not valid provenance.
 
 ## Candidate observation extension
 
@@ -260,7 +365,7 @@ class TableTopology:
     candidate_observations: tuple[TableCandidateObservation, ...] = ()
     reconciliation: TableReconciliation | None = None
     content_conservation: str = "unresolved"
-    confidence: dict[str, float | None] = field(default_factory=dict)
+    confidence: ConfidenceVector = ConfidenceVector()
 ```
 
 The exact Pydantic/dataclass boundary must follow the existing module style. The example is a contract sketch, not copy-paste implementation.
@@ -274,6 +379,62 @@ source reference → physical observation → logical cell origin/continuation �
 ```
 
 Every logical cell lists its contributing physical coordinates and source IDs. Every physical cell lists its logical owner or disposition. The validator rejects a logical cell that references an unobserved physical coordinate unless the reference is explicitly unresolved and the topology is degraded/unresolved.
+
+## Content ownership versus structural support
+
+The accounting universe has separate sets because content and structure have different sharing rules.
+
+```text
+ContentAtoms = source characters/spans/lines that carry extracted content
+PhysicalObservations = native or derived cell positions
+StructuralEvidence = rules, drawing segments, frames, gutters, alignments, image edges
+LogicalCoordinates = every (row, column) in the reconstructed R × C grid
+```
+
+Content ownership is exclusive at the smallest reliable source atom. A line containing multiple spans may be partitioned only at an existing word/span boundary or represented as a whole line; a span containing multiple characters is not partially owned unless the existing word-slice contract proves an exact partition. The content equation is:
+
+```text
+ContentAtoms = represented_once
+             ⊔ explicitly_unresolved
+             ⊔ explicitly_unassigned_flow
+             ⊔ extraction_failed
+```
+
+The sets are disjoint. A successful accepted table requires every claimed content atom to be in `represented_once`; unassigned flow is allowed only for content outside the accepted table candidate.
+
+Structural evidence is not exclusive. One rule segment may support two adjacent cells or multiple candidate observations. Its accounting is:
+
+```text
+StructuralEvidence = observed_or_inferred_support
+                   ⊔ missing
+                   ⊔ conflicted
+                   ⊔ unsupported
+```
+
+Structural references may be shared, but every reference records its support role and candidate/boundary IDs. Sharing a boundary does not duplicate content.
+
+Physical-to-logical accounting is exclusive by physical observation:
+
+```text
+PhysicalObservations = represented
+                      ⊔ transformed
+                      ⊔ merged
+                      ⊔ explicit_empty
+                      ⊔ unsupported
+                      ⊔ failed
+                      ⊔ unresolved
+```
+
+Logical-coordinate accounting is exhaustive and exclusive:
+
+```text
+LogicalCoordinates = logical_cell
+                   ⊔ spanned_continuation
+                   ⊔ explicit_logical_absence
+                   ⊔ unresolved
+```
+
+`audit_ink()` remains useful for line/span identity, exact partition, bbox containment, fragments, duplicates, foreign leaves, and unowned content. It does not account for structural evidence or logical-coordinate coverage. The additional topology accounting must therefore validate the four partitions above and cross-check each content atom, physical observation, and logical coordinate against its owner/disposition.
 
 ## Confidence and ambiguity
 
