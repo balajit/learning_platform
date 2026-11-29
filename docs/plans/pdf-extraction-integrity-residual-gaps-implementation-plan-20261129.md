@@ -249,6 +249,112 @@ The 39-node approved baseline was executed against the 1,628-node fast-tier popu
 
 **Execution result (2026-11-29):** Replaced the 0.95 area promotion with complete-valid-coverage admission, retained the exact union-area diagnostic, and added a regression proving 95% native coverage remains unresolved. OCR-focused and resource suites pass. R4 remains **PARTIAL** until R1’s production seam and complete archive/completeness propagation are qualified.
 
+## 4.1 Remaining R1–R4 closure plan
+
+This section is the active plan for the remaining package work. R1 and R2 are verified within their authorized package scopes and require no additional implementation for this phase. R3 must close before R4 because R4’s archive/completeness propagation depends on the established evidence-ownership seams. R0 interpretation, the 39/38-to-21 owner-authorized improvement, `max_math_depth`, server prerequisites, and R5 serial/xdist/full-tier qualification are outside this section.
+
+### R3-C1 — Define and instrument invocation budgets
+
+**Status:** `OPEN`
+**Dependency:** current R3 discovery seam; no detector acceptance-policy changes authorized.
+
+Define the expected invocation budget for each supported entry point: normal `_process_unit_pages()`, `extract_page_layout()`, repair iterations, `capture_page()`, `inspect_table_regions()`, and public table helpers. Instrument `Page.find_tables()` separately for strict-line, text-strategy, and alignment calls, and instrument `inspect_table_regions()` separately from provider calls. Persist counters in test evidence rather than relying on aggregate call totals.
+
+**Acceptance criteria:** every supported path has an explicit per-strategy budget; `extract_page_layout()` does not rediscover a supplied observation; repair does not increase discovery beyond its documented budget; a failed provider call is counted and classified without being mistaken for a successful observation.
+
+**Evidence:** focused counter tests, exact node IDs, raw pytest output, and a dated JSON invocation manifest.
+
+### R3-C2 — Qualify owner and cache identity isolation
+
+**Status:** `OPEN`
+**Dependency:** R3-C1 owner/counter instrumentation.
+
+Test that the immutable observation owner identity changes when source/document identity, page number, page geometry, or extraction/configuration fingerprint changes. Test that candidate/cache identity additionally changes for strict-line, text-strategy, and alignment strategies. Exercise two pages, two configurations, and two strategies in one test and prove that observations cannot cross-contaminate.
+
+**Acceptance criteria:** no cache result is reused across a different page, configuration, source, or strategy; mutable PyMuPDF page attributes are not the only transport; owner and candidate identity survive serialization into the layout evidence.
+
+**Evidence:** deterministic identity vectors, serialized layout payloads, and negative contamination tests.
+
+### R3-C3 — Qualify real-PDF candidate lineage through canonical emission
+
+**Status:** `OPEN`
+**Dependency:** R3-C1 and R3-C2.
+
+Use a repository-local real-PDF fixture with non-empty boundary evidence and stable source references. Execute capture → segment → detect → resolve → topology attachment → emit → canonical validation. Assert the exact candidate ID, bbox, evidence kinds, source methods, source references, topology disposition, and final canonical metadata.
+
+**Acceptance criteria:** the candidate selected at discovery is the candidate represented at canonical emission; no source reference or candidate identity is invented, dropped, or replaced by a legacy fallback; a mutation that removes or changes a source reference fails closed.
+
+**Evidence:** production-path test output, serialized candidate/topology payload, and mutation-test output.
+
+### R3-C4 — Qualify ambiguity refusal
+
+**Status:** `OPEN`
+**Dependency:** R3-C3.
+
+Add a competing-candidate fixture with equal or otherwise unresolved evidence. Execute the same production path and verify that ambiguity remains unresolved through topology and canonical emission.
+
+**Acceptance criteria:** ambiguous candidates produce explicit unresolved/non-success status and findings; no legacy grid or compatibility success fallback is emitted; completeness accounting records the unresolved disposition.
+
+**Evidence:** ambiguity fixture output, canonical metadata, completeness report, and exact focused test results.
+
+### R3 gate
+
+R3 becomes `VERIFIED` only when R3-C1 through R3-C4 pass, the existing 32-node pre-change baseline remains accounted for, the post-change table/topology/extraction-loop/verification suites pass, and no new fast-tier failure node appears outside the approved R0 set.
+
+### R4-C1 — Complete the native/OCR geometry decision matrix
+
+**Status:** `OPEN`
+**Dependency:** R1 focused package and R3 evidence ownership; R4 native policy implementation already exists.
+
+Add deterministic boundary tests for zero coverage, just-below-full coverage, exactly-full coverage, overlapping/duplicate rectangles, native text inside the image region, native text outside the image region, empty rectangles, reversed rectangles, zero-area rectangles, non-finite coordinates, and out-of-region rectangles.
+
+**Acceptance criteria:** no non-zero uncovered area becomes `native_only` solely from the area diagnostic; exactly complete valid coverage follows the documented decision table; invalid geometry is unresolved; union-area remains diagnostic evidence in every applicable outcome.
+
+**Evidence:** geometry decision-table fixture results and serialized `OcrRegionOutcome` records.
+
+### R4-C2 — Qualify archive and completeness propagation
+
+**Status:** `OPEN`
+**Dependency:** R4-C1 and verified R2 certification semantics.
+
+Pass unresolved partial-coverage outcomes through page evidence, archive binding, `verify_completeness()`, and canonical extraction metadata. Verify that unresolved coverage cannot disappear, become certified, or be represented as native-only after archive reload.
+
+**Acceptance criteria:** unresolved outcomes remain identifiable by region and source image; completeness accounting records the unresolved outcome; certification is not `certified`; archive reload preserves the same status and diagnostic area.
+
+**Evidence:** production-seam round-trip test, archive payload, completeness report, and certification-status assertions.
+
+### R4-C3 — Qualify native/OCR status interaction
+
+**Status:** `OPEN`
+**Dependency:** R4-C1 and R4-C2.
+
+Test native text inside and outside image regions alongside OCR-required and OCR-completed regions. Confirm that native text does not incorrectly certify uncovered image content and that qualified OCR outcomes remain distinct from native evidence.
+
+**Acceptance criteria:** native-only, OCR-only, both-preserved, duplicate-suppressed, and unresolved reconciliations remain disjoint and correctly propagated; no successful sub-operation conceals a required unresolved outcome.
+
+**Evidence:** focused reconciliation vectors, persisted page/archive evidence, and completeness/certification output.
+
+### R4 gate
+
+R4 becomes `VERIFIED` only when R4-C1 through R4-C3 pass, the existing OCR/resource suites remain green, unresolved outcomes survive archive and completeness propagation, and the fast-tier failure set remains exactly contained by the approved R0 set.
+
+### Execution order and qualification commands
+
+1. Execute R3-C1 and R3-C2 together; reconcile owner identity and invocation counters before adding production lineage fixtures.
+2. Execute R3-C3 and R3-C4; close the R3 gate before changing or expanding R4 tests.
+3. Execute R4-C1; then execute R4-C2 and R4-C3 through the archive/completeness seam.
+4. For each package, run focused tests first, then the relevant package regression suite, then `.venv/bin/pytest -q`. Record exact node IDs, counts, warnings, duration, exit code, and raw-output hash in the dated evidence manifest.
+5. After R4, hand the verified R1–R4 state to R5 for serial/xdist population-equivalence, full qualification, cross-platform lockfile, and final F-01–F-08 disposition work.
+
+### Closure inventory
+
+| Package | Current status | Remaining planned work | Closure evidence |
+|---|---|---|---|
+| R1 | `VERIFIED` focused package | None within R1; broader R5 qualification remains separate | OCR worker/archive/resource tests |
+| R2 | `VERIFIED` | None within R2 package scope | certification, facet, partition, and lineage tests |
+| R3 | `PARTIAL` | R3-C1 through R3-C4 | invocation manifest and real-PDF lineage/ambiguity evidence |
+| R4 | `PARTIAL` | R4-C1 through R4-C3 | geometry matrix and archive/completeness propagation evidence |
+
 ### R5 — Qualification report and closure evidence
 
 **Files:**
