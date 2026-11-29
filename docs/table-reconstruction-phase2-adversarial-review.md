@@ -2,11 +2,30 @@
 
 ## Status
 
-This document records the bounded design-remediation pass requested after adversarial review of commit `3ff22a7`. It is documentation only. No implementation source, tests, fixtures, dependencies, or render pins were modified or rerun for this remediation. The revised design remains **not approved for implementation** pending another review.
+This document records the bounded final contract review against commit `5bf4681e045b361561f6ca9f68f5f6579dca141a` with previous documentation baseline `135b3d5ed661a9f96bd68f462921737f5af845c2`. It is documentation only. No implementation source, tests, fixtures, dependencies, or render pins were modified or rerun for this remediation. The revised design remains **not approved for implementation** pending owner approval.
 
 ## Baseline evidence
 
 The historical Phase 1 focused checkpoint was 56 passed, 4 failed, and 7 warnings. The current qualification record in `docs/reviews/table-equation-reconstruction-qualification.md` records 90 passed and 6 warnings for its focused selection, 27 failed and 1,619 passed in the full configured suite, and readiness `NOT READY`. These selections have different membership and must not be conflated. The four named tests remain hypotheses until WP0 reproduces and classifies them; `test_ledger.md` currently records them as observed/unclassified.
+
+## Review evidence and source contracts inspected
+
+The review baseline is commit `5bf4681e045b361561f6ca9f68f5f6579dca141a`, compared with `135b3d5ed661a9f96bd68f462921737f5af845c2`. The seven changed documentation files and the recommendations ledger were reviewed together. Existing source contracts inspected include `document/table_topology.py`, `document/models.py`, `document/extraction/models.py`, `document/tables.py`, `document/table_builder.py`, `document/inferred_grid.py`, `document/segment.py`, `document/resolve.py`, `document/emit.py`, and `document/completeness.py`. The review confirmed that current topology defaults remain `valid`/`compatibility_projection`, current candidate observations are mutable Pydantic summaries, current physical/logical cells are frozen dataclasses without the proposed additive ownership fields, current emission still consumes compatibility grids, and current completeness accounts legacy topology dispositions.
+
+## Authoritative relationship ledger
+
+| Relationship | Authoritative record | Cardinality/integrity | Missing or unresolved behavior | Serialization |
+| --- | --- | --- | --- | --- |
+| Source artifact → extraction instance | Existing extraction manifest/identity | One source digest may produce multiple extraction instances; equivalent configuration is repeatable. | Missing source identity prevents source verification. | Canonical extraction identity and source digest. |
+| Extraction instance → page | `page_id` | One page identity per document/page/extraction instance. | Missing page identity invalidates evidence. | Stable namespace-qualified string. |
+| Page → source atom | Source atom ID/reference | Each captured atom belongs to one ownership scope universe; atoms may have multiple provisional claims. | Failed/unavailable capture receives explicit failure disposition. | Stable source ID plus extraction ID. |
+| Source atom → candidate claims | `SourceOwnershipAssignment` with provisional lifecycle | Zero or more provisional claims; candidate must belong to scope. | Preserve unresolved/rejected claims with reasons. | Immutable tuple sorted by assignment ID. |
+| Reconciliation group → final ownership | `ownership_scope_id` and final assignments | Exactly one final disposition per source atom; at most one final cell owner. | Global conflict yields rejected or unresolved/non-success. | Scope ID and immutable assignments. |
+| Physical observation → logical owner | `PhysicalLogicalMapping` and singular `logical_owner` | At most one owner; continuation role is forbidden here. | Empty/unresolved/unsupported/failed has no owner. | Immutable mapping index plus checked denormalized reference. |
+| Logical cell → coordinates | `LogicalCoordinateCoverage` | Exactly one coverage record per table coordinate; origin/continuation require cell; absence/unresolved require null cell. | Unresolved coverage is explicit and non-accepted. | Immutable coverage records sorted by coordinate. |
+| Structural evidence → support | `ObservedStructuralEvidence` ↔ `StructuralSupport` | Bidirectional exact references; one evidence identity, many supports allowed. | Orphan/missing/unknown references invalidate validation. | Immutable records with stable IDs. |
+| Missing geometry obligation | `MissingStructuralObligation` | Axis-specific finite geometry and source-scope references required. | Invalid geometry is a validation failure, not fabricated evidence. | Immutable obligation record. |
+| Validated topology → canonical projection | Canonical outcome decision function | Exactly one of four outcomes; legacy projection cannot bypass rejection/degradation. | Unsafe projection rejected; incomplete validation degraded. | Deterministic outcome/findings and topology snapshot. |
 
 ## Findings and remediation
 
@@ -325,7 +344,7 @@ One vertical rule `boundary:B` supports the right edge of cell `cell:1` and the 
 
 ### Scenario C — Merged header
 
-Physical observation `physical:H` is the origin of a header spanning logical coordinates `(0,0)`, `(0,1)`, and `(0,2)`. The mapping index contains one `origin` mapping and two `continuation` mappings pointing to `cell:H`. The topology contains one canonical header origin, continuation dispositions are explicit, and projection emits no duplicate covered cells.
+Physical observation `physical:H` maps once to the origin of a header spanning logical coordinates `(0,0)`, `(0,1)`, and `(0,2)`. The coverage index contains one `origin` record and two `continuation` records pointing to `cell:H`; those continuation records do not own `physical:H`. The topology contains one canonical header origin and projection emits no duplicate covered cells.
 
 ### Scenario D — Empty versus missing
 
@@ -429,6 +448,85 @@ An old payload has `status="valid"` and no new evidence fields. It round-trips w
 
 **Acceptance rationale:** Structural identity, missing obligations, conflicts, unsupported states, and shared support are independently serializable and testable.
 
+## Final adversarial findings F-28 through F-35
+
+### F-28 — Physical owner role still permitted continuation semantics
+
+**Severity:** Major / P1. **Disposition:** `RESOLVED WITH IMPLEMENTATION GATE` after remediation.
+
+The source contract exposed `LogicalCellReference.role="continuation"` even though continuations were moved to logical-coordinate coverage. The data model now restricts physical-owner references and `PhysicalLogicalMapping` to origin/empty/unresolved/unsupported/failed roles; continuation ownership exists only in `LogicalCoordinateCoverage`. Acceptance requires a merged-cell fixture proving one physical mapping and separate continuation coverage records.
+
+**Affected artifacts:** data model physical/logical mapping; architecture ownership contract; test strategy merged mapping fixture; OD26.
+
+### F-29 — Logical-coordinate coverage nullability and dispositions
+
+**Severity:** Major / P1. **Disposition:** `RESOLVED WITH IMPLEMENTATION GATE` after remediation.
+
+`LogicalCoordinateCoverage.logical_cell_id` is now nullable. `origin` and `continuation` require a logical cell and valid origin relationship; `explicit_absence` requires no logical cell and no physical observations; `unresolved` requires no fabricated logical cell, an unresolved finding, and a non-accepted outcome. Coordinates are unique within a table and cannot receive contradictory coverage dispositions.
+
+**Affected artifacts:** data model coverage contract; architecture ownership contract; test strategy absent/unresolved fixtures; OD26.
+
+### F-30 — Ownership disposition versus content conservation
+
+**Severity:** Major / P1. **Disposition:** `RESOLVED WITH IMPLEMENTATION GATE` after remediation.
+
+`EXPLICITLY_REJECTED` now maps to a distinct `explicitly_rejected` conservation category. The complete content partition is represented once, unresolved, unassigned flow, explicitly rejected, or extraction failed. Rejected atoms have no logical owner, retain a reason, remain in the conservation universe, and cannot support accepted table output.
+
+**Affected artifacts:** data model conservation equation and lifecycle matrix; architecture acceptance predicate; test strategy rejected-source fixture.
+
+### F-31 — Candidate versus reconciliation-wide acceptance scope
+
+**Severity:** Major / P1. **Disposition:** `RESOLVED WITH IMPLEMENTATION GATE` after remediation.
+
+The data model now defines candidate scope, reconciliation group, ownership scope, table scope, and source-atom universe. The accepted predicate uses ownership-scope content atoms and final dispositions rather than candidate-local claims. Final ownership, conservation, canonical acceptance, and emission all use the reconciliation-wide scope.
+
+**Affected artifacts:** data model scope definitions; architecture accepted predicate; implementation plan WP4/WP5; test strategy global ownership fixture.
+
+### F-32 — Ownership lifecycle/disposition combinations
+
+**Severity:** Major / P1. **Disposition:** `RESOLVED WITH IMPLEMENTATION GATE` after remediation.
+
+The data model now defines a lifecycle/disposition matrix. Provisional records permit only provisional claims; reconciled records preserve claims and rejection/unresolved decisions without becoming final ownership; final records permit one owner or one explicit non-owner disposition per atom. Final owners require accepted in-scope candidates and logical cells; all non-owner final dispositions require `logical_cell_id=None` and a reason. Scope, candidate, duplicate, and owner cardinality validators are explicit.
+
+**Affected artifacts:** data model ownership lifecycle; architecture global ownership; test strategy invalid-lifecycle fixtures; OD25.
+
+### F-33 — Missing structural obligation geometry
+
+**Severity:** Major / P1. **Disposition:** `RESOLVED WITH IMPLEMENTATION GATE` after remediation.
+
+`MissingStructuralObligation` now includes `coordinate_system` and `expected_bbox`. x/y obligations require finite point and interval geometry with ordered endpoints and no bbox; both-axis obligations require a finite positive-area bbox and no scalar geometry. Source scope and related evidence references must resolve, and mixed/reversed/missing geometry is invalid.
+
+**Affected artifacts:** data model structural contracts; test strategy invalid-obligation fixtures; OD28.
+
+### F-34 — Structural evidence/support referential integrity
+
+**Severity:** Major / P1. **Disposition:** `RESOLVED WITH IMPLEMENTATION GATE` after remediation.
+
+The support relationship is now bidirectionally authoritative: evidence support IDs resolve to support records, and support records resolve to evidence. Support IDs are unique, target references must resolve, shared support is legal, and orphan/unknown/duplicate/conflicted-without-finding records are invalid.
+
+**Affected artifacts:** data model structural contracts; architecture structural conservation; test strategy orphan/shared-support fixtures; OD28.
+
+### F-35 — Canonical outcome decision totality
+
+**Severity:** Major / P1. **Disposition:** `RESOLVED WITH IMPLEMENTATION GATE` after remediation.
+
+The architecture now defines a total `choose_outcome` decision function. Unsafe/dirty/invalid states and unsafe resource violations are rejected; incomplete validation or qualification is degraded; unverified otherwise-clean evidence is degraded; required unresolved evidence is rejected; non-required unresolved evidence is accepted-unresolved; only complete verified clean evidence with shadow agreement is accepted. Boundary fixtures cover every branch and the defensive final rejection.
+
+**Affected artifacts:** architecture outcome function and table; implementation plan WP5; test strategy total-outcome tests; OD27.
+
+## F-28–F-35 traceability matrix
+
+| Finding | Severity | Disposition | Exact resolution | Remaining implementation gate |
+| --- | --- | --- | --- | --- |
+| F-28 | Major/P1 | RESOLVED WITH IMPLEMENTATION GATE | Origin-only physical mapping plus logical-coordinate coverage | Bind mapping to current projection. |
+| F-29 | Major/P1 | RESOLVED WITH IMPLEMENTATION GATE | Nullable logical cell and role-specific coverage invariants | Implement coordinate uniqueness validator. |
+| F-30 | Major/P1 | RESOLVED WITH IMPLEMENTATION GATE | Explicit rejected conservation category | Integrate rejection into completeness/emission. |
+| F-31 | Major/P1 | RESOLVED WITH IMPLEMENTATION GATE | Authoritative ownership/table scope definitions and accepted predicate | Bind scope to reconciliation lifecycle. |
+| F-32 | Major/P1 | RESOLVED WITH IMPLEMENTATION GATE | Lifecycle/disposition matrix and scope/cardinality validators | Implement transition validator. |
+| F-33 | Major/P1 | RESOLVED WITH IMPLEMENTATION GATE | Axis-specific finite geometry and source-scope rules | Implement geometric validation. |
+| F-34 | Major/P1 | RESOLVED WITH IMPLEMENTATION GATE | Bidirectional evidence/support referential integrity | Implement support-index validation. |
+| F-35 | Major/P1 | RESOLVED WITH IMPLEMENTATION GATE | Total ordered outcome function and boundary fixtures | Integrate with emitter/completeness. |
+
 ## F-13–F-22 traceability matrix
 
 | Finding | Severity | Resolution artifacts/locations | Remaining limitation | Disposition |
@@ -453,3 +551,15 @@ An old payload has `status="valid"` and no new evidence fields. It round-trips w
 | F-25 | Major/P1 | Physical mapping plus logical coverage model; merged-header tests; OD26 | Existing projection convention | Resolved in design; implementation-gated. |
 | F-26 | Major/P1 | Normative outcome precedence; boundary tests; OD27 | Emitter/completeness integration | Resolved in design; implementation-gated. |
 | F-27 | Major/P1 | Concrete structural evidence/obligation records; support tests; OD28 | Final module placement | Resolved in design; implementation-gated. |
+
+## Cross-document consistency result
+
+The seven documents now use one definition for identity, source atoms, ownership scope, physical mapping, logical coverage, structural evidence, missing obligations, outcome precedence, legacy compatibility, and WP8 ordering. The test strategy contains relationship-level fixtures for every confirmed F-28–F-35 defect, including exact expected dispositions and outcomes. OD24–OD28 remain recommendations requiring owner approval; WP0 evidence remains required for production resource values and current qualification status.
+
+The design is compatible with the inspected repository as an additive target contract: it preserves current topology defaults and mutable operational observations outside the immutable target, does not claim that current source implements the new records, and retains current compatibility emission and completeness behavior until migration gates pass.
+
+## Final review disposition
+
+The final review did not run tests and did not authorize implementation. The documentation contracts are now sufficiently explicit for an owner decision, subject to the stated implementation gates and OD2–OD28 approvals. The current qualification record remains `NOT READY`, and WP0 remains a mandatory read-only baseline before implementation.
+
+**APPROVE FOR OWNER DECISION**

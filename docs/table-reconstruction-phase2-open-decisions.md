@@ -381,6 +381,15 @@ The following records make OD1–OD13 explicit. A recommendation is not approval
 
 Before implementation, approve OD2–OD28, including the source ownership, identity, immutability, legacy compatibility, mapping, reconciliation, outcome, resource, structural partition, geometry, snapshot, global-ownership, and coverage contracts. OD1 can remain an implementation-time boundary decision if no new module is needed; if a new module is proposed, return for approval before adding it.
 
+## Owner-decision status classification
+
+| Classification | Decisions | Meaning |
+| --- | --- | --- |
+| Can now be submitted for owner approval | OD2–OD11, OD14–OD28 | The contract is explicit enough for an owner decision, but no recommendation is treated as approved here. |
+| Requires WP0 evidence before final values/status | OD12, OD13 | Resource budgets require workload measurement; baseline and four-failure classifications require a fresh read-only run. |
+| Implementation-time decision | OD1 | Use existing module boundaries unless import cycles or coupling require a focused evidence module; return for approval before introducing one. |
+| Must return for approval if implementation finds conflict | OD2–OD28 | Any mismatch with actual source contracts, persisted serialization, detector acceptance, ownership lifecycle, or runner behavior reopens the applicable decision rather than silently weakening it. |
+
 ## Explicit unresolved assumptions
 
 - The current full suite may have changed since the recorded 27-failure result; no current rerun was performed during design.

@@ -144,7 +144,8 @@ The independent conservation assertions are:
 
 ```text
 ContentAtoms = represented_once ⊔ explicitly_unresolved
-             ⊔ explicitly_unassigned_flow ⊔ extraction_failed
+             ⊔ explicitly_unassigned_flow ⊔ explicitly_rejected
+             ⊔ extraction_failed
 ObservedStructuralEvidence = observed_or_inferred_support
                             ⊔ conflicted ⊔ unsupported
 MissingStructuralObligations = expected_but_not_observed
@@ -207,6 +208,30 @@ assert reconstruct(page_evidence) == reconstruct(page_evidence)
 ```
 
 The last equality means deterministic serialized structure, not object identity.
+
+## Final residual contract fixtures
+
+Each fixture below must specify exact records, validator findings, and canonical outcome; asserting only that construction does not raise is insufficient.
+
+| Fixture | Expected records and validation result |
+| --- | --- |
+| Mutable snapshot isolation | Construct topology from a mutable compatibility observation, mutate its nested lists, and assert the stored `CandidateObservationSnapshot` and canonical serialization are unchanged. `accepted`/`degraded` outcome is unaffected by the mutation. |
+| Global ownership conflict | Candidates A and B in one `ownership_scope_id` claim `span:S` for different cells. Candidate-local claims remain preserved; global validation rejects one or returns unresolved/non-success. Two final owners are invalid. |
+| Merged header | One physical observation has one origin mapping; one origin and two continuation `LogicalCoordinateCoverage` records cover three coordinates. No continuation has a physical owner and one canonical cell is emitted. |
+| Absent coordinate | `LogicalCoordinateCoverage(logical_cell_id=None, role="explicit_absence")` is valid only with no physical observation IDs and an explicit logical-absence disposition. |
+| Unresolved coordinate | `LogicalCoordinateCoverage(logical_cell_id=None, role="unresolved")` is valid only with an unresolved finding and non-accepted outcome; it cannot reference a fabricated cell. |
+| Rejected source atom | `EXPLICITLY_REJECTED` maps to the `explicitly_rejected` conservation category, has no logical cell owner, retains a reason, and prevents accepted table output for that scope. |
+| Invalid ownership lifecycle | Provisional/final mismatches, final non-owner with a logical cell, final owner for a rejected candidate, duplicate final records, and out-of-scope candidates each produce deterministic validation findings. |
+| Unknown ownership scope | A final assignment whose candidate is not in the reconciliation group's `ownership_scope_id` is invalid and cannot produce `accepted`. |
+| Invalid missing obligation | Missing x/y/both-axis geometry cases, reversed intervals, mixed scalar/bbox geometry, missing coordinate system, and unknown source scope are rejected as invalid obligations. |
+| Orphan structural support | A support references missing observed evidence, or observed evidence references missing support; both directions fail validation. |
+| Shared structural support | One observed evidence identity supports multiple candidates/cells through distinct support records; identity remains singular, support is shared, and content ownership is unchanged. |
+| Unverified clean topology | Ownership, conservation, and mapping are clean but `source_verification="not_verified"`; outcome is deterministically `degraded`, never `accepted`. |
+| Resource incomplete validation | A limit prevents complete validation but safe attribution remains; outcome is `degraded`, not `accepted_unresolved`. |
+| Unsafe projection | Invalid ownership, invalid mapping, or unsafe resource violation produces `rejected` and preserves source evidence. |
+| Legacy topology | Old `status="valid"` topology with no additive fields remains an unverified compatibility projection and cannot claim `accepted`. |
+
+The outcome decision tests must also cover the complete ordered function: invalid state, dirty ownership, unsafe projection, incomplete validation, unverified evidence, required unresolved evidence, non-required unresolved evidence, clean verified acceptance, and the final defensive rejection branch.
 
 ## Regression strategy
 
