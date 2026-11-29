@@ -414,6 +414,7 @@ class PageLayout(BaseModel):
     # keeps the page rendering; this list keeps the miss visible.
     tree_misses: list = Field(default_factory=list)
     ocr_region_outcomes: list[dict] = Field(default_factory=list)
+    resource_failures: list[dict] = Field(default_factory=list)
 
     def blocks_in_order(self) -> list[Block]:
         return [b for c in self.columns for b in c.blocks]

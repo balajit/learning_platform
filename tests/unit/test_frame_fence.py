@@ -8,10 +8,13 @@ walls before assembly.
 from pathlib import Path
 
 import fitz
+import pytest
 
 FIX = Path(__file__).parent / "fixtures" / "pdfs"
 ROOT = Path(__file__).parent.parent.parent
 import sys
+
+pytestmark = pytest.mark.slow
 
 sys.path.insert(0, str(ROOT / "src"))
 

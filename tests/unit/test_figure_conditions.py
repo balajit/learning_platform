@@ -10,15 +10,19 @@ caption attachment, vector-only art).
 """
 import re
 from collections import Counter
+
 from pathlib import Path
 
 import fitz
+import pytest
 
 FIX = Path(__file__).parent / "fixtures" / "pdfs"
 ROOT = Path(__file__).parent.parent.parent
 import sys
 
 sys.path.insert(0, str(ROOT / "pdfs" / "scripts"))
+
+pytestmark = pytest.mark.slow
 
 
 def _run(name):

@@ -262,6 +262,15 @@ def test_runner_ocr_region_limit_below_exact_and_over(tmp_path, monkeypatch) -> 
             "status": "ocr_completed",
             "reconciliation": "ocr_only",
         }]
+        limits = _kwargs.get("limits")
+        if limits is not None and limits.max_ocr_regions == 0:
+            layout.resource_failures = [{
+                "code": "RESOURCE_LIMIT_EXCEEDED",
+                "stage": "ocr_admission",
+                "message": '{"configured": 0, "limit": "max_ocr_regions", "observed": 1}',
+                "page_number": 1,
+                "recoverable": False,
+            }]
         return layout
 
     monkeypatch.setattr(
@@ -570,6 +579,33 @@ def test_ocr_empty_and_failure_are_explicit() -> None:
     assert empty.ocr_region_outcomes[0]["status"] == "ocr_empty"
 
 
+def test_ocr_region_admission_refuses_before_provider_and_render() -> None:
+    from learning_platform.pipeline.document.detect import detect_page
+    from learning_platform.pipeline.document.extraction import ExtractionLimits
+    from learning_platform.pipeline.document.segment import segment_page
+
+    class _SpyOcr(_StubOcr):
+        pass
+
+    doc, page = _textless_page_with_image(["Admission refusal"])
+    spy = _SpyOcr([("should not run", (0, 0, 20, 10))])
+    try:
+        layout = segment_page(page)
+        out = detect_page(
+            layout,
+            page,
+            ocr=spy,
+            limits=ExtractionLimits(max_ocr_regions=0),
+        )
+    finally:
+        doc.close()
+
+    assert spy.calls == 0
+    assert out.ocr_region_outcomes
+    assert all(item["status"] == "unresolved" for item in out.ocr_region_outcomes)
+    assert out.resource_failures[0]["stage"] == "ocr_admission"
+
+
 def test_live_torch_ocr_smoke() -> None:
     import os
 
@@ -727,8 +763,15 @@ def test_ocr_outcome_records_confidence_policy_for_low_score() -> None:
     finally:
         doc.close()
     outcome = out.ocr_region_outcomes[0]
+    from learning_platform.pipeline.document.extraction import OcrRegionOutcome
+
+    validated = OcrRegionOutcome.model_validate(outcome)
+    dumped = validated.model_dump(mode="json")
     assert outcome["confidence_policy"] == "retain-with-confidence"
     assert outcome["low_confidence_count"] == 1
+    assert dumped["confidence_threshold"] is not None
+    assert dumped["confidence_policy"] == "retain-with-confidence"
+    assert dumped["low_confidence_count"] == 1
 
 
 def test_table_lattice_emits_table_node() -> None:

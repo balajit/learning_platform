@@ -10,8 +10,12 @@ the pi decoder remaps MathematicalPi C0 charge slots (raster-verified
 import re
 import sys
 
+import pytest
+
 sys.path.insert(0, "src")
 sys.path.insert(0, "tests/unit")
+
+pytestmark = pytest.mark.slow
 
 from a2_helpers import FIX, _layout  # noqa: E402
 

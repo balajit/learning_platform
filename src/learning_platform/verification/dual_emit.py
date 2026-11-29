@@ -16,7 +16,12 @@ from pathlib import Path
 from learning_platform.verification.harness import run_page
 
 
-def run_pipeline_pages(abs_path: str, page_nos: list[int]) -> dict[int, list[dict]]:
+def run_pipeline_pages(
+    abs_path: str,
+    page_nos: list[int],
+    *,
+    limits=None,
+) -> dict[int, list[dict]]:
     import pymupdf
 
     from learning_platform.pipeline.document.emit import emit_nodes
@@ -28,7 +33,9 @@ def run_pipeline_pages(abs_path: str, page_nos: list[int]) -> dict[int, list[dic
     doc = pymupdf.open(abs_path)
     try:
         for pno in page_nos:
-            layout, _history = extract_page_layout(doc[pno - 1], abs_path)
+            layout, _history = extract_page_layout(
+                doc[pno - 1], abs_path, limits=limits,
+            )
             out[pno] = emit_nodes(layout)
     finally:
         doc.close()

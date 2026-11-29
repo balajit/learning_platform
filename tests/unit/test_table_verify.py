@@ -21,8 +21,12 @@ update is expected and welcome, not a regression.
 """
 import sys
 
+import pytest
+
 sys.path.insert(0, "src")
 sys.path.insert(0, "tests/unit")
+
+pytestmark = pytest.mark.slow
 sys.path.insert(0, "pdfs/scripts")
 
 from a2_helpers import FIX, _layout  # noqa: E402

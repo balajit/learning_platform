@@ -11,10 +11,10 @@
 
 | Finding | Current disposition | Evidence |
 |---|---|---|
-| F-01 OCR schema mismatch | Resolved at current HEAD | Strict `OcrRegionOutcome` validation remains active; production runner validates every detector outcome. Focused OCR/runner tests pass. |
+| F-01 OCR schema mismatch | Closed for the qualified path | Strict `OcrRegionOutcome` validation now declares producer confidence metadata; real detector outcomes validate and preserve the fields through serialization. Production runner and admission tests pass. |
 | F-02 OCR persistence location | Fixed | Runner now updates nested `PageExtraction.ocr_regions`, preserves all other evidence fields, and persists the nested outcome in page extraction JSON. Production OCR-limit test verifies round-trip presence. |
 | F-03 Completeness/census reconciliation | Fixed for unavailable-census state | `verify_completeness()` distinguishes unavailable census from a successful zero census and records `native_census_availability` as a failed finding. Structure passes explicit census status. |
-| F-04 Resource admission | Partially fixed and bounded | Page processing is clamped by `max_pages`; table candidate/inference limits refuse before topology acceptance; OCR admission is pre-provider; existing capture limits retain typed outcomes. Provider APIs that eagerly materialize complete collections remain documented limitations. |
+| F-04 Resource admission | Partially fixed and bounded | Prescan/unit page admission is clamped by `max_pages`; table candidate/inference limits refuse before topology acceptance; OCR admission refuses before provider construction/rendering; existing capture limits retain typed outcomes. Provider APIs that eagerly materialize complete collections remain documented limitations. |
 | F-05 Document capture lifecycle | Implemented at archive binding | Archive binding now captures document-level facets through `capture_document()` and merges persisted page evidence into the same `DocumentExtraction` aggregate. |
 | F-06 Table candidate continuity | Fixed for qualified paths | Candidate identity/evidence is normalized, routed through shared reconciliation, contract-validated, and retained on page layout/topology outcomes. |
 | F-07 Table detection reuse | Partially fixed | Detect, resolve, and repair paths reuse page-scoped table regions through `CachedTableProvider`; capture/segment discovery remains a separate provider boundary requiring further instrumentation if full invocation elimination is required. |
@@ -24,7 +24,7 @@
 
 ```text
 .venv/bin/pytest -q tests/unit/test_completeness.py tests/unit/test_pipeline_document.py::test_runner_ocr_region_limit_below_exact_and_over tests/unit/test_verification.py tests/unit/test_table_topology.py tests/unit/test_table_contracts.py
-70 passed, 6 warnings
+72 passed, 6 warnings
 ```
 
 ## Full-suite regression

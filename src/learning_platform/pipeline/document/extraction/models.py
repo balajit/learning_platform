@@ -184,6 +184,9 @@ class OcrRegionOutcome(EvidenceModel):
     native_text: str = ""
     ocr_text: str = ""
     confidence: float | None = None
+    confidence_threshold: float | None = None
+    confidence_policy: str | None = None
+    low_confidence_count: int = 0
     transformations: tuple[TextTransformation, ...] = ()
     detail: str | None = None
 

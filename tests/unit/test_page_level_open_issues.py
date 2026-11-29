@@ -10,6 +10,10 @@ import re
 import sys
 from pathlib import Path
 
+import pytest
+
+pytestmark = pytest.mark.slow
+
 import fitz
 
 FIX = Path(__file__).parent / "fixtures" / "pdfs"

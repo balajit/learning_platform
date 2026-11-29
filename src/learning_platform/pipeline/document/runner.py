@@ -9,7 +9,6 @@ envelopes in page rows.
 
 from __future__ import annotations
 
-import json
 import logging
 from collections import Counter
 from uuid import UUID
@@ -207,6 +206,7 @@ def _sorted_report(report: dict[str, list]) -> dict[str, list]:
 
 def extract_page_layout(page, abs_path: str,
                         *, max_attempts: int = MAX_EXTRACTION_ATTEMPTS,
+                        limits: ExtractionLimits | None = None,
                         ) -> tuple[PageLayout, list[dict]]:
     """Segment → verify a page, repairing issue areas up to a fixed budget.
 
@@ -231,7 +231,12 @@ def extract_page_layout(page, abs_path: str,
     # Lattice regions once per page: shared by the chain (via resolve) and
     # the repair path below, so the fence holds everywhere with one detect.
     table_regions, table_observations = inspect_table_regions(page)
-    extraction = capture_page(page, str(document_id_for_path(abs_path)), int(getattr(page, "number", 0)) + 1)
+    extraction = capture_page(
+        page,
+        str(document_id_for_path(abs_path)),
+        int(getattr(page, "number", 0)) + 1,
+        limits=limits,
+    )
     layout = segment_page(
         page,
         doc_id=abs_path,
@@ -242,6 +247,7 @@ def extract_page_layout(page, abs_path: str,
     layout = resolve_page(
         detect_page(
             layout, page, tables=CachedTableProvider(layout.table_regions),
+            limits=limits,
         ),
         page,
         extraction_context=extraction,
@@ -550,7 +556,10 @@ async def _process_unit_pages(
                 extraction_context=extraction,
             )
             layout = detect_page(
-                layout, page, tables=CachedTableProvider(layout.table_regions),
+                layout,
+                page,
+                tables=CachedTableProvider(layout.table_regions),
+                limits=limits,
             )
             layout = resolve_page(
                 layout,
@@ -568,28 +577,16 @@ async def _process_unit_pages(
                     "ocr_regions": ocr_regions,
                 }),
             })
-            if limits is not None and limits.max_ocr_regions is not None:
-                observed_ocr = len(extraction.evidence.ocr_regions)
-                if observed_ocr > limits.max_ocr_regions:
-                    failure = ExtractionFailure(
-                        code="RESOURCE_LIMIT_EXCEEDED",
-                        stage="ocr",
-                        message=json.dumps(
-                            limit_failure(
-                                "max_ocr_regions",
-                                limits.max_ocr_regions,
-                                observed_ocr,
-                            ),
-                            sort_keys=True,
-                        ),
-                        page_number=pno,
-                        recoverable=False,
-                    )
-                    extraction = extraction.model_copy(update={
-                        "evidence": extraction.evidence.model_copy(update={
-                            "failures": (*extraction.evidence.failures, failure),
-                        }),
-                    })
+            if layout.resource_failures:
+                failures = tuple(
+                    ExtractionFailure.model_validate(failure)
+                    for failure in layout.resource_failures
+                )
+                extraction = extraction.model_copy(update={
+                    "evidence": extraction.evidence.model_copy(update={
+                        "failures": (*extraction.evidence.failures, *failures),
+                    }),
+                })
             return verify_layout(abs_path, layout), extraction
 
     results = await asyncio.gather(*(asyncio.to_thread(one, p) for p in range(start, end + 1)))

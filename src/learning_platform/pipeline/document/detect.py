@@ -13,11 +13,13 @@ without touching stages.
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
 import re
 from typing import Protocol
 
 from learning_platform.pipeline.document.analytics import record as _arec
+from learning_platform.pipeline.document.extraction.limits import limit_failure
 from learning_platform.pipeline.document.markers import (
     _span_math_claim,
     is_stacked_suffix,
@@ -210,6 +212,7 @@ def detect_page(
     page,
     ocr: OcrProvider | None = None,
     tables: TableStructureProvider | None = None,
+    limits=None,
 ) -> PageLayout:
     """Annotate math candidacy + confirm art blocks. Never moves lines."""
     tables = tables or FindTablesProvider()
@@ -235,7 +238,7 @@ def detect_page(
         except Exception:  # noqa: BLE001 — analytics never blocks
             pass
     _confirm_art_blocks(layout, page, tables)
-    _ocr_textless_pages(layout, page, ocr)
+    _ocr_textless_pages(layout, page, ocr, limits=limits)
     return layout
 
 
@@ -1084,7 +1087,13 @@ def _union_area(rects: list[tuple[float, float, float, float]]) -> float:
     return area
 
 
-def _ocr_textless_pages(layout: PageLayout, page, ocr: OcrProvider | None) -> None:
+def _ocr_textless_pages(
+    layout: PageLayout,
+    page,
+    ocr: OcrProvider | None,
+    *,
+    limits=None,
+) -> None:
     """OCR image regions that hold no native text (scans, embedded panels).
 
     Native ink always wins where it exists — OCR only fills voids. A figure
@@ -1134,7 +1143,31 @@ def _ocr_textless_pages(layout: PageLayout, page, ocr: OcrProvider | None) -> No
         b for b in figures
         if not any(_overlap(ln_box, b.bbox) > 0.0 for ln_box in text_boxes)
     ]
-    native_figures = [figure for figure in figures if figure not in voids]
+    eligible_voids = list(voids)
+    configured_ocr = getattr(limits, "max_ocr_regions", None) if limits is not None else None
+    if configured_ocr is not None and len(voids) > configured_ocr:
+        detail = json.dumps(
+            limit_failure("max_ocr_regions", configured_ocr, len(voids)),
+            sort_keys=True,
+        )
+        outcomes.extend(
+            _ocr_outcome(
+                figure,
+                "unresolved",
+                "unresolved",
+                detail=detail,
+            )
+            for figure in voids
+        )
+        layout.resource_failures.append({
+            "code": "RESOURCE_LIMIT_EXCEEDED",
+            "stage": "ocr_admission",
+            "message": detail,
+            "page_number": getattr(page, "number", 0) + 1,
+            "recoverable": False,
+        })
+        voids = []
+    native_figures = [figure for figure in figures if figure not in eligible_voids]
     for figure in native_figures:
         native_text = " ".join(
             line.text
