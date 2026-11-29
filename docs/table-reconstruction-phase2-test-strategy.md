@@ -211,7 +211,7 @@ assert conservation_partition_is_exhaustive(result)
 assert reconstruct(page_evidence) == reconstruct(page_evidence)
 ```
 
-For `degraded`, assert only what the validation state justifies: complete source capture must remain exhaustive for captured atoms, extraction failures must be explicit, bounded evidence and findings must be preserved, and no successful canonical status is allowed. Do not assert exhaustive topology, physical, or logical partitions when the validator stopped before establishing them. A safe degraded diagnostic projection requires source attribution, no known duplicate/lost ownership, serializable uncertainty, and an explicit `degraded` status; incomplete or unsafe attribution requires `rejected`. The last equality means deterministic serialized structure, not object identity.
+For `accepted_unresolved`, assert complete conservation validation, `required_evidence_complete=True`, verified source identity, explicit non-required unresolved records, complete agreeing shadow comparison, and no duplicate/lost ownership. For `degraded`, assert only what the validation state justifies: complete source capture must remain exhaustive for captured atoms, extraction failures must be explicit, bounded evidence and findings must be preserved, and no successful canonical status is allowed. Do not assert exhaustive topology, physical, or logical partitions when the validator stopped before establishing them. A safe degraded diagnostic projection requires source attribution, no known duplicate/lost ownership, serializable uncertainty, and an explicit `degraded` status; incomplete or unsafe attribution requires `rejected`. The last equality means deterministic serialized structure, not object identity.
 
 ## Final residual contract fixtures
 
@@ -240,12 +240,41 @@ Each fixture below must specify exact records, validator findings, and canonical
 
 | Finding | Required concrete fixture and expected result |
 | --- | --- |
-| F-36 outcome/conservation | Construct every truth-table row, including dirty conservation plus non-required unresolved, incomplete conservation validation, verified status without source evidence, clean ownership with dirty conservation, required/non-required unresolved contradiction, incomplete validation with an all-evidence claim, and unsafe projection with successful-status claim. Each produces the specified deterministic outcome and finding. |
-| F-37 empty coverage | Exercise observed empty, known logical absence, unknown coordinate, and physical-empty/logical-populated conflict with exact mapping, coverage, canonical emission, completeness, and outcome records. |
+| F-36 outcome/conservation | Construct every truth-table row, including dirty conservation plus non-required unresolved, incomplete conservation validation, verified status without source evidence, clean ownership with dirty conservation, required/non-required unresolved contradiction, incomplete validation with an all-evidence claim, unsafe projection with successful-status claim, and required-evidence contradictions. Each produces the specified deterministic outcome and finding. |
+| F-37 empty coverage | Exercise observed content, observed empty, known logical absence, merged continuation, unresolved coordinate, extraction failure, unsupported physical observation, and physical-empty/logical-populated conflict with exact mapping, coverage, canonical emission, completeness, and outcome records. |
 | F-38 qualified identity | Use two tables with identical local coordinates and assert distinct qualified IDs; inject cross-table and cross-ownership mapping references and assert both mapping-index and denormalized-owner validation fail. |
 | F-39 support roles | Construct valid and invalid records for every support role, zero-support unsupported/conflicted evidence, rejected-candidate diagnostics, multiple targets, orphan targets, and cross-scope references; assert exact findings. |
-| F-40 rejected flow | Reject a candidate claim, create one linked ordinary-flow assignment, emit the atom once as document flow, retain the rejected claim and diagnostic, and assert neither partition double-counts the atom. |
+| F-40 rejected flow | Reject a candidate claim, create one linked ordinary-flow assignment, emit the atom once as document flow, retain the rejected claim and diagnostic, and assert neither partition double-counts the atom. Include unclaimed and extraction-failed atoms plus a table-owned atom that must not receive ordinary-flow emission. |
 | F-41 partial validation | Exercise complete capture/incomplete topology validation, incomplete capture with explicit extraction failure, occupancy exhaustion before allocation, later validation exhaustion, safe degraded projection, and unsafe projection rejection. Assertions are limited to proven partitions and never claim unverified conservation is exhaustive. |
+
+## F-42–F-45 closure fixtures
+
+| Finding | Required concrete fixture and expected result |
+| --- | --- |
+| F-42 flow cardinality and linkage | Cover every final ownership disposition with exactly one document-wide representation: canonical-table owner, unclaimed ordinary flow, rejected claim linked to one ordinary-flow assignment plus preserved reconciled claim, unresolved withheld representation, and extraction failure. Add negative cases for missing/duplicate flow records, wrong or cross-scope ownership references, source-atom mismatch, table-plus-flow double emission, and multiple reconciliation scopes producing multiple document representations. |
+| F-43 lifecycle transition identity | Construct provisional, reconciled accepted/rejected/unresolved, and final owner/non-owner records. Reconciled records retain non-null candidate identity, require `prior_assignment_id`, preserve logical target/reason rules, and final non-owner records link back without erasing the candidate-specific claim. Missing, duplicate, wrong-source, and wrong-candidate transition references fail deterministically. |
+| F-44 required-evidence outcome gates | Add truth-table cases for verified/unverified source with and without non-required unresolved positions, explicit `required_evidence_complete` true/false, missing required evidence incorrectly marked complete, qualification contradiction, incomplete shadow comparison, and contradictory source-verification flags. Unverified unresolved output is `degraded`; only verified clean complete unresolved output is `accepted_unresolved`. |
+| F-45 coverage scope qualification | Use identical local coordinates in two tables/scopes; assert distinct coverage identities and reject missing, cross-table, and cross-scope logical-cell/physical-observation references. Every coverage record must carry and match `ownership_scope_id`. |
+
+### F-42–F-45 synthetic record vectors
+
+The closure fixtures use authored records rather than construction-only checks. The following compact vectors define the minimum inputs and expected results:
+
+| Vector | Input records | Expected validator result and outcome |
+| --- | --- | --- |
+| `flow-rejected-A1` | `A1` in document `D`; provisional `P1(scope=S,candidate=C1,A1)` → reconciled `R1(rejected,C1,A1)` → final `F1(EXPLICITLY_REJECTED,candidate=None,A1,prior=R1)`; `FlowAssignment(FA1,D,A1,S,F1,related=R1,ordinary_flow,emitted_once=True)`. | Valid; one ordinary-flow emission, rejected claim retained, no duplicate/lost-content finding. |
+| `flow-unclaimed-A2` | `A2` has no candidate claim; final `F2(EXPLICITLY_UNASSIGNED_FLOW,candidate=None,A2)`; `FlowAssignment(FA2,D,A2,scope=None,ownership=None,ordinary_flow,emitted_once=True)`. | Valid; exactly one ordinary-flow emission and no synthetic candidate. |
+| `flow-owned-A3` | Final `F3(FINAL_CELL_OWNER,candidate=C3,A3,cell=L3)`; `FlowAssignment(FA3,D,A3,S3,F3,canonical_table,emitted_once=True)` plus an injected ordinary-flow `FA3b`. | `FA3` valid; `FA3b` rejected as duplicate document representation/table-plus-flow emission. |
+| `flow-failed-A4` | Final `F4(EXTRACTION_FAILED,candidate=None,A4,reason=missing capture)`; `FlowAssignment(FA4,D,A4,scope=None,ownership=F4,extraction_failed,emitted_once=False)`. | Valid failure accounting; no canonical or ordinary-flow content emission. |
+| `flow-invalid-links` | Duplicate `FA5/FA6` for `A5`; `FA7` links `F7` from scope `S2` to `A5` in `S1`; `FA8` links `F8` to `A6`; rejected `F9` has no flow assignment. | Deterministic duplicate, cross-scope, source-mismatch, and missing-link findings; non-success outcome. |
+| `lifecycle-C1` | Provisional `P10(C1,A10,L10)`; reconciled `R10(EXPLICITLY_REJECTED,C1,A10,L10,prior=P10)`; final `F10(EXPLICITLY_REJECTED,None,A10,None,prior=R10)`. | Valid lineage; candidate identity remains on `R10`, final non-owner has no candidate, and the final record is not mistaken for the reconciled claim. |
+| `lifecycle-invalid` | Reconciled `R11` with null candidate, `R12` with `prior=P-other`, final `F12` with missing prior, and duplicate final records for `A11`. | Deterministic lifecycle/reference findings; no accepted outcome. |
+| `outcome-U1` | Clean complete result, `required_evidence_complete=True`, verified source, no unresolved, agreeing complete shadow. | `accepted`. |
+| `outcome-U2` | Same as U1 with non-required unresolved records. | `accepted_unresolved`. |
+| `outcome-U3` | Same as U2 but `source_verification=not_verified`. | `degraded`. |
+| `outcome-U4` | Clean retained records, `conservation_validation_complete=False`, `required_evidence_complete=False`, no known unsafe projection. | `degraded`; no exhaustive conservation assertion. |
+| `outcome-U5` | `required_evidence_complete=True` but required obligation missing, with `required_evidence_inconsistent=True`. | `rejected` with contradiction finding. |
+| `coverage-T1/T2` | Two tables `T1/T2` in scopes `S1/S2`, both local `(row=0,column=0)`, distinct qualified cell/coverage IDs; injected coverage from `T1/S1` referencing cell/physical observation from `T2/S2`. | Same-table records valid; injected cross-table/scope reference rejected. |
 
 The outcome decision tests must also cover the complete ordered function: invalid state, dirty ownership, unsafe projection, incomplete validation, unverified evidence, required unresolved evidence, non-required unresolved evidence, clean verified acceptance, and the final defensive rejection branch.
 

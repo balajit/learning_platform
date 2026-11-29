@@ -79,7 +79,7 @@ These responsibilities may remain within existing functions/modules. No new pipe
 
 **Work:** add structured boundary evidence, candidate IDs, detector identity, source line/span IDs, physical observation links, and deterministic missing/conflicting evidence records. Preserve existing observation summaries and serialization.
 
-**Acceptance:** direct model tests prove backward-compatible serialization, stable ordering, source-reference validation, explicit unresolved behavior, immutable candidate snapshots, global ownership-scope identifiers, qualified physical-observation/logical-cell IDs, explicit-empty versus absence/unresolved coverage, flow assignments for unclaimed/rejected atoms, and structural evidence/obligation records. Existing table tests remain unchanged and pass.
+**Acceptance:** direct model tests prove backward-compatible serialization, stable ordering, source-reference validation, explicit unresolved behavior, immutable candidate snapshots, global ownership-scope identifiers, qualified physical-observation/logical-cell/coverage IDs, explicit-empty versus absence/unresolved coverage, the document-wide FlowAssignment cardinality matrix, candidate-preserving transition lineage, required-evidence outcome flags, and structural evidence/obligation records. Existing table tests remain unchanged and pass.
 
 **Dependency:** WP0 current baseline. This package defines contracts only; it does not implement detector adapters or reconstruction.
 
@@ -101,7 +101,7 @@ These responsibilities may remain within existing functions/modules. No new pipe
 
 **Work:** implement row-band, column-boundary, cell occupancy, span, and source mapping reconstruction over common evidence. Reuse existing inferred-grid and lattice geometry helpers where their semantics match. Do not copy their heuristics into a new subsystem.
 
-**Acceptance:** synthetic and source-backed tests prove deterministic reconstruction, explicit physical empty versus logical absence versus unresolved positions, wrapped-line ownership, bounded spans, executable provisional/reconciled/final ownership transitions, bidirectional table-qualified physical/logical mappings, role-constrained structural support, exact missing-obligation geometry, geometry edge behavior, and unresolved results when evidence is insufficient.
+**Acceptance:** synthetic and source-backed tests prove deterministic reconstruction, explicit physical empty versus logical absence versus unresolved positions, wrapped-line ownership, bounded spans, executable provisional/reconciled/final ownership transitions with preserved candidate lineage, bidirectional table/scope-qualified physical/logical/coverage mappings, role-constrained structural support, exact missing-obligation geometry, document-wide flow cardinality, required-evidence gating, geometry edge behavior, and unresolved results when evidence is insufficient.
 
 **Dependency:** qualified WP2 normalized evidence and WP8 guard definitions/interfaces. This package consumes existing lattice/inferred-grid outputs and must not reimplement their detector algorithms or bypass resource guards.
 
@@ -121,7 +121,7 @@ These responsibilities may remain within existing functions/modules. No new pipe
 
 **Work:** promote existing `snapshot_ink()`/`audit_ink()` and topology dispositions into a mandatory gate. Define normal success, degraded success, unresolved, and rejection. Ensure canonical emission cannot report a successful table when source ownership is dirty or a claimed cell lacks source evidence.
 
-**Acceptance:** failure-injection tests prove dropped, duplicate, foreign, moved, overflow, unknown-physical, missing-coordinate, rejected-to-flow, physical-empty/absence conflict, and compatibility-mismatch cases cannot pass as successful tables. Outcome selection applies the truth table: contradictory flags, dirty conservation, and unsafe state reject; incomplete conservation or validation degrades; accepted-unresolved requires complete clean validation and agreeing shadow comparison; accepted requires complete verified evidence. Degraded tests assert only invariants established before the validation stop.
+**Acceptance:** failure-injection tests prove dropped, duplicate, foreign, moved, overflow, unknown-physical, missing-coordinate, rejected-to-flow, physical-empty/absence conflict, table-plus-flow double emission, missing/duplicate flow links, and compatibility-mismatch cases cannot pass as successful tables. Outcome selection applies the truth table: contradictory flags, dirty conservation, and unsafe state reject; incomplete conservation or validation degrades; both successful outcomes require complete required evidence, verified source identity, clean validation, and agreeing shadow comparison; degraded tests assert only invariants established before the validation stop.
 
 **Dependency:** WP3 reconstruction, WP4 reconciliation, and WP8 resource-limit enforcement. This package owns the acceptance gate, not detector selection.
 
@@ -131,7 +131,7 @@ These responsibilities may remain within existing functions/modules. No new pipe
 
 **Work:** first integrate evidence production without moving ownership. Then evaluate whether accepted logical reconstruction should move from segmentation to resolve. If moved, preserve matrixed-first and lattice-protected ownership by carrying immutable candidate evidence into resolve.
 
-**Acceptance:** both runner paths produce equivalent topology and conservation results for eligible tables; stage-boundary changes have before/after ownership traces.
+**Acceptance:** both runner paths produce equivalent topology, document-wide flow ledger, and conservation results for eligible tables; stage-boundary changes have before/after ownership traces and no source atom receives multiple document representations.
 
 **Dependency:** WP4 reconciliation, WP5 conservation contracts, and WP8 production guards. Any move from segmentation to resolution is optional and requires evidence that current ownership precedence is preserved; integration cannot bypass a resource guard by using legacy fields.
 

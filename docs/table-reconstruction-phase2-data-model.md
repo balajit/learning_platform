@@ -470,6 +470,7 @@ class SourceOwnershipAssignment:
     logical_cell_id: str | None
     disposition: OwnershipDisposition
     lifecycle: Literal["provisional", "reconciled", "final"]
+    prior_assignment_id: str | None = None
     transformation_id: str | None = None
     parent_atom_id: str | None = None
     competing_assignment_ids: tuple[str, ...] = ()
@@ -478,20 +479,24 @@ class SourceOwnershipAssignment:
 
 @dataclass(frozen=True, slots=True)
 class FlowAssignment:
-    """The document-wide representation of an atom not emitted by a table."""
+    """The document-wide final representation decision for one source atom."""
 
     flow_assignment_id: str
+    document_id: str
     source_atom_id: str
-    ownership_scope_id: str
+    ownership_scope_id: str | None
     source_ownership_assignment_id: str | None
-    disposition: Literal["ordinary_flow", "extraction_failed", "unresolved"]
+    disposition: Literal["canonical_table", "ordinary_flow", "extraction_failed", "unresolved"]
     emitted_once: bool
+    lifecycle: Literal["final"] = "final"
+    related_ownership_assignment_ids: tuple[str, ...] = ()
     reason: str = ""
 
 
 @dataclass(frozen=True, slots=True)
 class LogicalCellReference:
     table_id: str
+    ownership_scope_id: str
     cell_id: str
     # A physical observation may own only a logical origin. Continuations are
     # represented by LogicalCoordinateCoverage, never by this reference.
@@ -514,6 +519,7 @@ class PhysicalLogicalMapping:
 class LogicalCoordinateCoverage:
     coverage_id: str
     table_id: str
+    ownership_scope_id: str
     logical_cell_id: str | None
     row: int
     column: int
@@ -572,9 +578,9 @@ class MissingStructuralObligation:
 Lifecycle rules are strict:
 
 1. A source atom may have zero or more `PROVISIONAL_CLAIM` records, including claims from competing candidates. Provisional claims require a non-null candidate in the reconciliation group.
-2. Reconciliation preserves every claim and records the winning, rejected, or unresolved relationship; it never deletes a claim.
+2. Reconciliation preserves every claim and records the winning, rejected, or unresolved relationship; it never deletes a claim. A reconciled record requires `prior_assignment_id` pointing to its candidate-specific provisional claim and retains the original non-null `candidate_id`.
 3. A final reconciled topology has exactly one final disposition for every source atom in its reconciliation-wide `ownership_scope_id`. Candidate-local claims are not final ownership. Final non-owner assignments use `candidate_id=None` when no candidate claimed the atom; this is the reconciliation group's explicit assignment mechanism, not a synthetic candidate. `FINAL_CELL_OWNER` names a logical cell, and it names exactly one cell.
-4. `EXPLICITLY_UNASSIGNED_FLOW`, `EXPLICITLY_UNRESOLVED`, `EXTRACTION_FAILED`, and `EXPLICITLY_REJECTED` have no logical cell owner and require a reason.
+4. `EXPLICITLY_UNASSIGNED_FLOW`, `EXPLICITLY_UNRESOLVED`, `EXTRACTION_FAILED`, and `EXPLICITLY_REJECTED` have no logical cell owner and require a reason. A reconciled rejected/unresolved claim remains candidate-specific; its later final non-owner assignment has `candidate_id=None` and links back through `prior_assignment_id` or the flow relationship.
 5. A transformed or partitioned atom references its parent and a permitted existing word/span slice; arbitrary character-level splitting is invalid.
 6. Final assignment IDs are canonical hashes of candidate, source atom, logical cell, disposition, transformation, and schema fields. Duplicate final assignments are validation failures, not deduplicated silently.
 
@@ -584,11 +590,25 @@ The ownership lifecycle/disposition matrix is:
 
 | Lifecycle | Allowed disposition | Required fields and restrictions |
 | --- | --- | --- |
-| `provisional` | `PROVISIONAL_CLAIM` only | Candidate must be non-null and belong to `ownership_scope_id`; `logical_cell_id` may be a provisional target; competing claims may coexist. |
-| `reconciled` | `PROVISIONAL_CLAIM`, `EXPLICITLY_REJECTED`, or `EXPLICITLY_UNRESOLVED` | Reconciliation preserves the claim and records its decision; a reconciled claim is not final ownership. A rejected/unresolved claim transitions to a final non-owner assignment or remains non-final only while reconciliation is incomplete. |
-| `final` | `FINAL_CELL_OWNER`, `EXPLICITLY_UNASSIGNED_FLOW`, `EXPLICITLY_UNRESOLVED`, `EXTRACTION_FAILED`, or `EXPLICITLY_REJECTED` | `FINAL_CELL_OWNER` requires a non-null accepted candidate and logical cell in the same ownership scope. Every other disposition requires `logical_cell_id=None`, `candidate_id=None`, and a reason. Exactly one final record exists per source atom in the ownership scope. |
+| `provisional` | `PROVISIONAL_CLAIM` only | Candidate must be non-null and belong to `ownership_scope_id`; `prior_assignment_id=None`; `logical_cell_id` may be a provisional target; competing claims may coexist. |
+| `reconciled` | `PROVISIONAL_CLAIM`, `EXPLICITLY_REJECTED`, or `EXPLICITLY_UNRESOLVED` | Candidate must remain non-null and in scope; `prior_assignment_id` must resolve to a provisional claim by the same candidate/source atom; a reason is mandatory for rejected/unresolved; a reconciled claim is not final ownership. |
+| `final` | `FINAL_CELL_OWNER`, `EXPLICITLY_UNASSIGNED_FLOW`, `EXPLICITLY_UNRESOLVED`, `EXTRACTION_FAILED`, or `EXPLICITLY_REJECTED` | `FINAL_CELL_OWNER` requires a non-null accepted candidate and logical cell in the same ownership scope. Every other disposition requires `logical_cell_id=None`, `candidate_id=None`, a reason, and either a `prior_assignment_id` to the reconciled claim or no prior claim only for an unclaimed/extraction-failed atom. Exactly one final record exists per source atom in the ownership scope. |
 
-The validator rejects provisional/final mismatches, final owners for rejected/unresolved candidates, non-owner records naming cells, final non-owner records naming candidates, assignments whose candidate is outside the ownership scope, duplicate final assignments, missing final assignments for captured atoms, and a final owner plus any other final disposition for the same source atom. Provisional and competing-assignment references must resolve within the same scope and be reciprocal; transformation parent chains must resolve within the source-atom universe and be acyclic. Equivalent runs sort assignments by canonical assignment ID and produce identical final records.
+The validator rejects provisional/final mismatches, missing or wrong prior transitions, reconciled claims without candidate identity, final owners for rejected/unresolved candidates, non-owner records naming cells, final non-owner records naming candidates, assignments whose candidate is outside the ownership scope, duplicate final assignments, missing final assignments for captured atoms, and a final owner plus any other final disposition for the same source atom. Provisional and competing-assignment references must resolve within the same scope and be reciprocal; transformation parent chains must resolve within the source-atom universe and be acyclic. Equivalent runs sort assignments by canonical assignment ID and produce identical final records.
+
+Document-wide representation is one final `FlowAssignment` per `(document_id, source_atom_id)`, independent of how many candidate scopes considered that atom. Its cardinality matrix is:
+
+| Final ownership disposition | FlowAssignment | Linkage and scope | `emitted_once` / emission |
+| --- | --- | --- | --- |
+| `FINAL_CELL_OWNER` | Exactly one | `disposition="canonical_table"`; `source_ownership_assignment_id` references the final owner; `ownership_scope_id` is required and matches; ordinary-flow assignment is forbidden. | `True`; emitted exactly once through the canonical table. |
+| `EXPLICITLY_UNASSIGNED_FLOW` | Exactly one | `disposition="ordinary_flow"`; `source_ownership_assignment_id` is null when no candidate claimed the atom, otherwise references the final non-owner assignment; scope may be null only when the atom was never in a candidate scope. | `True`; emitted exactly once in ordinary flow. |
+| `EXPLICITLY_REJECTED` | Exactly one | `disposition="ordinary_flow"`; final assignment reference is required and `related_ownership_assignment_ids` contains the preserved reconciled rejected claim; all references share source atom/scope. | `True`; emitted exactly once in ordinary flow and retained diagnostically as a rejected claim. |
+| `EXPLICITLY_UNRESOLVED` | Exactly one | `disposition="unresolved"`; final assignment reference is required, related reconciled claims are preserved, and all references share source atom/scope. | `False`; not emitted as ordinary or canonical content, but retained in completeness/diagnostics. |
+| `EXTRACTION_FAILED` | Exactly one | `disposition="extraction_failed"`; final assignment reference is required when a source atom exists, otherwise the failure record carries the document/source identity; no candidate is fabricated. | `False`; failure is accounted for and no extracted content is emitted. |
+
+Missing, duplicate, cross-scope, source-atom-mismatch, contradictory disposition, or table-and-flow double-emission records are deterministic validation failures. A `FlowAssignment` with a null ownership link is permitted only for an unclaimed atom with `EXPLICITLY_UNASSIGNED_FLOW` or an extraction failure with no ownership assignment; rejected and unresolved claims require a final assignment link. The document-wide key prevents multiple reconciliation scopes from creating multiple representations of the same source atom.
+
+`FlowAssignment` records belong to a document-level representation ledger, not to one candidate topology. `document_id` and the globally qualified `source_atom_id` establish the document-wide uniqueness key; `ownership_scope_id` records the originating table/reconciliation scope when one exists and is null only for an atom never claimed by a candidate or for a capture failure with no ownership scope. The linked final ownership assignment and `related_ownership_assignment_ids` provide provenance back through rejected/unresolved candidate claims; `reason` is mandatory for non-emitted unresolved/failure records. The ledger validator enforces one final representation, one emission decision, and source/scope equality across all links before completeness or canonical emission can report success.
 
 ## Physical-to-logical mapping
 
@@ -645,7 +665,7 @@ MissingStructuralObligations = expected_but_not_observed
 
 An observed rule/drawing/gutter/alignment has one immutable structural identity and one disposition in `ObservedStructuralEvidence`; it may have many `StructuralSupport` relationships containing candidate, boundary, and cell roles. A missing boundary is never inserted into the observed universe: it is a candidate-specific obligation with the expected axis, interval, reason, and source scope. A conflict is an observed identity with incompatible interpretations, while unsupported means the provider/path cannot establish the requested interpretation. Structural sharing cannot create duplicate content owners or duplicate structural identities.
 
-Coverage validation is role-specific: `origin` and `continuation` require a non-null logical cell that resolves in the same table; `origin` must match the logical cell's origin coordinate and may reference the physical origin observation; `continuation` must be covered by that cell's rowspan/colspan and must not reference the physical origin as a new owner. `explicit_empty` requires a logical empty cell and at least one physical observation whose mapping role is `empty`; `explicit_absence` and `unresolved` require `logical_cell_id=None`; explicit absence has no physical observations, while unresolved may reference only observations explicitly marked unresolved. Each `(table_id, row, column)` has exactly one coverage record, and a continuation must reference an existing origin coverage record. Contradictory duplicate coordinate records are invalid.
+Coverage validation is role-specific: every record's `ownership_scope_id` must match its table, logical cell, and referenced physical observations. `origin` and `continuation` require a non-null logical cell that resolves in the same table; `origin` must match the logical cell's origin coordinate and may reference the physical origin observation; `continuation` must be covered by that cell's rowspan/colspan and must not reference the physical origin as a new owner. `explicit_empty` requires a logical empty cell and at least one physical observation whose mapping role is `empty`; `explicit_absence` and `unresolved` require `logical_cell_id=None`; explicit absence has no physical observations, while unresolved may reference only observations explicitly marked unresolved, unsupported, or failed. Unsupported or failed observations cannot establish populated, empty, or continuation coverage without independent structural evidence; absent that evidence, their coordinate is unresolved. Each `(table_id, ownership_scope_id, row, column)` has exactly one coverage record, and a continuation must reference an existing origin coverage record. Contradictory duplicate coordinate records are invalid.
 
 Structural-record validation is bidirectional: every `ObservedStructuralEvidence.support_ids` entry resolves to exactly one `StructuralSupport` with the same `structural_evidence_id`, and every `StructuralSupport.structural_evidence_id` resolves to an observed record. Support IDs are unique within the ownership scope. `candidate_id` is scope context and is mandatory for every support; it must resolve to a candidate in the same ownership scope. Role targets are exact: `boundary` requires `boundary_id` and forbids `logical_cell_id`; `cell_edge` requires `logical_cell_id` and forbids `boundary_id`; `candidate` requires neither optional target; `diagnostic` requires neither target and is valid only when its reason/diagnostic context is carried by the containing evidence. Multiple optional targets are forbidden. Candidate, boundary, and logical-cell references must resolve when present and must share page/table/scope. Supports to rejected candidates are allowed only as diagnostic evidence and cannot establish `OBSERVED_SUPPORT` for accepted ownership. Shared support across candidates/cells is legal. An observed evidence record may have zero supports only when its disposition is `UNSUPPORTED` or `CONFLICTED` with a corresponding finding; `OBSERVED_SUPPORT` requires at least one support. Missing support records, orphan supports, duplicate identities, unknown references, and a conflicted record without a conflict finding are invalid.
 
@@ -708,7 +728,7 @@ The actual legacy constructor contract remains `status="valid"` and `observation
 | Old topology with `status="valid"` and no evidence fields | Historically valid compatibility projection; `source_verification="not_verified"`, `canonical_outcome="rejected"` until revalidated. |
 | New compatibility projection | Legacy-compatible cells are present, but source ownership and topology equivalence have not passed the new gate. |
 | Source-verified topology | New evidence, ownership, physical/logical mapping, and conservation validators pass; this is a new explicit `source_verification="verified"` state. |
-| Explicit unresolved topology | New findings or missing evidence are serialized with `canonical_outcome` `accepted_unresolved` or `degraded`; it is never inferred from an old `valid` value. |
+| Explicit unresolved topology | New findings or missing evidence are serialized with `canonical_outcome` `accepted_unresolved` only when required evidence and source verification are complete and otherwise with `degraded`; it is never inferred from an old `valid` value. |
 
 Promotion is one-way for a given result: compatibility projection → shadow comparison → source-verified validated topology → canonical projection. Deserialization alone never promotes. A new schema version records additive fields; old payloads round-trip without silently rewriting historical status semantics.
 

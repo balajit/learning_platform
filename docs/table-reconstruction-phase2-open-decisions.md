@@ -259,6 +259,34 @@ The following records make OD1–OD13 explicit. A recommendation is not approval
 - **Required tests:** Missing obligations cannot appear in observed evidence; shared support cannot create duplicate structural or content ownership.
 - **Owner approval:** Required.
 
+### OD29 — Document-wide flow representation ledger
+
+- **Problem:** A nullable flow ownership link did not by itself enforce exactly one document representation for rejected, unclaimed, unresolved, failed, or table-owned atoms.
+- **Recommended decision:** Add a document-level `FlowAssignment` ledger keyed by `(document_id, source_atom_id)`. Require exactly one `canonical_table`, `ordinary_flow`, `unresolved`, or `extraction_failed` representation according to the final ownership disposition; require source/scope-consistent links and reject table-plus-flow double emission.
+- **Required tests:** Every disposition matrix row, missing/duplicate/cross-scope link, source-atom mismatch, unclaimed atom, extraction failure, and table-plus-flow duplicate fixture.
+- **Owner approval:** Required.
+
+### OD30 — Ownership transition lineage
+
+- **Problem:** Reconciled rejected/unresolved claims must retain candidate identity without being mistaken for final source-atom dispositions.
+- **Recommended decision:** Require `prior_assignment_id` for reconciled and transitioned final records, preserve the original candidate-specific claim, forbid candidate identity on final non-owner assignments, and validate transition source/candidate/scope equality.
+- **Required tests:** Provisional → reconciled accepted/rejected/unresolved → final owner/non-owner transitions, missing/wrong/duplicate transition references, and preserved candidate identity.
+- **Owner approval:** Required.
+
+### OD31 — Required-evidence and unresolved outcome gate
+
+- **Problem:** `accepted_unresolved` could be selected before source verification and no explicit required-evidence predicate existed.
+- **Recommended decision:** Make `required_evidence_complete` explicit and require it plus verified source identity, clean complete conservation, and agreeing shadow comparison for both successful outcomes. Unverified unresolved output is `degraded`; contradictory required-evidence/source-verification flags are rejected.
+- **Required tests:** Verified/unverified with and without unresolved positions, missing-required-evidence contradiction, qualification contradiction, incomplete shadow comparison, and contradictory source verification.
+- **Owner approval:** Required.
+
+### OD32 — Coverage ownership-scope qualification
+
+- **Problem:** Logical-coordinate coverage carried `table_id` but not explicit `ownership_scope_id`, making the claimed cross-scope equality implicit.
+- **Recommended decision:** Add `ownership_scope_id` to every coverage record and require equality with table, logical-cell, and physical-observation scope. Reject cross-table, cross-scope, missing, and duplicate coordinate references.
+- **Required tests:** Identical local coordinates across two tables/scopes and all missing/cross-scope coverage-reference cases.
+- **Owner approval:** Required.
+
 ## OD1 — Exact evidence model placement
 
 **Question:** Should structured boundary and candidate evidence live directly in `models.py`/`TableCandidateObservation`, in `table_topology.py`, or in a small focused evidence module?
@@ -379,16 +407,16 @@ The following records make OD1–OD13 explicit. A recommendation is not approval
 
 ## Recommended approval set
 
-Before implementation, approve OD2–OD28, including the source ownership, identity, immutability, legacy compatibility, mapping, reconciliation, outcome, resource, structural partition, geometry, snapshot, global-ownership, and coverage contracts. OD1 can remain an implementation-time boundary decision if no new module is needed; if a new module is proposed, return for approval before adding it.
+Before implementation, approve OD2–OD32, including the source ownership, identity, immutability, legacy compatibility, mapping, reconciliation, outcome, resource, structural partition, geometry, snapshot, global-ownership, coverage, flow-ledger, transition-lineage, and required-evidence contracts. OD1 can remain an implementation-time boundary decision if no new module is needed; if a new module is proposed, return for approval before adding it.
 
 ## Owner-decision status classification
 
 | Classification | Decisions | Meaning |
 | --- | --- | --- |
-| Can now be submitted for owner approval | OD2–OD11, OD14–OD28 | The contract is explicit enough for an owner decision, but no recommendation is treated as approved here. |
+| Can now be submitted for owner approval | OD2–OD11, OD14–OD32 | The contract is explicit enough for an owner decision, but no recommendation is treated as approved here. |
 | Requires WP0 evidence before final values/status | OD12, OD13 | Resource budgets require workload measurement; baseline and four-failure classifications require a fresh read-only run. |
 | Implementation-time decision | OD1 | Use existing module boundaries unless import cycles or coupling require a focused evidence module; return for approval before introducing one. |
-| Must return for approval if implementation finds conflict | OD2–OD28 | Any mismatch with actual source contracts, persisted serialization, detector acceptance, ownership lifecycle, or runner behavior reopens the applicable decision rather than silently weakening it. |
+| Must return for approval if implementation finds conflict | OD2–OD32 | Any mismatch with actual source contracts, persisted serialization, detector acceptance, ownership lifecycle, flow ledger, coverage scope, or runner behavior reopens the applicable decision rather than silently weakening it. |
 
 ## Explicit unresolved assumptions
 

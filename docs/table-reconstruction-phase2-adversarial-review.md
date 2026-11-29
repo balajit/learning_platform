@@ -21,8 +21,9 @@ The review baseline is commit `5bf4681e045b361561f6ca9f68f5f6579dca141a`, compar
 | Page → source atom | Source atom ID/reference | Each captured atom belongs to one ownership scope universe; atoms may have multiple provisional claims. | Failed/unavailable capture receives explicit failure disposition. | Stable source ID plus extraction ID. |
 | Source atom → candidate claims | `SourceOwnershipAssignment` with provisional lifecycle | Zero or more provisional claims; candidate must belong to scope. | Preserve unresolved/rejected claims with reasons. | Immutable tuple sorted by assignment ID. |
 | Reconciliation group → final ownership | `ownership_scope_id` and final assignments | Exactly one final disposition per source atom; at most one final cell owner. | Global conflict yields rejected or unresolved/non-success. | Scope ID and immutable assignments. |
+| Source atom → document representation | Document-level `FlowAssignment` ledger | Exactly one final representation per `(document_id, source_atom_id)` across all candidate scopes. | Table owner, ordinary flow, unresolved, or extraction failure follows the disposition matrix; duplicates reject. | Immutable final ledger keyed by document/source atom. |
 | Physical observation → logical owner | `PhysicalLogicalMapping` and singular `logical_owner` | At most one owner; continuation role is forbidden here. | Empty/unresolved/unsupported/failed has no owner. | Immutable mapping index plus checked denormalized reference. |
-| Logical cell → coordinates | `LogicalCoordinateCoverage` | Exactly one coverage record per table coordinate; origin/continuation require cell; absence/unresolved require null cell. | Unresolved coverage is explicit and non-accepted. | Immutable coverage records sorted by coordinate. |
+| Logical cell → coordinates | `LogicalCoordinateCoverage` | Exactly one coverage record per `(table_id, ownership_scope_id, row, column)`; origin/continuation/explicit-empty require cell; absence/unresolved require null cell. | Unresolved coverage is explicit and non-accepted. | Immutable coverage records sorted by scope and coordinate. |
 | Structural evidence → support | `ObservedStructuralEvidence` ↔ `StructuralSupport` | Bidirectional exact references; one evidence identity, many supports allowed. | Orphan/missing/unknown references invalidate validation. | Immutable records with stable IDs. |
 | Missing geometry obligation | `MissingStructuralObligation` | Axis-specific finite geometry and source-scope references required. | Invalid geometry is a validation failure, not fabricated evidence. | Immutable obligation record. |
 | Validated topology → canonical projection | Canonical outcome decision function | Exactly one of four outcomes; legacy projection cannot bypass rejection/degradation. | Unsafe projection rejected; incomplete validation degraded. | Deterministic outcome/findings and topology snapshot. |
@@ -168,7 +169,7 @@ The T01–T24 strategy now distinguishes successful reconstruction from safe deg
 
 ## Review disposition
 
-The F1–F9, F-13–F-22, and F-23–F-27 design corrections are documented, but implementation remains unauthorized. The user must approve the remaining owner decisions, OD2–OD28, before any source changes begin.
+The F1–F9, F-13–F-22, and F-23–F-27 design corrections are documented, but implementation remains unauthorized. The user must approve the remaining owner decisions, OD2–OD32, before any source changes begin.
 
 ## Second-review findings F-13 through F-22
 
@@ -576,6 +577,41 @@ The prior property block asserted exhaustive conservation for every accepted or 
 | F-40 | Critical/P0 | Data model FlowAssignment and separate partitions; test strategy rejected-flow fixture; OD14/OD20 | Implement flow handoff and exactly-once emission/accounting. |
 | F-41 | Major/P1 | Test strategy property invariants and partial-validation fixtures; architecture degraded outcome | Implement validation-state-aware assertions and diagnostic projection gate. |
 
+## New residual findings F-42 through F-45
+
+### F-42 — FlowAssignment linkage and cardinality
+
+**Severity:** Critical / P0. **Disposition:** `CONFIRMED; remediated in documentation, implementation-gated.`
+
+The earlier `FlowAssignment` sketch did not define a disposition/cardinality matrix, document-wide uniqueness key, or complete linkage rules. The data model now defines one final representation per `(document_id, source_atom_id)`, exact canonical-table/ordinary-flow/unresolved/extraction-failed rows, source/scope equality, permitted null links only for genuinely unclaimed/failure cases, and deterministic duplicate/mismatch findings. The test strategy adds authored vectors for rejected, unclaimed, table-owned, failed, duplicate, cross-scope, and source-mismatch cases.
+
+### F-43 — Reconciled ownership transition lineage
+
+**Severity:** Major / P1. **Disposition:** `CONFIRMED; remediated in documentation, implementation-gated.`
+
+The prior lifecycle matrix did not require a reconciled record to retain candidate identity or link to its provisional claim. `prior_assignment_id` is now required for reconciled/transitioned records, candidate identity is retained on reconciled claims, and final non-owner assignments cannot erase that claim. Lifecycle vectors cover accepted/rejected/unresolved transitions and invalid references.
+
+### F-44 — Required-evidence and source-verification outcome gates
+
+**Severity:** Critical / P0. **Disposition:** `CONFIRMED; remediated in documentation, implementation-gated.`
+
+The prior function could return `accepted_unresolved` before checking source verification and had no explicit required-evidence predicate. The revised contract defines `required_evidence_complete`, explicit inconsistency flags, and requires complete required evidence plus verified source identity for both successful outcomes. Unverified unresolved output is now explicitly `degraded`; the truth table and authored vectors cover the boundary.
+
+### F-45 — Logical coverage ownership-scope qualification
+
+**Severity:** Major / P1. **Disposition:** `CONFIRMED; remediated in documentation, implementation-gated.`
+
+`LogicalCoordinateCoverage` previously carried `table_id` but not `ownership_scope_id`, despite requiring scope equality in prose. The revised record carries ownership scope explicitly, and coverage, logical-cell, physical-observation, and mapping references must agree. Cross-table and cross-scope vectors are specified.
+
+## F-42–F-45 traceability matrix
+
+| Finding | Severity | Exact resolution artifacts/locations | Remaining gate |
+| --- | --- | --- | --- |
+| F-42 | Critical/P0 | Data model FlowAssignment cardinality matrix and document ledger; architecture representation ledger; test strategy authored flow vectors; OD29 | Implement document-level uniqueness and exactly-once emission validator. |
+| F-43 | Major/P1 | Data model lifecycle matrix and `prior_assignment_id`; test strategy lifecycle vectors; OD30 | Implement transition-lineage validation. |
+| F-44 | Critical/P0 | Architecture outcome function/truth table; test strategy outcome vectors; OD20/OD27/OD31 | Implement required-evidence/source-verification gates and contradiction detection. |
+| F-45 | Major/P1 | Data model coverage scope field/rules; test strategy cross-scope vectors; OD26/OD32 | Implement scope-qualified coverage validation. |
+
 ## F-13–F-22 traceability matrix
 
 | Finding | Severity | Resolution artifacts/locations | Remaining limitation | Disposition |
@@ -603,12 +639,12 @@ The prior property block asserted exhaustive conservation for every accepted or 
 
 ## Cross-document consistency result
 
-The reviewed documents now use one definition for identity, source atoms, ownership scope, physical mapping, logical coverage, structural evidence, missing obligations, outcome precedence, legacy compatibility, flow handoff, and WP8 ordering. The test strategy contains relationship-level fixtures for F-28–F-41, including exact expected dispositions and outcomes. OD2–OD28 remain recommendations requiring owner approval; OD12/OD13 additionally require WP0 evidence.
+The reviewed documents now use one definition for identity, source atoms, ownership scope, physical mapping, logical coverage, structural evidence, missing obligations, outcome precedence, legacy compatibility, flow handoff, lifecycle lineage, required evidence, and WP8 ordering. The test strategy contains relationship-level fixtures and authored record vectors for F-28–F-45. OD2–OD32 remain recommendations requiring owner approval; OD12/OD13 additionally require WP0 evidence.
 
 The design is compatible with the inspected repository as an additive target contract: it preserves current topology defaults and mutable operational observations outside the immutable target, does not claim that current source implements the new records, and retains current compatibility emission and completeness behavior until migration gates pass.
 
 ## Final review disposition
 
-The final review did not run tests and did not authorize implementation. Material F-36–F-41 defects were confirmed and remediated in the design documentation, but the contracts require owner review and implementation gates before they are considered qualified. The current qualification record remains `NOT READY`, and WP0 remains a mandatory read-only baseline before implementation.
+The final review did not run tests and did not authorize implementation. Material F-36–F-45 defects were confirmed and remediated in the design documentation. The contracts are sufficiently explicit for owner decision, while implementation and qualification remain gated. The current qualification record remains `NOT READY`, and WP0 remains a mandatory read-only baseline before implementation.
 
-**REVISE — DOCUMENTATION CONTRACTS STILL INCOMPLETE**
+**APPROVE FOR OWNER DECISION**

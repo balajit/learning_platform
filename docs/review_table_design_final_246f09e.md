@@ -37,6 +37,8 @@ Existing source contracts inspected:
 
 ## Executive conclusion
 
+This is the historical review artifact for commit `246f09e`; it is superseded by the closure review at `d9040288b8004afd3e98036d11fed7be954896b1` and must not be read as the current final disposition.
+
 **Final disposition: REVISE — DOCUMENTATION CONTRACTS STILL INCOMPLETE.**
 
 The design is directionally compatible with the repository and the previous findings were not dismissed merely because the documents labeled them resolved. However, the independent review confirmed six material defects, including two P0 accounting/outcome defects. Bounded documentation remediation has been applied, but the revised contracts remain owner-gated and implementation-gated. No implementation was begun, and this review does not authorize implementation.

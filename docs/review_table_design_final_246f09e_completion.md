@@ -56,7 +56,7 @@ Tests and qualification commands were **not run**, as required by the documentat
 
 ## Final commit and remote status
 
-Documentation remediation and review artifacts were committed as `c862559` (`docs: complete final phase 2 adversarial review`), followed by completion-record updates at `ad0f459` and final tip `ef5d1b1db62766c3a206e3a5b4be2eb419401729`. The branch was pushed to `origin/feat/pdf-extraction-integrity-reconstruction`; final remote synchronization is verified in the closing status check.
+Documentation remediation and review artifacts were committed as `c862559` (`docs: complete final phase 2 adversarial review`), followed by completion-record updates at `ad0f459`, `ef5d1b1`, and the current synchronized tip `d9040288b8004afd3e98036d11fed7be954896b1`. The branch was pushed to `origin/feat/pdf-extraction-integrity-reconstruction`; the closure review reverified remote synchronization.
 
 ## Remaining owner decisions
 
