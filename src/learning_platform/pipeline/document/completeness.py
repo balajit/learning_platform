@@ -335,8 +335,39 @@ def verify_completeness(
                     str(node.id),
                 ))
 
-    assets = archive_assets or []
-    asset_integrity = {"retained": len(assets), "verified": 0, "failed": 0}
+    assets = (
+        list(archive.assets)
+        if archive_assets is None and archive is not None
+        else (archive_assets or [])
+    )
+    asset_integrity = {
+        "retained": len(assets),
+        "expected": 0,
+        "verified": 0,
+        "failed": 0,
+        "missing": 0,
+    }
+    expected_assets = _expected_asset_references(
+        archive.evidence if archive is not None else evidence
+    )
+    asset_integrity["expected"] = len(expected_assets)
+    provided_assets: dict[str, Any] = {}
+    duplicate_assets: set[str] = set()
+    for asset in assets:
+        declared_digest = str(getattr(getattr(asset, "reference", None), "sha256", ""))
+        if declared_digest in provided_assets:
+            duplicate_assets.add(declared_digest)
+        else:
+            provided_assets[declared_digest] = asset
+    for digest in sorted(duplicate_assets):
+        asset_integrity["failed"] += 1
+        failed.append({"asset": f"sha256:{digest}", "reason": "duplicate asset record"})
+        findings.append(_finding("asset_integrity", "failed", None, f"sha256:{digest}"))
+    for digest, reference in expected_assets.items():
+        if digest not in provided_assets:
+            asset_integrity["missing"] += 1
+            failed.append({"asset": reference.asset_id, "reason": "asset payload is missing"})
+            findings.append(_finding("asset_integrity", "failed", None, reference.asset_id))
     for asset in assets:
         digest = hashlib.sha256(asset.payload).hexdigest()
         if digest == asset.reference.sha256:
@@ -629,6 +660,15 @@ def _resolve_node_references(
                     metadata.get("extraction_transformation_ids", ()) or ()
                 ),
             }
+        if node.page is not None and reference.page_number != int(node.page):
+            return {
+                "status": "unresolved",
+                "reason": "source reference belongs to another page",
+                "references": tuple(references),
+                "transformation_ids": tuple(
+                    metadata.get("extraction_transformation_ids", ()) or ()
+                ),
+            }
         if reference.stable_id not in reference_index:
             return {
                 "status": "unresolved",
@@ -660,11 +700,19 @@ def _verify_archive_identity(
 ) -> None:
     if archive is None:
         accounting.append(_accounting(
-            "archive", "archive", evidence.document_id, "unresolved",
+            "archive", "archive", evidence.document_id, "failed",
+            "completeness was called without an ExtractionArchive",
+        ))
+        failed.append({
+            "reason": "completeness was called without an ExtractionArchive",
+        })
+        findings.append(_finding(
+            "archive_identity", "failed", None,
             "completeness was called without an ExtractionArchive",
         ))
         return
-    if archive.evidence.evidence_digest() != evidence.evidence_digest():
+    archive_digest = archive.evidence.evidence_digest()
+    if archive_digest != evidence.evidence_digest():
         failed.append({"reason": "archive evidence does not match verifier evidence"})
         accounting.append(_accounting(
             "archive", "archive", archive.archive_id, "failed",
@@ -675,6 +723,12 @@ def _verify_archive_identity(
             "archive evidence does not match verifier evidence",
         ))
     manifest = archive.manifest
+    if manifest.evidence_sha256 != archive_digest:
+        failed.append({"reason": "archive manifest evidence digest mismatch"})
+        findings.append(_finding(
+            "archive_identity", "failed", None,
+            "archive manifest evidence digest mismatch",
+        ))
     if manifest.document_id != evidence.document_id:
         failed.append({"reason": "archive document identity mismatch"})
         findings.append(_finding(
@@ -694,6 +748,23 @@ def _verify_archive_identity(
         "archive", "archive", archive.archive_id, "represented",
         "manifest and archive identity were inspected",
     ))
+
+
+def _expected_asset_references(evidence: DocumentExtraction) -> dict[str, Any]:
+    """Return every content-addressed asset declared by captured evidence."""
+    references: dict[str, Any] = {}
+    resources = list(evidence.image_resources)
+    resources.extend(
+        resource
+        for page in evidence.pages
+        for resource in page.image_resources
+    )
+    for resource in resources:
+        reference = getattr(resource, "asset_reference", None)
+        digest = getattr(reference, "sha256", None)
+        if reference is not None and isinstance(digest, str):
+            references[digest] = reference
+    return references
 
 
 def _archived_inventory(evidence: DocumentExtraction) -> dict[str, int]:

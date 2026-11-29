@@ -2633,19 +2633,31 @@ def _equation_latex(ln, misses: list | None = None) -> str:
     """
     cached = getattr(ln, "math_reconstruction", None)
     if isinstance(cached, dict) and cached.get("status"):
-        return str(cached.get("latex", "") or "")
+        latex = str(cached.get("latex", "") or "")
+        if latex.strip():
+            return latex
+        if misses is not None:
+            _record_tree_miss(ln, misses)
+        return ""
     result = _math_reconstruction_result(ln)
     if result is not None and result.node is not None and result.latex.strip():
         return result.latex
-    if result is not None and result.status == "extraction_failure" and misses is not None:
-        try:
-            _bb = tuple(float(v) for v in ln.bbox)
-            _ht = "".join(str(getattr(s, "text", "") or "")
-                          for s in getattr(ln, "spans", ()) or ())[:40]
-            misses.append((_bb, _ht))
-        except Exception:  # noqa: BLE001 — ledger never blocks render
-            pass
+    if result is not None and misses is not None:
+        _record_tree_miss(ln, misses)
     return ""
+
+
+def _record_tree_miss(ln, misses: list) -> None:
+    """Record one non-renderable equation result without blocking emission."""
+    try:
+        bbox = tuple(float(value) for value in ln.bbox)
+        head_text = "".join(
+            str(getattr(span, "text", "") or "")
+            for span in getattr(ln, "spans", ()) or ()
+        )[:40]
+        misses.append((bbox, head_text))
+    except Exception:  # noqa: BLE001 — ledger never blocks render
+        pass
 
 
 def _math_reconstruction_result(ln):

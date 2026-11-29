@@ -1203,9 +1203,11 @@ def test_attach_book_saves_document_before_book() -> None:
         ])],
     )
     calls: list[str] = []
+    saved_documents: list[object] = []
 
     async def fake_save_document(document, doc_id=None, **kwargs):
         calls.append("save_document")
+        saved_documents.append(document)
         return doc_id
 
     async def fake_save_book(book):
@@ -1236,6 +1238,8 @@ def test_attach_book_saves_document_before_book() -> None:
 
     assert result == 1
     assert calls.index("save_document") < calls.index("save_book")
+    assert saved_documents[0].metadata.extraction.extraction_status == "failed"
+    assert saved_documents[0].metadata.extraction.completeness_report_id
 
 
 # ── D1 PUA hygiene: private-use codepoints never served raw ──
