@@ -1864,6 +1864,10 @@ def segment_page(page, doc_units: dict | None = None,
     geometry_source = ""
     geometry_coordinate_system = ""
     table_candidate_observations: list[dict] = []
+    _table_limits = getattr(extraction_context, "table_reconstruction_limits", None)
+    table_reconstruction_limits = (
+        _table_limits.as_dict() if _table_limits is not None else {}
+    )
     try:
         captured_geometry = getattr(
             getattr(extraction_context, "evidence", None), "geometry", None
@@ -1987,6 +1991,16 @@ def segment_page(page, doc_units: dict | None = None,
             "reason": "inspection-failed",
             "geometry_status": "provider" if width > 0 and height > 0 else "unavailable",
         }]
+    from learning_platform.pipeline.document.table_topology import candidate_from_observation
+
+    table_candidate_evidence: list[dict] = []
+    for observation in table_candidate_observations:
+        try:
+            table_candidate_evidence.append(
+                candidate_from_observation(observation).to_dict()
+            )
+        except (TypeError, ValueError):
+            continue
     region_boxes = [reg["bbox"] for reg in table_regions]
 
     def _native_heading_like(ln, med: float) -> bool:
@@ -2687,6 +2701,8 @@ def segment_page(page, doc_units: dict | None = None,
                                 "sample_count": 0,
                             }],
                             table_candidate_observations=table_candidate_observations,
+                            table_candidate_evidence=table_candidate_evidence,
+                            table_reconstruction_limits=table_reconstruction_limits,
                             columns=[Column(x0=0.0, x1=width, blocks=[])])
         _add_art_blocks(page, layout, width, height, table_regions, art_kept)
         layout.census = _take_census(layout)
@@ -2857,6 +2873,8 @@ def segment_page(page, doc_units: dict | None = None,
                        geometry_coordinate_system=geometry_coordinate_system,
                        calibration_observations=calibration_observations,
                        table_candidate_observations=table_candidate_observations,
+                       table_candidate_evidence=table_candidate_evidence,
+                       table_reconstruction_limits=table_reconstruction_limits,
                        columns=cols,
                       grid_col_bands=_grid_bands, grid_n_rows=_grid_n_rows,
                       grid_med_h=_grid_med_h,
@@ -3066,7 +3084,8 @@ def segment_page(page, doc_units: dict | None = None,
                     try:
                         _rebuild_inferred_grid(_b, _ig_h, _ig_h_raw, _ig_v,
                                                layout, _lg_snap,
-                                               _ig_etol, _ig_frames, page=page)
+                                               _ig_etol, _ig_frames, page=page,
+                                               table_limits=table_reconstruction_limits)
                     except Exception:  # noqa: BLE001 — keep verified grid
                         _LOG.debug("inferred grid rebuild failed; keeping MG",
                                    exc_info=True)
@@ -3187,8 +3206,14 @@ def attach_table_topologies(layout: PageLayout, *, native_tables=()) -> None:
     compatibility projection with an explicit finding.
     """
     from learning_platform.pipeline.document.table_topology import (
+        TableCandidateEvidence,
+        TableOutcome,
+        TopologyFinding,
+        candidate_from_observation,
+        reconcile_table_candidates,
         topology_from_legacy_grid,
         topology_from_native_table,
+        validate_topology_contracts,
     )
 
     def geometry_score(left, right) -> tuple[float, float, float] | None:
@@ -3270,18 +3295,116 @@ def attach_table_topologies(layout: PageLayout, *, native_tables=()) -> None:
                     bboxes[(row_index, column_index)] = box
         return references, bboxes
 
+    def reconcile_attached(topology, *, candidate_id: str, source_method: str):
+        """Route every accepted attached topology through the shared reconciler."""
+        if topology.status != "valid":
+            return topology
+        candidate = TableCandidateEvidence(
+            candidate_id=candidate_id,
+            bbox=tuple(float(value) for value in getattr(topology, "bbox", ()) or ())
+            if getattr(topology, "bbox", None) else (0.0, 0.0, 0.0, 0.0),
+            source_methods=(source_method,),
+            rows=topology.rows,
+            columns=topology.columns,
+        )
+        reconciled = reconcile_table_candidates(
+            (candidate,),
+            rows=topology.rows,
+            columns=topology.columns,
+            cells=topology.cells,
+            physical_cells=topology.physical_cells,
+        )
+        contract = validate_topology_contracts(reconciled)
+        if contract.valid:
+            return reconciled
+        from dataclasses import replace
+        return replace(
+            reconciled,
+            status="unresolved",
+            outcome=TableOutcome.UNRESOLVED,
+            findings=tuple(reconciled.findings) + tuple(
+                TopologyFinding(item.code, item.message, unresolved=True)
+                for item in contract.findings
+            ),
+        )
+
     remaining = list(native_tables or ())
+    layout.table_candidate_reconciliation = []
+    for candidate_payload in getattr(layout, "table_candidate_evidence", ()) or ():
+        try:
+            candidate = candidate_from_observation(candidate_payload)
+            reconciled = reconcile_table_candidates(
+                (candidate,),
+                rows=int(candidate_payload.get("rows", 0) or 0),
+                columns=int(candidate_payload.get("columns", 0) or 0),
+            )
+            layout.table_candidate_reconciliation.append({
+                "candidate_id": candidate.candidate_id,
+                "outcome": reconciled.outcome.value,
+                "status": reconciled.status,
+                "findings": [finding.to_dict() for finding in reconciled.findings],
+            })
+        except (TypeError, ValueError):
+            continue
+    candidate_limit = int(
+        (getattr(layout, "table_reconstruction_limits", {}) or {}).get(
+            "max_candidates", 256,
+        )
+    )
+    candidate_resource_failure = None
+    observed_candidates = len(remaining) + len(
+        getattr(layout, "table_candidate_observations", ()) or ()
+    )
+    if observed_candidates > candidate_limit:
+        candidate_resource_failure = {
+            "code": "RESOURCE_LIMIT_EXCEEDED",
+            "limit": "max_candidates",
+            "configured": candidate_limit,
+            "observed": observed_candidates,
+            "stage": "table_candidate_reconciliation",
+            "recoverable": False,
+        }
 
     for block in layout.blocks_in_order():
+        if candidate_resource_failure and (
+            block.kind == BlockKind.TABLE
+            or block.matrixed_group is not None
+            or block.lined_group is not None
+            or block.rowonly_group is not None
+        ):
+            block.table_topology = {
+                "rows": int(getattr(block, "table_rows", 0) or 0),
+                "columns": int(getattr(block, "table_cols", 0) or 0),
+                "cells": [],
+                "physical_cells": [],
+                "status": "resource_unsafe",
+                "outcome": "resource_unsafe",
+                "observation_status": "candidate_budget_exceeded",
+                "findings": [{
+                    "code": "table_reconstruction_resource_unsafe",
+                    "message": "table candidate reconciliation budget exceeded",
+                    "coordinates": [],
+                    "unresolved": True,
+                    "details": candidate_resource_failure,
+                }],
+            }
+            continue
         if block.kind == BlockKind.TABLE and block.table_cells:
             cell_references, cell_bboxes = compatibility_evidence(block)
             native, ambiguous = native_match(block, remaining)
             if native is not None:
                 remaining.remove(native)
-                block.table_topology = topology_from_native_table(
+                topology = topology_from_native_table(
                     native,
                     compatibility_colspans=tuple(block.table_cell_spans),
                     compatibility_rowspans=tuple(block.table_cell_rowspans),
+                    candidate_id=candidate_key(native),
+                    source_methods=("native_table",),
+                )
+                block.table_topology = reconcile_attached(
+                    topology,
+                    candidate_id=candidate_key(native),
+                    source_method="native_table",
                 ).to_dict()
             else:
                 topology = topology_from_legacy_grid(
@@ -3292,10 +3415,20 @@ def attach_table_topologies(layout: PageLayout, *, native_tables=()) -> None:
                     rowspans=tuple(block.table_cell_rowspans),
                     cell_source_references=cell_references,
                     cell_bboxes=cell_bboxes,
+                    candidate_id=(
+                        f"compatibility:{block.kind}:{block.table_rows}x"
+                        f"{block.table_cols}:{tuple(round(v, 3) for v in block.bbox)}"
+                    ),
+                    source_methods=("legacy_grid",),
                 )
-                payload = topology.to_dict()
+                payload = reconcile_attached(
+                    topology,
+                    candidate_id=topology.candidate_id,
+                    source_method="legacy_grid",
+                ).to_dict()
                 if ambiguous:
                     payload["status"] = "unresolved"
+                    payload["outcome"] = "unresolved"
                     payload["observation_status"] = "ambiguous_native_match"
                     payload.setdefault("findings", []).append({
                         "code": "ambiguous-native-table-match",
@@ -3308,7 +3441,7 @@ def attach_table_topologies(layout: PageLayout, *, native_tables=()) -> None:
               or (block.lined_group is not None and block.lined_group.cells)):
             group = block.matrixed_group or block.lined_group
             cell_references, cell_bboxes = compatibility_evidence(block)
-            block.table_topology = topology_from_legacy_grid(
+            topology = topology_from_legacy_grid(
                 group.cells,
                 row_count=group.n_rows,
                 column_count=group.n_cols,
@@ -3316,16 +3449,47 @@ def attach_table_topologies(layout: PageLayout, *, native_tables=()) -> None:
                 rowspans=tuple(group.row_spans),
                 cell_source_references=cell_references,
                 cell_bboxes=cell_bboxes,
+                candidate_id=(
+                    f"matrixed:{group.n_rows}x{group.n_cols}:"
+                    f"{tuple(round(v, 3) for v in block.bbox)}"
+                ),
+                source_methods=("matrixed_group",),
+            )
+            topology_payload = reconcile_attached(
+                topology,
+                candidate_id=topology.candidate_id,
+                source_method="matrixed_group",
             ).to_dict()
+            resource_failure = (getattr(group, "audit", {}) or {}).get("resource_unsafe")
+            if resource_failure:
+                topology_payload["status"] = "resource_unsafe"
+                topology_payload["outcome"] = "resource_unsafe"
+                topology_payload.setdefault("findings", []).append({
+                    "code": "table_reconstruction_resource_unsafe",
+                    "message": "bounded inferred-grid reconstruction refused",
+                    "coordinates": [],
+                    "unresolved": True,
+                    "details": resource_failure,
+                })
+            block.table_topology = topology_payload
         elif block.rowonly_group is not None and block.rowonly_group.rows:
             rows = [[value] for value in block.rowonly_group.rows]
             cell_references, cell_bboxes = compatibility_evidence(block)
-            block.table_topology = topology_from_legacy_grid(
+            topology = topology_from_legacy_grid(
                 rows,
                 row_count=len(rows),
                 column_count=1,
                 cell_source_references=cell_references,
                 cell_bboxes=cell_bboxes,
+                candidate_id=(
+                    f"rowonly:{len(rows)}x1:{tuple(round(v, 3) for v in block.bbox)}"
+                ),
+                source_methods=("rowonly_group",),
+            )
+            block.table_topology = reconcile_attached(
+                topology,
+                candidate_id=topology.candidate_id,
+                source_method="rowonly_group",
             ).to_dict()
 
 

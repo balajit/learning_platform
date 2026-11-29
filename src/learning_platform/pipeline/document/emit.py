@@ -846,6 +846,7 @@ def _topology_cell_projection(block: Block, *, promote_header: bool) -> dict | N
     if not isinstance(topology, dict):
         return None
     topology_status = str(topology.get("status", "unknown"))
+    declared_outcome = str(topology.get("outcome", ""))
     try:
         page_count = int(topology.get("page_count", 1) or 1)
     except (TypeError, ValueError):
@@ -869,7 +870,12 @@ def _topology_cell_projection(block: Block, *, promote_header: bool) -> dict | N
                 "unresolved": True,
             }],
         }
-    if topology_status != "valid":
+    if declared_outcome in {
+        "unsupported", "degraded", "unverified", "resource_unsafe", "unresolved",
+    } and topology_status == "valid":
+        projected_outcome = (
+            "preserved_unresolved" if declared_outcome == "unresolved" else declared_outcome
+        )
         return {
             "headers": [],
             "rows": [],
@@ -877,7 +883,24 @@ def _topology_cell_projection(block: Block, *, promote_header: bool) -> dict | N
             "header_promoted": False,
             "status": topology_status,
             "observation_status": str(topology.get("observation_status", "unknown")),
-            "outcome": "preserved_unresolved",
+            "outcome": projected_outcome,
+            "findings": list(topology.get("findings") or []),
+        }
+    if topology_status != "valid":
+        projected_outcome = {
+            "unresolved": "preserved_unresolved",
+            "degraded": "degraded",
+            "unverified": "unverified",
+            "resource_unsafe": "resource_unsafe",
+        }.get(declared_outcome, "preserved_unresolved")
+        return {
+            "headers": [],
+            "rows": [],
+            "source_columns": 0,
+            "header_promoted": False,
+            "status": topology_status,
+            "observation_status": str(topology.get("observation_status", "unknown")),
+            "outcome": projected_outcome,
             "findings": list(topology.get("findings") or []),
         }
     try:

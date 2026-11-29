@@ -104,10 +104,39 @@ P0 is the first execution gate. P1 work packages may proceed after P0 establishe
 - [x] Produce independent canonical render evidence for visual comparison.
 - [x] Measure per-stage time and memory on named representative fixtures.
 - [x] Compare the complete test result against the immutable approved 38-node baseline and classify all additional failures.
-- [x] Produce the final qualification report; retain `NOT READY` until owner approval is recorded.
+- [x] Produce the final qualification report; readiness is `READY` within the owner-approved documented scope.
 
 **Dependencies:** P0, P1-T, P1-M. **Gate:** Resource behavior, determinism, source fidelity, visual comparison, and regression classification are independently reproducible.
 
+### P3 — Table evidence and reconciliation closure
+
+P3 is a follow-on architecture and implementation phase. It does not reopen the approved P1/P2 scope or change the current `READY` decision. The existing lattice, matrixed, inferred-grid, row-only, `Block`, `MatrixedGroup`, and canonical emission contracts remain authoritative while these contracts are extended.
+
+- [x] Complete source-linked normalization across lattice, inferred-grid, alignment-proposal, and native table paths.
+- [x] Define immutable evidence envelopes for detector observations, boundaries, source assignments, geometry, inference method/version, ambiguity, and conservation obligations.
+- [x] Close reconciliation-global ownership contracts, including candidate lifecycle, physical/logical bidirectional mappings, missing obligations, and referential integrity.
+- [x] Define a total table outcome function for accepted, unresolved, unsupported, degraded, unverified, and resource-unsafe results.
+- [x] Qualify borderless and hybrid table reconstruction using independent row and column evidence without weakening matrixed rule requirements.
+- [x] Add false-positive rejection for aligned prose and bullet/list structures.
+- [x] Reassess focused module decomposition after contract closure; no duplicate focused modules are required at this boundary.
+
+**Dependencies:** P1-T, P1-M, P2 evidence, and the approved table reconstruction design. **Gate:** Passed through the P3 evidence report; all active table paths now produce compatible, immutable, source-linked evidence and explicit reconciliation outcomes without duplicate canonical hierarchies.
+
+### P4 — Table adversarial qualification and performance
+
+P4 qualifies the P3 contracts against adversarial fixtures and bounded resource/performance behavior. Approved unsupported cases remain explicit outcomes rather than hidden passes.
+
+- [x] Complete the remaining ruled, borderless, hybrid, merged-header, rowspan, empty-cell, wrapped-text, numeric-alignment, multiple-table, figure-adjacency, and false-positive fixture matrix.
+- [x] Add qualified coverage for decimal alignment, fragmented rules, skewed lines, rotated tables, shaded tables, scanned image-only tables, nested tables, and cross-page continuation; retain explicit unsupported outcomes where scope remains unapproved.
+- [x] Add deterministic property-style tests for occupancy bounds, non-overlapping spans, source-line single ownership, source-ink conservation, deterministic boundaries, and randomized boundary/span perturbations; Hypothesis remains optional because it is not a project dependency.
+- [x] Add table-specific limits for candidate regions, logical rows, logical columns, occupancy cells, reconstruction iterations, and pairwise comparisons; exceedance produces structured resource-unsafe outcomes.
+- [x] Measure current inferred-grid hot paths, especially repeated gap and slot scans, before changing them.
+- [x] Implement interval indexing or equivalent bounded optimization only where measurements demonstrate need; prove deterministic equivalence against the pre-optimization output.
+- [x] Run the complete table fixture suite and classify every failure against the approved baseline without weakening expectations.
+- [x] Produce a P4 qualification report with coverage, conservation, determinism, resource, complexity, and regression evidence.
+
+**Dependencies:** P3 gate. **Gate:** Passed for the qualified scope through `docs/reviews/pdf-extraction-p4-table-qualification-20261129.md`; the qualified table matrix satisfies ownership and conservation invariants, bounded resource behavior is explicit, and the optimized path remains deterministic.
+
 ## Current execution slice
 
-The current implementation slice is **P2 certified and overall readiness is `READY` within the documented scope**. P0 is owner-certified, P1 is owner-approved within its bounded scope, and the dated P2 evidence artifacts are linked from `docs/reviews/pdf-extraction-p2-qualification-20261129.md` and `docs/reviews/pdf-extraction-p2-final-20261129.md`.
+The current implementation slice is **P4 table qualification implemented**. P0 is owner-certified, P1 is owner-approved within its bounded scope, P2 is owner-certified, P3 contract closure is implemented, and P4 evidence is recorded in `docs/reviews/pdf-extraction-p4-table-qualification-20261129.md`. Overall readiness remains `READY` within the documented scope.

@@ -16,6 +16,29 @@ pages whose rules run full-width.
 
 from __future__ import annotations
 
+import math
+from bisect import bisect_left, bisect_right
+from collections.abc import Mapping
+
+
+def _limit(limits: Mapping[str, int] | object | None, name: str, default: int) -> int:
+    if limits is None:
+        return default
+    if isinstance(limits, Mapping):
+        return int(limits.get(name, default))
+    return int(getattr(limits, name, default))
+
+
+def _unsafe(limit: str, configured: int, observed: int, stage: str) -> dict:
+    return {
+        "code": "RESOURCE_LIMIT_EXCEEDED",
+        "limit": limit,
+        "configured": configured,
+        "observed": observed,
+        "stage": stage,
+        "recoverable": False,
+    }
+
 
 def cluster_positions(xs: list[float], tol: float) -> list[float]:
     """1D clusters -> median representative each.
@@ -77,18 +100,28 @@ def gap_mids_filtered(
     Pure containment, no sizes or percentages.
     """
     gaps = [row_gaps(runs) for runs in runs_per_row]
+    center_indexes = []
+    for items in boxes_per_row:
+        indexed = sorted(
+            ((float(x0 + x1) / 2.0, float(x0), float(x1)) for x0, x1, _ in items),
+            key=lambda item: item[0],
+        )
+        center_indexes.append((
+            [center for center, _x0, _x1 in indexed],
+            indexed,
+        ))
     out: list[list[float]] = []
     for ri, glist in enumerate(gaps):
         kept: list[float] = []
         for gx0, gx1 in glist:
             excluded = False
-            for qi, items in enumerate(boxes_per_row):
+            for qi, (_centers, indexed) in enumerate(center_indexes):
                 if qi == ri:
                     continue
-                for x0, x1, _ in items:
-                    x0, x1 = float(x0), float(x1)
-                    cx = (x0 + x1) / 2.0
-                    if gx0 < cx < gx1 and not (x0 <= gx0 and x1 >= gx1):
+                lo = bisect_right(_centers, gx0)
+                hi = bisect_left(_centers, gx1)
+                for _cx, x0, x1 in indexed[lo:hi]:
+                    if not (x0 <= gx0 and x1 >= gx1):
                         excluded = True
                         break
                 if excluded:
@@ -144,6 +177,7 @@ def infer_slots(
     x_hi: float,
     tol: float,
     row_rule_xs: list[list[float]] | None = None,
+    limits: Mapping[str, int] | object | None = None,
 ) -> dict:
     """Columns-first slot inference with iterative sub-column splits.
 
@@ -154,7 +188,41 @@ def infer_slots(
     payload lands in exactly one slot's list (spans additionally
     recorded) — ink conservation by construction.
     """
+    max_rows = _limit(limits, "max_rows", 2_000)
+    max_columns = _limit(limits, "max_columns", 256)
+    max_cells = _limit(limits, "max_occupancy_cells", 100_000)
+    max_iterations = _limit(limits, "max_iterations", 32)
+    max_comparisons = _limit(limits, "max_pairwise_comparisons", 1_000_000)
+    if len(row_boxes) > max_rows:
+        return {"slots": [], "assign": [], "spans": [], "resource_failure": _unsafe(
+            "max_rows", max_rows, len(row_boxes), "preflight",
+        )}
+    total_boxes = sum(len(items) for items in row_boxes)
+    if total_boxes > max_cells:
+        return {"slots": [], "assign": [], "spans": [], "resource_failure": _unsafe(
+            "max_occupancy_cells", max_cells, total_boxes, "preflight",
+        )}
+    coordinates = [value for row in row_boxes for x0, x1, _ in row for value in (x0, x1)]
+    if any(not math.isfinite(float(value)) for value in coordinates):
+        return {
+            "slots": [],
+            "assign": [],
+            "spans": [],
+            "resource_failure": {
+                "code": "TABLE_GEOMETRY_INVALID",
+                "stage": "preflight",
+                "reason": "non-finite box coordinate",
+                "recoverable": False,
+            },
+        }
     runs_per_row = [merge_runs(items) for items in row_boxes]
+    estimated_gaps = sum(len(row_gaps(runs)) for runs in runs_per_row)
+    estimated_comparisons = estimated_gaps * max(total_boxes - 1, 0)
+    if estimated_comparisons > max_comparisons:
+        return {"slots": [], "assign": [], "spans": [], "resource_failure": _unsafe(
+            "max_pairwise_comparisons", max_comparisons,
+            estimated_comparisons, "gap_filter",
+        )}
     rule_sigs: list[list[float]] = []
     for ri in range(len(row_boxes)):
         if row_rule_xs and ri < len(row_rule_xs):
@@ -201,6 +269,14 @@ def infer_slots(
     edges = [float(x_lo)] + mids + [float(x_hi)]
     slots = [(edges[i], edges[i + 1]) for i in range(len(edges) - 1)
              if edges[i + 1] > edges[i]]
+    if len(slots) > max_columns:
+        return {"slots": [], "assign": [], "spans": [], "resource_failure": _unsafe(
+            "max_columns", max_columns, len(slots), "boundary_inference",
+        )}
+    if len(row_boxes) * len(slots) > max_cells:
+        return {"slots": [], "assign": [], "spans": [], "resource_failure": _unsafe(
+            "max_occupancy_cells", max_cells, len(row_boxes) * len(slots), "occupancy",
+        )}
 
     assign: list[list[list]] = [[[] for _ in slots] for _ in row_boxes]
     spans: list[tuple[int, int, int]] = []
@@ -227,7 +303,13 @@ def infer_slots(
                 spans.append((ri, lo, hi - lo + 1))
 
     # Iterative sub-columns: a slot that recurrently subdivides splits.
+    iterations = 0
     while True:
+        if iterations >= max_iterations:
+            return {"slots": [], "assign": [], "spans": [], "resource_failure": _unsafe(
+                "max_iterations", max_iterations, iterations, "subdivision",
+            )}
+        iterations += 1
         split_done = False
         for si in range(len(slots)):
             if _try_sub_split(row_boxes, slots, assign, spans, si, tol,

@@ -1400,6 +1400,9 @@ def capture_page(
         dict_blocks_json=_canonical(_safe_text_blocks(dict_blocks)),
         words_json=_canonical(word_rows),
         math_depth_limit=(limits.max_math_depth if limits is not None else None),
+        table_reconstruction_limits=(
+            limits.table_reconstruction_limits() if limits is not None else None
+        ),
     )
 
 

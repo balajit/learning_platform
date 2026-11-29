@@ -8,12 +8,19 @@ adopt the contract without changing compatibility projections.
 from __future__ import annotations
 
 import json
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, replace
 from enum import StrEnum
-from typing import TYPE_CHECKING
 
-if TYPE_CHECKING:
-    from collections.abc import Iterable
+from learning_platform.pipeline.document.table_contracts import (
+    ContractValidation,
+    FlowAssignment,
+    LogicalCoordinateCoverage,
+    OwnershipScope,
+    PhysicalLogicalMapping,
+    SourceOwnershipAssignment,
+    validate_contracts,
+)
 
 
 class CellState(StrEnum):
@@ -36,6 +43,121 @@ class ProvenanceKind(StrEnum):
     INFERRED = "inferred"
     COMPATIBILITY = "compatibility"
     UNRESOLVED = "unresolved"
+
+
+class TableOutcome(StrEnum):
+    """Total outcome vocabulary for reconciled table structures."""
+
+    ACCEPTED = "accepted"
+    UNRESOLVED = "unresolved"
+    UNSUPPORTED = "unsupported"
+    DEGRADED = "degraded"
+    UNVERIFIED = "unverified"
+    RESOURCE_UNSAFE = "resource_unsafe"
+
+
+class EvidenceKind(StrEnum):
+    """Structural evidence types shared by table detector paths."""
+
+    LATTICE = "lattice"
+    RULE_INTERSECTION = "rule_intersection"
+    RULE_TILE = "rule_tile"
+    TEXT_ALIGNMENT = "text_alignment"
+    TEXT_GUTTER = "text_gutter"
+    ROW_BAND = "row_band"
+
+
+@dataclass(frozen=True, slots=True)
+class BoundaryEvidence:
+    """One immutable, source-linked boundary observation."""
+
+    axis: str
+    coordinate: float
+    start: float
+    end: float
+    kind: EvidenceKind | str
+    source_id: str | None = None
+    confidence: float = 0.0
+
+    def __post_init__(self) -> None:
+        if self.axis not in {"x", "y"}:
+            raise ValueError("boundary evidence axis must be 'x' or 'y'")
+        if self.start > self.end:
+            raise ValueError("boundary evidence interval is reversed")
+        if not 0.0 <= float(self.confidence) <= 1.0:
+            raise ValueError("boundary evidence confidence must be between 0 and 1")
+        object.__setattr__(self, "coordinate", float(self.coordinate))
+        object.__setattr__(self, "start", float(self.start))
+        object.__setattr__(self, "end", float(self.end))
+        object.__setattr__(self, "kind", EvidenceKind(self.kind))
+        object.__setattr__(self, "confidence", float(self.confidence))
+
+    def to_dict(self) -> dict[str, object]:
+        return _serialize(self)  # type: ignore[return-value]
+
+    def to_json(self) -> str:
+        return json.dumps(self.to_dict(), sort_keys=True, separators=(",", ":"))
+
+
+@dataclass(frozen=True, slots=True)
+class TableCandidateEvidence:
+    """Detector candidate evidence before reconciliation makes it authoritative."""
+
+    candidate_id: str
+    bbox: tuple[float, float, float, float]
+    evidence: tuple[BoundaryEvidence, ...] = ()
+    source_methods: tuple[str, ...] = ()
+    ambiguous: bool = False
+    status: str = "accepted"
+    rows: int = 0
+    columns: int = 0
+
+    def __post_init__(self) -> None:
+        if len(self.bbox) != 4:
+            raise ValueError("table candidate bbox must contain four coordinates")
+        object.__setattr__(self, "bbox", tuple(float(value) for value in self.bbox))
+        object.__setattr__(self, "evidence", tuple(self.evidence))
+        object.__setattr__(self, "source_methods", tuple(dict.fromkeys(self.source_methods)))
+        object.__setattr__(self, "status", str(self.status))
+        object.__setattr__(self, "rows", int(self.rows))
+        object.__setattr__(self, "columns", int(self.columns))
+
+    def to_dict(self) -> dict[str, object]:
+        return _serialize(self)  # type: ignore[return-value]
+
+    def to_json(self) -> str:
+        return json.dumps(self.to_dict(), sort_keys=True, separators=(",", ":"))
+
+def candidate_from_observation(observation: Mapping[str, object]) -> TableCandidateEvidence:
+    """Normalize a detector observation into immutable candidate evidence."""
+    raw_bbox = observation.get("bbox")
+    if not isinstance(raw_bbox, (tuple, list)) or len(raw_bbox) != 4:
+        raise ValueError("table candidate observation requires a four-value bbox")
+    raw_evidence = observation.get("boundary_evidence") or observation.get("evidence") or ()
+    evidence = tuple(
+        BoundaryEvidence(**item)
+        for item in raw_evidence
+        if isinstance(item, Mapping)
+    )
+    strategy = str(observation.get("strategy") or "unknown")
+    methods = observation.get("source_methods") or (strategy,)
+    candidate_id = str(observation.get("candidate_id") or "")
+    if not candidate_id:
+        candidate_id = f"{strategy}:{tuple(float(value) for value in raw_bbox)}"
+    diagnostics = observation.get("diagnostics") or ()
+    return TableCandidateEvidence(
+        candidate_id=candidate_id,
+        bbox=tuple(float(value) for value in raw_bbox),
+        evidence=evidence,
+        source_methods=tuple(str(method) for method in methods),
+        ambiguous=(
+            str(observation.get("status")) in {"proposed", "error"}
+            or any("ambiguous" in str(item) for item in diagnostics)
+        ),
+        status=str(observation.get("status") or "accepted"),
+        rows=int(observation.get("rows", 0) or 0),
+        columns=int(observation.get("columns", 0) or 0),
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -112,6 +234,9 @@ class TopologyFinding:
     def __post_init__(self) -> None:
         object.__setattr__(self, "coordinates", tuple(int(value) for value in self.coordinates))
 
+    def to_dict(self) -> dict[str, object]:
+        return _serialize(self)  # type: ignore[return-value]
+
 
 @dataclass(frozen=True, slots=True)
 class TableTopology:
@@ -126,11 +251,38 @@ class TableTopology:
     findings: tuple[TopologyFinding, ...] = ()
     coordinate_dispositions: tuple[tuple[int, int, str], ...] = ()
     physical_dispositions: tuple[tuple[int, int, str], ...] = ()
+    outcome: TableOutcome | str = TableOutcome.ACCEPTED
+    candidate_id: str = ""
+    evidence: tuple[BoundaryEvidence, ...] = ()
+    source_methods: tuple[str, ...] = ()
+    source_assignments: tuple[tuple[str, int, int], ...] = ()
+    ownership_dispositions: tuple[tuple[str, str], ...] = ()
+    obligations: tuple[tuple[str, str], ...] = ()
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "cells", tuple(self.cells))
         object.__setattr__(self, "physical_cells", tuple(self.physical_cells))
         object.__setattr__(self, "findings", tuple(self.findings))
+        object.__setattr__(self, "outcome", TableOutcome(self.outcome))
+        object.__setattr__(self, "evidence", tuple(self.evidence))
+        object.__setattr__(self, "source_methods", tuple(dict.fromkeys(self.source_methods)))
+        object.__setattr__(
+            self,
+            "source_assignments",
+            tuple((str(source), int(row), int(column))
+                  for source, row, column in self.source_assignments),
+        )
+        object.__setattr__(
+            self,
+            "ownership_dispositions",
+            tuple((str(source), str(disposition))
+                  for source, disposition in self.ownership_dispositions),
+        )
+        object.__setattr__(
+            self,
+            "obligations",
+            tuple((str(name), str(status)) for name, status in self.obligations),
+        )
         object.__setattr__(self, "coordinate_dispositions",
                            tuple(tuple(item) for item in self.coordinate_dispositions))
         object.__setattr__(self, "physical_dispositions",
@@ -170,7 +322,8 @@ def _serialize(value: object) -> object:
         return [_serialize(item) for item in value]
     if isinstance(value, list):
         return [_serialize(item) for item in value]
-    if isinstance(value, (PhysicalTableCell, LogicalTableCell, MergeProvenance,
+    if isinstance(value, (BoundaryEvidence, TableCandidateEvidence,
+                          PhysicalTableCell, LogicalTableCell, MergeProvenance,
                           TopologyFinding, TableTopology, TopologyValidation)):
         return {
             name: _serialize(getattr(value, name))
@@ -219,6 +372,36 @@ def _with_dispositions(topology: TableTopology) -> TableTopology:
         coordinate_dispositions=tuple(coordinates),
         physical_dispositions=physical,
     )
+
+
+def _source_contract(
+    physical_cells: tuple[PhysicalTableCell, ...],
+    logical_cells: tuple[LogicalTableCell, ...],
+) -> tuple[
+    tuple[tuple[str, int, int], ...],
+    tuple[tuple[str, str], ...],
+    tuple[tuple[str, str], ...],
+]:
+    """Build deterministic source ownership and obligation records."""
+    assignments = tuple(
+        (reference, cell.row, cell.column)
+        for cell in physical_cells
+        for reference in cell.source_references
+    )
+    dispositions = tuple(
+        (source, "owned")
+        for source in dict.fromkeys(item[0] for item in assignments)
+    )
+    obligations = (
+        ("physical_observations", "satisfied" if physical_cells else "unresolved"),
+        (
+            "logical_coverage",
+            "unresolved"
+            if any(cell.state is CellState.UNRESOLVED for cell in logical_cells)
+            else "satisfied",
+        ),
+    )
+    return assignments, dispositions, obligations
 
 
 def _validate_dispositions(
@@ -286,6 +469,271 @@ def _validate_dispositions(
             ))
 
 
+def _validate_reconciliation_contract(
+    topology: TableTopology,
+    findings: list[TopologyFinding],
+) -> None:
+    """Validate explicit source ownership and reconciliation obligations."""
+    known_sources = {
+        reference
+        for cell in (*topology.physical_cells, *topology.cells)
+        for reference in cell.source_references
+    }
+    assignments: dict[str, list[tuple[int, int]]] = {}
+    for source, row, column in topology.source_assignments:
+        coordinate = (row, column)
+        assignments.setdefault(source, []).append(coordinate)
+        if source not in known_sources:
+            findings.append(TopologyFinding(
+                "unknown_source_assignment",
+                "source assignment references an unknown source record",
+                coordinate,
+                unresolved=True,
+            ))
+        if not _in_bounds(row, column, topology.rows, topology.columns):
+            findings.append(TopologyFinding(
+                "source_assignment_out_of_bounds",
+                "source assignment is outside the topology grid",
+                coordinate,
+            ))
+    for _source, coordinates in sorted(assignments.items()):
+        if len(set(coordinates)) > 1:
+            findings.append(TopologyFinding(
+                "duplicate_source_assignment",
+                "one source record is assigned to multiple logical owners",
+                coordinates[0],
+            ))
+
+    dispositions = dict(topology.ownership_dispositions)
+    for source in sorted(assignments):
+        if source not in dispositions:
+            findings.append(TopologyFinding(
+                "missing_source_ownership_disposition",
+                "source assignment has no ownership disposition",
+                (),
+                unresolved=True,
+            ))
+    allowed_dispositions = {"owned", "unassigned", "ambiguous", "unsupported"}
+    for source, disposition in topology.ownership_dispositions:
+        if disposition not in allowed_dispositions:
+            findings.append(TopologyFinding(
+                "invalid_source_ownership_disposition",
+                "unsupported source ownership disposition",
+                (),
+            ))
+        if source not in known_sources:
+            findings.append(TopologyFinding(
+                "unknown_source_ownership_disposition",
+                "ownership disposition references an unknown source record",
+                (),
+                unresolved=True,
+            ))
+
+    allowed_obligations = {"required", "satisfied", "unresolved", "not_applicable"}
+    for _name, status in topology.obligations:
+        if status not in allowed_obligations:
+            findings.append(TopologyFinding(
+                "invalid_reconciliation_obligation",
+                "unsupported reconciliation obligation status",
+                (),
+            ))
+
+
+def table_outcome(
+    topology: TableTopology,
+    validation: TopologyValidation | None = None,
+) -> TableOutcome:
+    """Return the total canonical outcome for a reconciled topology."""
+    if topology.outcome is not TableOutcome.ACCEPTED:
+        return topology.outcome
+    if topology.status == "unsupported":
+        return TableOutcome.UNSUPPORTED
+    if topology.status in {"unresolved", "degraded", "unverified", "resource_unsafe"}:
+        return TableOutcome(topology.status)
+    if validation is not None and not validation.valid:
+        return TableOutcome.UNRESOLVED
+    return TableOutcome.ACCEPTED
+
+
+def validate_topology_contracts(
+    topology: TableTopology,
+    *,
+    document_id: str = "document",
+) -> ContractValidation:
+    """Validate document/scope ownership and exactly-once source flow."""
+    table_id = topology.candidate_id or "table:unidentified"
+    scope = OwnershipScope(document_id, f"scope:{table_id}", table_id)
+    mappings: list[PhysicalLogicalMapping] = []
+    coverage: list[LogicalCoordinateCoverage] = []
+    source_atoms: set[str] = set()
+    for cell in topology.cells:
+        logical_id = f"{table_id}/logical/{cell.row}.{cell.column}"
+        for physical_row, physical_column in cell.physical_cells:
+            physical_id = f"{table_id}/physical/{physical_row}.{physical_column}"
+            mappings.append(PhysicalLogicalMapping(
+                mapping_id=f"{logical_id}/{physical_id}",
+                scope_id=scope.scope_id,
+                table_id=table_id,
+                physical_observation_id=physical_id,
+                logical_cell_id=logical_id,
+                role=(
+                    "continuation"
+                    if (physical_row, physical_column) != (cell.row, cell.column)
+                    else "origin"
+                ),
+                coverage_role=cell.state.value,
+            ))
+            coverage.append(LogicalCoordinateCoverage(
+                coverage_id=f"{table_id}/coverage/{cell.row}.{cell.column}/{physical_row}.{physical_column}",
+                scope_id=scope.scope_id,
+                table_id=table_id,
+                row=cell.row,
+                column=cell.column,
+                state=cell.state.value,
+                logical_cell_id=logical_id,
+                physical_observation_id=physical_id,
+            ))
+        source_atoms.update(cell.source_references)
+    flow = tuple(
+        FlowAssignment(
+            assignment_id=f"{scope.scope_id}/flow/{source}",
+            document_id=document_id,
+            source_atom_id=source,
+            scope_id=scope.scope_id,
+            representation="canonical_table",
+            target_id=table_id,
+        )
+        for source in sorted(source_atoms)
+    )
+    ownership = tuple(
+        SourceOwnershipAssignment(
+            assignment_id=f"{scope.scope_id}/ownership/{source}",
+            source_atom_id=source,
+            scope_id=scope.scope_id,
+            candidate_id=table_id,
+            state="final",
+            owner_kind="canonical_table",
+        )
+        for source in sorted(source_atoms)
+    )
+    return validate_contracts(
+        scope,
+        tuple(mappings),
+        tuple(coverage),
+        flow,
+        ownership,
+    )
+
+
+def reconcile_table_candidates(
+    candidates: tuple[TableCandidateEvidence, ...],
+    *,
+    rows: int,
+    columns: int,
+    cells: tuple[LogicalTableCell, ...] = (),
+    physical_cells: tuple[PhysicalTableCell, ...] = (),
+) -> TableTopology:
+    """Reconcile normalized detector candidates into one topology outcome.
+
+    Detector candidates are evidence, not canonical authority. A missing
+    candidate, an ambiguous candidate set, or an alignment candidate without
+    independent row and column evidence remains explicit and non-successful.
+    """
+    ordered = tuple(sorted(candidates, key=lambda item: item.candidate_id))
+    if not ordered:
+        return TableTopology(
+            rows=rows,
+            columns=columns,
+            cells=cells,
+            physical_cells=physical_cells,
+            status="unverified",
+            outcome=TableOutcome.UNVERIFIED,
+            findings=(TopologyFinding(
+                "no_table_candidate",
+                "no detector candidate was available for reconciliation",
+                unresolved=True,
+            ),),
+        )
+    if (
+        len(ordered) > 1
+        or any(candidate.ambiguous or candidate.status in {"proposed", "error"}
+               for candidate in ordered)
+    ):
+        return TableTopology(
+            rows=rows,
+            columns=columns,
+            cells=cells,
+            physical_cells=physical_cells,
+            status="unresolved",
+            outcome=TableOutcome.UNRESOLVED,
+            candidate_id=ordered[0].candidate_id,
+            evidence=ordered[0].evidence,
+            source_methods=ordered[0].source_methods,
+            findings=(TopologyFinding(
+                "candidate_reconciliation_ambiguous",
+                "detector candidates do not establish one authoritative structure",
+                unresolved=True,
+            ),),
+        )
+
+    candidate = ordered[0]
+    has_row_evidence = any(
+        item.axis == "y" or item.kind is EvidenceKind.ROW_BAND
+        for item in candidate.evidence
+    )
+    has_column_evidence = any(
+        item.axis == "x"
+        or item.kind in {
+            EvidenceKind.TEXT_ALIGNMENT,
+            EvidenceKind.TEXT_GUTTER,
+            EvidenceKind.RULE_TILE,
+        }
+        for item in candidate.evidence
+    )
+    if "alignment" in candidate.source_methods and not (
+        has_row_evidence and has_column_evidence
+    ):
+        return TableTopology(
+            rows=rows,
+            columns=columns,
+            cells=cells,
+            physical_cells=physical_cells,
+            status="unresolved",
+            outcome=TableOutcome.UNRESOLVED,
+            candidate_id=candidate.candidate_id,
+            evidence=candidate.evidence,
+            source_methods=candidate.source_methods,
+            findings=(TopologyFinding(
+                "insufficient_alignment_evidence",
+                "alignment candidates require independent row and column evidence",
+                unresolved=True,
+            ),),
+        )
+
+    source_assignments, ownership_dispositions, obligations = _source_contract(
+        physical_cells, cells,
+    )
+    topology = TableTopology(
+        rows=rows,
+        columns=columns,
+        cells=cells,
+        physical_cells=physical_cells,
+        candidate_id=candidate.candidate_id,
+        evidence=candidate.evidence,
+        source_methods=candidate.source_methods,
+        source_assignments=source_assignments,
+        ownership_dispositions=ownership_dispositions,
+        obligations=obligations,
+    )
+    validation = validate_table_topology(topology)
+    return replace(
+        topology,
+        status="valid" if validation.valid else "unresolved",
+        outcome=TableOutcome.ACCEPTED if validation.valid else TableOutcome.UNRESOLVED,
+        findings=validation.findings,
+    )
+
+
 def validate_table_topology(topology: TableTopology) -> TopologyValidation:
     """Validate bounds, ownership, merges, overlaps, and unresolved evidence.
 
@@ -297,6 +745,7 @@ def validate_table_topology(topology: TableTopology) -> TopologyValidation:
     rows, columns = topology.rows, topology.columns
 
     _validate_dispositions(topology, findings)
+    _validate_reconciliation_contract(topology, findings)
 
     if rows < 1:
         findings.append(TopologyFinding("invalid_dimensions", "rows must be positive", (rows,)))
@@ -434,6 +883,9 @@ def topology_from_legacy_grid(
     provenance: ProvenanceKind | str = ProvenanceKind.COMPATIBILITY,
     cell_source_references: dict[tuple[int, int], tuple[str, ...]] | None = None,
     cell_bboxes: dict[tuple[int, int], tuple[float, float, float, float]] | None = None,
+    candidate_id: str = "",
+    evidence: tuple[BoundaryEvidence, ...] = (),
+    source_methods: tuple[str, ...] = ("legacy_grid",),
 ) -> TableTopology:
     """Adapt grid fields while retaining optional source-linked observations.
 
@@ -497,11 +949,22 @@ def topology_from_legacy_grid(
                     reason="compatibility span projection",
                 ) if rowspan > 1 or colspan > 1 else None),
             ))
+    physical_cells = tuple(physical)
+    logical_cells = tuple(cells_out)
+    source_assignments, ownership_dispositions, obligations = _source_contract(
+        physical_cells, logical_cells,
+    )
     topology = _with_dispositions(TableTopology(
         rows=rows,
         columns=columns,
-        cells=tuple(cells_out),
-        physical_cells=tuple(physical),
+        cells=logical_cells,
+        physical_cells=physical_cells,
+        candidate_id=candidate_id,
+        evidence=evidence,
+        source_methods=source_methods,
+        source_assignments=source_assignments,
+        ownership_dispositions=ownership_dispositions,
+        obligations=obligations,
     ))
     validation = validate_table_topology(topology)
     return TableTopology(
@@ -514,6 +977,13 @@ def topology_from_legacy_grid(
         findings=validation.findings,
         coordinate_dispositions=topology.coordinate_dispositions,
         physical_dispositions=topology.physical_dispositions,
+        outcome=(TableOutcome.ACCEPTED if validation.valid else TableOutcome.UNRESOLVED),
+        candidate_id=topology.candidate_id,
+        evidence=topology.evidence,
+        source_methods=topology.source_methods,
+        source_assignments=topology.source_assignments,
+        ownership_dispositions=topology.ownership_dispositions,
+        obligations=topology.obligations,
     )
 
 
@@ -522,6 +992,9 @@ def topology_from_native_table(
     *,
     compatibility_colspans: tuple[tuple[int, int, int], ...] = (),
     compatibility_rowspans: tuple[tuple[int, int, int], ...] = (),
+    candidate_id: str = "",
+    evidence: tuple[BoundaryEvidence, ...] = (),
+    source_methods: tuple[str, ...] = ("native_table",),
 ) -> TableTopology:
     """Build topology from captured physical cells without inventing merges."""
     rows = int(getattr(table, "row_count", 0) or 0)
@@ -595,12 +1068,23 @@ def topology_from_native_table(
             "resolved span proposals were retained separately and not asserted as native merges",
             unresolved=True,
         ))
+    physical_cells = tuple(physical)
+    logical_cells = tuple(cells_out)
+    source_assignments, ownership_dispositions, obligations = _source_contract(
+        physical_cells, logical_cells,
+    )
     topology = _with_dispositions(TableTopology(
         rows=rows,
         columns=columns,
-        cells=tuple(cells_out),
-        physical_cells=tuple(physical),
+        cells=logical_cells,
+        physical_cells=physical_cells,
         findings=tuple(findings),
+        candidate_id=candidate_id,
+        evidence=evidence,
+        source_methods=source_methods,
+        source_assignments=source_assignments,
+        ownership_dispositions=ownership_dispositions,
+        obligations=obligations,
     ))
     validation = validate_table_topology(topology)
     return TableTopology(
@@ -613,6 +1097,13 @@ def topology_from_native_table(
         findings=validation.findings,
         coordinate_dispositions=topology.coordinate_dispositions,
         physical_dispositions=topology.physical_dispositions,
+        outcome=(TableOutcome.ACCEPTED if validation.valid else TableOutcome.UNRESOLVED),
+        candidate_id=topology.candidate_id,
+        evidence=topology.evidence,
+        source_methods=topology.source_methods,
+        source_assignments=topology.source_assignments,
+        ownership_dispositions=topology.ownership_dispositions,
+        obligations=topology.obligations,
     )
 
 

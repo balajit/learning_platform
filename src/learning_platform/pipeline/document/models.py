@@ -358,6 +358,9 @@ class TableCandidateObservation(BaseModel):
     confidence: float | None = None
     cells: list[list[str]] = Field(default_factory=list)
     diagnostics: list[str] = Field(default_factory=list)
+    candidate_id: str = ""
+    source_methods: list[str] = Field(default_factory=list)
+    boundary_evidence: list[dict] = Field(default_factory=list)
 
 
 class PageLayout(BaseModel):
@@ -374,6 +377,9 @@ class PageLayout(BaseModel):
     findings: list[RegionFinding] = Field(default_factory=list)
     census: PageCensus | None = None
     table_candidate_observations: list[TableCandidateObservation] = Field(default_factory=list)
+    table_candidate_evidence: list[dict] = Field(default_factory=list)
+    table_candidate_reconciliation: list[dict] = Field(default_factory=list)
+    table_reconstruction_limits: dict[str, int] = Field(default_factory=dict)
     grid_col_bands: list[tuple[float, float]] = Field(default_factory=list)
     grid_n_rows: int = 0
     grid_med_h: float = DEGENERATE_MED_H_PT

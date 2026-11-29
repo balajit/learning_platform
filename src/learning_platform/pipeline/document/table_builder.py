@@ -2130,7 +2130,7 @@ def _split_cell_columns(block, v_rules=None, width=None) -> bool:
 
 
 def _rebuild_inferred_grid(block, h_rules, h_raw, v_rules, layout, snap,
-                         edge_tol, frames=None, page=None) -> bool:
+                          edge_tol, frames=None, page=None, table_limits=None) -> bool:
     """Rebuild a column-less matrixed group on data-consensus slots.
 
     Gate: ruled rows with zero interior verticals (columns have no ink).
@@ -2483,8 +2483,21 @@ def _rebuild_inferred_grid(block, h_rules, h_raw, v_rules, layout, snap,
     for _t, _b, _ in rows:
         row_rule_xs.append(_level_edges.get(_t, [])
                            + _level_edges.get(_b, []))
-    res = _ig.infer_slots(row_boxes, min(xs), max(xs), edge_tol,
-                          row_rule_xs=row_rule_xs)
+    res = _ig.infer_slots(
+        row_boxes,
+        min(xs),
+        max(xs),
+        edge_tol,
+        row_rule_xs=row_rule_xs,
+        limits=table_limits,
+    )
+    if res.get("resource_failure"):
+        mg.audit["resource_unsafe"] = dict(res["resource_failure"])
+        mg.audit["rebuild"] = {
+            **dict(mg.audit.get("rebuild") or {}),
+            "outcome": "resource_unsafe",
+        }
+        return False
     slots = res["slots"]
     if len(slots) < 2:
         return False  # no columns evidenced: keep the verified grid

@@ -154,3 +154,23 @@ def test_negative_limits_are_rejected() -> None:
         assert "max_pages" in str(exc)
     else:
         raise AssertionError("negative extraction limit was accepted")
+
+
+def test_table_reconstruction_limits_are_configurable_and_bounded() -> None:
+    limits = ExtractionLimits(
+        max_table_candidates=3,
+        max_table_rows=4,
+        max_table_columns=5,
+        max_table_occupancy_cells=20,
+        max_table_reconstruction_iterations=6,
+        max_table_pairwise_comparisons=100,
+    ).table_reconstruction_limits()
+
+    assert limits.as_dict() == {
+        "max_candidates": 3,
+        "max_rows": 4,
+        "max_columns": 5,
+        "max_occupancy_cells": 20,
+        "max_iterations": 6,
+        "max_pairwise_comparisons": 100,
+    }

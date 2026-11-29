@@ -14,6 +14,10 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from learning_platform.pipeline.document.extraction.limits import (  # noqa: TC001
+    TableReconstructionLimits,
+)
+
 BBox = tuple[float, float, float, float]
 Point = tuple[float, float]
 Matrix = tuple[float, float, float, float, float, float]
@@ -454,6 +458,7 @@ class PageExtractionContext(EvidenceModel):
     dict_blocks_json: str = Field(repr=False)
     words_json: str = Field(repr=False)
     math_depth_limit: int | None = None
+    table_reconstruction_limits: TableReconstructionLimits | None = None
 
     def dict_blocks(self) -> list[dict[str, Any]]:
         value = json.loads(self.dict_blocks_json)

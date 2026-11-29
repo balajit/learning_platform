@@ -149,6 +149,9 @@ def _alignment_proposal(
     if (x1 - x0) <= 0 or (y1 - y0) <= 0:
         return None
     return {
+        "candidate_id": (
+            f"text-alignment:{tuple(round(value, 3) for value in (x0, y0, x1, y1))}"
+        ),
         "bbox": (x0, y0, x1, y1),
         "rows": len(row_clusters),
         "cols": len(clusters),
@@ -161,6 +164,33 @@ def _alignment_proposal(
         ],
         "evidence": ["repeated-text-column-centers", "repeated-text-row-centers",
                      "local-text-geometry"],
+        "source_methods": ["alignment"],
+        "boundary_evidence": [
+            *[
+                {
+                    "axis": "x",
+                    "coordinate": sum(cluster) / len(cluster),
+                    "start": y0,
+                    "end": y1,
+                    "kind": "text_gutter",
+                    "source_id": None,
+                    "confidence": min(1.0, len(cluster) / len(selected)),
+                }
+                for cluster in clusters
+            ],
+            *[
+                {
+                    "axis": "y",
+                    "coordinate": sum(row) / len(row),
+                    "start": x0,
+                    "end": x1,
+                    "kind": "row_band",
+                    "source_id": None,
+                    "confidence": min(1.0, len(row) / len(selected)),
+                }
+                for row in row_clusters
+            ],
+        ],
         "confidence": min(1.0, 0.35 + 0.1 * len(clusters) + 0.1 * len(row_clusters)),
     }
 

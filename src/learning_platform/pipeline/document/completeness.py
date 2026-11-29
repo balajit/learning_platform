@@ -525,6 +525,7 @@ def _layout_topology_accounting(
         table_id = f"page/{page_number}/table/{table_index}"
         table_index += 1
         topology_status = str(topology.get("status", "valid"))
+        topology_outcome = str(topology.get("outcome", "accepted"))
         if topology_status != "valid":
             reason = (
                 f"topology status is {topology_status}: "
@@ -541,6 +542,28 @@ def _layout_topology_accounting(
             })
             findings.append(_finding(
                 "table_topology_validation", "failed", page_number, table_id,
+            ))
+        elif topology_outcome != "accepted":
+            outcome_state = {
+                "unsupported": "unsupported",
+                "degraded": "degraded",
+                "unverified": "unresolved",
+                "resource_unsafe": "failed",
+                "unresolved": "unresolved",
+            }.get(topology_outcome, "unresolved")
+            reason = f"table topology outcome is {topology_outcome}"
+            rows.append(_accounting(
+                "canonical", "table_topology", table_id, outcome_state, reason,
+                target_id=table_id,
+            ))
+            if outcome_state in {"unresolved", "degraded", "failed"}:
+                unresolved.append({
+                    "page": page_number,
+                    "table": table_id,
+                    "reason": reason,
+                })
+            findings.append(_finding(
+                "table_topology_outcome", "failed", page_number, table_id,
             ))
         for row, column, disposition in topology.get("coordinate_dispositions") or ():
             state = outcome(str(disposition), physical=False)

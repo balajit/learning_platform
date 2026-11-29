@@ -2,13 +2,20 @@
 
 from learning_platform.pipeline.document.extraction import RawTable, RawTableCell, SourceReference
 from learning_platform.pipeline.document.table_topology import (
+    BoundaryEvidence,
     CellState,
+    EvidenceKind,
     LogicalTableCell,
     MergeProvenance,
     PhysicalTableCell,
     ProvenanceKind,
+    TableCandidateEvidence,
+    TableOutcome,
     TableTopology,
     TopologyFinding,
+    candidate_from_observation,
+    reconcile_table_candidates,
+    table_outcome,
     validate_table_topology,
 )
 
@@ -625,6 +632,7 @@ def test_ambiguous_native_match_is_unresolved_at_emission_boundary() -> None:
     _attach_table_topologies(layout, native_tables=(native(0), native(1)))
 
     assert block.table_topology["status"] == "unresolved"
+    assert block.table_topology["outcome"] == "unresolved"
     assert block.table_topology["observation_status"] == "ambiguous_native_match"
     assert _emit_table(block)["metadata"]["topology_outcome"] == "preserved_unresolved"
 
@@ -662,3 +670,185 @@ def test_public_and_compatibility_topology_attachers_are_equivalent() -> None:
     assert public.columns[0].blocks[0].table_topology == (
         compatibility.columns[0].blocks[0].table_topology
     )
+
+
+def test_immutable_candidate_and_boundary_evidence_serializes_deterministically() -> None:
+    boundary = BoundaryEvidence(
+        axis="x",
+        coordinate=25,
+        start=10,
+        end=90,
+        kind=EvidenceKind.TEXT_GUTTER,
+        source_id="page/1/span/4",
+        confidence=0.75,
+    )
+    candidate = TableCandidateEvidence(
+        candidate_id="candidate-1",
+        bbox=(10, 10, 90, 50),
+        evidence=(boundary,),
+        source_methods=("alignment", "alignment"),
+        ambiguous=True,
+    )
+
+    assert candidate.source_methods == ("alignment",)
+    assert candidate.bbox == (
+        10.0, 10.0, 90.0, 50.0,
+    )
+    assert boundary.kind is EvidenceKind.TEXT_GUTTER
+    assert candidate.to_json() == candidate.to_json()
+    assert '"source_id":"page/1/span/4"' in candidate.to_json()
+
+
+def test_detector_observation_normalizes_to_immutable_candidate_evidence() -> None:
+    candidate = candidate_from_observation({
+        "strategy": "text-alignment",
+        "status": "proposed",
+        "bbox": (0, 0, 100, 100),
+        "boundary_evidence": [{
+            "axis": "y",
+            "coordinate": 50,
+            "start": 0,
+            "end": 100,
+            "kind": "row_band",
+            "confidence": 0.8,
+        }],
+    })
+
+    assert candidate.candidate_id.startswith("text-alignment:")
+    assert candidate.ambiguous
+    assert candidate.evidence[0].kind is EvidenceKind.ROW_BAND
+
+
+def test_source_assignments_and_obligations_are_validated() -> None:
+    topology = TableTopology(
+        rows=1,
+        columns=2,
+        physical_cells=(
+            PhysicalTableCell(
+                row=0,
+                column=0,
+                source_references=("source/a",),
+            ),
+            PhysicalTableCell(
+                row=0,
+                column=1,
+                source_references=("source/b",),
+            ),
+        ),
+        cells=(
+            LogicalTableCell(row=0, column=0, source_references=("source/a",)),
+            LogicalTableCell(row=0, column=1, source_references=("source/b",)),
+        ),
+        source_assignments=(("source/a", 0, 0), ("source/b", 0, 1)),
+        ownership_dispositions=(("source/a", "owned"), ("source/b", "owned")),
+        obligations=(("physical_observations", "satisfied"),),
+    )
+
+    validation = validate_table_topology(topology)
+
+    assert validation.valid
+    assert table_outcome(topology, validation) is TableOutcome.ACCEPTED
+
+
+def test_duplicate_source_assignment_is_unresolved() -> None:
+    topology = TableTopology(
+        rows=1,
+        columns=2,
+        physical_cells=(
+            PhysicalTableCell(row=0, column=0, source_references=("source/a",)),
+            PhysicalTableCell(row=0, column=1, source_references=("source/a",)),
+        ),
+        source_assignments=(("source/a", 0, 0), ("source/a", 0, 1)),
+        ownership_dispositions=(("source/a", "ambiguous"),),
+    )
+
+    validation = validate_table_topology(topology)
+
+    assert not validation.valid
+    assert any(item.code == "duplicate_source_assignment" for item in validation.findings)
+    assert table_outcome(topology, validation) is TableOutcome.UNRESOLVED
+
+
+def test_alignment_candidate_requires_independent_row_and_column_evidence() -> None:
+    candidate = TableCandidateEvidence(
+        candidate_id="borderless-1",
+        bbox=(0, 0, 100, 100),
+        source_methods=("alignment",),
+        evidence=(BoundaryEvidence(
+            axis="x",
+            coordinate=50,
+            start=0,
+            end=100,
+            kind=EvidenceKind.TEXT_GUTTER,
+            confidence=0.9,
+        ),),
+    )
+
+    topology = reconcile_table_candidates((candidate,), rows=2, columns=2)
+
+    assert topology.outcome is TableOutcome.UNRESOLVED
+    assert any(
+        item.code == "insufficient_alignment_evidence"
+        for item in topology.findings
+    )
+
+
+def test_reconciled_hybrid_candidate_is_accepted() -> None:
+    candidate = TableCandidateEvidence(
+        candidate_id="hybrid-1",
+        bbox=(0, 0, 100, 100),
+        source_methods=("lattice", "alignment"),
+        evidence=(
+            BoundaryEvidence(
+                axis="y",
+                coordinate=50,
+                start=0,
+                end=100,
+                kind=EvidenceKind.ROW_BAND,
+                confidence=1.0,
+            ),
+            BoundaryEvidence(
+                axis="x",
+                coordinate=50,
+                start=0,
+                end=100,
+                kind=EvidenceKind.TEXT_GUTTER,
+                confidence=0.8,
+            ),
+        ),
+    )
+
+    topology = reconcile_table_candidates((candidate,), rows=2, columns=2)
+
+    assert topology.status == "valid"
+    assert topology.outcome is TableOutcome.ACCEPTED
+    assert topology.candidate_id == "hybrid-1"
+
+
+def test_table_candidate_budget_produces_resource_unsafe_topology() -> None:
+    from learning_platform.pipeline.document.models import Block, BlockKind, Column, PageLayout
+    from learning_platform.pipeline.document.segment import attach_table_topologies
+
+    block = Block(
+        kind=BlockKind.TABLE,
+        table_rows=1,
+        table_cols=1,
+        table_cells=[["value"]],
+    )
+    layout = PageLayout(
+        page_no=1,
+        width=100.0,
+        height=100.0,
+        table_candidate_observations=[
+            {"strategy": "one", "status": "accepted", "bbox": (0, 0, 10, 10)},
+            {"strategy": "two", "status": "accepted", "bbox": (0, 0, 10, 10)},
+        ],
+        table_reconstruction_limits={"max_candidates": 1},
+        columns=[Column(x0=0.0, x1=100.0, blocks=[block])],
+    )
+
+    attach_table_topologies(layout)
+
+    assert block.table_topology["status"] == "resource_unsafe"
+    assert block.table_topology["outcome"] == "resource_unsafe"
+    assert block.table_topology["findings"][0]["details"]["limit"] == "max_candidates"

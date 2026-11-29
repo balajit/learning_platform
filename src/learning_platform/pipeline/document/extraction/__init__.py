@@ -15,6 +15,7 @@ from learning_platform.pipeline.document.extraction.capture import (
 )
 from learning_platform.pipeline.document.extraction.limits import (
     ExtractionLimits,
+    TableReconstructionLimits,
     limit_failure,
 )
 from learning_platform.pipeline.document.extraction.models import (
@@ -80,6 +81,7 @@ __all__ = [
     "TextRepresentation",
     "TextTransformation",
     "ExtractionLimits",
+    "TableReconstructionLimits",
     "limit_failure",
     "capture_page",
     "capture_document",

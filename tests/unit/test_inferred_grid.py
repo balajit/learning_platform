@@ -92,3 +92,92 @@ def test_rule_edges_anchor_polluted_gutters():
     assert out["spans"] == [], out["spans"]
     flat = [p for row in out["assign"] for slot in row for p in slot]
     assert sorted(flat) == sorted(p for row in rows for _, _, p in row)
+
+
+def test_table_limits_refuse_excess_rows_before_reconstruction():
+    rows = [_row(2, [0.0, 40.0], tag=f"r{i}") for i in range(4)]
+
+    out = ig.infer_slots(
+        rows,
+        -5.0,
+        60.0,
+        tol=4.0,
+        limits={"max_rows": 3},
+    )
+
+    assert out["slots"] == []
+    assert out["resource_failure"]["limit"] == "max_rows"
+    assert out["resource_failure"]["observed"] == 4
+
+
+def test_table_limits_refuse_column_and_occupancy_explosion():
+    rows = [_row(5, [0.0, 20.0, 40.0, 60.0, 80.0]) for _ in range(4)]
+
+    columns = ig.infer_slots(
+        rows,
+        -5.0,
+        100.0,
+        tol=2.0,
+        limits={"max_columns": 2},
+    )
+    occupancy = ig.infer_slots(
+        rows,
+        -5.0,
+        100.0,
+        tol=2.0,
+        limits={"max_occupancy_cells": 3},
+    )
+
+    assert columns["resource_failure"]["limit"] == "max_columns"
+    assert occupancy["resource_failure"]["limit"] == "max_occupancy_cells"
+
+
+def test_table_limits_reject_non_finite_geometry():
+    out = ig.infer_slots(
+        [[(float("nan"), 10.0, "bad")]],
+        0.0,
+        20.0,
+        tol=2.0,
+    )
+
+    assert out["resource_failure"]["code"] == "TABLE_GEOMETRY_INVALID"
+
+
+def test_gap_filter_optimized_output_matches_reference() -> None:
+    runs = [
+        ig.merge_runs(row)
+        for row in [
+            [(0.0, 8.0, "a"), (30.0, 38.0, "b"), (60.0, 68.0, "c")],
+            [(0.0, 8.0, "d"), (45.0, 53.0, "e")],
+            [(0.0, 8.0, "f"), (30.0, 38.0, "g"), (60.0, 68.0, "h")],
+        ]
+    ]
+    boxes = [
+        [(x0, x1, payload) for x0, x1, payload in row]
+        for row in [
+            [(0.0, 8.0, "a"), (30.0, 38.0, "b"), (60.0, 68.0, "c")],
+            [(0.0, 8.0, "d"), (45.0, 53.0, "e")],
+            [(0.0, 8.0, "f"), (30.0, 38.0, "g"), (60.0, 68.0, "h")],
+        ]
+    ]
+
+    expected = []
+    for row_index, row_gaps in enumerate([ig.row_gaps(row) for row in runs]):
+        kept = []
+        for gap_x0, gap_x1 in row_gaps:
+            excluded = False
+            for other_index, items in enumerate(boxes):
+                if other_index == row_index:
+                    continue
+                for x0, x1, _payload in items:
+                    center = (x0 + x1) / 2.0
+                    if gap_x0 < center < gap_x1 and not (x0 <= gap_x0 and x1 >= gap_x1):
+                        excluded = True
+                        break
+                if excluded:
+                    break
+            if not excluded:
+                kept.append((gap_x0 + gap_x1) / 2.0)
+        expected.append(kept)
+
+    assert ig.gap_mids_filtered(runs, boxes) == expected
