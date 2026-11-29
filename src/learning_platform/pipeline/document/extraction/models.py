@@ -199,6 +199,8 @@ class OcrRegionOutcome(EvidenceModel):
     confidence_threshold: float | None = None
     confidence_policy: str | None = None
     low_confidence_count: int = 0
+    native_coverage_area: float | None = None
+    native_coverage_ratio: float | None = None
     transformations: tuple[TextTransformation, ...] = ()
     detail: str | None = None
 

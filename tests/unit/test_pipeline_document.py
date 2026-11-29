@@ -664,7 +664,9 @@ def test_partial_native_coverage_never_promotes_to_native_only() -> None:
 
     assert layout.ocr_region_outcomes
     assert layout.ocr_region_outcomes[0]["reconciliation"] == "unresolved"
-    assert "partial native coverage" in layout.ocr_region_outcomes[0]["detail"]
+    assert "semantic content completeness is unavailable" in (
+        layout.ocr_region_outcomes[0]["detail"]
+    )
 
 
 def test_complete_and_invalid_native_coverage_follow_decision_table() -> None:
@@ -738,8 +740,11 @@ def test_complete_and_invalid_native_coverage_follow_decision_table() -> None:
         [(190.0, 190.0, 199.0, 199.0)],
     )
 
-    assert complete["reconciliation"] == "native_only"
-    assert overlapping["reconciliation"] == "native_only"
+    assert complete["reconciliation"] == "unresolved"
+    assert overlapping["reconciliation"] == "unresolved"
+    assert complete["native_coverage_ratio"] == 1.0
+    assert overlapping["native_coverage_ratio"] == 1.0
+    assert "semantic content completeness is unavailable" in complete["detail"]
     assert invalid["reconciliation"] != "native_only"
     assert zero_coverage["reconciliation"] != "native_only"
     assert non_finite["reconciliation"] != "native_only"
@@ -1000,6 +1005,176 @@ def test_runner_worker_persists_injected_ocr_outcome(tmp_path) -> None:
     assert outcome["status"] == "ocr_completed"
     assert outcome["confidence_policy"] == "retain-with-confidence"
     assert outcome["low_confidence_count"] == 1
+
+
+def test_table_discovery_budget_covers_capture_runner_repair_and_reuse(
+    tmp_path, monkeypatch,
+) -> None:
+    import asyncio
+    import fitz
+    from types import SimpleNamespace
+    from uuid import uuid4
+
+    from learning_platform.pipeline.document import tables as tables_module
+    from learning_platform.pipeline.document.extraction import capture_page
+    from learning_platform.pipeline.document.runner import (
+        _process_unit_pages,
+        extract_page_layout,
+    )
+
+    pdf = tmp_path / "table-budget.pdf"
+    document = fitz.open()
+    page = document.new_page(width=200, height=200)
+    page.insert_text((20, 40), "budget")
+    document.save(pdf)
+    document.close()
+
+    calls = []
+    original = tables_module.inspect_table_regions
+
+    def counted(*args, **kwargs):
+        calls.append(kwargs.copy())
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(tables_module, "inspect_table_regions", counted)
+
+    source = fitz.open(pdf)
+    try:
+        capture_page(source[0], "budget", 1)
+        assert len(calls) == 1
+        calls.clear()
+
+        capture_page(
+            source[0], "budget", 1,
+            table_regions_override=[], table_observations_override=[],
+        )
+        assert calls == []
+
+        layout, _history = extract_page_layout(source[0], str(pdf), max_attempts=3)
+        assert layout.page_no == 1
+        assert len(calls) == 1
+        calls.clear()
+    finally:
+        source.close()
+
+    class _PageRepo:
+        async def upsert_page(self, _process_id, _page_no, **kwargs):
+            self.payload = kwargs["nodes_json"]
+
+    repo = _PageRepo()
+    asyncio.run(_process_unit_pages(
+        SimpleNamespace(), repo, uuid4(),
+        SimpleNamespace(page_start=1, page_end=1, id=uuid4()),
+        str(pdf), ocr=_ConfidenceOcrForRoundTrip(),
+    ))
+    assert len(calls) == 1
+
+
+def test_worker_output_traverses_archive_binding_reload_and_completeness(tmp_path) -> None:
+    import asyncio
+    from types import SimpleNamespace
+    from uuid import uuid4
+
+    from learning_platform.pipeline.document.completeness import verify_completeness
+    from learning_platform.pipeline.document.extraction import load_extraction_archive
+    from learning_platform.pipeline.document.runner import _process_unit_pages
+    from learning_platform.pipeline.document.structure import _archive_binding
+
+    doc, _page = _textless_page_with_image(["Worker archive OCR"])
+    pdf = tmp_path / "worker-archive-ocr.pdf"
+    doc.save(pdf)
+    doc.close()
+
+    class _PageRepo:
+        def __init__(self) -> None:
+            self.payload = None
+
+        async def upsert_page(self, _process_id, _page_no, **kwargs):
+            self.payload = kwargs["nodes_json"]
+
+    repo = _PageRepo()
+    unit = SimpleNamespace(page_start=1, page_end=1, id=uuid4())
+    layouts = asyncio.run(_process_unit_pages(
+        SimpleNamespace(), repo, uuid4(), unit, str(pdf),
+        ocr=_ConfidenceOcrForRoundTrip(),
+    ))
+    assert repo.payload is not None
+
+    binding, archive = _archive_binding(
+        str(pdf), uuid4(),
+        [SimpleNamespace(page_no=1, nodes_json=repo.payload)],
+        layouts,
+    )
+    assert binding is not None
+    assert archive is not None
+    reloaded = load_extraction_archive(
+        __import__("pathlib").Path(f"{pdf}.extraction-archive-{archive.archive_id}"),
+    )
+    outcome = reloaded.evidence.pages[0].ocr_regions[0]
+    report = verify_completeness(
+        reloaded.evidence,
+        layouts,
+        [],
+        archive=reloaded,
+        native_census={1: {}},
+        native_census_status="succeeded",
+    )
+
+    assert outcome.region_id == repo.payload["extraction"]["ocr_regions"][0]["region_id"]
+    assert outcome.status == "ocr_completed"
+    assert outcome.provider == "_ConfidenceOcrForRoundTrip"
+    assert outcome.confidence == 0.1
+    assert outcome.confidence_threshold is not None
+    assert outcome.confidence_policy == "retain-with-confidence"
+    assert outcome.low_confidence_count == 1
+    assert outcome.source_image_reference is not None
+    assert report.ocr_coverage["completed"] == 1
+
+
+def test_worker_archive_path_preserves_provider_failure_as_non_certified(tmp_path) -> None:
+    import asyncio
+    from types import SimpleNamespace
+    from uuid import uuid4
+
+    from learning_platform.pipeline.document.completeness import verify_completeness
+    from learning_platform.pipeline.document.extraction import load_extraction_archive
+    from learning_platform.pipeline.document.runner import _process_unit_pages
+    from learning_platform.pipeline.document.structure import _archive_binding
+
+    doc, _page = _textless_page_with_image(["Worker failure OCR"])
+    pdf = tmp_path / "worker-failure-ocr.pdf"
+    doc.save(pdf)
+    doc.close()
+
+    class _FailingOcr(_ConfidenceOcrForRoundTrip):
+        def ocr_region_with_confidence(self, _image_bytes):
+            raise RuntimeError("provider failure")
+
+    class _PageRepo:
+        async def upsert_page(self, _process_id, _page_no, **kwargs):
+            self.payload = kwargs["nodes_json"]
+
+    repo = _PageRepo()
+    layouts = asyncio.run(_process_unit_pages(
+        SimpleNamespace(), repo, uuid4(),
+        SimpleNamespace(page_start=1, page_end=1, id=uuid4()),
+        str(pdf), ocr=_FailingOcr(),
+    ))
+    binding, archive = _archive_binding(
+        str(pdf), uuid4(),
+        [SimpleNamespace(page_no=1, nodes_json=repo.payload)], layouts,
+    )
+    assert binding is not None and archive is not None
+    reloaded = load_extraction_archive(
+        __import__("pathlib").Path(f"{pdf}.extraction-archive-{archive.archive_id}"),
+    )
+    report = verify_completeness(
+        reloaded.evidence, layouts, [], archive=reloaded,
+        native_census={1: {}}, native_census_status="succeeded",
+    )
+    assert reloaded.evidence.pages[0].ocr_regions[0].status == "ocr_failed"
+    assert report.certification_status.value == "not_certified"
+    assert report.ocr_coverage["failed"] == 1
 
 
 def test_table_lattice_emits_table_node() -> None:

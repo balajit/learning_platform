@@ -174,6 +174,36 @@ def verify_completeness(
         accounting.append(_accounting(
             "native", "census", evidence.document_id, "unavailable", detail,
         ))
+    for failure in evidence.failures:
+        payload = failure.model_dump(mode="json")
+        failed.append({"scope": "document", **payload})
+        findings.append(_finding(
+            "document_failure", "failed", failure.page_number, failure.code,
+        ))
+        accounting.append(_accounting(
+            "document", "failure", failure.element_reference or failure.code,
+            "failed", failure.message,
+        ))
+    for coverage in evidence.coverage:
+        status = coverage.status.value
+        accounting.append(_accounting(
+            "document", coverage.facet, f"{evidence.document_id}/{coverage.facet}",
+            "represented" if status in {"observed", "absent", "partial"}
+            else "unsupported" if status == "unsupported" else "failed",
+            coverage.detail or f"document facet is {status}",
+        ))
+        # Page-level coverage is reconciled by the page loop below so a
+        # missing/partial page is never counted twice. Other failed document
+        # facets are document-scope failures and must affect certification.
+        if status == "failed" and coverage.facet != "pages":
+            failed.append({
+                "scope": "document",
+                "facet": coverage.facet,
+                "reason": coverage.detail or "document facet capture failed",
+            })
+            findings.append(_finding(
+                "document_coverage", "failed", None, coverage.facet,
+            ))
     ocr = {
         "required": 0,
         "completed": 0,

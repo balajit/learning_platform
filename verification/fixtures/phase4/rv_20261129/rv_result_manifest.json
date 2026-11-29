@@ -1,0 +1,85 @@
+{
+  "date": "2026-11-29",
+  "revision": "b04ef50b1aa191c0322da6bf7fbc3e9d5e27039d",
+  "branch": "feat/pdf-extraction-integrity-reconstruction",
+  "scope": "RV-01 through RV-06; R5 excluded",
+  "pre_change": {
+    "revision": "b04ef50b1aa191c0322da6bf7fbc3e9d5e27039d",
+    "command": ".venv/bin/pytest -q tests/unit/test_completeness.py tests/unit/test_document_extraction.py tests/unit/test_pipeline_document.py tests/unit/test_table_regions.py tests/unit/test_table_topology.py tests/unit/test_table_contracts.py tests/unit/test_extraction_loop.py tests/unit/test_verification.py",
+    "passed": 267,
+    "failed": 0,
+    "skipped": 1,
+    "warnings": 6,
+    "exit_code": 0,
+    "note": "Executed before remediation edits; this is the focused pre-change baseline."
+  },
+  "focused_remediation": {
+    "command": ".venv/bin/pytest -q tests/unit/test_completeness.py tests/unit/test_document_extraction.py tests/unit/test_pipeline_document.py -k 'ocr or coverage or worker or table_discovery_budget or table_candidate_lineage or archive or document_facets or document_capture or page_parts' tests/unit/test_table_regions.py tests/unit/test_table_topology.py tests/unit/test_table_contracts.py tests/unit/test_extraction_loop.py tests/unit/test_verification.py",
+    "passed": 40,
+    "failed": 0,
+    "skipped": 1,
+    "deselected": 235,
+    "warnings": 6,
+    "exit_code": 0,
+    "raw_output": "verification/fixtures/phase4/rv_20261129/rv_focused.txt",
+    "raw_sha256": "2b71d2730662be8853f526e6ff16a90c0fcbb93796543b96d3acf581658b2652"
+  },
+  "package_regression": {
+    "command": ".venv/bin/pytest -q tests/unit/test_completeness.py tests/unit/test_document_extraction.py tests/unit/test_pipeline_document.py tests/unit/test_table_regions.py tests/unit/test_table_topology.py tests/unit/test_table_contracts.py tests/unit/test_extraction_loop.py tests/unit/test_verification.py tests/unit/test_extraction_resource_limits.py",
+    "passed": 282,
+    "failed": 0,
+    "skipped": 1,
+    "warnings": 6,
+    "exit_code": 0,
+    "raw_output": "verification/fixtures/phase4/rv_20261129/rv_package.txt",
+    "raw_sha256": "54db2e8c199ad4990d696c041b99f42f003e0d6fbdce3b6fba733b03ff1e4e83"
+  },
+  "fast_nonserver": {
+    "command": ".venv/bin/pytest -q",
+    "collected": 1790,
+    "executed": 1711,
+    "passed": 1683,
+    "failed": 16,
+    "skipped": 12,
+    "deselected": 79,
+    "warnings": 14,
+    "exit_code": 1,
+    "failure_classification": "The 16 failed node IDs remain within the owner-approved R0 failure set; no new current-only node was observed.",
+    "raw_output": "verification/fixtures/phase4/rv_20261129/rv_fast_nonserver.txt",
+    "raw_sha256": "b3ab3cbcf3718ccb2cebc18ea6c3c655b9965c0602168de2847a5de986503a19"
+  },
+  "path_to_owner": {
+    "inspect_table_regions": "owns Page.find_tables strict-line and text calls plus alignment proposal; one inspect invocation",
+    "find_table_regions": "delegates once to inspect_table_regions",
+    "capture_page": "owns discovery only when overrides are absent; supplied observations are reused",
+    "extract_page_layout": "owns one precomputed inspection and reuses it through bounded repair",
+    "process_unit_pages": "owns one capture inspection per page and supplies cached regions to detection",
+    "cached_table_provider": "detection consumer only; no discovery",
+    "provider_failure": "strict/text calls counted as error observations; no accepted candidate"
+  },
+  "invocation_budgets": {
+    "inspect_table_regions": {
+      "strict_line_find_tables": 1,
+      "text_strategy_find_tables": 1,
+      "alignment_evaluation": 1,
+      "inspect_invocations": 1
+    },
+    "find_table_regions": {"inspect_invocations": 1, "provider_find_tables": 2},
+    "capture_page_without_overrides": {"inspect_invocations": 1, "provider_find_tables": 2},
+    "capture_page_with_supplied_observations": {"inspect_invocations": 0, "provider_find_tables": 0},
+    "extract_page_layout_with_repair_budget": {"inspect_invocations": 1, "provider_find_tables": 2},
+    "process_unit_pages_one_page": {"inspect_invocations": 1, "provider_find_tables": 2}
+  },
+  "criteria": {
+    "RV-01": {"status": "VERIFIED", "atomic_criteria": 8},
+    "RV-02": {"status": "VERIFIED", "atomic_criteria": 6},
+    "RV-03": {"status": "VERIFIED", "atomic_criteria": 7},
+    "RV-04": {"status": "VERIFIED", "atomic_criteria": 7},
+    "RV-05": {"status": "VERIFIED", "atomic_criteria": 7},
+    "RV-06": {"status": "VERIFIED", "atomic_criteria": 5}
+  },
+  "limitations": [
+    "R5 serial/xdist population equivalence, server tests, cross-platform lockfile qualification, and project-wide closure remain out of scope.",
+    "Mixed native/OCR subregion outcomes remain prohibited without a separately authorized provider contract."
+  ]
+}

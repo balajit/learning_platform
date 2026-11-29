@@ -38,7 +38,7 @@ The original implementation plan remains the source for the broader R0–R5 arch
 
 ### RV-01 — Document-level failures must participate in completeness and certification
 
-**Severity:** P1 · **Package:** R2 · **Status:** NOT_STARTED
+**Severity:** P1 · **Package:** R2 · **Status:** VERIFIED
 
 **Observed defect:** verify_completeness() reconciles page-level failures/coverage and archive/layout evidence but does not reconcile document-level DocumentExtraction.coverage or top-level document failures. A document capture failure can therefore be absent from the certification derivation even when failed document facets are persisted.
 
@@ -57,9 +57,11 @@ The original implementation plan remains the source for the broader R0–R5 arch
 
 **Evidence:** exact test node IDs, raw output, serialized report/binding, archive reload result, and mutation-test result.
 
+**Execution result (2026-11-29):** `verify_completeness()` now accounts for top-level document failures and document coverage without duplicating page coverage. Failed document facets prevent certification while optional `absent` facets retain non-failure semantics. Binding/archive reload and successful-census integration tests preserve the failed facet and reason. Focused RV execution passes; raw output is recorded in `verification/fixtures/phase4/rv_20261129/rv_focused.txt`.
+
 ### RV-02 — Preserve original page identity across explicit page subsets
 
-**Severity:** P1 · **Package:** R2 · **Status:** NOT_STARTED
+**Severity:** P1 · **Package:** R2 · **Status:** VERIFIED
 
 **Observed defect:** capture_document() derives page numbers from subset-local enumeration. A later partition can be renumbered from page 1, creating duplicate or incorrect source references.
 
@@ -76,9 +78,11 @@ The original implementation plan remains the source for the broader R0–R5 arch
 
 **Evidence:** exact focused tests, page/source-reference inventories per part, aggregated archive manifest, and completeness report.
 
+**Execution result (2026-11-29):** Explicit page subsets now use each page object's original zero-based `number` plus one, reject missing/invalid/duplicate identity, and retain original source references through three independently captured parts, aggregation, archive write, and reload. Full-document capture remains covered by the existing inventory tests.
+
 ### RV-03 — Geometry must not be treated as semantic native-content completeness
 
-**Severity:** P1 · **Package:** R4 · **Status:** NOT_STARTED
+**Severity:** P1 · **Package:** R4 · **Status:** VERIFIED
 
 **Observed defect:** the current full rectangle-union coverage condition is more conservative than the former 0.95 threshold, but still treats geometric coverage as sufficient to select native_only. Bounding-box coverage does not prove that the extracted text actually accounts for the image's relevant content.
 
@@ -96,9 +100,11 @@ The original implementation plan remains the source for the broader R0–R5 arch
 
 **Evidence:** decision-table tests, adversarial fixtures, serialized outcomes, archive reload, completeness report, and binding status.
 
+**Execution result (2026-11-29):** Geometric union is now retained only as `native_coverage_area`/`native_coverage_ratio` diagnostics. Native-covered image regions remain explicitly unresolved because no authorized semantic content-completeness contract exists; complete, partial, empty, trivial, unrelated, invalid, and non-finite vectors remain fail-closed through archive/completeness tests.
+
 ### RV-04 — Qualify the complete OCR worker-to-archive production path
 
-**Severity:** P2 · **Package:** R1 · **Status:** NOT_STARTED
+**Severity:** P2 · **Package:** R1 · **Status:** VERIFIED
 
 **Observed gap:** worker persistence and archive round-trip are tested separately. The committed evidence does not prove that the worker's actual persisted payload is what the archive-binding path serializes and reloads.
 
@@ -116,9 +122,11 @@ The original implementation plan remains the source for the broader R0–R5 arch
 
 **Evidence:** exact node ID, raw test output, worker payload, archive manifest/payload, reloaded typed outcome, and completeness/binding assertion.
 
+**Execution result (2026-11-29):** The real `_process_unit_pages()` worker payload is passed directly into `_archive_binding()`, written and reloaded through production archive APIs, and reconciled with `verify_completeness()`. Low-confidence provider identity/threshold/policy/count/source image and provider-failure non-certification survive unchanged.
+
 ### RV-05 — Complete table-discovery invocation-budget qualification
 
-**Severity:** P2 · **Package:** R3 · **Status:** NOT_STARTED
+**Severity:** P2 · **Package:** R3 · **Status:** VERIFIED
 
 **Observed gap:** existing tests establish selected direct strategy and real-PDF paths, but do not demonstrate the per-strategy invocation budget for every supported public path named by the original plan.
 
@@ -136,9 +144,11 @@ The original implementation plan remains the source for the broader R0–R5 arch
 
 **Evidence:** invocation manifest, path-to-owner inventory, test node IDs, raw output/hash, and provider-call traces.
 
+**Execution result (2026-11-29):** Direct inspection, `find_table_regions()`, `capture_page()` with and without supplied observations, `extract_page_layout()` including bounded repair, and normal `_process_unit_pages()` now have executable reuse/budget assertions. Provider failures remain error observations, and the raw focused/package/fast outputs plus machine-readable manifest are recorded under `verification/fixtures/phase4/rv_20261129/`.
+
 ### RV-06 — Reconcile stale R3/R4 statuses in the original implementation plan
 
-**Severity:** P2 · **Package:** Documentation · **Status:** NOT_STARTED
+**Severity:** P2 · **Package:** Documentation · **Status:** VERIFIED
 
 **Observed defect:** the original plan's R3/R4 headings retain PARTIAL/IN PROGRESS text while later criteria and closure inventory say VERIFIED.
 
@@ -153,6 +163,8 @@ The original implementation plan remains the source for the broader R0–R5 arch
 **Acceptance:** the original plan has one unambiguous current status for R1–R4, historical chronology remains intact, and the review/remediation relationship is explicit.
 
 **Evidence:** diff of the original plan, ledger entries, and cross-links to this plan.
+
+**Execution result (2026-11-29):** Original R3/R4 headings and deferred test labels now have one current verified status while historical execution notes remain intact. The original plan links this remediation plan and records that the ec07eed claim was superseded pending these gates. The engineering recommendations ledger and ChatGPT decision ledger now record RV-01 through RV-06 evidence, with R5 and the accepted R0 interpretation preserved separately.
 
 ## 4. Dependencies and execution order
 
@@ -199,3 +211,11 @@ Final report must include each RV item, atomic criterion counts/statuses, files 
 ## 8. Current review baseline
 
 At plan creation, all six findings are OPEN. The review was performed against the repository tree at ec07eed024fe4a5c10dc3a68da85d32fee5d994a. This plan records review conclusions, not independent execution of the tests or remediation. The previously reported package test counts remain repository-reported evidence until reproduced by the remediation executor.
+
+## 9. Current execution result
+
+The remediation executor began at `b04ef50b1aa191c0322da6bf7fbc3e9d5e27039d` with a clean working tree. All six items are now `VERIFIED` within this plan’s scope: RV-01 (8/8 atomic criteria), RV-02 (6/6), RV-03 (7/7), RV-04 (7/7), RV-05 (7/7), and RV-06 (5/5).
+
+The pre-change focused baseline passed 267 tests with one skip. The remediation-focused selection passed 40 tests with one skip, the relevant package regression passed 282 tests with one skip, and the fast non-server tier collected 1,790 tests and executed 1,711 tests: 1,683 passes, 16 approved residual failures, and 12 skips, with 79 deselected. The 16 fast-tier failures remain within the owner-approved R0 failure set; no new failure node was observed.
+
+Raw outputs, SHA-256 hashes, invocation budgets, path ownership, criteria counts, and limitations are recorded in `verification/fixtures/phase4/rv_20261129/rv_result_manifest.json`. R5 remains explicitly out of scope, and no commit or push was performed for this remediation.

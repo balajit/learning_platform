@@ -36,7 +36,7 @@ The checked-in default pytest expression excludes both `slow` and `server` tests
 
 The all-non-server tier includes slow tests and is an **explicit, on-demand qualification tier**; it is not part of default or routine fast feedback. The server tier is also explicitly invoked when its dependencies are available. This preserves the owner-approved policy that slow tests remain excluded from default runs and are run on demand. The serial and xdist comparison must use the same explicitly named tier, marker expression, collection set, pytest configuration, and dependency lock. A focused command must prove that its target node IDs executed; successful completion with the target deselected is not qualification evidence.
 
-## 1.2 OCR sequencing decision
+## 1.2 OCR sequencing decision (historical)
 
 OCR is deliberately **demoted and deferred until the core native-PDF logic is complete**. This is a sequencing decision, not a removal of OCR support or a waiver of its safety requirements. The current strict OCR schema, pre-provider refusal, nested persistence, and unresolved partial-coverage behavior remain protected and must not regress. No new OCR implementation or OCR qualification work is authorized during the core-PDF phase.
 
@@ -130,7 +130,7 @@ The 39-node approved baseline was executed against the 1,628-node fast-tier popu
 
 **R4 entry conditions — partial native/OCR coverage**
 
-- R4 remains deferred until the OCR priority phase. Its implementation and qualification require the R1 OCR contract and the R2 authoritative completeness/certification propagation to be established.
+- Historical R4 entry condition: R4 remained deferred until the OCR priority phase. That condition is satisfied; R1 OCR contract and R2 authoritative completeness/certification propagation are now verified, and review remediation is recorded in §4.1.
 - Preserve unresolved partial-coverage outcomes through archive binding and completeness reporting; the area ratio remains diagnostic and cannot independently certify semantic completeness.
 
 **R0 dispositions that do not block R1/R2 entry**
@@ -196,7 +196,7 @@ The 39-node approved baseline was executed against the 1,628-node fast-tier popu
 
 **Execution result (2026-11-29):** The certification dimension is persisted in `ExtractionCompleteness`, `ExtractionBinding`, `CompletenessReport`, and canonical extraction metadata. Unavailable census evidence derives `certification_status=unavailable`; only complete extraction and projection with a succeeded census derive `certified`. Document-capture fallback records one typed `DOCUMENT_CAPTURE_FAILED` failure and failed coverage for every declared document facet. The owner-defined per-part `max_pages` contract is implemented: prescan partitions every planned range, the runner processes all parts, aggregate document capture retains all pages, and an explicit over-limit part records a typed resource failure. The R2 focused pre-change baseline was 37 passed tests; the post-change completeness/verification/resource/partition evidence passes. R2 is **VERIFIED** within its authorized package scope.
 
-### R3 — Table evidence continuity and discovery ownership — PARTIAL / DISCOVERY SEAM IMPLEMENTED
+### R3 — Table evidence continuity and discovery ownership — VERIFIED (REVIEW REMEDIATION)
 
 **Files/functions:**
 
@@ -224,11 +224,11 @@ The 39-node approved baseline was executed against the 1,628-node fast-tier popu
 
 **Gate:** each supported path has an explicit invocation budget and the exact detector candidate lineage is proven through canonical emission.
 
-**Execution result (2026-11-29):** `extract_page_layout()` now passes its precomputed page-scoped table regions and strategy observations into `capture_page()` through an explicit seam, preventing redundant discovery while preserving the normal runner’s single capture owner. Candidate observations now persist a deterministic owner identity containing source identity, page, geometry, and discovery configuration. The R3 pre-change baseline was 32 passed tests; the post-change table/topology/contract/extraction-loop/verification suite is 64 passed. R3 remains **PARTIAL** pending per-strategy invocation counters/budgets across every public path and a real-PDF candidate-lineage assertion through canonical emission.
+**Historical execution result (2026-11-29):** `extract_page_layout()` passed its precomputed page-scoped table regions and strategy observations into `capture_page()` through an explicit seam, preventing redundant discovery while preserving the normal runner’s single capture owner. Candidate observations persisted a deterministic owner identity containing source identity, page, geometry, and discovery configuration. The R3 pre-change baseline was 32 passed tests; the intermediate post-change suite was 64 passed. The then-open invocation and lineage criteria were subsequently closed by review remediation.
 
-### R4 — Conservative partial native/OCR policy — IN PROGRESS / NATIVE POLICY IMPLEMENTED
+### R4 — Conservative partial native/OCR policy — VERIFIED (REVIEW REMEDIATION)
 
-**Sequencing:** the native-PDF portions may be inventoried during R0–R3, but changing the OCR/native certification policy is blocked until R1 is unblocked and the OCR priority phase begins.
+**Sequencing (historical):** the native-PDF portions were inventoried during R0–R3; changing the OCR/native certification policy was blocked until R1 was unblocked and the OCR priority phase began.
 
 **Files/functions:**
 
@@ -245,13 +245,17 @@ The 39-node approved baseline was executed against the 1,628-node fast-tier popu
 - Add invalid/degenerate geometry tests and ensure invalid coverage cannot produce native-only.
 - Ensure unresolved outcomes flow into completeness accounting and canonical status without disappearing in archive binding.
 
-**Gate:** no non-zero uncovered area can become native-only solely from the area threshold. The native decision boundary is implemented and a 95%-coverage regression now remains unresolved; invalid geometry is also unresolved. Full R4 closure remains blocked on the R1 OCR contract and archive/completeness propagation qualification.
+**Historical gate:** no non-zero uncovered area could become native-only solely from the area threshold. The intermediate native decision boundary was implemented and a 95%-coverage regression remained unresolved; invalid geometry was also unresolved. The remaining semantic defect was subsequently closed by RV-03.
 
-**Execution result (2026-11-29):** Replaced the 0.95 area promotion with complete-valid-coverage admission, retained the exact union-area diagnostic, and added a regression proving 95% native coverage remains unresolved. OCR-focused and resource suites pass. R4 remains **PARTIAL** until R1’s production seam and complete archive/completeness propagation are qualified.
+**Execution result (2026-11-29):** Replaced the 0.95 area promotion with complete-valid-coverage admission, retained the exact union-area diagnostic, and added a regression proving 95% native coverage remains unresolved. OCR-focused and resource suites pass. R4 remained **PARTIAL** until the subsequent review remediation.
+
+**Review-remediation result (2026-11-29):** RV-03 corrected the remaining semantic defect: geometric coverage is diagnostic only, complete geometric coverage remains explicitly unresolved without a qualified semantic content-completeness contract, and the diagnostic area/ratio survive typed persistence and completeness verification. RV-01 through RV-05 are verified; RV-06 records the documentation reconciliation.
+
+**Review disposition (2026-11-29):** The closure claim at `ec07eed` was superseded for the six bounded review findings pending execution of `docs/plans/pdf-extraction-integrity-r1-r4-review-remediation-plan-20261129.md`. That remediation is now evidenced by `verification/fixtures/phase4/rv_20261129/rv_result_manifest.json`; R5 remains separate and the owner-authorized R0 interpretation is unchanged.
 
 ## 4.1 Remaining R1–R4 closure plan
 
-This section is the active plan for the remaining package work. R1 and R2 are verified within their authorized package scopes and require no additional implementation for this phase. R3 must close before R4 because R4’s archive/completeness propagation depends on the established evidence-ownership seams. R0 interpretation, the 39/38-to-21 owner-authorized improvement, `max_math_depth`, server prerequisites, and R5 serial/xdist/full-tier qualification are outside this section.
+This section records the historical R1–R4 closure work and its review remediation. R1–R4 are currently verified within their authorized package scopes; the six review findings are tracked in `docs/plans/pdf-extraction-integrity-r1-r4-review-remediation-plan-20261129.md`. R0 interpretation, the 39/38-to-21 owner-authorized improvement, `max_math_depth`, server prerequisites, and R5 serial/xdist/full-tier qualification remain outside this section.
 
 ### R3-C1 — Define and instrument invocation budgets
 
@@ -420,10 +424,10 @@ R2 and R3 form the core native-PDF implementation sequence after R0. R1 and the 
 | Gate | Focused tests | Production seam | Evidence artifact |
 |---|---|---|---|
 | R0 | baseline collector/comparator | full suite | machine-readable node comparison |
-| R1 | **Deferred:** OCR schema, low confidence, zero-budget/refusal, limit boundaries | detector → runner → archive | resource-boundary qualification |
+| R1 | OCR schema, low confidence, zero-budget/refusal, limit boundaries | detector → runner → archive | resource-boundary qualification |
 | R2 | census/status mutation, facet failure, archive fallback | attach/completeness path | certification and facet report |
 | R3 | cache identity, candidate normalization, ambiguity | real PDF capture → emit | table lineage/reuse report |
-| R4 | **Deferred:** geometric/OCR coverage boundaries | detector → archive → completeness | partial-coverage report |
+| R4 | geometric/OCR coverage boundaries | detector → archive → completeness | partial-coverage report |
 | R5 | targeted suite, fast tier, full suite, xdist | reproducibility reruns | final residual-gap qualification report |
 
 Every active package must run its focused tests first, followed by the configured fast tier. The all-non-server tier (including slow tests) is run explicitly on demand at baseline or qualification gates where that broader population is required; it is not a routine per-package prerequisite. Server tests are invoked explicitly when their service dependencies are available. Whenever serial/xdist results are compared, both runs must use the same selected population. After OCR is promoted, R1 and R4 must also run serial and xdist against the same selected population. Failures in any executed tier must be classified by exact node ID against the applicable immutable approved set; no failure may be silently accepted because it resembles a historical failure.
@@ -432,13 +436,13 @@ Every active package must run its focused tests first, followed by the configure
 
 The follow-up is ready for owner review only when:
 
-- F-01 actual low-confidence provider output validates and round-trips through archive serialization **after OCR is promoted to the next priority**.
-- F-04 provider/render calls are absent for refused OCR regions and all limits are accurately classified by enforcement boundary **after OCR is promoted**.
+- F-01 actual low-confidence provider output validates and round-trips through archive serialization.
+- F-04 provider/render calls are absent for refused OCR regions and all limits are accurately classified by enforcement boundary.
 - F-03 authoritative statuses distinguish captured, projected, and certified states and cannot certify unavailable census evidence.
 - F-05 document capture failure is represented facet-by-facet.
 - F-06 exact candidate evidence reaches emitted canonical topology, including ambiguity refusal.
 - F-07 invocation budgets are measured for every supported runner path.
-- F-08 partial coverage cannot become native-only from an area threshold alone **after OCR is promoted**.
+- F-08 partial or semantically unproven coverage cannot become native-only from geometry alone.
 - Full-suite failure comparison is exact, reproducible, and machine-readable against the immutable baseline.
 - A pinned candidate commit and reproducibility manifest are available.
 

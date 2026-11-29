@@ -77,3 +77,17 @@ The implementation contains substantive R1-R4 improvements, but the review does 
 ### Authorization boundary
 
 The owner requested a remediation plan and Luna execution prompt for the six identified findings. Work is limited to the atomic acceptance criteria in the remediation plan. No unrelated detector redesign, pipeline rewrite, schema migration, compatibility branch, or R5 expansion is authorized. Existing AGENTS.md commit-approval discipline remains in force: implementation and test changes remain uncommitted until the owner explicitly approves the specific commit.
+
+---
+
+## 2026-11-29 — Review remediation execution result
+
+**Execution revision:** `b04ef50b1aa191c0322da6bf7fbc3e9d5e27039d` before remediation edits
+
+### Recorded result
+
+RV-01 through RV-05 are verified within the bounded remediation scope. RV-01 and RV-02 correct document-level completeness accounting and preserve original source page identity across explicit page parts. RV-03 makes geometric native coverage diagnostic rather than semantic proof. RV-04 proves the actual worker payload traverses binding, archive serialization/reload, and completeness. RV-05 qualifies discovery ownership and invocation budgets across supported public paths. RV-06 is verified by reconciling the original plan headings, historical notes, recommendations ledger, and this ledger.
+
+The focused remediation selection passed 40 tests with one skip; the relevant package regression passed 282 tests with one skip. The fast non-server tier collected 1,790 tests and executed 1,711 tests with 1,683 passes, 16 approved residual failures, 12 skips, and 79 deselections; no new failure node was observed. Raw outputs and hashes are recorded in `verification/fixtures/phase4/rv_20261129/rv_result_manifest.json`.
+
+R5 remains separate and the owner-authorized R0 39/38-to-21 improvement remains accepted without reinterpretation. No commit or push was performed by this remediation execution.

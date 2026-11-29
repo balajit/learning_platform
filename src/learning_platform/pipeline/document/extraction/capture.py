@@ -1563,16 +1563,44 @@ def capture_document(
             page_failures.append({"reason": type(exc).__name__})
     if requested_pages is not None:
         page_records: list[PageExtraction] = []
+        source_pages: set[int] = set()
         for index, page in enumerate(requested_pages):
+            raw_page_number = getattr(page, "number", None)
+            if not isinstance(raw_page_number, int) or isinstance(raw_page_number, bool):
+                page_failures.append({
+                    "page_number": None,
+                    "source_page_identity": "missing",
+                    "reason": "explicit page has no source page number",
+                })
+                continue
+            source_page_number = raw_page_number + 1
+            if source_page_number < 1:
+                page_failures.append({
+                    "page_number": source_page_number,
+                    "source_page_identity": "invalid",
+                    "reason": "source page number must be positive",
+                })
+                continue
+            if source_page_number in source_pages:
+                page_failures.append({
+                    "page_number": source_page_number,
+                    "source_page_identity": "duplicate",
+                    "reason": "duplicate source page identity in explicit subset",
+                })
+                continue
+            source_pages.add(source_page_number)
             try:
                 page_records.append(
                     capture_page(
-                        cast("_Page", page), document_id, index + 1, limits=limits,
+                        cast("_Page", page), document_id, source_page_number, limits=limits,
                     ).evidence,
                 )
             except Exception as exc:  # noqa: BLE001
-                warnings.append(f"page {index + 1} capture failed: {exc!r}")
-                page_failures.append({"page_number": index + 1, "reason": type(exc).__name__})
+                warnings.append(f"page {source_page_number} capture failed: {exc!r}")
+                page_failures.append({
+                    "page_number": source_page_number,
+                    "reason": type(exc).__name__,
+                })
         captured_pages = tuple(page_records)
         page_coverage = ExtractionCoverage(
             facet="pages",

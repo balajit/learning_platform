@@ -345,6 +345,68 @@ def test_document_capture_enumerates_pages_and_deduplicates_resources() -> None:
     assert page_coverage.detail is None
 
 
+def test_explicit_page_parts_preserve_original_source_page_identity(tmp_path) -> None:
+    import pymupdf
+
+    from learning_platform.pipeline.document.extraction import (
+        build_extraction_archive,
+        capture_document,
+        load_extraction_archive,
+    )
+
+    document = pymupdf.open()
+    for index in range(6):
+        page = document.new_page(width=100, height=100)
+        page.insert_text((10, 20), f"page-{index + 1}")
+    parts = [
+        capture_document(document, "document-1", pages=[document[0], document[1]]),
+        capture_document(document, "document-1", pages=[document[2], document[3]]),
+        capture_document(document, "document-1", pages=[document[4], document[5]]),
+    ]
+
+    page_numbers = [page.page_number for part in parts for page in part.pages]
+    aggregate = parts[0].model_copy(update={
+        "pages": tuple(page for part in parts for page in part.pages),
+    })
+    archive = build_extraction_archive(aggregate)
+    archive_path = tmp_path / "partitioned-archive"
+    archive.write(archive_path)
+    reloaded = load_extraction_archive(archive_path)
+    source_pages = [
+        reference.source_reference.page_number
+        for part in parts
+        for page in part.pages
+        for reference in page.words
+        if reference.source_reference is not None
+    ]
+    assert page_numbers == [1, 2, 3, 4, 5, 6]
+    assert sorted(page.page_number for page in aggregate.pages) == list(range(1, 7))
+    assert sorted(page.page_number for page in reloaded.evidence.pages) == list(range(1, 7))
+    assert set(source_pages) == set(page_numbers)
+    assert all(page_number in set(page_numbers) for page_number in source_pages)
+
+
+def test_explicit_page_subset_rejects_missing_and_duplicate_source_identity() -> None:
+    import pymupdf
+    from types import SimpleNamespace
+
+    from learning_platform.pipeline.document.extraction import capture_document
+
+    document = pymupdf.open()
+    document.new_page(width=100, height=100)
+    document.new_page(width=100, height=100)
+    missing = SimpleNamespace(number=None)
+    missing_result = capture_document(document, "document-1", pages=[missing])
+    duplicate_result = capture_document(
+        document, "document-1", pages=[document[0], document[0]],
+    )
+
+    assert missing_result.pages == ()
+    assert '"source_page_identity":"missing"' in missing_result.page_failures_json
+    assert len(duplicate_result.pages) == 1
+    assert '"source_page_identity":"duplicate"' in duplicate_result.page_failures_json
+
+
 def test_drawing_and_native_objects_retain_source_payloads() -> None:
     import pymupdf
 

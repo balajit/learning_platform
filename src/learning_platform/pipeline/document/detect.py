@@ -1207,30 +1207,21 @@ def _ocr_textless_pages(
             if _overlap(line.bbox, figure.bbox) > 0.0
         ]
         covered_area = _union_area(covered_rects)
-        # Area is diagnostic evidence, not a semantic shortcut. Native-only
-        # is permitted only when valid native rectangles cover the complete
-        # image region; any non-zero uncovered area remains unresolved until
-        # a qualified subregion OCR contract exists.
-        complete_native_coverage = (
-            figure_area > 0.0
-            and covered_area >= figure_area
-            and abs(covered_area - figure_area) <= max(1e-6, figure_area * 1e-9)
-        )
-        if not complete_native_coverage:
-            outcomes.append(_ocr_outcome(
-                figure,
-                "unresolved",
-                "unresolved",
-                native_text=native_text,
-                detail="partial native coverage; OCR subregion is not qualified",
-            ))
-            continue
+        # Rectangle union is diagnostic only. It cannot establish that the
+        # native text semantically accounts for all relevant image content;
+        # without a separately qualified content-completeness contract, even
+        # geometrically complete native coverage remains unresolved.
         outcomes.append(_ocr_outcome(
             figure,
-            "native_text_available",
-            "native_only",
+            "unresolved",
+            "unresolved",
             native_text=native_text,
-            detail="native text overlaps image region",
+            native_coverage_area=covered_area,
+            native_coverage_ratio=(covered_area / figure_area if figure_area > 0 else None),
+            detail=(
+                "native geometry coverage is diagnostic; semantic content "
+                "completeness is unavailable"
+            ),
         ))
     if not voids:
         layout.ocr_region_outcomes.extend(outcomes)
@@ -1369,6 +1360,8 @@ def _ocr_outcome(
     source_image_reference: str | None = None,
     source_image_sha256: str | None = None,
     native_text: str = "",
+    native_coverage_area: float | None = None,
+    native_coverage_ratio: float | None = None,
 ) -> dict:
     region_id = hashlib.sha256(
         f"{figure.bbox[0]}:{figure.bbox[1]}:{figure.bbox[2]}:{figure.bbox[3]}".encode()
@@ -1391,6 +1384,8 @@ def _ocr_outcome(
         "native_text": native_text,
         "ocr_text": "",
         "confidence": None,
+        "native_coverage_area": native_coverage_area,
+        "native_coverage_ratio": native_coverage_ratio,
         "transformations": [{
             "transformation_id": hashlib.sha256(
                 f"ocr:{region_id}".encode()

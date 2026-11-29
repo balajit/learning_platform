@@ -389,6 +389,27 @@ def test_table_discovery_budget_is_measured_per_strategy() -> None:
     assert observations == []
 
 
+def test_public_table_helper_delegates_once_to_the_inspection_owner(monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    page = SimpleNamespace(
+        number=0,
+        rect=SimpleNamespace(width=400.0, height=400.0),
+        find_tables=lambda **_: SimpleNamespace(tables=[]),
+        get_text=lambda *_: {"blocks": []},
+    )
+    calls = []
+    original = tables_mod.inspect_table_regions
+
+    def counted(*args, **kwargs):
+        calls.append(kwargs.copy())
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(tables_mod, "inspect_table_regions", counted)
+    assert tables_mod.find_table_regions(page) == []
+    assert len(calls) == 1
+
+
 def test_observation_owner_and_strategy_candidate_identity_are_distinct() -> None:
     from learning_platform.pipeline.document.table_topology import candidate_from_observation
     from types import SimpleNamespace

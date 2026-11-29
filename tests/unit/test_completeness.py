@@ -133,6 +133,115 @@ def test_completeness_reports_missing_page_and_untraceable_node() -> None:
     assert report.report_id == report.report_id
 
 
+def test_document_facets_affect_certification_without_treating_absence_as_failure() -> None:
+    page = _page()
+    failed_evidence = DocumentExtraction(
+        document_id="doc-1",
+        page_count=1,
+        pages=(page,),
+        coverage=(
+            ExtractionCoverage(
+                facet="metadata",
+                status="failed",
+                detail="document metadata provider failed",
+            ),
+            ExtractionCoverage(facet="pages", status="observed"),
+        ),
+    )
+    failed_report = verify_completeness(
+        failed_evidence,
+        [PageLayout(page_no=1, width=100.0, height=100.0)],
+        [],
+        archive=build_extraction_archive(failed_evidence),
+        native_census={1: {}},
+        native_census_status="succeeded",
+    )
+
+    absent_evidence = failed_evidence.model_copy(update={
+        "coverage": (
+            ExtractionCoverage(facet="metadata", status="absent"),
+            ExtractionCoverage(facet="pages", status="observed"),
+        ),
+    })
+    absent_report = verify_completeness(
+        absent_evidence,
+        [PageLayout(page_no=1, width=100.0, height=100.0)],
+        [],
+        archive=build_extraction_archive(absent_evidence),
+        native_census={1: {}},
+        native_census_status="succeeded",
+    )
+
+    assert failed_report.certification_status == CertificationStatus.NOT_CERTIFIED
+    assert any(
+        item.get("facet") == "metadata" and item.get("scope") == "document"
+        for item in failed_report.failed_elements
+    )
+    assert any(
+        item.get("layer") == "document" and item.get("outcome") == "failed"
+        for item in failed_report.accounting
+    )
+    assert absent_report.certification_status == CertificationStatus.CERTIFIED
+    assert not any(
+        item.get("invariant") == "document_coverage"
+        for item in absent_report.findings
+    )
+
+
+def test_failed_document_capture_survives_binding_archive_reload_and_certification(
+    tmp_path, monkeypatch,
+) -> None:
+    import fitz
+    from types import SimpleNamespace
+    from uuid import uuid4
+
+    from learning_platform.pipeline.document.completeness import verify_completeness
+    from learning_platform.pipeline.document.extraction import load_extraction_archive
+    from learning_platform.pipeline.document.structure import _archive_binding
+
+    pdf = tmp_path / "document-facet-failure.pdf"
+    document = fitz.open()
+    document.new_page(width=100, height=100)
+    document.save(pdf)
+    document.close()
+
+    def fail_document_capture(*_args, **_kwargs):
+        raise RuntimeError("document facet provider failed")
+
+    monkeypatch.setattr(
+        "learning_platform.pipeline.document.extraction.capture_document",
+        fail_document_capture,
+    )
+    page = _page()
+    binding, archive = _archive_binding(
+        str(pdf), uuid4(),
+        [SimpleNamespace(page_no=1, nodes_json={"extraction": page.model_dump(mode="json")})],
+        [PageLayout(page_no=1, width=100.0, height=100.0)],
+    )
+    assert binding is not None and archive is not None
+    reloaded = load_extraction_archive(
+        __import__("pathlib").Path(f"{pdf}.extraction-archive-{archive.archive_id}"),
+    )
+    report = verify_completeness(
+        reloaded.evidence,
+        [PageLayout(page_no=1, width=100.0, height=100.0)],
+        [],
+        archive=reloaded,
+        native_census={1: {}},
+        native_census_status="succeeded",
+    )
+
+    assert any(
+        item.code == "DOCUMENT_CAPTURE_FAILED"
+        for item in reloaded.evidence.failures
+    )
+    assert report.certification_status == CertificationStatus.NOT_CERTIFIED
+    assert any(
+        item.get("facet") == "metadata" and item.get("scope") == "document"
+        for item in report.failed_elements
+    )
+
+
 def test_completeness_without_archive_is_fail_closed() -> None:
     evidence = DocumentExtraction(document_id="doc-1", page_count=1, pages=(_page(),))
 
@@ -460,6 +569,8 @@ def test_unresolved_ocr_coverage_survives_archive_reload_and_certification() -> 
             status="unresolved",
             reconciliation="unresolved",
             source_image_reference="image-1",
+            native_coverage_area=100.0,
+            native_coverage_ratio=1.0,
             detail="partial native coverage; OCR contract unavailable",
         ),),
     })
@@ -479,6 +590,7 @@ def test_unresolved_ocr_coverage_survives_archive_reload_and_certification() -> 
     )
 
     assert reloaded.evidence.pages[0].ocr_regions[0].reconciliation == "unresolved"
+    assert reloaded.evidence.pages[0].ocr_regions[0].native_coverage_ratio == 1.0
     assert any(item["region_id"] == "ocr-partial" for item in report.unresolved_elements)
     assert report.certification_status != "certified"
 
