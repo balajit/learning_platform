@@ -129,6 +129,7 @@ class Line(BaseModel):
     # One cached, additive math reconstruction result for this line. Emitters
     # read this result for both LaTeX and metadata so the two cannot diverge.
     math_reconstruction: dict = Field(default_factory=dict)
+    math_depth_limit: int | None = None
 
     @property
     def text(self) -> str:
@@ -386,6 +387,7 @@ class PageLayout(BaseModel):
     # empty = unset → per-page behavior unchanged). For degenerate/sparse
     # pages whose own ink can't calibrate anything.
     doc_units: dict = Field(default_factory=dict)
+    math_depth_limit: int | None = None
     # Size-class split from the page's own largest relative size gap
     # (0.0 = unset → legacy ratios). Body vs small script classes.
     profile_body_size: float = 0.0

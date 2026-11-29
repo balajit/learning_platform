@@ -113,8 +113,14 @@ def test_document_fidelity_report_separates_semantic_and_visual_status(tmp_path)
     _pdf_with_text(pdf, ["Alpha beta gamma.", "Delta epsilon zeta."])
     nodes = {
         1: [
-            _node("paragraph", "Alpha beta gamma.", box={"x": 72, "y": 60, "width": 180, "height": 12}),
-            _node("paragraph", "Delta epsilon zeta.", box={"x": 72, "y": 80, "width": 180, "height": 12}),
+            _node(
+                "paragraph", "Alpha beta gamma.",
+                box={"x": 72, "y": 60, "width": 180, "height": 12},
+            ),
+            _node(
+                "paragraph", "Delta epsilon zeta.",
+                box={"x": 72, "y": 80, "width": 180, "height": 12},
+            ),
         ],
     }
 
@@ -169,3 +175,23 @@ def test_pipeline_page_runner_is_deterministic_across_repeated_runs(tmp_path) ->
         return hashlib.sha256(payload.encode()).hexdigest()
 
     assert digest(first) == digest(second)
+
+
+def test_verification_runner_uses_production_extraction_path(tmp_path) -> None:
+    import pymupdf
+
+    from learning_platform.pipeline.document.emit import emit_nodes
+    from learning_platform.pipeline.document.runner import extract_page_layout
+    from learning_platform.pipeline.document.segment import clear_furniture_cache
+    from learning_platform.verification.dual_emit import run_pipeline_pages
+
+    pdf = str(tmp_path / "equivalent.pdf")
+    _pdf_with_text(pdf, ["v = x/t", "A deterministic source page."])
+
+    verification = run_pipeline_pages(pdf, [1])[1]
+    with pymupdf.open(pdf) as doc:
+        clear_furniture_cache(pdf)
+        layout, _history = extract_page_layout(doc[0], pdf)
+        production = emit_nodes(layout)
+
+    assert verification == production

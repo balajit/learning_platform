@@ -1321,6 +1321,11 @@ def capture_page(
             for char in span.characters
         ),
         "max_images": len(image_resource_models),
+        "max_image_bytes": sum(
+            len(base64.b64decode(resource.image_bytes_base64))
+            for resource in image_resource_models
+            if resource.image_bytes_base64
+        ),
         "max_drawings": len(drawing_models),
         "max_table_cells": sum(len(table.cells) for table in table_models),
         "max_ocr_regions": 0,
@@ -1394,6 +1399,7 @@ def capture_page(
         evidence=evidence,
         dict_blocks_json=_canonical(_safe_text_blocks(dict_blocks)),
         words_json=_canonical(word_rows),
+        math_depth_limit=(limits.max_math_depth if limits is not None else None),
     )
 
 

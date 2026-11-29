@@ -81,6 +81,7 @@ class LogicalTableCell:
     rowspan: int = 1
     colspan: int = 1
     state: CellState | str = CellState.OBSERVED_CONTENT
+    content: str | None = None
     merge_origin: tuple[int, int] | None = None
     physical_cells: tuple[tuple[int, int], ...] = ()
     source_references: tuple[str, ...] = ()
@@ -431,8 +432,15 @@ def topology_from_legacy_grid(
     colspans: tuple[tuple[int, int, int], ...] = (),
     rowspans: tuple[tuple[int, int, int], ...] = (),
     provenance: ProvenanceKind | str = ProvenanceKind.COMPATIBILITY,
+    cell_source_references: dict[tuple[int, int], tuple[str, ...]] | None = None,
+    cell_bboxes: dict[tuple[int, int], tuple[float, float, float, float]] | None = None,
 ) -> TableTopology:
-    """Adapt existing lattice/grid fields to the shared topology contract."""
+    """Adapt grid fields while retaining optional source-linked observations.
+
+    Compatibility callers may omit the optional maps; in that case the
+    adapter preserves the existing no-evidence semantics instead of inventing
+    references or geometry.
+    """
     rows = int(row_count or len(cells))
     columns = int(column_count or max((len(row) for row in cells), default=0))
     physical: list[PhysicalTableCell] = []
@@ -446,6 +454,9 @@ def topology_from_legacy_grid(
                 state=(CellState.OBSERVED_CONTENT if value.strip()
                        else CellState.PHYSICAL_EMPTY),
                 content=value,
+                bbox=(cell_bboxes or {}).get((row, column)),
+                source_references=(cell_source_references or {}).get(
+                    (row, column), ()),
             ))
     colspan_map = {(row, column): width for row, column, width in colspans if width > 1}
     rowspan_map = {(row, column): height for row, column, height in rowspans if height > 1}
@@ -471,7 +482,14 @@ def topology_from_legacy_grid(
                 colspan=colspan,
                 state=(CellState.OBSERVED_CONTENT if str(value or "").strip()
                        else CellState.PHYSICAL_EMPTY),
+                content=str(value or ""),
                 physical_cells=occupied,
+                source_references=tuple(dict.fromkeys(
+                    reference
+                    for coordinate in occupied
+                    for reference in (cell_source_references or {}).get(
+                        coordinate, ())
+                )),
                 provenance=provenance,
                 merge_provenance=(MergeProvenance(
                     kind=provenance,
@@ -542,6 +560,7 @@ def topology_from_native_table(
                     row=row,
                     column=column,
                     state=CellState.UNRESOLVED,
+                    content=None,
                     physical_cells=((row, column),),
                     provenance=ProvenanceKind.UNRESOLVED,
                     merge_provenance=MergeProvenance(
@@ -558,6 +577,7 @@ def topology_from_native_table(
                 row=row,
                 column=column,
                 state=physical_cell.state,
+                content=physical_cell.content,
                 merge_origin=physical_cell.merge_origin,
                 physical_cells=((row, column),),
                 source_references=physical_cell.source_references,

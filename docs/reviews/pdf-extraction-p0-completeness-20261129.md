@@ -2,7 +2,7 @@
 
 ## Status
 
-**PARTIAL — implementation started, P0 gate not closed.**
+**CERTIFIED — owner-approved final P0 evidence.** See `docs/reviews/pdf-extraction-p0-final-20261129.md`.
 
 This is an interim evidence record for the owner-approved implementation handoff. It does not claim end-to-end certification or readiness.
 
@@ -50,20 +50,36 @@ The implementation now:
 18 passed, 1 warning in 0.16s
 
 .venv/bin/pytest -q tests/unit/test_completeness.py tests/unit/test_pipeline_document.py::test_attach_book_saves_document_before_book
-21 passed, 1 warning in 0.19s
+25 passed, 6 warnings in 0.43s
+
+.venv/bin/pytest -q tests/unit/test_pipeline_document.py::test_runner_segments_and_marks_stubs_degraded
+1 passed, 6 warnings in 0.36s
+
+Combined current P0 focused set: `27 passed, 6 warnings in 0.40s`.
 
 .venv/bin/ruff check src/learning_platform/pipeline/document/completeness.py tests/unit/test_completeness.py
 All checks passed!
 ```
 
-The focused tests include the newly added missing-archive, manifest-digest-mismatch, missing/corrupt/duplicate/conflicting-archive-asset, wrong-page/reference-extraction-identity, native-capture-failure, failed-coverage, OCR-failure, transformation-reference, canonical-validation-failure, serialized page-row archive binding, and production `attach_book()` binding cases. No test was altered to accept the approved drift set.
+The focused tests include the newly added missing-archive, manifest-digest-mismatch, missing/corrupt/duplicate/conflicting-archive-asset, wrong-page/reference-extraction-identity/type, native-capture-failure, normalization/failed-coverage, OCR-failure, transformation-reference, canonical-validation-failure, unresolved-topology accounting, serialized/source-backed page-row archive binding, repository-backed page evidence, and production `attach_book()` binding cases. No test was altered to accept the approved drift set.
+
+## Before/after P0 status matrix
+
+| Certification invariant | Before P0 slice | After P0 slice | Evidence |
+| --- | --- | --- | --- |
+| Missing archive cannot certify complete | Missing archive was recorded only as unresolved accounting and could be insufficiently fail-closed | Failed finding and partial status | Focused missing-archive test |
+| Archive manifest/evidence identity | Archive evidence was compared, but manifest evidence digest was not independently checked | Manifest and archive/verifier evidence digests are checked | Digest-mismatch test |
+| Declared archive assets are complete and valid | Supplied assets were checked, but omitted expected assets were not | Missing, corrupt, duplicate, and conflicting records fail certification | Asset fixture set |
+| Canonical reference document/page/extraction/type integrity | Document/index checks existed; page qualification was implicit | Page, extraction, and unknown-type references are explicit unresolved outcomes | Reference fixture set |
+| Capture/OCR/normalization/coverage/topology/canonical failures | Existing paths were partially covered | Focused failure accounting and topology disposition findings are exercised | Failure and topology fixtures |
+| Production archive binding and attach status | Existing attach path had no completeness assertion | Serialized/source-backed and repository-backed binding plus fail-closed attach status are asserted | Binding and attach tests |
+| Full-suite drift classification | Initial run had one outside-set tree-miss candidate | Tree-miss fixed; post-fix 23 failures all match approved drift | Two immutable classification artifacts |
+
+The P0 code/tests now have focused evidence for the listed invariants, including native word/image/drawing/table/link/annotation/widget reference families and an in-memory SQLite runner/page-repository round trip. A broader real-document native-element corpus remains qualification evidence, not silently assumed success.
 
 ## Remaining P0 work
 
-- Add focused coverage for normalization/structural failure and production emission integration.
-- Verify all canonical source-reference element types against the archive index; document/page and extraction-identity checks are now focused-tested.
-- Exercise the production `structure.py` certification caller with real persisted page rows and a source-backed archive.
-- Produce a final P0 evidence record with before/after status matrix and end-to-end results.
+- Owner certification of the final P0 evidence record is complete.
 
 ## Gate classification
 
@@ -74,9 +90,9 @@ The focused tests include the newly added missing-archive, manifest-digest-misma
 | Missing archive fail-closed | Focused-tested |
 | Archive manifest/evidence identity | Focused-tested |
 | Archive asset completeness | Focused-tested for missing, corrupt, duplicate, and conflicting declared assets |
-| Canonical reference document/page/extraction validation | Focused-tested for page and extraction identity; broader element-type coverage pending |
-| Capture/OCR/canonical validation paths | Focused-tested; normalization/structural/emission integration paths pending |
-| Production attach/certification seam | Focused-tested with serialized page-row binding and fail-closed status propagation; database-backed path pending |
-| P0 gate | **OPEN** — production/integration evidence remains |
+| Canonical reference document/page/extraction/type validation | Focused-tested across native element families; broader real-document corpus pending |
+| Capture/OCR/normalization/topology/canonical validation paths | Focused-tested |
+| Production attach/certification seam | Focused-tested with serialized/source-backed binding, in-memory SQLite page repository, and fail-closed status propagation |
+| P0 gate | **CERTIFIED** |
 
 Readiness remains `NOT READY`. P1 topology and mathematical implementation must not be declared complete from this interim record.

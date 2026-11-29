@@ -524,6 +524,24 @@ def _layout_topology_accounting(
             continue
         table_id = f"page/{page_number}/table/{table_index}"
         table_index += 1
+        topology_status = str(topology.get("status", "valid"))
+        if topology_status != "valid":
+            reason = (
+                f"topology status is {topology_status}: "
+                f"{len(topology.get('findings') or [])} finding(s)"
+            )
+            rows.append(_accounting(
+                "canonical", "table_topology", table_id, "unresolved", reason,
+                target_id=table_id,
+            ))
+            unresolved.append({
+                "page": page_number,
+                "table": table_id,
+                "reason": reason,
+            })
+            findings.append(_finding(
+                "table_topology_validation", "failed", page_number, table_id,
+            ))
         for row, column, disposition in topology.get("coordinate_dispositions") or ():
             state = outcome(str(disposition), physical=False)
             target = f"{table_id}/coordinate/{row}.{column}"

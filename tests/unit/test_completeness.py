@@ -18,10 +18,17 @@ from learning_platform.pipeline.document.extraction import (
     OcrRegionOutcome,
     PageExtraction,
     PageGeometry,
+    RawDrawing,
+    RawImage,
+    RawImageOccurrence,
     RawImageResource,
     RawLine,
+    RawNativeObject,
     RawSpan,
+    RawTable,
+    RawTableCell,
     RawTextBlock,
+    RawWord,
     SourceReference,
     build_extraction_archive,
 )
@@ -46,6 +53,70 @@ def _page(page_number: int = 1) -> PageExtraction:
         geometry=geometry,
         extraction_id=f"page-{page_number}",
     )
+
+
+def test_reference_index_covers_native_element_families() -> None:
+    page = _page()
+
+    def reference(element_type: str, position: int) -> SourceReference:
+        return SourceReference(
+            document_id="doc-1",
+            page_number=1,
+            element_type=element_type,
+            native_position=(position,),
+            extraction_id=page.extraction_id,
+        )
+
+    values = {
+        "word": RawWord(text="word", source_reference=reference("word", 1)),
+        "image": RawImage(metadata_json="{}", source_reference=reference("image", 2)),
+        "image_occurrence": RawImageOccurrence(
+            metadata_json="{}", source_reference=reference("image_occurrence", 3),
+        ),
+        "image_resource": RawImageResource(
+            metadata_json="{}", source_reference=reference("image_resource", 4),
+        ),
+        "drawing": RawDrawing(metadata_json="{}", source_reference=reference("drawing", 5)),
+        "table": RawTable(
+            row_count=1,
+            column_count=1,
+            detection_method="test",
+            cells=(RawTableCell(
+                row_index=0,
+                column_index=0,
+                status="extracted",
+                source_references=(reference("table_cell", 7),),
+            ),),
+            source_reference=reference("table", 6),
+        ),
+        "link": RawNativeObject(
+            kind="link", metadata_json="{}", source_reference=reference("link", 8),
+        ),
+        "annotation": RawNativeObject(
+            kind="annotation", metadata_json="{}", source_reference=reference("annotation", 9),
+        ),
+        "widget": RawNativeObject(
+            kind="widget", metadata_json="{}", source_reference=reference("widget", 10),
+        ),
+    }
+    page = page.model_copy(update={
+        "words": (values["word"],),
+        "images": (values["image"],),
+        "image_occurrences": (values["image_occurrence"],),
+        "image_resources": (values["image_resource"],),
+        "drawings": (values["drawing"],),
+        "tables": (values["table"],),
+        "links": (values["link"],),
+        "annotations": (values["annotation"],),
+        "widgets": (values["widget"],),
+    })
+
+    index = DocumentExtraction(
+        document_id="doc-1", page_count=1, pages=(page,)
+    ).reference_index()
+
+    assert all(value.source_reference.stable_id in index for value in values.values())
+    assert "doc-1/page/1/table/6@page-1/cell/0.0" in index
 
 
 def test_completeness_reports_missing_page_and_untraceable_node() -> None:
@@ -284,12 +355,20 @@ def test_completeness_rejects_conflicting_archive_asset_records() -> None:
 
 def test_completeness_accounts_capture_and_ocr_failures() -> None:
     page = _page().model_copy(update={
-        "failures": (ExtractionFailure(
-            code="capture_failed",
-            stage="native_capture",
-            message="capture failed",
-            page_number=1,
-        ),),
+        "failures": (
+            ExtractionFailure(
+                code="capture_failed",
+                stage="native_capture",
+                message="capture failed",
+                page_number=1,
+            ),
+            ExtractionFailure(
+                code="normalization_failed",
+                stage="normalization",
+                message="normalization failed",
+                page_number=1,
+            ),
+        ),
         "ocr_regions": (OcrRegionOutcome(
             region_id="ocr-1",
             bbox=(0.0, 0.0, 10.0, 10.0),
@@ -313,6 +392,7 @@ def test_completeness_accounts_capture_and_ocr_failures() -> None:
     assert report.extraction_status == CompletenessStatus.PARTIAL
     assert report.ocr_coverage["failed"] == 1
     assert any(item.get("code") == "capture_failed" for item in report.failed_elements)
+    assert any(item.get("code") == "normalization_failed" for item in report.failed_elements)
 
 
 def test_completeness_accounts_failed_extraction_coverage() -> None:
@@ -364,6 +444,35 @@ def test_archive_binding_rehydrates_serialized_page_evidence() -> None:
     assert archive.evidence.pages[0].page_number == 1
 
 
+def test_archive_binding_persists_source_backed_archive(tmp_path) -> None:
+    from types import SimpleNamespace
+    from uuid import uuid4
+
+    from learning_platform.pipeline.document.structure import _archive_binding
+
+    source_path = tmp_path / "source.pdf"
+    source_path.write_bytes(b"source bytes")
+    page = _page()
+    row = SimpleNamespace(
+        page_no=1,
+        nodes_json={"extraction": page.model_dump(mode="json")},
+    )
+
+    binding, archive = _archive_binding(
+        str(source_path),
+        uuid4(),
+        [row],
+        [PageLayout(page_no=1)],
+    )
+
+    assert binding is not None
+    assert archive is not None
+    assert binding.archive_id == archive.archive_id
+    assert source_path.with_name(
+        f"{source_path.name}.extraction-archive-{archive.archive_id}"
+    ).is_dir()
+
+
 def test_completeness_accounts_unresolved_transformation_reference() -> None:
     evidence = DocumentExtraction(document_id="doc-1", page_count=1, pages=(_page(),))
     node = DocumentNode(
@@ -407,6 +516,122 @@ def test_completeness_propagates_canonical_validation_failure() -> None:
     assert any(item["invariant"] == "canonical_consistency" for item in report.findings)
     assert any(row["category"] == "node" and row["outcome"] == "failed"
                for row in report.accounting)
+
+
+def test_completeness_accounts_unresolved_topology_dispositions() -> None:
+    from learning_platform.pipeline.document.models import Block, BlockKind, Column
+
+    layout = PageLayout(
+        page_no=1,
+        columns=[Column(
+            x0=0.0,
+            x1=100.0,
+            blocks=[Block(
+                kind=BlockKind.TABLE,
+                table_topology={
+                    "coordinate_dispositions": [(0, 0, "unresolved")],
+                    "physical_dispositions": [(0, 0, "unresolved")],
+                },
+            )],
+        )],
+    )
+    evidence = DocumentExtraction(document_id="doc-1", page_count=1, pages=(_page(),))
+
+    report = verify_completeness(
+        evidence,
+        [layout],
+        [],
+        archive=build_extraction_archive(evidence),
+    )
+
+    assert report.extraction_status == CompletenessStatus.PARTIAL
+    assert any(item["invariant"] == "table_coordinate_conservation"
+               for item in report.findings)
+    assert any(item["invariant"] == "table_physical_conservation"
+               for item in report.findings)
+
+
+def test_completeness_accounts_invalid_topology_without_dispositions() -> None:
+    from learning_platform.pipeline.document.models import Block, BlockKind, Column
+
+    layout = PageLayout(
+        page_no=1,
+        columns=[Column(
+            x0=0.0,
+            x1=100.0,
+            blocks=[Block(
+                kind=BlockKind.TABLE,
+                table_topology={
+                    "status": "unresolved",
+                    "findings": [{"code": "ambiguous_native_match"}],
+                },
+            )],
+        )],
+    )
+    evidence = DocumentExtraction(document_id="doc-1", page_count=1, pages=(_page(),))
+
+    report = verify_completeness(
+        evidence,
+        [layout],
+        [],
+        archive=build_extraction_archive(evidence),
+    )
+
+    assert report.extraction_status == CompletenessStatus.PARTIAL
+    assert any(item["invariant"] == "table_topology_validation"
+               for item in report.findings)
+    assert any(row["category"] == "table_topology" and row["outcome"] == "unresolved"
+               for row in report.accounting)
+
+
+def test_completeness_preserves_one_to_many_and_many_to_one_mappings() -> None:
+    page = _page()
+    first = SourceReference(
+        document_id="doc-1", page_number=1, element_type="word",
+        native_position=(0,), extraction_id=page.extraction_id,
+    )
+    second = SourceReference(
+        document_id="doc-1", page_number=1, element_type="word",
+        native_position=(1,), extraction_id=page.extraction_id,
+    )
+    page = page.model_copy(update={
+        "words": (
+            RawWord(text="one", source_reference=first),
+            RawWord(text="two", source_reference=second),
+        ),
+    })
+    archive = build_extraction_archive(
+        DocumentExtraction(document_id="doc-1", page_count=1, pages=(page,))
+    )
+    shared = DocumentNode(
+        page=1,
+        source={"page": 1, "element_ref": first.stable_id},
+        metadata={"extraction_source_references": [second.stable_id]},
+        content=Paragraph(),
+    )
+    split = [
+        DocumentNode(
+            page=1,
+            source={"page": 1, "element_ref": first.stable_id},
+            content=Paragraph(),
+        ),
+        DocumentNode(
+            page=1,
+            source={"page": 1, "element_ref": first.stable_id},
+            content=Paragraph(),
+        ),
+    ]
+
+    report = verify_completeness(
+        DocumentExtraction(document_id="doc-1", page_count=1, pages=(page,)),
+        [PageLayout(page_no=1)],
+        [shared, *split],
+        archive=archive,
+    )
+
+    node_rows = [row for row in report.accounting if row["category"] == "node"]
+    assert len(node_rows) == 3
+    assert all(row["outcome"] == "represented" for row in node_rows)
 
 
 def test_completeness_rejects_source_reference_on_wrong_page() -> None:
@@ -487,6 +712,20 @@ def test_wrong_extraction_reference_is_not_traceability() -> None:
     node = DocumentNode(
         page=1,
         source={"page": 1, "element_ref": "doc-1/page/1/span/0@other-extraction"},
+        content=Paragraph(),
+    )
+
+    report = verify_completeness(evidence, [PageLayout(page_no=1)], [node])
+
+    assert any("not present in archived evidence" in item["reason"]
+               for item in report.unresolved_elements)
+
+
+def test_unknown_source_reference_type_is_not_traceability() -> None:
+    evidence = DocumentExtraction(document_id="doc-1", page_count=1, pages=(_page(),))
+    node = DocumentNode(
+        page=1,
+        source={"page": 1, "element_ref": "doc-1/page/1/unknown_type/0@page-1"},
         content=Paragraph(),
     )
 

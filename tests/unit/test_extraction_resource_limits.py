@@ -2,7 +2,15 @@
 
 from __future__ import annotations
 
-from learning_platform.pipeline.document.extraction import ExtractionLimits, capture_document
+from pathlib import Path
+
+import pymupdf
+
+from learning_platform.pipeline.document.extraction import (
+    ExtractionLimits,
+    capture_document,
+    capture_page,
+)
 
 
 class _Document:
@@ -63,6 +71,80 @@ def test_page_limit_is_recorded_without_silent_truncation() -> None:
     assert evidence.pages == ()
     assert evidence.page_failures_json
     assert "RESOURCE_LIMIT_EXCEEDED" in evidence.page_failures_json
+
+
+def test_exact_page_limit_is_admitted() -> None:
+    evidence = capture_document(
+        _Document(),
+        "doc-1",
+        limits=ExtractionLimits(max_pages=2),
+    )
+
+    assert len(evidence.pages) == 2
+    assert evidence.page_failures_json == "[]"
+
+
+def test_text_limit_failure_records_configured_and_observed_values() -> None:
+    fixture = Path(__file__).parent / "fixtures" / "pdfs" / "e_equations.pdf"
+    with pymupdf.open(fixture) as document:
+        observed_context = capture_page(document[0], "resource-limit-fixture", 1)
+        observed = sum(
+            len(char.text or "")
+            for block in observed_context.evidence.text_blocks
+            for line in block.lines
+            for span in line.spans
+            for char in span.characters
+        )
+        assert observed > 0
+        limited_context = capture_page(
+            document[0],
+            "resource-limit-fixture",
+            1,
+            limits=ExtractionLimits(max_text_characters=observed - 1),
+        )
+
+    failures = [
+        failure for failure in limited_context.evidence.failures
+        if failure.code == "RESOURCE_LIMIT_EXCEEDED"
+    ]
+    assert failures
+    assert '"configured":' in failures[0].message
+    assert '"observed":' in failures[0].message
+    assert '"limit": "max_text_characters"' in failures[0].message
+
+
+def test_image_byte_limit_accepts_exact_and_rejects_overage() -> None:
+    fixture = Path(__file__).parent / "fixtures" / "pdfs" / "synth_picture_cell.pdf"
+    with pymupdf.open(fixture) as document:
+        observed_context = capture_page(document[0], "image-limit-fixture", 1)
+        observed = sum(
+            len(__import__("base64").b64decode(resource.image_bytes_base64))
+            for resource in observed_context.evidence.image_resources
+            if resource.image_bytes_base64
+        )
+        assert observed > 0
+        exact = capture_page(
+            document[0], "image-limit-fixture", 1,
+            limits=ExtractionLimits(max_image_bytes=observed),
+        )
+        overage = capture_page(
+            document[0], "image-limit-fixture", 1,
+            limits=ExtractionLimits(max_image_bytes=observed - 1),
+        )
+
+    assert not any(
+        failure.code == "RESOURCE_LIMIT_EXCEEDED"
+        and "max_image_bytes" in failure.message
+        for failure in exact.evidence.failures
+    )
+    failures = [
+        failure for failure in overage.evidence.failures
+        if failure.code == "RESOURCE_LIMIT_EXCEEDED"
+        and "max_image_bytes" in failure.message
+    ]
+    assert failures
+    assert '"configured":' in failures[0].message
+    assert '"observed":' in failures[0].message
 
 
 def test_negative_limits_are_rejected() -> None:

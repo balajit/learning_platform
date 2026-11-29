@@ -453,6 +453,7 @@ class PageExtractionContext(EvidenceModel):
     evidence: PageExtraction
     dict_blocks_json: str = Field(repr=False)
     words_json: str = Field(repr=False)
+    math_depth_limit: int | None = None
 
     def dict_blocks(self) -> list[dict[str, Any]]:
         value = json.loads(self.dict_blocks_json)

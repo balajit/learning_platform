@@ -3167,6 +3167,11 @@ def segment_page(page, doc_units: dict | None = None,
     except Exception:
         _LOG.debug("row-only grouping failed; keeping flow layout", exc_info=True)
     _add_art_blocks(page, layout, width, height, table_regions, art_kept)
+    if extraction_context is not None:
+        layout.math_depth_limit = extraction_context.math_depth_limit
+        for _block in layout.blocks_in_order():
+            for _line in _block.lines:
+                _line.math_depth_limit = extraction_context.math_depth_limit
     layout.census = _take_census(layout)
     _finish_census(layout, table_regions, text_blocks)
     if isinstance(doc_units, dict) and doc_units:
@@ -3231,10 +3236,45 @@ def attach_table_topologies(layout: PageLayout, *, native_tables=()) -> None:
             return None, True
         return best[4], False
 
+    def compatibility_evidence(block):
+        """Collect source references and geometry already present on cell lines."""
+        references: dict[tuple[int, int], tuple[str, ...]] = {}
+        bboxes: dict[tuple[int, int], tuple[float, float, float, float]] = {}
+        for row_index, row in enumerate(getattr(block, "table_cell_lines", ()) or ()):
+            for column_index, lines in enumerate(row or ()):
+                refs: list[str] = []
+                box = None
+                for line in lines or ():
+                    for span in getattr(line, "spans", ()) or ():
+                        reference = getattr(
+                            getattr(span, "provenance", None),
+                            "source_reference",
+                            None,
+                        )
+                        if reference:
+                            refs.append(str(reference))
+                        try:
+                            x0, y0, x1, y1 = (float(value) for value in span.bbox)
+                        except (TypeError, ValueError, IndexError):
+                            continue
+                        if box is None:
+                            box = (x0, y0, x1, y1)
+                        else:
+                            box = (
+                                min(box[0], x0), min(box[1], y0),
+                                max(box[2], x1), max(box[3], y1),
+                            )
+                if refs:
+                    references[(row_index, column_index)] = tuple(dict.fromkeys(refs))
+                if box is not None:
+                    bboxes[(row_index, column_index)] = box
+        return references, bboxes
+
     remaining = list(native_tables or ())
 
     for block in layout.blocks_in_order():
         if block.kind == BlockKind.TABLE and block.table_cells:
+            cell_references, cell_bboxes = compatibility_evidence(block)
             native, ambiguous = native_match(block, remaining)
             if native is not None:
                 remaining.remove(native)
@@ -3250,6 +3290,8 @@ def attach_table_topologies(layout: PageLayout, *, native_tables=()) -> None:
                     column_count=block.table_cols,
                     colspans=tuple(block.table_cell_spans),
                     rowspans=tuple(block.table_cell_rowspans),
+                    cell_source_references=cell_references,
+                    cell_bboxes=cell_bboxes,
                 )
                 payload = topology.to_dict()
                 if ambiguous:
@@ -3262,14 +3304,28 @@ def attach_table_topologies(layout: PageLayout, *, native_tables=()) -> None:
                         "unresolved": True,
                     })
                 block.table_topology = payload
-        elif block.matrixed_group is not None and block.matrixed_group.cells:
-            group = block.matrixed_group
+        elif ((block.matrixed_group is not None and block.matrixed_group.cells)
+              or (block.lined_group is not None and block.lined_group.cells)):
+            group = block.matrixed_group or block.lined_group
+            cell_references, cell_bboxes = compatibility_evidence(block)
             block.table_topology = topology_from_legacy_grid(
                 group.cells,
                 row_count=group.n_rows,
                 column_count=group.n_cols,
                 colspans=tuple(group.cell_spans),
                 rowspans=tuple(group.row_spans),
+                cell_source_references=cell_references,
+                cell_bboxes=cell_bboxes,
+            ).to_dict()
+        elif block.rowonly_group is not None and block.rowonly_group.rows:
+            rows = [[value] for value in block.rowonly_group.rows]
+            cell_references, cell_bboxes = compatibility_evidence(block)
+            block.table_topology = topology_from_legacy_grid(
+                rows,
+                row_count=len(rows),
+                column_count=1,
+                cell_source_references=cell_references,
+                cell_bboxes=cell_bboxes,
             ).to_dict()
 
 

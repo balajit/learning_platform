@@ -27,7 +27,7 @@ class MathReconstructionStatus(StrEnum):
 
 
 _STATUS_VALUES = frozenset(status.value for status in MathReconstructionStatus)
-_UNSUPPORTED_GLYPHS = frozenset({"∫", "∬", "∭", "∮", "∑", "∏", "∐"})
+_UNSUPPORTED_GLYPHS = frozenset({"∬", "∭", "∮", "∐"})
 
 
 def _ordered_unique(values) -> tuple[str, ...]:
@@ -103,7 +103,44 @@ def _annotate_tree(node: MathNode, tokens: tuple[MathToken, ...]) -> tuple[int, 
             indexes.extend(find(current.text, current.kind))
         if current.kind == "atom":
             indexes.extend(find(current.text, current.kind))
-        for child in current.kids:
+        if current.kind == "matrix":
+            for index, token in enumerate(tokens):
+                if index in used or (token.text or "").strip() not in "[],;":
+                    continue
+                used.add(index)
+                indexes.append(index)
+        if current.kind in {"cases", "system"}:
+            for index, token in enumerate(tokens):
+                if index in used or (token.text or "").strip() not in "{}:;":
+                    continue
+                used.add(index)
+                indexes.append(index)
+        if current.kind in {"system", "multiline"}:
+            for operator in current.alignment_operators:
+                indexes.extend(find(operator, "rel"))
+        operator_glyph = {
+            "integral": "∫",
+            "sum": "∑",
+            "prod": "∏",
+            "limit": "lim",
+        }.get(current.kind)
+        if operator_glyph:
+            indexes.extend(find(operator_glyph, current.kind))
+        nested_children = list(current.kids)
+        nested_children.extend(
+            child
+            for row in current.matrix_rows
+            for child in row
+        )
+        nested_children.extend(
+            child
+            for pair in current.pairs
+            for child in pair
+        )
+        for child in (current.body, current.lower, current.upper):
+            if child is not None:
+                nested_children.append(child)
+        for child in nested_children:
             indexes.extend(visit(child))
         if current.kind in {"vec", "bar", "sqrt"} and not indexes:
             indexes.extend(find(current.text, current.kind))
@@ -115,7 +152,7 @@ def _annotate_tree(node: MathNode, tokens: tuple[MathToken, ...]) -> tuple[int, 
             token = tokens[index]
             refs.extend(token.source_references)
             boxes.append(_box(token))
-        for child in current.kids:
+        for child in nested_children:
             refs.extend(child.source_references)
             if child.bbox is not None:
                 boxes.append(tuple(child.bbox))
@@ -146,6 +183,19 @@ def _deduplicated_indexes(tokens: tuple[MathToken, ...]) -> tuple[int, ...]:
             excluded.append(index)
         seen.add(key)
     return tuple(excluded)
+
+
+def _node_depth(node: MathNode) -> int:
+    """Return structural depth across every MathNode child container."""
+    children = list(node.kids)
+    children.extend(child for row in node.matrix_rows for child in row)
+    children.extend(child for pair in node.pairs for child in pair)
+    children.extend(
+        child for child in (node.body, node.lower, node.upper) if child is not None
+    )
+    if not children:
+        return 1
+    return 1 + max(_node_depth(child) for child in children)
 
 
 @dataclass(frozen=True, slots=True)
@@ -214,6 +264,7 @@ def reconstruct_equation(
     diagnostics=(),
     source_references=(),
     transformation_ids=(),
+    max_depth: int | None = None,
 ) -> MathReconstructionResult:
     """Parse once and retain an explicit outcome plus source ownership.
 
@@ -249,6 +300,24 @@ def reconstruct_equation(
             node = None
             requested_status = MathReconstructionStatus.EXTRACTION_FAILURE.value
             diagnostics = (*diagnostics, type(exc).__name__)
+    if node is not None and max_depth is not None and _node_depth(node) > max_depth:
+        diagnostics = (*diagnostics, "math_depth_limit_exceeded")
+        node = None
+        if requested_status not in {
+            MathReconstructionStatus.EXTRACTION_FAILURE.value,
+            MathReconstructionStatus.UNSUPPORTED.value,
+        }:
+            requested_status = MathReconstructionStatus.PRESERVED_UNRESOLVED.value
+    if node is not None:
+        structural_findings = node.validate_structure()
+        if structural_findings:
+            diagnostics = (*diagnostics, *structural_findings)
+            node = None
+            if requested_status not in {
+                MathReconstructionStatus.EXTRACTION_FAILURE.value,
+                MathReconstructionStatus.UNSUPPORTED.value,
+            }:
+                requested_status = MathReconstructionStatus.PRESERVED_UNRESOLVED.value
 
     represented_indexes: tuple[int, ...] = ()
     if node is not None:

@@ -20,10 +20,11 @@ from learning_platform.pipeline.document.inferred_grid import (
 )
 from learning_platform.pipeline.document.markers import (
     STRIP_RE as _BULLET_STRIP_RE,
-    has_math_evidence,
 )
-from learning_platform.pipeline.document.markers import has_equation_mark
-from learning_platform.pipeline.document.markers import is_display_math_line
+from learning_platform.pipeline.document.markers import (
+    has_equation_mark,
+    is_display_math_line,
+)
 from learning_platform.pipeline.document.math_reconstruction import (
     reconstruct_equation,
 )
@@ -34,60 +35,21 @@ from learning_platform.pipeline.document.models import (
     PageLayout,
 )
 from learning_platform.pipeline.document.profile import (
+    DEGENERATE_MED_H_PT,
+    ROLE_CONF_HIGH,
     arrow_gap_floor,
     arrow_row_gap,
     art_row_overlap,
-    bar_center_gap,
-    bar_side_gap,
-    base_back,
-    base_daylight,
-    base_far_gap,
-    base_far,
-    base_gap,
-    center_align,
-    DEGENERATE_MED_H_PT,
     figure_band_tol,
     figure_pad,
-    FLOAT_EQ_EPS_PT,
-    fused_size_drift,
-    LABEL_NEAR_MAX_LEN,
-    MATH_SCORE_GAP_WEIGHT,
     merge_overlap,
-    pair_daylight,
-    pair_vovl,
     peer_floor,
     peer_min_w,
     peer_share,
     peer_x_tol,
-    QUORUM_MIN_COUNT,
-    radical_overbar_gap,
-    radical_overbar_tol,
-    radical_run_gap,
-    ROLE_CONF_HIGH,
-    script_displace_tol,
-    script_overhang_tol,
     script_shift_tol,
-    script_xoverlap_tol,
-    slash_blocker_tol,
-    SLASH_HALF_MAX_LEN,
-    small_size,
     span_order_tol,
-    stack_center_tol,
-    stack_half_gap,
-    stack_half_xoverlap,
-    stack_pair_gap_max,
-    stack_pair_gap_min,
-    stack_vovl,
-    stack_xoverlap,
-    token_align_tol,
-    walk_center_strict,
-    walk_center_tol,
-    walk_den_edge,
-    walk_num_edge,
-    walk_side_strict,
-    WORD_MIN_LEN,
     workspace_gap,
-    script_gap_ceiling,
 )
 
 
@@ -115,19 +77,30 @@ def emit_nodes(layout: PageLayout) -> list[dict]:
     """
     nodes: list[dict] = []
     layout.tree_misses = []
+    if layout.math_depth_limit is not None:
+        for _block in layout.blocks_in_order():
+            for _line in _block.lines:
+                if _line.math_depth_limit is None:
+                    _line.math_depth_limit = layout.math_depth_limit
     order = 0
     for ci, col in enumerate(layout.columns):
         for bi, block in enumerate(col.blocks):
             # Group seed includes the column: bare bi collides across
             # columns (two col-0/bi-0 blocks would card together).
             group = _block_group(f"{ci}:{bi}")
-            anchor = block.kind in (BlockKind.FIGURE, BlockKind.TABLE, BlockKind.EQUATION_SET)
             if block.kind == BlockKind.FIGURE:
-                # Keep plot figures even with empty caption/labels; drop tick figures that are part of a TABLE lattice via grid (ticks already in TABLE for LLM) — no pt math for non-math
-                if (not block.caption or str(block.caption).strip() in ("", "-", "--")) and not block.labels:
+                # Keep plot figures even with empty caption/labels; drop tick
+                # figures that are part of a TABLE lattice via grid (ticks
+                # already in TABLE for LLM) — no pt math for non-math.
+                if (
+                    not block.caption
+                    or str(block.caption).strip() in ("", "-", "--")
+                ) and not block.labels:
                     is_tick = False
                     _ftol = figure_band_tol(layout.grid_med_h or DEGENERATE_MED_H_PT)
-                    # Grid lattice: tick lives inside/overlapping a TABLE bbox at same grid_col (p3), or in rail band when no TABLE (p4/p5)
+                    # Grid lattice: tick lives inside/overlapping a TABLE bbox
+                    # at the same grid_col (p3), or in a rail band when no
+                    # TABLE exists (p4/p5).
                     for tcol in layout.columns:
                         for tb in tcol.blocks:
                             if tb.kind != BlockKind.TABLE or not tb.table_cells:
@@ -872,6 +845,41 @@ def _topology_cell_projection(block: Block, *, promote_header: bool) -> dict | N
     topology = getattr(block, "table_topology", None)
     if not isinstance(topology, dict):
         return None
+    topology_status = str(topology.get("status", "unknown"))
+    try:
+        page_count = int(topology.get("page_count", 1) or 1)
+    except (TypeError, ValueError):
+        page_count = 0
+    unsupported_scope = bool(
+        topology.get("nested") or topology.get("multi_page") or page_count > 1
+    )
+    if unsupported_scope:
+        return {
+            "headers": [],
+            "rows": [],
+            "source_columns": 0,
+            "header_promoted": False,
+            "status": topology_status,
+            "observation_status": str(topology.get("observation_status", "unknown")),
+            "outcome": "unsupported",
+            "findings": list(topology.get("findings") or []) + [{
+                "code": "unsupported_topology_scope",
+                "message": "nested or multi-page topology is not yet qualified",
+                "coordinates": [],
+                "unresolved": True,
+            }],
+        }
+    if topology_status != "valid":
+        return {
+            "headers": [],
+            "rows": [],
+            "source_columns": 0,
+            "header_promoted": False,
+            "status": topology_status,
+            "observation_status": str(topology.get("observation_status", "unknown")),
+            "outcome": "preserved_unresolved",
+            "findings": list(topology.get("findings") or []),
+        }
     try:
         source_rows = int(topology.get("rows", 0))
         source_columns = int(topology.get("columns", 0))
@@ -907,6 +915,11 @@ def _topology_cell_projection(block: Block, *, promote_header: bool) -> dict | N
             continue
         if not (0 <= row < source_rows and 0 <= column < source_columns):
             continue
+        content = (
+            str(raw.get("content") or "")
+            if "content" in raw
+            else value_at(row, column)
+        )
         cells.append({
             "row": row,
             "source_row": int(raw.get("source_row", row)),
@@ -915,7 +928,7 @@ def _topology_cell_projection(block: Block, *, promote_header: bool) -> dict | N
             "col_span": colspan,
             "state": str(raw.get("state", "observed_content")),
             "provenance": str(raw.get("provenance", "unresolved")),
-            "content": value_at(row, column),
+            "content": content,
             "lines": lines_at(row, column),
         })
     if not cells:
@@ -963,6 +976,8 @@ def _topology_cell_projection(block: Block, *, promote_header: bool) -> dict | N
         "header_promoted": simple_header,
         "status": str(topology.get("status", "unknown")),
         "observation_status": str(topology.get("observation_status", "unknown")),
+        "outcome": "reconstructed",
+        "findings": list(topology.get("findings") or []),
     }
 
 
@@ -1204,6 +1219,10 @@ def _table_node(layout: PageLayout, block: Block, group: str, anchor: bool, orde
             "metadata": {
                 "source": _source,
                 "table_topology": topology_payload,
+                "topology_outcome": projection.get("outcome", "unknown")
+                if projection is not None else "legacy_compatibility",
+                **({"topology_findings": projection["findings"]}
+                   if projection is not None and projection.get("findings") else {}),
             },
         },
         "page": layout.page_no,
@@ -1832,6 +1851,12 @@ def _lined_field_group_node(
         rows, _unresolved_cells = _typed_table_rows(
             layout, block, cells, x_bands, grid_rows, row_bands,
             misses=misses)
+        if projection is not None and projection.get("outcome") != "reconstructed":
+            rows = []
+            _unresolved_cells = [{
+                "reason": projection.get("outcome", "unresolved"),
+                "findings": projection.get("findings", []),
+            }]
         if projection is not None:
             projected_by_position = {
                 (cell["source_row"], cell["source_column"]): cell
@@ -1890,6 +1915,12 @@ def _lined_field_group_node(
                 "grid_rows": list(grid_rows),
                 **({"grid": grid} if grid is not None else {}),
                 "table_topology": topology_payload,
+                "topology_outcome": (
+                    projection.get("outcome", "unknown")
+                    if projection is not None else "legacy_compatibility"
+                ),
+                **({"topology_findings": projection["findings"]}
+                   if projection is not None and projection.get("findings") else {}),
                 **({"unresolved": _unresolved_cells}
                    if _unresolved_cells else {}),
             },
@@ -2687,6 +2718,7 @@ def _math_reconstruction_result(ln):
             toks,
             bars=list(getattr(ln, "bars", []) or []),
             fallback_text=str(getattr(ln, "text", "") or ""),
+            max_depth=getattr(ln, "math_depth_limit", None),
         )
         payload = result.to_dict()
         try:

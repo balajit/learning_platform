@@ -9,6 +9,7 @@ envelopes in page rows.
 
 from __future__ import annotations
 
+import json
 import logging
 from collections import Counter
 from uuid import UUID
@@ -16,6 +17,7 @@ from uuid import UUID
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from learning_platform.core.source_identity import document_id_for_path
+from learning_platform.pipeline.document.extraction import ExtractionLimits
 from learning_platform.pipeline.document.models import PageLayout
 from learning_platform.pipeline.document.profile import RUNNER_MAX_ATTEMPTS
 
@@ -292,6 +294,8 @@ async def run_pipeline(
     process_id: UUID,
     abs_path: str,
     session_factory: async_sessionmaker,
+    *,
+    limits: ExtractionLimits | None = None,
 ) -> dict[str, int]:
     """Execute the document pipeline chain for one document process row."""
     from learning_platform.infrastructure.persistence.models.document_units import (
@@ -336,7 +340,7 @@ async def run_pipeline(
                 statuses = UnitStageStatusRepository(session)  # type: ignore[arg-type]
                 unit_repo = DocumentUnitRepository(session)  # type: ignore[arg-type]
                 layouts = await _process_unit_pages(
-                    session, page_repo, process_id, unit, abs_path,
+                    session, page_repo, process_id, unit, abs_path, limits=limits,
                 )
                 await statuses.set_status(unit.id, STAGE_SEGMENT, STAGE_COMPLETE)
                 await statuses.set_status(unit.id, STAGE_DETECT, STAGE_COMPLETE)
@@ -476,6 +480,8 @@ def measure_document_units(abs_path: str, start: int, end: int, step: int = 5) -
 
 async def _process_unit_pages(
     session: object, page_repo: object, process_id: UUID, unit: object, abs_path: str,
+    *,
+    limits: ExtractionLimits | None = None,
 ) -> list[PageLayout]:
     """Segment → detect → resolve → verify every page of one unit."""
     import asyncio
@@ -484,7 +490,12 @@ async def _process_unit_pages(
 
     from learning_platform.infrastructure.persistence.models.document_units import PAGE_FULL
     from learning_platform.pipeline.document.detect import detect_page
-    from learning_platform.pipeline.document.extraction import capture_page
+    from learning_platform.pipeline.document.extraction import (
+        ExtractionFailure,
+        OcrRegionOutcome,
+        capture_page,
+        limit_failure,
+    )
     from learning_platform.pipeline.document.resolve import resolve_page
     from learning_platform.pipeline.document.segment import segment_page
     from learning_platform.pipeline.document.verify import verify_layout
@@ -512,7 +523,9 @@ async def _process_unit_pages(
     def one(pno: int) -> tuple[PageLayout, object]:
         with pymupdf.open(abs_path) as doc:
             page = doc[pno - 1]
-            extraction = capture_page(page, str(document_id_for_path(abs_path)), pno)
+            extraction = capture_page(
+                page, str(document_id_for_path(abs_path)), pno, limits=limits,
+            )
             layout = segment_page(
                 page,
                 doc_units=_doc_units or None,
@@ -532,6 +545,28 @@ async def _process_unit_pages(
                     for item in layout.ocr_region_outcomes
                 ),
             })
+            if limits is not None and limits.max_ocr_regions is not None:
+                observed_ocr = len(extraction.ocr_regions)
+                if observed_ocr > limits.max_ocr_regions:
+                    failure = ExtractionFailure(
+                        code="RESOURCE_LIMIT_EXCEEDED",
+                        stage="ocr",
+                        message=json.dumps(
+                            limit_failure(
+                                "max_ocr_regions",
+                                limits.max_ocr_regions,
+                                observed_ocr,
+                            ),
+                            sort_keys=True,
+                        ),
+                        page_number=pno,
+                        recoverable=False,
+                    )
+                    extraction = extraction.model_copy(update={
+                        "evidence": extraction.evidence.model_copy(update={
+                            "failures": (*extraction.evidence.failures, failure),
+                        }),
+                    })
             return verify_layout(abs_path, layout), extraction
 
     results = await asyncio.gather(*(asyncio.to_thread(one, p) for p in range(start, end + 1)))

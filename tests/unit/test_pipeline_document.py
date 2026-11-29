@@ -225,6 +225,95 @@ def test_runner_segments_and_marks_stubs_degraded(tmp_path) -> None:
     asyncio.run(go())
 
 
+def test_runner_ocr_region_limit_below_exact_and_over(tmp_path, monkeypatch) -> None:
+    import asyncio
+    import uuid
+
+    import fitz
+    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+    from learning_platform.infrastructure.persistence.models.base import Base
+    from learning_platform.infrastructure.persistence.models.document_process import (
+        DocumentProcessRow,
+    )
+    from learning_platform.infrastructure.persistence.repositories.document_units import (
+        DocumentPageRepository,
+    )
+    from learning_platform.pipeline.document.extraction import ExtractionLimits
+    from learning_platform.pipeline.document.runner import run_pipeline
+
+    pdf = str(tmp_path / "ocr-limit.pdf")
+    document = fitz.open()
+    page = document.new_page(width=612, height=792)
+    page.insert_text((72.0, 72.0), "OCR limit production path", fontsize=12)
+    document.save(pdf)
+    document.close()
+
+    def fake_detect(layout, _page):
+        layout.ocr_region_outcomes = [{
+            "region_id": "ocr-limit-region",
+            "bbox": [1.0, 1.0, 20.0, 20.0],
+            "coordinate_system": {
+                "name": "mupdf-top-left-y-down-unrotated",
+                "origin": "top-left",
+                "axis_y": "down",
+                "unit": "point",
+            },
+            "status": "ocr_completed",
+            "reconciliation": "ocr_only",
+        }]
+        return layout
+
+    monkeypatch.setattr(
+        "learning_platform.pipeline.document.detect.detect_page", fake_detect,
+    )
+
+    async def run_with_limit(limit: int) -> dict:
+        engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+        try:
+            async with engine.begin() as connection:
+                await connection.run_sync(Base.metadata.create_all)
+            factory = async_sessionmaker(engine, expire_on_commit=False)
+            process_id = uuid.uuid4()
+            async with factory() as session:
+                session.add(DocumentProcessRow(
+                    id=process_id, source="ocr-limit.pdf", abs_path=pdf,
+                    run_mode="default",
+                ))
+                await session.commit()
+            await run_pipeline(
+                process_id, pdf, factory,
+                limits=ExtractionLimits(max_ocr_regions=limit),
+            )
+            async with factory() as session:
+                pages = await DocumentPageRepository(session).find_by_process(process_id)
+                return pages[0].nodes_json["extraction"]
+        finally:
+            await engine.dispose()
+
+    below = asyncio.run(run_with_limit(2))
+    exact = asyncio.run(run_with_limit(1))
+    over = asyncio.run(run_with_limit(0))
+
+    assert not any(
+        failure["code"] == "RESOURCE_LIMIT_EXCEEDED"
+        and failure["message"]
+        for failure in below["failures"]
+    )
+    assert not any(
+        failure["code"] == "RESOURCE_LIMIT_EXCEEDED"
+        for failure in exact["failures"]
+    )
+    failures = [
+        failure for failure in over["failures"]
+        if failure["code"] == "RESOURCE_LIMIT_EXCEEDED"
+    ]
+    assert len(failures) == 1
+    assert '"configured": 0' in failures[0]["message"]
+    assert '"observed": 1' in failures[0]["message"]
+    assert failures[0]["recoverable"] is False
+
+
 def test_detect_marks_math_and_confirms_grids() -> None:
     import fitz
 
@@ -1239,6 +1328,112 @@ def test_attach_book_saves_document_before_book() -> None:
     assert result == 1
     assert calls.index("save_document") < calls.index("save_book")
     assert saved_documents[0].metadata.extraction.extraction_status == "failed"
+    assert saved_documents[0].metadata.extraction.completeness_report_id
+
+
+def test_attach_book_certifies_repository_page_evidence(tmp_path) -> None:
+    import asyncio
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock, patch
+    from uuid import uuid4
+
+    from learning_platform.pipeline.document.extraction import (
+        CoordinateSystem,
+        PageExtraction,
+        PageGeometry,
+    )
+    from learning_platform.pipeline.document.models import (
+        Block,
+        BlockKind,
+        Column,
+        Line,
+        PageLayout,
+        Span,
+    )
+    from learning_platform.pipeline.document.structure import attach_book
+
+    coordinates = CoordinateSystem(
+        name="test", origin="top-left", axis_y="down", unit="point",
+    )
+    page = PageExtraction(
+        document_id="doc-1",
+        page_number=1,
+        geometry=PageGeometry(
+            page_rect={
+                "values": (0.0, 0.0, 100.0, 100.0),
+                "coordinate_system": coordinates,
+            },
+            width=100.0,
+            height=100.0,
+            source_width=100.0,
+            source_height=100.0,
+            original_coordinate_system=coordinates,
+            normalized_coordinate_system=coordinates,
+            display_coordinate_system=coordinates,
+        ),
+        extraction_id="page-1",
+    )
+    page_row = SimpleNamespace(
+        page_no=1,
+        nodes_json={"extraction": page.model_dump(mode="json")},
+    )
+    source_path = tmp_path / "source.pdf"
+    source_path.write_bytes(b"source bytes")
+    layout = PageLayout(
+        page_no=1,
+        width=100.0,
+        height=100.0,
+        columns=[Column(
+            x0=0.0,
+            x1=100.0,
+            blocks=[Block(
+                kind=BlockKind.PROSE,
+                bbox=(10.0, 10.0, 80.0, 25.0),
+                lines=[Line(
+                    spans=[Span(text="source", bbox=(10.0, 10.0, 50.0, 22.0))],
+                    bbox=(10.0, 10.0, 50.0, 22.0),
+                )],
+            )],
+        )],
+    )
+    saved_documents: list[object] = []
+
+    async def fake_save_document(document, doc_id=None, **kwargs):
+        saved_documents.append(document)
+        return doc_id
+
+    async def fake_save_book(book):
+        return None
+
+    with (
+        patch(
+            "learning_platform.infrastructure.persistence.repositories.document.DocumentRepository"
+        ) as doc_repo_cls,
+        patch(
+            "learning_platform.infrastructure.persistence.repositories.book.BookRepository"
+        ) as book_repo_cls,
+        patch(
+            "learning_platform.infrastructure.persistence.repositories.document_units.DocumentPageRepository"
+        ) as page_repo_cls,
+        patch(
+            "learning_platform.pipeline.pagewise.images.persist_figure_images",
+            new=AsyncMock(),
+        ),
+        patch(
+            "learning_platform.pipeline.pagewise.images.hydrate_figures",
+            new=AsyncMock(),
+        ),
+    ):
+        doc_repo_cls.return_value.save_document = fake_save_document
+        book_repo_cls.return_value.save_book = fake_save_book
+        page_repo_cls.return_value.find_by_process = AsyncMock(return_value=[page_row])
+        session = SimpleNamespace(commit=AsyncMock())
+        result = asyncio.run(
+            attach_book(session, uuid4(), uuid4(), [layout], str(source_path))
+        )
+
+    assert result == 1
+    assert saved_documents[0].metadata.extraction.page_count == 1
     assert saved_documents[0].metadata.extraction.completeness_report_id
 
 

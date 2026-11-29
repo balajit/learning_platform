@@ -205,7 +205,8 @@ class MathNode:
     Kinds: atom (literal ink), frac (num, den), sup/sub (base, script),
     group (tight parens over one child), sqrt (radicand), rel (lhs, op,
     rhs), add (terms with signs), mul (juxtaposed/× factors), vec
-    (arrow base), bar (overbar base), cancel (struck child).
+    (arrow base), bar (overbar base), cancel (struck child), matrix, and
+    det (structured row/column containers).
     Rendering is a pure walk.
     """
 
@@ -216,13 +217,20 @@ class MathNode:
     source_references: tuple[str, ...] = ()
     bbox: tuple | None = None
     inference: str = "observed"
+    matrix_rows: tuple[tuple[MathNode, ...], ...] = ()
+    body: MathNode | None = None
+    lower: MathNode | None = None
+    upper: MathNode | None = None
+    pairs: tuple[tuple[MathNode, MathNode], ...] = ()
+    number: str | None = None
+    alignment_operators: tuple[str, ...] = ()
 
     def to_latex(self) -> str:
         return _render(self)
 
     def to_dict(self) -> dict[str, object]:
         """Serialize the tree with ordered children and explicit ownership."""
-        return {
+        result = {
             "bbox": list(self.bbox) if self.bbox is not None else None,
             "children": [child.to_dict() for child in self.kids],
             "inference": self.inference,
@@ -231,6 +239,71 @@ class MathNode:
             "text": self.text,
             "token_indexes": list(self.token_indexes),
         }
+        if self.kind in {"matrix", "det"}:
+            result["rows"] = [
+                [child.to_dict() for child in row]
+                for row in self.matrix_rows
+            ]
+        if self.kind in {"cases", "system", "multiline"}:
+            result["pairs"] = [
+                [left.to_dict(), right.to_dict()]
+                for left, right in self.pairs
+            ]
+        if self.number is not None:
+            result["number"] = self.number
+        if self.alignment_operators:
+            result["alignment_operators"] = list(self.alignment_operators)
+        return result
+
+    def validate_structure(self) -> tuple[str, ...]:
+        """Return deterministic structural findings for container nodes."""
+        findings: list[str] = []
+        required_children = {
+            "frac": 2,
+            "sup": 2,
+            "sub": 2,
+            "rel": 2,
+            "sqrt": 1,
+            "vec": 1,
+            "bar": 1,
+            "cancel": 1,
+        }.get(self.kind)
+        if required_children is not None and len(self.kids) < required_children:
+            findings.append(f"{self.kind}_has_insufficient_children")
+        for child in self.kids:
+            findings.extend(child.validate_structure())
+        if self.kind in {"matrix", "det"}:
+            if not self.matrix_rows:
+                findings.append(f"{self.kind}_has_no_rows")
+            elif any(not row for row in self.matrix_rows):
+                findings.append(f"{self.kind}_has_empty_row")
+            else:
+                width = len(self.matrix_rows[0])
+                if width == 0 or any(len(row) != width for row in self.matrix_rows):
+                    findings.append(f"{self.kind}_is_not_rectangular")
+            for row in self.matrix_rows:
+                for child in row:
+                    findings.extend(child.validate_structure())
+        if self.kind in {"integral", "sum", "prod", "limit"}:
+            if self.body is None:
+                findings.append(f"{self.kind}_has_no_body")
+            else:
+                findings.extend(self.body.validate_structure())
+            if self.kind == "limit" and self.lower is None:
+                findings.append("limit_has_no_bound")
+            for bound in (self.lower, self.upper):
+                if bound is not None:
+                    findings.extend(bound.validate_structure())
+        if self.kind in {"cases", "system", "multiline"}:
+            if not self.pairs:
+                findings.append(f"{self.kind}_has_no_pairs")
+            if self.kind == "multiline" and self.alignment_operators \
+                    and len(self.alignment_operators) != len(self.pairs):
+                findings.append("multiline_operator_count_mismatch")
+            for left, right in self.pairs:
+                findings.extend(left.validate_structure())
+                findings.extend(right.validate_structure())
+        return tuple(findings)
 
     def to_json(self) -> str:
         """Return canonical JSON for stable archive and test comparisons."""
@@ -349,6 +422,50 @@ def _render(node: MathNode, tight: bool = False) -> str:
                 + _render(node.kids[1], True) + "}")
     if k == "sqrt":
         return "\\sqrt{" + "".join(_render(c, True) for c in node.kids) + "}"
+    if k in {"matrix", "det"}:
+        if node.validate_structure():
+            return ""
+        environment = "vmatrix" if k == "det" else "matrix"
+        rows = [
+            " & ".join(_render(child, True) for child in row)
+            for row in node.matrix_rows
+        ]
+        return "\\begin{" + environment + "}" + r" \\".join(rows) + "\\end{" + environment + "}"
+    if k in {"integral", "sum", "prod"}:
+        if node.validate_structure():
+            return ""
+        operator = {"integral": r"\int", "sum": r"\sum", "prod": r"\prod"}[k]
+        rendered = operator
+        if node.lower is not None:
+            rendered += "_{" + _render(node.lower, True) + "}"
+        if node.upper is not None:
+            rendered += "^{" + _render(node.upper, True) + "}"
+        separator = " " if k == "integral" and node.lower is None and node.upper is None else ""
+        return rendered + separator + _render(node.body, tight)
+    if k == "limit":
+        if node.validate_structure():
+            return ""
+        return r"\lim_{" + _render(node.lower, True) + "}" + _render(node.body, tight)
+    if k in {"cases", "system", "multiline"}:
+        if node.validate_structure():
+            return ""
+        environment = "cases" if k == "cases" else "aligned"
+        rows = []
+        for index, (left, right) in enumerate(node.pairs):
+            operator = (
+                " & " + _latex(node.alignment_operators[index]) + " "
+                if k in {"system", "multiline"} and index < len(node.alignment_operators)
+                else ""
+            )
+            separator = "" if operator else " & "
+            rows.append(f"{_render(left, True)}{separator}{operator}{_render(right, True)}")
+        rendered = (
+            "\\begin{" + environment + "}" + r" \\".join(rows)
+            + "\\end{" + environment + "}"
+        )
+        if node.number is not None:
+            rendered += "\\tag{" + _latex(node.number) + "}"
+        return rendered
     if k == "rel":
         left = _render(node.kids[0], tight)
         right = _render(node.kids[1], tight) if len(node.kids) > 1 else ""
@@ -1946,6 +2063,167 @@ def _between_division(toks: list[MathToken], lo: int, hi: int) -> str:
     return "other" if seen_other else "bare"
 
 
+def _parse_bounded_operator_literal(toks: list[MathToken]) -> MathNode | None:
+    """Parse one operator glyph with an explicit body and script bounds."""
+    live = [token for token in toks if (token.text or "").strip() and not token.marker]
+    if not live:
+        return None
+    operators = {"∫": "integral", "∑": "sum", "∏": "prod", "lim": "limit"}
+    operator_index = next(
+        (index for index, token in enumerate(live) if token.text.strip() in operators),
+        None,
+    )
+    if operator_index is None:
+        return None
+    operator = live[operator_index].text.strip()
+    lower_tokens = [
+        token for token in live[operator_index + 1:]
+        if token.role in {"sub", "lower"}
+    ]
+    upper_tokens = [
+        token for token in live[operator_index + 1:]
+        if token.role in {"super", "upper"}
+    ]
+    bound_tokens = set(id(token) for token in (*lower_tokens, *upper_tokens))
+    body_tokens = [
+        token for token in live[operator_index + 1:]
+        if id(token) not in bound_tokens
+    ]
+    body = parse_equation(body_tokens) if body_tokens else None
+    if body is None:
+        return None
+    lower = parse_equation(lower_tokens) if lower_tokens else None
+    upper = parse_equation(upper_tokens) if upper_tokens else None
+    if operators[operator] == "limit" and upper is not None:
+        return None
+    if lower_tokens and lower is None or upper_tokens and upper is None:
+        return None
+    return MathNode(kind=operators[operator], body=body, lower=lower, upper=upper)
+
+
+def _parse_multiline_rows(toks: list[MathToken]) -> MathNode | None:
+    """Assemble observed grid rows into aligned relation pairs."""
+    live = [token for token in toks if (token.text or "").strip() and not token.marker]
+    row_ids = sorted({token.grid_row for token in live if token.grid_row >= 0})
+    if len(row_ids) < 2:
+        return None
+    pairs: list[tuple[MathNode, MathNode]] = []
+    operators: list[str] = []
+    for row_id in row_ids:
+        row_tokens = [token for token in live if token.grid_row == row_id]
+        equation = parse_equation(row_tokens)
+        if equation is None or equation.kind != "rel" or len(equation.kids) != 2:
+            return None
+        pairs.append((equation.kids[0], equation.kids[1]))
+        operators.append(equation.text)
+    return MathNode(
+        kind="multiline",
+        pairs=tuple(pairs),
+        alignment_operators=tuple(operators),
+    )
+
+
+def _parse_matrix_literal(toks: list[MathToken]) -> MathNode | None:
+    """Parse explicit bracket/comma/semicolon matrix syntax."""
+    live = [token for token in toks if (token.text or "").strip() and not token.marker]
+    if len(live) < 5 or live[0].text.strip() != "[" or live[-1].text.strip() != "]":
+        return None
+    rows: list[list[list[MathToken]]] = [[]]
+    depth = 0
+    for token in live[1:-1]:
+        text = (token.text or "").strip()
+        if text in "([{":
+            depth += 1
+        elif text in ")]}" and depth:
+            depth -= 1
+        if depth == 0 and text == ";":
+            rows.append([])
+            continue
+        if depth == 0 and text == ",":
+            rows[-1].append([])
+            continue
+        if not rows[-1]:
+            rows[-1].append([])
+        rows[-1][-1].append(token)
+    if any(not row or any(not cell for cell in row) for row in rows):
+        return None
+    width = len(rows[0])
+    if width == 0 or any(len(row) != width for row in rows):
+        return None
+    parsed_rows: list[tuple[MathNode, ...]] = []
+    for row in rows:
+        parsed: list[MathNode] = []
+        for cell_tokens in row:
+            cell = parse_equation(cell_tokens)
+            if cell is None:
+                return None
+            parsed.append(cell)
+        parsed_rows.append(tuple(parsed))
+    return MathNode(kind="matrix", matrix_rows=tuple(parsed_rows))
+
+
+def _parse_cases_literal(toks: list[MathToken]) -> MathNode | None:
+    """Parse explicit ``{condition:expression;...}`` cases syntax."""
+    live = [token for token in toks if (token.text or "").strip() and not token.marker]
+    if len(live) < 5 or live[0].text.strip() != "{" or live[-1].text.strip() != "}":
+        return None
+    rows: list[list[MathToken]] = [[]]
+    depth = 0
+    for token in live[1:-1]:
+        text = token.text.strip()
+        if text in "([{":
+            depth += 1
+        elif text in ")]}" and depth:
+            depth -= 1
+        if depth == 0 and text == ";":
+            rows.append([])
+            continue
+        rows[-1].append(token)
+    pairs: list[tuple[MathNode, MathNode]] = []
+    for row in rows:
+        separators = [index for index, token in enumerate(row)
+                      if token.text.strip() == ":"]
+        if len(separators) != 1:
+            return None
+        split = separators[0]
+        left = parse_equation(row[:split])
+        right = parse_equation(row[split + 1:])
+        if left is None or right is None:
+            return None
+        pairs.append((left, right))
+    return MathNode(kind="cases", pairs=tuple(pairs)) if pairs else None
+
+
+def _parse_system_literal(toks: list[MathToken]) -> MathNode | None:
+    """Parse brace-delimited rows of explicit equations as a system."""
+    live = [token for token in toks if (token.text or "").strip() and not token.marker]
+    if len(live) < 5:
+        return None
+    opening = live[0].text.strip()
+    closing = live[-1].text.strip()
+    if (opening, closing) not in (("{", "}"), ("⎧", "⎩")):
+        return None
+    rows: list[list[MathToken]] = [[]]
+    for token in live[1:-1]:
+        if token.text.strip() == ";":
+            rows.append([])
+        else:
+            rows[-1].append(token)
+    pairs: list[tuple[MathNode, MathNode]] = []
+    operators: list[str] = []
+    for row in rows:
+        equation = parse_equation(row)
+        if equation is None or equation.kind != "rel" or len(equation.kids) != 2:
+            return None
+        pairs.append((equation.kids[0], equation.kids[1]))
+        operators.append(equation.text)
+    return MathNode(
+        kind="system",
+        pairs=tuple(pairs),
+        alignment_operators=tuple(operators),
+    ) if pairs else None
+
+
 def parse_equation(toks: list[MathToken], bars=()) -> MathNode | None:
     """Assemble tokens into a precedence tree (PEMDAS).
 
@@ -1957,6 +2235,21 @@ def parse_equation(toks: list[MathToken], bars=()) -> MathNode | None:
     silently drops.
     """
     toks = _twin_dedupe(toks)
+    bounded_operator = _parse_bounded_operator_literal(toks)
+    if bounded_operator is not None:
+        return bounded_operator
+    multiline = _parse_multiline_rows(toks)
+    if multiline is not None:
+        return multiline
+    system = _parse_system_literal(toks)
+    if system is not None:
+        return system
+    cases = _parse_cases_literal(toks)
+    if cases is not None:
+        return cases
+    matrix = _parse_matrix_literal(toks)
+    if matrix is not None:
+        return matrix
     for t in toks:
         t.group = None
         t.bound_to = None
