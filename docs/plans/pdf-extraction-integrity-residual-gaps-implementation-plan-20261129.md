@@ -2,7 +2,8 @@
 
 **Date:** 2026-11-29  
 **Design reviewed:** `docs/chatgpt/designs/pdf-extraction-integrity-residual-gaps-29112026.md`  
-**Current implementation:** `89b1c2b`  
+**Reviewed implementation:** `89b1c2b`
+**Current plan branch head:** `4900019`
 **Approved failure baseline:** `verification/fixtures/phase4/full_suite_p2_20261129_classification.md`
 
 ## 1. Purpose and decision
@@ -17,6 +18,26 @@ The remaining implementation work is concentrated in four areas:
 4. conservative partial native/OCR coverage and machine-checkable qualification evidence.
 
 No pipeline rewrite, detector replacement, assertion weakening, or fixture masking is authorized by this plan.
+
+Implementation authorization is staged: **R0 is authorized for baseline and contract inventory; R1–R4 require an R0 gate result before code changes; R5 is reserved for final qualification after the work-package gates pass.**
+
+## 1.1 Test-tier contract
+
+The checked-in default pytest expression excludes both `slow` and `server` tests. Therefore `.venv/bin/pytest -q` is the **fast non-server tier**, not the full suite. Every report must name the tier and record its collection population.
+
+| Tier | Selection | Purpose |
+|---|---|---|
+| Fast non-server | default `pytest -q` / `-m "not slow and not server"` | rapid serial and xdist feedback; excludes intentionally slow and service-dependent tests |
+| All non-server | explicit `pytest -m "not server"` | serial/xdist qualification of every non-server test, including slow tests |
+| Server | explicit `pytest -m server` | service-dependent tests only, with required PostgreSQL/service prerequisites |
+
+The serial and xdist comparison must use the same explicitly named tier, marker expression, collection set, pytest configuration, and dependency lock. A focused command must prove that its target node IDs executed; successful completion with the target deselected is not qualification evidence.
+
+## 1.2 OCR sequencing decision
+
+OCR is deliberately **demoted and deferred until the core native-PDF logic is complete**. This is a sequencing decision, not a removal of OCR support or a waiver of its safety requirements. The current strict OCR schema, pre-provider refusal, nested persistence, and unresolved partial-coverage behavior remain protected and must not regress. No new OCR implementation or OCR qualification work is authorized during the core-PDF phase.
+
+The core-PDF phase consists of R0 baseline/contract inventory, R2 completeness and document-facet semantics, R3 table evidence ownership/lineage/reuse, and the non-OCR portions of resource-boundary classification. Once those gates are evidenced, OCR becomes the next priority: complete R1, complete the OCR-specific R4 policy, and then run R5 qualification. F-01, the OCR-specific portion of F-04, and F-08 remain explicitly open until that priority phase.
 
 ## 2. Verified disposition against the current tree
 
@@ -61,15 +82,20 @@ No pipeline rewrite, detector replacement, assertion weakening, or fixture maski
 **Actions:**
 
 - Record the current revision, working-tree scope, Python/dependency lock state, and pytest configuration.
-- Generate a machine-readable current failure node set from the full suite and compare it with the immutable 38-node baseline.
+- Record the three test-tier commands above, their marker expressions, and `--collect-only` node inventories. The default fast tier must not be called the full suite.
+- Generate machine-readable current failure node sets for the fast and all-non-server tiers and compare each with the immutable 38-node baseline. Preserve the historical baseline population separately; do not treat 21-failure serial and 16-failure xdist reports as interchangeable.
+- Record the exact target node IDs and selected counts for every focused OCR/table/status command.
 - Inventory all callers of `verify_completeness()`, `_archive_binding()`, `capture_page()`, `capture_document()`, `inspect_table_regions()`, `detect_page()`, and `extract_page_layout()`.
+- Review `pyproject.toml` marker defaults and `uv.lock`; identify intended xdist/execnet changes versus unrelated resolver marker churn.
 - Define the status vocabulary and ownership matrix before changing models.
 
-**Evidence:** dated baseline manifest containing command, revision, exact node IDs, approved-set intersection, out-of-set failures, warnings, and reproduction status.
+**Evidence:** dated baseline manifest containing tier, marker expression, command, revision, exact collected/failed node IDs, approved-set intersection, out-of-set failures, warnings, dependency versions, lockfile hash, and reproduction status. Include separate serial and xdist manifests for the same selected tier.
 
-**Gate:** no implementation package begins until the comparison is machine-checkable and the current residual failures are classified.
+**Gate:** no R1–R4 implementation package begins until the test populations, machine-checkable comparisons, lockfile state, and current residual failures are classified. R0 may produce only inventory/evidence changes until this gate passes.
 
-### R1 — OCR contract and resource-boundary qualification
+### R1 — OCR contract and resource-boundary qualification — DEFERRED / NEXT PRIORITY
+
+**Sequencing:** blocked until the core-PDF gates R0, R2, and R3 are complete. When unblocked, this is the next implementation priority.
 
 **Files/functions:**
 
@@ -85,11 +111,14 @@ No pipeline rewrite, detector replacement, assertion weakening, or fixture maski
 - Add a real provider fixture that emits a low-confidence line, then execute the same detector → `OcrRegionOutcome.model_validate()` → nested page evidence → archive serialization path used by the runner.
 - Assert confidence policy, threshold, low-confidence count, provider identity, and round-trip persistence.
 - Keep `max_ocr_regions` explicitly page-scoped unless a document aggregate budget is intentionally added.
-- Add spy assertions proving refused regions produce zero `get_pixmap()` and zero provider calls, including a zero-budget case.
+- Make the current over-budget policy explicit: when eligible regions exceed the page-scoped budget, all eligible regions are refused rather than admitting the first `N`; preserve this fail-closed all-or-nothing behavior unless a separately approved policy changes it.
+- Add spy assertions proving refused regions produce zero `get_pixmap()`, zero default-provider construction/factory calls, and zero injected-provider calls, including zero-budget, exact-budget, and over-budget cases.
+- Assert each refused region receives exactly one explicit unresolved outcome and the page-level resource failure is persisted exactly once.
+- Keep deterministic OCR contract/admission tests in a fast non-server module, or invoke the slow-marked module with an explicit marker override and record the selected target node IDs. Do not remove `slow` merely to make a focused command appear green.
 - Classify each extraction limit as pre-allocation admission, pre-provider admission, bounded iteration, or post-materialization detection. Update names/docs where the current behavior is not admission control.
 - For limits that cannot move before PyMuPDF materialization, preserve typed failures and document the provider boundary rather than claiming stronger enforcement.
 
-**Gate:** actual provider output validates and serializes; refusal tests prove no expensive work for refused OCR; the report accurately describes every limit boundary.
+**Gate:** actual provider output validates and serializes; refusal tests prove no expensive work for refused OCR; the report accurately describes every limit boundary. This gate is intentionally not pursued during the core-PDF phase.
 
 ### R2 — Completeness certification and document-facet failure semantics
 
@@ -106,7 +135,9 @@ No pipeline rewrite, detector replacement, assertion weakening, or fixture maski
 **Actions:**
 
 - Separate extraction/capture status, projection status, and certification status. Preserve backward-compatible fields only as derived views where necessary.
+- Add a distinct persisted certification status (or an equally explicit typed representation) rather than overloading `extraction_status`. Define the meanings and derivation rules for `ExtractionBinding.extraction_status`, nested `ExtractionCompleteness.status`, `CompletenessReport.extraction_status`, `CompletenessReport.projection_status`, and certification status in one contract.
 - Define the unavailable-census result as “captured but not certified” (or an equivalent explicit status) and ensure neither the binding nor report can claim complete certification.
+- Persist census availability/status and the certification decision, not only a finding count.
 - Add stable status propagation tests from `verify_completeness()` into `ExtractionBinding` and persisted canonical metadata.
 - Add identity/lineage mutation tests for native census → archive, archive → normalized layout, and normalized layout → canonical nodes. Cover one-to-many and many-to-one mappings without using count equality as the sole proof.
 - On `capture_document()` failure, emit a typed document-capture failure outcome and one coverage disposition for each expected document facet: metadata, table of contents, embedded files, named destinations, optional content, security, and other declared facets in the model.
@@ -132,17 +163,19 @@ No pipeline rewrite, detector replacement, assertion weakening, or fixture maski
 
 **Actions:**
 
-- Define one immutable page-scoped observation owner containing accepted regions and all strategy-specific candidate observations.
-- Pass that observation explicitly through capture, segmentation, detection, resolution, repair, topology attachment, and emission. Do not reuse a cache across different page/configuration inputs.
+- Define one immutable page-scoped observation owner containing accepted regions and all strategy-specific candidate observations. Its identity must include source/document identity, page number, page geometry, extraction/configuration fingerprint, and strategy identity.
+- Pass that observation explicitly through capture, segmentation, detection, resolution, repair, topology attachment, and emission. Do not reuse a cache across different page/configuration inputs, pages, or strategies; mutable PyMuPDF page attributes must not be the only transport contract.
 - Remove the redundant pre-capture inspection in `extract_page_layout()` or pass its result into capture through an explicit seam; do not rely on mutable page attributes as the only contract.
-- Instrument both `Page.find_tables()` and `inspect_table_regions()` with spies/counters.
-- Assert invocation budgets for the standard runner, repair path, `extract_page_layout()`, and public helper entry points. Assert strict-line and text-strategy observations remain distinct.
+- Instrument both `Page.find_tables()` and `inspect_table_regions()` with spies/counters, measuring calls separately for strict-line, text-strategy, and alignment observations.
+- Assert invocation budgets for the standard runner, repair path, `extract_page_layout()`, and public helper entry points. Assert strict-line and text-strategy observations remain distinct and cache keys prevent cross-page/configuration/strategy contamination.
 - Add a real fixture with non-empty boundary evidence and stable source references. Assert exact candidate ID, bbox, evidence kinds, source methods, source references, topology disposition, and emitted canonical metadata.
 - Add a competing-candidate fixture and assert ambiguity remains unresolved with no legacy success fallback.
 
 **Gate:** each supported path has an explicit invocation budget and the exact detector candidate lineage is proven through canonical emission.
 
-### R4 — Conservative partial native/OCR policy
+### R4 — Conservative partial native/OCR policy — DEFERRED / OCR PRIORITY PHASE
+
+**Sequencing:** the native-PDF portions may be inventoried during R0–R3, but changing the OCR/native certification policy is blocked until R1 is unblocked and the OCR priority phase begins.
 
 **Files/functions:**
 
@@ -156,9 +189,10 @@ No pipeline rewrite, detector replacement, assertion weakening, or fixture maski
 - Replace the current `0.95` area-only promotion rule with a conservative decision table: native-only only when complete relevant-content coverage is established; otherwise unresolved unless a qualified subregion OCR contract exists.
 - Preserve the exact union-area diagnostic as evidence, but do not treat it as semantic completeness proof.
 - Add boundary tests for 0%, just below full, exactly full geometric coverage, overlapping rectangles, and native text outside/inside the image region.
+- Add invalid/degenerate geometry tests and ensure invalid coverage cannot produce native-only.
 - Ensure unresolved outcomes flow into completeness accounting and canonical status without disappearing in archive binding.
 
-**Gate:** no non-zero uncovered area can become native-only solely from the area threshold.
+**Gate:** no non-zero uncovered area can become native-only solely from the area threshold. This gate is intentionally carried as an open OCR-related limitation until the OCR priority phase.
 
 ### R5 — Qualification report and closure evidence
 
@@ -172,10 +206,14 @@ No pipeline rewrite, detector replacement, assertion weakening, or fixture maski
 
 - Update F-01–F-08 dispositions only after the corresponding gates pass.
 - Record exact full-suite node IDs, the immutable baseline revision/hash, approved-set intersection, and out-of-set difference in machine-readable form.
+- Record separate fast, all-non-server, and server tier definitions, collection counts, and exact node inventories. For every qualification tier, run serial and xdist with the same selected population before comparing results.
+- Persist one JSON result manifest per serial/xdist run containing revision, Python/pytest/pytest-xdist versions, exact command, marker expression, worker count, distribution mode, collected node IDs, failed node IDs, skipped/deselected counts, duration, exit code, and raw-output/content-addressed artifact reference.
 - State whether results were independently reproduced or repository-reported.
 - Record CI status/run identifiers when available; otherwise explicitly state that no status records were returned.
 - Record exact scopes for `max_pages`, `max_ocr_regions`, and every other limit.
 - Include focused results, xdist results, warnings, duration, current revision, and a reproducibility manifest.
+- Validate `uv.lock` consistency and document resolver/platform-marker changes, including why any unrelated marker churn is required. Validate dependency selection on supported macOS, Windows, and Linux environments where available.
+- Record GitHub status/run identifiers when available; if no status records are returned, state that explicitly without inferring CI success or failure.
 - Preserve historical reports; add a new dated report rather than rewriting prior evidence.
 
 **Gate:** all exit criteria in the residual-gap design are either passed with evidence or explicitly carried forward as approved bounded limitations.
@@ -184,41 +222,45 @@ No pipeline rewrite, detector replacement, assertion weakening, or fixture maski
 
 ```mermaid
 flowchart TD
-    R0[R0 baseline and contract inventory] --> R1[R1 OCR and resource boundaries]
-    R0 --> R2[R2 certification and document facets]
-    R0 --> R3[R3 table continuity and reuse]
-    R1 --> R5[R5 qualification and closure evidence]
+    R0[R0 baseline and contract inventory] --> CORE[Core native-PDF logic]
+    CORE --> R2[R2 certification and document facets]
+    CORE --> R3[R3 table continuity and reuse]
+    R2 --> OCR[R1/R4 OCR priority phase]
+    R3 --> OCR
+    OCR --> R1OCR[R1 OCR contract and resource boundaries]
+    OCR --> R4OCR[R4 conservative partial coverage]
+    R1OCR --> R5[R5 qualification and closure evidence]
+    R4OCR --> R5
     R2 --> R5
     R3 --> R5
-    R4[R4 conservative partial coverage] --> R5
 ```
 
-R1, R2, R3, and R4 may be implemented independently after R0, but each must retain focused evidence before R5. R3 should not modify detector acceptance or topology semantics beyond the observation-owner seam. R2 model changes must land before report-schema updates. R4 must preserve explicit unresolved outcomes.
+R2 and R3 form the core native-PDF implementation sequence after R0. R1 and the OCR-specific portion of R4 are intentionally deferred until those core gates pass, then become the next priority before R5. R3 should not modify detector acceptance or topology semantics beyond the observation-owner seam. R2 model changes must land before report-schema updates. Existing R4 unresolved outcomes must remain preserved while the package is deferred.
 
 ## 6. Test and evidence matrix
 
 | Gate | Focused tests | Production seam | Evidence artifact |
 |---|---|---|---|
 | R0 | baseline collector/comparator | full suite | machine-readable node comparison |
-| R1 | OCR schema, low confidence, zero-budget/refusal, limit boundaries | detector → runner → archive | resource-boundary qualification |
+| R1 | **Deferred:** OCR schema, low confidence, zero-budget/refusal, limit boundaries | detector → runner → archive | resource-boundary qualification |
 | R2 | census/status mutation, facet failure, archive fallback | attach/completeness path | certification and facet report |
 | R3 | cache identity, candidate normalization, ambiguity | real PDF capture → emit | table lineage/reuse report |
-| R4 | geometric coverage boundaries | detector → archive → completeness | partial-coverage report |
+| R4 | **Deferred:** geometric/OCR coverage boundaries | detector → archive → completeness | partial-coverage report |
 | R5 | targeted suite, fast tier, full suite, xdist | reproducibility reruns | final residual-gap qualification report |
 
-Every package must run focused tests first, then the configured fast tier, then the full suite at its gate. Full-suite failures must be classified by exact node ID against the immutable approved set; no failure may be silently accepted because it resembles a historical failure.
+Every active package must run focused tests first, then the configured fast tier, then the explicitly selected all-non-server tier at its gate. After OCR is promoted, R1 and R4 must also run serial and xdist against the same selected population. Full-suite failures must be classified by exact node ID against the immutable approved set; no failure may be silently accepted because it resembles a historical failure.
 
 ## 7. Closure criteria
 
 The follow-up is ready for owner review only when:
 
-- F-01 actual low-confidence provider output validates and round-trips through archive serialization.
-- F-04 provider/render calls are absent for refused OCR regions and all limits are accurately classified by enforcement boundary.
+- F-01 actual low-confidence provider output validates and round-trips through archive serialization **after OCR is promoted to the next priority**.
+- F-04 provider/render calls are absent for refused OCR regions and all limits are accurately classified by enforcement boundary **after OCR is promoted**.
 - F-03 authoritative statuses distinguish captured, projected, and certified states and cannot certify unavailable census evidence.
 - F-05 document capture failure is represented facet-by-facet.
 - F-06 exact candidate evidence reaches emitted canonical topology, including ambiguity refusal.
 - F-07 invocation budgets are measured for every supported runner path.
-- F-08 partial coverage cannot become native-only from an area threshold alone.
+- F-08 partial coverage cannot become native-only from an area threshold alone **after OCR is promoted**.
 - Full-suite failure comparison is exact, reproducible, and machine-readable against the immutable baseline.
 - A pinned candidate commit and reproducibility manifest are available.
 

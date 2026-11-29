@@ -23,6 +23,11 @@ The implementation makes substantive progress. In particular:
 - Document-level capture is attempted during archive binding.
 - Table candidate observations are shared through the main segment/detect/resolve path.
 - Pytest-xdist is added, and the reported three-run result is stable within the reported test selection.
+Recommends retaining three explicitly named test tiers:
+Test tier	Execution policy
+Fast/non-server	Default execution; serial and xdist qualification
+Slow	Explicit, on-demand execution
+Server	Explicit execution when service dependencies are available
 
 However, important production-path qualification remains outstanding. The plan correctly recognizes most of it. The largest additional concern is that the repository's default pytest configuration excludes both `slow` and `server` tests, while the qualification artifacts refer to `.venv/bin/pytest -q` as the full suite. The recorded 16-failure xdist result is also not accompanied by its exact node-ID set. The current evidence therefore does not yet establish a complete, reproducible suite comparison.
 
@@ -31,7 +36,13 @@ This review is based on GitHub source, commit-diff, design, plan, and evidence-a
 ## 2. Findings requiring action
 
 ### CR-01 — High: default pytest selection is not the full suite
-
+Since the owner has specifically requested and authorized, this is not classified as a defect but evidence/documentation requirement.
+Even with owner authorization:
+Reports must identify slow tests as intentionally excluded, not accidentally deselected.
+Focused OCR tests must prove that their target test cases actually executed.
+Serial and xdist comparisons must use the same test selection.
+The approved 38-failure baseline must be compared against the same fast/non-server population.
+Slow-test qualification should have its own recorded evidence when executed.
 **Files:** `pyproject.toml`; `docs/reviews/pdf-extraction-integrity-remediation-20261129.md`; `docs/reviews/pytest-xdist-validation-20261129.md`; `verification/fixtures/phase4/full_suite_p2_20261129_classification.md`
 
 The pytest configuration retains:
