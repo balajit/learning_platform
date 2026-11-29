@@ -91,3 +91,38 @@ RV-01 through RV-05 are verified within the bounded remediation scope. RV-01 and
 The focused remediation selection passed 40 tests with one skip; the relevant package regression passed 282 tests with one skip. The fast non-server tier collected 1,790 tests and executed 1,711 tests with 1,683 passes, 16 approved residual failures, 12 skips, and 79 deselections; no new failure node was observed. Raw outputs and hashes are recorded in `verification/fixtures/phase4/rv_20261129/rv_result_manifest.json`.
 
 R5 remains separate and the owner-authorized R0 39/38-to-21 improvement remains accepted without reinterpretation. No commit or push was performed by this remediation execution.
+---
+
+## 2026-11-29 — Original table-structure design gap review
+
+**Reviewed branch:** `feat/pdf-extraction-integrity-reconstruction`  
+**Reviewed revision:** `a9d2d2a1414cd9572b08f5db358d9bfed1f24e12`  
+**Design source:** User-supplied *Implementation design: table structure reconstruction in `learning_platform`*  
+**Review artifact:** `docs/chatgpt/designs/table-structure-reconstruction-gap-review-20261129.md`
+
+### Disposition
+
+The original table design is substantially implemented for the owner-approved qualified scope. The existing detector boundaries, shared topology/evidence contracts, source/ownership validation, fail-closed canonical emission, bounded inference, resource safeguards, and P4 fixture/benchmark evidence are retained. The earlier `docs/reviews/table-design-ledger-reconciliation-20261129.md` `READY` result remains scoped and is not a claim that every original-design capability is complete.
+
+### Remaining gaps recorded
+
+- **TDR-01:** production cross-detector evidence fusion is not established; the shared reconciler treats multiple candidates as unresolved and the production attachment path supplies singleton candidates.
+- **TDR-02:** synthetic borderless slot inference exists, but pure borderless acceptance through the production pipeline and canonical output is not demonstrated.
+- **TDR-03:** the mapped wrapped-description test checks slot assignment, not one logical row with continuation text in the same cell.
+- **TDR-04:** document-wide exactly-once source-atom flow accounting remains explicitly deferred; table-local contract validation is not a document-wide source partition proof.
+- **TDR-05:** the proposed independent region/row/column/occupancy/span confidence dimensions are not represented as one typed confidence contract.
+- **TDR-06:** `max_table_candidates` is enforced after discovery at topology attachment, not as a pre-discovery admission bound.
+- **TDR-07/TDR-10:** T03/T18 test traceability and broad scaling/peak-memory evidence need stronger qualification.
+- **TDR-08/TDR-09:** Hypothesis adoption is deferred; nested/cross-page and shaded/scanned table promotion remain explicit unsupported/non-success scope.
+
+### Required interpretation
+
+- Preserve completed P3/P4 and R1–R4 results within their documented scopes.
+- Do not change the accepted R0 baseline interpretation.
+- Do not count proposal/unverified/unsupported table outcomes as successful canonical reconstruction.
+- Treat TDR-01–TDR-10 as review findings and recommendations, not implementation authorization.
+- No source changes, new dependencies, detector-threshold changes, schema migrations, Docling work, nested/multi-page support, or broader qualification are authorized by this review.
+
+### Next action
+
+Obtain owner direction on whether to authorize the narrow follow-up for TDR-01–TDR-03 and whether TDR-05/TDR-06 are required product contracts. Keep TDR-04 and explicitly unsupported classes separately gated.
