@@ -23,10 +23,10 @@ The implementation makes substantive progress. In particular:
 - Document-level capture is attempted during archive binding.
 - Table candidate observations are shared through the main segment/detect/resolve path.
 - Pytest-xdist is added, and the reported three-run result is stable within the reported test selection.
-Recommends retaining three explicitly named test tiers:
+Recommends three explicitly named test tiers:
 Test tier	Execution policy
-Fast/non-server	Default execution; serial and xdist qualification
-Slow	Explicit, on-demand execution
+Fast non-server	Default execution; excludes slow and server tests
+All non-server	Explicit, on-demand qualification; includes slow tests
 Server	Explicit execution when service dependencies are available
 
 However, important production-path qualification remains outstanding. The plan correctly recognizes most of it. The largest additional concern is that the repository's default pytest configuration excludes both `slow` and `server` tests, while the qualification artifacts refer to `.venv/bin/pytest -q` as the full suite. The recorded 16-failure xdist result is also not accompanied by its exact node-ID set. The current evidence therefore does not yet establish a complete, reproducible suite comparison.
@@ -35,14 +35,10 @@ This review is based on GitHub source, commit-diff, design, plan, and evidence-a
 
 ## 2. Findings requiring action
 
-### CR-01 — High: default pytest selection is not the full suite
-Since the owner has specifically requested and authorized, this is not classified as a defect but evidence/documentation requirement.
-Even with owner authorization:
-Reports must identify slow tests as intentionally excluded, not accidentally deselected.
-Focused OCR tests must prove that their target test cases actually executed.
-Serial and xdist comparisons must use the same test selection.
-The approved 38-failure baseline must be compared against the same fast/non-server population.
-Slow-test qualification should have its own recorded evidence when executed.
+### CR-01 — Evidence/documentation requirement: test-tier naming and reproducibility
+The owner has explicitly authorized slow tests to remain excluded from default execution and to be run on demand. This is an accepted execution policy, not a defect and not a request to broaden routine test selection.
+
+The required tiers are: (1) fast non-server, selected by the default marker expression; (2) all non-server, explicitly selected on demand and including slow tests; and (3) server, explicitly selected when service dependencies are available. Reports must name the selected tier and state intentional exclusions. Focused commands must prove their target node IDs executed. Serial and xdist comparisons must use the same collection set and marker expression. The approved 38-failure baseline must be compared only against a matching population. Record separate evidence when the on-demand slow-inclusive tier or server tier is actually run.
 **Files:** `pyproject.toml`; `docs/reviews/pdf-extraction-integrity-remediation-20261129.md`; `docs/reviews/pytest-xdist-validation-20261129.md`; `verification/fixtures/phase4/full_suite_p2_20261129_classification.md`
 
 The pytest configuration retains:
@@ -282,8 +278,8 @@ Additional plan corrections:
 ## 5. Recommended execution order
 
 1. Amend the plan with CR-01 through CR-10 and the R0/R5 additions.
-2. Run R0 from the current branch head (`4900019`), including collection inventories and exact baseline comparison.
-3. Resolve the pytest test-selection and lockfile issues before treating subsequent test counts as comparable.
+2. Run R0 from the branch head at execution time (the reviewed owner input is `9348a63`), recording the exact SHA, collection inventories, and matching-population baseline comparisons.
+3. Preserve the owner-approved test policy: fast non-server remains the default; the slow-inclusive all-non-server and server tiers are invoked explicitly on demand. Resolve collection/lockfile evidence issues before treating subsequent test counts as comparable.
 4. Execute R1–R4 as separate, reviewable work packages with focused tests and evidence.
 5. Execute R5 only after all work-package gates pass; produce the serial/xdist reproducibility manifests and final dispositions.
 6. Keep the implementation checkpoint and residual-gap closure as distinct ledger states until independent evidence exists.
