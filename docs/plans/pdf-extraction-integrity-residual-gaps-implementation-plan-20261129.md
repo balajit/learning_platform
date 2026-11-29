@@ -97,7 +97,48 @@ The core-PDF phase consists of R0 baseline/contract inventory, R2 completeness a
 
 **Gate:** R0 passes for the owner-authorized fast and all-non-server non-server baselines when their exact comparisons are reproducible. The server tier remains collection-only because service prerequisites were not qualified, and OCR focused execution remains deferred by the approved sequencing decision. Regardless, no R1–R4 implementation package begins without a separate owner authorization after R0; R0 may produce only inventory/evidence changes.
 
-**R0 result (2026-11-29; evidence commits `4da6838` and follow-up evidence on the current branch):** The authorized fast non-server run was executed against code revision `10fe38c` and produced 16 failures, 1,656 passes, 12 skips, and 79 deselections. All 16 current failure node IDs are members of the owner-authorized 39-node `origin/main` failure set; there are zero current-only failure nodes and 23 baseline-only failure nodes. This is a failure-set containment comparison, **not identical collection-population equivalence**: current fast collection has 1,684 nodes versus 1,628 on `origin/main`, with 1,548 common nodes, 136 current-only nodes, and 80 baseline-only nodes. The recovered all-non-server execution selected 1,751 nodes and produced 21 failures, 1,715 passes, 15 skips, 12 deselections, 14 warnings, and 219.82 seconds duration; all 21 failure nodes are contained in the owner-authorized baseline. Three OCR targets were collected, not executed, under the explicit OCR deferral; 69 existing non-OCR completeness/verification/table focused nodes were collected and persisted. The server tier was collection-only because service prerequisites were not qualified. R0 did not produce a new serial/xdist equivalence run; that remains a later qualification requirement. GitHub combined status and workflow-run queries returned no records for the R0 evidence commit. The fast and all-non-server R0 gates pass; server execution and deferred OCR qualification remain outside the completed R0 scope. R1–R4 remain unauthorized pending separate owner approval.
+**R0 result (2026-11-29; evidence commits `4da6838` and follow-up evidence on the current branch):** The authorized fast non-server run was executed against code revision `10fe38c` and produced 16 failures, 1,656 passes, 12 skips, and 79 deselections. All 16 current failure node IDs are members of the owner-authorized 39-node `origin/main` failure set; there are zero current-only failure nodes and 23 baseline-only failure nodes. This is a failure-set containment comparison, **not identical collection-population equivalence**: current fast collection has 1,684 nodes versus 1,628 on `origin/main`, with 1,548 common nodes, 136 current-only nodes, and 80 baseline-only nodes. The recovered all-non-server execution selected 1,751 nodes and produced 21 failures, 1,715 passes, 15 skips, 12 deselections, 14 warnings, and 219.82 seconds duration; all 21 failure node IDs are members of the owner-authorized 39-node baseline failure set. **This is failure-set containment, not an equivalent all-non-server baseline comparison:** the approved baseline run selected 1,628 fast-tier nodes, not the 1,751-node all-non-server population. It supports the statement that each observed failure node was already in the approved failure set, but does not establish population equivalence or a comprehensive no-regression result for the all-non-server tier. Three OCR targets were collected, not executed, under the explicit OCR deferral; 69 existing non-OCR completeness/verification/table focused nodes were collected and persisted. The server tier was collection-only because service prerequisites were not qualified. R0 did not produce a new serial/xdist equivalence run; that remains a later qualification requirement. GitHub combined status and workflow-run queries returned no records for the R0 evidence commit. The fast and all-non-server R0 gates pass; server execution and deferred OCR qualification remain outside the completed R0 scope. R1–R4 remain unauthorized pending separate owner approval.
+
+
+### R0 review and package entry prerequisites (review of commit `88730cc`)
+
+R0 is complete for its authorized inventory, collection, execution, and evidence requirements. The following are **entry conditions for the relevant later work packages**, not a reopening of R0 and not authorization to implement R1–R4.
+
+**Baseline-comparison limitation**
+
+The 39-node approved baseline was executed against the 1,628-node fast-tier population. The current all-non-server run selected 1,751 nodes. The 21 current failure IDs are all present in the approved 39-node failure set, but this is not a same-population all-non-server comparison. Package-level regression claims must therefore use exact pre-change and post-change node populations. R5 must either produce an all-non-server baseline on the approved baseline revision or explicitly retain this limitation; do not describe the current comparison as proof of zero regressions across the full 1,751-node population.
+
+**R1 entry conditions — OCR priority phase**
+
+- R1 remains blocked until the R2 and R3 core-PDF gates pass, as already required by the sequencing decision.
+- The three OCR target IDs in `ocr_target_nodes.txt` were collected but not executed. When OCR work is authorized to begin, execute those exact targets against the pre-change tree first and retain their actual outcomes; collection alone is not a passing baseline.
+- The all-non-server raw output contains incidental OCR runtime activity, including RapidOCR provider initialization and PyMuPDF `Pixmap.tobytes("png")` failures with `FzErrorArgument: Invalid bandwriter header dimensions/setup` in the `test_script_fragment_join` captured output. Focused OCR qualification remains deferred, but R1 must investigate and account for this observed runtime failure rather than assume OCR was never exercised.
+- Consume the R0 limit inventory: `max_ocr_regions` is page-scoped and refusal occurs before provider construction/rendering. Preserve the plan's all-or-nothing over-budget policy unless an owner-approved change explicitly replaces it.
+
+**R2 entry conditions — completeness and document facets**
+
+- The 69 nodes in `table_status_target_nodes.txt` are a collection inventory, not an executed pre-change baseline. Before R2 implementation changes, execute the 27 `test_completeness.py` and 10 `test_verification.py` targets and retain exact node outcomes. Do not infer they pass from collection.
+- Resolve the R0 `max_pages` finding before implementing dependent capture/certification semantics: current ownership combines document capture and runner unit clamping, and there is no single authoritative budget. Define the authoritative scope, owner, propagation, and boundary first; do not encode two competing budgets as one.
+- Carry the R0 post-materialization classifications for `max_text_characters`, `max_images`, `max_image_bytes`, and `max_drawings` into the failure/coverage contract. These are currently detected after native capture/materialization and must not be represented as pre-allocation admission controls.
+- R2 may begin its evidence review and focused baseline work after R0; the above budget-contract decision is a prerequisite to the dependent implementation, not a reason to reopen completed R0 evidence collection.
+
+**R3 entry conditions — table evidence and discovery ownership**
+
+- Before R3 implementation changes, execute the 28 `test_table_topology.py` and four `test_table_contracts.py` targets from the 69-node inventory and retain exact pre-change outcomes.
+- Consume the R0 caller and resource inventories. In particular, `max_table_candidates` is enforced after discovery, and inferred-grid limits operate after candidate observations exist. Preserve this as the actual enforcement boundary; do not claim these limits prevent the discovery work itself.
+- Keep page-observation identity separate from strategy-specific candidate/cache identity as already specified in R3.
+
+**R4 entry conditions — partial native/OCR coverage**
+
+- R4 remains deferred until the OCR priority phase. Its implementation and qualification require the R1 OCR contract and the R2 authoritative completeness/certification propagation to be established.
+- Preserve unresolved partial-coverage outcomes through archive binding and completeness reporting; the area ratio remains diagnostic and cannot independently certify semantic completeness.
+
+**R0 dispositions that do not block R1/R2 entry**
+
+- Server execution remains conditional on qualified service prerequisites.
+- Fresh serial/xdist equivalence and cross-platform lockfile validation remain later qualification evidence for R5; they are not prerequisites to begin R2 or R3.
+- `max_math_depth` remains a separately tracked follow-up outside R1–R4.
+- The R0 review updates documentation only. No implementation authorization is conferred by these entry conditions.
 
 ### R1 — OCR contract and resource-boundary qualification — DEFERRED / NEXT PRIORITY
 
