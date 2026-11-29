@@ -4,7 +4,8 @@
 **Design reviewed:** `docs/chatgpt/designs/pdf-extraction-integrity-residual-gaps-29112026.md`  
 **Reviewed implementation:** `89b1c2b`
 **Plan origin:** `4900019` (initial plan commit); owner amendments recorded in `9348a63`.
-**Current branch head:** `10fe38c`
+**Code-under-test revision for R0:** `10fe38cbd4f3cbfa8ba7c3c03623332b467b2a5f` (the R0 commit adds evidence/documentation only)
+**R0 evidence commit:** `4da68384825aa263588dbae27736dfb80d1ce124`
 **Approved current-state baseline:** `verification/fixtures/phase4/r0_20261129/main_baseline_20261129.md` (owner-authorized 39-node `origin/main` result)
 **Preserved historical baseline:** `verification/fixtures/phase4/full_suite_p2_20261129_classification.md` and `verification/fixtures/phase4/full_suite_after.txt`
 
@@ -88,7 +89,7 @@ The core-PDF phase consists of R0 baseline/contract inventory, R2 completeness a
 - Generate machine-readable current failure node sets for the fast and all-non-server tiers and compare each with the owner-authorized 39-node `origin/main` baseline. Preserve the historical 38-node population separately; do not treat 21-failure serial and 16-failure xdist reports as interchangeable.
 - Record the exact target node IDs and selected counts for every focused OCR/table/status command.
 - Inventory all callers of `verify_completeness()`, `_archive_binding()`, `capture_page()`, `capture_document()`, `inspect_table_regions()`, `detect_page()`, and `extract_page_layout()`.
-- Inventory every configured extraction limit and classify its actual enforcement boundary (pre-allocation admission, pre-provider admission, bounded iteration, or post-materialization detection), scope, persisted failure outcome, and OCR/non-OCR ownership. Assign non-OCR follow-up work explicitly before the R0 gate closes.
+- Inventory every configured extraction limit and classify its actual enforcement boundary (pre-allocation admission, pre-provider admission, bounded iteration, or post-materialization detection), scope, persisted failure outcome, and OCR/non-OCR ownership. Assign non-OCR follow-up work explicitly before the R0 gate closes: page/document and post-capture census limits to R2; table discovery/reconstruction limits to R3; OCR admission to deferred R1; `max_math_depth` to a separate math-reconstruction follow-up outside R1–R4 (retain its existing bounded behavior and do not silently expand this plan).
 - Review `pyproject.toml` marker defaults and `uv.lock`; identify intended xdist/execnet changes versus unrelated resolver marker churn.
 - Define the status vocabulary and ownership matrix before changing models.
 
@@ -96,7 +97,7 @@ The core-PDF phase consists of R0 baseline/contract inventory, R2 completeness a
 
 **Gate:** R0 passes for the owner-authorized fast non-server baseline when its exact comparison is reproducible. The broader all-non-server tier remains partial until a complete run is available. Regardless, no R1–R4 implementation package begins without a separate owner authorization after R0; R0 may produce only inventory/evidence changes.
 
-**R0 result (2026-11-29):** Fast-tier baseline comparison passed against the owner-authorized 39-node `origin/main` result; the broader all-non-server execution was terminated at 120 seconds and remains partial. R1–R4 remain unauthorized pending separate owner approval.
+**R0 result (2026-11-29; evidence commit `4da6838`):** The authorized fast non-server run was executed against code revision `10fe38c` and produced 16 failures, 1,656 passes, 12 skips, and 79 deselections. All 16 current failure node IDs are members of the owner-authorized 39-node `origin/main` failure set; there are zero current-only failure nodes and 23 baseline-only failure nodes. This is a failure-set containment comparison, **not identical collection-population equivalence**: current fast collection has 1,684 nodes versus 1,628 on `origin/main`, with 1,548 common nodes, 136 current-only nodes, and 80 baseline-only nodes. The broader all-non-server inventory contains 1,751 nodes, but execution terminated at 120 seconds (exit 143), so its result and failure comparison remain partial. The three focused OCR targets were collected, not executed. The server tier was collection-only. R0 did not produce a new serial/xdist equivalence run; that remains a later qualification requirement. GitHub combined status and workflow-run queries returned no records for the R0 evidence commit. The fast-tier R0 gate passes; the broader tier remains explicitly partial. R1–R4 remain unauthorized pending separate owner approval.
 
 ### R1 — OCR contract and resource-boundary qualification — DEFERRED / NEXT PRIORITY
 
