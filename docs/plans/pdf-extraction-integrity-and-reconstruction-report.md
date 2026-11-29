@@ -2,7 +2,7 @@
 
 ## Executive Summary
 
-The review-driven implementation was completed on the isolated branch `feat/pdf-extraction-integrity-reconstruction` without changing the existing PyMuPDF extraction architecture or weakening existing assertions. The work adds strict source-reference resolution, an element-accounting ledger, archive identity checks, a shared table-topology foundation and validator, structured mathematical reconstruction metadata, explicit resource-limit outcomes, and reproducible qualification artifacts.
+The current review-driven implementation increment is present on the isolated branch `feat/pdf-extraction-integrity-reconstruction`. It preserves the existing PyMuPDF extraction architecture and does not weaken existing assertions. The increment adds strict source-reference resolution, an element-accounting ledger, archive identity checks, a shared table-topology foundation and validator, structured mathematical reconstruction metadata, explicit resource-limit outcomes, and qualification artifacts. The implementation is not equivalent to completion of every design phase or readiness gate.
 
 The implementation is **NOT READY** for a full correctness claim. The new focused integrity contracts pass, but the configured full suite still has 38 known failures in existing table, figure, equation, layout, and render-pin behavior. The complete historical source PDF needed to regenerate the existing 18-page comparison is unavailable in the repository, and no performance benchmark was established beyond the full-suite timing captured below.
 
@@ -168,12 +168,35 @@ Environment evidence is preserved at `verification/fixtures/phase4/environment.t
 
 ## Git State
 
+<!-- BEGIN CHATGPT REVIEW REFINEMENT — verified against GitHub commit 427c122825bbdbf739a2cd704338a770ea105bc1 -->
+
 - Branch: `feat/pdf-extraction-integrity-reconstruction`
-- Base reviewed commit: `b204d4150a3d8c15c3e46b65f4c58e0b06a91209`
-- No commit was created.
-- No push was performed.
-- The worktree contains the implementation, reports, user-provided review file, and qualification artifacts.
+- Reviewed commit: `427c122825bbdbf739a2cd704338a770ea105bc1`
+- Parent implementation/documentation commit: `74301e1fcba1d285298499f9ed5bd6159ba93066`
+- The reviewed commit is a metadata-only documentation update (one insertion and one deletion) to `docs/review_table_design_final_d904028_completion.md`.
+- The implementation and substantive PDF extraction integrity documentation are present in the parent commit.
+- The user reports that the branch is synchronized with `origin/feat/pdf-extraction-integrity-reconstruction`; the GitHub commit was readable at the reviewed SHA.
+- This report describes the implementation snapshot and test evidence preserved in this branch. It is not a claim that all planned phases or qualification gates are complete.
+
+<!-- END CHATGPT REVIEW REFINEMENT -->
 
 ## Readiness Decision
 
 **NOT READY** — the P0 integrity foundation and additive P1 foundations are implemented and focused-tested, but mandatory end-to-end table/math qualification, resource/performance qualification, and full regression closure remain incomplete. The current report distinguishes implemented behavior, focused-tested behavior, independently observed baseline behavior, and outstanding assumptions.
+
+
+<!-- BEGIN CHATGPT REVIEW REFINEMENT — Luna handoff -->
+
+## Review Refinements and Handoff (2026-11-29)
+
+The following clarifications were added after reviewing the report against the committed source and qualification artifacts:
+
+1. The executive summary now describes this as an implementation increment, not completion of the entire design or qualification program.
+2. The Git state now identifies the reviewed commit and its parent implementation commit. The previous statements that no commit or push existed were stale.
+3. The full-suite result remains `38 failed, 1591 passed, 15 skipped, 12 deselected`; it is corroborated by `verification/fixtures/phase4/full_suite_after.txt`.
+4. The readiness decision remains **NOT READY**. Focused integrity tests do not override the full-suite failures, unresolved table/math fidelity, incomplete failure-injection coverage, or missing controlled performance benchmarks.
+5. This documentation refinement does not claim a new test run, source-code change, or independent performance measurement.
+
+**Luna action:** Treat this section as a documentation correction only. Do not remove the review markers until the corrected commit metadata and preserved qualification evidence have been checked. If new tests are run, append a new dated result and retain the existing historical output rather than overwriting it.
+
+<!-- END CHATGPT REVIEW REFINEMENT -->
