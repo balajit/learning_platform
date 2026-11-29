@@ -253,6 +253,7 @@ class TableTopology:
     physical_dispositions: tuple[tuple[int, int, str], ...] = ()
     outcome: TableOutcome | str = TableOutcome.ACCEPTED
     candidate_id: str = ""
+    candidate_bbox: tuple[float, float, float, float] | None = None
     evidence: tuple[BoundaryEvidence, ...] = ()
     source_methods: tuple[str, ...] = ()
     source_assignments: tuple[tuple[str, int, int], ...] = ()
@@ -265,6 +266,10 @@ class TableTopology:
         object.__setattr__(self, "findings", tuple(self.findings))
         object.__setattr__(self, "outcome", TableOutcome(self.outcome))
         object.__setattr__(self, "evidence", tuple(self.evidence))
+        if self.candidate_bbox is not None:
+            object.__setattr__(
+                self, "candidate_bbox", tuple(float(value) for value in self.candidate_bbox)
+            )
         object.__setattr__(self, "source_methods", tuple(dict.fromkeys(self.source_methods)))
         object.__setattr__(
             self,
@@ -886,6 +891,7 @@ def topology_from_legacy_grid(
     candidate_id: str = "",
     evidence: tuple[BoundaryEvidence, ...] = (),
     source_methods: tuple[str, ...] = ("legacy_grid",),
+    candidate_bbox: tuple[float, float, float, float] | None = None,
 ) -> TableTopology:
     """Adapt grid fields while retaining optional source-linked observations.
 
@@ -960,6 +966,7 @@ def topology_from_legacy_grid(
         cells=logical_cells,
         physical_cells=physical_cells,
         candidate_id=candidate_id,
+        candidate_bbox=candidate_bbox,
         evidence=evidence,
         source_methods=source_methods,
         source_assignments=source_assignments,
@@ -979,6 +986,7 @@ def topology_from_legacy_grid(
         physical_dispositions=topology.physical_dispositions,
         outcome=(TableOutcome.ACCEPTED if validation.valid else TableOutcome.UNRESOLVED),
         candidate_id=topology.candidate_id,
+        candidate_bbox=topology.candidate_bbox,
         evidence=topology.evidence,
         source_methods=topology.source_methods,
         source_assignments=topology.source_assignments,
@@ -995,6 +1003,7 @@ def topology_from_native_table(
     candidate_id: str = "",
     evidence: tuple[BoundaryEvidence, ...] = (),
     source_methods: tuple[str, ...] = ("native_table",),
+    candidate_bbox: tuple[float, float, float, float] | None = None,
 ) -> TableTopology:
     """Build topology from captured physical cells without inventing merges."""
     rows = int(getattr(table, "row_count", 0) or 0)
@@ -1080,6 +1089,7 @@ def topology_from_native_table(
         physical_cells=physical_cells,
         findings=tuple(findings),
         candidate_id=candidate_id,
+        candidate_bbox=(candidate_bbox or getattr(table, "bbox", None)),
         evidence=evidence,
         source_methods=source_methods,
         source_assignments=source_assignments,
@@ -1099,6 +1109,7 @@ def topology_from_native_table(
         physical_dispositions=topology.physical_dispositions,
         outcome=(TableOutcome.ACCEPTED if validation.valid else TableOutcome.UNRESOLVED),
         candidate_id=topology.candidate_id,
+        candidate_bbox=topology.candidate_bbox,
         evidence=topology.evidence,
         source_methods=topology.source_methods,
         source_assignments=topology.source_assignments,

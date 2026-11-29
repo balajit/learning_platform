@@ -377,6 +377,7 @@ class PageLayout(BaseModel):
     findings: list[RegionFinding] = Field(default_factory=list)
     census: PageCensus | None = None
     table_candidate_observations: list[TableCandidateObservation] = Field(default_factory=list)
+    table_regions: list[dict] = Field(default_factory=list)
     table_candidate_evidence: list[dict] = Field(default_factory=list)
     table_candidate_reconciliation: list[dict] = Field(default_factory=list)
     table_reconstruction_limits: dict[str, int] = Field(default_factory=dict)

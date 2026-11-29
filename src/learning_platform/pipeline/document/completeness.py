@@ -129,6 +129,7 @@ def verify_completeness(
     *,
     archive: ExtractionArchive | None = None,
     native_census: dict[int, dict[str, Any]] | None = None,
+    native_census_status: str | None = None,
     archive_assets: list[Any] | None = None,
     node_validation_failures: list[dict[str, Any]] | None = None,
 ) -> CompletenessReport:
@@ -149,6 +150,16 @@ def verify_completeness(
     failed: list[dict[str, Any]] = []
     unresolved: list[dict[str, Any]] = []
     accounting: list[dict[str, Any]] = []
+    census_status = native_census_status or (
+        "succeeded" if native_census is not None else "unavailable"
+    )
+    if census_status != "succeeded":
+        detail = f"native census is {census_status}; native inventory is not certified"
+        findings.append(_finding("native_census_availability", "failed", None, detail))
+        failed.append({"reason": detail})
+        accounting.append(_accounting(
+            "native", "census", evidence.document_id, "unavailable", detail,
+        ))
     ocr = {"required": 0, "completed": 0, "failed": 0, "empty": 0, "excluded": 0}
     provenance = {"source_backed_nodes": 0, "traceable_nodes": 0, "unresolved_nodes": 0}
     for failure in node_validation_failures or []:

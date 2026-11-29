@@ -127,22 +127,49 @@ def _archive_binding(
         except Exception:  # noqa: BLE001 — source page count remains bounded by rows
             pass
     source_sha256, source_size = _source_digest(source_path)
-    evidence = DocumentExtraction(
-        document_id=str(document_id),
-        page_count=page_count,
-        pages=tuple(evidence_pages),
-        provider=(evidence_pages[0].provider if evidence_pages else "pymupdf"),
-        provider_version=(evidence_pages[0].provider_version if evidence_pages else None),
-        engine_version=(evidence_pages[0].engine_version if evidence_pages else None),
-        coverage=(ExtractionCoverage(
-            facet="pages",
-            status=(
-                "observed" if len(evidence_pages) == page_count else
-                "partial" if evidence_pages else "failed"
-            ),
-            detail=f"{len(evidence_pages)} of {page_count} pages captured",
-        ),),
-    )
+    document_capture = None
+    if Path(source_path).is_file():
+        try:
+            import pymupdf
+            from learning_platform.pipeline.document.extraction import capture_document
+
+            with pymupdf.open(source_path) as source_document:
+                document_capture = capture_document(
+                    source_document,
+                    str(document_id),
+                    pages=[],
+                )
+        except Exception:  # noqa: BLE001 — document facets remain explicit below
+            _LOG.exception("document-level capture failed for %s", source_path)
+    if document_capture is not None:
+        evidence = document_capture.model_copy(update={
+            "pages": tuple(evidence_pages),
+            "coverage": (*document_capture.coverage, ExtractionCoverage(
+                facet="persisted_pages",
+                status=(
+                    "observed" if len(evidence_pages) == page_count else
+                    "partial" if evidence_pages else "failed"
+                ),
+                detail=f"{len(evidence_pages)} of {page_count} pages captured",
+            )),
+        })
+    else:
+        evidence = DocumentExtraction(
+            document_id=str(document_id),
+            page_count=page_count,
+            pages=tuple(evidence_pages),
+            provider=(evidence_pages[0].provider if evidence_pages else "pymupdf"),
+            provider_version=(evidence_pages[0].provider_version if evidence_pages else None),
+            engine_version=(evidence_pages[0].engine_version if evidence_pages else None),
+            coverage=(ExtractionCoverage(
+                facet="pages",
+                status=(
+                    "observed" if len(evidence_pages) == page_count else
+                    "partial" if evidence_pages else "failed"
+                ),
+                detail=f"{len(evidence_pages)} of {page_count} pages captured",
+            ),),
+        )
     ocr_by_page = {page.page_number: page.ocr_regions for page in evidence_pages}
     if ocr_by_page:
         evidence = evidence.model_copy(update={
@@ -313,7 +340,8 @@ async def attach_book(
         page_rows = []
     extraction_binding, _archive = _archive_binding(abs_path, document_id, page_rows, layouts)
     completeness_report = None
-    native_census: dict[int, dict] = {}
+    native_census: dict[int, dict] | None = None
+    native_census_status = "unavailable"
     if Path(abs_path).is_file():
         try:
             import pymupdf
@@ -325,6 +353,7 @@ async def attach_book(
                     index + 1: _native_census(page)
                     for index, page in enumerate(source_document)
                 }
+                native_census_status = "succeeded"
         except Exception:  # noqa: BLE001 — completeness remains explicit below
             _LOG.exception("independent native census failed for %s", abs_path)
     if extraction_binding is not None:
@@ -353,6 +382,7 @@ async def attach_book(
             nodes,
             archive=_archive,
             native_census=native_census,
+            native_census_status=native_census_status,
             archive_assets=list(_archive.assets) if _archive is not None else [],
             node_validation_failures=validation_failures,
         )

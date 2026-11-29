@@ -354,3 +354,11 @@ def test_provider_text_strategy_is_proposal_only() -> None:
         item["strategy"] == "text" and item["status"] == "proposed"
         for item in observations
     )
+def test_cached_table_provider_counts_page_scoped_reuse() -> None:
+    from learning_platform.pipeline.document.detect import CachedTableProvider
+
+    provider = CachedTableProvider([{"bbox": (0.0, 0.0, 10.0, 10.0)}])
+
+    assert provider.grids(object()) == [{"bbox": (0.0, 0.0, 10.0, 10.0)}]
+    assert provider.grids(object()) == [{"bbox": (0.0, 0.0, 10.0, 10.0)}]
+    assert provider.calls == 2

@@ -749,9 +749,10 @@ def _table_records(
     extraction_id: str,
     warnings: list[str],
     raw_blocks: Sequence[Mapping[str, Any]],
+    limits: ExtractionLimits | None = None,
 ) -> tuple[list[RawTable], ExtractionCoverage]:
     try:
-        from learning_platform.pipeline.document.tables import find_table_regions
+        from learning_platform.pipeline.document.tables import inspect_table_regions
 
         if not hasattr(page, "find_tables"):
             return [], ExtractionCoverage(
@@ -759,7 +760,20 @@ def _table_records(
                 detail="Page.find_tables is unavailable",
             )
 
-        regions = find_table_regions(page, raise_errors=True)
+        regions, observations = inspect_table_regions(page, raise_errors=True)
+        setattr(page, "_table_regions_cache", list(regions))
+        setattr(page, "_table_observations_cache", list(observations))
+        if limits is not None and limits.max_table_candidates is not None:
+            if len(regions) > limits.max_table_candidates:
+                setattr(page, "_table_resource_failure", limit_failure(
+                    "max_table_candidates",
+                    limits.max_table_candidates,
+                    len(regions),
+                ))
+                return [], ExtractionCoverage(
+                    facet="tables", status=CoverageStatus.FAILED,
+                    detail="table candidate admission limit exceeded",
+                )
     except Exception as exc:  # noqa: BLE001
         warnings.append(f"table capture failed: {exc!r}")
         return [], ExtractionCoverage(facet="tables", status=CoverageStatus.FAILED,
@@ -943,7 +957,7 @@ def capture_page(
     widgets, widget_coverage = _native_records(page, "widgets", "widget", document_id,
                                                 page_number, warnings)
     tables, table_coverage = _table_records(
-        page, document_id, page_number, "pending", warnings, raw_blocks,
+        page, document_id, page_number, "pending", warnings, raw_blocks, limits,
     )
 
     identity_payload = {
@@ -1312,6 +1326,14 @@ def capture_page(
     )
 
     limit_failures: list[ExtractionFailure] = []
+    if isinstance(getattr(page, "_table_resource_failure", None), dict):
+        limit_failures.append(ExtractionFailure(
+            code="RESOURCE_LIMIT_EXCEEDED",
+            stage="table_admission",
+            message=json.dumps(page._table_resource_failure, sort_keys=True),
+            page_number=page_number,
+            recoverable=False,
+        ))
     observed_limits = {
         "max_text_characters": sum(
             len(char.text or "")

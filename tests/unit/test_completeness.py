@@ -215,6 +215,25 @@ def test_completeness_rejects_manifest_evidence_digest_mismatch() -> None:
     assert any(item["invariant"] == "archive_identity" for item in report.findings)
 
 
+def test_completeness_does_not_treat_missing_native_census_as_zero() -> None:
+    evidence = DocumentExtraction(document_id="doc-1", page_count=1, pages=(_page(),))
+    archive = build_extraction_archive(evidence)
+
+    report = verify_completeness(
+        evidence,
+        [PageLayout(page_no=1)],
+        [],
+        archive=archive,
+        native_census=None,
+    )
+
+    assert report.extraction_status == CompletenessStatus.PARTIAL
+    assert any(
+        item["invariant"] == "native_census_availability"
+        for item in report.findings
+    )
+
+
 def test_completeness_rejects_missing_archive_asset() -> None:
     page = _page()
     image_reference = SourceReference(

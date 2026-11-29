@@ -193,6 +193,18 @@ class FindTablesProvider:
         return DrawingGridProvider().grids(page)
 
 
+class CachedTableProvider:
+    """Reuse page-scoped table observations without rediscovering them."""
+
+    def __init__(self, regions: list[dict] | tuple[dict, ...]) -> None:
+        self._regions = tuple(regions)
+        self.calls = 0
+
+    def grids(self, _page) -> list[dict]:
+        self.calls += 1
+        return [dict(region) for region in self._regions]
+
+
 def detect_page(
     layout: PageLayout,
     page,
@@ -1049,6 +1061,29 @@ def _stacked_pair(a, b, med_h: float, figs: list, med_size: float = 0.0,
     return True
 
 
+def _union_area(rects: list[tuple[float, float, float, float]]) -> float:
+    """Return exact union area for clipped native-text rectangles."""
+    events = sorted({x for x0, _y0, x1, _y1 in rects for x in (x0, x1)})
+    area = 0.0
+    for left, right in zip(events, events[1:]):
+        if right <= left:
+            continue
+        intervals = sorted(
+            (y0, y1)
+            for x0, y0, x1, y1 in rects
+            if x0 < right and x1 > left and y1 > y0
+        )
+        if intervals:
+            merged: list[tuple[float, float]] = []
+            for start, stop in intervals:
+                if merged and start <= merged[-1][1]:
+                    merged[-1] = (merged[-1][0], max(merged[-1][1], stop))
+                else:
+                    merged.append((start, stop))
+            area += (right - left) * sum(stop - start for start, stop in merged)
+    return area
+
+
 def _ocr_textless_pages(layout: PageLayout, page, ocr: OcrProvider | None) -> None:
     """OCR image regions that hold no native text (scans, embedded panels).
 
@@ -1107,6 +1142,31 @@ def _ocr_textless_pages(layout: PageLayout, page, ocr: OcrProvider | None) -> No
             for line in block.lines
             if _overlap(line.bbox, figure.bbox) > 0.0
         )
+        figure_area = max(
+            0.0,
+            (figure.bbox[2] - figure.bbox[0]) * (figure.bbox[3] - figure.bbox[1]),
+        )
+        covered_rects = [
+            (
+                max(figure.bbox[0], line.bbox[0]),
+                max(figure.bbox[1], line.bbox[1]),
+                min(figure.bbox[2], line.bbox[2]),
+                min(figure.bbox[3], line.bbox[3]),
+            )
+            for block in layout.blocks_in_order()
+            for line in block.lines
+            if _overlap(line.bbox, figure.bbox) > 0.0
+        ]
+        covered_area = _union_area(covered_rects)
+        if figure_area > 0.0 and covered_area / figure_area < 0.95:
+            outcomes.append(_ocr_outcome(
+                figure,
+                "unresolved",
+                "unresolved",
+                native_text=native_text,
+                detail="partial native coverage; OCR subregion is not qualified",
+            ))
+            continue
         outcomes.append(_ocr_outcome(
             figure,
             "native_text_available",

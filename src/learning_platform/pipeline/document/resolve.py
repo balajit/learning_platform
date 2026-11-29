@@ -210,6 +210,7 @@ def resolve_page(
     toc_titles=None,
     *,
     extraction_context=None,
+    table_regions=None,
 ) -> PageLayout:
     # Margin notes leave first: rail words fused onto paragraph baselines
     # ('honors', '(not AP®)' beside body text) would otherwise glue to
@@ -270,7 +271,11 @@ def resolve_page(
     # once, shared by both math-assembly passes and the fold. Detector is
     # deterministic, so one call serves all three (no per-pass re-detect).
     from learning_platform.pipeline.document.tables import find_table_regions
-    table_regions = find_table_regions(page) if page is not None else []
+    table_regions = (
+        list(table_regions)
+        if table_regions is not None
+        else find_table_regions(page) if page is not None else []
+    )
     _merge_math_groups(layout, table_regions)
     _split_mixed_blocks(layout)
     # Inline shards cluster AFTER math roles settle: sub/superscripts and

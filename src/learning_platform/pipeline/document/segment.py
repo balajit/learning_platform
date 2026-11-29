@@ -1858,7 +1858,9 @@ def _keep_cluster_ids(lines: list, med_h: float) -> list[int]:
 
 
 def segment_page(page, doc_units: dict | None = None,
-                 doc_id=None, *, extraction_context=None) -> PageLayout:
+                 doc_id=None, *, extraction_context=None,
+                 table_regions_override=None,
+                 table_candidate_observations_override=None) -> PageLayout:
     """Segment one fitz page into a PageLayout."""
     geometry_status = "unavailable"
     geometry_source = ""
@@ -1980,9 +1982,20 @@ def segment_page(page, doc_units: dict | None = None,
             except (TypeError, ValueError):
                 continue
     try:
-        table_regions, table_candidate_observations = inspect_table_regions(
-            page, native_line_boxes=native_line_boxes
-        )
+        cached_regions = getattr(page, "_table_regions_cache", None)
+        cached_observations = getattr(page, "_table_observations_cache", None)
+        if table_regions_override is not None:
+            table_regions = list(table_regions_override)
+            table_candidate_observations = list(
+                table_candidate_observations_override or ()
+            )
+        elif cached_regions is not None:
+            table_regions = list(cached_regions)
+            table_candidate_observations = list(cached_observations or ())
+        else:
+            table_regions, table_candidate_observations = inspect_table_regions(
+                page, native_line_boxes=native_line_boxes
+            )
     except Exception:  # noqa: BLE001 — lattice is best-effort
         table_regions = []
         table_candidate_observations = [{
@@ -2701,6 +2714,7 @@ def segment_page(page, doc_units: dict | None = None,
                                 "sample_count": 0,
                             }],
                             table_candidate_observations=table_candidate_observations,
+                            table_regions=table_regions,
                             table_candidate_evidence=table_candidate_evidence,
                             table_reconstruction_limits=table_reconstruction_limits,
                             columns=[Column(x0=0.0, x1=width, blocks=[])])
@@ -2873,6 +2887,7 @@ def segment_page(page, doc_units: dict | None = None,
                        geometry_coordinate_system=geometry_coordinate_system,
                        calibration_observations=calibration_observations,
                        table_candidate_observations=table_candidate_observations,
+                       table_regions=table_regions,
                        table_candidate_evidence=table_candidate_evidence,
                        table_reconstruction_limits=table_reconstruction_limits,
                        columns=cols,
@@ -3295,15 +3310,21 @@ def attach_table_topologies(layout: PageLayout, *, native_tables=()) -> None:
                     bboxes[(row_index, column_index)] = box
         return references, bboxes
 
-    def reconcile_attached(topology, *, candidate_id: str, source_method: str):
+    def reconcile_attached(
+        topology, *, candidate_id: str, source_method: str, candidate_bbox=None,
+    ):
         """Route every accepted attached topology through the shared reconciler."""
         if topology.status != "valid":
             return topology
+        observed_candidate = candidate_evidence_by_id.get(candidate_id)
         candidate = TableCandidateEvidence(
             candidate_id=candidate_id,
-            bbox=tuple(float(value) for value in getattr(topology, "bbox", ()) or ())
-            if getattr(topology, "bbox", None) else (0.0, 0.0, 0.0, 0.0),
-            source_methods=(source_method,),
+            bbox=tuple(float(value) for value in (candidate_bbox or (0, 0, 0, 0))),
+            evidence=observed_candidate.evidence if observed_candidate else (),
+            source_methods=(
+                observed_candidate.source_methods
+                if observed_candidate else (source_method,)
+            ),
             rows=topology.rows,
             columns=topology.columns,
         )
@@ -3316,12 +3337,14 @@ def attach_table_topologies(layout: PageLayout, *, native_tables=()) -> None:
         )
         contract = validate_topology_contracts(reconciled)
         if contract.valid:
-            return reconciled
+            from dataclasses import replace
+            return replace(reconciled, candidate_bbox=tuple(float(v) for v in candidate_bbox))
         from dataclasses import replace
         return replace(
             reconciled,
             status="unresolved",
             outcome=TableOutcome.UNRESOLVED,
+            candidate_bbox=tuple(float(v) for v in candidate_bbox),
             findings=tuple(reconciled.findings) + tuple(
                 TopologyFinding(item.code, item.message, unresolved=True)
                 for item in contract.findings
@@ -3329,6 +3352,13 @@ def attach_table_topologies(layout: PageLayout, *, native_tables=()) -> None:
         )
 
     remaining = list(native_tables or ())
+    candidate_evidence_by_id = {}
+    for candidate_payload in getattr(layout, "table_candidate_evidence", ()) or ():
+        try:
+            candidate = candidate_from_observation(candidate_payload)
+            candidate_evidence_by_id[candidate.candidate_id] = candidate
+        except (TypeError, ValueError):
+            continue
     layout.table_candidate_reconciliation = []
     for candidate_payload in getattr(layout, "table_candidate_evidence", ()) or ():
         try:
@@ -3400,11 +3430,13 @@ def attach_table_topologies(layout: PageLayout, *, native_tables=()) -> None:
                     compatibility_rowspans=tuple(block.table_cell_rowspans),
                     candidate_id=candidate_key(native),
                     source_methods=("native_table",),
+                    candidate_bbox=tuple(float(value) for value in block.bbox),
                 )
                 block.table_topology = reconcile_attached(
                     topology,
                     candidate_id=candidate_key(native),
                     source_method="native_table",
+                    candidate_bbox=tuple(float(value) for value in block.bbox),
                 ).to_dict()
             else:
                 topology = topology_from_legacy_grid(
@@ -3420,11 +3452,13 @@ def attach_table_topologies(layout: PageLayout, *, native_tables=()) -> None:
                         f"{block.table_cols}:{tuple(round(v, 3) for v in block.bbox)}"
                     ),
                     source_methods=("legacy_grid",),
+                    candidate_bbox=tuple(float(value) for value in block.bbox),
                 )
                 payload = reconcile_attached(
                     topology,
                     candidate_id=topology.candidate_id,
                     source_method="legacy_grid",
+                    candidate_bbox=tuple(float(value) for value in block.bbox),
                 ).to_dict()
                 if ambiguous:
                     payload["status"] = "unresolved"
@@ -3454,11 +3488,13 @@ def attach_table_topologies(layout: PageLayout, *, native_tables=()) -> None:
                     f"{tuple(round(v, 3) for v in block.bbox)}"
                 ),
                 source_methods=("matrixed_group",),
+                candidate_bbox=tuple(float(value) for value in block.bbox),
             )
             topology_payload = reconcile_attached(
                 topology,
                 candidate_id=topology.candidate_id,
                 source_method="matrixed_group",
+                candidate_bbox=tuple(float(value) for value in block.bbox),
             ).to_dict()
             resource_failure = (getattr(group, "audit", {}) or {}).get("resource_unsafe")
             if resource_failure:
@@ -3485,11 +3521,13 @@ def attach_table_topologies(layout: PageLayout, *, native_tables=()) -> None:
                     f"rowonly:{len(rows)}x1:{tuple(round(v, 3) for v in block.bbox)}"
                 ),
                 source_methods=("rowonly_group",),
+                candidate_bbox=tuple(float(value) for value in block.bbox),
             )
             block.table_topology = reconcile_attached(
                 topology,
                 candidate_id=topology.candidate_id,
                 source_method="rowonly_group",
+                candidate_bbox=tuple(float(value) for value in block.bbox),
             ).to_dict()
 
 

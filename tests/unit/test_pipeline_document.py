@@ -249,7 +249,7 @@ def test_runner_ocr_region_limit_below_exact_and_over(tmp_path, monkeypatch) -> 
     document.save(pdf)
     document.close()
 
-    def fake_detect(layout, _page):
+    def fake_detect(layout, _page, **_kwargs):
         layout.ocr_region_outcomes = [{
             "region_id": "ocr-limit-region",
             "bbox": [1.0, 1.0, 20.0, 20.0],
@@ -295,6 +295,9 @@ def test_runner_ocr_region_limit_below_exact_and_over(tmp_path, monkeypatch) -> 
     exact = asyncio.run(run_with_limit(1))
     over = asyncio.run(run_with_limit(0))
 
+    assert len(below["ocr_regions"]) == 1
+    assert len(exact["ocr_regions"]) == 1
+    assert len(over["ocr_regions"]) == 1
     assert not any(
         failure["code"] == "RESOURCE_LIMIT_EXCEEDED"
         and failure["message"]

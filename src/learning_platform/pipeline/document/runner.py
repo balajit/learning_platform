@@ -220,24 +220,32 @@ def extract_page_layout(page, abs_path: str,
     when nothing is repairable. Returns the winning layout plus
     per-attempt history for the dry run.
     """
-    from learning_platform.pipeline.document.detect import detect_page
+    from learning_platform.pipeline.document.detect import CachedTableProvider, detect_page
     from learning_platform.pipeline.document.extraction import capture_page
     from learning_platform.pipeline.document.extraction import OcrRegionOutcome
     from learning_platform.pipeline.document.resolve import resolve_page
     from learning_platform.pipeline.document.segment import segment_page
-    from learning_platform.pipeline.document.tables import find_table_regions
+    from learning_platform.pipeline.document.tables import inspect_table_regions
     from learning_platform.pipeline.document.verify import count_issues, verify_layout
 
     # Lattice regions once per page: shared by the chain (via resolve) and
     # the repair path below, so the fence holds everywhere with one detect.
-    table_regions = find_table_regions(page)
+    table_regions, table_observations = inspect_table_regions(page)
     extraction = capture_page(page, str(document_id_for_path(abs_path)), int(getattr(page, "number", 0)) + 1)
+    layout = segment_page(
+        page,
+        doc_id=abs_path,
+        extraction_context=extraction,
+        table_regions_override=table_regions,
+        table_candidate_observations_override=table_observations,
+    )
     layout = resolve_page(
         detect_page(
-            segment_page(page, doc_id=abs_path, extraction_context=extraction), page
+            layout, page, tables=CachedTableProvider(layout.table_regions),
         ),
         page,
         extraction_context=extraction,
+        table_regions=layout.table_regions,
     )
     layout = verify_layout(abs_path, layout)
     first = count_issues(layout)
@@ -314,7 +322,12 @@ async def run_pipeline(
     from learning_platform.pipeline.pagewise.worker import prescan_and_plan
 
     async with session_factory() as session:
-        units = await prescan_and_plan(session, process_id, abs_path)
+        units = await prescan_and_plan(
+            session,
+            process_id,
+            abs_path,
+            max_pages=limits.max_pages if limits is not None else None,
+        )
         await session.commit()
 
     doc_id = document_id_for_path(abs_path)
@@ -489,7 +502,7 @@ async def _process_unit_pages(
     import pymupdf
 
     from learning_platform.infrastructure.persistence.models.document_units import PAGE_FULL
-    from learning_platform.pipeline.document.detect import detect_page
+    from learning_platform.pipeline.document.detect import CachedTableProvider, detect_page
     from learning_platform.pipeline.document.extraction import (
         ExtractionFailure,
         OcrRegionOutcome,
@@ -501,6 +514,10 @@ async def _process_unit_pages(
     from learning_platform.pipeline.document.verify import verify_layout
 
     start, end = int(unit.page_start), int(unit.page_end)  # type: ignore[attr-defined]
+    if limits is not None and limits.max_pages is not None:
+        end = min(end, int(limits.max_pages))
+        if end < start:
+            return []
 
     # Native outline once per unit (document-level): titles grouped by
     # 1-based page. Pages without entries get [] → pure geometric logic.
@@ -532,21 +549,27 @@ async def _process_unit_pages(
                 doc_id=str(document_id_for_path(abs_path)),
                 extraction_context=extraction,
             )
-            layout = detect_page(layout, page)
+            layout = detect_page(
+                layout, page, tables=CachedTableProvider(layout.table_regions),
+            )
             layout = resolve_page(
                 layout,
                 page,
                 toc_titles=toc_by_page.get(pno),
                 extraction_context=extraction,
+                table_regions=layout.table_regions,
+            )
+            ocr_regions = tuple(
+                OcrRegionOutcome.model_validate(item)
+                for item in layout.ocr_region_outcomes
             )
             extraction = extraction.model_copy(update={
-                "ocr_regions": tuple(
-                    OcrRegionOutcome.model_validate(item)
-                    for item in layout.ocr_region_outcomes
-                ),
+                "evidence": extraction.evidence.model_copy(update={
+                    "ocr_regions": ocr_regions,
+                }),
             })
             if limits is not None and limits.max_ocr_regions is not None:
-                observed_ocr = len(extraction.ocr_regions)
+                observed_ocr = len(extraction.evidence.ocr_regions)
                 if observed_ocr > limits.max_ocr_regions:
                     failure = ExtractionFailure(
                         code="RESOURCE_LIMIT_EXCEEDED",
