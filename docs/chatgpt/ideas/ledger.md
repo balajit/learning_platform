@@ -40,3 +40,40 @@ The current all-non-server run completed with 21 failures, 1,715 passes, 15 skip
 
 This decision concerns interpretation of the R0 baseline comparison only. It does not authorize R1–R4 implementation, change the OCR deferral, or alter the existing package sequencing and acceptance criteria.
 
+
+---
+
+## 2026-11-29 — Review disposition: R1-R4 closure requires bounded remediation
+
+**Review target:** ec07eed024fe4a5c10dc3a68da85d32fee5d994a (branch feat/pdf-extraction-integrity-reconstruction)  
+**Reviewed commits:** 6492c48, 388c0f1, 9959db6, a822bd3, ec07eed  
+**Remediation plan:** docs/plans/pdf-extraction-integrity-r1-r4-review-remediation-plan-20261129.md
+
+### Review disposition
+
+The implementation contains substantive R1-R4 improvements, but the review does not accept the claim that all four packages are fully closed at ec07eed. The disposition is bounded remediation, not a rejection of the overall architecture or a request to rewrite completed work.
+
+### Findings recorded
+
+| ID | Severity | Package | Finding |
+|---|---|---|---|
+| RV-01 | P1 | R2 | verify_completeness() does not reconcile document-level DocumentExtraction.coverage and top-level failures. Failed document facets can therefore be omitted from certification derivation. |
+| RV-02 | P1 | R2 | capture_document() numbers explicit page subsets by subset-local enumeration, losing original source page identity for later partitions. |
+| RV-03 | P1 | R4 | Full geometric rectangle-union coverage is still used as sufficient for native_only; geometry is not proof of semantic content completeness. |
+| RV-04 | P2 | R1 | Worker output persistence and archive round-trip are tested separately; a single production-seam worker-to-archive-reload test is missing. |
+| RV-05 | P2 | R3 | Invocation-budget evidence does not demonstrate per-strategy counts across every supported public path identified by the plan. |
+| RV-06 | P2 | Documentation | The implementation plan contains stale R3/R4 PARTIAL/IN PROGRESS headings alongside VERIFIED criteria and closure inventory. |
+
+### Required interpretation
+
+- RV-01 through RV-03 are implementation correctness defects and block acceptance of the corresponding package gates.
+- RV-04 and RV-05 are qualification gaps; they require executable tests and reproducible evidence, not merely narrative assertions.
+- RV-06 requires the authoritative status to be made internally consistent while preserving historical execution notes.
+- The existing R1-R4 implementation is retained unless a finding requires a narrowly scoped correction.
+- The owner-authorized R0 comparison of 39/38 baseline failures versus 21 current failures remains accepted as an improvement and is not reopened by this review.
+- R5 remains a separate qualification phase. This review does not authorize expanding the remediation into R5 serial/xdist, cross-platform lockfile, or full-suite qualification.
+- The remediation plan is the execution source of truth for these six review items. Update the existing engineering recommendations ledger and this decision ledger as evidence/status changes; do not create duplicate tracking documents.
+
+### Authorization boundary
+
+The owner requested a remediation plan and Luna execution prompt for the six identified findings. Work is limited to the atomic acceptance criteria in the remediation plan. No unrelated detector redesign, pipeline rewrite, schema migration, compatibility branch, or R5 expansion is authorized. Existing AGENTS.md commit-approval discipline remains in force: implementation and test changes remain uncommitted until the owner explicitly approves the specific commit.
