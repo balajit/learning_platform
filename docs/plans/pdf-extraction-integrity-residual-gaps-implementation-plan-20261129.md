@@ -3,7 +3,7 @@
 **Date:** 2026-11-29  
 **Design reviewed:** `docs/chatgpt/designs/pdf-extraction-integrity-residual-gaps-29112026.md`  
 **Reviewed implementation:** `89b1c2b`
-**Current plan branch head:** `4900019`
+**Plan origin:** `4900019` (initial plan commit); owner amendments recorded in `9348a63`.
 **Approved failure baseline:** `verification/fixtures/phase4/full_suite_p2_20261129_classification.md`
 
 ## 1. Purpose and decision
@@ -31,13 +31,13 @@ The checked-in default pytest expression excludes both `slow` and `server` tests
 | All non-server | explicit `pytest -m "not server"` | serial/xdist qualification of every non-server test, including slow tests |
 | Server | explicit `pytest -m server` | service-dependent tests only, with required PostgreSQL/service prerequisites |
 
-The serial and xdist comparison must use the same explicitly named tier, marker expression, collection set, pytest configuration, and dependency lock. A focused command must prove that its target node IDs executed; successful completion with the target deselected is not qualification evidence.
+The all-non-server tier includes slow tests and is an **explicit, on-demand qualification tier**; it is not part of default or routine fast feedback. The server tier is also explicitly invoked when its dependencies are available. This preserves the owner-approved policy that slow tests remain excluded from default runs and are run on demand. The serial and xdist comparison must use the same explicitly named tier, marker expression, collection set, pytest configuration, and dependency lock. A focused command must prove that its target node IDs executed; successful completion with the target deselected is not qualification evidence.
 
 ## 1.2 OCR sequencing decision
 
 OCR is deliberately **demoted and deferred until the core native-PDF logic is complete**. This is a sequencing decision, not a removal of OCR support or a waiver of its safety requirements. The current strict OCR schema, pre-provider refusal, nested persistence, and unresolved partial-coverage behavior remain protected and must not regress. No new OCR implementation or OCR qualification work is authorized during the core-PDF phase.
 
-The core-PDF phase consists of R0 baseline/contract inventory, R2 completeness and document-facet semantics, R3 table evidence ownership/lineage/reuse, and the non-OCR portions of resource-boundary classification. Once those gates are evidenced, OCR becomes the next priority: complete R1, complete the OCR-specific R4 policy, and then run R5 qualification. F-01, the OCR-specific portion of F-04, and F-08 remain explicitly open until that priority phase.
+The core-PDF phase consists of R0 baseline/contract inventory, R2 completeness and document-facet semantics, R3 table evidence ownership/lineage/reuse, and inventory/classification of non-OCR resource limits. R0 must assign each non-OCR limit to an existing core package only where directly relevant, or record it as a separately authorized follow-up; it must not be left implicitly inside deferred OCR work. Once the core gates are evidenced, OCR becomes the next priority: complete R1, complete the OCR-specific R4 policy, and then run R5 qualification. F-01, the OCR-specific portion of F-04, and F-08 remain explicitly open until that priority phase.
 
 ## 2. Verified disposition against the current tree
 
@@ -86,10 +86,11 @@ The core-PDF phase consists of R0 baseline/contract inventory, R2 completeness a
 - Generate machine-readable current failure node sets for the fast and all-non-server tiers and compare each with the immutable 38-node baseline. Preserve the historical baseline population separately; do not treat 21-failure serial and 16-failure xdist reports as interchangeable.
 - Record the exact target node IDs and selected counts for every focused OCR/table/status command.
 - Inventory all callers of `verify_completeness()`, `_archive_binding()`, `capture_page()`, `capture_document()`, `inspect_table_regions()`, `detect_page()`, and `extract_page_layout()`.
+- Inventory every configured extraction limit and classify its actual enforcement boundary (pre-allocation admission, pre-provider admission, bounded iteration, or post-materialization detection), scope, persisted failure outcome, and OCR/non-OCR ownership. Assign non-OCR follow-up work explicitly before the R0 gate closes.
 - Review `pyproject.toml` marker defaults and `uv.lock`; identify intended xdist/execnet changes versus unrelated resolver marker churn.
 - Define the status vocabulary and ownership matrix before changing models.
 
-**Evidence:** dated baseline manifest containing tier, marker expression, command, revision, exact collected/failed node IDs, approved-set intersection, out-of-set failures, warnings, dependency versions, lockfile hash, and reproduction status. Include separate serial and xdist manifests for the same selected tier.
+**Evidence:** dated baseline manifest containing tier, marker expression, command, revision, exact collected/failed node IDs, approved-set intersection, out-of-set failures, warnings, dependency versions, lockfile hash, reproduction status, and the resource-limit inventory with enforcement-boundary classification. Include separate serial and xdist manifests for each tier actually qualified.
 
 **Gate:** no R1–R4 implementation package begins until the test populations, machine-checkable comparisons, lockfile state, and current residual failures are classified. R0 may produce only inventory/evidence changes until this gate passes.
 
@@ -163,7 +164,7 @@ The core-PDF phase consists of R0 baseline/contract inventory, R2 completeness a
 
 **Actions:**
 
-- Define one immutable page-scoped observation owner containing accepted regions and all strategy-specific candidate observations. Its identity must include source/document identity, page number, page geometry, extraction/configuration fingerprint, and strategy identity.
+- Define one immutable page-scoped observation owner containing accepted regions and all strategy-specific candidate observations. The owner identity must include source/document identity, page number, page geometry, and extraction/configuration fingerprint; each candidate observation/cache key must additionally include strategy identity so strict-line, text-strategy, and alignment evidence remain distinct.
 - Pass that observation explicitly through capture, segmentation, detection, resolution, repair, topology attachment, and emission. Do not reuse a cache across different page/configuration inputs, pages, or strategies; mutable PyMuPDF page attributes must not be the only transport contract.
 - Remove the redundant pre-capture inspection in `extract_page_layout()` or pass its result into capture through an explicit seam; do not rely on mutable page attributes as the only contract.
 - Instrument both `Page.find_tables()` and `inspect_table_regions()` with spies/counters, measuring calls separately for strict-line, text-strategy, and alignment observations.
@@ -210,10 +211,9 @@ The core-PDF phase consists of R0 baseline/contract inventory, R2 completeness a
 - Persist one JSON result manifest per serial/xdist run containing revision, Python/pytest/pytest-xdist versions, exact command, marker expression, worker count, distribution mode, collected node IDs, failed node IDs, skipped/deselected counts, duration, exit code, and raw-output/content-addressed artifact reference.
 - State whether results were independently reproduced or repository-reported.
 - Record CI status/run identifiers when available; otherwise explicitly state that no status records were returned.
-- Record exact scopes for `max_pages`, `max_ocr_regions`, and every other limit.
+- Record exact scopes and enforcement boundaries for `max_pages`, `max_ocr_regions`, and every other limit.
 - Include focused results, xdist results, warnings, duration, current revision, and a reproducibility manifest.
 - Validate `uv.lock` consistency and document resolver/platform-marker changes, including why any unrelated marker churn is required. Validate dependency selection on supported macOS, Windows, and Linux environments where available.
-- Record GitHub status/run identifiers when available; if no status records are returned, state that explicitly without inferring CI success or failure.
 - Preserve historical reports; add a new dated report rather than rewriting prior evidence.
 
 **Gate:** all exit criteria in the residual-gap design are either passed with evidence or explicitly carried forward as approved bounded limitations.
@@ -248,7 +248,7 @@ R2 and R3 form the core native-PDF implementation sequence after R0. R1 and the 
 | R4 | **Deferred:** geometric/OCR coverage boundaries | detector → archive → completeness | partial-coverage report |
 | R5 | targeted suite, fast tier, full suite, xdist | reproducibility reruns | final residual-gap qualification report |
 
-Every active package must run focused tests first, then the configured fast tier, then the explicitly selected all-non-server tier at its gate. After OCR is promoted, R1 and R4 must also run serial and xdist against the same selected population. Full-suite failures must be classified by exact node ID against the immutable approved set; no failure may be silently accepted because it resembles a historical failure.
+Every active package must run its focused tests first, followed by the configured fast tier. The all-non-server tier (including slow tests) is run explicitly on demand at baseline or qualification gates where that broader population is required; it is not a routine per-package prerequisite. Server tests are invoked explicitly when their service dependencies are available. Whenever serial/xdist results are compared, both runs must use the same selected population. After OCR is promoted, R1 and R4 must also run serial and xdist against the same selected population. Failures in any executed tier must be classified by exact node ID against the applicable immutable approved set; no failure may be silently accepted because it resembles a historical failure.
 
 ## 7. Closure criteria
 
