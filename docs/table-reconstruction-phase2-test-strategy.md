@@ -1,0 +1,138 @@
+# Phase 2 Table Reconstruction Test Strategy
+
+## Status and evidence rule
+
+This document distinguishes existing coverage from new qualification. It does not claim tests were run during Phase 2 design. The recorded 56-pass/4-failure/7-warning checkpoint is stale and must be reestablished by WP0.
+
+## Test layers
+
+### Existing unit and contract coverage
+
+Existing tests cover lattice regions and assignment, matrixed rule gates, inferred-grid consensus, row-only grouping, frame fences, spans, cell splitting, ink ledgers, topology validation, canonical emission, synthetic E2E behavior, and selected hand transcriptions. Key files include `test_table_regions.py`, `test_table_contract.py`, `test_table_typing.py`, `test_table_topology.py`, `test_table_ledger.py`, `test_cell_split_fixtures.py`, `test_synth_table_e2e.py`, `test_frame_fence.py`, `test_a2_transcribed.py`, `test_table_b_transcribed.py`, and `test_table_c_transcribed.py`.
+
+### New unit tests
+
+New tests should target additive evidence adapters, topology mappings, occupancy, reconciliation, conservation gates, resource limits, and failure propagation. Existing assertions and render pins remain unchanged.
+
+### Integration tests
+
+Run the real `segment_page() → detect_page() → resolve_page() → emit_nodes()` path for each detector family and both runner paths. Assert candidate evidence, topology, compatibility projection, canonical output, completeness accounting, and degraded status together.
+
+### Property-based tests
+
+Use Hypothesis or the repository’s approved property-testing mechanism only after dependency approval. Generate bounded row/column grids with empty cells, spans, missing boundaries, boundary displacement, wrapped lines, duplicate claims, and conflicting candidates. Properties include deterministic output, in-bounds cells, non-overlapping spans, exhaustive coordinate dispositions, single ownership, and conservation.
+
+### Source and corpus tests
+
+Use existing PDFs and hand transcriptions as read-only evidence. Add new fixtures only when the source artifact and expected geometry/content are independently documented. Never regenerate expected output from the implementation.
+
+### Performance tests
+
+Measure candidate count, boundary comparisons, reconstruction iterations, peak rows/columns/cells, elapsed time, and memory on synthetic stress pages and representative corpus pages. Resource-limit tests must assert deterministic degraded results.
+
+## Stage A evidence-normalization qualification
+
+Stage A tests verify normalization only; they must not assert newly accepted logical tables. Each adapter is tested against the existing detector result and a normalized record.
+
+| Adapter | Required Stage A assertions |
+| --- | --- |
+| Lattice | Candidate bbox, dimensions, cell boxes, horizontal/vertical boundaries, frame evidence, source drawing references, assigned source lines, and strict acceptance status are preserved. |
+| Matrixed/open | Frame identity, candidate line IDs, rule-intersection evidence, full-span row evidence, claimed ownership, and rejection when rules are absent are preserved. |
+| Inferred/hybrid | Existing row levels, tile edges, gutter signals, slot assignments, span proposals, and rebuild audit are represented without rerunning inference. |
+| Row-only | Row bands, line IDs, one-column strategy, rhythm/lane evidence, and prose/bullet/art/table veto reasons are retained. |
+| Alignment proposal | Repeated row/column evidence and contributing text references are retained with `proposed` status; no canonical table is emitted by Stage A. |
+| Native capture | Provider cell status, bbox, source references, dimensions, and explicit native merge facts are retained; absent merge facts remain absent. |
+| Docling | Fallback grid, node references, normalized geometry, detector identity, and existing rejection diagnostics are retained without being labeled PyMuPDF-native. |
+
+Stage A negative tests must prove that normalization does not move lines, delete rejected content, convert proposals into accepted tables, or turn inferred compatibility spans into native merge authority.
+
+Stage A serialization tests must prove stable ordering of candidate IDs, boundary evidence, source references, diagnostics, and conflicts. Missing geometry and missing source references must serialize as explicit missing/unresolved evidence.
+
+## T01–T24 qualification matrix
+
+| ID | Case | Existing coverage | New qualification required |
+| --- | --- | --- | --- |
+| T01 | Fully ruled 3×4 | Synthetic ruled lattice and `test_pipeline_document.py` cover lattice emission; exact 3×4 common-topology mapping is not identified. | Add a source-linked 3×4 topology and canonical projection test. |
+| T02 | Horizontal rules only | `t_quantities` and `test_table_typing.py` qualify inferred columns from ruled rows. | Assert common evidence and reconciliation records, not only `MatrixedGroup`. |
+| T03 | Vertical rules only | No dedicated main-pipeline qualification identified. | Add synthetic vertical-only fixture and row-band reconstruction test. |
+| T04 | Borderless 4×3 | Docling fallback has a 4×5 positive test; main alignment path is proposal-only. | Add main-pipeline evidence-qualified 4×3 fixture plus aligned-prose negative. |
+| T05 | Mixed lattice/text | Inferred-grid rebuild combines ruled rows and text slots. | Add competing lattice/alignment observations and hybrid topology test. |
+| T06 | Merged header across 3 columns | Full-width lattice span tests and topology colspan tests exist. | Add source-linked three-column header with physical/logical mapping. |
+| T07 | Tall multirow cell | `test_tall_cell_span.py` and EE tests cover ruling vetoes. | Add topology source mapping and unresolved divider conflict case. |
+| T08 | Empty interior cells | Lattice varied fixture and topology physical-empty tests exist. | Distinguish physical empty, logical absence, and missing geometry end-to-end. |
+| T09 | Wrapped description | Flow/wrap and cell-line tests exist, but no exact logical-row adversary. | Add three-line wrapped cell with neighboring numeric cells and no phantom row. |
+| T10 | Right-aligned numbers | Geometry cell homing is covered indirectly. | Add explicit right-alignment boundary evidence fixture. |
+| T11 | Decimal-aligned values | No dedicated test identified. | Add numeric alignment fixture and prose/list false positives. |
+| T12 | Multiple page tables | Frame-fence and page-layout tests cover side-by-side/stacked separation. | Assert candidate reconciliation does not merge separate regions. |
+| T13 | Table adjacent to figure | Table contract and figure conditions cover separation. | Add source disposition test for figure/table boundary collision. |
+| T14 | Aligned prose columns | Cornell and prose-frame rejection exist. | Add borderless candidate disagreement where prose remains flow. |
+| T15 | Aligned bullet list | Bullet vetoes exist in row-only tests. | Add multi-column numeric bullet adversary at alignment-proposal boundary. |
+| T16 | Broken rules | Rule stitching and veto tests exist. | Add fragmented rule reconstruction with explicit unsupported degradation. |
+| T17 | Slight skew | No dedicated qualification identified. | Add skewed rules/text fixture with bounded clustering and deterministic result. |
+| T18 | Rotated table | Geometry capture records rotation; table reconstruction test is absent. | Add rotated native PDF and either correct normalization or explicit degradation. |
+| T19 | Nested tables | Nested cell split scenarios exist, not nested semantic tables. | Add nested-table fixture and explicit ambiguity/hierarchy decision test. |
+| T20 | Cross-page continuation | No table continuation model/test identified. | Add multi-page fixture and explicit unsupported or continuation result. |
+| T21 | Shaded no-stroke table | Shaded-banner negative exists. | Add positive shaded table only if independent text evidence qualifies it. |
+| T22 | Scanned image-only | OCR pipeline exists, but no table qualification. | Add deterministic OCR provider fixture and explicit OCR/table evidence path. |
+| T23 | Single-row quantity | `test_table_regions.py` explicitly qualifies 1×N lattices. | Add common topology and conservation assertion. |
+| T24 | Single-column row stack | Row-only fixtures and E2E tests qualify it. | Add topology occupancy and canonical degraded/rejected boundary tests. |
+
+## Detector-disagreement tests
+
+Add synthetic and mocked-provider tests for:
+
+- Lattice 3×3 versus alignment 3×4.
+- Native 2×2 physical cells versus inferred colspan proposal.
+- Matrixed frame candidate overlapping a lattice edge.
+- Row-only candidate sharing lines with a matrixed candidate.
+- Equal geometry/dimension candidates with different source references.
+- Partial rules supporting rows but conflicting with text gutters.
+- Candidate with missing cell geometry and otherwise complete text.
+
+Each test must assert candidate IDs, precedence reason, unresolved conflict records, source ownership, and canonical outcome.
+
+## Conservation and failure injection
+
+Inject the following after each reconstruction stage:
+
+- Drop one source line or span.
+- Duplicate one line into two cells.
+- Add a foreign line with no source reference.
+- Move a fragment outside its source bbox.
+- Create an out-of-bounds logical span.
+- Reference an unobserved physical cell.
+- Omit a coordinate disposition.
+- Make compatibility cells disagree with topology.
+- Corrupt a boundary source reference.
+- Exceed a resource limit.
+
+Expected results are explicit: normal success is prohibited for dirty or structurally invalid results; degraded/unresolved output must preserve the evidence and finding; rejected candidates must leave source content in flow.
+
+## Property invariants
+
+For every accepted or degraded topology:
+
+```python
+assert all(0 <= cell.row < topology.rows for cell in topology.cells)
+assert all(0 <= cell.column < topology.columns for cell in topology.cells)
+assert no_invalid_span_overlap(topology)
+assert every_logical_coordinate_has_one_disposition(topology)
+assert every_physical_observation_has_one_disposition(topology)
+assert source_ownership_counts(result) <= 1
+assert conservation_partition_is_exhaustive(result)
+assert reconstruct(page_evidence) == reconstruct(page_evidence)
+```
+
+The last equality means deterministic serialized structure, not object identity.
+
+## Regression strategy
+
+Run the existing focused table cluster before and after each work package, then the full configured suite. Preserve historical failure results and add new run records. Do not change tests or pins to obtain a pass. Real PDF comparisons must include source identity, page selection, environment, and whether visual canonical rendering was independently available.
+
+## Performance and limits
+
+Test candidate cap, maximum rows, columns, cells, boundary comparisons, reconstruction iterations, and subdivision iterations. Each over-limit test must assert a structured reason, bounded runtime, preserved source evidence, and non-success status. Include pages with many drawings and many text lines to expose nested comparisons.
+
+## Acceptance gates
+
+Phase 2 implementation is not qualified until all existing tests remain explained, new mandatory tests pass, unresolved cases are explicit, conservation is enforced in production emission, and current full-suite/source-comparison evidence is recorded. Readiness remains `NOT READY` while mandatory gates are blocked.
