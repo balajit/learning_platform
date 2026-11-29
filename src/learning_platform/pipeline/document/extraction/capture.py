@@ -752,6 +752,7 @@ def _table_records(
     limits: ExtractionLimits | None = None,
     regions_override: Sequence[dict] | None = None,
     observations_override: Sequence[dict] | None = None,
+    owner_identity: str = "unknown-source",
 ) -> tuple[list[RawTable], ExtractionCoverage]:
     try:
         if not hasattr(page, "find_tables"):
@@ -763,7 +764,9 @@ def _table_records(
         if regions_override is None or observations_override is None:
             from learning_platform.pipeline.document.tables import inspect_table_regions
 
-            regions, observations = inspect_table_regions(page, raise_errors=True)
+            regions, observations = inspect_table_regions(
+                page, raise_errors=True, owner_identity=owner_identity,
+            )
         else:
             regions = list(regions_override)
             observations = list(observations_override)
@@ -883,6 +886,7 @@ def capture_page(
     limits: ExtractionLimits | None = None,
     table_regions_override: Sequence[dict] | None = None,
     table_observations_override: Sequence[dict] | None = None,
+    table_observation_owner: str = "unknown-source",
 ) -> PageExtractionContext:
     """Capture coordinated native page inputs and immutable evidence.
 
@@ -967,6 +971,7 @@ def capture_page(
     tables, table_coverage = _table_records(
         page, document_id, page_number, "pending", warnings, raw_blocks, limits,
         table_regions_override, table_observations_override,
+        table_observation_owner,
     )
 
     identity_payload = {

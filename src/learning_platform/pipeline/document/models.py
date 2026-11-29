@@ -361,6 +361,7 @@ class TableCandidateObservation(BaseModel):
     candidate_id: str = ""
     source_methods: list[str] = Field(default_factory=list)
     boundary_evidence: list[dict] = Field(default_factory=list)
+    observation_owner_id: str = ""
 
 
 class PageLayout(BaseModel):

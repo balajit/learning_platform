@@ -19,6 +19,8 @@ regions via the ``FindTablesProvider``.
 from __future__ import annotations
 
 import logging
+import hashlib
+import json
 import re
 
 from learning_platform.pipeline.document.profile import (
@@ -263,6 +265,7 @@ def inspect_table_regions(
     *,
     raise_errors: bool = False,
     native_line_boxes: list[tuple[str, tuple[float, float, float, float]]] | None = None,
+    owner_identity: str = "unknown-source",
 ) -> tuple[list[dict], list[dict]]:
     """Return accepted regions and observations for all table strategies."""
     try:
@@ -424,6 +427,19 @@ def inspect_table_regions(
             "reason": "borderless-alignment-candidate",
             "geometry_status": geometry_status,
         })
+    owner_payload = {
+        "source": owner_identity,
+        "page": int(getattr(page, "number", 0) or 0) + 1,
+        "geometry": [width, height],
+        "configuration": "table-discovery-v1",
+    }
+    owner_id = hashlib.sha256(
+        json.dumps(owner_payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+    for region in out:
+        region.setdefault("observation_owner_id", owner_id)
+    for observation in observations:
+        observation.setdefault("observation_owner_id", owner_id)
     return out, observations
 
 

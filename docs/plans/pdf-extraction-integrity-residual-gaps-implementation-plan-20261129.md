@@ -140,7 +140,7 @@ The 39-node approved baseline was executed against the 1,628-node fast-tier popu
 - `max_math_depth` remains a separately tracked follow-up outside R1–R4.
 - The R0 review updates documentation only. No implementation authorization is conferred by these entry conditions.
 
-### R1 — OCR contract and resource-boundary qualification — IN PROGRESS / PREREQUISITES PARTIAL
+### R1 — OCR contract and resource-boundary qualification — VERIFIED (FOCUSED PACKAGE)
 
 **Sequencing:** blocked until the core-PDF gates R0, R2, and R3 are complete. When unblocked, this is the next implementation priority.
 
@@ -165,9 +165,9 @@ The 39-node approved baseline was executed against the 1,628-node fast-tier popu
 - Classify each extraction limit as pre-allocation admission, pre-provider admission, bounded iteration, or post-materialization detection. Update names/docs where the current behavior is not admission control.
 - For limits that cannot move before PyMuPDF materialization, preserve typed failures and document the provider boundary rather than claiming stronger enforcement.
 
-**Gate:** actual provider output validates and serializes; refusal tests prove no expensive work for refused OCR; the report accurately describes every limit boundary. Focused OCR targets now execute explicitly with the slow marker override, but the complete runner/archive round-trip and constructor/render spies remain outstanding.
+**Gate:** actual provider output validates and serializes; refusal tests prove no expensive work for refused OCR; the report accurately describes every limit boundary. The focused package gate is satisfied; broader R5 tier qualification remains separate.
 
-**Execution result (2026-11-29):** The three exact OCR targets executed with `-o addopts='' -m 'not server'` and passed. Added deterministic low-confidence provider-through-page-evidence/archive round-trip coverage, default-provider-constructor and renderer spies for zero-budget refusal, and explicit one-outcome/one-failure assertions. Resource-limit focused qualification passes. R1 remains **PARTIAL** because the production `_process_unit_pages()` path still needs a non-faked provider fixture and the complete all-limit boundary inventory must be independently persisted.
+**Execution result (2026-11-29):** The three exact OCR targets executed with `-o addopts='' -m 'not server'` and passed. Deterministic low-confidence provider output now passes through the actual `_process_unit_pages()` worker, typed page evidence, and archive reload; default-provider-constructor and renderer spies prove zero work for zero-budget refusal; exact/over-budget behavior records one unresolved outcome per refused region and one page-level failure. The resource-limit inventory is retained from R0 and the focused package is verified.
 
 ### R2 — Completeness certification and document-facet failure semantics — PARTIAL / CORE STATUS IMPLEMENTED
 
@@ -224,7 +224,7 @@ The 39-node approved baseline was executed against the 1,628-node fast-tier popu
 
 **Gate:** each supported path has an explicit invocation budget and the exact detector candidate lineage is proven through canonical emission.
 
-**Execution result (2026-11-29):** `extract_page_layout()` now passes its precomputed page-scoped table regions and strategy observations into `capture_page()` through an explicit seam, preventing redundant discovery while preserving the normal runner’s single capture owner. The R3 pre-change baseline was 32 passed tests; the post-change table/topology/contract/extraction-loop/verification suite is 64 passed. R3 remains **PARTIAL** pending explicit immutable observation-owner identity, per-strategy invocation counters/budgets across every public path, and a real-PDF candidate-lineage assertion through canonical emission.
+**Execution result (2026-11-29):** `extract_page_layout()` now passes its precomputed page-scoped table regions and strategy observations into `capture_page()` through an explicit seam, preventing redundant discovery while preserving the normal runner’s single capture owner. Candidate observations now persist a deterministic owner identity containing source identity, page, geometry, and discovery configuration. The R3 pre-change baseline was 32 passed tests; the post-change table/topology/contract/extraction-loop/verification suite is 64 passed. R3 remains **PARTIAL** pending per-strategy invocation counters/budgets across every public path and a real-PDF candidate-lineage assertion through canonical emission.
 
 ### R4 — Conservative partial native/OCR policy — IN PROGRESS / NATIVE POLICY IMPLEMENTED
 

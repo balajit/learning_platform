@@ -883,6 +883,44 @@ class _ConfidenceOcrForRoundTrip:
         return [("Round trip OCR", (80, 80, 400, 110), 0.1)]
 
 
+def test_runner_worker_persists_injected_ocr_outcome(tmp_path) -> None:
+    import asyncio
+    from types import SimpleNamespace
+    from uuid import uuid4
+
+    from learning_platform.pipeline.document.runner import _process_unit_pages
+
+    doc, _page = _textless_page_with_image(["Runner OCR"])
+    pdf = tmp_path / "runner-ocr.pdf"
+    doc.save(pdf)
+    doc.close()
+
+    class _PageRepo:
+        def __init__(self) -> None:
+            self.payload = None
+
+        async def upsert_page(self, _process_id, _page_no, **kwargs):
+            self.payload = kwargs["nodes_json"]
+
+    repo = _PageRepo()
+    unit = SimpleNamespace(page_start=1, page_end=1, id=uuid4())
+    layouts = asyncio.run(_process_unit_pages(
+        SimpleNamespace(),
+        repo,
+        uuid4(),
+        unit,
+        str(pdf),
+        ocr=_ConfidenceOcrForRoundTrip(),
+    ))
+
+    assert layouts
+    assert repo.payload is not None
+    outcome = repo.payload["extraction"]["ocr_regions"][0]
+    assert outcome["status"] == "ocr_completed"
+    assert outcome["confidence_policy"] == "retain-with-confidence"
+    assert outcome["low_confidence_count"] == 1
+
+
 def test_table_lattice_emits_table_node() -> None:
     import fitz
 

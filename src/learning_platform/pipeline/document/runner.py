@@ -230,7 +230,10 @@ def extract_page_layout(page, abs_path: str,
 
     # Lattice regions once per page: shared by the chain (via resolve) and
     # the repair path below, so the fence holds everywhere with one detect.
-    table_regions, table_observations = inspect_table_regions(page)
+    table_regions, table_observations = inspect_table_regions(
+        page,
+        owner_identity=f"{document_id_for_path(abs_path)}:page:{int(getattr(page, 'number', 0)) + 1}",
+    )
     extraction = capture_page(
         page,
         str(document_id_for_path(abs_path)),
@@ -238,6 +241,9 @@ def extract_page_layout(page, abs_path: str,
         limits=limits,
         table_regions_override=table_regions,
         table_observations_override=table_observations,
+        table_observation_owner=(
+            f"{document_id_for_path(abs_path)}:page:{int(getattr(page, 'number', 0)) + 1}"
+        ),
     )
     layout = segment_page(
         page,
@@ -503,6 +509,7 @@ async def _process_unit_pages(
     session: object, page_repo: object, process_id: UUID, unit: object, abs_path: str,
     *,
     limits: ExtractionLimits | None = None,
+    ocr=None,
 ) -> list[PageLayout]:
     """Segment → detect → resolve → verify every page of one unit."""
     import asyncio
@@ -550,6 +557,7 @@ async def _process_unit_pages(
             page = doc[pno - 1]
             extraction = capture_page(
                 page, str(document_id_for_path(abs_path)), pno, limits=limits,
+                table_observation_owner=f"{document_id_for_path(abs_path)}:page:{pno}",
             )
             layout = segment_page(
                 page,
@@ -560,6 +568,7 @@ async def _process_unit_pages(
             layout = detect_page(
                 layout,
                 page,
+                ocr=ocr,
                 tables=CachedTableProvider(layout.table_regions),
                 limits=limits,
             )
