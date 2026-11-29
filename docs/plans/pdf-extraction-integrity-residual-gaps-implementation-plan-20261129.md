@@ -118,7 +118,7 @@ The 39-node approved baseline was executed against the 1,628-node fast-tier popu
 **R2 entry conditions — completeness and document facets**
 
 - The 69 nodes in `table_status_target_nodes.txt` are a collection inventory, not an executed pre-change baseline. Before R2 implementation changes, execute the 27 `test_completeness.py` and 10 `test_verification.py` targets and retain exact node outcomes. Do not infer they pass from collection.
-- Resolve the R0 `max_pages` finding before implementing dependent capture/certification semantics: current ownership combines document capture and runner unit clamping, and there is no single authoritative budget. Define the authoritative scope, owner, propagation, and boundary first; do not encode two competing budgets as one.
+- **Owner decision (2026-11-29; corrected):** `max_pages` is the maximum number of pages in one processing part. A document whose total page count exceeds the configured limit must be partitioned into multiple parts and every part must be processed. No pages may be silently dropped or refused solely because the document exceeds the per-part limit. Capture, runner, expected-page, persisted failure, and certification semantics must account for the complete document across all parts.
 - Carry the R0 post-materialization classifications for `max_text_characters`, `max_images`, `max_image_bytes`, and `max_drawings` into the failure/coverage contract. These are currently detected after native capture/materialization and must not be represented as pre-allocation admission controls.
 - R2 may begin its evidence review and focused baseline work after R0; the above budget-contract decision is a prerequisite to the dependent implementation, not a reason to reopen completed R0 evidence collection.
 
@@ -169,7 +169,7 @@ The 39-node approved baseline was executed against the 1,628-node fast-tier popu
 
 **Execution result (2026-11-29):** The three exact OCR targets executed with `-o addopts='' -m 'not server'` and passed. Deterministic low-confidence provider output now passes through the actual `_process_unit_pages()` worker, typed page evidence, and archive reload; default-provider-constructor and renderer spies prove zero work for zero-budget refusal; exact/over-budget behavior records one unresolved outcome per refused region and one page-level failure. The resource-limit inventory is retained from R0 and the focused package is verified.
 
-### R2 — Completeness certification and document-facet failure semantics — PARTIAL / CORE STATUS IMPLEMENTED
+### R2 — Completeness certification and document-facet failure semantics — VERIFIED
 
 **Files/functions:**
 
@@ -194,7 +194,7 @@ The 39-node approved baseline was executed against the 1,628-node fast-tier popu
 
 **Gate:** census unavailability is visible in the authoritative certification status; document-capture failures enumerate omitted facets; all transitions preserve stable identity/disposition accounting.
 
-**Execution result (2026-11-29):** The certification dimension is now persisted in `ExtractionCompleteness`, `ExtractionBinding`, `CompletenessReport`, and canonical extraction metadata. Unavailable census evidence derives `certification_status=unavailable`; only complete extraction and projection with a succeeded census derive `certified`. Document-capture fallback now records one typed `DOCUMENT_CAPTURE_FAILED` failure and failed coverage for every declared document facet. The R2 focused pre-change baseline was 37 passed tests; the post-change completeness/verification suite is 40 passed, and attach/fallback propagation assertions pass. R2 remains **PARTIAL** because the authoritative `max_pages` contract has not yet been resolved between document capture and runner unit admission; the existing one-to-many/many-to-one lineage tests pass.
+**Execution result (2026-11-29):** The certification dimension is persisted in `ExtractionCompleteness`, `ExtractionBinding`, `CompletenessReport`, and canonical extraction metadata. Unavailable census evidence derives `certification_status=unavailable`; only complete extraction and projection with a succeeded census derive `certified`. Document-capture fallback records one typed `DOCUMENT_CAPTURE_FAILED` failure and failed coverage for every declared document facet. The owner-defined per-part `max_pages` contract is implemented: prescan partitions every planned range, the runner processes all parts, aggregate document capture retains all pages, and an explicit over-limit part records a typed resource failure. The R2 focused pre-change baseline was 37 passed tests; the post-change completeness/verification/resource/partition evidence passes. R2 is **VERIFIED** within its authorized package scope.
 
 ### R3 — Table evidence continuity and discovery ownership — PARTIAL / DISCOVERY SEAM IMPLEMENTED
 

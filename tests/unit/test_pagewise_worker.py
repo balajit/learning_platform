@@ -80,6 +80,48 @@ async def test_prescan_plan_scan_roundtrip(session_factory, albert_pdf) -> None:
         assert len(rest) == len(units)
 
 
+async def test_prescan_partitions_every_document_page_by_max_pages(
+    session_factory, tmp_path,
+) -> None:
+    import fitz
+
+    from learning_platform.infrastructure.persistence.models.document_process import (
+        DocumentProcessRow,
+    )
+    from learning_platform.infrastructure.persistence.repositories.document_units import (
+        DocumentPageRepository,
+    )
+    from learning_platform.pipeline.pagewise import prescan_and_plan
+
+    pdf = tmp_path / "partitioned.pdf"
+    document = fitz.open()
+    for index in range(25):
+        page = document.new_page(width=200, height=200)
+        page.insert_text((20, 40), f"Page {index + 1}", fontsize=12)
+    document.save(pdf)
+    document.close()
+
+    async with session_factory() as session:
+        proc = DocumentProcessRow(
+            source="partitioned.pdf", abs_path=str(pdf), status="processing",
+        )
+        session.add(proc)
+        await session.flush()
+
+        units = await prescan_and_plan(session, proc.id, str(pdf), max_pages=10)
+        await session.commit()
+        ranges = [(unit.page_start, unit.page_end) for unit in units]
+        pages = [
+            page
+            for unit in units
+            for page in await DocumentPageRepository(session).find_by_unit(unit.id)
+        ]
+
+    assert ranges
+    assert all(end - start + 1 <= 10 for start, end in ranges)
+    assert sorted((page.page_no for page in pages)) == list(range(1, 26))
+
+
 async def test_degraded_outcome_releases_unit(session_factory) -> None:
     from learning_platform.infrastructure.persistence.models.document_process import (
         DocumentProcessRow,

@@ -1544,8 +1544,15 @@ def capture_document(
     page_coverage = ExtractionCoverage(facet="pages", status=CoverageStatus.ABSENT)
     page_failures: list[dict[str, object]] = []
     requested_pages = pages
-    if limits is not None and limits.max_pages is not None and page_count > limits.max_pages:
-        page_failures.append(limit_failure("max_pages", limits.max_pages, page_count))
+    if (
+        limits is not None
+        and limits.max_pages is not None
+        and requested_pages is not None
+        and len(requested_pages) > limits.max_pages
+    ):
+        page_failures.append(limit_failure(
+            "max_pages", limits.max_pages, len(requested_pages),
+        ))
         requested_pages = []
     if requested_pages is None:
         try:

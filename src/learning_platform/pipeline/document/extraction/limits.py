@@ -27,7 +27,7 @@ class TableReconstructionLimits:
 
 @dataclass(frozen=True, slots=True)
 class ExtractionLimits:
-    """Optional limits; unset values preserve the existing capture behavior."""
+    """Optional limits; ``max_pages`` bounds each processing part of a document."""
 
     max_pages: int | None = None
     max_text_characters: int | None = None

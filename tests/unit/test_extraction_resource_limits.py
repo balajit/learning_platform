@@ -61,15 +61,27 @@ class _Page:
         return []
 
 
-def test_page_limit_is_recorded_without_silent_truncation() -> None:
+def test_document_capture_processes_all_pages_across_parts() -> None:
     evidence = capture_document(
         _Document(),
         "doc-1",
         limits=ExtractionLimits(max_pages=1),
     )
 
+    assert len(evidence.pages) == 2
+    assert evidence.page_failures_json == "[]"
+
+
+def test_over_limit_explicit_part_is_refused() -> None:
+    document = _Document()
+    evidence = capture_document(
+        document,
+        "doc-1",
+        pages=[document[0], document[1]],
+        limits=ExtractionLimits(max_pages=1),
+    )
+
     assert evidence.pages == ()
-    assert evidence.page_failures_json
     assert "RESOURCE_LIMIT_EXCEEDED" in evidence.page_failures_json
 
 

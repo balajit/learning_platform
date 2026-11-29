@@ -529,11 +529,6 @@ async def _process_unit_pages(
     from learning_platform.pipeline.document.verify import verify_layout
 
     start, end = int(unit.page_start), int(unit.page_end)  # type: ignore[attr-defined]
-    if limits is not None and limits.max_pages is not None:
-        end = min(end, int(limits.max_pages))
-        if end < start:
-            return []
-
     # Native outline once per unit (document-level): titles grouped by
     # 1-based page. Pages without entries get [] → pure geometric logic.
     toc_by_page: dict[int, list[str]] = {}

@@ -55,14 +55,26 @@ async def prescan_and_plan(
         return existing
 
     plans, signals, page_count = await _to_thread_plan(abs_path)
-    if max_pages is not None and page_count > max_pages:
-        plans = [
-            replace(plan, page_end=min(plan.page_end, max_pages))
-            for plan in plans
-            if plan.page_start <= max_pages
-        ]
-        signals = [signal for signal in signals if int(signal.page_no) <= max_pages]
-        page_count = max_pages
+    if max_pages is not None:
+        if max_pages < 1:
+            raise ValueError("max_pages must be at least one page per processing part")
+        partitioned: list[object] = []
+        for plan in plans:
+            start = int(plan.page_start)
+            end = int(plan.page_end)
+            part = 1
+            while start <= end:
+                part_end = min(start + max_pages - 1, end)
+                partitioned.append(replace(
+                    plan,
+                    title=(plan.title if start == plan.page_start and part_end == end
+                           else f"{plan.title} (part {part})"),
+                    page_start=start,
+                    page_end=part_end,
+                ))
+                start = part_end + 1
+                part += 1
+        plans = partitioned
     _LOG.info(
         "prescan: %s -> %d pages, %d units", abs_path, page_count, len(plans)
     )
