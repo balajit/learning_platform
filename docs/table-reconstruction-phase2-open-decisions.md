@@ -154,6 +154,76 @@ The following records make OD1–OD13 explicit. A recommendation is not approval
 - **Required tests:** The four named tests, focused selection, full configured suite, and failure-ledger update.
 - **Owner approval:** Required.
 
+### OD14 — Explicit source ownership
+
+- **Problem:** Cell source-reference lists do not establish provisional claims, final ownership, transformations, flow retention, or competing claims.
+- **Recommended decision:** Add immutable `SourceOwnershipAssignment` records. Permit multiple provisional claims, but require exactly one final disposition per source atom and exactly one final logical-cell owner when represented. Preserve rejected, unresolved, failed, and flow dispositions with reasons.
+- **Required tests:** Lifecycle transitions, duplicate final-owner injection, exhaustive partition, transformed word/span slice, and competing detector claims.
+- **Owner approval:** Required.
+
+### OD15 — Extraction-aware identity
+
+- **Problem:** Candidate identity must distinguish stable document identity from source artifact and extraction-instance identity.
+- **Recommended decision:** Use source artifact SHA-256, existing deterministic extraction ID, schema version, canonical page identity, and canonical JSON hash inputs. Equivalent repeated runs retain IDs; changed source/configuration/schema creates new evidence IDs.
+- **Required tests:** Identity vectors for equivalent runs, changed source, schema, configuration, geometry, and source references.
+- **Owner approval:** Required.
+
+### OD16 — Immutable evidence versus mutable compatibility models
+
+- **Problem:** Existing `TableCandidateObservation` is mutable, while evidence/topology conservation requires deep immutability.
+- **Recommended decision:** Keep the existing Pydantic model as an operational compatibility summary; use recursively immutable normalized evidence, ownership, mapping, and topology records. Adapters defensively copy at the boundary and serialize tuples only at JSON boundaries.
+- **Required tests:** Nested collection mutation attempts and operational-model mutation isolation.
+- **Owner approval:** Required.
+
+### OD17 — Legacy topology promotion
+
+- **Problem:** Existing `status="valid"` and `observation_status="compatibility_projection"` cannot be reinterpreted as source verification.
+- **Recommended decision:** Preserve constructor/default and serialized behavior. Add explicit schema, source-verification, and canonical-outcome fields; old payloads deserialize as unverified compatibility projections and require shadow validation before promotion.
+- **Required tests:** Actual current-model constructor, legacy round-trip, old-valid/no-evidence, and promotion failure tests.
+- **Owner approval:** Required.
+
+### OD18 — Authoritative physical-to-logical mapping
+
+- **Problem:** Logical cells currently point to physical coordinates without an independently authoritative reverse mapping.
+- **Recommended decision:** Store a `PhysicalLogicalMapping` index and a denormalized `PhysicalTableCell.logical_owner`; validate both directions, one final physical disposition, span-origin continuity, and no fabricated physical evidence.
+- **Required tests:** Normal, empty, merged, unresolved, missing, and incompatible mapping fixtures.
+- **Owner approval:** Required.
+
+### OD19 — Executable reconciliation comparison
+
+- **Problem:** Sorting by candidate ID does not establish a correct authority under equal or conflicting evidence.
+- **Recommended decision:** Match candidate groups by page/source overlap; compare source agreement, detector precedence, independent evidence dimensions, missing evidence, dimensions, and conservation. Candidate ID orders only equivalent records; structural ties remain unresolved.
+- **Required tests:** Ten mandatory pairwise examples in the architecture and stable conflict records.
+- **Owner approval:** Required.
+
+### OD20 — Disjoint canonical outcomes
+
+- **Problem:** `accepted_unresolved`, `degraded`, and `rejected` can otherwise overlap in downstream status semantics.
+- **Recommended decision:** Adopt the mutually exclusive predicates and state machine in the architecture: only clean, fully validated, source-verified topology is `accepted`; explicit safe unresolved projection is `accepted_unresolved`; incomplete but attributable output is `degraded`; unsafe or dirty output is `rejected`.
+- **Required tests:** State-transition matrix at table, page, document, and completeness levels.
+- **Owner approval:** Required.
+
+### OD21 — End-to-end resource guard dependency
+
+- **Problem:** Resource guards must protect capture/adapters, reconciliation, validation, serialization, and emission, not only matrix allocation.
+- **Recommended decision:** Define WP8 guard interfaces before WP3 and require WP8 enforcement before WP4–WP6. Preserve excess inputs as bounded IDs/references and fail closed when complete validation is prevented.
+- **Required tests:** Every stage budget, bounded retention, deterministic exhaustion, and no legacy bypass.
+- **Owner approval:** Required.
+
+### OD22 — Structural evidence partition
+
+- **Problem:** Missing obligations are not observed evidence, and shared support must not look like duplicate ownership.
+- **Recommended decision:** Partition observed structural evidence separately from missing obligations; give each observed identity one disposition and permit multiple support relationships.
+- **Required tests:** Shared rule identity, support references, missing obligation, conflict, and unsupported cases.
+- **Owner approval:** Required.
+
+### OD23 — Stage B geometry edge behavior
+
+- **Problem:** Partial, degenerate, transformed, drawing-only, and text-free geometries need deterministic non-inventive outcomes.
+- **Recommended decision:** Reuse existing helper semantics; preserve incomplete evidence and use explicit termination reasons. Algorithm completion never implies canonical acceptance.
+- **Required tests:** All edge cases listed in the architecture, including zero-area and partial-region source atoms.
+- **Owner approval:** Required.
+
 ## OD1 — Exact evidence model placement
 
 **Question:** Should structured boundary and candidate evidence live directly in `models.py`/`TableCandidateObservation`, in `table_topology.py`, or in a small focused evidence module?
@@ -258,7 +328,7 @@ The following records make OD1–OD13 explicit. A recommendation is not approval
 
 **Question:** What initial budgets should implementation enforce?
 
-**Proposed starting values:** 64 candidates per page, 2,000 logical rows, 256 logical columns, 100,000 occupancy cells, 32 reconstruction iterations, 32 subdivision iterations per cell, and bounded spatial comparisons proportional to source evidence.
+**Proposed starting values:** 64 candidates per page, 100,000 boundary clusters per candidate, 2,000 logical rows, 256 logical columns, 100,000 occupancy cells, 1,000,000 spatial comparisons per candidate, 32 reconstruction iterations, 32 subdivision iterations per cell, plus stage guards for serialization and validation as defined in the architecture.
 
 **Trade-off:** Tight limits protect production but may degrade unusually dense tables; loose limits risk quadratic behavior.
 
@@ -274,7 +344,7 @@ The following records make OD1–OD13 explicit. A recommendation is not approval
 
 ## Recommended approval set
 
-Before implementation, approve OD2, OD3, OD4, OD5, OD6, OD7, OD8, OD9, OD10, OD11, OD12, and OD13. OD1 can remain an implementation-time boundary decision if no new module is needed; if a new module is proposed, return for approval before adding it.
+Before implementation, approve OD2–OD23, including the source ownership, identity, immutability, legacy compatibility, mapping, reconciliation, outcome, resource, structural partition, and geometry contracts. OD1 can remain an implementation-time boundary decision if no new module is needed; if a new module is proposed, return for approval before adding it.
 
 ## Explicit unresolved assumptions
 

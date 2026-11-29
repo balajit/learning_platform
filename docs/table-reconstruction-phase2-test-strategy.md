@@ -145,14 +145,46 @@ The independent conservation assertions are:
 ```text
 ContentAtoms = represented_once ⊔ explicitly_unresolved
              ⊔ explicitly_unassigned_flow ⊔ extraction_failed
-StructuralEvidence = support ⊔ missing ⊔ conflicted ⊔ unsupported
+ObservedStructuralEvidence = observed_or_inferred_support
+                            ⊔ conflicted ⊔ unsupported
+MissingStructuralObligations = expected_but_not_observed
 PhysicalObservations = represented ⊔ transformed ⊔ merged ⊔ explicit_empty
                       ⊔ unsupported ⊔ failed ⊔ unresolved
 LogicalCoordinates = logical_cell ⊔ spanned_continuation
                    ⊔ explicit_logical_absence ⊔ unresolved
 ```
 
-Tests must verify disjointness and exhaustiveness for each partition, while allowing structural evidence to be referenced by multiple adjacent cells. `audit_ink()` covers content line/span accounting and must be cross-checked with topology-level physical and logical dispositions.
+Tests must verify disjointness and exhaustiveness for each ownership/disposition partition, while allowing one structural evidence identity to have multiple support relationships. Missing structural obligations are tested separately and never counted as observed evidence. `audit_ink()` covers content line/span accounting and must be cross-checked with topology-level physical and logical dispositions.
+
+## F-13–F-22 dedicated contract tests
+
+These are synthetic evidence tests and must use expected records authored independently of the implementation. They must not regenerate expected outputs from the code under test.
+
+| Finding | Required test assertions |
+| --- | --- |
+| F-13 ownership | Multiple provisional claims for one source atom survive reconciliation; exactly one final cell owner or one explicit non-owner disposition exists; transformations reference permitted word/span slices; partition is disjoint and exhaustive. |
+| F-14 identity | Canonical identity vectors cover equivalent repeated runs, changed source digest, extraction configuration, schema, geometry, and source references. Stable source identity and extraction-instance identity are separately asserted. |
+| F-15 immutability | Mutation attempts against nested evidence tuples, ownership records, mappings, confidence values, topology records, and defensive copies fail or leave the immutable record unchanged; mutable compatibility observations cannot mutate normalized evidence. |
+| F-16 legacy compatibility | Actual current defaults (`valid`, `compatibility_projection`) and field names round-trip; old valid/no-evidence data remains unverified and is not promoted without shadow validation; new schema fields are additive. |
+| F-17 mapping | Normal, explicit-empty, merged-origin/continuation, unresolved, missing, and incompatible physical observations validate bidirectionally with one final physical disposition each. |
+| F-18 reconciliation | Pairwise cases cover native/lattice, lattice/alignment, matrixed/lattice, inferred/alignment, row-only/multicolumn, equal boundaries, dimension conflicts, missing references, equal detector evidence, and duplicate source claims; candidate ID never resolves an otherwise equal structural tie. |
+| F-19 outcomes | State-transition tests prove mutually exclusive `accepted`, `accepted_unresolved`, `degraded`, and `rejected` predicates and table/page/document/completeness propagation. `terminated_by="completed"` alone cannot yield acceptance. |
+| F-20 resources | Candidate, boundary, comparison, matrix, validation, serialization, and emission guards terminate deterministically, preserve bounded IDs/references, and prevent successful legacy bypass. |
+| F-21 structural evidence | One shared boundary has one identity, multiple support relationships, one structural disposition, and no content ownership duplication; missing obligations and conflicts remain separate records. |
+| F-22 geometry | No-outer-boundary, one-axis boundary, coincident, fragmented, crossing, partial-region, rotated, zero-area, text-free, and drawing-only cases produce the specified termination and non-inventive outcomes. |
+
+## Mandatory synthetic scenario fixtures
+
+The following fixtures are required before implementation qualification:
+
+- **Competing detectors:** one native span, three legitimate candidate claims, preserved provisional assignments, one final owner or unresolved conflict, and no duplicate content ownership.
+- **Shared boundary:** one vertical-rule identity supports two adjacent cells and two candidates through support relationships without duplicate content ownership or structural failure.
+- **Merged header:** one physical header origin covers three logical coordinates, two continuation mappings, one canonical emitted cell, and no duplicate continuation emission.
+- **Empty versus missing:** observed empty, logical absence, and missing geometry remain three distinct dispositions and values.
+- **Equal-strength conflict:** two candidates with equal evidence and different dimensions are both preserved with a stable conflict identity and unresolved outcome.
+- **Dirty conservation:** a source span removed before projection produces a finding, retains source evidence, and cannot emit a normal successful table.
+- **Resource exhaustion:** an occupancy-over-budget candidate allocates no full matrix, truncates no content, preserves bounded evidence references, and returns deterministic degraded/unresolved output.
+- **Legacy topology:** an old payload with `status="valid"` and no new fields round-trips as an unverified compatibility projection and cannot claim source verification.
 
 ## Property invariants
 

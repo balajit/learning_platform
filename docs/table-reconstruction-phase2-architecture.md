@@ -60,6 +60,7 @@ The normalized envelope contains:
 - Explicit x/y boundary observations with evidence kind, source references, and detector provenance.
 - Physical cell observations, when a detector or provider supplies them.
 - Claimed source line/span IDs and an explicit record of unclaimed or unavailable source evidence.
+- Provisional and final source-ownership assignments, including competing claims, transformation lineage, and final disposition.
 - Native drawing/ruling references, frame identity, rule continuity, and geometry status.
 - Detector-local confidence dimensions without collapsing them into one acceptance score.
 - Competing candidate IDs and missing/conflicting evidence.
@@ -141,6 +142,25 @@ Colspan is proposed only when a source line/box crosses adjacent boundaries and 
 
 Reconstruction terminates when all candidate boundaries have been consumed, no new existing helper output is available, or a bounded reconstruction iteration limit is reached. It returns the best explicit provisional topology plus findings; it never invents a boundary to force completion. Incompatible row/column dimensions create an unresolved conflict record and preserve both candidate observations. Physical content that cannot be mapped remains document flow or unresolved; it is not folded into the nearest logical cell merely to fill the matrix.
 
+### Stage B geometry edge cases
+
+The following cases have defined non-inventive behavior:
+
+| Case | Required behavior | Termination/outcome implication |
+| --- | --- | --- |
+| No explicit outer boundaries | Use only existing qualified text bands/slots; retain the region as provisional evidence. | `evidence_exhausted` if no safe grid exists; never accepted from bbox alone. |
+| Only one horizontal or vertical boundary | Treat it as partial structural evidence; do not manufacture the missing axis or outer edge. | `no_safe_boundary` or `unresolved` unless existing path evidence completes the axis. |
+| Coincident boundary observations | Preserve all source identities, cluster deterministically under the existing coordinate serialization policy, and record support relationships. | `completed` only if interpretations agree; otherwise `conflict`. |
+| Fragmented rules with different endpoints | Reuse existing stitching semantics; otherwise preserve fragments and mark the boundary fragmented. | `no_safe_boundary`/`degraded`, never silent stitching. |
+| Text crossing multiple columns | Apply the existing boundary-crosser rule only when its evidence contract passes; otherwise keep the source atom unresolved or flow. | `completed` may still yield `accepted_unresolved`; no arbitrary split. |
+| Span partially intersecting the candidate region | Keep the atom outside the candidate unless the existing ownership idiom proves a permitted whole-word/span assignment. | Explicit unassigned flow or unresolved ownership. |
+| Rotated/transformed coordinates | Use the capture-declared normalized coordinate system and preserve original coordinates; do not re-rotate heuristically. | `completed` only when normalized evidence is coherent; otherwise `unsupported`/`degraded`. |
+| Degenerate/zero-area geometry | Preserve the observation as invalid geometry evidence. | `no_safe_boundary` or `rejected`; never allocate a zero-area table as success. |
+| Text-free row with explicit physical structure | Retain a physical empty row/cell when the structure establishes it. | `EMPTY` and potentially accepted if all other conservation checks pass. |
+| Drawing-only candidate | Keep drawing evidence and missing-content obligations separate. | Rejected/degraded unless an existing path supplies qualified content ownership. |
+
+Termination is not acceptance: `completed` means the bounded algorithm consumed available evidence, while canonical outcome still requires reconciliation, ownership, mapping, and conservation validation.
+
 ### Reconstruction pseudocode
 
 The following is an algorithm contract, not implementation code:
@@ -207,7 +227,31 @@ Stage C compares provisional structures and candidate observations. The executab
 | Missing source references | No silent promotion; candidate is degraded or unresolved. |
 | Rejected/proposal-only vs accepted candidate | Rejected/proposal-only evidence remains diagnostic and cannot override accepted ownership. |
 
-The comparison procedure sorts candidates by source-region identity, detector precedence, evidence completeness, and stable candidate ID. A tie after all defined comparisons is unresolved. Reconciliation never changes a detector’s original status.
+The executable comparison contract first forms candidate groups: candidates match when their page identity and source-region overlap meet the existing geometry ownership semantics, or when they share a source-reference identity; bbox overlap alone is weaker and cannot merge unrelated regions. Within a group, compare in this order:
+
+1. Reject candidates with invalid identity, missing required source references, or detector `rejected`/proposal-only status for final ownership; preserve them diagnostically.
+2. Compare exact source-reference agreement, then region agreement, then detector precedence (`native physical` > `lattice` > `matrixed` > `inferred-grid` > `row-only` > `alignment proposal`) only for the same structural claim.
+3. Compare evidence dimensions independently: observed boundary continuity, physical-cell coverage, source ownership completeness, dimension agreement, and mapping completeness. Missing evidence is a penalty and never ties with observed evidence.
+4. Apply dimension disagreement as a conflict. Identical source references do not erase a dimension conflict; a strict winner requires stronger structural evidence and clean conservation, not identity alone.
+5. Confidence is diagnostic and may break no structural tie. It cannot override stronger structural evidence, a conservation failure, or a missing required reference.
+6. A strict winner exists only when one candidate is strictly better on at least one precedence/evidence dimension and no dimension is worse in a way that changes the claimed structure. Otherwise preserve both and return unresolved. Stable candidate ID orders records and findings only; it never selects an otherwise equal candidate.
+
+Pairwise consequences: native cells remain physical observations against lattice geometry; lattice outranks alignment on a shared ruled axis; matrixed cannot claim lattice-owned lines; inferred-grid outranks alignment only when its existing quorum passes; qualified row-only cannot defeat verified multi-column structure; equal dimensions with different boundaries remain unresolved; different dimensions with identical source references remain unresolved unless strict structural evidence resolves them; missing references prevent promotion; and two accepted candidates claiming one source atom produce a conflict until one claim is rejected by this contract. Reconciliation never changes a detector’s original status.
+
+Concrete pairwise examples:
+
+| Case | Candidate records | Expected reconciliation record |
+| --- | --- | --- |
+| Native physical observations versus lattice | `N`: native 2×2 physical cells, explicit source refs, no merge fact; `L`: lattice 1×2 inferred colspan | Preserve both observations; native physical cells remain authoritative for physical disposition; inferred span is diagnostic/conflicting, not native. |
+| Lattice versus alignment | `L`: continuous verified vertical rules; `A`: same region, recurring text gutters only | Lattice controls the shared axis; alignment support is retained and cannot replace rules. |
+| Matrixed versus lattice | `M`: matrixed lines overlap a lattice-owned frame; `L`: accepted strict frame | Protect lattice-owned lines; mark `M` rejected/conflict per existing veto; never duplicate ownership. |
+| Inferred-grid versus alignment | `I`: existing slot quorum and tile edges; `A`: alignment proposal with no independent row evidence | `I` controls; `A` remains proposal/diagnostic. |
+| Row-only versus multi-column | `R`: qualified one-column row stack; `M`: verified multi-column candidate sharing some lines | Preserve the verified multi-column structure; `R` cannot collapse it, and unshared rows remain subject to existing row-only rules. |
+| Equal dimensions, different boundaries | `X` and `Y`: both 3×3, same region/source overlap, different boundary clusters and equal evidence | Preserve both with `ambiguous_boundary_match`; unresolved, never candidate-ID winner. |
+| Different dimensions, identical source refs | `X`: 2×3 and `Y`: 3×2 claim identical atoms | Record `dimension_conflict`; identity agreement alone is insufficient, so unresolved unless one has strictly stronger structural evidence and clean conservation. |
+| Equal evidence, different detector identities | `X`: accepted lattice; `Y`: accepted native with equal physical/boundary evidence | Preserve both if no structural precedence applies to the same claim; detector label and candidate ID only order records. |
+| Missing source references | `X`: complete geometry but one claimed atom has no stable source reference; `Y`: complete source-backed candidate | `X` cannot be promoted; preserve it as degraded/unresolved and reconcile `Y` only if its ownership is independently clean. |
+| Two accepted candidates claim one atom | `X` and `Y`: accepted observations both claim `span:S` for different cells | Create a stable ownership conflict; no final owner until one claim is rejected by reconciliation. |
 
 ## Stage D — Conservation and topology validation
 
@@ -326,16 +370,18 @@ The existing `snapshot_ink()` and `audit_ink()` reports are reusable accounting 
 - Dirty conservation, duplicate ownership, missing source evidence for claimed content, or invalid physical/logical mapping prevents successful table emission.
 - Rejected candidates leave their unclaimed content in normal document flow and preserve the rejected observation.
 
-### Canonical outcome contract
+### Canonical outcome state machine
 
 The emission boundary consumes a validated topology result with one of four outcomes:
 
-| Outcome | Required conditions | Canonical behavior | Completeness behavior |
+| Outcome | Mutually exclusive predicate | Canonical behavior | Table/page/document/completeness behavior |
 | --- | --- | --- | --- |
-| `accepted` | Structural validation passes, conservation is clean, all emitted cells have traceable evidence, and no unresolved required conflict exists | Emit normal canonical table | Record represented physical/logical dispositions and successful projection. |
-| `accepted_unresolved` | Conservation is clean, unresolved cells/evidence are explicit, and projection can preserve them without inventing content | Emit a table marked unresolved/degraded at table and affected-cell metadata | Record unresolved dispositions and a non-success finding; never count unresolved positions as represented. |
-| `degraded` | Candidate remains useful but has incomplete geometry, unsupported evidence, or bounded resource degradation | Emit only if source content and uncertainty can be preserved; mark node degraded and retain diagnostics | Record failed/unsupported/unresolved outcomes and prevent page/document success. |
-| `rejected` | Dirty conservation, duplicate/lost content, invalid topology, unresolved required ownership, or compatibility mismatch | Do not emit a successful table; leave unclaimed source content in flow or emit an explicitly rejected diagnostic record outside normal table content | Record rejection reason and unresolved/failed findings. |
+| `accepted` | Topology valid; `source_verification="verified"`; all candidate-scope content atoms have exactly one final cell owner; physical/logical mappings are exhaustive; no unresolved required evidence; compatibility shadow comparison agrees. | Emit normal canonical table only. | Table and page may count as successful; document completion may count it as represented. |
+| `accepted_unresolved` | Topology and content conservation are clean; every unresolved position/evidence record is explicit and non-required for safe projection; no atom has duplicate/lost ownership. | Emit a visibly unresolved table with affected-cell metadata; never invent values or emit covered continuations. | Table is emitted but non-success; page/document cannot claim complete table reconstruction; completeness records unresolved positions separately. |
+| `degraded` | Content and mappings remain attributable, but geometry/provider/resource limitations prevent complete validation or qualification. | Emit only a marked degraded diagnostic/table projection when it preserves source and uncertainty; otherwise use rejected. | Page/document remain non-success; completeness records unsupported/failed/unresolved dispositions. |
+| `rejected` | Any dirty conservation, duplicate/lost content, invalid topology, unresolved required ownership, incompatible mapping, legacy/topology mismatch, or unsafe resource violation. | No successful canonical table; leave source content in flow and preserve a rejected diagnostic. | Page/document remain non-success for this candidate; completeness records rejection and retained source evidence. |
+
+The state machine is `provisional → reconciled → validated → {accepted, accepted_unresolved, degraded, rejected}`. `terminated_by="completed"` is only an algorithmic termination and is not a state transition; any other termination requires `accepted_unresolved`, `degraded`, or `rejected` according to the predicates above, never `accepted`.
 
 `emit.py` must not fall back to legacy grids after a topology failure. Legacy fields may be used for diagnostics, but a compatibility/topology disagreement is itself a failed validation outcome.
 
@@ -345,18 +391,20 @@ The limits are lexically related and have one precedence rule: the occupancy-cel
 
 Initial design guardrails, subject to WP0 corpus measurement, are:
 
-| Resource | Initial bound | Exceeded behavior |
-| --- | ---: | --- |
-| Candidate regions per page | 64 | Keep first-class observations by stable order, mark excess candidates `degraded/resource_limit`, do not accept or silently discard them. |
-| Logical rows | 2,000 | Return bounded degraded evidence; preserve source observations without allocating a truncated grid. |
-| Logical columns | 256 | Return bounded degraded evidence; preserve source observations without allocating a truncated grid. |
-| Occupancy coordinates | 100,000 | Hard cap; if `R*C` exceeds it, do not construct the matrix. |
-| Boundary clusters | 100,000 per candidate | Stop clustering, preserve raw observations, return unresolved geometry. |
-| Boundary comparisons | 1,000,000 per candidate | Use stable source order and return degraded/unresolved when the budget is exhausted. |
-| Reconstruction iterations | 32 per candidate | Return the current bounded provisional structure as unresolved; never continue unbounded. |
-| Subdivision iterations | 32 per cell | Pool the cell and record the limit finding. |
+| Stage/resource | Initial bound | Applies to | Exceeded behavior |
+| --- | ---: | --- | --- |
+| Candidate collection | 64 candidates/page | Capture, adapters, reconciliation | Retain detailed records only within the cap; represent excess candidates by bounded deterministic samples, count, stable digest, and `resource_limit` findings. Prevent final acceptance; never silently process unbounded candidates. |
+| Boundary normalization | 100,000 clusters/candidate | Stage A adapters | Preserve raw observations and missing/limit finding; no normalized candidate may claim complete boundaries. |
+| Logical rows | 2,000 | Stage B reconstruction | Preserve source observations without allocating a truncated grid; return degraded/unresolved. |
+| Logical columns | 256 | Stage B reconstruction | Preserve source observations without allocating a truncated grid; return degraded/unresolved. |
+| Occupancy coordinates | 100,000 | Stage B and topology validation | Hard cap; if `R*C` exceeds it, do not construct the matrix or claim complete validation. |
+| Boundary comparisons | 1,000,000/candidate | Stage A/B/C spatial comparison | Stop comparisons deterministically and return degraded/unresolved. |
+| Reconstruction iterations | 32/candidate | Stage B | Return bounded provisional structure with `resource_limit`; never continue unbounded. |
+| Topology validation records | 100,000 coordinates plus one disposition per physical observation | Stage D | Preserve available records and fail closed if exhaustive validation cannot complete. |
+| Serialization/emission payload | Existing page/document output budget plus bounded evidence record count | Stage D/E | Do not truncate evidence; emit degraded/rejected diagnostic and prevent successful projection if serialization cannot preserve it. |
+| Subdivision iterations | 32/cell | Existing lattice split path / Stage B | Pool the cell and record the limit finding. |
 
-Spatial comparisons must use a deterministic sweep/index strategy: sort intervals by primary coordinate, compare only active overlapping intervals, and count each comparison. An implementation that cannot provide the active-set bound must use the explicit comparison budget and degrade when it is reached. WP0 must measure these values against the existing corpus before implementation finalizes them.
+Spatial comparisons must use a deterministic sweep/index strategy: sort intervals by primary coordinate, compare only active overlapping intervals, and count each comparison. An implementation that cannot provide the active-set bound must use the explicit comparison budget and degrade when it is reached. Evidence retention is bounded separately from processing: retain detailed records within each stage cap, and represent excess input with a bounded deterministic sample, count, stable digest, and source-reference summary. This preserves evidence that excess occurred without loading or retaining an unbounded payload. WP8 defines and tests every guard before WP6 can integrate the path; WP6 cannot bypass a guard by selecting a legacy projection. WP0 must measure these values against the existing corpus before implementation finalizes them.
 
 ## Occupancy and outcomes
 

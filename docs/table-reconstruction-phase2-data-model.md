@@ -61,28 +61,64 @@ This envelope is an internal design contract. It may be represented by Pydantic 
 
 ## Identity, namespace, and coordinate contracts
 
-Candidate identity is deterministic and page-scoped. The proposed identity input is a canonical serialization of document identity, page number, detector name, strategy, normalized candidate bbox, claimed dimensions, and sorted primary source references:
+Identity has two deliberately different layers. Stable source identity identifies the source artifact and document/page location; extraction-instance identity identifies one deterministic capture configuration and schema. Evidence IDs include the extraction instance, while an equivalent repeated run reuses that ID. A changed source artifact, extraction configuration, or extraction schema creates a new extraction instance and therefore new evidence IDs.
+
+The identity records are:
+
+| Record | Definition | Stability |
+| --- | --- | --- |
+| `document_id` | Existing stable logical document identity, independent of a run. | Stable while the logical source document is unchanged. |
+| `source_artifact_digest` | SHA-256 of the source PDF bytes, using lowercase hexadecimal encoding. | Changes when source bytes change. |
+| `extraction_run_id` / `extraction_id` | Existing deterministic capture identity derived from the document/source/configuration/schema payload. | Stable for equivalent repeated extraction; changes when source, configuration, or schema changes. |
+| `schema_version` | Version of the evidence serialization and identity contract. | Changes only on an intentional schema migration. |
+| `page_id` | Canonical `page:{document_id}:{source_artifact_digest}:{page_number}:{extraction_id}` value. | Stable only for the same source and extraction instance. |
+| `candidate_id` | Hash of the canonical candidate identity payload below. | Stable for equivalent evidence in the same extraction instance. |
+| `boundary_id` | Hash of the canonical boundary payload below. | Stable for equivalent normalized boundary evidence. |
+| `cell_id` | Hash of table identity, physical/logical coordinate, cell kind, and topology schema version. | Stable for equivalent topology in the same table identity. |
+
+Candidate identity is deterministic and page-scoped. The candidate input is a canonical serialization of the schema version, page identity, detector, strategy, normalized candidate bbox, claimed dimensions, and sorted primary source-reference IDs:
 
 ```text
-candidate_id = sha256(
-    schema_version + document_id + page_number + detector + strategy
-    + normalized_bbox + rows + columns + sorted(source_reference_ids)
-).hexdigest()
+candidate_id = "candidate:" + sha256(utf8(canonical_json({
+    "schema_version": schema_version,
+    "page_id": page_id,
+    "detector": detector,
+    "strategy": strategy,
+    "bbox": round_bbox(normalized_bbox, coordinate_precision),
+    "rows": rows,
+    "columns": columns,
+    "source_reference_ids": sorted(unique(source_reference_ids)),
+}))).hexdigest()
 ```
 
-The digest is an identity key, not a confidence score. Equivalent repeated extraction runs produce the same ID when the captured source and schema version are the same. A changed extraction ID or schema version intentionally creates a new evidence identity rather than pretending continuity.
+`canonical_json` uses UTF-8, sorted object keys, no insignificant whitespace, explicit `null`, decimal numbers normalized by the existing coordinate serialization policy, and arrays in documented semantic order. `round_bbox` uses that existing policy; the design must not introduce a second geometry tolerance. Native/source-reference order is sorted for set-like fields, while source order is retained for ordered content atoms. The digest is an identity key, not a confidence score.
+
+### Identity test vectors
+
+The following vectors use `coordinate_precision` already defined by the existing coordinate serialization policy and the exact canonical JSON rules above. The first vector is the baseline; the equivalent vector repeats the same payload and must produce the same ID. Each changed field must produce the listed independent ID.
+
+| Vector | Changed input | Expected candidate ID |
+| --- | --- | --- |
+| Equivalent repeated run | No change from baseline | `candidate:07e8dba2a558155f549b4d933ba71bbce50a6cb53d11d4142fe68ecdfef9552b` |
+| Changed source document | `page_id=page:doc:def456:1:run-b` | `candidate:b2400179cae3986c8dc10531ac55d047c6baeb7d1600cc76a569df3a726a2f05` |
+| Changed schema | `schema_version=table-evidence-2` | `candidate:a78632fc00ef43cccace6b2b3f02109e6b5b038acced3281b911f995fa0b4795` |
+| Changed extraction configuration | `strategy=strict-lines-v2` | `candidate:5f6e4f9588063f058bb68f2193bc24033555ee8938e21727f1e24ae4102f7936` |
+| Changed geometry | `bbox=[10.0,20.0,101.0,200.0]` | `candidate:5acbc5429640f6d2f8b047d244cfe7d725cef7698862595f92720cbef72818c2` |
+| Changed source references | Replace span/1 with span/2 | `candidate:a1ba5d4e48092f2b7b479360a13a4fc1cd87c58530e3d5ea7e60e831b97685d0` |
+
+Baseline payload: `schema_version=table-evidence-1`, `page_id=page:doc:abc123:1:run-a`, detector `lattice`, strategy `strict-lines`, bbox `[10.0,20.0,100.0,200.0]`, rows `3`, columns `2`, and source references `doc/page/1/span/0@run-a` and `doc/page/1/span/1@run-a`. These are documentation test vectors, not implementation-generated expected outputs.
 
 Stable namespaces are explicit:
 
 | Namespace | Meaning | Relationship to extraction |
 | --- | --- | --- |
 | `doc:` | Stable document identity | Derived from the existing document identity contract. |
-| `page:` | Captured page identity | Includes document ID, page number, and extraction ID. |
+| `page:` | Captured page identity | Includes document ID, source artifact digest, page number, and extraction ID. |
 | `span:` | Native text span identity | Uses the existing `SourceReference` native position and extraction ID. |
 | `line:` | Stable captured/segmented line identity | Derived from page identity, native block/line position, and transformation lineage; synthetic fragments retain parent line IDs plus a deterministic fragment suffix. |
 | `draw:` | Native drawing identity | Uses page identity and drawing native position. |
 | `boundary:` | Normalized boundary identity | Hashes candidate ID, axis, normalized coordinate interval, kind, detector, and sorted supporting source IDs. |
-| `candidate:` | Normalized table candidate identity | Uses the candidate formula above. |
+| `candidate:` | Normalized table candidate identity | Uses the candidate formula above, including page identity and extraction instance. |
 | `cell:` | Physical or logical cell identity | Uses table/candidate identity plus coordinate and topology schema version. |
 
 All geometry carries the existing normalized MuPDF top-left/y-down point coordinate-system name. `original_bbox` preserves the producer observation; `bbox` is the normalized value in the declared coordinate system. A missing source reference is represented by an empty reference tuple plus a required `missing_source_reference` diagnostic and unresolved/degraded status; it is not represented by a fabricated ID.
@@ -112,7 +148,7 @@ class TableBoundaryEvidence:
     notes: tuple[str, ...] = ()
 ```
 
-The boundary ID is generated from the candidate ID, axis, coordinates rounded only according to the existing coordinate serialization policy, kind, detector, and sorted support IDs. Boundary evidence is structural support and may be referenced by multiple adjacent cells; this is not duplicate content ownership.
+The boundary ID is generated as `boundary:` plus SHA-256 of canonical JSON containing `schema_version`, `page_id`, `candidate_id`, axis, normalized rounded interval, kind, detector, and sorted support IDs. Boundary evidence is structural support and may be referenced by multiple adjacent cells; this is not duplicate content ownership. Logical and physical cell IDs use canonical JSON rather than tuple stringification, with coordinates and topology schema explicit.
 
 ## Deep immutability
 
@@ -240,16 +276,16 @@ The existing `CellState`, `ProvenanceKind`, and `TableTopology.status` values sh
 
 `TableBoundaryEvidence` is defined once in the identity section above. Candidate observations reference boundaries by `boundary_id` and preserve the complete boundary record. `source_references` are immutable extraction references; `source_line_ids` and `source_drawing_ids` are stable evidence identifiers within the captured page. Object identity and list order are not valid provenance.
 
-## Candidate observation extension
+## Candidate observation extension and immutability boundary
 
-The current Pydantic `TableCandidateObservation` stores strategy, status, bbox, dimensions, evidence strings, confidence, cells, and diagnostics. The proposed additive fields are:
+The current Pydantic `TableCandidateObservation` is a mutable operational compatibility model. Its existing list fields and current status literals (`accepted`, `rejected`, `proposed`, `error`) remain unchanged; it is not an immutable evidence record and must not be used as the conservation authority. The immutable `NormalizedTableEvidence`, `TableBoundaryEvidence`, ownership records, and topology records are the source-linked contracts. If structured fields are exposed through `TableCandidateObservation`, adapters must defensively copy them into immutable tuples before normalization.
+
+The proposed additive compatibility fields are therefore explicitly operational and mutable:
 
 ```python
 class TableCandidateObservation(BaseModel):
     strategy: str
-    status: Literal[
-        "accepted", "rejected", "proposed", "degraded", "unresolved", "error"
-    ]
+    status: Literal["accepted", "rejected", "proposed", "error"]
     reason: str = ""
     bbox: BBox | None = None
     rows: int = 0
@@ -274,7 +310,7 @@ class TableCandidateObservation(BaseModel):
     rejection_codes: list[str] = Field(default_factory=list)
 ```
 
-The original fields remain a compatibility summary. The new fields preserve structured evidence rather than encoding it only in free-form evidence strings.
+The original fields remain a compatibility summary. The new fields preserve structured evidence rather than encoding it only in free-form evidence strings. Mutation of this operational object after normalization must not mutate normalized evidence, topology, or ownership records.
 
 ## Physical observations
 
@@ -292,6 +328,7 @@ class PhysicalTableCell:
     source_line_ids: tuple[str, ...] = ()
     source_span_ids: tuple[str, ...] = ()
     observation_ids: tuple[str, ...] = ()
+    logical_owner: "LogicalCellReference | None" = None
     detector: str = ""
     geometry_status: str = "observed"
     merge_origin: tuple[int, int] | None = None
@@ -356,8 +393,10 @@ class TableTopology:
     columns: int
     cells: tuple[LogicalTableCell, ...] = ()
     physical_cells: tuple[PhysicalTableCell, ...] = ()
-    status: str = "unresolved"
-    observation_status: str = "unresolved"
+    # These defaults are the actual current compatibility defaults and must
+    # not be changed by the additive design.
+    status: str = "valid"
+    observation_status: str = "compatibility_projection"
     findings: tuple[TopologyFinding, ...] = ()
     coordinate_dispositions: tuple[tuple[int, int, str], ...] = ()
     physical_dispositions: tuple[tuple[int, int, str], ...] = ()
@@ -366,9 +405,81 @@ class TableTopology:
     reconciliation: TableReconciliation | None = None
     content_conservation: str = "unresolved"
     confidence: ConfidenceVector = ConfidenceVector()
+    schema_version: str = "2"
+    topology_id: str = ""
+    canonical_outcome: str = "rejected"
+    source_verification: str = "not_verified"
+    ownership_assignments: tuple["SourceOwnershipAssignment", ...] = ()
+    physical_logical_mappings: tuple["PhysicalLogicalMapping", ...] = ()
 ```
 
-The exact Pydantic/dataclass boundary must follow the existing module style. The example is a contract sketch, not copy-paste implementation.
+The exact Pydantic/dataclass boundary must follow the existing module style. The example is a contract sketch, not copy-paste implementation. `status="valid"` and `observation_status="compatibility_projection"` retain their existing constructor and serialization meanings; they do not imply source verification. New `canonical_outcome="rejected"` and `source_verification="not_verified"` make that distinction explicit for additive records.
+
+## Explicit source ownership and disposition
+
+Ownership is represented by immutable records, not inferred from a cell's aggregate source-reference list:
+
+```python
+class OwnershipDisposition(StrEnum):
+    PROVISIONAL_CLAIM = "provisional_claim"
+    FINAL_CELL_OWNER = "final_cell_owner"
+    EXPLICITLY_UNASSIGNED_FLOW = "explicitly_unassigned_flow"
+    EXPLICITLY_UNRESOLVED = "explicitly_unresolved"
+    EXTRACTION_FAILED = "extraction_failed"
+    EXPLICITLY_REJECTED = "explicitly_rejected"
+
+
+@dataclass(frozen=True, slots=True)
+class SourceOwnershipAssignment:
+    assignment_id: str
+    source_atom_id: str
+    candidate_id: str
+    logical_cell_id: str | None
+    disposition: OwnershipDisposition
+    lifecycle: Literal["provisional", "reconciled", "final"]
+    transformation_id: str | None = None
+    parent_atom_id: str | None = None
+    competing_assignment_ids: tuple[str, ...] = ()
+    reason: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class LogicalCellReference:
+    table_id: str
+    cell_id: str
+    role: Literal["origin", "continuation"]
+
+
+@dataclass(frozen=True, slots=True)
+class PhysicalLogicalMapping:
+    mapping_id: str
+    physical_observation_id: str
+    logical_cell_id: str | None
+    role: Literal["origin", "continuation", "empty", "unresolved", "unsupported"]
+    disposition: TableDisposition
+    source_reference_ids: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class StructuralSupport:
+    support_id: str
+    structural_evidence_id: str
+    candidate_id: str
+    boundary_id: str | None = None
+    logical_cell_id: str | None = None
+    role: Literal["boundary", "cell_edge", "candidate", "diagnostic"] = "diagnostic"
+```
+
+Lifecycle rules are strict:
+
+1. A source atom may have zero or more `PROVISIONAL_CLAIM` records, including claims from competing candidates.
+2. Reconciliation preserves every claim and records the winning, rejected, or unresolved relationship; it never deletes a claim.
+3. A final topology has exactly one final disposition for every source atom in its candidate scope. Only `FINAL_CELL_OWNER` names a logical cell, and it names exactly one cell.
+4. `EXPLICITLY_UNASSIGNED_FLOW`, `EXPLICITLY_UNRESOLVED`, `EXTRACTION_FAILED`, and `EXPLICITLY_REJECTED` have no logical cell owner and require a reason.
+5. A transformed or partitioned atom references its parent and a permitted existing word/span slice; arbitrary character-level splitting is invalid.
+6. Final assignment IDs are canonical hashes of candidate, source atom, logical cell, disposition, transformation, and schema fields. Duplicate final assignments are validation failures, not deduplicated silently.
+
+The ownership validator independently checks that the final assignment relation is disjoint and exhaustive over the candidate's source-atom universe, while allowing provisional claims and structural support to be shared.
 
 ## Physical-to-logical mapping
 
@@ -378,7 +489,16 @@ The mapping must be explicit in both directions:
 source reference → physical observation → logical cell origin/continuation → canonical cell
 ```
 
-Every logical cell lists its contributing physical coordinates and source IDs. Every physical cell lists its logical owner or disposition. The validator rejects a logical cell that references an unobserved physical coordinate unless the reference is explicitly unresolved and the topology is degraded/unresolved.
+The authoritative reverse mapping is the `physical_logical_mappings` index. `PhysicalTableCell.logical_owner` is a denormalized, serialized convenience field and must equal the corresponding index entry. Every physical observation has exactly one final mapping disposition. A represented physical observation has exactly one logical origin or continuation owner; an explicit empty observation maps to its coordinate disposition without content ownership; unsupported, failed, and unresolved observations have no logical owner. Every logical cell's `physical_cells` must resolve to existing observations, and every span continuation must point to the origin cell's `cell_id`. Missing physical evidence cannot be fabricated: a logical reference without a physical observation is valid only with an unresolved mapping and a non-accepted outcome.
+
+Examples:
+
+| Case | Physical disposition | Logical mapping | Canonical effect |
+| --- | --- | --- | --- |
+| Normal populated cell | `represented` | One `origin` owner | One canonical cell with exclusive content assignments. |
+| Observed empty cell | `explicit_empty` | Coordinate owner with `empty` role | Emit explicit empty only when physical evidence supports it. |
+| Three-column merged header | One physical origin plus two continuation mappings | One origin cell and two continuation coordinates | Emit one canonical header cell; never emit continuation cells separately. |
+| Missing geometry | `unresolved` | No owner, `unresolved` role | Non-accepted outcome with preserved finding. |
 
 ## Content ownership versus structural support
 
@@ -402,16 +522,16 @@ ContentAtoms = represented_once
 
 The sets are disjoint. A successful accepted table requires every claimed content atom to be in `represented_once`; unassigned flow is allowed only for content outside the accepted table candidate.
 
-Structural evidence is not exclusive. One rule segment may support two adjacent cells or multiple candidate observations. Its accounting is:
+Structural evidence is not exclusive. One rule segment may support two adjacent cells or multiple candidate observations. Sharing is a support relation, not an ownership disposition. The structural universe contains only observed or provider-reported structural records; missing obligations are separate records:
 
 ```text
-StructuralEvidence = observed_or_inferred_support
-                   ⊔ missing
-                   ⊔ conflicted
-                   ⊔ unsupported
+ObservedStructuralEvidence = observed_or_inferred_support
+                            ⊔ conflicted
+                            ⊔ unsupported
+MissingStructuralObligations = expected_but_not_observed
 ```
 
-Structural references may be shared, but every reference records its support role and candidate/boundary IDs. Sharing a boundary does not duplicate content.
+An observed rule/drawing/gutter/alignment has one immutable structural identity and one disposition in `ObservedStructuralEvidence`; it may have many `StructuralSupport` relationships containing candidate, boundary, and cell roles. A missing boundary is never inserted into the observed universe: it is a candidate-specific obligation with the expected axis, interval, reason, and source scope. A conflict is an observed identity with incompatible interpretations, while unsupported means the provider/path cannot establish the requested interpretation. Structural sharing cannot create duplicate content owners or duplicate structural identities.
 
 Physical-to-logical accounting is exclusive by physical observation:
 
@@ -453,13 +573,26 @@ Confidence is dimension-specific:
 
 No arithmetic average may turn a failed conservation result into a passing candidate. Equal candidates carry `status="unresolved"`, competing IDs, and a stable finding such as `ambiguous_candidate_match`.
 
+## Legacy topology compatibility and promotion
+
+The actual legacy constructor contract remains `status="valid"` and `observation_status="compatibility_projection"`. Legacy deserialization must accept absent additive fields and preserve the original serialized field names and values. The compatibility interpretation is:
+
+| Record | Interpretation |
+| --- | --- |
+| Old topology with `status="valid"` and no evidence fields | Historically valid compatibility projection; `source_verification="not_verified"`, `canonical_outcome="rejected"` until revalidated. |
+| New compatibility projection | Legacy-compatible cells are present, but source ownership and topology equivalence have not passed the new gate. |
+| Source-verified topology | New evidence, ownership, physical/logical mapping, and conservation validators pass; this is a new explicit `source_verification="verified"` state. |
+| Explicit unresolved topology | New findings or missing evidence are serialized with `canonical_outcome` `accepted_unresolved` or `degraded`; it is never inferred from an old `valid` value. |
+
+Promotion is one-way for a given result: compatibility projection → shadow comparison → source-verified validated topology → canonical projection. Deserialization alone never promotes. A new schema version records additive fields; old payloads round-trip without silently rewriting historical status semantics.
+
 ## Canonical compatibility
 
 During migration, `Block.table_cells`, `table_cell_lines`, span lists, and `MatrixedGroup.cells` remain available. The resolver should populate them from the accepted topology projection or mark them as compatibility views. The emitter should compare the compatibility view with topology and refuse normal success when they disagree. Existing canonical metadata fields such as `source`, `table_topology`, `source_coordinates`, `row_span`, and `col_span` remain the external contract.
 
 ## Serialization and versioning
 
-New fields must be additive, deterministic, and backward-readable. Missing fields in old persisted topology mean `unresolved` or `compatibility_projection`, not successful native evidence. Stable ordering is required for candidates, boundary evidence, dispositions, source IDs, findings, and conflict records.
+New fields must be additive, deterministic, and backward-readable. Missing fields in old persisted topology mean `compatibility_projection` and `source_verification="not_verified"`, not successful native evidence. Stable ordering is required for candidates, boundary evidence, ownership assignments, mappings, dispositions, source IDs, findings, and conflict records. Serialization converts tuples and frozen records to JSON arrays/objects only at the boundary; deserialization reconstructs immutable records and rejects post-construction mutation in evidence/topology tests.
 
 ## Explicit non-capabilities
 

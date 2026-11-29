@@ -1,4 +1,4 @@
-# Phase 2 Adversarial Review Remediation
+# Phase 2 Architecture Remediation v1.2 — Second Adversarial Review
 
 ## Status
 
@@ -112,7 +112,7 @@ The historical Phase 1 focused checkpoint was 56 passed, 4 failed, and 7 warning
 
 **Repository evidence:** The original plan listed WP0–WP9 but did not fully distinguish the Docling adapter from later convergence or state every dependency.
 
-**Remediation:** The implementation plan now requires WP0 → WP1 → WP2 → WP3 → WP4 → WP5 → WP6 → WP9 for the main path, with WP7a Docling adapter parallel after WP1 and WP7b convergence dependent on WP3–WP5. WP8 depends on common contracts and precedes qualification.
+**Remediation:** The implementation plan now requires WP0 → WP1 → WP2 → WP3 → WP4 → WP5 → WP6 → WP9 for the main path, with WP8 guard definitions/interfaces before WP3 and WP8 enforcement before WP4–WP6. WP7a is a bounded Docling adapter after WP1/WP8, while WP7b convergence depends on WP3–WP5/WP8.
 
 **Remaining risk:** The dependency graph remains a design plan until implementation review approves package boundaries.
 
@@ -146,4 +146,215 @@ The T01–T24 strategy now distinguishes successful reconstruction from safe deg
 
 ## Review disposition
 
-The F1–F9 design corrections are documented, but implementation remains unauthorized. The user must approve the remaining owner decisions, especially OD1–OD13 as applicable, before any source changes begin.
+The F1–F9 design corrections and F-13–F-22 corrections are documented, but implementation remains unauthorized. The user must approve the remaining owner decisions, OD2–OD23, before any source changes begin.
+
+## Second-review findings F-13 through F-22
+
+### F-13 — Explicit source ownership assignment
+
+**Severity:** Critical / P0.
+
+**Repository evidence:** `PhysicalTableCell` and `LogicalTableCell` currently carry aggregate source-reference tuples, while `table_builder.snapshot_ink()`/`audit_ink()` account for line/span identity and `TableTopology` accounts for coordinates and physical dispositions. Neither existing record is a lifecycle claim record. `TableCandidateObservation` in `document/models.py` is an operational mutable Pydantic summary.
+
+**Identified defect:** References do not say which candidate claimed an atom, whether the claim is provisional or final, whether it was transformed/partitioned, whether it remains flow, or whether another candidate competes for it.
+
+**Required correction:** Add immutable `SourceOwnershipAssignment` records with source atom, candidate, logical cell, lifecycle, disposition, transformation/parent atom, competing claims, and reason. Permit multiple provisional claims, but require one final disposition per source atom and one final cell owner for represented content. Preserve existing word/span slicing boundaries; arbitrary character splitting is invalid.
+
+**Exact resolution:** `table-reconstruction-phase2-data-model.md` §“Explicit source ownership and disposition”; architecture Stage A, Stage B, and ownership/conservation sections; test strategy F-13 and competing-detector fixtures.
+
+**Remaining limitations:** Exact atom derivation for transformed fragments must follow the existing capture/word-slice contract during implementation.
+
+**Acceptance rationale:** The ownership partition is now independently representable and validateable rather than inferred from aggregate references.
+
+### F-14 — Candidate and extraction identity consistency
+
+**Severity:** Major / P1.
+
+**Repository evidence:** `SourceReference.stable_id` includes `extraction_id`; capture derives deterministic extraction identity; archive models carry source and extraction schema fields. The prior candidate sketch omitted extraction-aware page identity.
+
+**Identified defect:** Equivalent and changed extraction instances were not distinguished consistently by candidate identity.
+
+**Required correction:** Separate `document_id`, source artifact SHA-256, extraction run ID, schema version, page ID, candidate ID, boundary ID, and cell ID. Define canonical JSON/UTF-8 hashing, sorted set-like fields, semantic ordered fields, and the existing coordinate serialization policy. Equivalent runs retain IDs; changed source/configuration/schema creates new evidence IDs.
+
+**Exact resolution:** `table-reconstruction-phase2-data-model.md` §“Identity, namespace, and coordinate contracts” and §“Boundary identity”; test strategy F-14 vectors.
+
+**Remaining limitations:** The implementation must bind the design to the existing extraction payload and coordinate serialization helper without inventing a second rounding policy.
+
+**Acceptance rationale:** Identity generation is deterministic and independently reproducible with explicit stability boundaries.
+
+### F-15 — Deep immutability consistency
+
+**Severity:** Major / P1.
+
+**Repository evidence:** Existing topology records are frozen dataclasses but current `TableCandidateObservation`, `Span`, and layout models are mutable Pydantic models with list fields.
+
+**Identified defect:** Treating the mutable compatibility observation as immutable evidence would make frozen/shallow guarantees false.
+
+**Required correction:** Keep existing mutable models as operational compatibility summaries. Make normalized evidence, ownership, mappings, and topology recursively immutable with tuples/frozen nested records; adapters defensively copy at the boundary; JSON mutability exists only at serialization boundaries.
+
+**Exact resolution:** `table-reconstruction-phase2-data-model.md` §“Deep immutability” and §“Candidate observation extension and immutability boundary”; test strategy F-15 mutation isolation tests.
+
+**Remaining limitations:** Pydantic model configuration and serialization implementation remain to be selected after owner approval.
+
+**Acceptance rationale:** The contract no longer claims deep immutability for the existing mutable compatibility model.
+
+### F-16 — Existing `TableTopology` defaults and legacy promotion
+
+**Severity:** Major / P1.
+
+**Repository evidence:** Current `table_topology.py` defines `status="valid"`, `observation_status="compatibility_projection"`, tuple normalization, and deterministic JSON serialization.
+
+**Identified defect:** The prior sketch changed those defaults to unresolved and could silently reinterpret old persisted topologies.
+
+**Required correction:** Preserve actual constructor defaults and serialized fields. Add explicit schema, source-verification, and canonical-outcome fields. Old valid/no-evidence payloads remain unverified compatibility projections; deserialization never promotes them. Promotion requires shadow comparison, ownership, mapping, and conservation validation.
+
+**Exact resolution:** `table-reconstruction-phase2-data-model.md` §“TableTopology additive contract” and §“Legacy topology compatibility and promotion”; test strategy F-16.
+
+**Remaining limitations:** Actual migration code and persisted-payload corpus tests remain unauthorized.
+
+**Acceptance rationale:** Compatibility semantics and source verification are now disjoint and additive.
+
+### F-17 — Bidirectional physical/logical mapping
+
+**Severity:** Major / P1.
+
+**Repository evidence:** Current `LogicalTableCell.physical_cells` points forward, but current `PhysicalTableCell` has no logical owner field or authoritative reverse index.
+
+**Identified defect:** Forward references alone cannot prove every physical observation has one final disposition and compatible owner.
+
+**Required correction:** Add immutable `PhysicalLogicalMapping` records as the authoritative reverse index and `PhysicalTableCell.logical_owner` as a checked denormalized reference. Validate normal, empty, merged origin/continuation, unresolved, missing, and incompatible mappings.
+
+**Exact resolution:** `table-reconstruction-phase2-data-model.md` §“Physical-to-logical mapping”; test strategy F-17 and merged-header fixtures.
+
+**Remaining limitations:** The existing topology representation may store origins only, so continuation serialization must follow the current projection contract.
+
+**Acceptance rationale:** Both directions, span origins, and missing-evidence behavior are independently enforceable.
+
+### F-18 — Executable reconciliation precedence
+
+**Severity:** Major / P1.
+
+**Repository evidence:** Existing lattice protection, frame ownership, inferred-grid quorum, row-only qualification, and native matching are distributed across `table_builder.py`, `segment.py`, `tables.py`, and topology attachment.
+
+**Identified defect:** A sort order ending in candidate ID can arbitrarily select an incorrect candidate when evidence is equal or structurally conflicting.
+
+**Required correction:** Define candidate grouping by page/source overlap; compare source agreement, region agreement, detector precedence, independent evidence dimensions, missing evidence, dimension conflicts, and conservation. Candidate ID orders equivalent records only; equal structural evidence is unresolved.
+
+**Exact resolution:** `table-reconstruction-phase2-architecture.md` Stage C; open decisions OD19; test strategy F-18 pairwise matrix.
+
+**Remaining limitations:** Existing geometry ownership semantics and exact detector precedence keys require implementation-time binding.
+
+**Acceptance rationale:** Destructive selection is no longer justified by deterministic sorting alone.
+
+### F-19 — Disjoint canonical outcome state machine
+
+**Severity:** Major / P1.
+
+**Repository evidence:** Existing verification/completeness paths distinguish findings and page verdicts, while the proposed four outcomes previously overlapped in downstream meaning.
+
+**Identified defect:** `accepted_unresolved`, `degraded`, and `rejected` could represent contradictory table/page/document states.
+
+**Required correction:** Define mutually exclusive predicates and the state machine `provisional → reconciled → validated → outcome`. `completed` is algorithmic termination only. `accepted` requires complete clean validation plus explicit source verification; `accepted_unresolved` permits only explicit non-required unresolved positions; `degraded` preserves attributable but incomplete evidence; `rejected` covers unsafe or dirty output.
+
+**Exact resolution:** `table-reconstruction-phase2-architecture.md` §“Canonical outcome state machine”; test strategy F-19.
+
+**Remaining limitations:** Integration with actual emitter and completeness status remains unimplemented and unauthorized.
+
+**Acceptance rationale:** Table, page, document, and completeness consequences are specified without allowing status combinations to imply success accidentally.
+
+### F-20 — End-to-end resource-limit dependencies
+
+**Severity:** Major / P1.
+
+**Repository evidence:** Existing proposed limits covered matrix/reconstruction work but not candidate collection, adapters, reconciliation, validation, serialization, or emission.
+
+**Identified defect:** WP6 could integrate a path that bypassed mandatory guards, and excess-candidate preservation was underspecified.
+
+**Required correction:** Make WP8 guard definitions/interfaces precede WP3 and WP8 enforcement precede WP4–WP6. Define stage budgets, bounded retention as IDs/references, deterministic limit findings, and fail-closed behavior when complete validation is prevented.
+
+**Exact resolution:** `table-reconstruction-phase2-architecture.md` resource contract; implementation plan WP3–WP8 and dependency graph; open decision OD21; test strategy F-20.
+
+**Remaining limitations:** Final budgets remain subject to WP0 measurement and owner approval.
+
+**Acceptance rationale:** Resource controls now cover the full pipeline and cannot be bypassed through legacy projection.
+
+### F-21 — Structural evidence partition semantics
+
+**Severity:** Major / P1.
+
+**Repository evidence:** Existing design allowed structural references to be shared but placed missing/conflicted/unsupported states in one equation with observed evidence.
+
+**Identified defect:** A missing obligation could be mistaken for an observed element, and support sharing could look like duplicate ownership.
+
+**Required correction:** Separate `ObservedStructuralEvidence` dispositions from `MissingStructuralObligations`. Give each observed identity one disposition and allow multiple support relationships. Structural sharing is never content ownership.
+
+**Exact resolution:** `table-reconstruction-phase2-data-model.md` structural accounting section; architecture Stage A/Stage C; open decision OD22; test strategy F-21.
+
+**Remaining limitations:** The final support-role record shape must align with the chosen evidence module boundary.
+
+**Acceptance rationale:** Structural identity, support multiplicity, missing obligations, and conflict records are independently testable.
+
+### F-22 — Stage B geometry and termination edge cases
+
+**Severity:** Major / P2.
+
+**Repository evidence:** Existing capture preserves page geometry and rotation, while lattice/inferred-grid helpers own rule stitching and slot semantics; the prior algorithm did not define partial/degenerate/drawing-only behavior.
+
+**Identified defect:** A provisional algorithm could invent boundaries or treat completion as acceptance for incomplete or transformed geometry.
+
+**Required correction:** Define non-inventive outcomes for missing/partial boundaries, coincident/fragmented rules, crossing/partial source atoms, transformed coordinates, zero-area geometry, text-free physical rows, and drawing-only candidates. Reuse existing helper semantics and separate `terminated_by` from canonical outcome.
+
+**Exact resolution:** `table-reconstruction-phase2-architecture.md` Stage B geometry edge cases; open decision OD23; test strategy F-22.
+
+**Remaining limitations:** Exact existing helper tolerances and transformed-coordinate fixtures require WP0/implementation review.
+
+**Acceptance rationale:** Every listed edge case has an explicit behavior and cannot become successful solely through algorithm termination.
+
+## Mandatory adversarial examples
+
+### Scenario A — Competing detectors
+
+One native span `span:S` is observed by native, lattice, and alignment candidates `candidate:N`, `candidate:L`, and `candidate:A`. The normalized evidence contains three candidate observations and three provisional `SourceOwnershipAssignment` records for `span:S`. Reconciliation either creates one final `FINAL_CELL_OWNER` under a strict structural winner and marks the other claims rejected, or preserves all claims with an unresolved conflict. No final assignment may name two cells, and no content atom may be represented twice.
+
+### Scenario B — Shared structural boundary
+
+One vertical rule `boundary:B` supports the right edge of cell `cell:1` and the left edge of `cell:2`, and appears in candidate observations `candidate:L` and `candidate:M`. The record set contains one structural identity plus multiple support relationships. Both cells may reference `boundary:B`; content ownership remains exclusive and the structural partition remains clean.
+
+### Scenario C — Merged header
+
+Physical observation `physical:H` is the origin of a header spanning logical coordinates `(0,0)`, `(0,1)`, and `(0,2)`. The mapping index contains one `origin` mapping and two `continuation` mappings pointing to `cell:H`. The topology contains one canonical header origin, continuation dispositions are explicit, and projection emits no duplicate covered cells.
+
+### Scenario D — Empty versus missing
+
+An observed ruled empty cell is `explicit_empty`; a coordinate outside the accepted logical structure is `explicit_logical_absence`; a position whose geometry cannot be established is `unresolved` with a missing obligation. These are three different records and cannot be normalized to one empty string or one `EMPTY` state.
+
+### Scenario E — Reconciliation conflict
+
+Candidates `candidate:X` and `candidate:Y` have equal structural evidence but dimensions `2×3` and `3×2`. Both observations, source claims, and a stable `dimension_conflict` identity are preserved. The outcome is unresolved/degraded according to projection safety; candidate ID ordering does not select a winner.
+
+### Scenario F — Dirty conservation
+
+After reconstruction, source span `span:D` disappears before projection. The ownership validator reports a conservation failure, retains the source reference and finding, and produces `rejected` (or non-success degraded only when the source remains safely attributable). Normal successful table emission is prohibited.
+
+### Scenario G — Resource exhaustion
+
+A candidate requests more than 100,000 occupancy coordinates. No full matrix is allocated and no content is truncated. The bounded result retains candidate/source IDs and a `resource_limit` finding, returns deterministic degraded/unresolved output, and cannot use legacy fields to claim successful emission.
+
+### Scenario H — Legacy topology
+
+An old payload has `status="valid"` and no new evidence fields. It round-trips with historical fields unchanged, is interpreted as `compatibility_projection` with `source_verification="not_verified"`, and cannot claim source verification or `accepted` until shadow validation and conservation pass.
+
+## F-13–F-22 traceability matrix
+
+| Finding | Severity | Resolution artifacts/locations | Remaining limitation | Disposition |
+| --- | --- | --- | --- | --- |
+| F-13 | Critical/P0 | Data model ownership records; architecture lifecycle/conservation; test strategy ownership fixtures | Exact transformed atom derivation | Resolved in design; implementation-gated. |
+| F-14 | Major/P1 | Data model identity tables/formulas; test vectors | Binding to existing extraction payload | Resolved in design; implementation-gated. |
+| F-15 | Major/P1 | Data model immutability boundary; mutation tests | Pydantic implementation choice | Resolved in design; implementation-gated. |
+| F-16 | Major/P1 | Data model actual defaults/promotion; legacy tests | Migration code not implemented | Resolved in design; implementation-gated. |
+| F-17 | Major/P1 | Data model reverse mapping; mapping fixtures | Continuation representation binding | Resolved in design; implementation-gated. |
+| F-18 | Major/P1 | Architecture executable comparison; OD19; pairwise tests | Existing tolerance/key binding | Resolved in design; implementation-gated. |
+| F-19 | Major/P1 | Architecture state machine; outcome tests | Emitter/completeness integration | Resolved in design; implementation-gated. |
+| F-20 | Major/P1 | Architecture stage budgets; implementation dependencies; OD21; limit tests | Final measured budgets | Resolved in design; WP0/owner-gated. |
+| F-21 | Major/P1 | Data model separate structural universes; OD22; sharing tests | Support-role module placement | Resolved in design; implementation-gated. |
+| F-22 | Major/P2 | Architecture edge-case table; OD23; geometry tests | Helper tolerance/fixture binding | Resolved in design; implementation-gated. |
