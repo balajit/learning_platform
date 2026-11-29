@@ -1,0 +1,7 @@
+verify_completeness: src/learning_platform/pipeline/document/completeness.py; called by src/learning_platform/pipeline/document/structure.py::attach_book
+_archive_binding: src/learning_platform/pipeline/document/structure.py; called by attach_book
+capture_page: src/learning_platform/pipeline/document/extraction/capture.py; called by capture_document and runner paths
+capture_document: src/learning_platform/pipeline/document/extraction/capture.py; called by structure::_archive_binding
+inspect_table_regions: src/learning_platform/pipeline/document/tables.py; called by capture::_table_records, segment::segment_page, runner::extract_page_layout
+detect_page: src/learning_platform/pipeline/document/detect.py; called by runner::extract_page_layout and runner::_process_unit_pages
+extract_page_layout: src/learning_platform/pipeline/document/runner.py; called by verification/dual_emit.py

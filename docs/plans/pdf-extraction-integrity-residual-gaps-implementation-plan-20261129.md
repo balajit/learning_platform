@@ -4,7 +4,9 @@
 **Design reviewed:** `docs/chatgpt/designs/pdf-extraction-integrity-residual-gaps-29112026.md`  
 **Reviewed implementation:** `89b1c2b`
 **Plan origin:** `4900019` (initial plan commit); owner amendments recorded in `9348a63`.
-**Approved failure baseline:** `verification/fixtures/phase4/full_suite_p2_20261129_classification.md`
+**Current branch head:** `10fe38c`
+**Approved current-state baseline:** `verification/fixtures/phase4/r0_20261129/main_baseline_20261129.md` (owner-authorized 39-node `origin/main` result)
+**Preserved historical baseline:** `verification/fixtures/phase4/full_suite_p2_20261129_classification.md` and `verification/fixtures/phase4/full_suite_after.txt`
 
 ## 1. Purpose and decision
 
@@ -63,7 +65,7 @@ The core-PDF phase consists of R0 baseline/contract inventory, R2 completeness a
 - Candidate identity, bbox, boundary evidence, source methods, source references, and dispositions remain stable through canonical emission.
 - Table discovery is page-scoped and strategy-aware; caching must not conflate distinct provider strategies.
 - Partial native coverage is never silently promoted to native-only.
-- The approved immutable failure set remains unchanged and is compared by exact node ID.
+- The owner-authorized current-state baseline is immutable for this R0 qualification and is compared by exact node ID; the preserved 38-node artifact remains historical evidence.
 
 ### Non-goals
 
@@ -83,7 +85,7 @@ The core-PDF phase consists of R0 baseline/contract inventory, R2 completeness a
 
 - Record the current revision, working-tree scope, Python/dependency lock state, and pytest configuration.
 - Record the three test-tier commands above, their marker expressions, and `--collect-only` node inventories. The default fast tier must not be called the full suite.
-- Generate machine-readable current failure node sets for the fast and all-non-server tiers and compare each with the immutable 38-node baseline. Preserve the historical baseline population separately; do not treat 21-failure serial and 16-failure xdist reports as interchangeable.
+- Generate machine-readable current failure node sets for the fast and all-non-server tiers and compare each with the owner-authorized 39-node `origin/main` baseline. Preserve the historical 38-node population separately; do not treat 21-failure serial and 16-failure xdist reports as interchangeable.
 - Record the exact target node IDs and selected counts for every focused OCR/table/status command.
 - Inventory all callers of `verify_completeness()`, `_archive_binding()`, `capture_page()`, `capture_document()`, `inspect_table_regions()`, `detect_page()`, and `extract_page_layout()`.
 - Inventory every configured extraction limit and classify its actual enforcement boundary (pre-allocation admission, pre-provider admission, bounded iteration, or post-materialization detection), scope, persisted failure outcome, and OCR/non-OCR ownership. Assign non-OCR follow-up work explicitly before the R0 gate closes.
@@ -92,7 +94,9 @@ The core-PDF phase consists of R0 baseline/contract inventory, R2 completeness a
 
 **Evidence:** dated baseline manifest containing tier, marker expression, command, revision, exact collected/failed node IDs, approved-set intersection, out-of-set failures, warnings, dependency versions, lockfile hash, reproduction status, and the resource-limit inventory with enforcement-boundary classification. Include separate serial and xdist manifests for each tier actually qualified.
 
-**Gate:** no R1–R4 implementation package begins until the test populations, machine-checkable comparisons, lockfile state, and current residual failures are classified. R0 may produce only inventory/evidence changes until this gate passes.
+**Gate:** R0 passes for the owner-authorized fast non-server baseline when its exact comparison is reproducible. The broader all-non-server tier remains partial until a complete run is available. Regardless, no R1–R4 implementation package begins without a separate owner authorization after R0; R0 may produce only inventory/evidence changes.
+
+**R0 result (2026-11-29):** Fast-tier baseline comparison passed against the owner-authorized 39-node `origin/main` result; the broader all-non-server execution was terminated at 120 seconds and remains partial. R1–R4 remain unauthorized pending separate owner approval.
 
 ### R1 — OCR contract and resource-boundary qualification — DEFERRED / NEXT PRIORITY
 

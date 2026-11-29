@@ -1,0 +1,3 @@
+tests/unit/test_pipeline_document.py::test_ocr_outcome_records_confidence_policy_for_low_score
+tests/unit/test_pipeline_document.py::test_ocr_region_admission_refuses_before_provider_and_render
+tests/unit/test_pipeline_document.py::test_runner_ocr_region_limit_below_exact_and_over

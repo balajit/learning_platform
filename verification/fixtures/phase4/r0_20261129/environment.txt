@@ -1,0 +1,8 @@
+revision=10fe38cbd4f3cbfa8ba7c3c03623332b467b2a5f
+python=3.12 (project target; runtime version captured by pytest environment)
+pytest=9.1.1
+pytest_asyncio=1.4.0
+pytest_xdist=3.8.0
+pyproject_sha256=85fba736356c540b8ef44bb9d7642a082c2daf3ffe215d21664f2423c19e71f8
+uv_lock_sha256=580ea2925fd9e3a2e66edbdf3603194843619b3c56a932aeb001749b1b53ba15
+uv_lock_check=passed
