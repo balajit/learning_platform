@@ -7,6 +7,7 @@ from dataclasses import replace
 
 from learning_platform.models.document import DocumentNode, Paragraph
 from learning_platform.pipeline.document.completeness import (
+    CertificationStatus,
     CompletenessStatus,
     verify_completeness,
 )
@@ -141,6 +142,36 @@ def test_completeness_without_archive_is_fail_closed() -> None:
     assert report.projection_status == CompletenessStatus.PARTIAL
     assert any(item["invariant"] == "archive_identity" for item in report.findings)
     assert any("without an ExtractionArchive" in item["reason"] for item in report.failed_elements)
+
+
+def test_unavailable_census_is_not_certified_even_when_pages_are_captured() -> None:
+    evidence = DocumentExtraction(document_id="doc-1", page_count=1, pages=(_page(),))
+    report = verify_completeness(
+        evidence,
+        [PageLayout(page_no=1)],
+        [],
+        archive=build_extraction_archive(evidence),
+    )
+
+    assert report.census_status == "unavailable"
+    assert report.certification_status == CertificationStatus.UNAVAILABLE
+    assert report.model_dump()["certification_status"] == "unavailable"
+
+
+def test_successful_census_can_certify_complete_capture_and_projection() -> None:
+    evidence = DocumentExtraction(document_id="doc-1", page_count=1, pages=(_page(),))
+    report = verify_completeness(
+        evidence,
+        [PageLayout(page_no=1)],
+        [],
+        archive=build_extraction_archive(evidence),
+        native_census={1: {}},
+        native_census_status="succeeded",
+    )
+
+    assert report.extraction_status == CompletenessStatus.COMPLETE
+    assert report.projection_status == CompletenessStatus.COMPLETE
+    assert report.certification_status == CertificationStatus.CERTIFIED
 
 
 def test_completeness_can_be_complete_with_warnings_without_projection_failure() -> None:
@@ -461,6 +492,36 @@ def test_archive_binding_rehydrates_serialized_page_evidence() -> None:
     assert binding.page_geometries[0].status == "captured"
     assert archive is not None
     assert archive.evidence.pages[0].page_number == 1
+
+
+def test_archive_binding_fallback_persists_document_facet_failures() -> None:
+    from types import SimpleNamespace
+    from uuid import uuid4
+
+    from learning_platform.pipeline.document.extraction.models import DOCUMENT_FACETS
+    from learning_platform.pipeline.document.structure import _archive_binding
+
+    page = _page()
+    row = SimpleNamespace(
+        page_no=1,
+        nodes_json={"extraction": page.model_dump(mode="json")},
+    )
+
+    binding, archive = _archive_binding(
+        "/nonexistent/source.pdf",
+        uuid4(),
+        [row],
+        [PageLayout(page_no=1)],
+    )
+
+    assert binding is not None
+    assert archive is not None
+    coverage = {item.facet: item for item in archive.evidence.coverage}
+    assert set(DOCUMENT_FACETS) <= set(coverage)
+    assert all(coverage[facet].status.value == "failed" for facet in DOCUMENT_FACETS)
+    assert [failure.code for failure in archive.evidence.failures] == [
+        "DOCUMENT_CAPTURE_FAILED"
+    ]
 
 
 def test_archive_binding_persists_source_backed_archive(tmp_path) -> None:

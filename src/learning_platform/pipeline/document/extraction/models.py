@@ -60,6 +60,18 @@ class CoverageStatus(StrEnum):
     FAILED = "failed"
 
 
+# One authoritative inventory is shared by successful capture and fallback
+# evidence so omitted document-level facets remain explicit after persistence.
+DOCUMENT_FACETS: tuple[str, ...] = (
+    "metadata",
+    "table_of_contents",
+    "embedded_files",
+    "named_destinations",
+    "optional_content",
+    "security",
+)
+
+
 class ExtractionCoverage(EvidenceModel):
     facet: str
     status: CoverageStatus

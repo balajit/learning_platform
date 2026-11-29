@@ -227,9 +227,11 @@ class ExtractionPageBinding(BaseModel):
 
 
 class ExtractionCompleteness(BaseModel):
-    """Document-level accounting for captured and verified page evidence."""
+    """Document-level accounting for captured, projected, and certified evidence."""
 
     status: Literal["complete", "partial", "failed", "unknown"] = "unknown"
+    certification_status: Literal["certified", "not_certified", "unavailable"] = "unavailable"
+    census_status: Literal["succeeded", "unavailable", "failed"] = "unavailable"
     expected_pages: int = 0
     captured_pages: int = 0
     failed_pages: int = 0
@@ -247,6 +249,7 @@ class ExtractionBinding(BaseModel):
     source_size: int = 0
     extraction_schema_version: str = ""
     extraction_status: Literal["complete", "partial", "failed", "unknown"] = "unknown"
+    certification_status: Literal["certified", "not_certified", "unavailable"] = "unavailable"
     page_count: int = 0
     page_geometries: list[ExtractionPageBinding] = Field(default_factory=list)
     completeness: ExtractionCompleteness = Field(default_factory=ExtractionCompleteness)

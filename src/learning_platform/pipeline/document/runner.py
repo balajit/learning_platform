@@ -236,6 +236,8 @@ def extract_page_layout(page, abs_path: str,
         str(document_id_for_path(abs_path)),
         int(getattr(page, "number", 0)) + 1,
         limits=limits,
+        table_regions_override=table_regions,
+        table_observations_override=table_observations,
     )
     layout = segment_page(
         page,

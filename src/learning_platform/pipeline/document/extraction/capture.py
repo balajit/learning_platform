@@ -750,17 +750,23 @@ def _table_records(
     warnings: list[str],
     raw_blocks: Sequence[Mapping[str, Any]],
     limits: ExtractionLimits | None = None,
+    regions_override: Sequence[dict] | None = None,
+    observations_override: Sequence[dict] | None = None,
 ) -> tuple[list[RawTable], ExtractionCoverage]:
     try:
-        from learning_platform.pipeline.document.tables import inspect_table_regions
-
         if not hasattr(page, "find_tables"):
             return [], ExtractionCoverage(
                 facet="tables", status=CoverageStatus.UNSUPPORTED,
                 detail="Page.find_tables is unavailable",
             )
 
-        regions, observations = inspect_table_regions(page, raise_errors=True)
+        if regions_override is None or observations_override is None:
+            from learning_platform.pipeline.document.tables import inspect_table_regions
+
+            regions, observations = inspect_table_regions(page, raise_errors=True)
+        else:
+            regions = list(regions_override)
+            observations = list(observations_override)
         setattr(page, "_table_regions_cache", list(regions))
         setattr(page, "_table_observations_cache", list(observations))
         if limits is not None and limits.max_table_candidates is not None:
@@ -875,6 +881,8 @@ def capture_page(
     page_number: int | None = None,
     *,
     limits: ExtractionLimits | None = None,
+    table_regions_override: Sequence[dict] | None = None,
+    table_observations_override: Sequence[dict] | None = None,
 ) -> PageExtractionContext:
     """Capture coordinated native page inputs and immutable evidence.
 
@@ -958,6 +966,7 @@ def capture_page(
                                                 page_number, warnings)
     tables, table_coverage = _table_records(
         page, document_id, page_number, "pending", warnings, raw_blocks, limits,
+        table_regions_override, table_observations_override,
     )
 
     identity_payload = {

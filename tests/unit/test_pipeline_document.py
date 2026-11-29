@@ -606,6 +606,67 @@ def test_ocr_region_admission_refuses_before_provider_and_render() -> None:
     assert out.resource_failures[0]["stage"] == "ocr_admission"
 
 
+def test_ocr_admission_refusal_skips_default_factory_and_renderer(monkeypatch) -> None:
+    from unittest.mock import patch
+
+    from learning_platform.pipeline.document.detect import detect_page
+    from learning_platform.pipeline.document.extraction import ExtractionLimits
+    from learning_platform.pipeline.document.segment import segment_page
+
+    doc, page = _textless_page_with_image(["Default refusal"])
+    try:
+        layout = segment_page(page)
+        with (
+            patch(
+                "learning_platform.pipeline.document.ocr_provider.TorchRapidOcrProvider",
+                side_effect=AssertionError("default OCR provider was constructed"),
+            ) as factory,
+            patch.object(page, "get_pixmap", wraps=page.get_pixmap) as renderer,
+        ):
+            out = detect_page(layout, page, limits=ExtractionLimits(max_ocr_regions=0))
+    finally:
+        doc.close()
+
+    assert factory.call_count == 0
+    assert renderer.call_count == 0
+    assert len(out.ocr_region_outcomes) == 1
+    assert out.ocr_region_outcomes[0]["status"] == "unresolved"
+
+
+def test_partial_native_coverage_never_promotes_to_native_only() -> None:
+    import fitz
+
+    from learning_platform.pipeline.document.detect import _ocr_textless_pages
+    from learning_platform.pipeline.document.models import Block, BlockKind, Column, Line, PageLayout, Span
+
+    doc = fitz.open()
+    page = doc.new_page(width=200, height=200)
+    layout = PageLayout(
+        page_no=1,
+        width=200.0,
+        height=200.0,
+        columns=[Column(blocks=[
+            Block(kind=BlockKind.FIGURE, bbox=(20.0, 20.0, 180.0, 180.0)),
+            Block(
+                kind=BlockKind.PROSE,
+                bbox=(20.0, 20.0, 172.0, 180.0),
+                lines=[Line(
+                    spans=[Span(text="native", bbox=(20.0, 20.0, 172.0, 180.0))],
+                    bbox=(20.0, 20.0, 172.0, 180.0),
+                )],
+            ),
+        ])],
+    )
+    try:
+        _ocr_textless_pages(layout, page, _StubOcr([]))
+    finally:
+        doc.close()
+
+    assert layout.ocr_region_outcomes
+    assert layout.ocr_region_outcomes[0]["reconciliation"] == "unresolved"
+    assert "partial native coverage" in layout.ocr_region_outcomes[0]["detail"]
+
+
 def test_live_torch_ocr_smoke() -> None:
     import os
 
@@ -1481,6 +1542,10 @@ def test_attach_book_certifies_repository_page_evidence(tmp_path) -> None:
     assert result == 1
     assert saved_documents[0].metadata.extraction.page_count == 1
     assert saved_documents[0].metadata.extraction.completeness_report_id
+    assert saved_documents[0].metadata.extraction.certification_status == "unavailable"
+    assert saved_documents[0].metadata.extraction.completeness_report[
+        "certification_status"
+    ] == "unavailable"
 
 
 # ── D1 PUA hygiene: private-use codepoints never served raw ──

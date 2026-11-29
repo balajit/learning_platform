@@ -26,6 +26,7 @@ from learning_platform.pipeline.document.extraction import (
     build_extraction_archive,
     load_extraction_archive,
 )
+from learning_platform.pipeline.document.extraction.models import DOCUMENT_FACETS, ExtractionFailure
 
 if TYPE_CHECKING:
     from uuid import UUID
@@ -154,6 +155,12 @@ def _archive_binding(
             )),
         })
     else:
+        capture_failure = ExtractionFailure(
+            code="DOCUMENT_CAPTURE_FAILED",
+            stage="document_capture",
+            message="document-level capture failed; document facets are unavailable",
+            recoverable=False,
+        )
         evidence = DocumentExtraction(
             document_id=str(document_id),
             page_count=page_count,
@@ -161,14 +168,22 @@ def _archive_binding(
             provider=(evidence_pages[0].provider if evidence_pages else "pymupdf"),
             provider_version=(evidence_pages[0].provider_version if evidence_pages else None),
             engine_version=(evidence_pages[0].engine_version if evidence_pages else None),
-            coverage=(ExtractionCoverage(
-                facet="pages",
-                status=(
-                    "observed" if len(evidence_pages) == page_count else
-                    "partial" if evidence_pages else "failed"
+            coverage=(
+                *(ExtractionCoverage(
+                    facet=facet,
+                    status="failed",
+                    detail="document-level capture failed",
+                ) for facet in DOCUMENT_FACETS),
+                ExtractionCoverage(
+                    facet="pages",
+                    status=(
+                        "observed" if len(evidence_pages) == page_count else
+                        "partial" if evidence_pages else "failed"
+                    ),
+                    detail=f"{len(evidence_pages)} of {page_count} pages captured",
                 ),
-                detail=f"{len(evidence_pages)} of {page_count} pages captured",
-            ),),
+            ),
+            failures=(capture_failure,),
         )
     ocr_by_page = {page.page_number: page.ocr_regions for page in evidence_pages}
     if ocr_by_page:
@@ -236,6 +251,7 @@ def _archive_binding(
         source_sha256=archive.manifest.source_sha256 or "",
         extraction_schema_version=archive.manifest.extraction_schema_version,
         extraction_status=completeness.status,
+        certification_status="unavailable",
         page_count=page_count,
         page_geometries=page_bindings,
         completeness=completeness,
@@ -391,6 +407,8 @@ async def attach_book(
             "completeness_report": {
                 "extraction_status": completeness_report.extraction_status.value,
                 "projection_status": completeness_report.projection_status.value,
+                "certification_status": completeness_report.certification_status.value,
+                "census_status": completeness_report.census_status,
                 "native_inventory": completeness_report.native_inventory,
                 "archived_inventory": completeness_report.archived_inventory,
                 "normalized_inventory": completeness_report.normalized_inventory,
@@ -401,6 +419,11 @@ async def attach_book(
                 "finding_count": len(completeness_report.findings),
             },
             "extraction_status": completeness_report.extraction_status.value,
+            "certification_status": completeness_report.certification_status.value,
+            "completeness": extraction_binding.completeness.model_copy(update={
+                "certification_status": completeness_report.certification_status.value,
+                "census_status": completeness_report.census_status,
+            }),
         })
 
     # Stable ids: every builder that processes these layouts (book attach

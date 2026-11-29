@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import logging
 import re
 from typing import Protocol
@@ -1169,6 +1170,21 @@ def _ocr_textless_pages(
         voids = []
     native_figures = [figure for figure in figures if figure not in eligible_voids]
     for figure in native_figures:
+        figure_box = tuple(float(value) for value in figure.bbox)
+        if (
+            len(figure_box) != 4
+            or not all(math.isfinite(value) for value in figure_box)
+            or figure_box[2] <= figure_box[0]
+            or figure_box[3] <= figure_box[1]
+        ):
+            outcomes.append(_ocr_outcome(
+                figure,
+                "unresolved",
+                "unresolved",
+                native_text="",
+                detail="invalid image-region geometry; native coverage is unavailable",
+            ))
+            continue
         native_text = " ".join(
             line.text
             for block in layout.blocks_in_order()
@@ -1191,7 +1207,16 @@ def _ocr_textless_pages(
             if _overlap(line.bbox, figure.bbox) > 0.0
         ]
         covered_area = _union_area(covered_rects)
-        if figure_area > 0.0 and covered_area / figure_area < 0.95:
+        # Area is diagnostic evidence, not a semantic shortcut. Native-only
+        # is permitted only when valid native rectangles cover the complete
+        # image region; any non-zero uncovered area remains unresolved until
+        # a qualified subregion OCR contract exists.
+        complete_native_coverage = (
+            figure_area > 0.0
+            and covered_area >= figure_area
+            and abs(covered_area - figure_area) <= max(1e-6, figure_area * 1e-9)
+        )
+        if not complete_native_coverage:
             outcomes.append(_ocr_outcome(
                 figure,
                 "unresolved",

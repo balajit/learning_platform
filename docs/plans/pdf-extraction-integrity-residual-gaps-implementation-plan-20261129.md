@@ -140,7 +140,7 @@ The 39-node approved baseline was executed against the 1,628-node fast-tier popu
 - `max_math_depth` remains a separately tracked follow-up outside R1–R4.
 - The R0 review updates documentation only. No implementation authorization is conferred by these entry conditions.
 
-### R1 — OCR contract and resource-boundary qualification — DEFERRED / NEXT PRIORITY
+### R1 — OCR contract and resource-boundary qualification — IN PROGRESS / PREREQUISITES PARTIAL
 
 **Sequencing:** blocked until the core-PDF gates R0, R2, and R3 are complete. When unblocked, this is the next implementation priority.
 
@@ -165,9 +165,9 @@ The 39-node approved baseline was executed against the 1,628-node fast-tier popu
 - Classify each extraction limit as pre-allocation admission, pre-provider admission, bounded iteration, or post-materialization detection. Update names/docs where the current behavior is not admission control.
 - For limits that cannot move before PyMuPDF materialization, preserve typed failures and document the provider boundary rather than claiming stronger enforcement.
 
-**Gate:** actual provider output validates and serializes; refusal tests prove no expensive work for refused OCR; the report accurately describes every limit boundary. This gate is intentionally not pursued during the core-PDF phase.
+**Gate:** actual provider output validates and serializes; refusal tests prove no expensive work for refused OCR; the report accurately describes every limit boundary. Focused OCR targets now execute explicitly with the slow marker override, but the complete runner/archive round-trip and constructor/render spies remain outstanding.
 
-### R2 — Completeness certification and document-facet failure semantics
+### R2 — Completeness certification and document-facet failure semantics — PARTIAL / CORE STATUS IMPLEMENTED
 
 **Files/functions:**
 
@@ -192,7 +192,9 @@ The 39-node approved baseline was executed against the 1,628-node fast-tier popu
 
 **Gate:** census unavailability is visible in the authoritative certification status; document-capture failures enumerate omitted facets; all transitions preserve stable identity/disposition accounting.
 
-### R3 — Table evidence continuity and discovery ownership
+**Execution result (2026-11-29):** The certification dimension is now persisted in `ExtractionCompleteness`, `ExtractionBinding`, `CompletenessReport`, and canonical extraction metadata. Unavailable census evidence derives `certification_status=unavailable`; only complete extraction and projection with a succeeded census derive `certified`. Document-capture fallback now records one typed `DOCUMENT_CAPTURE_FAILED` failure and failed coverage for every declared document facet. The R2 focused pre-change baseline was 37 passed tests; the post-change completeness/verification suite is 40 passed, and attach/fallback propagation assertions pass. R2 remains **PARTIAL** because the authoritative `max_pages` contract has not yet been resolved between document capture and runner unit admission; the existing one-to-many/many-to-one lineage tests pass.
+
+### R3 — Table evidence continuity and discovery ownership — PARTIAL / DISCOVERY SEAM IMPLEMENTED
 
 **Files/functions:**
 
@@ -220,7 +222,9 @@ The 39-node approved baseline was executed against the 1,628-node fast-tier popu
 
 **Gate:** each supported path has an explicit invocation budget and the exact detector candidate lineage is proven through canonical emission.
 
-### R4 — Conservative partial native/OCR policy — DEFERRED / OCR PRIORITY PHASE
+**Execution result (2026-11-29):** `extract_page_layout()` now passes its precomputed page-scoped table regions and strategy observations into `capture_page()` through an explicit seam, preventing redundant discovery while preserving the normal runner’s single capture owner. The R3 pre-change baseline was 32 passed tests; the post-change table/topology/contract/extraction-loop/verification suite is 64 passed. R3 remains **PARTIAL** pending explicit immutable observation-owner identity, per-strategy invocation counters/budgets across every public path, and a real-PDF candidate-lineage assertion through canonical emission.
+
+### R4 — Conservative partial native/OCR policy — IN PROGRESS / NATIVE POLICY IMPLEMENTED
 
 **Sequencing:** the native-PDF portions may be inventoried during R0–R3, but changing the OCR/native certification policy is blocked until R1 is unblocked and the OCR priority phase begins.
 
@@ -239,7 +243,7 @@ The 39-node approved baseline was executed against the 1,628-node fast-tier popu
 - Add invalid/degenerate geometry tests and ensure invalid coverage cannot produce native-only.
 - Ensure unresolved outcomes flow into completeness accounting and canonical status without disappearing in archive binding.
 
-**Gate:** no non-zero uncovered area can become native-only solely from the area threshold. This gate is intentionally carried as an open OCR-related limitation until the OCR priority phase.
+**Gate:** no non-zero uncovered area can become native-only solely from the area threshold. The native decision boundary is implemented and a 95%-coverage regression now remains unresolved; invalid geometry is also unresolved. Full R4 closure remains blocked on the R1 OCR contract and archive/completeness propagation qualification.
 
 ### R5 — Qualification report and closure evidence
 

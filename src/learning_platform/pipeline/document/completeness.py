@@ -31,6 +31,14 @@ class CompletenessStatus(StrEnum):
     FAILED = "failed"
 
 
+class CertificationStatus(StrEnum):
+    """Whether mandatory evidence supports a certification claim."""
+
+    CERTIFIED = "certified"
+    NOT_CERTIFIED = "not_certified"
+    UNAVAILABLE = "unavailable"
+
+
 class CompletenessFinding(dict):
     """JSON-compatible invariant finding with a stable identity."""
 
@@ -55,6 +63,8 @@ class CompletenessReport:
         document_id: str,
         extraction_status: CompletenessStatus,
         projection_status: CompletenessStatus,
+        certification_status: CertificationStatus,
+        census_status: str,
         native_inventory: dict[str, int],
         archived_inventory: dict[str, int],
         normalized_inventory: dict[str, int],
@@ -72,6 +82,8 @@ class CompletenessReport:
         self.document_id = document_id
         self.extraction_status = extraction_status
         self.projection_status = projection_status
+        self.certification_status = certification_status
+        self.census_status = census_status
         self.native_inventory = native_inventory
         self.archived_inventory = archived_inventory
         self.normalized_inventory = normalized_inventory
@@ -103,6 +115,8 @@ class CompletenessReport:
             "document_id": self.document_id,
             "extraction_status": self.extraction_status.value,
             "projection_status": self.projection_status.value,
+            "certification_status": self.certification_status.value,
+            "census_status": self.census_status,
             "native_inventory": self.native_inventory,
             "archived_inventory": self.archived_inventory,
             "normalized_inventory": self.normalized_inventory,
@@ -412,10 +426,20 @@ def verify_completeness(
         else CompletenessStatus.COMPLETE_WITH_WARNINGS if findings
         else CompletenessStatus.COMPLETE
     )
+    certification_status = (
+        CertificationStatus.UNAVAILABLE
+        if census_status != "succeeded"
+        else CertificationStatus.CERTIFIED
+        if extraction_status == CompletenessStatus.COMPLETE
+        and projection_status == CompletenessStatus.COMPLETE
+        else CertificationStatus.NOT_CERTIFIED
+    )
     return CompletenessReport(
         document_id=evidence.document_id,
         extraction_status=extraction_status,
         projection_status=projection_status,
+        certification_status=certification_status,
+        census_status=census_status,
         native_inventory=native,
         archived_inventory=archived,
         normalized_inventory=normalized,
