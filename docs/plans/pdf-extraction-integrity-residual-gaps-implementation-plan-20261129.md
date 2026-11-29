@@ -167,6 +167,8 @@ The 39-node approved baseline was executed against the 1,628-node fast-tier popu
 
 **Gate:** actual provider output validates and serializes; refusal tests prove no expensive work for refused OCR; the report accurately describes every limit boundary. Focused OCR targets now execute explicitly with the slow marker override, but the complete runner/archive round-trip and constructor/render spies remain outstanding.
 
+**Execution result (2026-11-29):** The three exact OCR targets executed with `-o addopts='' -m 'not server'` and passed. Added deterministic low-confidence provider-through-page-evidence/archive round-trip coverage, default-provider-constructor and renderer spies for zero-budget refusal, and explicit one-outcome/one-failure assertions. Resource-limit focused qualification passes. R1 remains **PARTIAL** because the production `_process_unit_pages()` path still needs a non-faked provider fixture and the complete all-limit boundary inventory must be independently persisted.
+
 ### R2 — Completeness certification and document-facet failure semantics — PARTIAL / CORE STATUS IMPLEMENTED
 
 **Files/functions:**
@@ -244,6 +246,8 @@ The 39-node approved baseline was executed against the 1,628-node fast-tier popu
 - Ensure unresolved outcomes flow into completeness accounting and canonical status without disappearing in archive binding.
 
 **Gate:** no non-zero uncovered area can become native-only solely from the area threshold. The native decision boundary is implemented and a 95%-coverage regression now remains unresolved; invalid geometry is also unresolved. Full R4 closure remains blocked on the R1 OCR contract and archive/completeness propagation qualification.
+
+**Execution result (2026-11-29):** Replaced the 0.95 area promotion with complete-valid-coverage admission, retained the exact union-area diagnostic, and added a regression proving 95% native coverage remains unresolved. OCR-focused and resource suites pass. R4 remains **PARTIAL** until R1’s production seam and complete archive/completeness propagation are qualified.
 
 ### R5 — Qualification report and closure evidence
 

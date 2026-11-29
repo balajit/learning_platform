@@ -835,6 +835,54 @@ def test_ocr_outcome_records_confidence_policy_for_low_score() -> None:
     assert dumped["low_confidence_count"] == 1
 
 
+def test_ocr_outcome_round_trips_through_page_evidence_and_archive(tmp_path) -> None:
+    from learning_platform.pipeline.document.detect import detect_page
+    from learning_platform.pipeline.document.extraction import (
+        build_extraction_archive,
+        capture_page,
+        load_extraction_archive,
+        DocumentExtraction,
+    )
+    from learning_platform.pipeline.document.segment import segment_page
+
+    doc, page = _textless_page_with_image(["Round trip OCR"])
+    archive_path = tmp_path / "ocr-archive"
+    try:
+        extraction = capture_page(page, "ocr-round-trip", 1)
+        layout = segment_page(page, extraction_context=extraction)
+        layout = detect_page(layout, page, ocr=_ConfidenceOcrForRoundTrip())
+        outcomes = tuple(
+            __import__(
+                "learning_platform.pipeline.document.extraction",
+                fromlist=["OcrRegionOutcome"],
+            ).OcrRegionOutcome.model_validate(item)
+            for item in layout.ocr_region_outcomes
+        )
+        extraction = extraction.model_copy(update={
+            "evidence": extraction.evidence.model_copy(update={"ocr_regions": outcomes}),
+        })
+        archive = build_extraction_archive(DocumentExtraction(
+            document_id="ocr-round-trip",
+            page_count=1,
+            pages=(extraction.evidence,),
+        ))
+        archive.write(archive_path)
+        reloaded = load_extraction_archive(archive_path)
+    finally:
+        doc.close()
+
+    outcome = reloaded.evidence.pages[0].ocr_regions[0]
+    assert outcome.provider == "_ConfidenceOcrForRoundTrip"
+    assert outcome.confidence_policy == "retain-with-confidence"
+    assert outcome.low_confidence_count == 1
+    assert outcome.confidence_threshold is not None
+
+
+class _ConfidenceOcrForRoundTrip:
+    def ocr_region_with_confidence(self, image_bytes):
+        return [("Round trip OCR", (80, 80, 400, 110), 0.1)]
+
+
 def test_table_lattice_emits_table_node() -> None:
     import fitz
 
