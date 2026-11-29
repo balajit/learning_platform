@@ -57,7 +57,7 @@ After remediation, `git diff --check` was run. Tests and qualification commands 
 
 ## Final commit and remote status
 
-The documentation remediation and closure artifacts were committed as `eb60e9b` and will be pushed to `origin/feat/pdf-extraction-integrity-reconstruction` after this completion-record update. The final verification will confirm the amended commit SHA and synchronized remote tip.
+The documentation remediation and closure artifacts are contained in pushed commit `74301e1fcba1d285298499f9ed5bd6159ba93066` on `origin/feat/pdf-extraction-integrity-reconstruction`. The branch was verified synchronized after the push; any later metadata-only commit would not alter the reviewed contract content.
 
 ## Final recommendation and authorization
 
