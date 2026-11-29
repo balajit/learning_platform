@@ -162,15 +162,15 @@ These are synthetic evidence tests and must use expected records authored indepe
 
 | Finding | Required test assertions |
 | --- | --- |
-| F-13 ownership | Multiple provisional claims for one source atom survive reconciliation; exactly one final cell owner or one explicit non-owner disposition exists; transformations reference permitted word/span slices; partition is disjoint and exhaustive. |
+| F-13 ownership | Multiple provisional claims for one source atom survive reconciliation; exactly one final cell owner or one explicit non-owner disposition exists across the complete reconciliation group; transformations reference permitted word/span slices; partition is disjoint and exhaustive. |
 | F-14 identity | Canonical identity vectors cover equivalent repeated runs, changed source digest, extraction configuration, schema, geometry, and source references. Stable source identity and extraction-instance identity are separately asserted. |
-| F-15 immutability | Mutation attempts against nested evidence tuples, ownership records, mappings, confidence values, topology records, and defensive copies fail or leave the immutable record unchanged; mutable compatibility observations cannot mutate normalized evidence. |
+| F-15 immutability | Mutation attempts against nested evidence tuples, ownership records, mappings, confidence values, topology records, and defensive copies fail or leave the immutable record unchanged; mutating a candidate observation after topology construction cannot change topology or serialized output because topology stores `CandidateObservationSnapshot`, not `TableCandidateObservation`. |
 | F-16 legacy compatibility | Actual current defaults (`valid`, `compatibility_projection`) and field names round-trip; old valid/no-evidence data remains unverified and is not promoted without shadow validation; new schema fields are additive. |
-| F-17 mapping | Normal, explicit-empty, merged-origin/continuation, unresolved, missing, and incompatible physical observations validate bidirectionally with one final physical disposition each. |
+| F-17 mapping | Normal, explicit-empty, merged-origin/continuation, unresolved, missing, and incompatible physical observations validate bidirectionally with one final physical disposition each; merged continuations are logical-coordinate coverage records, never duplicate physical ownership mappings. |
 | F-18 reconciliation | Pairwise cases cover native/lattice, lattice/alignment, matrixed/lattice, inferred/alignment, row-only/multicolumn, equal boundaries, dimension conflicts, missing references, equal detector evidence, and duplicate source claims; candidate ID never resolves an otherwise equal structural tie. |
-| F-19 outcomes | State-transition tests prove mutually exclusive `accepted`, `accepted_unresolved`, `degraded`, and `rejected` predicates and table/page/document/completeness propagation. `terminated_by="completed"` alone cannot yield acceptance. |
+| F-19 outcomes | State-transition tests prove mutually exclusive `accepted`, `accepted_unresolved`, `degraded`, and `rejected` predicates and table/page/document/completeness propagation. `accepted_unresolved` requires complete validation of available evidence; provider/geometry/resource limits that prevent complete validation select `degraded`; `terminated_by="completed"` alone cannot yield acceptance. |
 | F-20 resources | Candidate, boundary, comparison, matrix, validation, serialization, and emission guards terminate deterministically, preserve bounded IDs/references, and prevent successful legacy bypass. |
-| F-21 structural evidence | One shared boundary has one identity, multiple support relationships, one structural disposition, and no content ownership duplication; missing obligations and conflicts remain separate records. |
+| F-21 structural evidence | `ObservedStructuralEvidence` and `MissingStructuralObligation` records have independent identities and required fields; one shared boundary has one identity, multiple support relationships, one structural disposition, and no content ownership duplication; missing obligations cannot validate as observed evidence. |
 | F-22 geometry | No-outer-boundary, one-axis boundary, coincident, fragmented, crossing, partial-region, rotated, zero-area, text-free, and drawing-only cases produce the specified termination and non-inventive outcomes. |
 
 ## Mandatory synthetic scenario fixtures
@@ -179,12 +179,15 @@ The following fixtures are required before implementation qualification:
 
 - **Competing detectors:** one native span, three legitimate candidate claims, preserved provisional assignments, one final owner or unresolved conflict, and no duplicate content ownership.
 - **Shared boundary:** one vertical-rule identity supports two adjacent cells and two candidates through support relationships without duplicate content ownership or structural failure.
-- **Merged header:** one physical header origin covers three logical coordinates, two continuation mappings, one canonical emitted cell, and no duplicate continuation emission.
+- **Merged header:** one physical header origin has one physical mapping, while one origin and two continuation logical-coordinate coverage records cover three coordinates; emit one canonical cell with no duplicate physical or continuation ownership.
 - **Empty versus missing:** observed empty, logical absence, and missing geometry remain three distinct dispositions and values.
 - **Equal-strength conflict:** two candidates with equal evidence and different dimensions are both preserved with a stable conflict identity and unresolved outcome.
 - **Dirty conservation:** a source span removed before projection produces a finding, retains source evidence, and cannot emit a normal successful table.
 - **Resource exhaustion:** an occupancy-over-budget candidate allocates no full matrix, truncates no content, preserves bounded evidence references, and returns deterministic degraded/unresolved output.
 - **Legacy topology:** an old payload with `status="valid"` and no new fields round-trips as an unverified compatibility projection and cannot claim source verification.
+- **Global ownership conflict:** two independently valid candidates claim one source atom for different cells; candidate-local validation is insufficient, and the reconciliation-wide validator must reject one claim or return an unresolved/non-success result.
+- **Immutable snapshot isolation:** mutate a mutable compatibility observation after constructing topology; the topology and canonical serialization remain unchanged because only immutable candidate snapshots are embedded.
+- **Merged mapping:** one physical header observation maps once to an origin cell; one origin and two continuation `LogicalCoordinateCoverage` records cover three coordinates without three physical mappings.
 
 ## Property invariants
 
@@ -196,6 +199,8 @@ assert all(0 <= cell.column < topology.columns for cell in topology.cells)
 assert no_invalid_span_overlap(topology)
 assert every_logical_coordinate_has_one_disposition(topology)
 assert every_physical_observation_has_one_disposition(topology)
+assert every_physical_observation_has_at_most_one_logical_owner(topology)
+assert final_source_ownership_is_unique_across_reconciliation_scope(result)
 assert source_ownership_counts(result) <= 1
 assert conservation_partition_is_exhaustive(result)
 assert reconstruct(page_evidence) == reconstruct(page_evidence)

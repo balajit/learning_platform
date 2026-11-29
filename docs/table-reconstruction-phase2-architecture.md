@@ -363,6 +363,10 @@ Every physical observation is represented, transformed, explicitly empty, unsupp
 Every logical coordinate is a logical cell, merged continuation, explicit logical absence, or unresolved.
 ```
 
+Provisional claims are candidate-specific and may be multiple. Final ownership is reconciliation-wide: the validator uses the complete source-atom universe of the matched candidate group/table, not each candidate independently. A source atom claimed by two otherwise valid candidates cannot receive two final cell owners; reconciliation must reject one claim or produce an unresolved/non-success result.
+
+For merged cells, physical ownership and logical coverage are separate relations. One physical observation maps to at most one logical origin owner. The origin cell then covers additional coordinates through logical-coordinate coverage records marked `continuation`; those records do not create additional physical-observation mappings or duplicate canonical cells.
+
 The existing `snapshot_ink()` and `audit_ink()` reports are reusable accounting primitives. They must be supplemented by a topology-level disposition validator and an emission gate:
 
 - Clean conservation plus valid structure permits normal successful emission.
@@ -374,10 +378,19 @@ The existing `snapshot_ink()` and `audit_ink()` reports are reusable accounting 
 
 The emission boundary consumes a validated topology result with one of four outcomes:
 
+Outcome selection is ordered and mutually exclusive:
+
+1. If ownership, conservation, topology, mapping, or projection safety fails, select `rejected`.
+2. Otherwise, if provider, geometry, resource, or serialization limits prevented complete validation or qualification, select `degraded`.
+3. Otherwise, if validation of all available evidence completed and only explicitly non-required unresolved positions remain safely representable, select `accepted_unresolved`.
+4. Otherwise, select `accepted` only when source verification is explicit, all required evidence is complete, and compatibility shadow comparison agrees.
+
+The order is normative. A resource or provider limitation cannot be `accepted_unresolved` merely because the currently retained records look internally clean; incomplete validation is `degraded`.
+
 | Outcome | Mutually exclusive predicate | Canonical behavior | Table/page/document/completeness behavior |
 | --- | --- | --- | --- |
 | `accepted` | Topology valid; `source_verification="verified"`; all candidate-scope content atoms have exactly one final cell owner; physical/logical mappings are exhaustive; no unresolved required evidence; compatibility shadow comparison agrees. | Emit normal canonical table only. | Table and page may count as successful; document completion may count it as represented. |
-| `accepted_unresolved` | Topology and content conservation are clean; every unresolved position/evidence record is explicit and non-required for safe projection; no atom has duplicate/lost ownership. | Emit a visibly unresolved table with affected-cell metadata; never invent values or emit covered continuations. | Table is emitted but non-success; page/document cannot claim complete table reconstruction; completeness records unresolved positions separately. |
+| `accepted_unresolved` | Validation of all available evidence completed; topology and content conservation are clean; every unresolved position/evidence record is explicit and non-required for safe projection; no atom has duplicate/lost ownership. | Emit a visibly unresolved table with affected-cell metadata; never invent values or emit covered continuations. | Table is emitted but non-success; page/document cannot claim complete table reconstruction; completeness records unresolved positions separately. |
 | `degraded` | Content and mappings remain attributable, but geometry/provider/resource limitations prevent complete validation or qualification. | Emit only a marked degraded diagnostic/table projection when it preserves source and uncertainty; otherwise use rejected. | Page/document remain non-success; completeness records unsupported/failed/unresolved dispositions. |
 | `rejected` | Any dirty conservation, duplicate/lost content, invalid topology, unresolved required ownership, incompatible mapping, legacy/topology mismatch, or unsafe resource violation. | No successful canonical table; leave source content in flow and preserve a rejected diagnostic. | Page/document remain non-success for this candidate; completeness records rejection and retained source evidence. |
 

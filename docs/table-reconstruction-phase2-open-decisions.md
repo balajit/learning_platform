@@ -224,6 +224,41 @@ The following records make OD1–OD13 explicit. A recommendation is not approval
 - **Required tests:** All edge cases listed in the architecture, including zero-area and partial-region source atoms.
 - **Owner approval:** Required.
 
+### OD24 — Immutable topology candidate snapshots
+
+- **Problem:** A tuple of mutable `TableCandidateObservation` objects is not a deeply immutable topology field.
+- **Recommended decision:** Store only immutable `CandidateObservationSnapshot` records or candidate IDs/references in `TableTopology`; retain mutable compatibility observations outside the immutable contract.
+- **Required tests:** Mutate an operational observation after topology construction and prove topology and serialization are unchanged.
+- **Owner approval:** Required.
+
+### OD25 — Reconciliation-wide final ownership
+
+- **Problem:** Candidate-local ownership validation could allow two independently valid candidates to finalize the same source atom.
+- **Recommended decision:** Define one `ownership_scope_id` per reconciliation group/table and validate final source dispositions globally across that universe. Provisional claims remain candidate-specific.
+- **Required tests:** Two valid competing candidates claiming one atom for different cells must reject one claim or remain unresolved; both cannot finalize.
+- **Owner approval:** Required.
+
+### OD26 — Physical ownership versus logical coverage
+
+- **Problem:** A merged physical observation cannot have one mapping per continuation coordinate without violating one-final-mapping semantics.
+- **Recommended decision:** Map one physical observation to one logical origin at most; represent span continuations with `LogicalCoordinateCoverage` records that do not claim physical ownership.
+- **Required tests:** Three-coordinate merged header with one physical mapping and one origin/two continuation coverage records.
+- **Owner approval:** Required.
+
+### OD27 — Canonical outcome precedence
+
+- **Problem:** Clean unresolved evidence and incomplete provider/geometry/resource validation could otherwise satisfy both `accepted_unresolved` and `degraded`.
+- **Recommended decision:** Apply outcome order: rejection for unsafe/dirty state, degradation for incomplete validation/qualification, accepted-unresolved for completed validation with only non-required unresolved positions, and accepted only for complete verified evidence.
+- **Required tests:** Boundary conditions proving each input selects exactly one outcome.
+- **Owner approval:** Required.
+
+### OD28 — Structural evidence and missing-obligation records
+
+- **Problem:** Structural evidence and missing obligations were described but not fully represented as immutable records.
+- **Recommended decision:** Add `ObservedStructuralEvidence`, `MissingStructuralObligation`, and `StructuralSupport` records with independent identities, dispositions, expected geometry, source scope, and support relationships.
+- **Required tests:** Missing obligations cannot appear in observed evidence; shared support cannot create duplicate structural or content ownership.
+- **Owner approval:** Required.
+
 ## OD1 — Exact evidence model placement
 
 **Question:** Should structured boundary and candidate evidence live directly in `models.py`/`TableCandidateObservation`, in `table_topology.py`, or in a small focused evidence module?
@@ -344,7 +379,7 @@ The following records make OD1–OD13 explicit. A recommendation is not approval
 
 ## Recommended approval set
 
-Before implementation, approve OD2–OD23, including the source ownership, identity, immutability, legacy compatibility, mapping, reconciliation, outcome, resource, structural partition, and geometry contracts. OD1 can remain an implementation-time boundary decision if no new module is needed; if a new module is proposed, return for approval before adding it.
+Before implementation, approve OD2–OD28, including the source ownership, identity, immutability, legacy compatibility, mapping, reconciliation, outcome, resource, structural partition, geometry, snapshot, global-ownership, and coverage contracts. OD1 can remain an implementation-time boundary decision if no new module is needed; if a new module is proposed, return for approval before adding it.
 
 ## Explicit unresolved assumptions
 

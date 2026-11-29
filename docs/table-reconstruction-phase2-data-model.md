@@ -378,6 +378,22 @@ class TableReconciliation:
     agreements: tuple[str, ...] = ()
     missing_evidence: tuple[str, ...] = ()
     status: str = "unresolved"
+
+
+@dataclass(frozen=True, slots=True)
+class CandidateObservationSnapshot:
+    """Immutable candidate summary stored by topology, not the mutable compatibility model."""
+
+    candidate_id: str
+    detector: str
+    strategy: str
+    status: TableCandidateStatus
+    bbox: BBox | None = None
+    rows: int = 0
+    columns: int = 0
+    source_reference_ids: tuple[str, ...] = ()
+    boundary_ids: tuple[str, ...] = ()
+    diagnostics: tuple[str, ...] = ()
 ```
 
 The reconciliation record belongs inside or alongside `TableTopology` and must serialize deterministically. Candidate IDs are stable and sorted for equivalent evidence sets.
@@ -401,7 +417,7 @@ class TableTopology:
     coordinate_dispositions: tuple[tuple[int, int, str], ...] = ()
     physical_dispositions: tuple[tuple[int, int, str], ...] = ()
     boundary_evidence: tuple[TableBoundaryEvidence, ...] = ()
-    candidate_observations: tuple[TableCandidateObservation, ...] = ()
+    candidate_observations: tuple[CandidateObservationSnapshot, ...] = ()
     reconciliation: TableReconciliation | None = None
     content_conservation: str = "unresolved"
     confidence: ConfidenceVector = ConfidenceVector()
@@ -411,6 +427,9 @@ class TableTopology:
     source_verification: str = "not_verified"
     ownership_assignments: tuple["SourceOwnershipAssignment", ...] = ()
     physical_logical_mappings: tuple["PhysicalLogicalMapping", ...] = ()
+    logical_coordinate_coverage: tuple["LogicalCoordinateCoverage", ...] = ()
+    observed_structural_evidence: tuple["ObservedStructuralEvidence", ...] = ()
+    missing_structural_obligations: tuple["MissingStructuralObligation", ...] = ()
 ```
 
 The exact Pydantic/dataclass boundary must follow the existing module style. The example is a contract sketch, not copy-paste implementation. `status="valid"` and `observation_status="compatibility_projection"` retain their existing constructor and serialization meanings; they do not imply source verification. New `canonical_outcome="rejected"` and `source_verification="not_verified"` make that distinction explicit for additive records.
@@ -432,6 +451,7 @@ class OwnershipDisposition(StrEnum):
 @dataclass(frozen=True, slots=True)
 class SourceOwnershipAssignment:
     assignment_id: str
+    ownership_scope_id: str
     source_atom_id: str
     candidate_id: str
     logical_cell_id: str | None
@@ -455,9 +475,19 @@ class PhysicalLogicalMapping:
     mapping_id: str
     physical_observation_id: str
     logical_cell_id: str | None
-    role: Literal["origin", "continuation", "empty", "unresolved", "unsupported"]
+    role: Literal["origin", "empty", "unresolved", "unsupported"]
     disposition: TableDisposition
     source_reference_ids: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class LogicalCoordinateCoverage:
+    coverage_id: str
+    logical_cell_id: str
+    row: int
+    column: int
+    role: Literal["origin", "continuation", "explicit_absence", "unresolved"]
+    physical_observation_ids: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -468,18 +498,51 @@ class StructuralSupport:
     boundary_id: str | None = None
     logical_cell_id: str | None = None
     role: Literal["boundary", "cell_edge", "candidate", "diagnostic"] = "diagnostic"
+
+
+class StructuralDisposition(StrEnum):
+    OBSERVED_SUPPORT = "observed_support"
+    CONFLICTED = "conflicted"
+    UNSUPPORTED = "unsupported"
+
+
+@dataclass(frozen=True, slots=True)
+class ObservedStructuralEvidence:
+    evidence_id: str
+    kind: TableEvidenceKind
+    detector: str
+    page_id: str
+    coordinate_system: str
+    bbox: BBox | None = None
+    source_reference_ids: tuple[str, ...] = ()
+    disposition: StructuralDisposition = StructuralDisposition.OBSERVED_SUPPORT
+    support_ids: tuple[str, ...] = ()
+    conflict_ids: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class MissingStructuralObligation:
+    obligation_id: str
+    candidate_id: str
+    axis: Literal["x", "y", "both"]
+    expected_start: float | None
+    expected_end: float | None
+    expected_coordinate: float | None
+    reason: str
+    source_scope_ids: tuple[str, ...] = ()
+    related_evidence_ids: tuple[str, ...] = ()
 ```
 
 Lifecycle rules are strict:
 
 1. A source atom may have zero or more `PROVISIONAL_CLAIM` records, including claims from competing candidates.
 2. Reconciliation preserves every claim and records the winning, rejected, or unresolved relationship; it never deletes a claim.
-3. A final topology has exactly one final disposition for every source atom in its candidate scope. Only `FINAL_CELL_OWNER` names a logical cell, and it names exactly one cell.
+    3. A final reconciled topology has exactly one final disposition for every source atom in its reconciliation-wide `ownership_scope_id`. Candidate-local claims are not final ownership. Only `FINAL_CELL_OWNER` names a logical cell, and it names exactly one cell.
 4. `EXPLICITLY_UNASSIGNED_FLOW`, `EXPLICITLY_UNRESOLVED`, `EXTRACTION_FAILED`, and `EXPLICITLY_REJECTED` have no logical cell owner and require a reason.
 5. A transformed or partitioned atom references its parent and a permitted existing word/span slice; arbitrary character-level splitting is invalid.
 6. Final assignment IDs are canonical hashes of candidate, source atom, logical cell, disposition, transformation, and schema fields. Duplicate final assignments are validation failures, not deduplicated silently.
 
-The ownership validator independently checks that the final assignment relation is disjoint and exhaustive over the candidate's source-atom universe, while allowing provisional claims and structural support to be shared.
+The ownership validator independently checks that the final assignment relation is disjoint and exhaustive over the complete reconciliation group's source-atom universe, while allowing provisional claims and structural support to be shared. Two candidates that independently appear valid but claim the same atom for different cells therefore fail global validation unless reconciliation rejects one claim or produces an explicit unresolved/rejected outcome.
 
 ## Physical-to-logical mapping
 
@@ -489,7 +552,7 @@ The mapping must be explicit in both directions:
 source reference → physical observation → logical cell origin/continuation → canonical cell
 ```
 
-The authoritative reverse mapping is the `physical_logical_mappings` index. `PhysicalTableCell.logical_owner` is a denormalized, serialized convenience field and must equal the corresponding index entry. Every physical observation has exactly one final mapping disposition. A represented physical observation has exactly one logical origin or continuation owner; an explicit empty observation maps to its coordinate disposition without content ownership; unsupported, failed, and unresolved observations have no logical owner. Every logical cell's `physical_cells` must resolve to existing observations, and every span continuation must point to the origin cell's `cell_id`. Missing physical evidence cannot be fabricated: a logical reference without a physical observation is valid only with an unresolved mapping and a non-accepted outcome.
+The authoritative reverse mapping is the `physical_logical_mappings` index. `PhysicalTableCell.logical_owner` is a denormalized, serialized convenience field and must equal the corresponding single mapping entry. Every physical observation has exactly one final mapping disposition and at most one logical-cell owner. Logical coordinate coverage is a separate `LogicalCoordinateCoverage` relation: a single physical observation may map to one logical origin cell, while that logical cell covers multiple coordinates through one origin coverage record and continuation coverage records that do not claim additional physical ownership. An explicit empty observation maps to its coordinate disposition without content ownership; unsupported, failed, and unresolved observations have no logical owner. Every logical cell's `physical_cells` must resolve to existing observations, and every continuation coordinate must point to the origin cell's `cell_id`. Missing physical evidence cannot be fabricated: a logical reference without a physical observation is valid only with unresolved coverage and a non-accepted outcome.
 
 Examples:
 
@@ -497,7 +560,7 @@ Examples:
 | --- | --- | --- | --- |
 | Normal populated cell | `represented` | One `origin` owner | One canonical cell with exclusive content assignments. |
 | Observed empty cell | `explicit_empty` | Coordinate owner with `empty` role | Emit explicit empty only when physical evidence supports it. |
-| Three-column merged header | One physical origin plus two continuation mappings | One origin cell and two continuation coordinates | Emit one canonical header cell; never emit continuation cells separately. |
+| Three-column merged header | One physical observation with one `origin` mapping | One origin coverage plus two `continuation` coverage records | Emit one canonical header cell; never emit continuation cells separately or assign the physical observation three times. |
 | Missing geometry | `unresolved` | No owner, `unresolved` role | Non-accepted outcome with preserved finding. |
 
 ## Content ownership versus structural support

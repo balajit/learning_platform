@@ -143,10 +143,13 @@ The T01–T24 strategy now distinguishes successful reconstruction from safe deg
 - The four named failure causes remain hypotheses pending WP0.
 - Successful support for rotated, nested, cross-page, shaded, and scanned tables remains deferred or explicitly degraded.
 - The final placement of evidence/reconstruction/reconciliation code must preserve independent contracts and must not turn `table_topology.py` into a coupled table-building subsystem.
+- The final candidate snapshot versus candidate-reference representation remains an implementation boundary decision.
+- Final ownership scope must be bound to the existing reconciliation-group lifecycle.
+- Final serialized page/document output budgets remain subject to measurable WP0 limits.
 
 ## Review disposition
 
-The F1–F9 design corrections and F-13–F-22 corrections are documented, but implementation remains unauthorized. The user must approve the remaining owner decisions, OD2–OD23, before any source changes begin.
+The F1–F9, F-13–F-22, and F-23–F-27 design corrections are documented, but implementation remains unauthorized. The user must approve the remaining owner decisions, OD2–OD28, before any source changes begin.
 
 ## Second-review findings F-13 through F-22
 
@@ -344,6 +347,88 @@ A candidate requests more than 100,000 occupancy coordinates. No full matrix is 
 
 An old payload has `status="valid"` and no new evidence fields. It round-trips with historical fields unchanged, is interpreted as `compatibility_projection` with `source_verification="not_verified"`, and cannot claim source verification or `accepted` until shadow validation and conservation pass.
 
+## Follow-up findings F-23 through F-27
+
+### F-23 — Mutable compatibility observations embedded in immutable topology
+
+**Severity:** Major / P1.
+
+**Repository evidence:** `TableCandidateObservation` in `document/models.py` is a mutable Pydantic model with nested lists. A tuple of those objects does not provide deep immutability.
+
+**Identified defect:** The previous topology sketch stored `tuple[TableCandidateObservation, ...]`, contradicting the immutable topology contract.
+
+**Required correction:** Store immutable `CandidateObservationSnapshot` records or immutable candidate IDs/references in `TableTopology`. Keep mutable compatibility observations outside the immutable contract and defensively snapshot them at normalization.
+
+**Exact resolution:** `table-reconstruction-phase2-data-model.md` §“Candidate observation extension and immutability boundary” and §“TableTopology additive contract”; test strategy F-15 and immutable-snapshot fixtures; open decision OD24.
+
+**Remaining limitation:** The implementation must choose whether snapshots or IDs are the serialized compatibility boundary.
+
+**Acceptance rationale:** Mutating an operational observation after topology construction cannot alter topology or its serialized representation.
+
+### F-24 — Reconciliation-wide final ownership scope
+
+**Severity:** Major / P1.
+
+**Repository evidence:** Candidate observations intentionally permit competing claims for the same source atom, while the prior ownership rule referred only to a candidate scope.
+
+**Identified defect:** Candidate-local validation could allow two independently valid candidates to finalize different owners for one source atom.
+
+**Required correction:** Add `ownership_scope_id` and validate final dispositions across the complete reconciled candidate group/table source-atom universe. Provisional claims remain candidate-specific; final ownership is global to the reconciliation scope.
+
+**Exact resolution:** `table-reconstruction-phase2-data-model.md` ownership lifecycle; architecture ownership contract; test strategy global-ownership scenario; open decision OD25.
+
+**Remaining limitation:** The implementation must bind reconciliation-group identity to the existing page/table matching lifecycle.
+
+**Acceptance rationale:** Two candidates cannot both finalize the same source atom for different cells.
+
+### F-25 — Physical observation versus logical-coordinate coverage
+
+**Severity:** Major / P1.
+
+**Repository evidence:** The prior `PhysicalLogicalMapping` example allowed origin and continuation roles while also requiring one final mapping per physical observation. The merged-header example did not distinguish physical mapping from coordinate coverage.
+
+**Identified defect:** Reusing one physical observation for multiple continuation mappings would violate one-final-mapping semantics.
+
+**Required correction:** Restrict physical mappings to at most one logical origin/empty/unresolved/unsupported disposition per physical observation. Add `LogicalCoordinateCoverage` for origin and continuation coordinates. A merged header has one physical mapping and one origin plus two continuation coverage records.
+
+**Exact resolution:** `table-reconstruction-phase2-data-model.md` §“Physical-to-logical mapping”; architecture ownership contract; test strategy F-17 merged-mapping fixture; open decision OD26.
+
+**Remaining limitation:** The implementation must preserve the existing origin-only versus explicit-continuation projection convention.
+
+**Acceptance rationale:** Physical ownership, logical coverage, and canonical emission are independently validated without duplicate physical claims.
+
+### F-26 — Canonical outcome precedence
+
+**Severity:** Major / P1.
+
+**Repository evidence:** Clean explicit unresolved evidence and incomplete provider/geometry/resource qualification could previously satisfy both `accepted_unresolved` and `degraded` descriptions.
+
+**Identified defect:** Outcome predicates were not mechanically disjoint at their boundary.
+
+**Required correction:** Apply ordered selection: unsafe/dirty state → `rejected`; incomplete validation or qualification → `degraded`; completed validation with only non-required unresolved positions → `accepted_unresolved`; complete verified evidence → `accepted`.
+
+**Exact resolution:** `table-reconstruction-phase2-architecture.md` canonical outcome state machine; test strategy F-19 boundary tests; open decision OD27.
+
+**Remaining limitation:** Actual emitter/completeness integration remains unimplemented.
+
+**Acceptance rationale:** The same input cannot satisfy two outcome predicates when the normative decision order is applied.
+
+### F-27 — Structural evidence and missing-obligation record contracts
+
+**Severity:** Major / P1.
+
+**Repository evidence:** The design named `ObservedStructuralEvidence`, `MissingStructuralObligations`, and `StructuralSupport`, but only `StructuralSupport` had a concrete record sketch.
+
+**Identified defect:** Observed structural identities and missing obligations were not independently representable or type-validated.
+
+**Required correction:** Define immutable `ObservedStructuralEvidence`, `MissingStructuralObligation`, and `StructuralSupport` records with identities, dispositions, geometry, source scope, support relations, and validation rules preventing missing records from entering the observed universe.
+
+**Exact resolution:** `table-reconstruction-phase2-data-model.md` structural evidence contracts and additive topology fields; architecture conservation contract; test strategy F-21; open decision OD28.
+
+**Remaining limitation:** Final module placement remains subject to OD1 and implementation import-boundary review.
+
+**Acceptance rationale:** Structural identity, missing obligations, conflicts, unsupported states, and shared support are independently serializable and testable.
+
 ## F-13–F-22 traceability matrix
 
 | Finding | Severity | Resolution artifacts/locations | Remaining limitation | Disposition |
@@ -358,3 +443,13 @@ An old payload has `status="valid"` and no new evidence fields. It round-trips w
 | F-20 | Major/P1 | Architecture stage budgets; implementation dependencies; OD21; limit tests | Final measured budgets | Resolved in design; WP0/owner-gated. |
 | F-21 | Major/P1 | Data model separate structural universes; OD22; sharing tests | Support-role module placement | Resolved in design; implementation-gated. |
 | F-22 | Major/P2 | Architecture edge-case table; OD23; geometry tests | Helper tolerance/fixture binding | Resolved in design; implementation-gated. |
+
+## F-23–F-27 traceability matrix
+
+| Finding | Severity | Resolution artifacts/locations | Remaining limitation | Disposition |
+| --- | --- | --- | --- | --- |
+| F-23 | Major/P1 | Immutable candidate snapshots; topology contract; OD24; mutation-isolation tests | Snapshot versus ID boundary | Resolved in design; implementation-gated. |
+| F-24 | Major/P1 | Reconciliation-wide ownership scope; global conflict tests; OD25 | Group identity binding | Resolved in design; implementation-gated. |
+| F-25 | Major/P1 | Physical mapping plus logical coverage model; merged-header tests; OD26 | Existing projection convention | Resolved in design; implementation-gated. |
+| F-26 | Major/P1 | Normative outcome precedence; boundary tests; OD27 | Emitter/completeness integration | Resolved in design; implementation-gated. |
+| F-27 | Major/P1 | Concrete structural evidence/obligation records; support tests; OD28 | Final module placement | Resolved in design; implementation-gated. |

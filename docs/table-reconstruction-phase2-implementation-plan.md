@@ -79,7 +79,7 @@ These responsibilities may remain within existing functions/modules. No new pipe
 
 **Work:** add structured boundary evidence, candidate IDs, detector identity, source line/span IDs, physical observation links, and deterministic missing/conflicting evidence records. Preserve existing observation summaries and serialization.
 
-**Acceptance:** direct model tests prove backward-compatible serialization, stable ordering, source-reference validation, and explicit unresolved behavior. Existing table tests remain unchanged and pass.
+**Acceptance:** direct model tests prove backward-compatible serialization, stable ordering, source-reference validation, explicit unresolved behavior, immutable candidate snapshots, global ownership-scope identifiers, physical/logical coverage records, and structural evidence/obligation records. Existing table tests remain unchanged and pass.
 
 **Dependency:** WP0 current baseline. This package defines contracts only; it does not implement detector adapters or reconstruction.
 
@@ -111,7 +111,7 @@ These responsibilities may remain within existing functions/modules. No new pipe
 
 **Work:** reconcile candidate regions by source references and geometry, apply documented precedence, preserve competing candidates, and reject equal-evidence destructive choices. Native physical cells remain distinct from inferred logical merges.
 
-**Acceptance:** detector-agreement, detector-disagreement, equal-confidence, partial-boundary, native-versus-reconstructed, incomplete-source, shared-boundary, and competing-ownership fixtures all produce stable reconciliation records and no silent folding. Candidate IDs order records only; equal structural evidence remains unresolved.
+**Acceptance:** detector-agreement, detector-disagreement, equal-confidence, partial-boundary, native-versus-reconstructed, incomplete-source, shared-boundary, and competing-ownership fixtures all produce stable reconciliation records and no silent folding. Final ownership is validated across the complete reconciliation group, candidate IDs order records only, and equal structural evidence remains unresolved.
 
 **Dependency:** WP3 provisional topology output, WP1 identity/ownership contracts, and WP8 comparison-budget interfaces.
 
@@ -121,7 +121,7 @@ These responsibilities may remain within existing functions/modules. No new pipe
 
 **Work:** promote existing `snapshot_ink()`/`audit_ink()` and topology dispositions into a mandatory gate. Define normal success, degraded success, unresolved, and rejection. Ensure canonical emission cannot report a successful table when source ownership is dirty or a claimed cell lacks source evidence.
 
-**Acceptance:** failure-injection tests prove dropped, duplicate, foreign, moved, overflow, unknown-physical, missing-coordinate, and compatibility-mismatch cases cannot pass as successful tables.
+**Acceptance:** failure-injection tests prove dropped, duplicate, foreign, moved, overflow, unknown-physical, missing-coordinate, and compatibility-mismatch cases cannot pass as successful tables. Outcome selection applies the normative order: rejected for unsafe/dirty state, degraded for incomplete validation/qualification, accepted-unresolved for fully validated non-required ambiguity, and accepted only for complete verified evidence.
 
 **Dependency:** WP3 reconstruction, WP4 reconciliation, and WP8 resource-limit enforcement. This package owns the acceptance gate, not detector selection.
 
