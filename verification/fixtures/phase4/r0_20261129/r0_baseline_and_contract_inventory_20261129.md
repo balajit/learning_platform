@@ -9,10 +9,22 @@ R0 was authorized by the owner after review of the residual-gap plan. This artif
 | Tier | Command/selection | Collected | Status |
 |---|---|---:|---|
 | Fast non-server | `.venv/bin/pytest -q` using configured `not slow and not server` | 1684 selected, 79 deselected | executed |
-| All non-server | `.venv/bin/pytest -q -m 'not server'` | 1751 selected, 12 deselected | terminated at 120s; no valid result |
+| All non-server | `.venv/bin/pytest -q -m 'not server' --tb=short -r fE` | 1751 selected, 12 deselected | executed |
 | Server | `.venv/bin/pytest --collect-only -q -m server` | 12 selected, 1751 deselected | collection only; service prerequisites not qualified |
 
 The default command is intentionally the fast non-server tier, not the full suite. Slow tests are explicitly on-demand. Serial and xdist comparisons must use the same tier and marker expression.
+
+## All-non-server result
+
+```text
+21 failed, 1715 passed, 15 skipped, 12 deselected, 14 warnings
+Duration: 219.82s
+Exit code: 1
+Raw output: all_nonserver_run.txt
+Raw output SHA-256: 8f6d9adadd12e4dfe5c7c95d9e5a74ce654034b5467bb148939cf7fca7115dd9
+```
+
+The exact 21 failure nodes are in `all_nonserver_failure_nodes.txt`. All 21 are contained in the owner-authorized 39-node `origin/main` baseline; no all-non-server current-only failure was observed.
 
 ## Fast-tier result
 
@@ -48,7 +60,7 @@ The lockfile contains the intended `pytest-xdist`/`execnet` additions and unrela
 
 ## Focused target selection
 
-The following three OCR-related targets were explicitly collected under `-m 'not server'`: `test_ocr_outcome_records_confidence_policy_for_low_score`, `test_ocr_region_admission_refuses_before_provider_and_render`, and `test_runner_ocr_region_limit_below_exact_and_over`. Selected count: 3. No claim is made here that the targets executed as part of R0.
+The following three OCR-related targets were explicitly collected under `-m 'not server'`: `test_ocr_outcome_records_confidence_policy_for_low_score`, `test_ocr_region_admission_refuses_before_provider_and_render`, and `test_runner_ocr_region_limit_below_exact_and_over`. Selected count: 3. No claim is made here that the targets executed as part of R0 because OCR qualification is explicitly deferred. The existing non-OCR completeness, verification, table-topology, and table-contract focused selection collected 69 nodes under `-m 'not server'`; exact IDs are in `table_status_target_nodes.txt`.
 
 ## Contract inventory
 
@@ -62,4 +74,4 @@ Callers and limit classifications are recorded in `callers.txt` and `limit_class
 
 ## Gate decision
 
-**R0: PASS for the owner-authorized fast non-server baseline; PARTIAL for the broader all-non-server tier.** The exact current-state baseline comparison is reproducible against detached `origin/main`, while the broader all-non-server run was terminated at 120s before producing a valid result. R1–R4 implementation remains unauthorized.
+**R0: PASS for the owner-authorized fast and all-non-server non-server tiers.** The exact current-state baseline comparisons are reproducible against detached `origin/main`; both current failure sets are contained by the 39-node baseline. The server tier remains collection-only because service prerequisites were not qualified, and OCR focused execution remains deferred by the approved OCR sequencing decision. R1–R4 implementation remains unauthorized.
