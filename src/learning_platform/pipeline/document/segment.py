@@ -3359,6 +3359,18 @@ def attach_table_topologies(layout: PageLayout, *, native_tables=()) -> None:
             candidate_evidence_by_id[candidate.candidate_id] = candidate
         except (TypeError, ValueError):
             continue
+
+    def candidate_id_for_bbox(
+        bbox: tuple[float, float, float, float], fallback: str,
+    ) -> str:
+        """Keep the discovery candidate identity through native attachment."""
+        matches = [
+            candidate.candidate_id
+            for candidate in candidate_evidence_by_id.values()
+            if all(abs(float(left) - float(right)) <= 1e-3
+                   for left, right in zip(candidate.bbox, bbox))
+        ]
+        return matches[0] if len(matches) == 1 else fallback
     layout.table_candidate_reconciliation = []
     for candidate_payload in getattr(layout, "table_candidate_evidence", ()) or ():
         try:
@@ -3424,17 +3436,20 @@ def attach_table_topologies(layout: PageLayout, *, native_tables=()) -> None:
             native, ambiguous = native_match(block, remaining)
             if native is not None:
                 remaining.remove(native)
+                attached_candidate_id = candidate_id_for_bbox(
+                    tuple(float(value) for value in block.bbox), candidate_key(native),
+                )
                 topology = topology_from_native_table(
                     native,
                     compatibility_colspans=tuple(block.table_cell_spans),
                     compatibility_rowspans=tuple(block.table_cell_rowspans),
-                    candidate_id=candidate_key(native),
+                    candidate_id=attached_candidate_id,
                     source_methods=("native_table",),
                     candidate_bbox=tuple(float(value) for value in block.bbox),
                 )
                 block.table_topology = reconcile_attached(
                     topology,
-                    candidate_id=candidate_key(native),
+                    candidate_id=attached_candidate_id,
                     source_method="native_table",
                     candidate_bbox=tuple(float(value) for value in block.bbox),
                 ).to_dict()

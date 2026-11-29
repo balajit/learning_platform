@@ -262,6 +262,17 @@ def extract_page_layout(page, abs_path: str,
         table_regions=layout.table_regions,
     )
     layout = verify_layout(abs_path, layout)
+    # PyMuPDF table handles are provider objects used during resolution, not
+    # durable layout evidence. Remove them before the bounded repair loop so
+    # deep-copy snapshots remain deterministic and serializable.
+    table_regions = [
+        {key: value for key, value in region.items() if key != "table"}
+        for region in table_regions
+    ]
+    layout.table_regions = [
+        {key: value for key, value in region.items() if key != "table"}
+        for region in layout.table_regions
+    ]
     first = count_issues(layout)
     history = [{"attempt": 1, "issues": first, "families": [],
                 "blocks": [], "passes": [], "untouched_ok": True, "ink_ok": True,

@@ -174,7 +174,14 @@ def verify_completeness(
         accounting.append(_accounting(
             "native", "census", evidence.document_id, "unavailable", detail,
         ))
-    ocr = {"required": 0, "completed": 0, "failed": 0, "empty": 0, "excluded": 0}
+    ocr = {
+        "required": 0,
+        "completed": 0,
+        "failed": 0,
+        "empty": 0,
+        "excluded": 0,
+        "unresolved": 0,
+    }
     provenance = {"source_backed_nodes": 0, "traceable_nodes": 0, "unresolved_nodes": 0}
     for failure in node_validation_failures or []:
         failed.append(failure)
@@ -257,6 +264,8 @@ def verify_completeness(
                 if key:
                     ocr[key] += 1
                 if outcome.status in {"ocr_failed", "unresolved"}:
+                    if outcome.status == "unresolved":
+                        ocr["unresolved"] += 1
                     unresolved.append({
                         "page": page_number,
                         "region_id": outcome.region_id,

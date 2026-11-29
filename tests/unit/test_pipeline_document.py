@@ -667,6 +667,87 @@ def test_partial_native_coverage_never_promotes_to_native_only() -> None:
     assert "partial native coverage" in layout.ocr_region_outcomes[0]["detail"]
 
 
+def test_complete_and_invalid_native_coverage_follow_decision_table() -> None:
+    import fitz
+
+    from learning_platform.pipeline.document.detect import _ocr_textless_pages
+    from learning_platform.pipeline.document.models import (
+        Block,
+        BlockKind,
+        Column,
+        Line,
+        PageLayout,
+        Span,
+    )
+
+    def outcome(figure_bbox, line_bboxes):
+        doc = fitz.open()
+        page = doc.new_page(width=200, height=200)
+        lines = [
+            Line(
+                spans=[Span(text="native", bbox=bbox)],
+                bbox=bbox,
+            )
+            for bbox in line_bboxes
+        ]
+        layout = PageLayout(
+            page_no=1,
+            width=200.0,
+            height=200.0,
+            columns=[Column(blocks=[
+                Block(kind=BlockKind.FIGURE, bbox=figure_bbox),
+                Block(kind=BlockKind.PROSE, bbox=figure_bbox, lines=lines),
+            ])],
+        )
+        try:
+            _ocr_textless_pages(layout, page, _StubOcr([]))
+            return layout.ocr_region_outcomes[0]
+        finally:
+            doc.close()
+
+    complete = outcome(
+        (20.0, 20.0, 180.0, 180.0),
+        [(20.0, 20.0, 180.0, 180.0)],
+    )
+    overlapping = outcome(
+        (20.0, 20.0, 180.0, 180.0),
+        [(20.0, 20.0, 120.0, 180.0), (80.0, 20.0, 180.0, 180.0)],
+    )
+    invalid = outcome(
+        (180.0, 180.0, 20.0, 20.0),
+        [(20.0, 20.0, 180.0, 180.0)],
+    )
+    zero_coverage = outcome(
+        (20.0, 20.0, 180.0, 180.0),
+        [(0.0, 0.0, 10.0, 10.0)],
+    )
+    non_finite = outcome(
+        (float("nan"), 20.0, 180.0, 180.0),
+        [(20.0, 20.0, 180.0, 180.0)],
+    )
+    zero_area = outcome(
+        (20.0, 20.0, 20.0, 180.0),
+        [(20.0, 20.0, 180.0, 180.0)],
+    )
+    native_text_outside = outcome(
+        (20.0, 20.0, 180.0, 180.0),
+        [(0.0, 0.0, 10.0, 10.0)],
+    )
+    out_of_region = outcome(
+        (20.0, 20.0, 180.0, 180.0),
+        [(190.0, 190.0, 199.0, 199.0)],
+    )
+
+    assert complete["reconciliation"] == "native_only"
+    assert overlapping["reconciliation"] == "native_only"
+    assert invalid["reconciliation"] != "native_only"
+    assert zero_coverage["reconciliation"] != "native_only"
+    assert non_finite["reconciliation"] != "native_only"
+    assert zero_area["reconciliation"] != "native_only"
+    assert native_text_outside["reconciliation"] != "native_only"
+    assert out_of_region["reconciliation"] != "native_only"
+
+
 def test_live_torch_ocr_smoke() -> None:
     import os
 
@@ -952,6 +1033,70 @@ def test_table_lattice_emits_table_node() -> None:
     assert len(tn) == 1
     assert tn[0]["content"]["headers"] == ["H1", "H2"]
     assert tn[0]["content"]["rows"][0]["cells"][0]["content"][0]["text"] == "a"
+
+
+def test_real_pdf_table_candidate_lineage_reaches_canonical_emission(
+    tmp_path, monkeypatch,
+) -> None:
+    import fitz
+
+    from learning_platform.pipeline.document.emit import emit_nodes
+    from learning_platform.pipeline.document.runner import extract_page_layout
+    from learning_platform.pipeline.document import tables as tables_module
+
+    pdf = tmp_path / "lineage.pdf"
+    document = fitz.open()
+    page = document.new_page(width=612, height=792)
+    for x0, x1 in ((72, 200), (200, 328)):
+        for y0, y1 in ((72, 100), (100, 128)):
+            page.draw_rect(fitz.Rect(x0, y0, x1, y1), color=(0, 0, 0), width=1.0)
+    page.insert_text((75, 92), "H1", fontsize=12)
+    page.insert_text((203, 92), "H2", fontsize=12)
+    page.insert_text((75, 120), "a", fontsize=12)
+    page.insert_text((203, 120), "b", fontsize=12)
+    document.save(pdf)
+    document.close()
+
+    calls = []
+    original_inspect = tables_module.inspect_table_regions
+
+    def counted_inspect(*args, **kwargs):
+        calls.append(kwargs.copy())
+        return original_inspect(*args, **kwargs)
+
+    monkeypatch.setattr(tables_module, "inspect_table_regions", counted_inspect)
+    document = fitz.open(pdf)
+    try:
+        layout, _history = extract_page_layout(document[0], str(pdf))
+        nodes = emit_nodes(layout)
+    finally:
+        document.close()
+
+    observations = [
+        item for item in layout.table_candidate_observations
+        if item.status == "accepted"
+    ]
+    tables = [node for node in nodes if node["content"]["type"] == "table"]
+    assert observations
+    assert all(item.observation_owner_id for item in observations)
+    assert all(item.boundary_evidence for item in observations)
+    assert all(item.source_methods == ["native-lines-strict"] for item in observations)
+    assert calls and len(calls) == 1
+    assert tables
+    topology = tables[0]["content"]["metadata"]["table_topology"]
+    assert topology["candidate_bbox"] == [72.0, 72.0, 328.0, 128.0]
+    assert topology["source_methods"]
+    assert all(
+        reference
+        for cell in topology["physical_cells"]
+        for reference in cell.get("source_references", [])
+    )
+    assert any(
+        node["content"]["metadata"]["table_topology"].get("candidate_id")
+        == item.candidate_id
+        for node in tables
+        for item in observations
+    )
 
 
 def test_glyph_images_not_figures() -> None:

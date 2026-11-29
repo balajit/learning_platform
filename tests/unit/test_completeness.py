@@ -445,6 +445,159 @@ def test_completeness_accounts_capture_and_ocr_failures() -> None:
     assert any(item.get("code") == "normalization_failed" for item in report.failed_elements)
 
 
+def test_unresolved_ocr_coverage_survives_archive_reload_and_certification() -> None:
+    from tempfile import TemporaryDirectory
+
+    from learning_platform.pipeline.document.extraction import load_extraction_archive
+
+    page = _page().model_copy(update={
+        "ocr_regions": (OcrRegionOutcome(
+            region_id="ocr-partial",
+            bbox=(0.0, 0.0, 10.0, 10.0),
+            coordinate_system=CoordinateSystem(
+                name="test", origin="top-left", axis_y="down", unit="point",
+            ),
+            status="unresolved",
+            reconciliation="unresolved",
+            source_image_reference="image-1",
+            detail="partial native coverage; OCR contract unavailable",
+        ),),
+    })
+    evidence = DocumentExtraction(document_id="doc-1", page_count=1, pages=(page,))
+    archive = build_extraction_archive(evidence)
+
+    with TemporaryDirectory() as directory:
+        path = __import__("pathlib").Path(directory) / "archive"
+        archive.write(path)
+        reloaded = load_extraction_archive(path)
+
+    report = verify_completeness(
+        reloaded.evidence,
+        [PageLayout(page_no=1)],
+        [],
+        archive=reloaded,
+    )
+
+    assert reloaded.evidence.pages[0].ocr_regions[0].reconciliation == "unresolved"
+    assert any(item["region_id"] == "ocr-partial" for item in report.unresolved_elements)
+    assert report.certification_status != "certified"
+
+
+def test_ambiguous_table_topology_remains_unresolved_in_completeness() -> None:
+    from learning_platform.pipeline.document.models import Block, BlockKind, Column
+
+    page = _page()
+    evidence = DocumentExtraction(document_id="doc-1", page_count=1, pages=(page,))
+    layout = PageLayout(
+        page_no=1,
+        width=100.0,
+        height=100.0,
+        columns=[Column(blocks=[Block(
+            kind=BlockKind.TABLE,
+            bbox=(10.0, 10.0, 90.0, 50.0),
+            table_topology={
+                "status": "unresolved",
+                "outcome": "unresolved",
+                "observation_status": "ambiguous_native_match",
+                "findings": [{
+                    "code": "ambiguous-native-table-match",
+                    "message": "equal native candidates",
+                    "unresolved": True,
+                }],
+            },
+        )])],
+    )
+
+    report = verify_completeness(
+        evidence,
+        [layout],
+        [],
+        archive=build_extraction_archive(evidence),
+    )
+
+    assert any(
+        item.get("invariant") == "table_topology_validation"
+        for item in report.findings
+    )
+    assert any(item.get("table") == "page/1/table/0" for item in report.unresolved_elements)
+    assert report.certification_status != CertificationStatus.CERTIFIED
+
+
+def test_unresolved_ocr_propagates_through_archive_binding_and_canonical_metadata(tmp_path) -> None:
+    import fitz
+    from types import SimpleNamespace
+    from uuid import UUID
+
+    from learning_platform.pipeline.document.structure import _archive_binding
+
+    pdf = tmp_path / "unresolved-ocr.pdf"
+    document = fitz.open()
+    document.new_page(width=100, height=100)
+    document.save(pdf)
+    document.close()
+
+    page = _page().model_copy(update={
+        "ocr_regions": (OcrRegionOutcome(
+            region_id="ocr-binding",
+            bbox=(10.0, 10.0, 90.0, 90.0),
+            coordinate_system=CoordinateSystem(
+                name="test", origin="top-left", axis_y="down", unit="point",
+            ),
+            status="unresolved",
+            reconciliation="unresolved",
+            source_image_reference="image-binding",
+            detail="native coverage is incomplete",
+        ),),
+    })
+    rows = [SimpleNamespace(
+        page_no=1,
+        nodes_json={"extraction": page.model_dump(mode="json")},
+    )]
+
+    binding, archive = _archive_binding(
+        str(pdf), UUID("00000000-0000-0000-0000-000000000001"), rows,
+        [PageLayout(page_no=1, width=100.0, height=100.0)],
+    )
+
+    assert binding is not None
+    assert archive is not None
+    assert binding.certification_status != "certified"
+    assert binding.completeness.certification_status == "unavailable"
+    assert archive.evidence.pages[0].ocr_regions[0].region_id == "ocr-binding"
+
+
+def test_ocr_reconciliation_statuses_remain_disjoint_through_archive_reload() -> None:
+    statuses = (
+        ("native_text_available", "native_only"),
+        ("ocr_completed", "ocr_only"),
+        ("ocr_completed", "both_preserved"),
+        ("ocr_completed", "duplicate_suppressed"),
+        ("unresolved", "unresolved"),
+    )
+    outcomes = tuple(
+        OcrRegionOutcome(
+            region_id=f"ocr-status-{index}",
+            bbox=(float(index), 0.0, float(index + 1), 1.0),
+            coordinate_system=CoordinateSystem(
+                name="test", origin="top-left", axis_y="down", unit="point",
+            ),
+            status=status,
+            reconciliation=reconciliation,
+            source_image_reference=f"image-{index}",
+        )
+        for index, (status, reconciliation) in enumerate(statuses)
+    )
+    page = _page().model_copy(update={"ocr_regions": outcomes})
+    evidence = DocumentExtraction(document_id="doc-1", page_count=1, pages=(page,))
+    archive = build_extraction_archive(evidence)
+    reloaded = archive.evidence.pages[0].ocr_regions
+
+    assert {item.reconciliation for item in reloaded} == {
+        "native_only", "ocr_only", "both_preserved", "duplicate_suppressed", "unresolved",
+    }
+    assert len({item.region_id for item in reloaded}) == len(statuses)
+
+
 def test_completeness_accounts_failed_extraction_coverage() -> None:
     page = _page().model_copy(update={
         "coverage": (ExtractionCoverage(

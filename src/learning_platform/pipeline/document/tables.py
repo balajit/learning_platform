@@ -266,6 +266,7 @@ def inspect_table_regions(
     raise_errors: bool = False,
     native_line_boxes: list[tuple[str, tuple[float, float, float, float]]] | None = None,
     owner_identity: str = "unknown-source",
+    configuration_fingerprint: str = "table-discovery-v1",
 ) -> tuple[list[dict], list[dict]]:
     """Return accepted regions and observations for all table strategies."""
     try:
@@ -333,6 +334,11 @@ def inspect_table_regions(
                 "cols": cols,
                 "table": t,
                 "strategy": "native-lines-strict",
+                "candidate_id": (
+                    f"native-lines-strict:{tuple(round(value, 3) for value in box)}"
+                ),
+                "boundary_evidence": _table_boundary_evidence(t, box),
+                "source_methods": ["native-lines-strict"],
                 "evidence": evidence,
                 "confidence": score,
             }
@@ -343,6 +349,9 @@ def inspect_table_regions(
                 "status": status,
                 "reason": reason,
                 "bbox": box,
+                "candidate_id": region["candidate_id"],
+                "boundary_evidence": region["boundary_evidence"],
+                "source_methods": region["source_methods"],
                 "rows": rows,
                 "columns": cols,
                 "geometry_status": geometry_status,
@@ -409,6 +418,7 @@ def inspect_table_regions(
             "status": "proposed",
             "reason": "ambiguous-frame-or-table",
             "bbox": box,
+            "candidate_id": f"text:{tuple(round(value, 3) for value in box)}",
             "rows": rows,
             "columns": cols,
             "geometry_status": geometry_status,
@@ -431,7 +441,7 @@ def inspect_table_regions(
         "source": owner_identity,
         "page": int(getattr(page, "number", 0) or 0) + 1,
         "geometry": [width, height],
-        "configuration": "table-discovery-v1",
+        "configuration": configuration_fingerprint,
     }
     owner_id = hashlib.sha256(
         json.dumps(owner_payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
@@ -441,6 +451,32 @@ def inspect_table_regions(
     for observation in observations:
         observation.setdefault("observation_owner_id", owner_id)
     return out, observations
+
+
+def _table_boundary_evidence(table, box: tuple[float, float, float, float]) -> list[dict]:
+    """Extract stable boundary observations from a native table candidate."""
+    coordinates: dict[str, set[float]] = {"x": set(), "y": set()}
+    for cell in getattr(table, "cells", ()) or ():
+        try:
+            x0, y0, x1, y1 = (float(value) for value in cell)
+        except (TypeError, ValueError, IndexError):
+            continue
+        coordinates["x"].update((x0, x1))
+        coordinates["y"].update((y0, y1))
+    evidence: list[dict] = []
+    for axis, values in coordinates.items():
+        start, end = (box[1], box[3]) if axis == "x" else (box[0], box[2])
+        for coordinate in sorted(values):
+            evidence.append({
+                "axis": axis,
+                "coordinate": coordinate,
+                "start": start,
+                "end": end,
+                "kind": "lattice",
+                "source_id": "pymupdf.table.cells",
+                "confidence": 1.0,
+            })
+    return evidence
 
 
 def find_table_regions(page, *, raise_errors: bool = False) -> list[dict]:
