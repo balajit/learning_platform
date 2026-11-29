@@ -152,10 +152,13 @@ MissingStructuralObligations = expected_but_not_observed
 PhysicalObservations = represented ⊔ transformed ⊔ merged ⊔ explicit_empty
                       ⊔ unsupported ⊔ failed ⊔ unresolved
 LogicalCoordinates = logical_cell ⊔ spanned_continuation
-                   ⊔ explicit_logical_absence ⊔ unresolved
+                    ⊔ explicit_empty
+                    ⊔ explicit_logical_absence ⊔ unresolved
 ```
 
 Tests must verify disjointness and exhaustiveness for each ownership/disposition partition, while allowing one structural evidence identity to have multiple support relationships. Missing structural obligations are tested separately and never counted as observed evidence. `audit_ink()` covers content line/span accounting and must be cross-checked with topology-level physical and logical dispositions.
+
+Table-claim ownership and document-flow representation are separate partitions. A rejected table claim receives one `EXPLICITLY_REJECTED` final ownership assignment; the same source atom receives one linked ordinary-flow assignment and is emitted once in ordinary document flow. The diagnostic reference is not a second content atom and must not be counted twice in either partition.
 
 ## F-13–F-22 dedicated contract tests
 
@@ -192,7 +195,7 @@ The following fixtures are required before implementation qualification:
 
 ## Property invariants
 
-For every accepted or degraded topology:
+For every accepted topology:
 
 ```python
 assert all(0 <= cell.row < topology.rows for cell in topology.cells)
@@ -203,11 +206,12 @@ assert every_physical_observation_has_one_disposition(topology)
 assert every_physical_observation_has_at_most_one_logical_owner(topology)
 assert final_source_ownership_is_unique_across_reconciliation_scope(result)
 assert source_ownership_counts(result) <= 1
+assert conservation_validation_complete(result)
 assert conservation_partition_is_exhaustive(result)
 assert reconstruct(page_evidence) == reconstruct(page_evidence)
 ```
 
-The last equality means deterministic serialized structure, not object identity.
+For `degraded`, assert only what the validation state justifies: complete source capture must remain exhaustive for captured atoms, extraction failures must be explicit, bounded evidence and findings must be preserved, and no successful canonical status is allowed. Do not assert exhaustive topology, physical, or logical partitions when the validator stopped before establishing them. A safe degraded diagnostic projection requires source attribution, no known duplicate/lost ownership, serializable uncertainty, and an explicit `degraded` status; incomplete or unsafe attribution requires `rejected`. The last equality means deterministic serialized structure, not object identity.
 
 ## Final residual contract fixtures
 
@@ -219,8 +223,9 @@ Each fixture below must specify exact records, validator findings, and canonical
 | Global ownership conflict | Candidates A and B in one `ownership_scope_id` claim `span:S` for different cells. Candidate-local claims remain preserved; global validation rejects one or returns unresolved/non-success. Two final owners are invalid. |
 | Merged header | One physical observation has one origin mapping; one origin and two continuation `LogicalCoordinateCoverage` records cover three coordinates. No continuation has a physical owner and one canonical cell is emitted. |
 | Absent coordinate | `LogicalCoordinateCoverage(logical_cell_id=None, role="explicit_absence")` is valid only with no physical observation IDs and an explicit logical-absence disposition. |
+| Physical empty coordinate | One physical observation has mapping role `empty`, disposition `explicit_empty`, and coverage role `explicit_empty` tied to a logical empty cell; one explicit empty canonical cell is emitted and the coordinate counts complete. |
 | Unresolved coordinate | `LogicalCoordinateCoverage(logical_cell_id=None, role="unresolved")` is valid only with an unresolved finding and non-accepted outcome; it cannot reference a fabricated cell. |
-| Rejected source atom | `EXPLICITLY_REJECTED` maps to the `explicitly_rejected` conservation category, has no logical cell owner, retains a reason, and prevents accepted table output for that scope. |
+| Rejected source atom retained in flow | `EXPLICITLY_REJECTED` maps to the table-claim `explicitly_rejected` category, has no logical cell owner, and links to exactly one ordinary-flow assignment emitted once; the rejected claim remains auditable without double-counting the atom. |
 | Invalid ownership lifecycle | Provisional/final mismatches, final non-owner with a logical cell, final owner for a rejected candidate, duplicate final records, and out-of-scope candidates each produce deterministic validation findings. |
 | Unknown ownership scope | A final assignment whose candidate is not in the reconciliation group's `ownership_scope_id` is invalid and cannot produce `accepted`. |
 | Invalid missing obligation | Missing x/y/both-axis geometry cases, reversed intervals, mixed scalar/bbox geometry, missing coordinate system, and unknown source scope are rejected as invalid obligations. |
@@ -231,7 +236,20 @@ Each fixture below must specify exact records, validator findings, and canonical
 | Unsafe projection | Invalid ownership, invalid mapping, or unsafe resource violation produces `rejected` and preserves source evidence. |
 | Legacy topology | Old `status="valid"` topology with no additive fields remains an unverified compatibility projection and cannot claim `accepted`. |
 
+## F-36–F-41 adversarial fixtures
+
+| Finding | Required concrete fixture and expected result |
+| --- | --- |
+| F-36 outcome/conservation | Construct every truth-table row, including dirty conservation plus non-required unresolved, incomplete conservation validation, verified status without source evidence, clean ownership with dirty conservation, required/non-required unresolved contradiction, incomplete validation with an all-evidence claim, and unsafe projection with successful-status claim. Each produces the specified deterministic outcome and finding. |
+| F-37 empty coverage | Exercise observed empty, known logical absence, unknown coordinate, and physical-empty/logical-populated conflict with exact mapping, coverage, canonical emission, completeness, and outcome records. |
+| F-38 qualified identity | Use two tables with identical local coordinates and assert distinct qualified IDs; inject cross-table and cross-ownership mapping references and assert both mapping-index and denormalized-owner validation fail. |
+| F-39 support roles | Construct valid and invalid records for every support role, zero-support unsupported/conflicted evidence, rejected-candidate diagnostics, multiple targets, orphan targets, and cross-scope references; assert exact findings. |
+| F-40 rejected flow | Reject a candidate claim, create one linked ordinary-flow assignment, emit the atom once as document flow, retain the rejected claim and diagnostic, and assert neither partition double-counts the atom. |
+| F-41 partial validation | Exercise complete capture/incomplete topology validation, incomplete capture with explicit extraction failure, occupancy exhaustion before allocation, later validation exhaustion, safe degraded projection, and unsafe projection rejection. Assertions are limited to proven partitions and never claim unverified conservation is exhaustive. |
+
 The outcome decision tests must also cover the complete ordered function: invalid state, dirty ownership, unsafe projection, incomplete validation, unverified evidence, required unresolved evidence, non-required unresolved evidence, clean verified acceptance, and the final defensive rejection branch.
+
+The outcome matrix must additionally cover dirty conservation with non-required unresolved positions (`rejected`), incomplete conservation validation (`degraded`), incomplete or disagreeing shadow comparison (`degraded`/`rejected`), contradictory flag combinations (`rejected`), clean unresolved output with completed agreeing shadow comparison (`accepted_unresolved`), and clean verified output (`accepted`).
 
 ## Regression strategy
 

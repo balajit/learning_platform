@@ -460,17 +460,17 @@ The source contract exposed `LogicalCellReference.role="continuation"` even thou
 
 ### F-29 — Logical-coordinate coverage nullability and dispositions
 
-**Severity:** Major / P1. **Disposition:** `RESOLVED WITH IMPLEMENTATION GATE` after remediation.
+**Severity:** Major / P1. **Disposition:** `REFINED BY F-37; resolved in documentation with implementation gate.`
 
-`LogicalCoordinateCoverage.logical_cell_id` is now nullable. `origin` and `continuation` require a logical cell and valid origin relationship; `explicit_absence` requires no logical cell and no physical observations; `unresolved` requires no fabricated logical cell, an unresolved finding, and a non-accepted outcome. Coordinates are unique within a table and cannot receive contradictory coverage dispositions.
+`LogicalCoordinateCoverage.logical_cell_id` is now nullable. `origin` and `continuation` require a logical cell and valid origin relationship; `explicit_empty` requires a logical empty cell tied to an observed empty mapping; `explicit_absence` requires no logical cell and no physical observations; `unresolved` requires no fabricated logical cell, an unresolved finding, and a non-accepted outcome. Coordinates are unique within a table and cannot receive contradictory coverage dispositions.
 
 **Affected artifacts:** data model coverage contract; architecture ownership contract; test strategy absent/unresolved fixtures; OD26.
 
 ### F-30 — Ownership disposition versus content conservation
 
-**Severity:** Major / P1. **Disposition:** `RESOLVED WITH IMPLEMENTATION GATE` after remediation.
+**Severity:** Major / P1. **Disposition:** `REFINED BY F-40; resolved in documentation with implementation gate.`
 
-`EXPLICITLY_REJECTED` now maps to a distinct `explicitly_rejected` conservation category. The complete content partition is represented once, unresolved, unassigned flow, explicitly rejected, or extraction failed. Rejected atoms have no logical owner, retain a reason, remain in the conservation universe, and cannot support accepted table output.
+`EXPLICITLY_REJECTED` now maps to a distinct table-claim `explicitly_rejected` category. The document-wide flow partition is separate: rejected or unclaimed atoms have one linked ordinary-flow assignment and one emission, while the diagnostic rejected claim remains auditable. No atom is counted twice within either partition, and rejected atoms cannot support accepted table output.
 
 **Affected artifacts:** data model conservation equation and lifecycle matrix; architecture acceptance predicate; test strategy rejected-source fixture.
 
@@ -508,9 +508,9 @@ The support relationship is now bidirectionally authoritative: evidence support 
 
 ### F-35 — Canonical outcome decision totality
 
-**Severity:** Major / P1. **Disposition:** `RESOLVED WITH IMPLEMENTATION GATE` after remediation.
+**Severity:** Major / P1. **Disposition:** `REFINED BY F-36; not complete until the revised truth table and validator contract are implemented.`
 
-The architecture now defines a total `choose_outcome` decision function. Unsafe/dirty/invalid states and unsafe resource violations are rejected; incomplete validation or qualification is degraded; unverified otherwise-clean evidence is degraded; required unresolved evidence is rejected; non-required unresolved evidence is accepted-unresolved; only complete verified clean evidence with shadow agreement is accepted. Boundary fixtures cover every branch and the defensive final rejection.
+The architecture now defines a stricter total `choose_outcome` contract with contradictory-flag validation, explicit conservation-validation completeness, shadow-comparison completeness/agreement, and a truth table. The prior function was not sufficient because dirty conservation was checked after the non-required-unresolved branch; F-36 closes that defect at design level.
 
 **Affected artifacts:** architecture outcome function and table; implementation plan WP5; test strategy total-outcome tests; OD27.
 
@@ -526,6 +526,55 @@ The architecture now defines a total `choose_outcome` decision function. Unsafe/
 | F-33 | Major/P1 | RESOLVED WITH IMPLEMENTATION GATE | Axis-specific finite geometry and source-scope rules | Implement geometric validation. |
 | F-34 | Major/P1 | RESOLVED WITH IMPLEMENTATION GATE | Bidirectional evidence/support referential integrity | Implement support-index validation. |
 | F-35 | Major/P1 | RESOLVED WITH IMPLEMENTATION GATE | Total ordered outcome function and boundary fixtures | Integrate with emitter/completeness. |
+
+## New adversarial findings F-36 through F-41
+
+### F-36 — Outcome acceptance bypassed conservation cleanliness
+
+**Severity:** Critical / P0. **Disposition:** `CONFIRMED; resolved in documentation, implementation-gated.`
+
+The prior pseudocode returned `accepted_unresolved` before checking `conservation_clean`, while its table required clean conservation. The revised architecture checks contradictory flags, unsafe/dirty state, and conservation validation completeness before any success branch; it requires completed agreeing shadow comparison for `accepted_unresolved` and `accepted`, and adds a truth table. The test strategy adds dirty-conservation, contradictory-flag, incomplete-conservation, shadow-incomplete, and shadow-disagreement fixtures.
+
+### F-37 — Physical empty coverage was not representable
+
+**Severity:** Major / P1. **Disposition:** `CONFIRMED; resolved in documentation, implementation-gated.`
+
+The prior roles could represent physical `empty` mapping and logical absence, but had no coverage role for an observed empty coordinate. The contract now distinguishes `explicit_empty` coverage tied to a logical empty cell, `explicit_absence` with no physical IDs, and `unresolved` with only unresolved physical IDs. The expected canonical and completeness behavior is explicit, including a conflicting physical-empty/logical-populated negative fixture.
+
+### F-38 — Mapping identity was not demonstrably table-qualified
+
+**Severity:** Major / P1. **Disposition:** `CONFIRMED; resolved in documentation, implementation-gated.`
+
+The prior mapping sketch carried a logical-cell ID but no authoritative table/scope fields and the physical cell had no observation identity. The contract now requires qualified `table_id`, `ownership_scope_id`, `physical_observation_id`, `cell_id`, and `observation_id` namespaces and bidirectional scope checks. Cross-table and cross-scope negative fixtures are required.
+
+### F-39 — Structural support target rules were underspecified
+
+**Severity:** Major / P1. **Disposition:** `CONFIRMED; resolved in documentation, implementation-gated.`
+
+The prior “at least one valid target” rule did not define role-specific required/forbidden fields or zero-support semantics. The revised contract defines exact targets for `boundary`, `cell_edge`, `candidate`, and `diagnostic`, rejects multiple targets and cross-scope references, permits rejected-candidate support only diagnostically, and restricts zero-support evidence to `UNSUPPORTED`/`CONFLICTED` with findings.
+
+### F-40 — Rejected table claims and document flow could double-count
+
+**Severity:** Critical / P0. **Disposition:** `CONFIRMED; resolved in documentation, implementation-gated.`
+
+The prior content equation included `explicitly_rejected` while prose also retained rejected content in ordinary flow without defining two accounting universes. The revised model separates table-claim ownership from document-wide flow, adds an explicit `FlowAssignment`, and requires one linked ordinary-flow emission for rejected/unclaimed atoms without counting the atom twice in either partition.
+
+### F-41 — Degraded outcomes overclaimed exhaustive conservation
+
+**Severity:** Major / P1. **Disposition:** `CONFIRMED; resolved in documentation, implementation-gated.`
+
+The prior property block asserted exhaustive conservation for every accepted or degraded topology, although degraded can mean validation stopped before the partition was established. The test strategy now requires exhaustive partition assertions only when conservation validation is complete and limits degraded assertions to captured-source completeness, explicit failures, bounded evidence, attribution, and non-success status.
+
+## F-36–F-41 traceability matrix
+
+| Finding | Severity | Exact resolution artifacts/locations | Remaining gate |
+| --- | --- | --- | --- |
+| F-36 | Critical/P0 | Architecture canonical outcome function and truth table; test strategy outcome matrix and adversarial fixtures; OD20/OD27 | Implement contradictory-state and conservation-completeness validation. |
+| F-37 | Major/P1 | Data model physical/logical mapping examples; test strategy mapping and empty-state fixtures; OD2/OD18/OD26 | Implement explicit-empty coverage and completeness projection. |
+| F-38 | Major/P1 | Data model identity namespaces and mapping referential rules; test strategy cross-table fixtures | Implement qualified IDs and bidirectional indexes. |
+| F-39 | Major/P1 | Data model structural support rules; test strategy role matrix fixtures; OD22/OD28 | Implement role-specific support validation. |
+| F-40 | Critical/P0 | Data model FlowAssignment and separate partitions; test strategy rejected-flow fixture; OD14/OD20 | Implement flow handoff and exactly-once emission/accounting. |
+| F-41 | Major/P1 | Test strategy property invariants and partial-validation fixtures; architecture degraded outcome | Implement validation-state-aware assertions and diagnostic projection gate. |
 
 ## F-13–F-22 traceability matrix
 
@@ -554,12 +603,12 @@ The architecture now defines a total `choose_outcome` decision function. Unsafe/
 
 ## Cross-document consistency result
 
-The seven documents now use one definition for identity, source atoms, ownership scope, physical mapping, logical coverage, structural evidence, missing obligations, outcome precedence, legacy compatibility, and WP8 ordering. The test strategy contains relationship-level fixtures for every confirmed F-28–F-35 defect, including exact expected dispositions and outcomes. OD24–OD28 remain recommendations requiring owner approval; WP0 evidence remains required for production resource values and current qualification status.
+The reviewed documents now use one definition for identity, source atoms, ownership scope, physical mapping, logical coverage, structural evidence, missing obligations, outcome precedence, legacy compatibility, flow handoff, and WP8 ordering. The test strategy contains relationship-level fixtures for F-28–F-41, including exact expected dispositions and outcomes. OD2–OD28 remain recommendations requiring owner approval; OD12/OD13 additionally require WP0 evidence.
 
 The design is compatible with the inspected repository as an additive target contract: it preserves current topology defaults and mutable operational observations outside the immutable target, does not claim that current source implements the new records, and retains current compatibility emission and completeness behavior until migration gates pass.
 
 ## Final review disposition
 
-The final review did not run tests and did not authorize implementation. The documentation contracts are now sufficiently explicit for an owner decision, subject to the stated implementation gates and OD2–OD28 approvals. The current qualification record remains `NOT READY`, and WP0 remains a mandatory read-only baseline before implementation.
+The final review did not run tests and did not authorize implementation. Material F-36–F-41 defects were confirmed and remediated in the design documentation, but the contracts require owner review and implementation gates before they are considered qualified. The current qualification record remains `NOT READY`, and WP0 remains a mandatory read-only baseline before implementation.
 
-**APPROVE FOR OWNER DECISION**
+**REVISE — DOCUMENTATION CONTRACTS STILL INCOMPLETE**

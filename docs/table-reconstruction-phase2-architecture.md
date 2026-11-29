@@ -380,10 +380,12 @@ The emission boundary consumes a validated topology result with one of four outc
 
 Outcome selection is ordered and mutually exclusive:
 
-1. If ownership, conservation, topology, mapping, or projection safety fails, select `rejected`.
-2. Otherwise, if provider, geometry, resource, or serialization limits prevented complete validation or qualification, select `degraded`.
-3. Otherwise, if validation of all available evidence completed and only explicitly non-required unresolved positions remain safely representable, select `accepted_unresolved`.
-4. Otherwise, select `accepted` only when source verification is explicit, all required evidence is complete, and compatibility shadow comparison agrees.
+1. Contradictory result flags or invalid identity/referential state select `rejected`.
+2. Ownership, topology, mapping, projection safety, or conservation failure selects `rejected`.
+3. If conservation validation or any required validation/qualification is incomplete, select `degraded`; incomplete validation never proves clean conservation.
+4. Otherwise, required unresolved evidence or non-serializable unresolved evidence selects `rejected`.
+5. Otherwise, non-required unresolved positions select `accepted_unresolved` only when conservation is clean, all available validation completed, and shadow comparison completed and agrees.
+6. Otherwise, select `accepted` only when source verification is explicit, all required evidence is complete, conservation is clean, and shadow comparison completed and agrees.
 
 The order is normative. A resource or provider limitation cannot be `accepted_unresolved` merely because the currently retained records look internally clean; incomplete validation is `degraded`.
 
@@ -391,31 +393,55 @@ The decision function is total over validated result records:
 
 ```text
 choose_outcome(result):
-    if result.invalid_state or result.ownership_dirty or result.mapping_invalid:
+    if result.invalid_state or result.contradictory_flags:
         return rejected
     if result.projection_unsafe or result.resource_violation_prevents_safe_projection:
         return rejected
+    if result.ownership_dirty or result.mapping_invalid:
+        return rejected
+    if result.conservation_validation_complete and not result.conservation_clean:
+        return rejected
     if result.known_unresolved_required:
         return rejected
-    if result.validation_incomplete or result.qualification_incomplete:
+    if not result.conservation_validation_complete:
         return degraded
-    if result.source_verification != verified:
+    if result.validation_incomplete or result.qualification_incomplete:
         return degraded
     if result.unresolved_not_serializable:
         return rejected
+    if not result.shadow_comparison_complete:
+        return degraded
+    if not result.shadow_comparison_agrees:
+        return rejected
     if result.unresolved_non_required:
         return accepted_unresolved
-    if result.conservation_clean and result.shadow_comparison_agrees:
+    if result.source_verification != verified:
+        return degraded
+    if result.source_verification == verified:
         return accepted
     return rejected
 ```
 
-An otherwise clean but unverified topology is therefore `degraded`, not `accepted`. A resource violation that prevents complete validation is `degraded`; a resource violation that makes safe projection impossible is `rejected`. Contradictory inputs such as `source_verification="verified"` with missing source evidence are `invalid_state` and select `rejected` with a finding. Every result record must carry the booleans or findings needed by this function; no caller may infer an outcome from a single status field.
+An otherwise clean but unverified topology is therefore `degraded`, not `accepted`. A dirty conservation result cannot become `accepted_unresolved`; `conservation_clean=True` is valid only when `conservation_validation_complete=True`. A resource violation that prevents complete validation is `degraded`; a resource violation that makes safe projection impossible is `rejected`. Contradictory inputs such as `source_verification="verified"` with missing source evidence, `conservation_clean=True` with dirty ownership, `unresolved_non_required=True` with required unresolved evidence, `validation_incomplete=True` with an all-evidence-validated claim, or `projection_unsafe=True` with successful projection status are `invalid_state` and select `rejected` with a finding. Every result record must carry the booleans or findings needed by this function; no caller may infer an outcome from a single status field.
+
+The minimum decision truth table is:
+
+| Validity/validation state | Conservation | Shadow comparison | Unresolved state | Source verification | Outcome |
+| --- | --- | --- | --- | --- | --- |
+| Contradictory flags, invalid identity, unsafe projection, or dirty ownership/mapping | Any | Any | Any | Any | `rejected` |
+| Conservation validation incomplete | Not established | Any | Any | Any | `degraded` |
+| Validation incomplete or qualification incomplete | Clean and complete | Any | Any | Any | `degraded` |
+| Required unresolved or unresolved not serializable | Clean and complete | Complete/agrees | Required/invalid | Any | `rejected` |
+| Clean complete validation, shadow incomplete | Clean and complete | Incomplete | None/non-required | Any | `degraded` |
+| Clean complete validation, shadow disagrees | Clean and complete | Disagrees | None/non-required | Any | `rejected` |
+| Clean complete validation, non-required unresolved | Clean and complete | Complete/agrees | Non-required only | Any | `accepted_unresolved` |
+| Clean complete validation, no unresolved | Clean and complete | Complete/agrees | None | Not verified | `degraded` |
+| Clean complete validation, no unresolved | Clean and complete | Complete/agrees | None | Verified | `accepted` |
 
 | Outcome | Mutually exclusive predicate | Canonical behavior | Table/page/document/completeness behavior |
 | --- | --- | --- | --- |
 | `accepted` | Topology valid; `source_verification="verified"`; all ownership-scope content atoms have exactly one final disposition, every represented atom has one final cell owner, and no rejected/unresolved/flow/failed atom is claimed as table content; physical/logical mappings are exhaustive; no unresolved required evidence; compatibility shadow comparison agrees. | Emit normal canonical table only. | Table and page may count as successful; document completion may count it as represented. |
-| `accepted_unresolved` | Validation of all available evidence completed; topology and content conservation are clean; every unresolved position/evidence record is explicit and non-required for safe projection; no atom has duplicate/lost ownership. | Emit a visibly unresolved table with affected-cell metadata; never invent values or emit covered continuations. | Table is emitted but non-success; page/document cannot claim complete table reconstruction; completeness records unresolved positions separately. |
+| `accepted_unresolved` | Validation of all available evidence completed; topology and content conservation are clean; shadow comparison completed and agrees; every unresolved position/evidence record is explicit and non-required for safe projection; no atom has duplicate/lost ownership. | Emit a visibly unresolved table with affected-cell metadata; never invent values or emit covered continuations. | Table is emitted but non-success; page/document cannot claim complete table reconstruction; completeness records unresolved positions separately. |
 | `degraded` | Content and mappings remain attributable, but geometry/provider/resource limitations prevent complete validation or qualification. | Emit only a marked degraded diagnostic/table projection when it preserves source and uncertainty; otherwise use rejected. | Page/document remain non-success; completeness records unsupported/failed/unresolved dispositions. |
 | `rejected` | Any dirty conservation, duplicate/lost content, invalid topology, unresolved required ownership, incompatible mapping, legacy/topology mismatch, or unsafe resource violation. | No successful canonical table; leave source content in flow and preserve a rejected diagnostic. | Page/document remain non-success for this candidate; completeness records rejection and retained source evidence. |
 

@@ -79,7 +79,7 @@ These responsibilities may remain within existing functions/modules. No new pipe
 
 **Work:** add structured boundary evidence, candidate IDs, detector identity, source line/span IDs, physical observation links, and deterministic missing/conflicting evidence records. Preserve existing observation summaries and serialization.
 
-**Acceptance:** direct model tests prove backward-compatible serialization, stable ordering, source-reference validation, explicit unresolved behavior, immutable candidate snapshots, global ownership-scope identifiers, physical/logical coverage records, and structural evidence/obligation records. Existing table tests remain unchanged and pass.
+**Acceptance:** direct model tests prove backward-compatible serialization, stable ordering, source-reference validation, explicit unresolved behavior, immutable candidate snapshots, global ownership-scope identifiers, qualified physical-observation/logical-cell IDs, explicit-empty versus absence/unresolved coverage, flow assignments for unclaimed/rejected atoms, and structural evidence/obligation records. Existing table tests remain unchanged and pass.
 
 **Dependency:** WP0 current baseline. This package defines contracts only; it does not implement detector adapters or reconstruction.
 
@@ -101,7 +101,7 @@ These responsibilities may remain within existing functions/modules. No new pipe
 
 **Work:** implement row-band, column-boundary, cell occupancy, span, and source mapping reconstruction over common evidence. Reuse existing inferred-grid and lattice geometry helpers where their semantics match. Do not copy their heuristics into a new subsystem.
 
-**Acceptance:** synthetic and source-backed tests prove deterministic reconstruction, explicit empty versus spanned positions, wrapped-line ownership, bounded spans, explicit provisional/final ownership transitions, bidirectional physical/logical mappings, geometry edge behavior, and unresolved results when evidence is insufficient.
+**Acceptance:** synthetic and source-backed tests prove deterministic reconstruction, explicit physical empty versus logical absence versus unresolved positions, wrapped-line ownership, bounded spans, executable provisional/reconciled/final ownership transitions, bidirectional table-qualified physical/logical mappings, role-constrained structural support, exact missing-obligation geometry, geometry edge behavior, and unresolved results when evidence is insufficient.
 
 **Dependency:** qualified WP2 normalized evidence and WP8 guard definitions/interfaces. This package consumes existing lattice/inferred-grid outputs and must not reimplement their detector algorithms or bypass resource guards.
 
@@ -121,7 +121,7 @@ These responsibilities may remain within existing functions/modules. No new pipe
 
 **Work:** promote existing `snapshot_ink()`/`audit_ink()` and topology dispositions into a mandatory gate. Define normal success, degraded success, unresolved, and rejection. Ensure canonical emission cannot report a successful table when source ownership is dirty or a claimed cell lacks source evidence.
 
-**Acceptance:** failure-injection tests prove dropped, duplicate, foreign, moved, overflow, unknown-physical, missing-coordinate, and compatibility-mismatch cases cannot pass as successful tables. Outcome selection applies the normative order: rejected for unsafe/dirty state, degraded for incomplete validation/qualification, accepted-unresolved for fully validated non-required ambiguity, and accepted only for complete verified evidence.
+**Acceptance:** failure-injection tests prove dropped, duplicate, foreign, moved, overflow, unknown-physical, missing-coordinate, rejected-to-flow, physical-empty/absence conflict, and compatibility-mismatch cases cannot pass as successful tables. Outcome selection applies the truth table: contradictory flags, dirty conservation, and unsafe state reject; incomplete conservation or validation degrades; accepted-unresolved requires complete clean validation and agreeing shadow comparison; accepted requires complete verified evidence. Degraded tests assert only invariants established before the validation stop.
 
 **Dependency:** WP3 reconstruction, WP4 reconciliation, and WP8 resource-limit enforcement. This package owns the acceptance gate, not detector selection.
 

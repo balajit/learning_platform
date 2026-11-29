@@ -74,7 +74,9 @@ The identity records are:
 | `page_id` | Canonical `page:{document_id}:{source_artifact_digest}:{page_number}:{extraction_id}` value. | Stable only for the same source and extraction instance. |
 | `candidate_id` | Hash of the canonical candidate identity payload below. | Stable for equivalent evidence in the same extraction instance. |
 | `boundary_id` | Hash of the canonical boundary payload below. | Stable for equivalent normalized boundary evidence. |
-| `cell_id` | Hash of table identity, physical/logical coordinate, cell kind, and topology schema version. | Stable for equivalent topology in the same table identity. |
+| `table_id` | Canonical table identity derived from `ownership_scope_id`, page identity, and the reconciled table region. | Stable for equivalent reconciliation output in one extraction instance. |
+| `physical_observation_id` | Hash of `page_id`, `table_id`, `ownership_scope_id`, observation kind, physical coordinate, and observation ordinal/digest. | Globally qualified within the evidence namespace; never a bare row/column pair. |
+| `cell_id` | Hash of `table_id`, `ownership_scope_id`, physical/logical coordinate, cell kind, and topology schema version. | Stable for equivalent topology in the same table identity. |
 
 Candidate identity is deterministic and page-scoped. The candidate input is a canonical serialization of the schema version, page identity, detector, strategy, normalized candidate bbox, claimed dimensions, and sorted primary source-reference IDs:
 
@@ -120,8 +122,9 @@ Stable namespaces are explicit:
 | `boundary:` | Normalized boundary identity | Hashes candidate ID, axis, normalized coordinate interval, kind, detector, and sorted supporting source IDs. |
 | `candidate:` | Normalized table candidate identity | Uses the candidate formula above, including page identity and extraction instance. |
 | `cell:` | Physical or logical cell identity | Uses table/candidate identity plus coordinate and topology schema version. |
+| `physical:` | Physical observation identity | Includes page, table, ownership scope, coordinate, observation kind, and deterministic observation digest. |
 
-All geometry carries the existing normalized MuPDF top-left/y-down point coordinate-system name. `original_bbox` preserves the producer observation; `bbox` is the normalized value in the declared coordinate system. A missing source reference is represented by an empty reference tuple plus a required `missing_source_reference` diagnostic and unresolved/degraded status; it is not represented by a fabricated ID.
+All geometry carries the existing normalized MuPDF top-left/y-down point coordinate-system name. `original_bbox` preserves the producer observation; `bbox` is the normalized value in the declared coordinate system. A missing source reference is represented by an empty reference tuple plus a required `missing_source_reference` diagnostic and unresolved/degraded status; it is not represented by a fabricated ID. Mapping validation requires `physical_observation_id`, `table_id`, `ownership_scope_id`, `logical_cell_id`, `PhysicalTableCell.observation_id`, and `LogicalTableCell.cell_id` to resolve within the same table and ownership scope; the denormalized `logical_owner` must equal the authoritative mapping, including its table and scope.
 
 Duplicate source references are detected by namespace-qualified ID uniqueness within a candidate and by source-atom disposition checks at validation. Duplicate references in supporting evidence are allowed only when they are structural support records, not content ownership claims.
 
@@ -319,6 +322,9 @@ The original fields remain a compatibility summary. The new fields preserve stru
 ```python
 @dataclass(frozen=True, slots=True)
 class PhysicalTableCell:
+    observation_id: str
+    table_id: str
+    ownership_scope_id: str
     row: int
     column: int
     state: CellState | str = CellState.PHYSICAL_EMPTY
@@ -344,6 +350,9 @@ For native cells, `detector` and geometry are native/provider evidence. For matr
 ```python
 @dataclass(frozen=True, slots=True)
 class LogicalTableCell:
+    cell_id: str
+    table_id: str
+    ownership_scope_id: str
     row: int
     column: int
     rowspan: int = 1
@@ -457,13 +466,26 @@ class SourceOwnershipAssignment:
     assignment_id: str
     ownership_scope_id: str
     source_atom_id: str
-    candidate_id: str
+    candidate_id: str | None
     logical_cell_id: str | None
     disposition: OwnershipDisposition
     lifecycle: Literal["provisional", "reconciled", "final"]
     transformation_id: str | None = None
     parent_atom_id: str | None = None
     competing_assignment_ids: tuple[str, ...] = ()
+    reason: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class FlowAssignment:
+    """The document-wide representation of an atom not emitted by a table."""
+
+    flow_assignment_id: str
+    source_atom_id: str
+    ownership_scope_id: str
+    source_ownership_assignment_id: str | None
+    disposition: Literal["ordinary_flow", "extraction_failed", "unresolved"]
+    emitted_once: bool
     reason: str = ""
 
 
@@ -479,6 +501,8 @@ class LogicalCellReference:
 @dataclass(frozen=True, slots=True)
 class PhysicalLogicalMapping:
     mapping_id: str
+    table_id: str
+    ownership_scope_id: str
     physical_observation_id: str
     logical_cell_id: str | None
     role: Literal["origin", "empty", "unresolved", "unsupported", "failed"]
@@ -493,7 +517,7 @@ class LogicalCoordinateCoverage:
     logical_cell_id: str | None
     row: int
     column: int
-    role: Literal["origin", "continuation", "explicit_absence", "unresolved"]
+    role: Literal["origin", "continuation", "explicit_empty", "explicit_absence", "unresolved"]
     physical_observation_ids: tuple[str, ...] = ()
 
 
@@ -547,24 +571,24 @@ class MissingStructuralObligation:
 
 Lifecycle rules are strict:
 
-1. A source atom may have zero or more `PROVISIONAL_CLAIM` records, including claims from competing candidates.
+1. A source atom may have zero or more `PROVISIONAL_CLAIM` records, including claims from competing candidates. Provisional claims require a non-null candidate in the reconciliation group.
 2. Reconciliation preserves every claim and records the winning, rejected, or unresolved relationship; it never deletes a claim.
-3. A final reconciled topology has exactly one final disposition for every source atom in its reconciliation-wide `ownership_scope_id`. Candidate-local claims are not final ownership. Only `FINAL_CELL_OWNER` names a logical cell, and it names exactly one cell.
+3. A final reconciled topology has exactly one final disposition for every source atom in its reconciliation-wide `ownership_scope_id`. Candidate-local claims are not final ownership. Final non-owner assignments use `candidate_id=None` when no candidate claimed the atom; this is the reconciliation group's explicit assignment mechanism, not a synthetic candidate. `FINAL_CELL_OWNER` names a logical cell, and it names exactly one cell.
 4. `EXPLICITLY_UNASSIGNED_FLOW`, `EXPLICITLY_UNRESOLVED`, `EXTRACTION_FAILED`, and `EXPLICITLY_REJECTED` have no logical cell owner and require a reason.
 5. A transformed or partitioned atom references its parent and a permitted existing word/span slice; arbitrary character-level splitting is invalid.
 6. Final assignment IDs are canonical hashes of candidate, source atom, logical cell, disposition, transformation, and schema fields. Duplicate final assignments are validation failures, not deduplicated silently.
 
-The ownership validator independently checks that the final assignment relation is disjoint and exhaustive over the complete reconciliation group's source-atom universe, while allowing provisional claims and structural support to be shared. Two candidates that independently appear valid but claim the same atom for different cells therefore fail global validation unless reconciliation rejects one claim or produces an explicit unresolved/rejected outcome.
+The ownership validator independently checks that the final assignment relation is disjoint and exhaustive over the complete reconciliation group's source-atom universe, while allowing provisional claims and structural support to be shared. Two candidates that independently appear valid but claim the same atom for different cells therefore fail global validation unless reconciliation rejects one claim or produces an explicit unresolved/rejected outcome. For atoms with no candidate claim, reconciliation creates a final non-owner assignment with `candidate_id=None`; no synthetic candidate is invented.
 
 The ownership lifecycle/disposition matrix is:
 
 | Lifecycle | Allowed disposition | Required fields and restrictions |
 | --- | --- | --- |
-| `provisional` | `PROVISIONAL_CLAIM` only | Candidate must belong to `ownership_scope_id`; `logical_cell_id` may be a provisional target; competing claims may coexist. |
-| `reconciled` | `PROVISIONAL_CLAIM`, `EXPLICITLY_REJECTED`, or `EXPLICITLY_UNRESOLVED` | Reconciliation preserves the claim and records its decision; a reconciled claim is not final ownership. |
-| `final` | `FINAL_CELL_OWNER`, `EXPLICITLY_UNASSIGNED_FLOW`, `EXPLICITLY_UNRESOLVED`, `EXTRACTION_FAILED`, or `EXPLICITLY_REJECTED` | `FINAL_CELL_OWNER` requires a logical cell and accepted candidate in the same ownership scope. Every other disposition requires `logical_cell_id=None` and a reason. Exactly one final record exists per source atom in the ownership scope. |
+| `provisional` | `PROVISIONAL_CLAIM` only | Candidate must be non-null and belong to `ownership_scope_id`; `logical_cell_id` may be a provisional target; competing claims may coexist. |
+| `reconciled` | `PROVISIONAL_CLAIM`, `EXPLICITLY_REJECTED`, or `EXPLICITLY_UNRESOLVED` | Reconciliation preserves the claim and records its decision; a reconciled claim is not final ownership. A rejected/unresolved claim transitions to a final non-owner assignment or remains non-final only while reconciliation is incomplete. |
+| `final` | `FINAL_CELL_OWNER`, `EXPLICITLY_UNASSIGNED_FLOW`, `EXPLICITLY_UNRESOLVED`, `EXTRACTION_FAILED`, or `EXPLICITLY_REJECTED` | `FINAL_CELL_OWNER` requires a non-null accepted candidate and logical cell in the same ownership scope. Every other disposition requires `logical_cell_id=None`, `candidate_id=None`, and a reason. Exactly one final record exists per source atom in the ownership scope. |
 
-The validator rejects provisional/final mismatches, final owners for rejected/unresolved candidates, non-owner records naming cells, assignments whose candidate is outside the ownership scope, duplicate final assignments, and a final owner plus any other final disposition for the same source atom.
+The validator rejects provisional/final mismatches, final owners for rejected/unresolved candidates, non-owner records naming cells, final non-owner records naming candidates, assignments whose candidate is outside the ownership scope, duplicate final assignments, missing final assignments for captured atoms, and a final owner plus any other final disposition for the same source atom. Provisional and competing-assignment references must resolve within the same scope and be reciprocal; transformation parent chains must resolve within the source-atom universe and be acyclic. Equivalent runs sort assignments by canonical assignment ID and produce identical final records.
 
 ## Physical-to-logical mapping
 
@@ -574,14 +598,16 @@ The mapping must be explicit in both directions:
 source reference → physical observation → logical cell origin/continuation → canonical cell
 ```
 
-The authoritative reverse mapping is the `physical_logical_mappings` index. `PhysicalTableCell.logical_owner` is a denormalized, serialized convenience field and must equal the corresponding single mapping entry. Every physical observation has exactly one final mapping disposition and at most one logical-cell owner. `origin` requires a non-null logical cell; `empty`, `unresolved`, `unsupported`, and `failed` require `logical_cell_id=None`. Logical coordinate coverage is a separate `LogicalCoordinateCoverage` relation: a single physical observation may map to one logical origin cell, while that logical cell covers multiple coordinates through one origin coverage record and continuation coverage records that do not claim additional physical ownership. An explicit empty observation maps to its coordinate disposition without content ownership; unsupported, failed, and unresolved observations have no logical owner. Every logical cell's `physical_cells` must resolve to existing observations, and every continuation coordinate must point to the origin cell's `cell_id`. Missing physical evidence cannot be fabricated: a logical reference without a physical observation is valid only with unresolved coverage and a non-accepted outcome.
+The authoritative reverse mapping is the `physical_logical_mappings` index. `PhysicalTableCell.logical_owner` is a denormalized, serialized convenience field and must equal the corresponding single mapping entry. Every physical observation has exactly one final mapping disposition and at most one logical-cell owner. `origin` requires a non-null logical cell; `empty`, `unresolved`, `unsupported`, and `failed` require `logical_cell_id=None` in the mapping. Logical coordinate coverage is a separate `LogicalCoordinateCoverage` relation: a single physical observation may map to one logical origin cell, while that logical cell covers multiple coordinates through one origin coverage record and continuation coverage records that do not claim additional physical ownership. An observed empty position uses mapping role `empty`, disposition `explicit_empty`, and coverage role `explicit_empty` with a logical empty cell; it is complete and may be emitted as an explicit empty canonical cell. A known logical absence has coverage role `explicit_absence`, `logical_cell_id=None`, and no physical observation IDs; it is complete but emits no cell content. An unknown coordinate uses coverage role `unresolved`, `logical_cell_id=None`, and may reference only physical observations whose mapping disposition is `unresolved`; it is non-accepted. Unsupported and failed observations have no logical owner. Every logical cell's `physical_cells` must resolve to existing observations, and every continuation coordinate must point to the origin cell's `cell_id`. Missing physical evidence cannot be fabricated: a logical reference without a physical observation is valid only with unresolved coverage and a non-accepted outcome.
 
 Examples:
 
 | Case | Physical disposition | Logical mapping | Canonical effect |
 | --- | --- | --- | --- |
 | Normal populated cell | `represented` | One `origin` owner | One canonical cell with exclusive content assignments. |
-| Observed empty cell | `explicit_empty` | Coordinate owner with `empty` role | Emit explicit empty only when physical evidence supports it. |
+| Observed empty cell | `explicit_empty` | `empty` mapping plus `explicit_empty` coverage tied to a logical empty cell | Emit one explicit empty canonical cell; it counts complete and is compatible with `accepted`. |
+| Known logical absence | No physical observation | `explicit_absence`, null logical cell, no physical IDs | Complete coordinate accounting; emit no content cell. |
+| Unknown coordinate | `unresolved` or no established state | `unresolved`, null logical cell, only unresolved physical IDs | Preserve finding; non-accepted outcome. |
 | Three-column merged header | One physical observation with one `origin` mapping | One origin coverage plus two `continuation` coverage records | Emit one canonical header cell; never emit continuation cells separately or assign the physical observation three times. |
 | Missing geometry | `unresolved` | No owner, `unresolved` role | Non-accepted outcome with preserved finding. |
 
@@ -619,17 +645,18 @@ MissingStructuralObligations = expected_but_not_observed
 
 An observed rule/drawing/gutter/alignment has one immutable structural identity and one disposition in `ObservedStructuralEvidence`; it may have many `StructuralSupport` relationships containing candidate, boundary, and cell roles. A missing boundary is never inserted into the observed universe: it is a candidate-specific obligation with the expected axis, interval, reason, and source scope. A conflict is an observed identity with incompatible interpretations, while unsupported means the provider/path cannot establish the requested interpretation. Structural sharing cannot create duplicate content owners or duplicate structural identities.
 
-Coverage validation is role-specific: `origin` and `continuation` require a non-null logical cell that resolves in the same table; `origin` must match the logical cell's origin coordinate and may reference the physical origin observation; `continuation` must be covered by that cell's rowspan/colspan and must not reference the physical origin as a new owner. `explicit_absence` and `unresolved` require `logical_cell_id=None`; explicit absence has no physical observations, while unresolved may reference only observations explicitly marked unresolved. Each `(table_id, row, column)` has exactly one coverage record, and a continuation must reference an existing origin coverage record. Contradictory duplicate coordinate records are invalid.
+Coverage validation is role-specific: `origin` and `continuation` require a non-null logical cell that resolves in the same table; `origin` must match the logical cell's origin coordinate and may reference the physical origin observation; `continuation` must be covered by that cell's rowspan/colspan and must not reference the physical origin as a new owner. `explicit_empty` requires a logical empty cell and at least one physical observation whose mapping role is `empty`; `explicit_absence` and `unresolved` require `logical_cell_id=None`; explicit absence has no physical observations, while unresolved may reference only observations explicitly marked unresolved. Each `(table_id, row, column)` has exactly one coverage record, and a continuation must reference an existing origin coverage record. Contradictory duplicate coordinate records are invalid.
 
-Structural-record validation is bidirectional: every `ObservedStructuralEvidence.support_ids` entry resolves to exactly one `StructuralSupport` with the same `structural_evidence_id`, and every `StructuralSupport.structural_evidence_id` resolves to an observed record. Support IDs are unique within the ownership scope. Candidate, boundary, and logical-cell references must resolve when present; a support must identify at least one valid support target. Shared support across candidates/cells is legal. Missing support records, orphan supports, duplicate identities, unknown references, and a conflicted record without a conflict finding are invalid.
+Structural-record validation is bidirectional: every `ObservedStructuralEvidence.support_ids` entry resolves to exactly one `StructuralSupport` with the same `structural_evidence_id`, and every `StructuralSupport.structural_evidence_id` resolves to an observed record. Support IDs are unique within the ownership scope. `candidate_id` is scope context and is mandatory for every support; it must resolve to a candidate in the same ownership scope. Role targets are exact: `boundary` requires `boundary_id` and forbids `logical_cell_id`; `cell_edge` requires `logical_cell_id` and forbids `boundary_id`; `candidate` requires neither optional target; `diagnostic` requires neither target and is valid only when its reason/diagnostic context is carried by the containing evidence. Multiple optional targets are forbidden. Candidate, boundary, and logical-cell references must resolve when present and must share page/table/scope. Supports to rejected candidates are allowed only as diagnostic evidence and cannot establish `OBSERVED_SUPPORT` for accepted ownership. Shared support across candidates/cells is legal. An observed evidence record may have zero supports only when its disposition is `UNSUPPORTED` or `CONFLICTED` with a corresponding finding; `OBSERVED_SUPPORT` requires at least one support. Missing support records, orphan supports, duplicate identities, unknown references, and a conflicted record without a conflict finding are invalid.
 
 Missing-obligation validation is geometric and referential:
 
-- `axis="x"` requires a non-empty coordinate system, finite `expected_coordinate`, finite `expected_start` and `expected_end`, `expected_start < expected_end`, and `expected_bbox=None`.
-- `axis="y"` has the same requirements; the coordinate is the y value and the interval is the x extent.
+- `axis="x"` requires a non-empty coordinate system, finite `expected_coordinate` on x, finite `expected_start`/`expected_end` on y, `expected_start < expected_end`, and `expected_bbox=None`.
+- `axis="y"` requires a non-empty coordinate system, finite `expected_coordinate` on y, finite `expected_start`/`expected_end` on x, `expected_start < expected_end`, and `expected_bbox=None`.
 - `axis="both"` requires a finite, positive-area `expected_bbox` and requires the three scalar geometry fields to be `None`.
-- Every obligation has a non-empty `source_scope_ids` tuple whose atom IDs resolve within `ownership_scope_id`; `candidate_id` must belong to that scope; related evidence IDs must resolve when supplied.
-- No obligation may contain both scalar axis geometry and a bbox, reversed endpoints, non-finite values, or fabricated source references.
+- Endpoints use the normalized MuPDF top-left/y-down point system and half-open intervals `[start, end)`; zero-length intervals are invalid. `expected_bbox` uses the declared `coordinate_system`, has `x0 < x1` and `y0 < y1`, and cannot contain NaN, positive infinity, or negative infinity.
+- Every obligation has a non-empty `source_scope_ids` tuple whose atom IDs resolve within `ownership_scope_id`; `candidate_id` must belong to that scope; related evidence IDs must resolve when supplied and must be on the same page/extraction instance.
+- Rotation is already normalized by the capture geometry contract; an obligation records the normalized system and may retain original geometry only as source evidence. No obligation may contain both scalar axis geometry and a bbox, reversed endpoints, non-finite values, or fabricated source references.
 
 Physical-to-logical accounting is exclusive by physical observation:
 
@@ -647,12 +674,13 @@ Logical-coordinate accounting is exhaustive and exclusive:
 
 ```text
 LogicalCoordinates = logical_cell
-                   ⊔ spanned_continuation
+                    ⊔ explicit_empty
+                    ⊔ spanned_continuation
                    ⊔ explicit_logical_absence
                    ⊔ unresolved
 ```
 
-`audit_ink()` remains useful for line/span identity, exact partition, bbox containment, fragments, duplicates, foreign leaves, and unowned content. It does not account for structural evidence or logical-coordinate coverage. The additional topology accounting must therefore validate the four partitions above and cross-check each content atom, physical observation, and logical coordinate against its owner/disposition.
+`audit_ink()` remains useful for line/span identity, exact partition, bbox containment, fragments, duplicates, foreign leaves, and unowned content. It does not account for structural evidence or logical-coordinate coverage. The additional topology accounting must therefore validate the four partitions above and cross-check each content atom, physical observation, and logical coordinate against its owner/disposition. Table-claim accounting and document-flow accounting are separate universes: a rejected table claim is one final ownership disposition, while the same source atom receives exactly one document-flow assignment and is emitted once in ordinary flow. It is not counted twice in either partition. The relationship from the rejected assignment to the flow assignment is explicit and auditable; diagnostics reference the same atom and do not create another content atom.
 
 ## Confidence and ambiguity
 

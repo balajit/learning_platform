@@ -157,7 +157,7 @@ The following records make OD1–OD13 explicit. A recommendation is not approval
 ### OD14 — Explicit source ownership
 
 - **Problem:** Cell source-reference lists do not establish provisional claims, final ownership, transformations, flow retention, or competing claims.
-- **Recommended decision:** Add immutable `SourceOwnershipAssignment` records. Permit multiple provisional claims, but require exactly one final disposition per source atom and exactly one final logical-cell owner when represented. Preserve rejected, unresolved, failed, and flow dispositions with reasons.
+- **Recommended decision:** Add immutable `SourceOwnershipAssignment` records plus a document-wide `FlowAssignment`. Permit multiple provisional claims, but require exactly one final disposition per source atom and exactly one final logical-cell owner when represented. Atoms with no candidate claim use a final non-owner assignment with `candidate_id=None`, then one linked ordinary-flow assignment; no synthetic candidate is created. Preserve rejected, unresolved, failed, and flow dispositions with reasons.
 - **Required tests:** Lifecycle transitions, duplicate final-owner injection, exhaustive partition, transformed word/span slice, and competing detector claims.
 - **Owner approval:** Required.
 
@@ -185,7 +185,7 @@ The following records make OD1–OD13 explicit. A recommendation is not approval
 ### OD18 — Authoritative physical-to-logical mapping
 
 - **Problem:** Logical cells currently point to physical coordinates without an independently authoritative reverse mapping.
-- **Recommended decision:** Store a `PhysicalLogicalMapping` index and a denormalized `PhysicalTableCell.logical_owner`; validate both directions, one final physical disposition, span-origin continuity, and no fabricated physical evidence.
+- **Recommended decision:** Store a table/scope-qualified `PhysicalLogicalMapping` index and a denormalized `PhysicalTableCell.logical_owner`; validate both directions, one final physical disposition, span-origin continuity, qualified observation/cell IDs, and no fabricated physical evidence. Add an explicit empty coverage role distinct from logical absence and unresolved coverage.
 - **Required tests:** Normal, empty, merged, unresolved, missing, and incompatible mapping fixtures.
 - **Owner approval:** Required.
 
@@ -199,7 +199,7 @@ The following records make OD1–OD13 explicit. A recommendation is not approval
 ### OD20 — Disjoint canonical outcomes
 
 - **Problem:** `accepted_unresolved`, `degraded`, and `rejected` can otherwise overlap in downstream status semantics.
-- **Recommended decision:** Adopt the mutually exclusive predicates and state machine in the architecture: only clean, fully validated, source-verified topology is `accepted`; explicit safe unresolved projection is `accepted_unresolved`; incomplete but attributable output is `degraded`; unsafe or dirty output is `rejected`.
+- **Recommended decision:** Adopt the mutually exclusive predicates and truth table in the architecture: contradictory flags, dirty conservation, and unsafe output are `rejected`; incomplete conservation/validation is `degraded`; explicit safe unresolved projection is `accepted_unresolved` only after complete clean validation and agreeing shadow comparison; only clean, fully validated, source-verified topology is `accepted`.
 - **Required tests:** State-transition matrix at table, page, document, and completeness levels.
 - **Owner approval:** Required.
 
@@ -213,7 +213,7 @@ The following records make OD1–OD13 explicit. A recommendation is not approval
 ### OD22 — Structural evidence partition
 
 - **Problem:** Missing obligations are not observed evidence, and shared support must not look like duplicate ownership.
-- **Recommended decision:** Partition observed structural evidence separately from missing obligations; give each observed identity one disposition and permit multiple support relationships.
+- **Recommended decision:** Partition observed structural evidence separately from missing obligations; give each observed identity one disposition and permit multiple support relationships. Constrain support targets by role (`boundary`, `cell_edge`, `candidate`, `diagnostic`), require scope-qualified references, and allow zero supports only for explicitly unsupported/conflicted evidence with findings.
 - **Required tests:** Shared rule identity, support references, missing obligation, conflict, and unsupported cases.
 - **Owner approval:** Required.
 
@@ -255,7 +255,7 @@ The following records make OD1–OD13 explicit. A recommendation is not approval
 ### OD28 — Structural evidence and missing-obligation records
 
 - **Problem:** Structural evidence and missing obligations were described but not fully represented as immutable records.
-- **Recommended decision:** Add `ObservedStructuralEvidence`, `MissingStructuralObligation`, and `StructuralSupport` records with independent identities, dispositions, expected geometry, source scope, and support relationships.
+- **Recommended decision:** Add `ObservedStructuralEvidence`, `MissingStructuralObligation`, and `StructuralSupport` records with independent identities, dispositions, expected geometry, source scope, and role-constrained support relationships. Add explicit physical-empty coverage, qualified physical/logical IDs, flow handoff, and validation-state-aware conservation assertions to the implementation contract.
 - **Required tests:** Missing obligations cannot appear in observed evidence; shared support cannot create duplicate structural or content ownership.
 - **Owner approval:** Required.
 
