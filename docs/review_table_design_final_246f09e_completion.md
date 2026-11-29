@@ -56,7 +56,7 @@ Tests and qualification commands were **not run**, as required by the documentat
 
 ## Final commit and remote status
 
-Documentation changes are currently uncommitted at the time this report is authored. The final commit SHA and remote synchronization status must be recorded after the owner-authorized commit/push step; this review itself does not perform that irreversible version-control action.
+Documentation remediation and review artifacts were committed as `c862559` (`docs: complete final phase 2 adversarial review`). The branch was then pushed to `origin/feat/pdf-extraction-integrity-reconstruction`; final remote synchronization is verified in the closing status check.
 
 ## Remaining owner decisions
 
