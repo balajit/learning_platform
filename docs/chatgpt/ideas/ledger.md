@@ -213,3 +213,56 @@ Implementation notes, the source ownership contract, `pre_row` findings, and val
 ### Next action
 
 Luna's next bounded implementation should use the atomic acceptance criteria in the design review §12 and `table-extraction-remediation.md`. The implementation prompt should refer to these repository documents rather than duplicate their requirements.
+
+
+---
+
+## 2026-11-29 — Post-implementation PDF extraction integrity review
+
+**Reviewed branch:** \`feat/pdf-extraction-integrity-reconstruction\`  
+**Reviewed HEAD:** \`b27e78c4f8a4933601b88e9bf4de6e48d0265acd\`  
+**Review artifact:** \`docs/chatgpt/reviews/pdf-extraction-integrity-post-implementation-review-20261129.md\`  
+**Disposition:** **REJECT independent integrity/certification closure; preserve the implementation as a remediation checkpoint.**
+
+The review was source/evidence inspection only; no tests were independently executed. Historical R1–R4 and TDR package results remain scoped historical evidence and are not rewritten by this review.
+
+### Findings recorded
+
+- **PIR-01 / P1 — Census reconciliation:** native, archived, normalized, and semantic inventories are reported but not reconciled by identity/mapping or discrepancy rules before certification.
+- **PIR-02 / P1 — Source ownership:** production flow assigns source atoms with no emitted owner to synthetic ordinary flow, which can mask dropped source content.
+- **PIR-03 / P1 — Table failure propagation:** failed cell extraction can coexist with observed table coverage; failed accounting rows are not promoted to the completeness failure set.
+- **PIR-04 / P1 — Image occurrence failure propagation:** per-occurrence resource/placement failures can be counted as represented; empty placement results do not necessarily fail aggregate coverage.
+- **PIR-05 / P1 — OCR image identity:** OCR region identity selects the first page image xref rather than matching the figure to a captured image occurrence.
+- **PIR-06 / P1 — OCR source lineage:** OCR-derived canonical spans lack stable archived OCR source references; OCR outcomes/transforms are not fully indexed for canonical provenance resolution.
+- **PIR-07 / P1 — Glyph fidelity:** unresolved/lossy glyph mapping can retain valid source references and transformation IDs without blocking certification.
+- **PIR-08 / P1 — Empty OCR result:** an unverified empty OCR result is counted as empty rather than unresolved and is labeled \`ocr_only\` despite containing no OCR text.
+- **PIR-09 / P1 — Resource admission:** text/image/drawing/table limits are checked after expensive provider collections and payload materialization; OCR lacks a render-pixel/byte budget.
+- **PIR-10 / P1 — Archive lifecycle:** \`attach_book()\` returns before archive binding when no valid canonical nodes/units are built.
+- **PIR-11 / P2 — Reproducibility:** archive manifest omits effective extraction limits and material algorithm/provider configuration.
+- **PIR-12 / P2 — Scope:** mixed native/OCR subregion reconstruction and broader malformed/encrypted/tagged/form/signature PDF classes remain unqualified or explicit non-success scope.
+- **PIR-13 / P2 — Current-head qualification:** latest reviewed HEAD has no independent test rerun in this review and GitHub returned no combined-status records.
+
+### Required interpretation
+
+1. The critical issue is not absence of diagnostics; it is that some item-level failures and missing representations do not participate in the certification predicate.
+2. Do not treat a successful census invocation as proof that the census agrees with archived/canonical evidence.
+3. Do not treat a source atom's absence from emitted references as proof that it was represented by ordinary flow.
+4. Preserve fail-closed table/OCR ambiguity and existing unsupported-scope decisions; do not broaden acceptance by weakening assertions.
+5. Keep the reviewed SHA and historical test results distinct. No current-HEAD test result is claimed.
+6. No production source changes, test changes, migrations, dependency additions, or commit/push of implementation remediation are authorized by this review.
+
+### Remediation artifacts
+
+- Architecture/design contract: \`docs/chatgpt/designs/pdf-extraction-integrity-certification-remediation-design-20261129.md\`
+- Coding-agent implementation prompt: \`docs/chatgpt/reviews/pdf-extraction-integrity-certification-remediation-prompt-20261129.md\`
+- Detailed findings and source references: \`docs/chatgpt/reviews/pdf-extraction-integrity-post-implementation-review-20261129.md\`
+
+### Recommended order
+
+Gate A: PIR-01–PIR-04, PIR-07, PIR-08 (certification soundness).  
+Gate B: PIR-05–PIR-06 (OCR provenance).  
+Gate C: PIR-09–PIR-10 (resource safety and archive lifecycle).  
+Gate D: PIR-11–PIR-12 (reproducibility and supported-PDF scope).  
+Gate E: PIR-13 (current-head qualification).
+
+**Next action:** owner review and authorization of the bounded remediation prompt. This review itself is not implementation authorization.
