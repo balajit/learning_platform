@@ -338,6 +338,16 @@ Owner approved accepting PyMuPDF provider-internal materialization as the bounde
 
 M0 completed source-backed inventory and phased planning on `feat/math-equation-handling` at `ba91ef40f483a61f281749b73921ba1e19091e6d`. The existing generic math reconstruction foundation is preserved; EQ-001–EQ-007 remain planned domain-contract/coverage work. No production code or tests were changed/run. M1 requires separate owner authorization.
 
+## 2026-11-30 — M1 initial domain-neutral contract slice
+
+Owner-authorized M1 work initially exposed the existing math symbol registry to shared admission consumers, added versioned expression/rendering/domain metadata to reconstruction evidence, and added deterministic contract tests. At that initial slice, M1 remained in progress; no chemistry, solved-problem, OCR integration, or M2–M5 implementation was started.
+
+M1 continuation added registered multi-codepoint token boundaries, explicit rendering-status precedence, and layout serialization/reload coverage. The remaining compatibility and unknown-symbol work was completed in the closure qualification below.
+
+## 2026-11-30 — M1 closure qualification
+
+M1 authorized work is complete. The authoritative registry now covers marker admission, token boundaries, parser-facing symbol classification, legacy-supported glyph diagnostics, and rendering compatibility. Versioned reconstruction evidence preserves source references, ordered tokens, disposition accounting, status/rendering precedence, deterministic serialization, and layout reload. Focused M1 tests passed 76 tests; render pins passed 2 tests; non-server repository qualification passed 1,820 tests with 9 skips and 14 warnings; the database-dependent server population passed 12 tests against the local PostgreSQL test container. M2–M5 and domain-specific/OCR work remain unauthorized.
+
 ## 2026-11-30 — Gate F final adversarial closure review
 
 Final review disposition: **CLOSED WITH BOUNDED EXCEPTION**. F1–F7 are supported by implementation and test evidence; F4 retains the owner-approved PyMuPDF provider-materialization limitation. Native PDF processing remains OCR-independent. Implementation qualification is tied to `341b225`; later commits are documentation/evidence reconciliation only.

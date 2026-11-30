@@ -8,10 +8,16 @@ fallback text or a nonempty projection as structural success.
 from __future__ import annotations
 
 import json
+import unicodedata
 from dataclasses import dataclass
 from enum import StrEnum
 
-from learning_platform.pipeline.document.math_helper import MathNode, MathToken, parse_equation
+from learning_platform.pipeline.document.math_helper import (
+    MathNode,
+    MathToken,
+    parse_equation,
+    symbol_spec,
+)
 
 
 class MathReconstructionStatus(StrEnum):
@@ -27,6 +33,21 @@ class MathReconstructionStatus(StrEnum):
 
 
 _STATUS_VALUES = frozenset(status.value for status in MathReconstructionStatus)
+_RENDERING_STATUS_VALUES = frozenset({"rendered", "unavailable", "invalid_output"})
+
+
+def _unknown_symbol_diagnostics(tokens: tuple[MathToken, ...]) -> tuple[str, ...]:
+    """Identify unregistered Unicode symbols/marks without dropping them."""
+    unknown: list[str] = []
+    for token in tokens:
+        for glyph in token.text or "":
+            if (glyph.isspace() or glyph.isalnum()
+                    or symbol_spec(glyph) is not None
+                    or unicodedata.category(glyph)[0] not in {"M", "S"}):
+                continue
+            if glyph not in unknown:
+                unknown.append(glyph)
+    return tuple(unknown)
 _UNSUPPORTED_GLYPHS = frozenset({"∬", "∭", "∮", "∐"})
 
 
@@ -215,10 +236,24 @@ class MathReconstructionResult:
     token_ownership: tuple[dict[str, object], ...] = ()
     token_dispositions: tuple[dict[str, object], ...] = ()
     accounting: dict[str, object] | None = None
+    expression_schema_version: str = "1"
+    domain_classification: str = "unknown_scientific_expression"
+    domain_evidence: tuple[str, ...] = ()
+    rendering_status: str = "unavailable"
+    renderer_version: str = "math-helper-v1"
 
     def __post_init__(self) -> None:
         if self.status not in _STATUS_VALUES:
             raise ValueError(f"unsupported math reconstruction status: {self.status!r}")
+        if self.rendering_status not in _RENDERING_STATUS_VALUES:
+            raise ValueError(f"unsupported rendering status: {self.rendering_status!r}")
+        if self.status in {
+            MathReconstructionStatus.UNSUPPORTED.value,
+            MathReconstructionStatus.UNRESOLVED.value,
+            MathReconstructionStatus.PRESERVED_UNRESOLVED.value,
+            MathReconstructionStatus.EXTRACTION_FAILURE.value,
+        } and self.rendering_status == "rendered":
+            raise ValueError("non-success reconstruction cannot be rendered-success")
         object.__setattr__(self, "warnings", _ordered_unique(self.warnings))
         object.__setattr__(self, "unsupported_constructs",
                            _ordered_unique(self.unsupported_constructs))
@@ -227,6 +262,7 @@ class MathReconstructionResult:
                            _ordered_unique(self.source_references))
         object.__setattr__(self, "transformation_ids",
                            _ordered_unique(self.transformation_ids))
+        object.__setattr__(self, "domain_evidence", _ordered_unique(self.domain_evidence))
 
     def to_dict(self) -> dict[str, object]:
         """Return deterministic, JSON-compatible reconstruction evidence."""
@@ -243,6 +279,11 @@ class MathReconstructionResult:
             "transformation_ids": list(self.transformation_ids),
             "unsupported_constructs": list(self.unsupported_constructs),
             "warnings": list(self.warnings),
+            "expression_schema_version": self.expression_schema_version,
+            "domain_classification": self.domain_classification,
+            "domain_evidence": list(self.domain_evidence),
+            "rendering_status": self.rendering_status,
+            "renderer_version": self.renderer_version,
         }
         result["accounting"] = _json_value(self.accounting or {})
         return result
@@ -276,6 +317,11 @@ def reconstruct_equation(
     duplicate_indexes = set(_deduplicated_indexes(token_tuple))
     requested_status = status.value if isinstance(status, MathReconstructionStatus) else status
     if requested_status is None:
+        unknown_symbols = _unknown_symbol_diagnostics(token_tuple)
+        if unknown_symbols:
+            requested_status = MathReconstructionStatus.UNSUPPORTED.value
+            unsupported_constructs = (*unsupported_constructs, *unknown_symbols)
+            diagnostics = (*diagnostics, "unknown-symbol")
         unsupported = sorted({
             glyph
             for token in token_tuple
@@ -386,6 +432,10 @@ def reconstruct_equation(
         token_ownership=_token_ownership(token_tuple),
         token_dispositions=token_dispositions,
         accounting=accounting,
+        rendering_status=(
+            "rendered" if node is not None and bool(node.to_latex())
+            else "unavailable"
+        ),
     )
 
 

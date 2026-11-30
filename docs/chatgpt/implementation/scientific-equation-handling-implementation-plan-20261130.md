@@ -1,12 +1,12 @@
 # Scientific Equation Handling — M1–M5 Implementation Plan
 
-**Status:** M0 inventory complete; implementation not authorized.
+**Status:** M0 inventory complete; M1 complete; M2 implementation authorized; M3–M5 unauthorized.
 **Branch:** `feat/math-equation-handling`
 **M0 HEAD:** `ba91ef40f483a61f281749b73921ba1e19091e6d`
 
 ## 1. Sequencing and authorization
 
-Each phase requires separate owner authorization. No production implementation, dependency, migration, schema change, test execution, commit, or push is authorized by M0.
+Each phase requires separate owner authorization. M1 is complete and M2 is now authorized; M3–M5 remain unauthorized. No dependency, migration, schema migration, or push is authorized beyond the currently authorized phase.
 
 ```text
 M0 inventory
@@ -53,6 +53,14 @@ Introduce one versioned source-backed expression contract around the existing `M
 ### Out of scope
 
 Chemistry grammar, autonomous solving, OCR equation recognition, and scientific correctness validators.
+
+### Current qualification evidence
+
+- Focused M1 contract, helper, fixture, prose-routing, and render-pin tests are passing after preserving legacy projections for registered symbols and delimiters.
+- The canonical downstream boundary is limited to sibling `../master-it*` applications; no sibling repository is modified by this implementation.
+- Full repository qualification initially reached `1,818 passed, 1 failed, 9 skipped, 12 errors`; the render-pin failure was recovered and the server setup blocker was resolved by using the local PostgreSQL test container.
+- Non-server qualification completed at `1,820 passed, 9 skipped, 14 warnings` with `pytest -o addopts='' -q --ignore=tests/server`; the database-dependent server population completed at `12 passed` using the local PostgreSQL test database.
+- **M1 closure:** complete for the authorized phase scope. M2–M5, chemistry, OCR integration, solved-problem semantics, and scientific correctness validators remain unauthorized or out of scope.
 
 ## 3. M2 — Mathematics and physics hardening
 

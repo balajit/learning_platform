@@ -25,6 +25,7 @@ from __future__ import annotations
 import re
 import unicodedata
 
+from learning_platform.pipeline.document.math_helper import symbols_by_category
 from learning_platform.pipeline.document.profile import (
     DISPLAY_SHARE_MIN_FRAC,
     DISPLAY_WORD_RUN_MIN_LEN,
@@ -248,7 +249,16 @@ def is_bullet_line(text: str) -> bool:
 # Relation operators that make a line display math when they sit
 # top-level with operands on both sides. Character class (like
 # SYMBOL_FONTS above), not a measurement — lives here, not in profile.
-DISPLAY_REL_OPS = frozenset("=≠≤≥→<>≈∝≡")
+DISPLAY_REL_OPS = symbols_by_category("relation")
+
+
+def _relation_sides(text: str):
+    """Yield operand text around each registered relation sequence."""
+    for relation in sorted(DISPLAY_REL_OPS, key=len, reverse=True):
+        start = 0
+        while (index := text.find(relation, start)) >= 0:
+            yield text[:index], text[index + len(relation):]
+            start = index + len(relation)
 
 
 def has_equation_mark(spans, bars=()) -> bool:
@@ -263,12 +273,11 @@ def has_equation_mark(spans, bars=()) -> bool:
     if bars:
         return True
     text = "".join(str(getattr(s, "text", "") or "") for s in (spans or []))
-    for i, ch in enumerate(text):
-        if ch in DISPLAY_REL_OPS:
-            left, right = text[:i].strip(), text[i + 1:].strip()
-            if (left and right and any(c.isalnum() for c in left)
-                    and any(c.isalnum() for c in right)):
-                return True
+    for left, right in _relation_sides(text):
+        left, right = left.strip(), right.strip()
+        if (left and right and any(c.isalnum() for c in left)
+                and any(c.isalnum() for c in right)):
+            return True
     return False
 
 # Lowercase runs of this length are prose words, never math atoms
@@ -303,10 +312,7 @@ def _math_text_signal(text: str) -> bool:
         return True
     if any(unicodedata.category(char) == "Sm" for char in stripped):
         return True
-    for relation in "=≠≤≥→←∈∀∃≡":
-        if relation not in stripped:
-            continue
-        left, right = stripped.split(relation, 1)
+    for left, right in _relation_sides(stripped):
         if any(char.isalnum() for char in left) and any(
             char.isalnum() for char in right
         ):
@@ -331,18 +337,17 @@ def is_display_math_line(spans, bars=()) -> bool:
     if bars:
         return not re.search(
             f"[a-z]{{{DISPLAY_WORD_RUN_MIN_LEN},}}", text)
-    for i, ch in enumerate(text):
-        if ch in DISPLAY_REL_OPS:
-            left, right = text[:i].strip(), text[i + 1:].strip()
-            if (left and right and any(c.isalnum() for c in left)
-                    and any(c.isalnum() for c in right)):
-                # A relation wrapped in prose is a sentence about math,
-                # not display math ('steps involved in converting
-                # 1.0 m/s = ...' fused prose into KaTeX — p43). The word
-                # test gates the relation path exactly as it gates the
-                # majority path below.
-                return not re.search(
-                    f"[a-z]{{{DISPLAY_WORD_RUN_MIN_LEN},}}", text)
+    for left, right in _relation_sides(text):
+        left, right = left.strip(), right.strip()
+        if (left and right and any(c.isalnum() for c in left)
+                and any(c.isalnum() for c in right)):
+            # A relation wrapped in prose is a sentence about math,
+            # not display math ('steps involved in converting
+            # 1.0 m/s = ...' fused prose into KaTeX — p43). The word
+            # test gates the relation path exactly as it gates the
+            # majority path below.
+            return not re.search(
+                f"[a-z]{{{DISPLAY_WORD_RUN_MIN_LEN},}}", text)
     claimed = sum(len((getattr(s, "text", "") or "").strip())
                   for s in spans if _span_math_claim(s))
     total = sum(len((getattr(s, "text", "") or "").strip()) for s in spans)
