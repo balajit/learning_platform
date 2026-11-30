@@ -22,8 +22,10 @@ Derived-table content-size limits (`max_table_cells`, `max_table_rows`, and `max
 
 Gate F implements the application-level portion of this policy through `PageSpatialPartition` records and removal of derived-table content-size refusal checks. Provider-level drawing enumeration remains an explicit limitation because the installed PyMuPDF API exposes no clipped/budgeted `get_drawings()` call.
 
-Gate F implements the application-level portion of this policy through `PageSpatialPartition` records and removal of derived-table content-size refusal checks. Provider-level drawing enumeration remains an explicit limitation because the installed PyMuPDF API exposes no clipped/budgeted `get_drawings()` call.
+## Validation and execution strategy
 
-## Acceptance criteria
+The verified focused report records 283 passed, 1 skipped, and 7 warnings. The complete serial summary records 1,823 passed, 9 skipped, and 14 warnings; the final xdist summary records 1,823 passed, 9 skipped, and 21 warnings. Most individual F-gate checks were executed serially. xdist was introduced only for final aggregate verification at the owner's request.
 
-Focused Gate F tests cover census, table, heuristic, resource, source-flow, archive, and OCR-boundary mutations. The full current working-tree population is green, but exact-commit closure remains pending a separately authorized Gate F commit.
+Matching aggregate pass/skip/failure totals are not evidence of per-test equivalence. The serial gate results remain the primary qualification evidence; final xdist is supplementary. Do not require rerunning the verified populations solely to reconcile a documentation count. Add or run tests only if the F1/F2 coverage audit identifies a specific uncovered edge case.
+
+Native PDF processing remains independent of OCR. OCR model/provider work is downstream and must not be introduced as a native completion prerequisite.
