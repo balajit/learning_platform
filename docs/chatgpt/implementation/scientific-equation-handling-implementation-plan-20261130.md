@@ -1,12 +1,12 @@
 # Scientific Equation Handling — M1–M5 Implementation Plan
 
-**Status:** M0 inventory complete; M1 complete; M2 implementation authorized; M3–M5 unauthorized.
+**Status:** M0 inventory complete; M1 and M2 complete; M3 implementation authorized; M4–M5 unauthorized.
 **Branch:** `feat/math-equation-handling`
 **M0 HEAD:** `ba91ef40f483a61f281749b73921ba1e19091e6d`
 
 ## 1. Sequencing and authorization
 
-Each phase requires separate owner authorization. M1 is complete and M2 is now authorized; M3–M5 remain unauthorized. No dependency, migration, schema migration, or push is authorized beyond the currently authorized phase.
+Each phase requires separate owner authorization. M1 and M2 are complete and M3 is now authorized; M4–M5 remain unauthorized. No dependency, migration, schema migration, or push is authorized beyond the currently authorized phase.
 
 ```text
 M0 inventory
@@ -82,6 +82,15 @@ Expand supported generic mathematics and physics notation while retaining source
 - Vector/unit/calculus structure is represented only when source evidence supports it.
 - Dimensional/physical validation is separate from reconstruction status.
 - Existing physics fixtures remain compatible.
+
+### Current M2 evidence
+
+- The shared registry now explicitly classifies Greek symbols and units while preserving source text; existing token role behavior may be revised under the authorized development-mode decision.
+- `PhysicsExpressionProfile` records only observed unit, vector, tensor, uncertainty, and relation evidence and does not alter reconstruction status or claim physical correctness.
+- Generated LaTeX receives bounded non-executing validation; a supported generic-node subset has an optional MathML projection, with unsupported nodes remaining unprojected.
+- `MathResourceLimits` provides fail-closed token, node, nesting, matrix, and render-input diagnostics.
+- Focused M2 qualification passes 81 tests; broader non-server qualification passes `1,824 passed, 9 skipped, 14 warnings` with `pytest -o addopts='' -q --ignore=tests/server`. Existing PostgreSQL server qualification remains `12 passed`.
+- **M2 closure:** complete for the authorized phase scope. M3–M5, chemistry, OCR integration, solved-problem semantics, and scientific correctness validators remain unauthorized or out of scope.
 
 ## 4. M3 — Chemistry profile
 

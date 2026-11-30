@@ -7,6 +7,7 @@ fallback text or a nonempty projection as structural success.
 
 from __future__ import annotations
 
+import html
 import json
 import unicodedata
 from dataclasses import dataclass
@@ -34,6 +35,10 @@ class MathReconstructionStatus(StrEnum):
 
 _STATUS_VALUES = frozenset(status.value for status in MathReconstructionStatus)
 _RENDERING_STATUS_VALUES = frozenset({"rendered", "unavailable", "invalid_output"})
+_PHYSICS_UNITS = frozenset({
+    "A", "Hz", "J", "K", "N", "Pa", "V", "W", "cd", "g", "h", "kg",
+    "m", "min", "mol", "rad", "s", "sr", "T", "Ω", "μm",
+})
 
 
 def _unknown_symbol_diagnostics(tokens: tuple[MathToken, ...]) -> tuple[str, ...]:
@@ -49,6 +54,181 @@ def _unknown_symbol_diagnostics(tokens: tuple[MathToken, ...]) -> tuple[str, ...
                 unknown.append(glyph)
     return tuple(unknown)
 _UNSUPPORTED_GLYPHS = frozenset({"∬", "∭", "∮", "∐"})
+
+
+@dataclass(frozen=True, slots=True)
+class MathResourceLimits:
+    """Optional reconstruction budgets with explicit fail-closed outcomes."""
+
+    max_tokens: int | None = None
+    max_nodes: int | None = None
+    max_nesting: int | None = None
+    max_matrix_rows: int | None = None
+    max_matrix_columns: int | None = None
+    max_render_input: int | None = None
+
+    def __post_init__(self) -> None:
+        for name in self.__dataclass_fields__:
+            value = getattr(self, name)
+            if value is not None and value < 0:
+                raise ValueError(f"{name} must be non-negative")
+
+
+@dataclass(frozen=True, slots=True)
+class PhysicsExpressionProfile:
+    """Additive physics hints derived only from observed expression evidence."""
+
+    unit_bearing: bool = False
+    vector_hint: bool = False
+    tensor_hint: bool = False
+    uncertainty: bool = False
+    equation_group: str | None = None
+    evidence: tuple[str, ...] = ()
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "unit_bearing": self.unit_bearing,
+            "vector_hint": self.vector_hint,
+            "tensor_hint": self.tensor_hint,
+            "uncertainty": self.uncertainty,
+            "equation_group": self.equation_group,
+            "evidence": list(self.evidence),
+        }
+
+
+def validate_latex_projection(latex: str) -> dict[str, object]:
+    """Perform bounded, non-executing validation of generated LaTeX syntax."""
+    value = str(latex or "")
+    depth = 0
+    for character in value:
+        if character == "{":
+            depth += 1
+        elif character == "}":
+            depth -= 1
+            if depth < 0:
+                return {"status": "invalid", "diagnostics": ["unbalanced-braces"]}
+    if depth:
+        return {"status": "invalid", "diagnostics": ["unbalanced-braces"]}
+    if any(ord(character) < 32 and character not in "\t\n" for character in value):
+        return {"status": "invalid", "diagnostics": ["control-character"]}
+    return {"status": "valid", "diagnostics": []}
+
+
+def project_mathml(node: MathNode | None) -> str | None:
+    """Project a bounded generic-node subset to MathML without claiming parity."""
+    if node is None:
+        return None
+    if node.kind == "atom":
+        text = html.escape(node.text or "")
+        tag = "mn" if text.replace(".", "", 1).isdigit() else "mi"
+        return f"<{tag}>{text}</{tag}>"
+    if node.kind == "rel" and len(node.kids) == 2:
+        left = project_mathml(node.kids[0]) or ""
+        right = project_mathml(node.kids[1]) or ""
+        return f"<mrow>{left}<mo>{html.escape(node.text)}</mo>{right}</mrow>"
+    if node.kind == "frac" and len(node.kids) == 2:
+        return f"<mfrac>{project_mathml(node.kids[0])}{project_mathml(node.kids[1])}</mfrac>"
+    if node.kind in {"sup", "sub"} and len(node.kids) == 2:
+        tag = "msup" if node.kind == "sup" else "msub"
+        return f"<{tag}>{project_mathml(node.kids[0])}{project_mathml(node.kids[1])}</{tag}>"
+    if node.kind == "sqrt" and node.kids:
+        return f"<msqrt>{project_mathml(node.kids[0])}</msqrt>"
+    if node.kind in {"mul", "add", "group", "term"}:
+        children = node.kids
+        if node.kind == "term" and node.text:
+            children = [MathNode(kind="atom", text=node.text), *children]
+        return "<mrow>" + "".join(project_mathml(child) or "" for child in children) + "</mrow>"
+    if node.kind in {"vec", "bar"} and node.kids:
+        accent = "⃗" if node.kind == "vec" else "¯"
+        return f"<mover>{project_mathml(node.kids[0])}<mo>{accent}</mo></mover>"
+    return None
+
+
+def _walk_nodes(node: MathNode | None):
+    if node is None:
+        return
+    yield node
+    children = list(node.kids)
+    children.extend(child for row in node.matrix_rows for child in row)
+    children.extend(child for pair in node.pairs for child in pair)
+    children.extend(child for child in (node.body, node.lower, node.upper)
+                    if child is not None)
+    for child in children:
+        yield from _walk_nodes(child)
+
+
+def classify_physics_expression(
+    tokens: tuple[MathToken, ...] | list[MathToken],
+    node: MathNode | None,
+) -> PhysicsExpressionProfile:
+    """Classify observed physics hints without asserting scientific correctness."""
+    token_tuple = tuple(tokens)
+    texts = tuple((token.text or "").strip() for token in token_tuple)
+    vector_hint = any(item.kind == "vec" for item in _walk_nodes(node)) or any(
+        text.endswith("\u20d7") for text in texts
+    )
+    tensor_hint = any(item.kind == "tensor" for item in _walk_nodes(node)) or any(
+        token.role_kind == "tensor" for token in token_tuple
+    )
+    uncertainty = any("±" in text or "\\pm" in text for text in texts)
+    unit_bearing = any(
+        text in _PHYSICS_UNITS
+        and any(index > 0 and any(char.isdigit() for char in texts[index - 1])
+                for index, candidate in enumerate(texts) if candidate == text)
+        for text in texts
+    )
+    equation_group = "relation" if any(item.kind == "rel" for item in _walk_nodes(node)) else None
+    evidence = []
+    if unit_bearing:
+        evidence.append("observed-unit-token")
+    if vector_hint:
+        evidence.append("observed-vector-notation")
+    if tensor_hint:
+        evidence.append("observed-tensor-notation")
+    if uncertainty:
+        evidence.append("observed-uncertainty-notation")
+    if equation_group is not None:
+        evidence.append("observed-equation-relation")
+    return PhysicsExpressionProfile(
+        unit_bearing=unit_bearing,
+        vector_hint=vector_hint,
+        tensor_hint=tensor_hint,
+        uncertainty=uncertainty,
+        equation_group=equation_group,
+        evidence=tuple(evidence),
+    )
+
+
+def _resource_findings(
+    tokens: tuple[MathToken, ...],
+    node: MathNode | None,
+    rendered: str,
+    limits: MathResourceLimits | None,
+) -> tuple[str, ...]:
+    if limits is None:
+        return ()
+    findings: list[str] = []
+    node_list = tuple(_walk_nodes(node))
+    if limits.max_tokens is not None and len(tokens) > limits.max_tokens:
+        findings.append("math_token_limit_exceeded")
+    if limits.max_nodes is not None and len(node_list) > limits.max_nodes:
+        findings.append("math_node_limit_exceeded")
+    if (limits.max_nesting is not None and node is not None
+            and _node_depth(node) > limits.max_nesting):
+        findings.append("math_nesting_limit_exceeded")
+    for item in node_list:
+        if item.kind != "matrix":
+            continue
+        rows = len(item.matrix_rows)
+        columns = max((len(row) for row in item.matrix_rows), default=0)
+        if limits.max_matrix_rows is not None and rows > limits.max_matrix_rows:
+            findings.append("math_matrix_row_limit_exceeded")
+        if (limits.max_matrix_columns is not None
+                and columns > limits.max_matrix_columns):
+            findings.append("math_matrix_column_limit_exceeded")
+    if limits.max_render_input is not None and len(rendered) > limits.max_render_input:
+        findings.append("math_render_input_limit_exceeded")
+    return tuple(findings)
 
 
 def _ordered_unique(values) -> tuple[str, ...]:
@@ -239,6 +419,9 @@ class MathReconstructionResult:
     expression_schema_version: str = "1"
     domain_classification: str = "unknown_scientific_expression"
     domain_evidence: tuple[str, ...] = ()
+    physics_profile: dict[str, object] | None = None
+    renderer_validation: dict[str, object] | None = None
+    mathml_projection: str | None = None
     rendering_status: str = "unavailable"
     renderer_version: str = "math-helper-v1"
 
@@ -263,6 +446,8 @@ class MathReconstructionResult:
         object.__setattr__(self, "transformation_ids",
                            _ordered_unique(self.transformation_ids))
         object.__setattr__(self, "domain_evidence", _ordered_unique(self.domain_evidence))
+        if self.physics_profile is not None:
+            object.__setattr__(self, "physics_profile", _json_value(self.physics_profile))
 
     def to_dict(self) -> dict[str, object]:
         """Return deterministic, JSON-compatible reconstruction evidence."""
@@ -282,6 +467,9 @@ class MathReconstructionResult:
             "expression_schema_version": self.expression_schema_version,
             "domain_classification": self.domain_classification,
             "domain_evidence": list(self.domain_evidence),
+            "physics_profile": _json_value(self.physics_profile or {}),
+            "renderer_validation": _json_value(self.renderer_validation or {}),
+            "mathml_projection": self.mathml_projection,
             "rendering_status": self.rendering_status,
             "renderer_version": self.renderer_version,
         }
@@ -306,6 +494,7 @@ def reconstruct_equation(
     source_references=(),
     transformation_ids=(),
     max_depth: int | None = None,
+    resource_limits: MathResourceLimits | None = None,
 ) -> MathReconstructionResult:
     """Parse once and retain an explicit outcome plus source ownership.
 
@@ -354,6 +543,15 @@ def reconstruct_equation(
             MathReconstructionStatus.UNSUPPORTED.value,
         }:
             requested_status = MathReconstructionStatus.PRESERVED_UNRESOLVED.value
+    resource_findings = _resource_findings(token_tuple, node, "", resource_limits)
+    if resource_findings:
+        diagnostics = (*diagnostics, *resource_findings)
+        node = None
+        if requested_status not in {
+            MathReconstructionStatus.EXTRACTION_FAILURE.value,
+            MathReconstructionStatus.UNSUPPORTED.value,
+        }:
+            requested_status = MathReconstructionStatus.PRESERVED_UNRESOLVED.value
     if node is not None:
         structural_findings = node.validate_structure()
         if structural_findings:
@@ -364,6 +562,30 @@ def reconstruct_equation(
                 MathReconstructionStatus.UNSUPPORTED.value,
             }:
                 requested_status = MathReconstructionStatus.PRESERVED_UNRESOLVED.value
+
+    rendered_latex = node.to_latex() if node is not None else ""
+    renderer_validation = validate_latex_projection(rendered_latex)
+    mathml_projection = project_mathml(node)
+    if renderer_validation["status"] != "valid" and node is not None:
+        diagnostics = (*diagnostics, *renderer_validation["diagnostics"])
+        node = None
+        rendered_latex = ""
+        mathml_projection = None
+        if requested_status not in {
+            MathReconstructionStatus.EXTRACTION_FAILURE.value,
+            MathReconstructionStatus.UNSUPPORTED.value,
+        }:
+            requested_status = MathReconstructionStatus.PRESERVED_UNRESOLVED.value
+    render_findings = _resource_findings(token_tuple, node, rendered_latex, resource_limits)
+    if render_findings:
+        diagnostics = (*diagnostics, *render_findings)
+        node = None
+        rendered_latex = ""
+        if requested_status not in {
+            MathReconstructionStatus.EXTRACTION_FAILURE.value,
+            MathReconstructionStatus.UNSUPPORTED.value,
+        }:
+            requested_status = MathReconstructionStatus.PRESERVED_UNRESOLVED.value
 
     represented_indexes: tuple[int, ...] = ()
     if node is not None:
@@ -421,7 +643,7 @@ def reconstruct_equation(
     return MathReconstructionResult(
         status=result_status,
         node=node,
-        latex=node.to_latex() if node is not None else "",
+        latex=rendered_latex,
         fallback_text=fallback_text,
         warnings=tuple(warnings),
         unsupported_constructs=tuple(unsupported_constructs),
@@ -432,15 +654,23 @@ def reconstruct_equation(
         token_ownership=_token_ownership(token_tuple),
         token_dispositions=token_dispositions,
         accounting=accounting,
+        physics_profile=classify_physics_expression(token_tuple, node).to_dict(),
+        renderer_validation=renderer_validation,
+        mathml_projection=mathml_projection,
         rendering_status=(
-            "rendered" if node is not None and bool(node.to_latex())
+            "rendered" if node is not None and bool(rendered_latex)
             else "unavailable"
         ),
     )
 
 
 __all__ = [
+    "MathResourceLimits",
+    "PhysicsExpressionProfile",
     "MathReconstructionResult",
     "MathReconstructionStatus",
+    "classify_physics_expression",
+    "project_mathml",
     "reconstruct_equation",
+    "validate_latex_projection",
 ]

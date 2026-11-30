@@ -17,6 +17,7 @@ from learning_platform.pipeline.document.math_helper import (
 from learning_platform.pipeline.document.math_reconstruction import (
     MathReconstructionResult,
     MathReconstructionStatus,
+    MathResourceLimits,
     reconstruct_equation,
 )
 
@@ -29,6 +30,8 @@ def test_symbol_registry_is_shared_by_category_and_defensively_copied() -> None:
     assert "=" in relations
     registry.pop("=")
     assert "=" in symbol_registry()
+    assert symbol_registry()["Δ"].category == "greek"
+    assert symbol_registry()["m"].category == "unit"
     assert match_symbol_sequence("x\u0304", 1)[0] == "\u0304"
     assert match_symbol_sequence("x->y", 1)[0] == "->"
 
@@ -48,6 +51,8 @@ def test_reconstruction_result_serializes_versioned_expression_metadata() -> Non
     assert payload["renderer_version"] == "math-helper-v1"
     assert payload["source_references"] == ["span/x", "span/eq", "span/one"]
     assert result.to_json() == result.to_json()
+    assert result.renderer_validation["status"] == "valid"
+    assert result.mathml_projection.startswith("<mrow>")
     dispositions = result.token_dispositions
     assert len(dispositions) == len(result.tokens) == 3
     assert {item["token_index"] for item in dispositions} == {0, 1, 2}
@@ -140,3 +145,66 @@ def test_existing_equation_and_book_consumers_remain_compatible() -> None:
     assert item.latex == r"x = 1"
     assert item.label == "eq. 1"
     assert item.metadata["math_reconstruction"]["status"] == "reconstructed"
+
+
+def test_physics_profile_is_additive_and_source_evidence_driven() -> None:
+    tokens = (
+        MathToken(text="5", bbox=(0.0, 0.0, 5.0, 10.0)),
+        MathToken(text="m", bbox=(6.0, 0.0, 12.0, 10.0)),
+        MathToken(text="±", bbox=(13.0, 0.0, 18.0, 10.0)),
+        MathToken(text="0.1", bbox=(19.0, 0.0, 29.0, 10.0)),
+    )
+    result = reconstruct_equation(tokens)
+    profile = result.physics_profile
+
+    assert profile["unit_bearing"] is True
+    assert profile["uncertainty"] is True
+    assert "observed-unit-token" in profile["evidence"]
+    assert result.domain_classification == "unknown_scientific_expression"
+
+
+def test_math_resource_limits_fail_closed_without_changing_source_text() -> None:
+    result = reconstruct_equation(
+        (
+            MathToken(text="x", bbox=(0.0, 0.0, 8.0, 10.0)),
+            MathToken(text="=", bbox=(9.0, 0.0, 15.0, 10.0)),
+            MathToken(text="1", bbox=(16.0, 0.0, 22.0, 10.0)),
+        ),
+        fallback_text="x = 1",
+        resource_limits=MathResourceLimits(max_tokens=2),
+    )
+
+    assert result.status == MathReconstructionStatus.PRESERVED_UNRESOLVED.value
+    assert result.rendering_status == "unavailable"
+    assert result.node is None
+    assert result.fallback_text == "x = 1"
+    assert "math_token_limit_exceeded" in result.diagnostics
+
+
+def test_math_render_input_limit_is_reported_as_non_success() -> None:
+    result = reconstruct_equation(
+        (
+            MathToken(text="x", bbox=(0.0, 0.0, 8.0, 10.0)),
+            MathToken(text="=", bbox=(9.0, 0.0, 15.0, 10.0)),
+            MathToken(text="1", bbox=(16.0, 0.0, 22.0, 10.0)),
+        ),
+        resource_limits=MathResourceLimits(max_render_input=1),
+    )
+
+    assert result.status == MathReconstructionStatus.PRESERVED_UNRESOLVED.value
+    assert "math_render_input_limit_exceeded" in result.diagnostics
+
+
+def test_math_node_and_nesting_limits_are_reported_separately() -> None:
+    result = reconstruct_equation(
+        (
+            MathToken(text="x", bbox=(0.0, 0.0, 8.0, 10.0)),
+            MathToken(text="=", bbox=(9.0, 0.0, 15.0, 10.0)),
+            MathToken(text="1", bbox=(16.0, 0.0, 22.0, 10.0)),
+        ),
+        resource_limits=MathResourceLimits(max_nodes=1, max_nesting=1),
+    )
+
+    assert result.status == MathReconstructionStatus.PRESERVED_UNRESOLVED.value
+    assert "math_node_limit_exceeded" in result.diagnostics
+    assert "math_nesting_limit_exceeded" in result.diagnostics

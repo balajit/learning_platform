@@ -348,6 +348,14 @@ M1 continuation added registered multi-codepoint token boundaries, explicit rend
 
 M1 authorized work is complete. The authoritative registry now covers marker admission, token boundaries, parser-facing symbol classification, legacy-supported glyph diagnostics, and rendering compatibility. Versioned reconstruction evidence preserves source references, ordered tokens, disposition accounting, status/rendering precedence, deterministic serialization, and layout reload. Focused M1 tests passed 76 tests; render pins passed 2 tests; non-server repository qualification passed 1,820 tests with 9 skips and 14 warnings; the database-dependent server population passed 12 tests against the local PostgreSQL test container. M2–M5 and domain-specific/OCR work remain unauthorized.
 
+## 2026-11-30 — M2 mathematics and physics closure qualification
+
+M2 authorized work is complete. The registry explicitly classifies Greek symbols and units; generic calculus/operator coverage remains source-backed; the additive physics profile records only observed units, vectors, tensor hints, uncertainty, and equation grouping; static LaTeX validation and bounded MathML projection are available without executing renderer input; and resource limits fail closed for token, node, nesting, matrix, and render-input budgets. Focused M2 qualification passed 81 tests; broader non-server qualification passed 1,824 tests with 9 skips and 14 warnings; the existing PostgreSQL server population remains 12 passed. M3–M5, chemistry, OCR, solved-problem semantics, and scientific correctness validation remain unauthorized.
+
+## 2026-11-30 — M3 authorization
+
+Owner authorized M3 chemistry-profile implementation after M2 closure. M4–M5 remain unauthorized; M3 must preserve the M1/M2 source-backed contracts and must not add OCR, solved-problem, or autonomous-correction behavior.
+
 ## 2026-11-30 — Gate F final adversarial closure review
 
 Final review disposition: **CLOSED WITH BOUNDED EXCEPTION**. F1–F7 are supported by implementation and test evidence; F4 retains the owner-approved PyMuPDF provider-materialization limitation. Native PDF processing remains OCR-independent. Implementation qualification is tied to `341b225`; later commits are documentation/evidence reconciliation only.
