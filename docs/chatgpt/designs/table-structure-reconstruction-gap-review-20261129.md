@@ -190,3 +190,71 @@ The authorized remediation was implemented from review revision `fc633d9` withou
 | RV-07 | VERIFIED | `test_source_level_unsupported_fixtures_are_not_successful_tables` drives real nested, cross-page, shaded/no-stroke, and scanned-image-only PDFs through capture/discovery/segmentation/detection/resolution/emission and asserts no fabricated canonical table; source diagnostics remain explicit where available. |
 
 The focused qualification selection passed 11 tests; the table/document selection passed 108 tests; the document/completeness selection passed 213 tests with one expected skip. The current fast non-server run collected 1,801 nodes, executed 1,722, passed 1,694, failed 16, skipped 12, and deselected 79; its exact failure-node set is equal at the node-list level to the approved 16-node baseline in `verification/fixtures/phase4/rv_20261129/rv_fast_nonserver.txt`. The raw current output is retained at `verification/fixtures/phase4/tdr_20261129/tdr_fast_nonserver_current.txt`. TDR-06, TDR-08, TDR-10, unsupported scope, and R5 limitations remain as previously bounded.
+
+## 12. Follow-up adversarial review: row classification and source ownership — 2026-11-30
+
+**Reviewed revision:** `f33d92e52329bb6709c97a59123b035c2123d98d`. Source inspection only; no new tests were executed by the reviewer.
+
+### Disposition
+
+The DD/FF first-row merge and final-row duplication correction is verified for the reproduced fixture and reported test scope. The fix correctly addresses the observed row-coordinate mismatch and preserves the legitimate two-tier-header compatibility path. It does not yet establish general safety of structural-row classification or source-line ownership. The following findings extend, but do not invalidate, the fixture-specific correction or RV-01–RV-07 closure.
+
+### RV-08 — P1: residual cell-occupancy title-row heuristic
+
+**Location:** `src/learning_platform/pipeline/document/segment.py`, post-`_split_cell_columns()` matrixed-group cleanup.
+
+Production code still removes the first matrix row when it has exactly one populated cell and the second row has at least two. Cell occupancy is not reliable structural evidence: a legitimate sparse first data row or section row can satisfy the same condition.
+
+**Required implementation and acceptance criteria:**
+1. Remove cell-occupancy-only classification as sufficient evidence for deleting a row. Position, populated-cell count, or density of the next row cannot independently establish title/structural status.
+2. Permit removal only with explicit, independently established structural evidence. If ambiguous, preserve the row as content or emit a typed unresolved diagnostic; never silently discard it.
+3. Make structural-row removal an atomic validated transformation across `cells`, `grid_rows`, `row_bands`, spans, cell bars, line row IDs, and bbox. If vectors cannot be reconciled, retain/refuse the transformed representation.
+4. Add fixtures for a legitimate sparse first data row followed by a dense row, an explicitly classified one-cell section row, and an ordinary one-cell data row that must remain content.
+5. Preserve DD/FF, EE, graph, multi-table independence, and genuine two-tier-header compatibility.
+
+### RV-09 — P1: geometric containment is not source-line ownership
+
+**Location:** `src/learning_platform/pipeline/document/table_builder.py`, `_rebuild_inferred_grid()` prose-line recovery.
+
+The original-group vertical-extent check is a material improvement, but geometry alone does not prove ownership. Without a home frame, captions, annotations, overlapping columns, or neighboring unframed tables may fall inside the group bounds.
+
+**Required implementation and acceptance criteria:**
+1. Treat original source-block/source-line identity and ownership as primary evidence; geometry is a compatibility constraint, not proof of ownership.
+2. Require compatible table-region and row-band membership before admission.
+3. Refuse admission if a line is already owned by another table/group or ownership is ambiguous.
+4. Deduplicate by stable source identity, not text; distinct repeated text at distinct locations must remain distinct.
+5. Add unframed side-by-side-table fixtures with overlapping vertical ranges and caption/annotation fixtures geometrically inside a table bbox.
+6. Assert each recovered line is admitted once, foreign lines are not pulled into the table, and rejected lines remain in ordinary flow or receive an explicit unresolved disposition.
+
+### RV-10 — P1: retained-line uniqueness is not a source-to-canonical partition
+
+**Location:** `tests/unit/test_a2_p16_table_row_integrity.py` and canonical emission/archive boundary.
+
+The existing uniqueness assertion covers retained matrixed lines only. It cannot prove that every original source line has exactly one final owner; a line lost before the retained collection is built, or content emitted from orphaned cached cells, can evade it.
+
+**Required implementation and acceptance criteria:**
+1. Capture an authoritative source-line inventory before segment cleanup and inferred-grid recovery.
+2. Trace each source identity through segment, matrixed group, topology, canonical cell emission, archive serialization/reload, and completeness/certification.
+3. Require exactly one terminal disposition per source: canonical cell, ordinary document flow, explicit unresolved/unsupported outcome, or typed extraction failure.
+4. Reject zero-owner and multiple-owner mutations, foreign-line admission, orphan cached-cell content without source provenance, and archive identity drift.
+5. Verify the same ownership/disposition mapping after archive reload and completeness evaluation.
+
+### Cross-cutting invariants
+
+- Row IDs, line row IDs, row bands, cell rows, spans, and evidence must be mutually reconcilable.
+- Structural-row removal requires explicit evidence and atomic metadata reconciliation.
+- Geometry constrains ownership but does not establish ownership.
+- Cached matrix cell text cannot independently create canonical source content without source-line provenance.
+- Every source atom has exactly one terminal canonical/flow/unresolved/failure disposition.
+- Ambiguity remains explicit and non-successful.
+- Preserve the valid two-tier-header path; do not remove `pre_row` as a shortcut.
+
+### Follow-up inventory
+
+| ID | Priority | Required outcome | Status |
+|---|---|---|---|
+| RV-08 | P1 | Remove occupancy-only title inference; require explicit structural evidence and atomic row-state transformation | OPEN |
+| RV-09 | P1 | Strengthen source-line admission beyond geometric containment | OPEN |
+| RV-10 | P1 | Prove exactly-once source-to-canonical disposition through archive reload and completeness | OPEN |
+
+The next Luna execution should be bounded to RV-08–RV-10 and use these acceptance criteria. Preserve RV-01–RV-07, the DD/FF correction, and two-tier-header behavior. This review does not authorize unrelated refactoring, new dependencies, nested/cross-page support, or R5 qualification.
