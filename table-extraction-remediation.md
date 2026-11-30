@@ -36,11 +36,11 @@ The production changes are limited to inferred-grid source-line admission and sy
 
 ## Follow-up improvements required by adversarial review (RV-08–RV-10)
 
-The DD/FF correction is accepted for the reproduced fixture and reported test scope. The following P1 requirements remain OPEN before the implementation can be treated as a general row-classification and source-ownership solution.
+The reproduced row-coordinate correction is accepted for the regression fixtures and reported test scope. The fixture identifiers are test-only labels, not platform concepts. The following P1 requirements remain OPEN before the implementation can be treated as a general row-classification and source-ownership solution.
 
-### RV-08 — Eliminate occupancy-only title inference
+### RV-08 — Eliminate occupancy-only row deletion
 
-The post-inferred-grid cleanup still removes the first row when it contains exactly one populated cell and the next row contains at least two. This can delete a legitimate sparse first data row or one-cell section/data row.
+The post-inferred-grid cleanup still removes the first row when it contains exactly one populated cell and the next row contains at least two. This can delete a legitimate sparse row, section/grouping row, or ordinary one-cell row. No title/header semantics can be inferred from this shape.
 
 Required:
 - Do not delete a row based only on populated-cell counts, position, or density of the next row.
