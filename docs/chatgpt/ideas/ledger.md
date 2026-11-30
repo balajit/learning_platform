@@ -494,3 +494,5 @@ This entry supersedes any implication in the prior EQ-R13–EQ-R19 review that t
 ## 2026-11-30 — EQ-R20–EQ-R23 remediation execution
 
 The authorized follow-up implementation replaces lexical per-block problem grouping with explicit source-backed example/problem/solution boundaries, supports cross-block and same-block marked examples, and preserves inline equation references. It adds direct chemistry and LaTeX regressions, conservative production chemistry classification cases, a native-PDF public-path canonical/archive reload test, and M6 coverage schema/outcome plus SHA-256 reconciliation. The focused remediation population passed 112 tests; serial exact-working-tree qualification passed 1,855 non-server tests with 9 skips and 14 warnings, and PostgreSQL qualification passed 12 tests. Parallel qualification was intentionally excluded by owner direction; sibling-consumer reconciliation and final closure remain pending.
+
+Parallel qualification subsequently ran as the sole supplementary full-suite mode and passed 1,855 tests with 9 skips and 129 warnings in 140.08 seconds. Its pass/skip counts match serial qualification; no duplicate serial run was performed.

@@ -214,7 +214,7 @@ Each phase must update the implementation report, finding disposition, tests, ev
 
 ## 12. EQ-R20–EQ-R23 remediation execution
 
-The current working tree implements source-backed worked-problem boundaries, inline equation references, conservative no-digit chemistry classification, malformed LaTeX environment-command rejection, direct parser/validator regressions, native-PDF-to-canonical/archive reload coverage, and deterministic M6 digest/outcome reconciliation. The focused remediation population passes 112 tests, including the native public-path test. Current serial-only exact-working-tree qualification passes 1,855 non-server tests with 9 skips and 14 warnings; PostgreSQL server qualification passes 12 tests. Parallel qualification is intentionally excluded by owner direction; sibling-consumer reconciliation and final closure review remain pending.
+The current working tree implements source-backed worked-problem boundaries, inline equation references, conservative no-digit chemistry classification, malformed LaTeX environment-command rejection, direct parser/validator regressions, native-PDF-to-canonical/archive reload coverage, and deterministic M6 digest/outcome reconciliation. The focused remediation population passes 112 tests, including the native public-path test. Serial exact-working-tree qualification passes 1,855 non-server tests with 9 skips and 14 warnings; PostgreSQL server qualification passes 12 tests; and the supplementary parallel population passes 1,855 tests with 9 skips and 129 warnings in 140.08 seconds. Sibling-consumer reconciliation and final closure review remain pending.
 
 
 ## 11. Follow-up review at commit 8259bdc — closure status supersession
