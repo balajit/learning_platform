@@ -372,6 +372,10 @@ M4 authorized work is complete. The graph preserves ordered source-backed steps,
 
 Owner authorized M5 qualification after M4 closure. M5 must qualify the existing M1–M4 capabilities and failure boundaries without adding unauthorized domain behavior, autonomous solving, or source correction.
 
+## 2026-11-30 — M6 equation fixture capture
+
+M6 fixture capture is complete. All 247 PDFs in the owner-authorized source directory were scanned read-only. The repository fixture contains only equation/formula text plus container ownership (`flow_equation`, `table_cell`, or `box`): 1,986 unique records total. No source PDF, page number, path, or hash is included in the equation fixture. Qualification passed 24 tests and JSON validation; no production code changed.
+
 ## 2026-11-30 — M5 qualification closure
 
 M5 authorized qualification is complete for the committed implementation. Targeted archive/consumer/failure populations passed 160 tests, the PostgreSQL server population passed 12 tests, the deterministic xdist subset passed 53 tests, and the full serial non-server qualification passed 1,834 tests with 9 skips and 14 warnings. Qualification is tied to commit `4a3391365e3fe804951f234b96dfaf03e6539249`; no production code changed during M5. Remaining gates, deployment, OCR expansion, and new domain behavior are out of scope.

@@ -1,12 +1,12 @@
-# Scientific Equation Handling — M1–M5 Implementation Plan
+# Scientific Equation Handling — M1–M6 Implementation Plan
 
-**Status:** M0 inventory complete; M1–M5 complete.
+**Status:** M0 inventory complete; M1–M6 complete.
 **Branch:** `feat/math-equation-handling`
 **M0 HEAD:** `ba91ef40f483a61f281749b73921ba1e19091e6d`
 
 ## 1. Sequencing and authorization
 
-Each phase requires separate owner authorization. M1–M5 are complete. No dependency, migration, schema migration, or push is authorized beyond the currently authorized phase.
+Each phase requires separate owner authorization. M1–M6 are complete. No dependency, migration, schema migration, or push is authorized beyond the currently authorized phase.
 
 ```text
 M0 inventory
@@ -187,3 +187,19 @@ Represent ordered source-backed worked-problem steps without autonomous solving 
 ## 8. Required phase review outputs
 
 Each phase must update the implementation report, finding disposition, tests, evidence manifest, recommendations ledger, and ideas ledger before requesting the next authorization.
+
+## 9. M6 — Equation variation fixture capture
+
+### Authorized scope
+
+- Scan every PDF under the owner-authorized `~/Downloads/Adhu` source directory.
+- Capture equation/formula text variations only; do not copy source PDFs, paths, page numbers, or hashes into the equation fixture.
+- Preserve container ownership in each fixture record: `table_cell`, `box`, or `flow_equation`.
+- Keep the source directory read-only and preserve M1–M5 production contracts.
+
+### Acceptance
+
+- Every source PDF is scanned and counted.
+- Fixture records contain only `container` and `text` fields.
+- Table and box equations remain associated with their owning container class.
+- The fixture is deterministic, valid JSON, and covered by a repository test.

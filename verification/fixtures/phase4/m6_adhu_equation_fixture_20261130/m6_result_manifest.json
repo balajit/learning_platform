@@ -1,0 +1,30 @@
+{
+  "phase": "M6",
+  "scope": "equation variation fixture capture",
+  "source_directory": "~/Downloads/Adhu",
+  "source_pdf_count": 247,
+  "fixture": "tests/unit/fixtures/equations/adhu_equation_variations.json",
+  "fixture_record_count": 1986,
+  "container_counts": {
+    "box": 665,
+    "flow_equation": 774,
+    "table_cell": 547
+  },
+  "fixture_contract": {
+    "fields": ["container", "text"],
+    "source_paths_in_fixture": false,
+    "page_numbers_in_fixture": false,
+    "hashes_in_fixture": false
+  },
+  "verification": {
+    "command": "pytest -o addopts='' -q tests/unit/test_adhu_equation_fixture.py tests/unit/test_math_contracts.py tests/unit/test_chemistry_profile.py tests/unit/test_problem_graph.py",
+    "passed": 24,
+    "warnings": 1,
+    "json_validation": "passed"
+  },
+  "boundaries": [
+    "Source PDFs were scanned read-only and were not copied into the repository.",
+    "No production implementation code was changed.",
+    "Remaining gates and new domain behavior remain out of scope."
+  ]
+}
