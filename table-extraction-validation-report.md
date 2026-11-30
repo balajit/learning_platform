@@ -61,7 +61,7 @@ The baseline intermediate and canonical evidence is retained in `verification/fi
 4 passed, 7 warnings
 ```
 
-The tests cover DD/FF dimensions and source ownership, first/final row separation, exact-once final-row content, EE lattice preservation, graph presence, page-level table independence despite reused row IDs, and two-tier-header pre-row compatibility.
+The tests cover the named regression-fixture dimensions and source ownership, first/final row separation, exact-once final-row content, lattice preservation, graph presence, page-level table independence despite reused row IDs, and a synthetic `pre_row` mapping case. The fixture identifiers are not product concepts. The synthetic mapping case does not establish source-backed two-tier-header support.
 
 ### Focused table and document tests
 
@@ -87,7 +87,7 @@ The 13 failures are all members of the previously approved residual 16-node set.
 
 ## Remaining limitations
 
-The remediation does not change the existing unsupported nested/cross-page/shaded/no-stroke/scanned-image-only scope, OCR/provider limitations, or other approved residual failures. A legitimate two-tier header remains supported through the existing explicit matrixed formation and `pre_row` compatibility path. No page number, filename, row count, or grid-row constant was added.
+The remediation does not change the existing unsupported nested/cross-page/shaded/no-stroke/scanned-image-only scope, OCR/provider limitations, or other approved residual failures. The intended semantics of the existing `pre_row` mapping remain unqualified; no claim of two-tier-header support is made without source-backed evidence. No page number, filename, fixture identifier, row count, or grid-row constant was added as production behavior.
 
 ## Status
 
@@ -106,7 +106,7 @@ The commit operation is not a test rerun. Do not describe the repository changes
 
 ### Subsequent adversarial-review disposition
 
-The DD/FF first-row merge and last-row duplication are **VERIFIED for the reproduced fixture and reported test scope**. This is not full qualification of structural-row classification or document-wide source ownership.
+The reproduced first-row merge and final-row duplication are **VERIFIED for the regression fixtures and reported test scope**. This is not full qualification of structural-row classification, `pre_row` semantics, or document-wide source ownership.
 
 Three P1 follow-ups remain OPEN:
 
