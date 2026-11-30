@@ -31,7 +31,7 @@ line rows: 0, 1, 2, 3, 4, 5, 6, 7
 
 The segment cleanup then removes the title row and decrements every remaining line’s `grid_row`. It leaves `MatrixedGroup.grid_rows` as `1, 2, 3, 4, 5, 6, 7`, while the remaining line stamps are `0, 1, 2, 3, 4, 5, 6`. FF exhibits the same transformation with title, header, and five data rows.
 
-The source row geometry is independently separated by horizontal rule bands. DD’s header occupies approximately `y=82.43–91.43`, alpha occupies `y=96.35–105.985`, and the final positron row occupies `y=168.515–180.985`. FF has the corresponding independently separated header and five data bands. PyMuPDF text extraction and row-band construction therefore preserve the rows; the defect is not in native text extraction, line construction, or source geometry.
+The source row geometry is independently separated by horizontal rule bands. In the DD regression fixture, the first source row occupies approximately `y=82.43–91.43`, the next source row occupies `y=96.35–105.985`, and the final source row occupies `y=168.515–180.985`. The FF regression fixture has corresponding independently separated source-row bands. These coordinates are fixture evidence only; they do not assign title, header, or data semantics to any row. PyMuPDF text extraction and row-band construction therefore preserve the distinct source rows; the defect is not in native text extraction, line construction, or source geometry.
 
 ## Defect A: first-row merge
 
