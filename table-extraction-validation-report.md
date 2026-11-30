@@ -92,3 +92,26 @@ The remediation does not change the existing unsupported nested/cross-page/shade
 ## Status
 
 The defect-specific acceptance criteria are **VERIFIED** for the reproduced fixture and qualified scope. The repository changes are **uncommitted** and have not been pushed.
+
+## Repository and evidence reconciliation (2026-11-30)
+
+The test results above are historical results from the pre-commit validation run. The defect remediation was subsequently committed and pushed:
+
+- Validation revision before the defect-fix commit: `034eac9d716ccf017ed090ee87cc839ce936a932`.
+- Defect-fix commit: `f33d92e52329bb6709c97a59123b035c2123d98d`.
+- Commit message: `fix(document): preserve matrixed table row ownership`.
+- Branch: `feat/pdf-extraction-integrity-reconstruction`.
+
+The commit operation is not a test rerun. Do not describe the repository changes as uncommitted, and do not imply that the listed tests were rerun at `f33d92e`.
+
+### Subsequent adversarial-review disposition
+
+The DD/FF first-row merge and last-row duplication are **VERIFIED for the reproduced fixture and reported test scope**. This is not full qualification of structural-row classification or document-wide source ownership.
+
+Three P1 follow-ups remain OPEN:
+
+- **RV-08:** remove occupancy-only title-row inference; require explicit structural evidence and atomic metadata reconciliation.
+- **RV-09:** require ownership-aware source-line admission; geometric containment alone is insufficient.
+- **RV-10:** prove exactly-once source-to-canonical/flow/unresolved/failure disposition through archive reload and completeness.
+
+See `table-extraction-remediation.md` and `docs/chatgpt/designs/table-structure-reconstruction-gap-review-20261129.md` §12 for full acceptance criteria. The 13 residual fast non-server failures remain as recorded in the historical run; they were not re-executed as part of the commit operation or this documentation review.
