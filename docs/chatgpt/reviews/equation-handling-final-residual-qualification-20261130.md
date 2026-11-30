@@ -3,14 +3,15 @@
 **Date:** 2026-11-30
 **Repository:** `balajit/learning_platform`
 **Branch:** `feat/math-equation-handling`
-**Implementation HEAD:** `f9cd657`
+**Final qualification HEAD:** `1eb6a24`
+**Production implementation HEAD:** `f9cd657`
 **Remote baseline before this final qualification:** `9ed97e0273703d1edd236a09cd46f7e8813f20ea`
 **Prior implementation commit:** `58e56218306b4e280adc9bf0aca4404b6ce5e124`
 **Disposition:** **NOT READY — REMAINING FINDINGS**
 
 ## 1. Scope and environment
 
-This report supersedes neither the historical consolidated review nor the residual review. It records the final bounded remediation and independent qualification of EQ-R13–EQ-R23 at local exact HEAD `f9cd657`.
+This report supersedes neither the historical consolidated review nor the residual review. It records the final bounded remediation and independent qualification of EQ-R13–EQ-R26 at final test/documentation HEAD `1eb6a24`. Production behavior remains the exact implementation qualified at `f9cd657`; `1eb6a24` adds only regression assertions and report corrections.
 
 The learning-platform repository was clean at preflight, on branch `feat/math-equation-handling`, with HEAD and `origin/feat/math-equation-handling` both at `9ed97e0` before the final remediation commits. Python qualification used the repository virtual environment, pytest, and the existing locked project dependencies. The local PostgreSQL test database was used only for the server-marked test population.
 
@@ -73,10 +74,13 @@ The committed fixture and source-coverage artifacts now have:
 | EQ-R21 | **CLOSED** | Malformed `begin`/`end` syntax cannot bypass validation. |
 | EQ-R22 | **CLOSED** | Direct parser, validator, classifier, and production regression tests pass. |
 | EQ-R23 | **OPEN — BLOCKED** | The committed artifacts are integrity-verified, but deterministic regeneration from the original 247-source population cannot be independently demonstrated because only 51 PDFs are currently available in `~/Downloads/Adhu`. |
+| EQ-R24 | **CLOSED** | Canonical reload assertions now compare reloaded problem graphs, equation references, chemistry profiles, source metadata, ordinary math, and unsupported-content preservation against pre-canonical output. |
+| EQ-R25 | **CLOSED** | The page-boundary regression uses natural page order and verifies no inherited graph boundary across pages; a new explicit page-2 boundary is tested separately. |
+| EQ-R26 | **CLOSED** | The qualification report uses `LOCAL_TEST_DATABASE_URL` and contains no credential-shaped PostgreSQL URL. |
 
 ## 4. Qualification evidence
 
-### Learning-platform exact HEAD `f9cd657`
+### Learning-platform production implementation `f9cd657` and final test HEAD `1eb6a24`
 
 Focused population:
 
@@ -107,16 +111,18 @@ pytest -o addopts='' -n auto --dist loadscope -q --ignore=tests/server
 1856 passed, 9 skipped, 129 warnings in 133.42s
 ```
 
-The serial and parallel populations have matching pass and skip counts. Warning counts differ by execution mode. Matching aggregate counts do not establish per-test equivalence; no divergent failure was observed in the completed runs.
+The serial and parallel populations have matching pass and skip counts. Warning counts differ by execution mode. Matching aggregate counts do not establish per-test equivalence; no divergent failure was observed in the completed runs. The full populations were run against the production implementation at `f9cd657`. The final HEAD `1eb6a24` changes only test assertions and this report, so the prior full production qualification remains applicable; the new canonical-reload and natural-page-order tests were run directly at `1eb6a24`.
 
 PostgreSQL server population:
 
 ```text
-DATABASE_URL='postgresql+asyncpg://postgres_user:secure_password_here@localhost:5433/learning_platform_testing' \
+DATABASE_URL="$LOCAL_TEST_DATABASE_URL" \
 pytest -o addopts='' -q tests/server
 
 12 passed in 6.94s
 ```
+
+`LOCAL_TEST_DATABASE_URL` must be configured locally with the authorized development test-database connection; credentials are intentionally omitted from the report.
 
 Changed-domain lint population:
 
@@ -186,7 +192,15 @@ The authorized source directory exists, but it contains 51 PDFs rather than the 
 - `docs/learning_platform_Arch_Eng_Recommendations.md`
 - `verification/fixtures/phase4/m6_adhu_equation_fixture_20261130/m6_result_manifest.json`
 
-## 8. Final disposition
+## 8. Superseding remediation findings
+
+EQ-R24–EQ-R26 were raised after the original report:
+
+- **EQ-R24** is closed by the canonical reload metadata comparisons in `tests/unit/test_equation_production_integration.py`.
+- **EQ-R25** is closed by the natural page-order boundary test and explicit page-2 boundary case.
+- **EQ-R26** is closed by replacing the credential-shaped URL with `LOCAL_TEST_DATABASE_URL` and scanning the report for the removed pattern.
+
+## 9. Final disposition
 
 **NOT READY — REMAINING FINDINGS**
 

@@ -216,6 +216,10 @@ Each phase must update the implementation report, finding disposition, tests, ev
 
 The current working tree implements source-backed worked-problem boundaries, inline equation references, conservative no-digit chemistry classification, malformed LaTeX environment-command rejection, direct parser/validator regressions, native-PDF-to-canonical/archive reload coverage, and deterministic M6 digest/outcome reconciliation. The focused remediation population passes 112 tests, including the native public-path test. Serial exact-working-tree qualification passes 1,855 non-server tests with 9 skips and 14 warnings; PostgreSQL server qualification passes 12 tests; and the supplementary parallel population passes 1,855 tests with 9 skips and 129 warnings in 140.08 seconds. Sibling-consumer reconciliation and final closure review remain pending.
 
+## 14. EQ-R24–EQ-R26 final review remediation
+
+At final test/documentation HEAD `1eb6a24`, canonical reload assertions compare reloaded problem-solution graphs, equation references, chemistry profiles, source provenance, ordinary mathematics, and unsupported-content preservation. The page-boundary test uses natural page order and verifies explicit page-2 boundary behavior. The final qualification report uses `LOCAL_TEST_DATABASE_URL` and contains no credential-shaped PostgreSQL URL. EQ-R23 remains OPEN/BLOCKED because the original 247-source M6 population cannot be regenerated from the 51 currently available PDFs.
+
 
 ## 11. Follow-up review at commit 8259bdc — closure status supersession
 

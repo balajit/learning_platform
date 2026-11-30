@@ -500,3 +500,7 @@ Parallel qualification subsequently ran as the sole supplementary full-suite mod
 ## 2026-11-30 — Final residual qualification at f9cd657
 
 The final exact implementation HEAD `f9cd657` passed 45 focused tests, 1,856 serial non-server tests with 9 skips and 14 warnings, 1,856 supplementary parallel tests with 9 skips and 129 warnings, and 12 PostgreSQL server tests. Sibling backend `eb094c3f` passed 38 targeted tests with 4 warnings; sibling frontend `734ce2f6` passed 45 tests and its production build. The native integration test now proves reaction chemistry metadata, unbalanced-reaction non-correction, ordinary/inline/unsupported content preservation, worked-problem graph references, canonical reload, and archive reload. M6 artifact integrity is verified, but source regeneration remains blocked because only 51 of the original 247 PDFs are available. Final disposition is NOT READY — REMAINING FINDINGS.
+
+## 2026-11-30 — EQ-R24–EQ-R26 remediation
+
+Canonical reload assertions now compare scientific metadata and problem graphs semantically after model serialization; the page-boundary test follows production page order; and the PostgreSQL report command uses `LOCAL_TEST_DATABASE_URL` without credential-shaped URLs. The new test/documentation HEAD is `1eb6a24`. EQ-R23 remains OPEN/BLOCKED.
