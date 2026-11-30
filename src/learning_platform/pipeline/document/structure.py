@@ -293,7 +293,9 @@ def _production_document_flow(evidence: DocumentExtraction, nodes: list[object])
         inventory_from_document_extraction,
     )
 
-    by_reference: dict[str, tuple[str, FlowRepresentation]] = {}
+    inventory = tuple(inventory_from_document_extraction(evidence))
+    inventory_ids = {item.source_atom_id for item in inventory}
+    by_reference: dict[str, list[tuple[str, FlowRepresentation]]] = {}
     for node in nodes:
         payload = node.model_dump(mode="json") if hasattr(node, "model_dump") else node
         refs = _node_source_references(payload)
@@ -312,19 +314,37 @@ def _production_document_flow(evidence: DocumentExtraction, nodes: list[object])
         )
         target = str(payload.get("id", "document-flow")) if isinstance(payload, dict) else "document-flow"
         for reference in refs:
-            by_reference.setdefault(reference, (target, representation))
+            owners = by_reference.setdefault(reference, [])
+            owner = (target, representation)
+            if owner not in owners:
+                owners.append(owner)
 
     assignments = []
-    for index, atom in enumerate(inventory_from_document_extraction(evidence)):
-        target, representation = by_reference.get(
-            atom.source_atom_id,
-            (f"document/{evidence.document_id}/ordinary-flow", FlowRepresentation.ORDINARY_FLOW),
-        )
-        assignments.append(FlowAssignment(
-            f"flow-{index:08d}", evidence.document_id, atom.source_atom_id,
-            "document", representation, target,
-        ))
-    return tuple(inventory_from_document_extraction(evidence)), tuple(assignments)
+    sequence = 0
+    for atom in inventory:
+        owners = by_reference.get(atom.source_atom_id, [])
+        if not owners:
+            owners = [(
+                f"document/{evidence.document_id}/ordinary-flow",
+                FlowRepresentation.ORDINARY_FLOW,
+            )]
+        for owner_index, (target, representation) in enumerate(owners):
+            assignments.append(FlowAssignment(
+                f"flow-{sequence:08d}-{owner_index}", evidence.document_id,
+                atom.source_atom_id, "document", representation, target,
+            ))
+            sequence += 1
+
+    # Preserve foreign references as assignments so the authoritative flow
+    # validator reports them instead of silently dropping them.
+    for source_atom_id in sorted(set(by_reference) - inventory_ids):
+        for owner_index, (target, representation) in enumerate(by_reference[source_atom_id]):
+            assignments.append(FlowAssignment(
+                f"flow-foreign-{sequence:08d}-{owner_index}", evidence.document_id,
+                source_atom_id, "document", representation, target,
+            ))
+            sequence += 1
+    return inventory, tuple(assignments)
 
 
 def build_pages_and_units(

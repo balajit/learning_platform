@@ -117,6 +117,8 @@ class Line(BaseModel):
     symbol_ink: bool = False  # font-private/symbol glyphs were cleaned here
     reading_index: int = -1  # seat in the global band sort; frozen at segment
     stream_index: int = -1  # native yield position (PyMuPDF dict order)
+    # Stable native line identity, when captured before segmentation.
+    source_reference: str | None = None
     grid_col: int = -1  # pure-bbox grid column cell; assigned at segment
     grid_row: int = -1  # pure-bbox grid row cell; assigned at segment
     furniture_role: Literal["none", "header", "footer", "rail"] = "none"  # Pass-0 furniture mark (grid+profile, like script_role)
@@ -383,6 +385,9 @@ class PageLayout(BaseModel):
     table_candidate_evidence: list[dict] = Field(default_factory=list)
     table_candidate_reconciliation: list[dict] = Field(default_factory=list)
     table_reconstruction_limits: dict[str, int] = Field(default_factory=dict)
+    # Authoritative native line identities captured before segmentation. These
+    # are evidence inventory keys, not inferred layout IDs.
+    source_line_inventory: list[str] = Field(default_factory=list)
     grid_col_bands: list[tuple[float, float]] = Field(default_factory=list)
     grid_n_rows: int = 0
     grid_med_h: float = DEGENERATE_MED_H_PT

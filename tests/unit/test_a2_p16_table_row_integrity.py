@@ -134,8 +134,8 @@ def test_tables_are_independent_even_when_page_grid_ids_are_reused():
     assert dd.bbox[3] < ff.bbox[1]
 
 
-def test_two_tier_header_pre_row_mapping_remains_available():
-    """The compatibility pre-row rule remains for a real split header."""
+def test_pre_row_requires_explicit_formation_evidence():
+    """An adjacent row ID alone cannot create a semantic header merge."""
     from types import SimpleNamespace
 
     from learning_platform.pipeline.document.emit import _typed_table_rows
@@ -168,6 +168,6 @@ def test_two_tier_header_pre_row_mapping_remains_available():
     data_text = "".join(
         part["text"] for part in rows[1]["cells"][0]["content"]
     )
-    assert "Desired" in header_text
+    assert "Desired" not in header_text
     assert "Quantity" in header_text
     assert "value" in data_text

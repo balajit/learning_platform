@@ -364,8 +364,9 @@ def _attach_extraction_provenance(
                 visit(child)
 
     visit(node.get("content", {}))
-    if not references and fallback is not None:
-        references.extend(fallback[0])
+    if fallback is not None:
+        references.extend(reference for reference in fallback[0]
+                          if reference not in references)
     if not transformations and fallback is not None:
         transformations.extend(fallback[1])
     if not references:
@@ -1351,16 +1352,25 @@ def _typed_table_rows(
     from learning_platform.pipeline.document.models import BlockKind
 
     row_idx = {r: i for i, r in enumerate(grid_rows)}
-    # Lines from the merged two-tier header carry the pre-row's grid id
-    # (one below the first stored grid row); they belong to row 0.
-    pre_row = min(grid_rows) - 1 if grid_rows else -1
+    # A preceding row is accepted only when matrixed formation explicitly
+    # recorded a pre-row merge. A bare adjacent integer is not header evidence
+    # and must not compensate for inconsistent row coordinates.
+    matrixed_group = getattr(block, "matrixed_group", None)
+    classification = (getattr(matrixed_group, "audit", {}) or {}).get(
+        "classification", {}
+    )
+    pre_row = (
+        min(grid_rows) - 1
+        if grid_rows and bool(classification.get("header_inferred"))
+        else -1
+    )
     per_cell: dict[tuple[int, int], list] = {}
     for ln in getattr(block, "lines", []) or []:
         rr = int(getattr(ln, "grid_row", -1))
         ri = row_idx.get(rr)
         if ri is None:
             if rr == pre_row and grid_rows:
-                ri = 0  # merged two-tier header lines carry the pre-row id
+                ri = 0  # explicitly recorded merged-header pre-row
             else:
                 continue
         try:
@@ -1650,7 +1660,21 @@ def _typed_table_rows(
                     content = _table_cell_runs(text_lines)
                 else:
                     fallback = str(cells[ri][ci]) if ci < len(cells[ri]) else ""
-                    content = [{"text": fallback}]
+                    if (
+                        fallback.strip()
+                        and any("@" in reference
+                                for reference in getattr(
+                                    layout, "source_line_inventory", []
+                                ))
+                    ):
+                        _unresolved.append({
+                            "cell": [int(ri), int(ci)],
+                            "stage": "orphan_cached_cell",
+                            "reason": "cached-cell-text-without-source-line",
+                        })
+                        content = []
+                    else:
+                        content = []
                 meta = {"kind": kind}
                 if any(getattr(s, "script_role", "none") in ("sub", "super")
                        for ln in text_lines for s in ln.spans):
@@ -1900,6 +1924,18 @@ def _lined_field_group_node(
                         "state": projected["state"],
                         "provenance": projected["provenance"],
                     }
+        if any(item.get("stage") == "orphan_cached_cell"
+               for item in _unresolved_cells):
+            rows = []
+            if isinstance(topology_payload, dict):
+                topology_payload = {
+                    **topology_payload,
+                    "outcome": "unresolved",
+                    "findings": [
+                        *(topology_payload.get("findings") or []),
+                        "cached-cell-text-without-source-line",
+                    ],
+                }
         col_count = (projection["source_columns"] if projection is not None
                      else len(x_bands) or (len(cells[0]) if cells else 0))
         row_count = len(rows)

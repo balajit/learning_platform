@@ -1910,6 +1910,22 @@ def segment_page(page, doc_units: dict | None = None,
         index for index, block in enumerate(raw_blocks)
         if block.get("type", 0) == 0
     ]
+    source_line_inventory: list[str] = []
+    if extraction_context is not None:
+        for text_block in getattr(extraction_context.evidence, "text_blocks", ()) or ():
+            for raw_line in getattr(text_block, "lines", ()) or ():
+                reference = getattr(raw_line, "source_reference", None)
+                stable_id = getattr(reference, "stable_id", None)
+                if isinstance(stable_id, str) and stable_id not in source_line_inventory:
+                    source_line_inventory.append(stable_id)
+    else:
+        for native_index, text_block in enumerate(raw_blocks):
+            if text_block.get("type", 0) != 0:
+                continue
+            for line_index, _raw_line in enumerate(text_block.get("lines", ()) or ()):
+                source_line_inventory.append(
+                    f"page:{pno}/line/{native_index}.{line_index}"
+                )
     # Native word atoms once per page (raw block/line coordinates): the
     # span loop below matches them to spans by exact text equality.
     # Mock pages (unit tests) may lack word extraction — empty is fallback.
@@ -2268,8 +2284,15 @@ def segment_page(page, doc_units: dict | None = None,
             if not text.strip():
                 continue  # whitespace-only lines (blank spacers) carry no ink
             bullet = _classify_bullet(text)
+            line_reference = f"page:{pno}/line/{native_bi}.{li}"
+            if extraction_context is not None:
+                try:
+                    line_reference = extraction_context.evidence.text_blocks[ native_bi ].lines[li].source_reference.stable_id
+                except (AttributeError, IndexError, TypeError):
+                    line_reference = None
             lines.append(Line(spans=out_spans, bbox=box, bullet=bullet,
                               symbol_ink=symbol_ink,
+                              source_reference=line_reference,
                               stream_index=len(lines)))
 
     _n0 = len(lines)
@@ -2893,9 +2916,10 @@ def segment_page(page, doc_units: dict | None = None,
                        calibration_observations=calibration_observations,
                        table_candidate_observations=table_candidate_observations,
                        table_regions=table_regions,
-                       table_candidate_evidence=table_candidate_evidence,
-                       table_reconstruction_limits=table_reconstruction_limits,
-                       columns=cols,
+                        table_candidate_evidence=table_candidate_evidence,
+                        table_reconstruction_limits=table_reconstruction_limits,
+                        source_line_inventory=source_line_inventory,
+                        columns=cols,
                       grid_col_bands=_grid_bands, grid_n_rows=_grid_n_rows,
                       grid_med_h=_grid_med_h,
                       profile_break_gap=float(_prof.get("break_gap", 0.0) or 0.0),
@@ -3120,41 +3144,6 @@ def segment_page(page, doc_units: dict | None = None,
                 except Exception:  # noqa: BLE001 — keep shared grid
                     _LOG.debug("cell column split failed; keeping MG",
                                exc_info=True)
-                _mg = _b.matrixed_group
-                if _mg is not None and len(_mg.cells or []) > 1:
-                    _first = list(_mg.cells[0] or [])
-                    _second = list(_mg.cells[1] or [])
-                    if (sum(bool(str(v or '').strip()) for v in _first) == 1
-                            and sum(bool(str(v or '').strip()) for v in _second) >= 2):
-                        _title_row = min(
-                            (int(getattr(ln, 'grid_row', -1)) for ln in _b.lines),
-                            default=-1,
-                        )
-                        _b.lines[:] = [
-                            ln for ln in _b.lines
-                            if int(getattr(ln, 'grid_row', -1)) != _title_row
-                        ]
-                        _mg.cells = _mg.cells[1:]
-                        _mg.grid_rows = [int(_row) - 1
-                                         for _row in _mg.grid_rows[1:]]
-                        _mg.row_bands = _mg.row_bands[1:]
-                        _mg.cell_spans = [
-                            (r - 1, c, w) for r, c, w in _mg.cell_spans if r > 0
-                        ]
-                        _mg.row_spans = [
-                            (r - 1, c, h) for r, c, h in _mg.row_spans if r > 0
-                        ]
-                        _mg.cell_bars = {
-                            (r - 1, c): bars for (r, c), bars in _mg.cell_bars.items()
-                            if r > 0
-                        }
-                        for _line in _b.lines:
-                            _line.grid_row = max(-1, int(getattr(_line, "grid_row", -1)) - 1)
-                        _b.bbox = (
-                            _b.bbox[0],
-                            min((ln.bbox[1] for ln in _b.lines), default=_b.bbox[1]),
-                            _b.bbox[2], _b.bbox[3],
-                        )
     except Exception:  # noqa: BLE001 — rebuild never blocks segment
         pass
     # RowonlyMatrixedGroup: single-column row stacks with no stable

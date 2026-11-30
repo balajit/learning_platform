@@ -2143,10 +2143,10 @@ def _rebuild_inferred_grid(block, h_rules, h_raw, v_rules, layout, snap,
     consensus over content boxes (never spaces); boxes land by
     containment, boundary-crossers become colspans, recurrent interior
     edges split sub-columns. Existing group ownership is authoritative;
-    compatible prose lines may be recovered only when their geometry is
-    already inside the group's original vertical extent. No title/header
-    role is inferred by position or cell-count heuristics. Two tolerances,
-    both existing:
+    external lines require stable source identity, a non-conflicting owner,
+    observed row-band membership, and distinct same-band evidence. No
+    title/header role is inferred by position or cell-count heuristics. Two
+    tolerances, both existing:
     snap (line-step scale) for frame/row checks, edge_tol (column-
     assign x snap) for boundary clustering. Returns True when rebuilt.
     """
@@ -2245,32 +2245,79 @@ def _rebuild_inferred_grid(block, h_rules, h_raw, v_rules, layout, snap,
         return bx0 <= cx <= bx1
 
     owned = [ln for ln in (block.lines or []) if _usable(ln)]
-    # Pullable lines are limited to the original group's vertical extent.
-    # This preserves source ownership without guessing whether preceding
-    # prose is a title, a header, or an adjacent table row. TABLE/FIGURE/
-    # matrixed/lined groups and equation sets are never reconsidered.
-    _pull_kinds = (BlockKind.PROSE, BlockKind.HEADING, BlockKind.BULLET_LIST)
-    extra: list = []
-    for _col in layout.columns:
-        for _b in _col.blocks:
-            if _b is block or _b.kind not in _pull_kinds:
+    def _line_source_ids(line) -> set[str]:
+        identifiers: set[str] = set()
+        reference = getattr(line, "source_reference", None)
+        if isinstance(reference, str) and reference:
+            identifiers.add(reference)
+        for span in getattr(line, "spans", ()) or ():
+            reference = getattr(
+                getattr(span, "provenance", None), "source_reference", None
+            )
+            if isinstance(reference, str) and reference:
+                identifiers.add(reference)
+        return identifiers
+
+    claimed_source_ids: set[str] = set()
+    for column in layout.columns:
+        for candidate_block in column.blocks:
+            if candidate_block is block:
                 continue
-            for ln in _b.lines or []:
-                if not _usable(ln):
+            if candidate_block.kind not in (BlockKind.MATRIXED_GROUP, BlockKind.TABLE):
+                continue
+            for candidate_line in candidate_block.lines or []:
+                claimed_source_ids.update(_line_source_ids(candidate_line))
+
+    # Admission is source-aware and row-band aware. A single external line is
+    # ambiguous (caption, annotation, or sparse data) and remains in flow;
+    # recovery requires multiple distinct source lines supporting the same
+    # observed band, with no competing table owner. This is admission evidence,
+    # not a title/header or data-row classification.
+    candidate_rows: dict[int, list[tuple[object, object, set[str]]]] = {}
+    _pull_kinds = (BlockKind.PROSE, BlockKind.HEADING, BlockKind.BULLET_LIST)
+    for column in layout.columns:
+        for candidate_block in column.blocks:
+            if candidate_block is block or candidate_block.kind not in _pull_kinds:
+                continue
+            for line in candidate_block.lines or []:
+                if not _usable(line):
                     continue
-                _cy = _center_y(ln)
-                if not (by0 <= _cy <= by1):
+                source_ids = _line_source_ids(line)
+                if not source_ids or source_ids & claimed_source_ids:
                     continue
-                if _home is not None:
-                    try:
-                        _cx = (float(ln.bbox[0]) + float(ln.bbox[2])) / 2.0
-                        _cy = (float(ln.bbox[1]) + float(ln.bbox[3])) / 2.0
-                    except (TypeError, ValueError, IndexError):
-                        continue
-                    if not (_home[0] < _cx < _home[2]
-                            and _home[1] < _cy < _home[3]):
-                        continue
-                extra.append((_b, ln))
+                cy = _center_y(line)
+                row_index = next(
+                    (index for index in range(len(levels) - 1)
+                     if levels[index] < cy <= levels[index + 1]),
+                    None,
+                )
+                if row_index is not None:
+                    candidate_rows.setdefault(row_index, []).append(
+                        (candidate_block, line, source_ids)
+                    )
+    extra: list = []
+    admitted_source_ids: set[str] = set()
+    for candidates in candidate_rows.values():
+        unique_ids = set().union(*(item[2] for item in candidates))
+        if len(candidates) < 2 or len(unique_ids) != len(candidates):
+            continue
+        for candidate_block, line, source_ids in candidates:
+            if source_ids & admitted_source_ids:
+                continue
+            if _home is not None:
+                try:
+                    cx = (float(line.bbox[0]) + float(line.bbox[2])) / 2.0
+                except (TypeError, ValueError, IndexError):
+                    continue
+                if not (_home[0] < cx < _home[2]):
+                    continue
+            extra.append((candidate_block, line))
+            admitted_source_ids.update(source_ids)
+    mg.audit.setdefault("ownership", {}).update({
+        "status": "source-identity-and-row-band",
+        "external_recovery": "admitted-only-with-distinct-row-evidence",
+        "admitted_lines": len(extra),
+    })
     # Tick-pair rows (framed only): a short run touching the left frame
     # border plus a short run touching the right border at the same
     # height (within their own thickness) marks a row boundary the
@@ -2763,7 +2810,9 @@ def _rebuild_inferred_grid(block, h_rules, h_raw, v_rules, layout, snap,
                     new_lines.append(Line(
                         spans=list(part),
                         bbox=(min(xs0), min(ys0), max(xs1), max(ys1)),
-                        grid_row=sri, grid_col=int(getattr(ln, "grid_col", -1)),
+                        source_reference=getattr(ln, "source_reference", None),
+                        grid_row=sri,
+                        grid_col=int(getattr(ln, "grid_col", -1)),
                         is_display_math=bool(getattr(ln, "is_display_math", False)),
                         has_math=bool(getattr(ln, "has_math", False)),
                         symbol_ink=bool(getattr(ln, "symbol_ink", False)),
@@ -2788,6 +2837,10 @@ def _rebuild_inferred_grid(block, h_rules, h_raw, v_rules, layout, snap,
         ys0 = [float(ln.bbox[1]) for ln in new_lines]
         ys1 = [float(ln.bbox[3]) for ln in new_lines]
     except (TypeError, IndexError):
+        return False
+    if len(new_cells) != nsub or len(_subrows) != nsub:
+        return False
+    if any(len(row) != len(slots) for row in new_cells):
         return False
     mg.x_bands = [(float(a), float(b)) for a, b in slots]
     mg.cells = new_cells

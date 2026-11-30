@@ -194,7 +194,7 @@ A subsequent source review identified three broader P1 requirements not covered 
 
 ### Required interpretation
 
-- RV-08–RV-10 are OPEN; no implementation or verification is claimed.
+- RV-08–RV-10 are IMPLEMENTED within the bounded source-row and document-flow qualification below. The owner’s no-legacy development decision is intentional: geometry-only inferred-grid recovery is not retained as a compatibility contract.
 - Preserve the fixture-specific row-integrity correction and RV-01–RV-07 results without adding fixture-specific production behavior.
 - Do not presume title/header rows exist or infer their roles from position or occupancy.
 - Establish `pre_row` semantics from source-backed fixtures and row-identity invariants; do not claim two-tier-header support from a synthetic mapping test, and do not remove the mapping without understanding its contract.
@@ -202,6 +202,12 @@ A subsequent source review identified three broader P1 requirements not covered 
 - Do not permit cached matrix cells to create canonical content without source-line provenance.
 - Keep ambiguous or unsupported content explicit and non-successful.
 - Validation results remain historical pre-commit evidence; the commit itself is not a test rerun.
+
+### RV-08–RV-10 implementation result
+
+The occupancy-only row deletion path is removed. Captured and provider-only lines carry deterministic source identities before segmentation; inferred-grid recovery requires distinct source identities and observed row-band evidence, while ambiguous single-line external content remains ordinary flow. Production document flow now preserves duplicate and foreign owners for `validate_document_flow()` instead of collapsing them with `setdefault()`. Archive reload retains the authoritative inventory and exactly-once ordinary-flow dispositions. `pre_row` is gated by explicit matrixed formation evidence; no source-backed two-tier-header capability is claimed.
+
+Implementation notes, the source ownership contract, `pre_row` findings, and validation status are recorded under `docs/chatgpt/reviews/` and `docs/chatgpt/validation/`. The full applicable non-server qualification remains a required final execution gate.
 - This review does not authorize unrelated refactoring, new dependencies, nested/cross-page support, or R5 qualification.
 
 ### Next action
