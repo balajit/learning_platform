@@ -326,9 +326,9 @@ Owner approved Gate D and authorized Gate E for PIR-13 current-head qualificatio
 
 **Gate report:** `docs/chatgpt/validation/gate-f-pdf-extraction-integrity-validation-20261130.md`
 **Manifest:** `verification/fixtures/phase4/gate_f_20261130/gate_f_result_manifest.json`
-**Disposition:** **PARTIAL — F1–F7 verified with owner-approved F4 platform exception; exact final-commit qualification pending.**
+**Disposition:** **VERIFIED FOR EXERCISED SCOPE WITH OWNER-APPROVED F4 PLATFORM EXCEPTION.**
 
-Native PDF processing remains OCR-independent. Focused qualification passed 294 tests with 1 skipped; the complete working-tree population passed 1,823 tests with 9 skipped and 14 warnings. F4 provider materialization is accepted as an owner-approved PyMuPDF platform limitation, and Gate F changes remain uncommitted pending exact-final-commit qualification.
+Native PDF processing remains independent of OCR; OCR is deferred until native PDF processing is complete and remains a downstream stage. The verified focused report records 283 passed with 1 skipped; the complete serial population passed 1,823 tests with 9 skipped and 14 warnings. Most individual F-gate checks were executed serially. xdist was used only for final aggregate verification at the owner's request and is supplementary evidence. The final xdist aggregate also records 1,823 passed, 9 skipped, and 0 failed (21 warnings). Matching aggregate counts do not establish per-test equivalence. The prior 294 focused-test count in this ledger was stale and is corrected to the verified report count of 283. F4 provider materialization is accepted as an owner-approved PyMuPDF platform limitation.
 
 ## 2026-11-30 — Owner-approved F4 platform limitation
 
