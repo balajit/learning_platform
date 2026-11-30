@@ -211,3 +211,24 @@ Each phase must update the implementation report, finding disposition, tests, ev
 - Full serial non-server qualification passed `1,843 passed, 9 skipped, 14 warnings`; PostgreSQL server qualification passed 12 tests; the parallel remediation subset passed 32 tests.
 - Exact-head qualification was rerun at `89d0881`: serial non-server `1,843 passed, 9 skipped, 14 warnings`, PostgreSQL server `12 passed`, and parallel remediation subset `32 passed`.
 - R6 remains incomplete: actual downstream renderer configuration/safety and canonical/API/archive consumer integration are not independently evidenced. Final disposition remains NOT APPROVED FOR FEATURE CLOSURE OR MERGE.
+
+
+## 11. Follow-up review at commit 8259bdc — closure status supersession
+
+**Review:** `docs/chatgpt/reviews/equation-handling-commit-review-8259bdc-20261130.md`  
+**Reviewed exact commit:** `8259bdc721cd878ba6bb1b31cd3e6558d6a77f96`  
+**Disposition:** **NOT APPROVED FOR MERGE OR FEATURE CLOSURE.**
+
+The commit closes the implementation paths for empty formula groups, zero/empty hydrate components, and recognized LaTeX environment pairing; it improves M6 static assertions and adds a synthetic public emission test. These changes are progress, not complete qualification.
+
+Residual blockers and follow-up findings:
+- **EQ-R20 HIGH:** Worked-problem detection is based on per-layout-block `block_group` and keyword substrings. It cannot reliably join a prompt and equations emitted from separate blocks; it can false-positive on incidental wording; inline math runs are not represented as equation references.
+- **EQ-R17 HIGH:** A synthetic `emit_nodes(PageLayout)` test is not the full native PDF → canonical persistence/archive → reload → API/Book consumer path.
+- **EQ-R21 MEDIUM:** Malformed `\\begin`/`\\end` command syntax may evade the environment-event regex.
+- **EQ-R22 MEDIUM:** Direct regression tests for EQ-R13/EQ-R14 parser changes and EQ-R18 environment syntax changes are absent.
+- **EQ-R23 MEDIUM:** M6 fixture schema/outcome reconciliation and deterministic regeneration are not demonstrated; the test hard-codes the self-reported manifest test count.
+- EQ-R16 has improved coverage logic but needs production regression cases for no-digit formula/ion forms and a documented ambiguity policy for single-element neutral species.
+
+Qualification is not independently established at exact commit: project docs report 1,845 serial non-server passes, 12 server passes, and 30 fixture-focused passes, but these results were not rerun in this review; no parallel result was established for this commit. GitHub returned no status entries and no workflow runs. Manual local DB stamping at Alembic `lp007` does not substitute for a clean database migration-chain test.
+
+The previous section 10 test totals and R1–R5 statements are historical reported evidence, not closure evidence for the current residual findings. Requalify the exact final HEAD after remediation using focused, full serial, server, deterministic parallel, and sibling consumer populations. Keep OCR deferred and preserve all source/provenance, no-correction, no-solving, no-auto-balancing, table-ownership, and Gate F constraints.
