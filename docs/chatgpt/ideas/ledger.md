@@ -126,3 +126,23 @@ The original table design is substantially implemented for the owner-approved qu
 ### Next action
 
 Obtain owner direction on whether to authorize the narrow follow-up for TDR-01–TDR-03 and whether TDR-05/TDR-06 are required product contracts. Keep TDR-04 and explicitly unsupported classes separately gated.
+
+---
+
+## 2026-11-29 — Owner authorization: complete original table design gaps
+
+The owner authorizes implementation and qualification of TDR-01 through TDR-07 and TDR-10, explicit engineering-decision/test-strategy completion for TDR-08, and truthful non-success verification for TDR-09. TDR-04 is no longer deferred. The authorized scope includes source, tests, deterministic real-PyMuPDF fixtures, pipeline/archive/completeness integration, resource controls, performance/memory evidence, and updates to existing plans, fixture matrices, reviews, and ledgers.
+
+The authorization preserves completed P3/P4 and R1–R4 behavior, the accepted R0 interpretation, the existing topology/canonical contracts, and the no-duplicate-module architecture. It excludes Docling, nested/cross-page/shaded/scanned successful promotion, R5 qualification, schema migration, unrelated rewrites, and commit/push until separate owner approval.
+
+The live atomic inventory is recorded in section 8 of `docs/chatgpt/designs/table-structure-reconstruction-gap-review-20261129.md`. The implementation starts from revision `0c96a40` on `feat/pdf-extraction-integrity-reconstruction` with one pre-existing task ledger modification recorded before source work.
+
+---
+
+## 2026-11-29 — Original table-design follow-up execution result
+
+TDR-01 through TDR-10 are implemented and qualified within the bounded scope recorded in the gap-review section 9. The shared topology boundary now fuses same-region detector observations deterministically, accepts independent-evidence borderless tables through the real PyMuPDF production path, preserves wrapped logical-row continuation, validates a document-scoped exactly-once source-atom universe, serializes independent confidence dimensions, and records the actual candidate-admission/provider boundary.
+
+The focused TDR selection is `tests/unit/test_table_reconstruction_tdr.py` and currently passes 10 tests with 6 warnings. The real-PDF tests prove no stroked borders, production fusion, rotated geometry identity, canonical wrapped-row output, unsupported-scope non-success, and fixture-matrix node resolution. TDR-10 evidence is in `verification/fixtures/phase4/tdr_20261129/tdr_scaling_manifest.json`; the large case is a measured deterministic resource refusal, not an overstated performance pass.
+
+No Hypothesis dependency was added. Nested, cross-page, shaded/no-stroke, and scanned-image-only cases remain explicit non-success outcomes. P3/P4 and R1–R4 historical qualification, the accepted R0 interpretation, and R5 boundaries remain unchanged.

@@ -447,3 +447,7 @@ The follow-up is ready for owner review only when:
 - A pinned candidate commit and reproducibility manifest are available.
 
 Until these gates pass, the remediation remains **not independently closed**, even if all observed failures remain within the approved residual baseline.
+
+## 8. Table-design follow-up boundary — 2026-11-29
+
+The separately authorized original table-design follow-up adds document-scoped source-atom flow validation and a first application-controlled `max_table_candidates` admission/retention boundary. These are additive table contracts and do not alter the completed R1–R4 extraction-integrity decisions. Provider APIs that materialize candidate lists before returning remain classified as provider-internal work; the application does not claim stronger pre-provider protection than the API permits. Evidence and atomic dispositions are maintained in `docs/chatgpt/designs/table-structure-reconstruction-gap-review-20261129.md` and `verification/fixtures/phase4/tdr_20261129/`.

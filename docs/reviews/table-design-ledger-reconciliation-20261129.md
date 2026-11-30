@@ -44,3 +44,9 @@ The attached table design is implemented for the owner-approved qualified scope.
 ## Readiness
 
 Current readiness remains `READY` within the owner-approved documented scope. This reconciliation does not reopen P0–P4 approval, change the immutable 38-failure baseline, or convert unsupported/deferred behavior into successful extraction.
+
+## Follow-up reconciliation — original design TDR-01–TDR-10 — 2026-11-29
+
+The owner subsequently authorized the bounded original-design follow-up. The current implementation now verifies cross-detector fusion, real-PDF borderless production, logical wrapped-row continuation, document source-atom flow validation, dimension-specific confidence, application-controlled candidate admission, exact critical fixture traceability, the deterministic property-testing decision, explicit unsupported outcomes, and scaling/peak-allocation evidence. The exact atomic inventory and dispositions are recorded in section 8/9 of `docs/chatgpt/designs/table-structure-reconstruction-gap-review-20261129.md`.
+
+The earlier `READY` decision remains a historical scoped decision; this follow-up does not reinterpret it as evidence that the full original design was previously complete. The follow-up also does not promote nested, cross-page, shaded/no-stroke, or scanned-image-only cases, and it does not authorize R5.

@@ -233,6 +233,9 @@ def extract_page_layout(page, abs_path: str,
     table_regions, table_observations = inspect_table_regions(
         page,
         owner_identity=f"{document_id_for_path(abs_path)}:page:{int(getattr(page, 'number', 0)) + 1}",
+        max_candidates=(
+            limits.max_table_candidates if limits is not None else None
+        ),
     )
     extraction = capture_page(
         page,

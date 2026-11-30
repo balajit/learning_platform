@@ -18,8 +18,8 @@ regions via the ``FindTablesProvider``.
 
 from __future__ import annotations
 
-import logging
 import hashlib
+import logging
 import json
 import re
 
@@ -32,6 +32,42 @@ from learning_platform.pipeline.document.profile import (
 _LOG = logging.getLogger(__name__)
 
 _SENTENCE_RE = re.compile(r"[A-Za-z]{2,}.*\.\s*$")
+
+
+class _AlignmentTable:
+    """Minimal provider projection for an accepted native alignment grid."""
+
+    def __init__(self, bbox, grid: list[list[str]], row_edges: list[float] | None = None) -> None:
+        from types import SimpleNamespace
+
+        self.bbox = tuple(float(value) for value in bbox)
+        self._grid = [list(row) for row in grid]
+        self.row_count = len(self._grid)
+        self.column_count = max((len(row) for row in self._grid), default=0)
+        x0, y0, x1, y1 = self.bbox
+        edges = row_edges or [
+            y0 + (y1 - y0) * index / max(self.row_count, 1)
+            for index in range(self.row_count + 1)
+        ]
+        col_width = (x1 - x0) / max(self.column_count, 1)
+        self.rows = []
+        self.cells = []
+        for row in range(self.row_count):
+            row_box = (x0, edges[row], x1, edges[row + 1])
+            row_cells = []
+            for column in range(self.column_count):
+                cell = (
+                    x0 + column * col_width,
+                    row_box[1],
+                    x0 + (column + 1) * col_width,
+                    row_box[3],
+                )
+                row_cells.append(cell)
+                self.cells.append(cell)
+            self.rows.append(SimpleNamespace(bbox=row_box, cells=row_cells))
+
+    def extract(self) -> list[list[str]]:
+        return [list(row) for row in self._grid]
 
 
 def _is_stub_text(text: str) -> bool:
@@ -130,7 +166,9 @@ def _alignment_proposal(
     selected = [
         (text, box)
         for text, box in lines
-        if any(abs((box[0] + box[2]) / 2.0 - sum(cluster) / len(cluster)) <= tolerance
+         if any(
+             abs((box[0] + box[2]) / 2.0 - sum(cluster) / len(cluster)) <= tolerance
+             or abs(box[0] - sum(cluster) / len(cluster)) <= tolerance
                for cluster in clusters)
     ]
     if len(selected) < 4:
@@ -150,20 +188,79 @@ def _alignment_proposal(
     y1 = max(box[3] for _, box in selected)
     if (x1 - x0) <= 0 or (y1 - y0) <= 0:
         return None
+    grid = [
+        [
+            next(
+                (
+                    text
+                    for text, box in selected
+                    if abs((box[1] + box[3]) / 2.0 - sum(row) / len(row)) <= row_tolerance
+                    and (
+                        abs((box[0] + box[2]) / 2.0 - sum(col) / len(col)) <= tolerance
+                        or abs(box[0] - sum(col) / len(col)) <= tolerance
+                    )
+                ),
+                "",
+            )
+            for col in clusters
+        ]
+        for row in row_clusters
+    ]
+    logical_grid: list[list[str]] = []
+    continuation_origins: list[tuple[int, int]] = []
+    logical_groups: list[list[int]] = []
+    for visual_index, visual_row in enumerate(grid):
+        if (
+            logical_grid
+            and visual_row
+            and visual_row[0]
+            and not any(visual_row[1:])
+            and logical_grid[-1][0]
+        ):
+            logical_grid[-1][0] = f"{logical_grid[-1][0]}\n{visual_row[0]}"
+            continuation_origins.append((len(logical_grid) - 1, 0))
+            logical_groups[-1].append(visual_index)
+        else:
+            logical_grid.append(list(visual_row))
+            logical_groups.append([visual_index])
+    visual_centers = [sum(row) / len(row) for row in row_clusters]
+    row_edges = [y0]
+    for left, right in zip(logical_groups, logical_groups[1:], strict=False):
+        row_edges.append((visual_centers[left[-1]] + visual_centers[right[0]]) / 2.0)
+    row_edges.append(y1)
+    non_sentence = sum(not _is_stub_text(text) for text, _box in selected)
+    dense_row_threshold = max(2, (len(logical_grid) + 1) // 2)
+    dense_rows = sum(sum(bool(value) for value in row) >= 2 for row in logical_grid)
+    supported_columns = sum(
+        sum(bool(row[column]) for row in logical_grid) >= dense_row_threshold
+        for column in range(len(clusters))
+    )
+    sufficiently_independent = (
+        len(row_clusters) >= 2
+        and len(clusters) >= 2
+        and dense_rows >= dense_row_threshold
+        and supported_columns >= 2
+        and non_sentence < len(selected) // 2
+    )
     return {
         "candidate_id": (
             f"text-alignment:{tuple(round(value, 3) for value in (x0, y0, x1, y1))}"
         ),
         "bbox": (x0, y0, x1, y1),
-        "rows": len(row_clusters),
+        "rows": len(logical_grid),
         "cols": len(clusters),
         "strategy": "text-alignment",
-        "cells": [
-            [text for text, box in selected
-             if abs((box[1] + box[3]) / 2.0 - sum(row) / len(row)) <= row_tolerance
-             and abs((box[0] + box[2]) / 2.0 - sum(col) / len(col)) <= tolerance]
-            for row in row_clusters for col in clusters
-        ],
+        "cells": [[text for text, box in selected
+                   if abs((box[1] + box[3]) / 2.0 - sum(row) / len(row)) <= row_tolerance
+                   and (
+                       abs((box[0] + box[2]) / 2.0 - sum(col) / len(col)) <= tolerance
+                       or abs(box[0] - sum(col) / len(col)) <= tolerance
+                   )]
+                 for row in row_clusters for col in clusters],
+        "grid": logical_grid,
+        "row_edges": row_edges,
+        "visual_rows": len(row_clusters),
+        "continuation_origins": continuation_origins,
         "evidence": ["repeated-text-column-centers", "repeated-text-row-centers",
                      "local-text-geometry"],
         "source_methods": ["alignment"],
@@ -194,6 +291,9 @@ def _alignment_proposal(
             ],
         ],
         "confidence": min(1.0, 0.35 + 0.1 * len(clusters) + 0.1 * len(row_clusters)),
+        "independent_row_evidence": len(row_clusters) >= 2,
+        "independent_column_evidence": len(clusters) >= 2,
+        "accepted_alignment": sufficiently_independent,
     }
 
 
@@ -267,6 +367,7 @@ def inspect_table_regions(
     native_line_boxes: list[tuple[str, tuple[float, float, float, float]]] | None = None,
     owner_identity: str = "unknown-source",
     configuration_fingerprint: str = "table-discovery-v1",
+    max_candidates: int | None = None,
 ) -> tuple[list[dict], list[dict]]:
     """Return accepted regions and observations for all table strategies."""
     try:
@@ -292,6 +393,22 @@ def inspect_table_regions(
             "evidence": ["provider-unavailable"],
         })
         tables = []
+    if max_candidates is not None and len(tables) > max_candidates:
+        return [], [{
+            "strategy": "native-lines-strict",
+            "status": "error",
+            "reason": "candidate-admission-resource-refusal",
+            "geometry_status": geometry_status,
+            "diagnostics": [{
+                "code": "RESOURCE_LIMIT_EXCEEDED",
+                "limit": "max_candidates",
+                "configured": int(max_candidates),
+                "observed": len(tables),
+                "stage": "provider-enumeration-retention",
+                "provider_internal_materialization": True,
+                "recoverable": False,
+            }],
+        }]
     # Native text is evidence for every candidate. A page span, row count, or
     # prose ratio is never an independent rejection rule.
     cached_lines: list | None = None
@@ -390,6 +507,22 @@ def inspect_table_regions(
             "evidence": ["proposal-provider-unavailable"],
         })
         text_tables = []
+    if max_candidates is not None and len(tables) + len(text_tables) > max_candidates:
+        return [], [{
+            "strategy": "table-discovery",
+            "status": "error",
+            "reason": "candidate-admission-resource-refusal",
+            "geometry_status": geometry_status,
+            "diagnostics": [{
+                "code": "RESOURCE_LIMIT_EXCEEDED",
+                "limit": "max_candidates",
+                "configured": int(max_candidates),
+                "observed": len(tables) + len(text_tables),
+                "stage": "provider-enumeration-retention",
+                "provider_internal_materialization": True,
+                "recoverable": False,
+            }],
+        }]
     for table in text_tables:
         try:
             rows, cols = int(table.row_count), int(table.col_count)
@@ -431,12 +564,61 @@ def inspect_table_regions(
         })
     proposal = _alignment_proposal(page, width, height, native_line_boxes)
     if proposal is not None:
-        observations.append({
+        provider_error = any(item.get("status") == "error" for item in observations)
+        try:
+            has_vector_drawings = bool(page.get_drawings())
+        except Exception:  # noqa: BLE001 — test doubles and providers may omit vectors
+            has_vector_drawings = False
+        accepted_alignment = (
+            bool(proposal.get("accepted_alignment"))
+            and not provider_error
+            and not tables
+            and not has_vector_drawings
+        )
+        alignment_observation = {
             **proposal,
-            "status": "proposed",
-            "reason": "borderless-alignment-candidate",
+            "status": "accepted" if accepted_alignment else "proposed",
+            "reason": (
+                "independent-row-column-evidence"
+                if accepted_alignment
+                else "borderless-alignment-candidate"
+            ),
             "geometry_status": geometry_status,
-        })
+            "strategy": "text-alignment",
+            "source_methods": ["alignment"],
+        }
+        observations.append(alignment_observation)
+        def _overlaps_existing(region: dict) -> bool:
+            left = tuple(float(value) for value in proposal["bbox"])
+            for existing in out:
+                right = tuple(float(value) for value in existing["bbox"])
+                ix = max(0.0, min(left[2], right[2]) - max(left[0], right[0]))
+                iy = max(0.0, min(left[3], right[3]) - max(left[1], right[1]))
+                intersection = ix * iy
+                union = (
+                    max(0.0, left[2] - left[0]) * max(0.0, left[3] - left[1])
+                    + max(0.0, right[2] - right[0]) * max(0.0, right[3] - right[1])
+                    - intersection
+                )
+                if union and intersection / union >= 0.5:
+                    return True
+            return False
+        if accepted_alignment and not _overlaps_existing(proposal):
+            out.append({
+                "bbox": proposal["bbox"],
+                "rows": proposal["rows"],
+                "cols": proposal["cols"],
+                "table": _AlignmentTable(
+                    proposal["bbox"], proposal["grid"], proposal["row_edges"]
+                ),
+                "strategy": "text-alignment",
+                "candidate_id": proposal["candidate_id"],
+                "boundary_evidence": proposal["boundary_evidence"],
+                "source_methods": ["alignment"],
+                "evidence": proposal["evidence"],
+                "confidence": proposal["confidence"],
+                "continuation_origins": proposal["continuation_origins"],
+            })
     owner_payload = {
         "source": owner_identity,
         "page": int(getattr(page, "number", 0) or 0) + 1,

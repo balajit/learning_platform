@@ -27,6 +27,7 @@ class FlowRepresentation(StrEnum):
     ORDINARY_FLOW = "ordinary_flow"
     UNRESOLVED = "unresolved"
     EXTRACTION_FAILURE = "extraction_failure"
+    UNSUPPORTED = "unsupported"
 
 
 class OwnershipState(StrEnum):
@@ -116,9 +117,93 @@ class ContractValidation:
     findings: tuple[ContractFinding, ...] = ()
 
 
+@dataclass(frozen=True, slots=True)
+class DocumentSourceAtom:
+    """Authoritative source-atom universe entry for document reconciliation."""
+
+    source_atom_id: str
+    page_number: int
+    category: str
+
+
+@dataclass(frozen=True, slots=True)
+class DocumentFlowValidation:
+    """Exactly-once final disposition validation for a complete document."""
+
+    valid: bool
+    findings: tuple[ContractFinding, ...] = ()
+    dispositions: tuple[FlowAssignment, ...] = ()
+
+
+def inventory_from_document_extraction(evidence: object) -> tuple[DocumentSourceAtom, ...]:
+    """Build the authoritative atom universe from captured typed page facets."""
+    atoms: dict[str, DocumentSourceAtom] = {}
+    facet_names = (
+        "text_blocks", "words", "images", "image_resources", "image_occurrences",
+        "drawings", "tables", "links", "annotations", "widgets", "ocr_regions",
+    )
+    for page in getattr(evidence, "pages", ()) or ():
+        page_number = int(getattr(page, "page_number", 0) or 0)
+        page_reference = getattr(page, "stable_id", "")
+        if page_reference:
+            atoms[page_reference] = DocumentSourceAtom(page_reference, page_number, "page")
+        for facet in facet_names:
+            for item in getattr(page, facet, ()) or ():
+                reference = getattr(item, "source_reference", None)
+                stable = getattr(reference, "stable_id", "")
+                if stable:
+                    atoms[stable] = DocumentSourceAtom(stable, page_number, facet)
+    return tuple(atoms[key] for key in sorted(atoms))
+
+
 def stable_id(prefix: str, *parts: object) -> str:
     payload = json.dumps(parts, sort_keys=True, separators=(",", ":"))
     return f"{prefix}:{hashlib.sha256(payload.encode()).hexdigest()[:16]}"
+
+
+def validate_document_flow(
+    document_id: str,
+    inventory: tuple[DocumentSourceAtom, ...],
+    assignments: tuple[FlowAssignment, ...],
+) -> DocumentFlowValidation:
+    """Validate the complete source universe, not merely caller-supplied rows."""
+    findings: list[ContractFinding] = []
+    expected = {item.source_atom_id for item in inventory}
+    if len(expected) != len(inventory):
+        findings.append(ContractFinding(
+            "duplicate_source_atom_inventory",
+            "authoritative source inventory contains duplicate atom identity",
+        ))
+    grouped: dict[str, list[FlowAssignment]] = {}
+    for item in assignments:
+        grouped.setdefault(item.source_atom_id, []).append(item)
+        if item.document_id != document_id:
+            findings.append(ContractFinding(
+                "flow_document_mismatch", "flow assignment belongs to another document",
+                item.source_atom_id, item.scope_id,
+            ))
+    for atom in sorted(expected):
+        rows = grouped.get(atom, [])
+        if len(rows) == 0:
+            findings.append(ContractFinding(
+                "source_atom_unaccounted", "source atom has no final disposition", atom,
+            ))
+        elif len(rows) > 1:
+            findings.append(ContractFinding(
+                "source_atom_multiple_dispositions",
+                "source atom has multiple final dispositions", atom,
+            ))
+    for atom in sorted(set(grouped) - expected):
+        findings.append(ContractFinding(
+            "source_atom_not_in_inventory", "assignment references unknown source atom", atom,
+        ))
+    return DocumentFlowValidation(
+        valid=not findings,
+        findings=tuple(findings),
+        dispositions=tuple(
+            sorted(assignments, key=lambda item: (item.source_atom_id, item.assignment_id))
+        ),
+    )
 
 
 def validate_contracts(

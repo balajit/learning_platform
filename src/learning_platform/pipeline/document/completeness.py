@@ -146,6 +146,8 @@ def verify_completeness(
     native_census_status: str | None = None,
     archive_assets: list[Any] | None = None,
     node_validation_failures: list[dict[str, Any]] | None = None,
+    source_atom_inventory: tuple[Any, ...] | None = None,
+    document_flow: tuple[Any, ...] | None = None,
 ) -> CompletenessReport:
     """Reconcile source evidence through canonical projection, fail-closed."""
     pages = {page.page_number: page for page in evidence.pages}
@@ -164,6 +166,34 @@ def verify_completeness(
     failed: list[dict[str, Any]] = []
     unresolved: list[dict[str, Any]] = []
     accounting: list[dict[str, Any]] = []
+    if source_atom_inventory is not None or document_flow is not None:
+        from learning_platform.pipeline.document.table_contracts import validate_document_flow
+
+        flow_validation = validate_document_flow(
+            evidence.document_id,
+            tuple(source_atom_inventory or ()),
+            tuple(document_flow or ()),
+        )
+        if not flow_validation.valid:
+            detail = "; ".join(
+                f"{item.code}:{item.source_atom_id}" for item in flow_validation.findings
+            )
+            findings.append(_finding("document_source_atom_flow", "failed", None, detail))
+            failed.extend({
+                "scope": "document",
+                "source_atom_id": item.source_atom_id,
+                "reason": item.message,
+            } for item in flow_validation.findings)
+        accounting.extend(
+            _accounting(
+                "canonical", "source_atom", item.source_atom_id,
+                "represented" if flow_validation.valid else "failed",
+                next((row.representation.value for row in flow_validation.dispositions
+                      if row.source_atom_id == item.source_atom_id),
+                     "unaccounted"),
+            )
+            for item in tuple(source_atom_inventory or ())
+        )
     census_status = native_census_status or (
         "succeeded" if native_census is not None else "unavailable"
     )

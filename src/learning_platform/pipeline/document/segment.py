@@ -1994,7 +1994,12 @@ def segment_page(page, doc_units: dict | None = None,
             table_candidate_observations = list(cached_observations or ())
         else:
             table_regions, table_candidate_observations = inspect_table_regions(
-                page, native_line_boxes=native_line_boxes
+                page,
+                native_line_boxes=native_line_boxes,
+                max_candidates=(
+                    _table_limits.max_candidates
+                    if _table_limits is not None else None
+                ),
             )
     except Exception:  # noqa: BLE001 — lattice is best-effort
         table_regions = []
@@ -3316,20 +3321,25 @@ def attach_table_topologies(layout: PageLayout, *, native_tables=()) -> None:
         """Route every accepted attached topology through the shared reconciler."""
         if topology.status != "valid":
             return topology
-        observed_candidate = candidate_evidence_by_id.get(candidate_id)
         candidate = TableCandidateEvidence(
             candidate_id=candidate_id,
             bbox=tuple(float(value) for value in (candidate_bbox or (0, 0, 0, 0))),
-            evidence=observed_candidate.evidence if observed_candidate else (),
-            source_methods=(
-                observed_candidate.source_methods
-                if observed_candidate else (source_method,)
-            ),
+            source_methods=(source_method,),
             rows=topology.rows,
             columns=topology.columns,
         )
+        observed = tuple(
+            item for item in candidate_evidence
+            if item.candidate_id == candidate_id
+            or (
+                candidate_bbox is not None
+                and all(abs(float(left) - float(right)) <= 1e-3
+                        for left, right in zip(item.bbox, candidate_bbox))
+            )
+        )
+        candidates = observed or (candidate,)
         reconciled = reconcile_table_candidates(
-            (candidate,),
+            candidates,
             rows=topology.rows,
             columns=topology.columns,
             cells=topology.cells,
@@ -3352,11 +3362,11 @@ def attach_table_topologies(layout: PageLayout, *, native_tables=()) -> None:
         )
 
     remaining = list(native_tables or ())
-    candidate_evidence_by_id = {}
+    candidate_evidence = []
     for candidate_payload in getattr(layout, "table_candidate_evidence", ()) or ():
         try:
             candidate = candidate_from_observation(candidate_payload)
-            candidate_evidence_by_id[candidate.candidate_id] = candidate
+            candidate_evidence.append(candidate)
         except (TypeError, ValueError):
             continue
 
@@ -3366,7 +3376,7 @@ def attach_table_topologies(layout: PageLayout, *, native_tables=()) -> None:
         """Keep the discovery candidate identity through native attachment."""
         matches = [
             candidate.candidate_id
-            for candidate in candidate_evidence_by_id.values()
+            for candidate in candidate_evidence
             if all(abs(float(left) - float(right)) <= 1e-3
                    for left, right in zip(candidate.bbox, bbox))
         ]
@@ -3468,6 +3478,7 @@ def attach_table_topologies(layout: PageLayout, *, native_tables=()) -> None:
                     ),
                     source_methods=("legacy_grid",),
                     candidate_bbox=tuple(float(value) for value in block.bbox),
+                    continuation_origins=tuple(block.table_continuation_origins),
                 )
                 payload = reconcile_attached(
                     topology,
@@ -3544,6 +3555,11 @@ def attach_table_topologies(layout: PageLayout, *, native_tables=()) -> None:
                 source_method="rowonly_group",
                 candidate_bbox=tuple(float(value) for value in block.bbox),
             ).to_dict()
+    for block in layout.blocks_in_order():
+        if isinstance(block.table_topology, dict) and block.table_continuation_origins:
+            block.table_topology["continuation_origins"] = [
+                list(item) for item in block.table_continuation_origins
+            ]
 
 
 # Compatibility alias for existing focused callers. Production code imports
@@ -5130,9 +5146,10 @@ def _add_art_blocks(page, layout: PageLayout, width: float, height: float,
         if not any(_iou(reg["bbox"], kb) > ART_REGION_OVERLAP_RATIO for kb, _kk, _ks, _ki in kept):
             layout.columns[_art_column(reg["bbox"])].blocks.append(
                 Block(kind=BlockKind.TABLE, bbox=reg["bbox"],
-                       role_confidence=ROLE_CONF_UNRESOLVED, unresolved=True,
-                       table_rows=reg["rows"], table_cols=reg["cols"],
-                       table_cells=cleaned_cells(reg))
+                        role_confidence=ROLE_CONF_UNRESOLVED, unresolved=True,
+                        table_rows=reg["rows"], table_cols=reg["cols"],
+                        table_cells=cleaned_cells(reg),
+                        table_continuation_origins=list(reg.get("continuation_origins", ())))
             )
     if not layout.columns:
         return

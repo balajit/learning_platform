@@ -309,7 +309,7 @@ def test_alignment_proposal_retains_rows_cells_and_confidence() -> None:
     assert proposal["confidence"] > 0
 
 
-def test_borderless_alignment_is_retained_as_proposal() -> None:
+def test_borderless_alignment_with_independent_evidence_is_accepted() -> None:
     from types import SimpleNamespace
 
     page = SimpleNamespace(
@@ -326,11 +326,13 @@ def test_borderless_alignment_is_retained_as_proposal() -> None:
         },
     )
     regions, observations = tables_mod.inspect_table_regions(page)
-    assert regions == []
-    proposals = [item for item in observations if item["status"] == "proposed"]
-    assert proposals
-    assert proposals[0]["strategy"] == "text-alignment"
-    assert "repeated-text-column-centers" in proposals[0]["evidence"]
+    assert len(regions) == 1
+    accepted = [item for item in observations if item["status"] == "accepted"]
+    assert accepted
+    assert accepted[0]["strategy"] == "text-alignment"
+    assert accepted[0]["independent_row_evidence"]
+    assert accepted[0]["independent_column_evidence"]
+    assert "repeated-text-column-centers" in accepted[0]["evidence"]
 
 
 def test_provider_text_strategy_is_proposal_only() -> None:

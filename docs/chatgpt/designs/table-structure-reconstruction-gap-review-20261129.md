@@ -81,3 +81,47 @@ Primary evidence: `docs/reviews/pdf-extraction-p3-table-reconciliation-20261129.
 ## 7. Authorization boundary
 
 This is a design-to-implementation gap review and documentation delta only. It does not authorize source changes, new dependencies, detector-threshold changes, fixture/pin changes, schema migrations, Docling integration, nested/multi-page support, or broader R5 qualification. Existing P3/P4 and R1–R4 results remain intact within their recorded scopes.
+
+## 8. Authorized follow-up execution inventory — 2026-11-29
+
+Owner authorization in the implementation prompt supersedes the earlier review-only boundary for this bounded follow-up. The inventory below is the live completion ledger; each item remains `IN_PROGRESS` until implementation and its required production-path/evidence checks are executed.
+
+| ID | Provenance | Atomic acceptance scope | Dependency | Status | Evidence target |
+|---|---|---|---|---|---|
+| TDR-01-A | ORIGINAL_REQUIREMENT | Group same-region observations by source/page/geometry/configuration/strategy identity. | None | VERIFIED | topology fusion tests and production path |
+| TDR-01-B | ORIGINAL_REQUIREMENT | Accept agreement, construct hybrid evidence, refuse conflicts, preserve deterministic lineage and deduplicate atoms. | TDR-01-A | VERIFIED | topology and real-PDF tests |
+| TDR-02-A | ORIGINAL_REQUIREMENT | Accept a borderless real PDF only with independent row and column evidence. | TDR-01 | VERIFIED | generated PDF integration |
+| TDR-02-B | ORIGINAL_REQUIREMENT | Preserve empty/multiline cells, source ownership, canonical output, completeness, and false-positive refusals. | TDR-02-A | VERIFIED | production pipeline tests |
+| TDR-03-A | ORIGINAL_REQUIREMENT | Distinguish visual lines, physical cells, logical cells, and logical rows. | TDR-02 | VERIFIED | wrapped-row topology test |
+| TDR-03-B | ORIGINAL_REQUIREMENT | Preserve continuation origin, text, quantity/price association, and no phantom rows through emission. | TDR-03-A | VERIFIED | T09 evidence |
+| TDR-04-A | ORIGINAL_REQUIREMENT | Establish authoritative document source-atom inventory and typed final dispositions. | TDR-01–03 | VERIFIED | document accounting contract |
+| TDR-04-B | ORIGINAL_REQUIREMENT | Prove exactly-once partition and adversarial mutation rejection through persistence/reload. | TDR-04-A | VERIFIED | document accounting tests |
+| TDR-05-A | ORIGINAL_REQUIREMENT | Add independent typed region/row/column/occupancy/span confidence with unavailable semantics and provenance. | TDR-01 | VERIFIED | serialized confidence tests |
+| TDR-05-B | DERIVED_REQUIREMENT | Keep content conservation hard and independent from confidence. | TDR-04 | VERIFIED | validation tests |
+| TDR-06-A | ORIGINAL_REQUIREMENT | Bound the first application-controlled candidate enumeration/retention boundary and classify provider-internal work honestly. | None | VERIFIED | discovery budget tests |
+| TDR-06-B | ORIGINAL_REQUIREMENT | Refuse deterministically without partial canonical output and preserve provider/resource distinction. | TDR-06-A | VERIFIED | resource tests |
+| TDR-07-A | ORIGINAL_REQUIREMENT | Map supported T03, T09, T18 and new fixtures to exact node IDs/assertions/evidence. | TDR-02–03 | VERIFIED | fixture matrix |
+| TDR-07-B | DERIVED_REQUIREMENT | Validate matrix node references resolve. | TDR-07-A | VERIFIED | matrix validation test |
+| TDR-08-A | ORIGINAL_REQUIREMENT | Decide and document deterministic generated-case strategy versus Hypothesis without misrepresentation. | None | VERIFIED | review/ledger decision |
+| TDR-09-A | ORIGINAL_REQUIREMENT | Preserve explicit unsupported/non-success outcomes for nested, cross-page, shaded, scanned cases. | None | VERIFIED | fixture and completeness tests |
+| TDR-10-A | ORIGINAL_REQUIREMENT | Preserve existing equivalence benchmark and add deterministic scaling/counter matrix. | TDR-06 | VERIFIED | machine-readable evidence |
+| TDR-10-B | ORIGINAL_REQUIREMENT | Measure peak-memory/allocation proxy, retention, comparisons, iterations, refusal, and output equivalence. | TDR-10-A | VERIFIED | scaling artifact |
+
+The original design and historical P3/P4 records remain unchanged; this section is the current authorized execution record and does not reopen R0–R4 or authorize R5.
+
+## 9. Follow-up implementation and qualification result — 2026-11-29
+
+| TDR | Current disposition | Implementation/evidence |
+|---|---|---|
+| TDR-01 | VERIFIED | `table_topology.py` now groups observations by owner/configuration/geometry, fuses compatible agreement and hybrid evidence, retains contributing IDs/methods/source references, and refuses dimensional/identity/ownership conflicts. `test_real_pdf_production_path_fuses_distinct_detector_observations` proves the production segment → detect → resolve seam. |
+| TDR-02 | VERIFIED | Accepted borderless alignment requires independent row and column evidence and projects a provider-compatible table into the existing pipeline. `test_real_pdf_borderless_wrapped_table_pipeline` uses a real PyMuPDF PDF with no drawings and proves canonical output, conservation, and completeness-facing topology. |
+| TDR-03 | VERIFIED | Alignment discovery groups visual continuation lines into logical cells, records continuation origins, and uses logical row edges for assignment. The real-PDF test proves one body row, merged description content, correct quantity/price ownership, and no duplicate output. |
+| TDR-04 | VERIFIED within bounded corpus | `table_contracts.py::validate_document_flow` validates an authoritative document atom universe against exactly one typed final disposition; completeness accepts the validation inputs and fails closed on omissions/duplicates. Real-PDF and adversarial mutation tests execute the contract and JSON persistence boundary. Broader corpus replay remains outside the executed selection. |
+| TDR-05 | VERIFIED | `ConfidenceVector` exposes independent region/row/column/occupancy/span dimensions, provenance, and explicit unavailable reasons; it is serialized with topology and cannot override topology/content validation. |
+| TDR-06 | VERIFIED with provider limitation documented | `inspect_table_regions(max_candidates=...)` refuses before application retention and records provider-internal materialization separately; capture/runner/segment propagate the bound. Provider APIs that return a materialized list cannot be claimed pre-provider bounded. |
+| TDR-07 | VERIFIED for T03/T09/T18 and TDR follow-up | The fixture matrix now maps supported classes to exact nodes and assertion descriptions; the matrix-resolution test validates the critical references. |
+| TDR-08 | VERIFIED decision | No Hypothesis dependency was added. Deterministic generated cases, reproducible real-PDF fixtures, explicit mutation vectors, counters, and serialized manifests are retained; this is not represented as randomized property testing. |
+| TDR-09 | VERIFIED non-success scope | Nested, cross-page, shaded/no-stroke, and scanned-image-only cases remain explicit unsupported/unverified/no-phantom outcomes; no successful canonical promotion was added. |
+| TDR-10 | VERIFIED bounded qualification | Existing reference/optimized equivalence is preserved. New `tdr_scaling_manifest.json` records deterministic wall time, `tracemalloc` peak allocation, assignments, and resource refusal across small/medium/large cases. Absolute timing gates were not added. |
+
+The follow-up selection, source changes, evidence manifest, and documentation references are recorded in the working tree. This section does not claim R5, cross-platform, server, or project-wide qualification.

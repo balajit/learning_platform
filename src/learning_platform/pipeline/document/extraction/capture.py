@@ -765,13 +765,34 @@ def _table_records(
             from learning_platform.pipeline.document.tables import inspect_table_regions
 
             regions, observations = inspect_table_regions(
-                page, raise_errors=True, owner_identity=owner_identity,
+                page,
+                raise_errors=True,
+                owner_identity=owner_identity,
+                max_candidates=(
+                    limits.max_table_candidates if limits is not None else None
+                ),
             )
         else:
             regions = list(regions_override)
             observations = list(observations_override)
         setattr(page, "_table_regions_cache", list(regions))
         setattr(page, "_table_observations_cache", list(observations))
+        provider_refusal = next(
+            (
+                diagnostic
+                for observation in observations
+                for diagnostic in (observation.get("diagnostics") or ())
+                if isinstance(diagnostic, dict)
+                and diagnostic.get("code") == "RESOURCE_LIMIT_EXCEEDED"
+            ),
+            None,
+        )
+        if provider_refusal is not None:
+            setattr(page, "_table_resource_failure", provider_refusal)
+            return [], ExtractionCoverage(
+                facet="tables", status=CoverageStatus.FAILED,
+                detail="table candidate admission limit exceeded",
+            )
         if limits is not None and limits.max_table_candidates is not None:
             if len(regions) > limits.max_table_candidates:
                 setattr(page, "_table_resource_failure", limit_failure(

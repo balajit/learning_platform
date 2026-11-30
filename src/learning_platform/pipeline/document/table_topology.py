@@ -7,6 +7,7 @@ adopt the contract without changing compatibility projections.
 
 from __future__ import annotations
 
+import hashlib
 import json
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, replace
@@ -68,6 +69,63 @@ class EvidenceKind(StrEnum):
 
 
 @dataclass(frozen=True, slots=True)
+class ConfidenceDimension:
+    """One independently inspectable structural confidence dimension."""
+
+    value: float | None = None
+    evidence: tuple[str, ...] = ()
+    strategies: tuple[str, ...] = ()
+    unavailable_reason: str = ""
+
+    def __post_init__(self) -> None:
+        if self.value is not None and not 0.0 <= float(self.value) <= 1.0:
+            raise ValueError("confidence dimension must be between 0 and 1")
+        object.__setattr__(self, "value", None if self.value is None else float(self.value))
+        object.__setattr__(self, "evidence", tuple(dict.fromkeys(str(x) for x in self.evidence)))
+        object.__setattr__(
+            self, "strategies", tuple(dict.fromkeys(str(x) for x in self.strategies))
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class ConfidenceVector:
+    """Structural confidence without collapsing dimensions into one score."""
+
+    region_confidence: ConfidenceDimension = ConfidenceDimension()
+    row_confidence: ConfidenceDimension = ConfidenceDimension()
+    column_confidence: ConfidenceDimension = ConfidenceDimension()
+    occupancy_confidence: ConfidenceDimension = ConfidenceDimension()
+    span_confidence: ConfidenceDimension = ConfidenceDimension()
+
+    @classmethod
+    def from_candidate(cls, candidate: TableCandidateEvidence) -> ConfidenceVector:
+        methods = tuple(candidate.source_methods)
+        base = candidate.confidence
+        return cls(
+            region_confidence=ConfidenceDimension(
+                base, ("candidate-region",), methods,
+                "" if base is not None else "candidate did not provide region confidence",
+            ),
+            row_confidence=ConfidenceDimension(
+                1.0 if candidate.rows > 0 else None,
+                ("row-count",) if candidate.rows > 0 else (), methods,
+                "row evidence unavailable" if candidate.rows <= 0 else "",
+            ),
+            column_confidence=ConfidenceDimension(
+                1.0 if candidate.columns > 0 else None,
+                ("column-count",) if candidate.columns > 0 else (), methods,
+                "column evidence unavailable" if candidate.columns <= 0 else "",
+            ),
+            occupancy_confidence=ConfidenceDimension(
+                None, (), methods, "occupancy evidence not supplied by detector"
+            ),
+            span_confidence=ConfidenceDimension(
+                None, (), methods, "span evidence not supplied by detector"
+            ),
+        )
+
+
+@dataclass(frozen=True, slots=True)
 class BoundaryEvidence:
     """One immutable, source-linked boundary observation."""
 
@@ -111,6 +169,12 @@ class TableCandidateEvidence:
     status: str = "accepted"
     rows: int = 0
     columns: int = 0
+    observation_owner_id: str = ""
+    configuration_fingerprint: str = ""
+    source_references: tuple[str, ...] = ()
+    source_assignments: tuple[tuple[str, int, int], ...] = ()
+    confidence: float | None = None
+    confidence_vector: ConfidenceVector = ConfidenceVector()
 
     def __post_init__(self) -> None:
         if len(self.bbox) != 4:
@@ -121,6 +185,20 @@ class TableCandidateEvidence:
         object.__setattr__(self, "status", str(self.status))
         object.__setattr__(self, "rows", int(self.rows))
         object.__setattr__(self, "columns", int(self.columns))
+        object.__setattr__(self, "observation_owner_id", str(self.observation_owner_id))
+        object.__setattr__(self, "configuration_fingerprint", str(self.configuration_fingerprint))
+        object.__setattr__(self, "source_references", tuple(dict.fromkeys(self.source_references)))
+        object.__setattr__(
+            self, "source_assignments",
+            tuple(
+                (str(source), int(row), int(column))
+                for source, row, column in self.source_assignments
+            ),
+        )
+        if self.confidence is not None:
+            object.__setattr__(self, "confidence", float(self.confidence))
+        if self.confidence_vector == ConfidenceVector():
+            object.__setattr__(self, "confidence_vector", ConfidenceVector.from_candidate(self))
 
     def to_dict(self) -> dict[str, object]:
         return _serialize(self)  # type: ignore[return-value]
@@ -157,6 +235,20 @@ def candidate_from_observation(observation: Mapping[str, object]) -> TableCandid
         status=str(observation.get("status") or "accepted"),
         rows=int(observation.get("rows", 0) or 0),
         columns=int(observation.get("columns", 0) or 0),
+        observation_owner_id=str(observation.get("observation_owner_id") or ""),
+        configuration_fingerprint=str(observation.get("configuration_fingerprint") or ""),
+        source_references=tuple(
+            str(value) for value in (observation.get("source_references") or ())
+        ),
+        source_assignments=tuple(
+            (str(item[0]), int(item[1]), int(item[2]))
+            for item in (observation.get("source_assignments") or ())
+            if isinstance(item, (tuple, list)) and len(item) == 3
+        ),
+        confidence=(
+            None if observation.get("confidence") is None
+            else float(observation.get("confidence"))
+        ),
     )
 
 
@@ -259,6 +351,10 @@ class TableTopology:
     source_assignments: tuple[tuple[str, int, int], ...] = ()
     ownership_dispositions: tuple[tuple[str, str], ...] = ()
     obligations: tuple[tuple[str, str], ...] = ()
+    contributing_candidate_ids: tuple[str, ...] = ()
+    source_references: tuple[str, ...] = ()
+    confidence_vector: ConfidenceVector = ConfidenceVector()
+    continuation_origins: tuple[tuple[int, int], ...] = ()
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "cells", tuple(self.cells))
@@ -271,6 +367,15 @@ class TableTopology:
                 self, "candidate_bbox", tuple(float(value) for value in self.candidate_bbox)
             )
         object.__setattr__(self, "source_methods", tuple(dict.fromkeys(self.source_methods)))
+        object.__setattr__(
+            self, "contributing_candidate_ids",
+            tuple(dict.fromkeys(str(x) for x in self.contributing_candidate_ids)),
+        )
+        object.__setattr__(self, "source_references", tuple(dict.fromkeys(self.source_references)))
+        object.__setattr__(
+            self, "continuation_origins",
+            tuple(tuple(int(value) for value in item) for item in self.continuation_origins),
+        )
         object.__setattr__(
             self,
             "source_assignments",
@@ -327,7 +432,8 @@ def _serialize(value: object) -> object:
         return [_serialize(item) for item in value]
     if isinstance(value, list):
         return [_serialize(item) for item in value]
-    if isinstance(value, (BoundaryEvidence, TableCandidateEvidence,
+    if isinstance(value, (BoundaryEvidence, ConfidenceDimension, ConfidenceVector,
+                          TableCandidateEvidence,
                           PhysicalTableCell, LogicalTableCell, MergeProvenance,
                           TopologyFinding, TableTopology, TopologyValidation)):
         return {
@@ -630,6 +736,120 @@ def validate_topology_contracts(
     )
 
 
+def _candidate_group_key(candidate: TableCandidateEvidence) -> tuple[object, ...]:
+    """Return the deterministic physical-region identity for one observation."""
+    return (
+        candidate.observation_owner_id or "unscoped",
+        candidate.configuration_fingerprint,
+        tuple(round(value, 3) for value in candidate.bbox),
+    )
+
+
+def _merge_dimension(dimensions: list[ConfidenceDimension]) -> ConfidenceDimension:
+    values = {item.value for item in dimensions if item.value is not None}
+    return ConfidenceDimension(
+        value=next(iter(values)) if len(values) == 1 else None,
+        evidence=tuple(sorted({item for dim in dimensions for item in dim.evidence})),
+        strategies=tuple(sorted({item for dim in dimensions for item in dim.strategies})),
+        unavailable_reason=(
+            "conflicting detector confidence" if len(values) > 1 else
+            next((item.unavailable_reason for item in dimensions if item.unavailable_reason), "")
+        ),
+    )
+
+
+def _merge_candidate_evidence(
+    candidates: tuple[TableCandidateEvidence, ...],
+) -> TableCandidateEvidence:
+    """Fuse compatible observations without averaging or discarding lineage."""
+    ordered = tuple(sorted(candidates, key=lambda item: item.candidate_id))
+    row_values = {item.rows for item in ordered if item.rows > 0}
+    column_values = {item.columns for item in ordered if item.columns > 0}
+    source_assignments: dict[str, tuple[int, int]] = {}
+    conflict = False
+    for item in ordered:
+        for source, row, column in item.source_assignments:
+            prior = source_assignments.setdefault(source, (row, column))
+            conflict = conflict or prior != (row, column)
+    if len(row_values) > 1 or len(column_values) > 1 or conflict:
+        status = "error"
+        ambiguous = True
+    else:
+        status = ordered[0].status
+        ambiguous = any(item.ambiguous for item in ordered)
+    evidence = tuple(sorted(
+        {item for candidate in ordered for item in candidate.evidence},
+        key=lambda item: item.to_json(),
+    ))
+    methods = tuple(sorted({method for item in ordered for method in item.source_methods}))
+    refs = tuple(sorted({ref for item in ordered for ref in item.source_references}))
+    fused_id = (
+        ordered[0].candidate_id if len(ordered) == 1 else
+        "fused:" + hashlib.sha256(
+            json.dumps([item.candidate_id for item in ordered], sort_keys=True).encode()
+        ).hexdigest()[:16]
+    )
+    return replace(
+        ordered[0],
+        candidate_id=fused_id,
+        evidence=evidence,
+        source_methods=methods,
+        rows=max(row_values, default=0),
+        columns=max(column_values, default=0),
+        source_references=refs,
+        source_assignments=tuple(
+            (source, row, column)
+            for source, (row, column) in sorted(source_assignments.items())
+        ),
+        status=status,
+        ambiguous=ambiguous,
+        confidence_vector=ConfidenceVector(
+            region_confidence=_merge_dimension(
+                [item.confidence_vector.region_confidence for item in ordered]
+            ),
+            row_confidence=_merge_dimension(
+                [item.confidence_vector.row_confidence for item in ordered]
+            ),
+            column_confidence=_merge_dimension(
+                [item.confidence_vector.column_confidence for item in ordered]
+            ),
+            occupancy_confidence=_merge_dimension(
+                [item.confidence_vector.occupancy_confidence for item in ordered]
+            ),
+            span_confidence=_merge_dimension(
+                [item.confidence_vector.span_confidence for item in ordered]
+            ),
+        ),
+    )
+
+
+def _unresolved_candidates(
+    candidates: tuple[TableCandidateEvidence, ...],
+    rows: int,
+    columns: int,
+    cells: tuple[LogicalTableCell, ...],
+    physical_cells: tuple[PhysicalTableCell, ...],
+    code: str,
+    message: str,
+) -> TableTopology:
+    merged = _merge_candidate_evidence(candidates)
+    return TableTopology(
+        rows=rows,
+        columns=columns,
+        cells=cells,
+        physical_cells=physical_cells,
+        status="unresolved",
+        outcome=TableOutcome.UNRESOLVED,
+        candidate_id=merged.candidate_id,
+        evidence=merged.evidence,
+        source_methods=merged.source_methods,
+        contributing_candidate_ids=tuple(item.candidate_id for item in candidates),
+        source_references=merged.source_references,
+        confidence_vector=merged.confidence_vector,
+        findings=(TopologyFinding(code, message, unresolved=True),),
+    )
+
+
 def reconcile_table_candidates(
     candidates: tuple[TableCandidateEvidence, ...],
     *,
@@ -659,11 +879,18 @@ def reconcile_table_candidates(
                 unresolved=True,
             ),),
         )
-    if (
-        len(ordered) > 1
-        or any(candidate.ambiguous or candidate.status in {"proposed", "error"}
-               for candidate in ordered)
-    ):
+    groups: dict[tuple[object, ...], list[TableCandidateEvidence]] = {}
+    for candidate in ordered:
+        groups.setdefault(_candidate_group_key(candidate), []).append(candidate)
+    if len(groups) > 1:
+        return _unresolved_candidates(
+            ordered, rows, columns, cells, physical_cells,
+            "candidate_reconciliation_conflict",
+            "detector candidates belong to different source regions or configurations",
+        )
+    candidates_in_region = tuple(next(iter(groups.values())))
+    candidate = _merge_candidate_evidence(candidates_in_region)
+    if candidate.ambiguous or candidate.status in {"proposed", "error"}:
         return TableTopology(
             rows=rows,
             columns=columns,
@@ -671,17 +898,27 @@ def reconcile_table_candidates(
             physical_cells=physical_cells,
             status="unresolved",
             outcome=TableOutcome.UNRESOLVED,
-            candidate_id=ordered[0].candidate_id,
-            evidence=ordered[0].evidence,
-            source_methods=ordered[0].source_methods,
+            candidate_id=candidate.candidate_id,
+            evidence=candidate.evidence,
+            source_methods=candidate.source_methods,
+            contributing_candidate_ids=tuple(item.candidate_id for item in candidates_in_region),
+            source_references=candidate.source_references,
+            confidence_vector=candidate.confidence_vector,
             findings=(TopologyFinding(
-                "candidate_reconciliation_ambiguous",
-                "detector candidates do not establish one authoritative structure",
+                (
+                    "candidate_reconciliation_conflict"
+                    if candidate.status == "error"
+                    else "candidate_reconciliation_ambiguous"
+                ),
+                (
+                    "detector candidates contain incompatible dimensions or ownership"
+                    if candidate.status == "error"
+                    else "detector candidates do not establish one authoritative structure"
+                ),
                 unresolved=True,
             ),),
         )
 
-    candidate = ordered[0]
     has_row_evidence = any(
         item.axis == "y" or item.kind is EvidenceKind.ROW_BAND
         for item in candidate.evidence
@@ -708,6 +945,9 @@ def reconcile_table_candidates(
             candidate_id=candidate.candidate_id,
             evidence=candidate.evidence,
             source_methods=candidate.source_methods,
+            contributing_candidate_ids=tuple(item.candidate_id for item in candidates_in_region),
+            source_references=candidate.source_references,
+            confidence_vector=candidate.confidence_vector,
             findings=(TopologyFinding(
                 "insufficient_alignment_evidence",
                 "alignment candidates require independent row and column evidence",
@@ -719,8 +959,8 @@ def reconcile_table_candidates(
         physical_cells, cells,
     )
     topology = TableTopology(
-        rows=rows,
-        columns=columns,
+        rows=candidate.rows or rows,
+        columns=candidate.columns or columns,
         cells=cells,
         physical_cells=physical_cells,
         candidate_id=candidate.candidate_id,
@@ -729,6 +969,9 @@ def reconcile_table_candidates(
         source_assignments=source_assignments,
         ownership_dispositions=ownership_dispositions,
         obligations=obligations,
+        contributing_candidate_ids=tuple(item.candidate_id for item in candidates_in_region),
+        source_references=candidate.source_references,
+        confidence_vector=candidate.confidence_vector,
     )
     validation = validate_table_topology(topology)
     return replace(
@@ -892,6 +1135,7 @@ def topology_from_legacy_grid(
     evidence: tuple[BoundaryEvidence, ...] = (),
     source_methods: tuple[str, ...] = ("legacy_grid",),
     candidate_bbox: tuple[float, float, float, float] | None = None,
+    continuation_origins: tuple[tuple[int, int], ...] = (),
 ) -> TableTopology:
     """Adapt grid fields while retaining optional source-linked observations.
 
@@ -972,6 +1216,7 @@ def topology_from_legacy_grid(
         source_assignments=source_assignments,
         ownership_dispositions=ownership_dispositions,
         obligations=obligations,
+        continuation_origins=continuation_origins,
     ))
     validation = validate_table_topology(topology)
     return TableTopology(
@@ -992,6 +1237,7 @@ def topology_from_legacy_grid(
         source_assignments=topology.source_assignments,
         ownership_dispositions=topology.ownership_dispositions,
         obligations=topology.obligations,
+        continuation_origins=continuation_origins,
     )
 
 

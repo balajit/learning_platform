@@ -56,3 +56,11 @@ All 21 failures remain within the approved immutable 38-failure baseline. No new
 ## Gate decision
 
 The Phase 4 table resource, deterministic termination, adversarial coverage, inferred-grid optimization, and final regression gates pass for the qualified scope.
+
+## Follow-up qualification — original-design TDR-01–TDR-10 — 2026-11-29
+
+The owner-authorized follow-up extends, but does not rewrite, the historical P4 result. It adds deterministic production-path evidence for same-region detector agreement/hybrid/conflict outcomes, a real PyMuPDF borderless table, logical wrapped-row continuation, document-wide source-atom flow validation, typed confidence dimensions, candidate-admission diagnostics, exact fixture traceability, explicit unsupported outcomes, and a scaling/peak-allocation matrix.
+
+Focused execution is recorded by `tests/unit/test_table_reconstruction_tdr.py`; the selection passed 10 tests with 6 warnings at the latest checkpoint. The machine-readable TDR result and scaling manifests are `f8ab61f359612ad9f880824c4180f820dabd77941f541503a1ee4f22d501da22` and `3a926a711303433e4e7ad081f91bdbf3c0c923dfd9f15a02251c5c5e1a94ecd7`. The large scaling case refuses deterministically at the configured pairwise bound; it is not reported as a successful timing result. PyMuPDF provider-internal candidate list materialization remains explicitly classified rather than overstated as pre-provider protection.
+
+TDR-08 retains the deterministic generated-case strategy without adding Hypothesis. TDR-09 remains explicit non-success scope for nested, cross-page, shaded/no-stroke, and scanned-image-only inputs. R5 and the historical full-suite failure classification remain unchanged.
