@@ -117,6 +117,25 @@ def test_capture_preserves_raw_character_and_explicit_missing_values() -> None:
     assert character[0].bbox_coordinate_system.name == "mupdf-top-left-y-down-unrotated"
 
 
+def test_terminal_inventory_contains_text_runs_not_aggregate_or_derived_views() -> None:
+    from learning_platform.pipeline.document.extraction import capture_page
+    from learning_platform.pipeline.document.extraction.models import DocumentExtraction
+    from learning_platform.pipeline.document.table_contracts import (
+        text_run_inventory_from_document_extraction,
+    )
+
+    evidence = capture_page(_Page(), "document-1", 3).evidence
+    document = DocumentExtraction(document_id="document-1", page_count=1, pages=(evidence,))
+    inventory = text_run_inventory_from_document_extraction(document)
+
+    assert len(inventory) == 1
+    assert inventory[0].category == "text_run"
+    assert "/span/0.0.0@" in inventory[0].source_atom_id
+    assert "/page/" in inventory[0].source_atom_id
+    assert "/character/" not in inventory[0].source_atom_id
+    assert "/word/" not in inventory[0].source_atom_id
+
+
 def test_capture_preserves_rotated_and_cropped_page_geometry() -> None:
     import pymupdf
 
@@ -387,8 +406,9 @@ def test_explicit_page_parts_preserve_original_source_page_identity(tmp_path) ->
 
 
 def test_explicit_page_subset_rejects_missing_and_duplicate_source_identity() -> None:
-    import pymupdf
     from types import SimpleNamespace
+
+    import pymupdf
 
     from learning_platform.pipeline.document.extraction import capture_document
 

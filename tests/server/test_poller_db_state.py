@@ -212,7 +212,7 @@ async def test_registry_entries_visible_in_db(
         from sqlalchemy import text
 
         result = await session.execute(
-            text("SELECT source, status FROM lp_document_process ORDER BY id")
+            text("SELECT source, status FROM lp_document_process ORDER BY source")
         )
         rows = result.all()
         assert len(rows) == 2
@@ -268,7 +268,7 @@ async def test_sync_registry_skips_unsafe_paths(
 
 
 @pytest.mark.asyncio
-async def test_process_pending_uses_service_process(
+async def test_process_pending_uses_single_pipeline(
     temp_upload_dir: Path,
     session_factory,
 ) -> None:
@@ -277,12 +277,9 @@ async def test_process_pending_uses_service_process(
     abs_path.parent.mkdir(parents=True, exist_ok=True)
     abs_path.write_bytes(b"fake")
 
-    mock_process = AsyncMock(return_value=SimpleNamespace())
-    mock_service = SimpleNamespace(process=mock_process)
     poller = FilePoller(
         upload_path=str(temp_upload_dir),
         session_factory=session_factory,
-        service=mock_service,
     )
 
     async with session_factory() as session:
@@ -291,21 +288,24 @@ async def test_process_pending_uses_service_process(
         row_id = row.id
         await session.commit()
 
-    await poller._process_pending()
+    with patch(
+        "learning_platform.pipeline.document.runner.run_pipeline",
+        new=AsyncMock(return_value={
+            "units_total": 1,
+            "units_failed": 0,
+            "units_complete": 1,
+            "attached": 1,
+        }),
+    ) as run_pipeline:
+        await poller._process_pending()
 
-    mock_process.assert_awaited_once()
-    await_args = mock_process.await_args
-    assert await_args is not None
-    assert await_args.args[0] == str(abs_path)
-    assert "session" in await_args.kwargs
-    assert await_args.kwargs["document_process_id"] == row_id
-    assert await_args.kwargs["dedupe_by_source"] is False
+    run_pipeline.assert_awaited_once_with(row_id, str(abs_path), poller._session_factory)
 
     async with session_factory() as session:
         repo = DocumentProcessRepository(session)
         completed = await repo.find_by_id(row_id)
         assert completed is not None
-        assert completed.status == "processing"
+        assert completed.status == "completed"
 
 
 @pytest.mark.asyncio
@@ -318,12 +318,7 @@ async def test_process_pending_requeues_stuck_processing_rows(
     abs_path.parent.mkdir(parents=True, exist_ok=True)
     abs_path.write_bytes(b"fake")
 
-    mock_service = SimpleNamespace(process=AsyncMock(return_value=SimpleNamespace()))
-    poller = FilePoller(
-        upload_path=str(temp_upload_dir),
-        session_factory=session_factory,
-        service=mock_service,
-    )
+    poller = FilePoller(upload_path=str(temp_upload_dir), session_factory=session_factory)
 
     async with session_factory() as session:
         repo = DocumentProcessRepository(session)
@@ -332,14 +327,23 @@ async def test_process_pending_requeues_stuck_processing_rows(
         row_id = row.id
         await session.commit()
 
-    await poller._process_pending()
+    with patch(
+        "learning_platform.pipeline.document.runner.run_pipeline",
+        new=AsyncMock(return_value={
+            "units_total": 1,
+            "units_failed": 0,
+            "units_complete": 1,
+            "attached": 1,
+        }),
+    ):
+        await poller._process_pending()
 
     async with session_factory() as session:
         repo = DocumentProcessRepository(session)
         completed = await repo.find_by_id(row_id)
         assert completed is not None
-        assert completed.status == "processing"
-        assert completed.run_mode == "retry"
+        assert completed.status == "completed"
+        assert completed.run_mode == "default"
 
 
 @pytest.mark.asyncio
@@ -352,12 +356,7 @@ async def test_process_pending_does_not_reprocess_after_initial_run(
     abs_path.parent.mkdir(parents=True, exist_ok=True)
     abs_path.write_bytes(b"fake")
 
-    mock_service = SimpleNamespace(process=AsyncMock(return_value=SimpleNamespace()))
-    poller = FilePoller(
-        upload_path=str(temp_upload_dir),
-        session_factory=session_factory,
-        service=mock_service,
-    )
+    poller = FilePoller(upload_path=str(temp_upload_dir), session_factory=session_factory)
 
     async with session_factory() as session:
         repo = DocumentProcessRepository(session)
@@ -365,16 +364,25 @@ async def test_process_pending_does_not_reprocess_after_initial_run(
         row_id = row.id
         await session.commit()
 
-    await poller._process_pending()
-    await poller._process_pending()
+    with patch(
+        "learning_platform.pipeline.document.runner.run_pipeline",
+        new=AsyncMock(return_value={
+            "units_total": 1,
+            "units_failed": 0,
+            "units_complete": 1,
+            "attached": 1,
+        }),
+    ) as run_pipeline:
+        await poller._process_pending()
+        await poller._process_pending()
 
-    assert mock_service.process.await_count == 1
+    assert run_pipeline.await_count == 1
 
     async with session_factory() as session:
         repo = DocumentProcessRepository(session)
         row = await repo.find_by_id(row_id)
         assert row is not None
-        assert row.status == "processing"
+        assert row.status == "completed"
 
 
 @pytest.mark.asyncio
@@ -402,7 +410,7 @@ async def test_book_process_completion_marks_document_process_completed(
         await doc_repo.mark_processing(doc_proc)
 
         book_repo = BookProcessRepository(session)
-        await book_repo.create_entry(str(doc_id))
+        await book_repo.create_entry(str(doc_id), document_process_id=doc_proc.id)
         await session.commit()
 
         doc_process_id = doc_proc.id
@@ -452,10 +460,12 @@ async def test_book_process_commits_pipeline_writes(
         await doc_repo.mark_processing(doc_proc)
 
         book_repo = BookProcessRepository(session)
-        await book_repo.create_entry(str(doc_id))
+        await book_repo.create_entry(str(doc_id), document_process_id=doc_proc.id)
         await session.commit()
 
-    async def _run_with_db_write(self, document_id):  # type: ignore[no-untyped-def]
+    async def _run_with_db_write(
+        self, document_id, *, document_process_id=None
+    ):  # type: ignore[no-untyped-def]
         self._session.add(
             BookChapterRow(
                 document_id=document_id,

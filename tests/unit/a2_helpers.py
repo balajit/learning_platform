@@ -2,7 +2,8 @@
 
 Normalization (documented, print faithfulness only): whitespace
 collapse with 2+-space line boundaries preserved, print digit
-grouping stripped (1 000 -> 1000), U+2212 folded to ASCII minus.
+grouping stripped (1 000 -> 1000), U+2212 and U+2014 print dashes folded
+to ASCII minus.
 """
 import re
 from pathlib import Path
@@ -74,7 +75,7 @@ def _norm_cell(s, grouping=True):
     # Fold U+2212 to ASCII minus (print minus sign; fusion folds it,
     # preserves native) and U+2219 to middle dot (extractor glyph for
     # the print middot; same class as the minus fold).
-    s = s.replace("−", "-").replace("∙", "·")
+    s = s.replace("−", "-").replace("—", "-").replace("∙", "·")
     # KaTeX-equivalent spacing: '\times'/'\cdot'/middle-dot join
     # spaced at top level, so print-tight ('3.00×10⁸', 'J·s') and
     # spaced ('3.00 × 10⁸', 'J · s') compare equal — the ink order is

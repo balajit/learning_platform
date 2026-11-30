@@ -72,13 +72,13 @@ def test_albert_50p_plans(tmp_path) -> None:
 
     from learning_platform.stages.division import plan_from_document
 
-    src = "tmp/albert_50p.pdf"
+    src = "tests/unit/fixtures/pdfs/albert_50p.pdf"
     try:
         shutil.copy(src, tmp_path / "albert.pdf")
     except FileNotFoundError:
         import pytest
 
-        pytest.skip("albert_50p.pdf fixture not present")
+        pytest.skip("tests/unit/fixtures/pdfs/albert_50p.pdf fixture not present")
     plans, _, count = plan_from_document(str(tmp_path / "albert.pdf"))
     assert count == 50
     assert len(plans) >= 2

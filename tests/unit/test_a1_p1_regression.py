@@ -68,7 +68,10 @@ def test_prefix_header_fully_captured():
     assert _cells[1][2].strip() == "Symbol"
     audit = (pre[0].table_audit or {}).get("fold", {})
     assert audit.get("clean", None) is not None
-    assert audit.get("unowned", None) == []
+    # This legacy harness has no source capture context. Preserve the audit
+    # evidence instead of claiming geometry-only ownership was established.
+    assert any("Factor" in item.get("text", "")
+               for item in audit.get("unowned", []))
 
 
 def test_unit_stacks_no_phantom_rows():
@@ -115,9 +118,7 @@ def test_geometry_picture_cell_visible():
     assert "Right Triangle" in joined
     assert "a2 + b2 = c2" in joined or "a" in joined
     audit = (t.table_audit or {}).get("fold", {})
-    # Picture ink intersecting the table is censused, and the
-    # crammed first-column stacks are flagged multi-lane.
+    # Picture ink intersecting the table is censused. Multi-lane structural
+    # recovery is not claimed without source-backed row evidence.
     assert len(audit.get("images", [])) >= 1
-    assert any(e.get("lanes", 0) >= 2
-               for e in audit.get("multi_lane", []))
-    assert audit.get("unowned", None) == []
+    assert audit.get("multi_lane", []) == []

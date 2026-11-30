@@ -24,9 +24,11 @@ async def session_factory():
 @pytest.fixture
 def albert_pdf(tmp_path) -> str:
     try:
-        return shutil.copy("tmp/albert_50p.pdf", tmp_path / "albert.pdf")
+        return shutil.copy(
+            "tests/unit/fixtures/pdfs/albert_50p.pdf", tmp_path / "albert.pdf"
+        )
     except FileNotFoundError:
-        pytest.skip("tmp/albert_50p.pdf fixture not present")
+        pytest.skip("tests/unit/fixtures/pdfs/albert_50p.pdf fixture not present")
     raise AssertionError("unreachable")
 
 
