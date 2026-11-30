@@ -75,3 +75,34 @@ def test_ambiguous_or_cross_source_reaction_remains_unresolved() -> None:
     assert any(item.startswith("unresolved-participant:") for item in malformed.diagnostics)
     assert cross_source.status == "unresolved"
     assert "ambiguous-cross-source-ownership" in cross_source.diagnostics
+
+
+def test_incomplete_reactions_never_validate_as_balanced() -> None:
+    for source in ("→", "H2 →", "→ H2", "H2 + → O2", "H2 → + O2", "H2 → O2 → H2O"):
+        reaction = parse_reaction(source)
+        validation = validate_reaction(reaction)
+        assert reaction.status == "unresolved"
+        assert validation.status == "indeterminate"
+
+
+def test_invalid_elements_and_zero_coefficients_are_unresolved() -> None:
+    for source in ("Xx2", "Ca(Xx)2", "0H2O", "0H2O·H2O", "1000001H2O"):
+        formula = parse_formula(source)
+        assert formula.status == "unresolved"
+
+
+def test_ascii_and_unicode_ionic_notation_is_deterministic() -> None:
+    cases = {
+        "Na+": (1, (("Na", 1),)),
+        "Fe3+": (3, (("Fe", 1),)),
+        "NH4+": (1, (("H", 4), ("N", 1))),
+        "SO₄²⁻": (-2, (("O", 4), ("S", 1))),
+        "NH₄⁺": (1, (("H", 4), ("N", 1))),
+        "Fe³⁺": (3, (("Fe", 1),)),
+        "¹³C": (None, (("C", 1),)),
+    }
+    for source, (charge, elements) in cases.items():
+        formula = parse_formula(source)
+        assert formula.status == "parsed"
+        assert formula.charge == charge
+        assert formula.elements == elements

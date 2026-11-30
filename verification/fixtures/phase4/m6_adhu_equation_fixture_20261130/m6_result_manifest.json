@@ -11,7 +11,11 @@
     "table_cell": 547
   },
   "fixture_contract": {
-    "fields": ["container", "text"],
+    "fields": [
+      "container",
+      "text",
+      "kind"
+    ],
     "source_paths_in_fixture": false,
     "page_numbers_in_fixture": false,
     "hashes_in_fixture": false
@@ -26,5 +30,13 @@
     "Source PDFs were scanned read-only and were not copied into the repository.",
     "No production implementation code was changed.",
     "Remaining gates and new domain behavior remain out of scope."
-  ]
+  ],
+  "kind_counts": {
+    "equation": 1633,
+    "formula": 229,
+    "mixed_content": 124
+  },
+  "source_coverage": "verification/fixtures/phase4/m6_adhu_equation_fixture_20261130/m6_source_coverage.json",
+  "source_coverage_count": 247,
+  "source_coverage_failed": 0
 }

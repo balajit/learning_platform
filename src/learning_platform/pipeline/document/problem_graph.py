@@ -130,7 +130,25 @@ class ProblemSolution:
             self, "steps",
             tuple(sorted(self.steps, key=lambda step: (step.order, step.step_id))),
         )
-        object.__setattr__(self, "source_references", _unique(self.source_references))
+        derived_references = (
+            *self.source_references,
+            *(reference for step in self.steps for reference in step.source_references),
+            *(reference for relationship in self.relationships
+              for reference in relationship.source_references),
+        )
+        object.__setattr__(self, "source_references", _unique(derived_references))
+        aggregate = self._aggregate_status()
+        if self.status == "observed" and aggregate != "observed":
+            object.__setattr__(self, "status", aggregate)
+
+    def _aggregate_status(self) -> str:
+        if not self.steps:
+            return "unresolved"
+        if any(step.status != "observed" for step in self.steps):
+            return "partial"
+        if any(relationship.status != "observed" for relationship in self.relationships):
+            return "partial"
+        return "observed"
 
     def to_dict(self) -> dict[str, object]:
         return {
@@ -178,9 +196,7 @@ def build_problem_solution(
             ))
         else:
             normalized.append(relationship)
-    status = "observed" if all(item.status == "observed" for item in normalized) else "partial"
-    source_refs = tuple(ref for step in steps for ref in step.source_references)
-    return ProblemSolution(tuple(steps), tuple(normalized), _unique(source_refs), status)
+    return ProblemSolution(tuple(steps), tuple(normalized))
 
 
 __all__ = [

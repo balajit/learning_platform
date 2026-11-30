@@ -9,9 +9,11 @@ from __future__ import annotations
 
 import html
 import json
+import re
 import unicodedata
 from dataclasses import dataclass
 from enum import StrEnum
+from xml.etree import ElementTree
 
 from learning_platform.pipeline.document.math_helper import (
     MathNode,
@@ -111,6 +113,44 @@ def validate_latex_projection(latex: str) -> dict[str, object]:
         return {"status": "invalid", "diagnostics": ["unbalanced-braces"]}
     if any(ord(character) < 32 and character not in "\t\n" for character in value):
         return {"status": "invalid", "diagnostics": ["control-character"]}
+    allowed_commands = {
+        "bar", "begin", "cancel", "cdot", "circ", "div", "equiv", "end",
+        "frac", "in", "infty", "land", "le", "leftrightarrow", "leftrightharpoons",
+        "lim", "longleftrightarrow", "longrightarrow", "lor", "neq", "perp",
+        "pm", "prod", "propto", "prime", "Rightarrow", "sqrt", "subset",
+        "subseteq", "supset", "supseteq", "tag", "times", "to", "vec",
+        "ge", "approx", "forall", "exists", "int", "sum", "rightarrows",
+        "rightleftarrows", "rightleftharpoons", "sin", "cos", "tan", "sec",
+        "csc", "cot", "log", "ln",
+    }
+    commands = set(re.findall(r"(?<!\\)\\([A-Za-z]+)", value))
+    unsupported = []
+    for command in sorted(commands):
+        if command in allowed_commands:
+            continue
+        if (command.startswith("cdot")
+                and command[len("cdot"):].isalpha()):
+            continue
+        unsupported.append(command)
+    if unsupported:
+        return {
+            "status": "invalid",
+            "diagnostics": [f"unsupported-command:{item}" for item in unsupported],
+        }
+    environments = set(re.findall(r"\\(?:begin|end)\{([^{}]+)\}", value))
+    if not environments.issubset({"aligned", "cases", "matrix", "vmatrix", "system"}):
+        return {"status": "invalid", "diagnostics": ["unsupported-environment"]}
+    return {"status": "valid", "diagnostics": []}
+
+
+def validate_mathml_projection(mathml: str | None) -> dict[str, object]:
+    """Validate that a non-null bounded MathML projection is well-formed XML."""
+    if mathml is None:
+        return {"status": "unavailable", "diagnostics": []}
+    try:
+        ElementTree.fromstring(mathml)
+    except ElementTree.ParseError:
+        return {"status": "invalid", "diagnostics": ["malformed-xml"]}
     return {"status": "valid", "diagnostics": []}
 
 
@@ -123,24 +163,39 @@ def project_mathml(node: MathNode | None) -> str | None:
         tag = "mn" if text.replace(".", "", 1).isdigit() else "mi"
         return f"<{tag}>{text}</{tag}>"
     if node.kind == "rel" and len(node.kids) == 2:
-        left = project_mathml(node.kids[0]) or ""
-        right = project_mathml(node.kids[1]) or ""
+        left = project_mathml(node.kids[0])
+        right = project_mathml(node.kids[1])
+        if left is None or right is None:
+            return None
         return f"<mrow>{left}<mo>{html.escape(node.text)}</mo>{right}</mrow>"
     if node.kind == "frac" and len(node.kids) == 2:
-        return f"<mfrac>{project_mathml(node.kids[0])}{project_mathml(node.kids[1])}</mfrac>"
+        numerator = project_mathml(node.kids[0])
+        denominator = project_mathml(node.kids[1])
+        if numerator is None or denominator is None:
+            return None
+        return f"<mfrac>{numerator}{denominator}</mfrac>"
     if node.kind in {"sup", "sub"} and len(node.kids) == 2:
         tag = "msup" if node.kind == "sup" else "msub"
-        return f"<{tag}>{project_mathml(node.kids[0])}{project_mathml(node.kids[1])}</{tag}>"
+        base = project_mathml(node.kids[0])
+        script = project_mathml(node.kids[1])
+        if base is None or script is None:
+            return None
+        return f"<{tag}>{base}{script}</{tag}>"
     if node.kind == "sqrt" and node.kids:
-        return f"<msqrt>{project_mathml(node.kids[0])}</msqrt>"
+        radicand = project_mathml(node.kids[0])
+        return f"<msqrt>{radicand}</msqrt>" if radicand is not None else None
     if node.kind in {"mul", "add", "group", "term"}:
         children = node.kids
         if node.kind == "term" and node.text:
             children = [MathNode(kind="atom", text=node.text), *children]
-        return "<mrow>" + "".join(project_mathml(child) or "" for child in children) + "</mrow>"
+        projected = [project_mathml(child) for child in children]
+        return "<mrow>" + "".join(projected) + "</mrow>" if all(
+            item is not None for item in projected
+        ) else None
     if node.kind in {"vec", "bar"} and node.kids:
         accent = "⃗" if node.kind == "vec" else "¯"
-        return f"<mover>{project_mathml(node.kids[0])}<mo>{accent}</mo></mover>"
+        base = project_mathml(node.kids[0])
+        return f"<mover>{base}<mo>{accent}</mo></mover>" if base is not None else None
     return None
 
 
@@ -420,8 +475,10 @@ class MathReconstructionResult:
     domain_classification: str = "unknown_scientific_expression"
     domain_evidence: tuple[str, ...] = ()
     physics_profile: dict[str, object] | None = None
+    chemistry_profile: dict[str, object] | None = None
     renderer_validation: dict[str, object] | None = None
     mathml_projection: str | None = None
+    mathml_validation: dict[str, object] | None = None
     rendering_status: str = "unavailable"
     renderer_version: str = "math-helper-v1"
 
@@ -468,8 +525,10 @@ class MathReconstructionResult:
             "domain_classification": self.domain_classification,
             "domain_evidence": list(self.domain_evidence),
             "physics_profile": _json_value(self.physics_profile or {}),
+            "chemistry_profile": _json_value(self.chemistry_profile or {}),
             "renderer_validation": _json_value(self.renderer_validation or {}),
             "mathml_projection": self.mathml_projection,
+            "mathml_validation": _json_value(self.mathml_validation or {}),
             "rendering_status": self.rendering_status,
             "renderer_version": self.renderer_version,
         }
@@ -543,8 +602,10 @@ def reconstruct_equation(
             MathReconstructionStatus.UNSUPPORTED.value,
         }:
             requested_status = MathReconstructionStatus.PRESERVED_UNRESOLVED.value
+    resource_rejected = False
     resource_findings = _resource_findings(token_tuple, node, "", resource_limits)
     if resource_findings:
+        resource_rejected = True
         diagnostics = (*diagnostics, *resource_findings)
         node = None
         if requested_status not in {
@@ -566,11 +627,13 @@ def reconstruct_equation(
     rendered_latex = node.to_latex() if node is not None else ""
     renderer_validation = validate_latex_projection(rendered_latex)
     mathml_projection = project_mathml(node)
+    mathml_validation = validate_mathml_projection(mathml_projection)
     if renderer_validation["status"] != "valid" and node is not None:
         diagnostics = (*diagnostics, *renderer_validation["diagnostics"])
         node = None
         rendered_latex = ""
         mathml_projection = None
+        mathml_validation = validate_mathml_projection(None)
         if requested_status not in {
             MathReconstructionStatus.EXTRACTION_FAILURE.value,
             MathReconstructionStatus.UNSUPPORTED.value,
@@ -578,14 +641,31 @@ def reconstruct_equation(
             requested_status = MathReconstructionStatus.PRESERVED_UNRESOLVED.value
     render_findings = _resource_findings(token_tuple, node, rendered_latex, resource_limits)
     if render_findings:
+        resource_rejected = True
         diagnostics = (*diagnostics, *render_findings)
         node = None
         rendered_latex = ""
+        mathml_projection = None
+        mathml_validation = validate_mathml_projection(None)
+        renderer_validation = {
+            "status": "invalid",
+            "diagnostics": list(render_findings),
+        }
         if requested_status not in {
             MathReconstructionStatus.EXTRACTION_FAILURE.value,
             MathReconstructionStatus.UNSUPPORTED.value,
         }:
             requested_status = MathReconstructionStatus.PRESERVED_UNRESOLVED.value
+
+    if resource_rejected:
+        renderer_validation = {
+            "status": "invalid",
+            "diagnostics": list(resource_findings or render_findings),
+        }
+        mathml_projection = None
+        mathml_validation = validate_mathml_projection(None)
+    elif node is None and renderer_validation["status"] == "valid":
+        renderer_validation = {"status": "unavailable", "diagnostics": []}
 
     represented_indexes: tuple[int, ...] = ()
     if node is not None:
@@ -657,6 +737,7 @@ def reconstruct_equation(
         physics_profile=classify_physics_expression(token_tuple, node).to_dict(),
         renderer_validation=renderer_validation,
         mathml_projection=mathml_projection,
+        mathml_validation=mathml_validation,
         rendering_status=(
             "rendered" if node is not None and bool(rendered_latex)
             else "unavailable"

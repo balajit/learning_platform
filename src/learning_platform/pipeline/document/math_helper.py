@@ -345,10 +345,14 @@ class MathSymbolSpec:
     precedence: int = 0
     associativity: str = "left"
     token_boundary: bool = False
+    reaction_arrow: bool = False
 
 
 _SYMBOL_REGISTRY: dict[str, MathSymbolSpec] = {
-    **{symbol: MathSymbolSpec("relation", _CMD.get(symbol), token_boundary=True)
+     **{symbol: MathSymbolSpec(
+         "relation", _CMD.get(symbol), token_boundary=True,
+         reaction_arrow=symbol in {"→", "⇌", "⇄", "⇋", "↔", "⟷", "⟶"},
+     )
        for symbol in ("=", "→", "<", ">", "≤", "≥", "≠", "≈", "∝", "≡",
                        "∈", "∉", "⊂", "⊆", "⊃", "⊇", "⇌", "⇄", "⇋",
                        "↔", "⟷", "⟶")},
@@ -379,7 +383,10 @@ _SYMBOL_REGISTRY: dict[str, MathSymbolSpec] = {
     **{symbol: MathSymbolSpec("punct") for symbol in (",", ";", ":")},
     "\u0304": MathSymbolSpec("decoration", parser_role="combining"),
     "\u20d7": MathSymbolSpec("decoration", parser_role="combining"),
-    "->": MathSymbolSpec("relation", r"\to", parser_role="relation", precedence=5),
+    "->": MathSymbolSpec(
+        "relation", r"\to", parser_role="reaction_arrow", precedence=5,
+        reaction_arrow=True,
+    ),
 }
 
 
@@ -399,6 +406,15 @@ def symbols_by_category(category: str) -> frozenset[str]:
         symbol for symbol, spec in _SYMBOL_REGISTRY.items()
         if spec.category == category
     )
+
+
+def reaction_arrows() -> tuple[str, ...]:
+    """Return supported reaction arrows from the authoritative registry."""
+    return tuple(sorted(
+        (symbol for symbol, spec in _SYMBOL_REGISTRY.items() if spec.reaction_arrow),
+        key=len,
+        reverse=True,
+    ))
 
 
 def match_symbol_sequence(text: str, offset: int = 0) -> tuple[str, MathSymbolSpec] | None:

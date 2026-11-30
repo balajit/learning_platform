@@ -49,6 +49,28 @@ def test_missing_relationship_reference_is_unresolved_without_invention() -> Non
 
     assert solution.relationships[0].status == "unresolved"
     assert "missing-step-reference" in solution.relationships[0].diagnostics
+    assert solution.status == "partial"
+
+
+def test_unresolved_step_prevents_observed_solution_status() -> None:
+    solution = build_problem_solution([
+        ProblemStep("s1", 0, "unresolved", status="unresolved",
+                    source_references=("line/1",)),
+    ])
+
+    assert solution.status == "partial"
+
+
+def test_relationship_only_provenance_survives_graph_aggregation() -> None:
+    solution = build_problem_solution(
+        [
+            ProblemStep("s1", 0, "equation", source_references=("line/1",)),
+            ProblemStep("s2", 1, "answer", source_references=("line/2",)),
+        ],
+        [ProblemRelationship("s1", "s2", "derives", source_references=("link/1",))],
+    )
+
+    assert solution.source_references == ("line/1", "line/2", "link/1")
 
 
 def test_problem_solution_archive_reload_is_deterministic() -> None:

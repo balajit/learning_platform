@@ -8,6 +8,7 @@ from learning_platform.models.book import EquationItem
 from learning_platform.models.document import Equation
 from learning_platform.pipeline.document.markers import is_display_math_line
 from learning_platform.pipeline.document.math_helper import (
+    MathNode,
     MathToken,
     match_symbol_sequence,
     symbol_registry,
@@ -18,7 +19,9 @@ from learning_platform.pipeline.document.math_reconstruction import (
     MathReconstructionResult,
     MathReconstructionStatus,
     MathResourceLimits,
+    project_mathml,
     reconstruct_equation,
+    validate_latex_projection,
 )
 
 
@@ -193,6 +196,16 @@ def test_math_render_input_limit_is_reported_as_non_success() -> None:
 
     assert result.status == MathReconstructionStatus.PRESERVED_UNRESOLVED.value
     assert "math_render_input_limit_exceeded" in result.diagnostics
+    assert result.latex == ""
+    assert result.mathml_projection is None
+    assert result.renderer_validation["status"] == "invalid"
+
+
+def test_renderer_allowlist_and_mathml_projection_fail_closed() -> None:
+    assert validate_latex_projection(r"\input{secrets}")["status"] == "invalid"
+    assert validate_latex_projection(r"x = \frac{1}{2}")["status"] == "valid"
+    assert project_mathml(MathNode(kind="frac", kids=[MathNode(kind="unknown"),
+                                                       MathNode(kind="atom", text="2")])) is None
 
 
 def test_math_node_and_nesting_limits_are_reported_separately() -> None:

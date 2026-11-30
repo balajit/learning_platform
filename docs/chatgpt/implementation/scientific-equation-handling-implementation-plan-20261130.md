@@ -200,6 +200,13 @@ Each phase must update the implementation report, finding disposition, tests, ev
 ### Acceptance
 
 - Every source PDF is scanned and counted.
-- Fixture records contain only `container` and `text` fields.
+- Fixture records contain `container`, `text`, and explicit `kind` classification fields only; no source paths or page metadata are included.
 - Table and box equations remain associated with their owning container class.
 - The fixture is deterministic, valid JSON, and covered by a repository test.
+
+## 10. Remediation qualification status
+
+- R1 chemistry parser correctness, R2 problem-graph integrity, R3 shared-symbol/rendering integrity, R4 production integration, and R5 fixture/source-coverage remediation are implemented in the current working tree.
+- Focused remediation populations passed 90 chemistry/equation tests, 6 graph tests, 31 rendering/contract tests, 41 production integration tests, and 32 fixture/source-coverage tests.
+- Full serial non-server qualification passed `1,843 passed, 9 skipped, 14 warnings`; PostgreSQL server qualification passed 12 tests; the parallel remediation subset passed 32 tests.
+- R6 remains open because this evidence was collected before the remediation changes were committed. Exact-HEAD rerun and final finding disposition are still required.

@@ -380,6 +380,10 @@ M6 fixture capture is complete. All 247 PDFs in the owner-authorized source dire
 
 M5 authorized qualification is complete for the committed implementation. Targeted archive/consumer/failure populations passed 160 tests, the PostgreSQL server population passed 12 tests, the deterministic xdist subset passed 53 tests, and the full serial non-server qualification passed 1,834 tests with 9 skips and 14 warnings. Qualification is tied to commit `4a3391365e3fe804951f234b96dfaf03e6539249`; no production code changed during M5. Remaining gates, deployment, OCR expansion, and new domain behavior are out of scope.
 
+## 2026-11-30 — R1–R5 remediation qualification
+
+R1–R5 remediation is implemented and qualified in the working tree. Focused populations passed 90 chemistry/equation tests, 6 graph tests, 31 rendering/contract tests, 41 production integration tests, and 32 fixture/source-coverage tests; the full serial non-server suite passed 1,843 tests with 9 skips and 14 warnings; PostgreSQL server tests passed 12 tests; and the parallel remediation subset passed 32 tests. R6 remains open until the changes are committed and the same evidence is rerun at the exact final HEAD.
+
 ## 2026-11-30 — Gate F final adversarial closure review
 
 Final review disposition: **CLOSED WITH BOUNDED EXCEPTION**. F1–F7 are supported by implementation and test evidence; F4 retains the owner-approved PyMuPDF provider-materialization limitation. Native PDF processing remains OCR-independent. Implementation qualification is tied to `341b225`; later commits are documentation/evidence reconciliation only.

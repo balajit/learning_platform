@@ -13,8 +13,14 @@ from __future__ import annotations
 import contextlib
 import re
 import uuid
+from dataclasses import replace
 
 from learning_platform.pipeline.document import math_helper as _math_helper
+from learning_platform.pipeline.document.chemistry_profile import (
+    parse_formula,
+    parse_reaction,
+    validate_reaction,
+)
 from learning_platform.pipeline.document.inferred_grid import (
     slot_index as _slot_index,
 )
@@ -33,6 +39,10 @@ from learning_platform.pipeline.document.models import (
     BlockKind,
     Detector,
     PageLayout,
+)
+from learning_platform.pipeline.document.problem_graph import (
+    ProblemStep,
+    build_problem_solution,
 )
 from learning_platform.pipeline.document.profile import (
     DEGENERATE_MED_H_PT,
@@ -322,7 +332,34 @@ def emit_nodes(layout: PageLayout) -> list[dict]:
     for i, n in enumerate(nodes):
         n["seq"] = i
         _attach_extraction_provenance(n, block_provenance.get(n.get("metadata", {}).get("block_group")))
+    _attach_problem_solution_metadata(nodes)
     return nodes
+
+
+def _attach_problem_solution_metadata(nodes: list[dict]) -> None:
+    """Attach observed, relationship-free problem steps to the first content node."""
+    steps: list[ProblemStep] = []
+    for index, node in enumerate(nodes):
+        content = node.get("content", {})
+        if content.get("type") not in {"paragraph", "equation"}:
+            continue
+        metadata = node.get("metadata", {})
+        references = tuple(metadata.get("source_references", ()) or ())
+        steps.append(ProblemStep(
+            step_id=str(node.get("id") or f"emitted-step-{index}"),
+            order=index,
+            kind="equation" if content.get("type") == "equation" else "prose",
+            source_references=references,
+            equation_references=(str(node["id"]),)
+            if content.get("type") == "equation" and node.get("id") else (),
+            content=str(content.get("latex") or content.get("text") or ""),
+            status="observed" if references else "unresolved",
+            diagnostics=() if references else ("missing-source-reference",),
+        ))
+    if not steps:
+        return
+    solution = build_problem_solution(steps)
+    nodes[0].setdefault("metadata", {})["problem_solution"] = solution.to_dict()
 
 
 def _block_provenance(block: Block) -> tuple[list[str], list[str]]:
@@ -2779,6 +2816,29 @@ def _math_reconstruction_result(ln):
             fallback_text=str(getattr(ln, "text", "") or ""),
             max_depth=getattr(ln, "math_depth_limit", None),
         )
+        source_text = str(getattr(ln, "text", "") or "")
+        chemistry_profile = None
+        chemistry_classification = None
+        if any(arrow in source_text for arrow in _math_helper.reaction_arrows()):
+            reaction = parse_reaction(source_text)
+            chemistry_profile = {
+                "kind": "reaction",
+                "reaction": reaction.to_dict(),
+                "validation": validate_reaction(reaction).to_dict(),
+            }
+            chemistry_classification = "chemistry_reaction"
+        else:
+            formula = parse_formula(source_text)
+            if formula.status == "parsed" and any(char.isdigit() for char in source_text):
+                chemistry_profile = {"kind": "formula", "formula": formula.to_dict()}
+                chemistry_classification = "chemistry_formula"
+        if chemistry_profile is not None:
+            result = replace(
+                result,
+                chemistry_profile=chemistry_profile,
+                domain_classification=chemistry_classification,
+                domain_evidence=(*result.domain_evidence, chemistry_classification),
+            )
         payload = result.to_dict()
         try:
             ln.math_reconstruction = payload

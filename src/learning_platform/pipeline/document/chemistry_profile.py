@@ -10,6 +10,8 @@ import re
 from collections import Counter
 from dataclasses import dataclass
 
+from learning_platform.pipeline.document.math_helper import reaction_arrows
+
 
 class ChemistryParseError(ValueError):
     """Raised internally for a formula construct outside the bounded grammar."""
@@ -100,10 +102,26 @@ class ChemistryValidation:
         }
 
 
-_ARROWS = ("⇌", "⇄", "⇋", "↔", "⟷", "⟶", "→", "->")
 _PHASE_RE = re.compile(r"\((aq|s|l|g)\)$", re.IGNORECASE)
-_CHARGE_RE = re.compile(r"(?:\^([0-9]+)?([+-])|([⁺⁻]))$")
+_CHARGE_RE = re.compile(r"(?:\^([0-9]+)?([+-])|([⁰¹²³⁴⁵⁶⁷⁸⁹]+)?([⁺⁻])|([+-]))$")
 _COEFFICIENT_RE = re.compile(r"^([0-9]+)(?=(?:\^?[0-9]+)?[A-Z])")
+_MAX_COUNT = 1_000_000
+_SUBSCRIPT_TRANSLATION = str.maketrans("₀₁₂₃₄₅₆₇₈₉", "0123456789")
+_SUPERSCRIPT_TRANSLATION = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹", "0123456789")
+_ELEMENTS = frozenset(
+    {
+        "H", "He", "Li", "Be", "B", "C", "N", "O", "F", "Ne", "Na", "Mg",
+        "Al", "Si", "P", "S", "Cl", "Ar", "K", "Ca", "Sc", "Ti", "V", "Cr",
+        "Mn", "Fe", "Co", "Ni", "Cu", "Zn", "Ga", "Ge", "As", "Se", "Br", "Kr",
+        "Rb", "Sr", "Y", "Zr", "Nb", "Mo", "Tc", "Ru", "Rh", "Pd", "Ag", "Cd",
+        "In", "Sn", "Sb", "Te", "I", "Xe", "Cs", "Ba", "La", "Ce", "Pr", "Nd",
+        "Pm", "Sm", "Eu", "Gd", "Tb", "Dy", "Ho", "Er", "Tm", "Yb", "Lu", "Hf",
+        "Ta", "W", "Re", "Os", "Ir", "Pt", "Au", "Hg", "Tl", "Pb", "Bi", "Po",
+        "At", "Rn", "Fr", "Ra", "Ac", "Th", "Pa", "U", "Np", "Pu", "Am", "Cm",
+        "Bk", "Cf", "Es", "Fm", "Md", "No", "Lr", "Rf", "Db", "Sg", "Bh", "Hs",
+        "Mt", "Ds", "Rg", "Cn", "Nh", "Fl", "Mc", "Lv", "Ts", "Og",
+    }
+)
 
 
 def _parse_count(text: str, index: int) -> tuple[int, int]:
@@ -111,8 +129,8 @@ def _parse_count(text: str, index: int) -> tuple[int, int]:
     if not match:
         return 1, index
     value = int(match.group(0))
-    if value <= 0:
-        raise ChemistryParseError("non-positive-multiplier")
+    if value <= 0 or value > _MAX_COUNT:
+        raise ChemistryParseError("multiplier-out-of-range")
     return value, index + len(match.group(0))
 
 
@@ -140,6 +158,8 @@ class _FormulaParser:
                 if self.index < len(self.source) and self.source[self.index].islower():
                     element += self.source[self.index]
                     self.index += 1
+                if element not in _ELEMENTS:
+                    raise ChemistryParseError(f"unknown-element:{element}")
                 multiplier, self.index = _parse_count(self.source, self.index)
                 result[element] += multiplier
                 continue
@@ -161,20 +181,54 @@ def parse_formula(source: str) -> ChemistryFormula:
         charge_match = _CHARGE_RE.search(value)
         charge: int | None = None
         if charge_match:
-            sign = charge_match.group(2) or ("+" if charge_match.group(3) == "⁺" else "-")
-            magnitude = int(charge_match.group(1) or 1)
+            superscript_magnitude = charge_match.group(3)
+            sign_glyph = charge_match.group(4) or charge_match.group(5) or charge_match.group(2)
+            sign = "+" if sign_glyph in {"+", "⁺"} else "-"
+            magnitude = int(
+                charge_match.group(1)
+                or (superscript_magnitude.translate(_SUPERSCRIPT_TRANSLATION)
+                    if superscript_magnitude else "1")
+            )
+            value_before_charge = value[:charge_match.start()]
+            if charge_match.group(5):
+                single_element_charge = re.fullmatch(
+                    r"([A-Z][a-z]?)([0-9]+)", value_before_charge,
+                )
+                if single_element_charge and single_element_charge.group(1) in _ELEMENTS:
+                    magnitude = int(single_element_charge.group(2))
+                    value_before_charge = single_element_charge.group(1)
             charge = magnitude if sign == "+" else -magnitude
-            value = value[:charge_match.start()]
+            value = value_before_charge
+        elif value.endswith(("+", "-")):
+            charge = 1 if value[-1] == "+" else -1
+            value = value[:-1]
+        else:
+            ascii_charge = re.search(r"([A-Z][a-z]?)([0-9]+)([+-])$", value)
+            if ascii_charge and ascii_charge.group(1) in _ELEMENTS:
+                charge = int(ascii_charge.group(2)) * (1 if ascii_charge.group(3) == "+" else -1)
+                value = value[:ascii_charge.start() + len(ascii_charge.group(1))]
         coefficient_match = _COEFFICIENT_RE.match(value)
         coefficient = int(coefficient_match.group(1)) if coefficient_match else 1
+        if coefficient <= 0 or coefficient > _MAX_COUNT:
+            raise ChemistryParseError("coefficient-out-of-range")
         if coefficient_match:
             value = value[coefficient_match.end():]
+        value = value.translate(_SUBSCRIPT_TRANSLATION)
         hydrates = tuple(part for part in re.split(r"[·.]", value) if part)
         if not hydrates:
             raise ChemistryParseError("empty-formula")
         total: Counter[str] = Counter()
         isotope = None
         for part in hydrates:
+            isotope_match = re.match(
+                r"(?:\^([0-9]+)|([⁰¹²³⁴⁵⁶⁷⁸⁹]+))([A-Z].*)$", part,
+            )
+            if isotope_match:
+                isotope = isotope_match.group(1) or isotope_match.group(2).translate(
+                    _SUPERSCRIPT_TRANSLATION,
+                )
+                part = isotope_match.group(3)
+            part = part.translate(_SUPERSCRIPT_TRANSLATION)
             hydrate_coefficient_match = _COEFFICIENT_RE.match(part)
             hydrate_coefficient = (
                 int(hydrate_coefficient_match.group(1))
@@ -182,10 +236,8 @@ def parse_formula(source: str) -> ChemistryFormula:
             )
             if hydrate_coefficient_match:
                 part = part[hydrate_coefficient_match.end():]
-            isotope_match = re.match(r"(?:\^?([0-9]+))?([A-Z].*)$", part)
-            if isotope_match and isotope_match.group(1):
-                isotope = isotope_match.group(1)
-                part = isotope_match.group(2)
+            if hydrate_coefficient > _MAX_COUNT:
+                raise ChemistryParseError("hydrate-coefficient-out-of-range")
             parsed_part = _FormulaParser(part).sequence()
             total.update({key: value * hydrate_coefficient for key, value in parsed_part.items()})
         return ChemistryFormula(
@@ -219,13 +271,26 @@ def parse_reaction(
             value, "", (), (), "unresolved", ("ambiguous-cross-source-ownership",),
             source_references,
         )
-    arrow = next((candidate for candidate in _ARROWS if candidate in value), "")
+    arrows = reaction_arrows()
+    arrow = next((candidate for candidate in arrows if candidate in value), "")
     if not arrow:
         return ChemistryReaction(
             value, "", (), (), "unresolved", ("missing-reaction-arrow",),
             source_references,
         )
+    if value.count(arrow) != 1 or any(other in value.replace(arrow, "") for other in arrows):
+        return ChemistryReaction(
+            value, arrow, (), (), "unresolved", ("multiple-reaction-arrows",),
+            source_references,
+        )
     left, right = value.split(arrow, 1)
+    if (not left.strip() or not right.strip()
+            or re.search(r"(?:^|\+)\s*\+|\+\s*(?:$|\+)", left)
+            or re.search(r"(?:^|\+)\s*\+|\+\s*(?:$|\+)", right)):
+        return ChemistryReaction(
+            value, arrow, (), (), "unresolved", ("incomplete-reaction-side",),
+            source_references,
+        )
     annotations = tuple(re.findall(r"\[([^\]]+)\]", right))
     catalysts = tuple(item[4:].strip() for item in annotations
                       if item.strip().lower().startswith("cat:"))
@@ -241,6 +306,8 @@ def parse_reaction(
         for item in (*reactants, *products)
         if item.formula.status != "parsed"
     )
+    if not reactants or not products:
+        diagnostics = (*diagnostics, "incomplete-reaction-side")
     return ChemistryReaction(
         value, arrow, reactants, products,
         "parsed" if not diagnostics else "unresolved",
