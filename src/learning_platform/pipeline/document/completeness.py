@@ -184,16 +184,32 @@ def verify_completeness(
                 "source_atom_id": item.source_atom_id,
                 "reason": item.message,
             } for item in flow_validation.findings)
-        accounting.extend(
-            _accounting(
-                "canonical", "source_atom", item.source_atom_id,
-                "represented" if flow_validation.valid else "failed",
-                next((row.representation.value for row in flow_validation.dispositions
-                      if row.source_atom_id == item.source_atom_id),
-                     "unaccounted"),
-            )
-            for item in tuple(source_atom_inventory or ())
-        )
+        dispositions = {
+            row.source_atom_id: row.representation.value
+            for row in flow_validation.dispositions
+        }
+        blocking_outcomes = {
+            "empty", "absent", "excluded", "unresolved", "failed",
+            "extraction_failure", "unsupported",
+        }
+        for item in tuple(source_atom_inventory or ()):
+            outcome = dispositions.get(item.source_atom_id, "unaccounted")
+            status = "represented" if outcome in {"canonical_table", "ordinary_flow"} else outcome
+            if not flow_validation.valid:
+                status = "failed"
+            accounting.append(_accounting(
+                "canonical", "source_atom", item.source_atom_id, status, outcome,
+            ))
+            if outcome in blocking_outcomes or outcome == "unaccounted":
+                detail = f"source atom disposition is {outcome}"
+                failed.append({
+                    "scope": "document",
+                    "source_atom_id": item.source_atom_id,
+                    "reason": detail,
+                })
+                findings.append(_finding(
+                    "source_atom_disposition", "failed", item.page_number, detail,
+                ))
     census_status = native_census_status or (
         "succeeded" if native_census is not None else "unavailable"
     )

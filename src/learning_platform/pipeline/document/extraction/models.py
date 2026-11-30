@@ -263,7 +263,14 @@ class RawCharacter(EvidenceModel):
     bbox_coordinate_system: CoordinateSystem = Field(default_factory=normalized_coordinate_system)
 
 
-class RawSpan(EvidenceModel):
+class TextRunAtom(EvidenceModel):
+    """Provider-neutral terminal text-content atom.
+
+    Native provider spans populate this contract during capture. Lines,
+    blocks, characters, and words remain aggregate or derived evidence and do
+    not receive independent terminal ownership dispositions.
+    """
+
     text: str | None = None
     raw_text: str | None = None
     normalized_text: str | None = None
@@ -286,11 +293,16 @@ class RawSpan(EvidenceModel):
     bbox_coordinate_system: CoordinateSystem = Field(default_factory=normalized_coordinate_system)
 
 
+# Compatibility name for existing capture and segmenter callers. The domain
+# object is TextRunAtom; RawSpan is retained as a non-breaking import alias.
+RawSpan = TextRunAtom
+
+
 class RawLine(EvidenceModel):
     bbox: BBox | None = None
     writing_mode: int | None = None
     writing_direction: Point | None = None
-    spans: tuple[RawSpan, ...] = ()
+    spans: tuple[TextRunAtom, ...] = ()
     source_reference: SourceReference
     bbox_coordinate_system: CoordinateSystem = Field(default_factory=normalized_coordinate_system)
 

@@ -71,13 +71,15 @@ def _line(text, x0, y0, x1, y1, roles):
 def test_dd_notation_fragments_join():
     lay, _ = _layout("a2_p16")
     _, per = _mg_cells_by_slot(lay)
-    got = join_script_fragments(per[(2, 1)])
+    # The preserved notation row remains in the canonical matrix, so the
+    # chemistry rows retain their source-relative positions one row earlier.
+    got = join_script_fragments(per[(1, 1)])
     assert len(got) == 1
     assert got[0].text == "42He or 42α "
-    got3 = join_script_fragments(per[(3, 1)])
+    got3 = join_script_fragments(per[(2, 1)])
     assert len(got3) == 1
     assert got3[0].text == "0\u22121e or 0\u22121\u03b2"
-    got7 = join_script_fragments(per[(7, 1)])
+    got7 = join_script_fragments(per[(6, 1)])
     assert len(got7) == 1
     assert got7[0].text == "0+1e or 0+1\u03b2"
 

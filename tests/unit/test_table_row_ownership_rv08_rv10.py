@@ -25,10 +25,9 @@ from learning_platform.pipeline.document.structure import (  # noqa: E402
     _production_document_flow,
 )
 from learning_platform.pipeline.document.table_contracts import (  # noqa: E402
-    inventory_from_document_extraction,
+    text_run_inventory_from_document_extraction,
     validate_document_flow,
 )
-
 
 FIXTURES = Path("tests/unit/fixtures/pdfs")
 
@@ -77,7 +76,7 @@ def test_production_flow_exposes_duplicate_and_foreign_owners():
         page_count=1,
         pages=(evidence,),
     )
-    inventory = inventory_from_document_extraction(document)
+    inventory = text_run_inventory_from_document_extraction(document)
     source_id = inventory[0].source_atom_id
     duplicate_nodes = [
         {
@@ -135,5 +134,8 @@ def test_empty_node_projection_is_exactly_once_after_archive_reload(tmp_path):
     reloaded = load_extraction_archive(path)
     inventory, flow = _production_document_flow(reloaded.evidence, [])
     report = validate_document_flow(reloaded.evidence.document_id, inventory, flow)
-    assert report.valid
-    assert len(report.dispositions) == len(inventory)
+    assert not report.valid
+    assert all(
+        finding.code == "source_atom_unaccounted"
+        for finding in report.findings
+    )

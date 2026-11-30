@@ -26,7 +26,10 @@ from learning_platform.pipeline.document.extraction import (
     build_extraction_archive,
     load_extraction_archive,
 )
-from learning_platform.pipeline.document.extraction.models import DOCUMENT_FACETS, ExtractionFailure
+from learning_platform.pipeline.document.extraction.models import (
+    DOCUMENT_FACETS,
+    ExtractionFailure,
+)
 
 if TYPE_CHECKING:
     from uuid import UUID
@@ -132,6 +135,7 @@ def _archive_binding(
     if Path(source_path).is_file():
         try:
             import pymupdf
+
             from learning_platform.pipeline.document.extraction import capture_document
 
             with pymupdf.open(source_path) as source_document:
@@ -290,10 +294,10 @@ def _production_document_flow(evidence: DocumentExtraction, nodes: list[object])
     from learning_platform.pipeline.document.table_contracts import (
         FlowAssignment,
         FlowRepresentation,
-        inventory_from_document_extraction,
+        text_run_inventory_from_document_extraction,
     )
 
-    inventory = tuple(inventory_from_document_extraction(evidence))
+    inventory = tuple(text_run_inventory_from_document_extraction(evidence))
     inventory_ids = {item.source_atom_id for item in inventory}
     by_reference: dict[str, list[tuple[str, FlowRepresentation]]] = {}
     for node in nodes:
@@ -302,7 +306,10 @@ def _production_document_flow(evidence: DocumentExtraction, nodes: list[object])
         content = payload.get("content", {}) if isinstance(payload, dict) else {}
         metadata = content.get("metadata", {}) if isinstance(content, dict) else {}
         topology = metadata.get("table_topology", {}) if isinstance(metadata, dict) else {}
-        outcome = str(topology.get("outcome", "accepted")) if isinstance(topology, dict) else "accepted"
+        outcome = (
+            str(topology.get("outcome", "accepted"))
+            if isinstance(topology, dict) else "accepted"
+        )
         representation = (
             FlowRepresentation.CANONICAL_TABLE
             if content.get("type") == "table" and outcome == "accepted"
@@ -312,7 +319,10 @@ def _production_document_flow(evidence: DocumentExtraction, nodes: list[object])
             if outcome in {"unresolved", "degraded", "unverified", "resource_unsafe"}
             else FlowRepresentation.ORDINARY_FLOW
         )
-        target = str(payload.get("id", "document-flow")) if isinstance(payload, dict) else "document-flow"
+        target = (
+            str(payload.get("id", "document-flow"))
+            if isinstance(payload, dict) else "document-flow"
+        )
         for reference in refs:
             owners = by_reference.setdefault(reference, [])
             owner = (target, representation)
@@ -323,11 +333,6 @@ def _production_document_flow(evidence: DocumentExtraction, nodes: list[object])
     sequence = 0
     for atom in inventory:
         owners = by_reference.get(atom.source_atom_id, [])
-        if not owners:
-            owners = [(
-                f"document/{evidence.document_id}/ordinary-flow",
-                FlowRepresentation.ORDINARY_FLOW,
-            )]
         for owner_index, (target, representation) in enumerate(owners):
             assignments.append(FlowAssignment(
                 f"flow-{sequence:08d}-{owner_index}", evidence.document_id,

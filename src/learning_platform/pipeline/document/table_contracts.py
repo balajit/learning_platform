@@ -25,7 +25,11 @@ class ContractOutcome(StrEnum):
 class FlowRepresentation(StrEnum):
     CANONICAL_TABLE = "canonical_table"
     ORDINARY_FLOW = "ordinary_flow"
+    EMPTY = "empty"
+    ABSENT = "absent"
+    EXCLUDED = "excluded"
     UNRESOLVED = "unresolved"
+    FAILED = "failed"
     EXTRACTION_FAILURE = "extraction_failure"
     UNSUPPORTED = "unsupported"
 
@@ -136,7 +140,12 @@ class DocumentFlowValidation:
 
 
 def inventory_from_document_extraction(evidence: object) -> tuple[DocumentSourceAtom, ...]:
-    """Build the authoritative atom universe from captured typed page facets."""
+    """Build the legacy all-reference inventory from captured page facets.
+
+    This remains available for compatibility and diagnostics. Production
+    exactly-once text ownership uses ``text_run_inventory_from_document_extraction``
+    below so aggregate and derived evidence cannot become terminal atoms.
+    """
     atoms: dict[str, DocumentSourceAtom] = {}
     def visit(value: object, page_number: int, category: str) -> None:
         reference = getattr(value, "source_reference", None)
@@ -144,7 +153,11 @@ def inventory_from_document_extraction(evidence: object) -> tuple[DocumentSource
         if stable:
             atoms[stable] = DocumentSourceAtom(stable, page_number, category)
         fields = getattr(type(value), "model_fields", None)
-        field_names = tuple(fields) if fields else tuple(vars(value)) if hasattr(value, "__dict__") else ()
+        field_names = (
+            tuple(fields)
+            if fields
+            else tuple(vars(value)) if hasattr(value, "__dict__") else ()
+        )
         for field_name in field_names:
             if field_name in {"source_reference", "span_reference", "resource_reference"}:
                 continue
@@ -161,6 +174,28 @@ def inventory_from_document_extraction(evidence: object) -> tuple[DocumentSource
         if page_reference:
             atoms[page_reference] = DocumentSourceAtom(page_reference, page_number, "page")
         visit(page, page_number, "page")
+    return tuple(atoms[key] for key in sorted(atoms))
+
+
+def text_run_inventory_from_document_extraction(
+    evidence: object,
+) -> tuple[DocumentSourceAtom, ...]:
+    """Build the authoritative terminal inventory for captured text runs.
+
+    A text run is the only terminal text-content atom. Its containing page,
+    block, and line, plus its character and word projections, are evidence
+    relationships rather than additional ownership units.
+    """
+    atoms: dict[str, DocumentSourceAtom] = {}
+    for page in getattr(evidence, "pages", ()) or ():
+        page_number = int(getattr(page, "page_number", 0) or 0)
+        for block in getattr(page, "text_blocks", ()) or ():
+            for line in getattr(block, "lines", ()) or ():
+                for span in getattr(line, "spans", ()) or ():
+                    reference = getattr(span, "source_reference", None)
+                    stable = getattr(reference, "stable_id", "")
+                    if stable:
+                        atoms[stable] = DocumentSourceAtom(stable, page_number, "text_run")
     return tuple(atoms[key] for key in sorted(atoms))
 
 

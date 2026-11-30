@@ -1957,8 +1957,11 @@ def test_attach_book_certifies_repository_page_evidence(tmp_path) -> None:
         "certification_status"
     ] == "unavailable"
     call_kwargs = completeness_mock.call_args.kwargs
-    assert call_kwargs["source_atom_inventory"]
-    assert call_kwargs["document_flow"]
+    # This fixture intentionally contains no captured text-run evidence; the
+    # production seam must still pass the authoritative (possibly empty)
+    # inventory explicitly rather than manufacturing fallback atoms.
+    assert call_kwargs["source_atom_inventory"] == ()
+    assert call_kwargs["document_flow"] == ()
 
 
 # ── D1 PUA hygiene: private-use codepoints never served raw ──

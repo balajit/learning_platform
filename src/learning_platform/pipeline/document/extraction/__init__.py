@@ -45,6 +45,7 @@ from learning_platform.pipeline.document.extraction.models import (
     RawWord,
     SourceReference,
     TextRepresentation,
+    TextRunAtom,
     TextTransformation,
 )
 
@@ -78,6 +79,7 @@ __all__ = [
     "RawTableCell",
     "RawWord",
     "SourceReference",
+    "TextRunAtom",
     "TextRepresentation",
     "TextTransformation",
     "ExtractionLimits",
