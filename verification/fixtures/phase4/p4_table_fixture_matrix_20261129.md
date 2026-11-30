@@ -12,7 +12,7 @@ This matrix reconciles the design fixture classes with exact qualified test node
 | T06 | Merged header/colspan | `tests/unit/test_table_topology.py::test_topology_span_authority_survives_legacy_span_disagreement`; asserts span authority and covered-cell omission | pass |
 | T07 | Rowspan/tall cell | `tests/unit/test_table_topology.py::test_rowspan_and_colspan_can_be_combined`; asserts physical/logical span coverage | pass |
 | T08 | Empty interior cells | `test_table_phase4_adversarial.py::test_adversarial_table_shapes_preserve_assignment[empty-middle-cell-...]` | pass |
-| T09 | Wrapped description | `tests/unit/test_table_reconstruction_tdr.py::test_real_pdf_borderless_wrapped_table_pipeline`; asserts one logical body row, continuation origin `[0,0]`, concatenated description header, quantity/price ownership, and no duplicate output | pass |
+| T09 | Wrapped description | `tests/unit/test_table_reconstruction_tdr.py::test_real_pdf_borderless_wrapped_table_pipeline`; asserts distinct header, two logical body rows, `continuation_origins` body cell `[1,0]`, concatenated description cell with quantity/price on row 1, archive round-trip, and no duplicate output | pass |
 | T10 | Right-aligned numeric columns | `tests/unit/test_table_typing.py::test_table_cell_runs_restores_print_order`; asserts cell text ordering and typed emission | pass |
 | T11 | Decimal-aligned values | `tests/unit/test_table_contract.py::test_all_fixture_tables_validate`; asserts fixture topology contract validation | pass |
 | T12 | Multiple tables per page | `tests/unit/test_page_layout.py::test_zones_separate_side_by_side_tables`; asserts separate table zones | pass |
@@ -21,11 +21,11 @@ This matrix reconciles the design fixture classes with exact qualified test node
 | T15 | Aligned bullet/list rejection | `tests/unit/test_table_reconstruction_tdr.py::test_unsupported_nested_cross_page_and_scanned_scope_never_emits_success` plus `tests/unit/test_table_phase4_adversarial.py::test_aligned_prose_stays_one_flow_slot`; explicit non-success/no false table | pass |
 | T16 | Fragmented rules | `tests/unit/test_lattice_subdivide.py::test_synth_separator_splits_around_run`; asserts fragmented rule subdivision | pass |
 | T17 | Slightly skewed lines | `tests/unit/test_inferred_grid.py::test_consensus_finds_five_columns`; asserts deterministic tolerance consensus | pass |
-| T18 | Rotated table geometry | `tests/unit/test_table_reconstruction_tdr.py::test_rotated_table_preserves_page_identity_and_explicit_geometry_outcome`; asserts rotation 90, normalized coordinate system, original page identity, and no fabricated success when provider exposes no table cells | explicit degraded/non-success |
+| T18 | Rotated table geometry | `tests/unit/test_table_reconstruction_tdr.py::test_rotated_table_preserves_page_identity_and_explicit_geometry_outcome`; runs capture → segment → detect → resolve → emit, asserts rotation 90, normalized coordinate system, original page identity, and either canonical topology/source references or an explicit non-success observation | pass or explicit non-success |
 | T19 | Nested tables | `test_table_topology.py::test_nested_topology_emits_explicit_unsupported_outcome` | owner-approved unsupported |
-| T20 | Cross-page continuation | `tests/unit/test_table_reconstruction_tdr.py::test_unsupported_nested_cross_page_and_scanned_scope_never_emits_success` | owner-approved unsupported |
+| T20 | Cross-page continuation | `tests/unit/test_table_reconstruction_tdr.py::test_source_level_unsupported_fixtures_are_not_successful_tables`; real two-page source is processed page-wise with no fabricated canonical table | owner-approved unsupported |
 | T21 | Shaded/no-stroke table | `tests/unit/test_synth_table_e2e.py::test_banner_e2e_no_phantom_table` | explicit non-success/no phantom table |
-| T22 | Scanned image-only table | `tests/unit/test_table_reconstruction_tdr.py::test_unsupported_nested_cross_page_and_scanned_scope_never_emits_success` | bounded unverified; no fabricated table |
+| T22 | Scanned image-only table | `tests/unit/test_table_reconstruction_tdr.py::test_source_level_unsupported_fixtures_are_not_successful_tables`; image-only capture remains available, source classification is rejected/scanned-image-only, and no canonical table is emitted | bounded unverified; no fabricated table |
 | T23 | Single-row quantity table | `tests/unit/test_table_regions.py::test_single_row_lattice_kept`; asserts one-row three-column lattice retention | pass |
 | T24 | Single-column row stack | `tests/unit/test_table_contract.py::test_rowonly_matrixed_disjoint`; asserts row-only ownership separation | pass |
 
@@ -35,12 +35,12 @@ This matrix reconciles the design fixture classes with exact qualified test node
 
 | Requirement | Exact node | Evidence |
 |---|---|---|
-| TDR-01 production fusion | `tests/unit/test_table_reconstruction_tdr.py::test_real_pdf_production_path_fuses_distinct_detector_observations` | actual segment → detect → resolve path retains both methods and candidate IDs; direct permutation/fusion vectors are in `test_same_region_agreement_and_hybrid_fusion_are_order_independent` |
-| TDR-02/TDR-03 real borderless and logical row | `tests/unit/test_table_reconstruction_tdr.py::test_real_pdf_borderless_wrapped_table_pipeline` | real PyMuPDF PDF, no drawings, exact canonical table and continuation metadata |
-| TDR-04 document flow | `tests/unit/test_table_reconstruction_tdr.py::test_document_flow_validates_authoritative_universe_and_completeness` | authoritative inventory, accepted/ordinary/unresolved assignments, omission/duplication rejection, completeness hook |
-| TDR-05 confidence | `tests/unit/test_table_reconstruction_tdr.py::test_confidence_vector_is_dimension_specific_and_serializable` | five independent dimensions and unavailable semantics survive JSON |
+| TDR-01 production fusion | `tests/unit/test_table_reconstruction_tdr.py::test_real_pdf_production_path_fuses_distinct_detector_observations` | actual native text-provider and alignment detector outputs retain independent boundaries, methods, and candidate IDs through segment → detect → resolve; direct agreement/hybrid/conflict vectors remain in `test_same_region_agreement_and_hybrid_fusion_are_order_independent` |
+| TDR-02/TDR-03 real borderless and logical row | `tests/unit/test_table_reconstruction_tdr.py::test_real_pdf_borderless_wrapped_table_pipeline` | capture → segment → detect → resolve → topology → emit → source accounting → archive-backed completeness; no drawings, exact body-row continuation `[1,0]`, quantity/price ownership, and certification |
+| TDR-04 document flow | `tests/unit/test_table_reconstruction_tdr.py::test_real_pdf_borderless_wrapped_table_pipeline` | typed inventory from captured extraction, production-derived flow, omission/duplication/foreign-atom certification failures, and archive reload identity preservation |
+| TDR-05 confidence | `tests/unit/test_table_reconstruction_tdr.py::test_confidence_vector_is_dimension_specific_and_serializable` | row/column values derive from boundary evidence; count-only candidates report unavailable, while occupancy/span remain explicitly unavailable through JSON |
 | TDR-06 admission | `tests/unit/test_table_reconstruction_tdr.py::test_candidate_admission_bounds_application_retention_and_distinguishes_provider_failure` | bounded application retention, provider-internal limitation, distinct failure classifications |
-| TDR-08/TDR-09 decision and scope | `tests/unit/test_table_reconstruction_tdr.py::test_unsupported_nested_cross_page_and_scanned_scope_never_emits_success` | deterministic pytest strategy and explicit non-success outcomes |
+| TDR-08/TDR-09 decision and scope | `tests/unit/test_table_reconstruction_tdr.py::test_source_level_unsupported_fixtures_are_not_successful_tables` plus `tests/unit/test_table_reconstruction_tdr.py::test_unsupported_nested_cross_page_and_scanned_scope_never_emits_success` | deterministic source fixtures classify nested, cross-page, shaded, and scanned inputs as rejected/unverified/non-success; synthetic emitter guards remain supplementary |
 | TDR-10 scaling/memory | `verification/fixtures/phase4/tdr_20261129/tdr_scaling_manifest.json` | perf-counter timings, tracemalloc peak allocation, bounded refusal, and prior equivalence reference |
 
 ```text

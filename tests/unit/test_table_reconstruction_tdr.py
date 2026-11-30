@@ -33,6 +33,7 @@ from learning_platform.pipeline.document.table_topology import (
     reconcile_table_candidates,
 )
 from learning_platform.pipeline.document.tables import inspect_table_regions
+from learning_platform.pipeline.document.structure import _production_document_flow
 
 
 def _candidate(
@@ -105,8 +106,14 @@ def test_confidence_vector_is_dimension_specific_and_serializable() -> None:
         "region_confidence", "row_confidence", "column_confidence",
         "occupancy_confidence", "span_confidence",
     }
-    assert vector["row_confidence"]["value"] == 1.0
-    assert vector["column_confidence"]["value"] == 1.0
+    assert vector["row_confidence"]["value"] == 0.0
+    assert vector["column_confidence"]["value"] == 0.0
+    assert "row-count" not in vector["row_confidence"]["evidence"]
+    unavailable = _candidate("count-only", x=False, y=False)
+    count_only = unavailable.confidence_vector
+    assert unavailable.rows > 0 and unavailable.columns > 0
+    assert count_only.row_confidence.value is None
+    assert count_only.column_confidence.value is None
     assert vector["occupancy_confidence"]["value"] is None
     assert ConfidenceVector() != topology.confidence_vector
 
@@ -177,38 +184,36 @@ def test_candidate_admission_bounds_application_retention_and_distinguishes_prov
 
 
 @pytest.mark.integration
-def test_real_pdf_production_path_fuses_distinct_detector_observations(tmp_path, monkeypatch) -> None:
-    path = tmp_path / "fused_ruled.pdf"
+def test_real_pdf_production_path_fuses_distinct_detector_observations(tmp_path) -> None:
+    path = tmp_path / "fused_borderless.pdf"
     document = fitz.open()
     page = document.new_page(width=400, height=400)
-    shape = page.new_shape()
-    shape.draw_rect(fitz.Rect(40, 40, 320, 130))
-    shape.draw_line(fitz.Point(180, 40), fitz.Point(180, 130))
-    shape.draw_line(fitz.Point(260, 40), fitz.Point(260, 130))
-    shape.draw_line(fitz.Point(40, 85), fitz.Point(320, 85))
-    shape.finish(color=(0, 0, 0), width=1, closePath=True)
-    shape.commit()
-    for x, text in ((50, "name"), (190, "qty"), (270, "price"), (50, "alpha"), (190, "10"), (270, "25")):
-        page.insert_text((x, 65 if text in {"name", "qty", "price"} else 110), text, fontsize=11)
+    for y, row in (
+        (60, ("name", "qty", "price")),
+        (80, ("alpha", "10", "25")),
+        (100, ("beta", "20", "50")),
+    ):
+        for x, text in zip((50, 190, 270), row, strict=True):
+            page.insert_text((x, y), text, fontsize=11)
     document.save(path)
     document.close()
-    original = tables_module.inspect_table_regions
-
-    def with_independent_observation(page, **kwargs):
-        regions, observations = original(page, **kwargs)
-        accepted = next(item for item in observations if item.get("status") == "accepted")
-        second = dict(accepted)
-        second["candidate_id"] = accepted["candidate_id"] + ":text"
-        second["source_methods"] = ["text-alignment"]
-        second["strategy"] = "text-alignment"
-        return regions, [*observations, second]
-
-    monkeypatch.setattr(tables_module, "inspect_table_regions", with_independent_observation)
     clear_furniture_cache()
     document = fitz.open(path)
     try:
         page = document[0]
-        layout = segment_page(page)
+        regions, observations = tables_module.inspect_table_regions(
+            page, owner_identity="doc-fusion:page:1",
+        )
+        accepted = [item for item in observations if item.get("status") == "accepted"]
+        assert {item.get("strategy") for item in accepted} >= {"text-alignment", "text"}
+        assert len({item.get("candidate_id") for item in accepted}) == 2
+        assert all(item.get("boundary_evidence") for item in accepted)
+        layout = segment_page(
+            page,
+            doc_id="doc-fusion",
+            table_regions_override=regions,
+            table_candidate_observations_override=observations,
+        )
         layout = detect_page(layout, page)
         layout = resolve_page(layout, page)
     finally:
@@ -216,7 +221,7 @@ def test_real_pdf_production_path_fuses_distinct_detector_observations(tmp_path,
     table_blocks = [block for block in layout.blocks_in_order() if block.table_topology]
     assert table_blocks
     topology = table_blocks[0].table_topology
-    assert set(topology["source_methods"]) >= {"native-lines-strict", "text-alignment"}
+    assert set(topology["source_methods"]) >= {"alignment", "text-provider"}
     assert len(topology["contributing_candidate_ids"]) >= 2
 
 
@@ -230,7 +235,22 @@ def test_rotated_table_preserves_page_identity_and_explicit_geometry_outcome() -
     page.insert_text((110, 45), "right", fontsize=11)
     page.set_rotation(90)
     try:
-        extraction = capture_page(page, "doc-rotated", 1)
+        regions, observations = tables_module.inspect_table_regions(
+            page, owner_identity="doc-rotated:page:1",
+        )
+        extraction = capture_page(
+            page, "doc-rotated", 1,
+            table_regions_override=regions,
+            table_observations_override=observations,
+            table_observation_owner="doc-rotated:page:1",
+        )
+        layout = segment_page(
+            page, doc_id="doc-rotated", extraction_context=extraction,
+            table_regions_override=regions,
+            table_candidate_observations_override=observations,
+        )
+        layout = resolve_page(detect_page(layout, page), page)
+        nodes = emit_nodes(layout)
     finally:
         document.close()
     geometry = extraction.evidence.geometry
@@ -242,6 +262,17 @@ def test_rotated_table_preserves_page_identity_and_explicit_geometry_outcome() -
         for table in extraction.evidence.tables
         for reference in table.source_references
     )
+    rotated_tables = [
+        node["content"] for node in nodes if node["content"]["type"] == "table"
+    ]
+    if rotated_tables:
+        assert all(table["metadata"]["table_topology"]["rows"] >= 1 for table in rotated_tables)
+        assert all(
+            table.get("metadata", {}).get("extraction_source_references")
+            for table in rotated_tables
+        )
+    else:
+        assert any(item.get("status") in {"rejected", "proposed", "error"} for item in observations)
 
 
 def test_unsupported_nested_cross_page_and_scanned_scope_never_emits_success() -> None:
@@ -263,6 +294,126 @@ def test_unsupported_nested_cross_page_and_scanned_scope_never_emits_success() -
         assert nodes[0]["content"]["metadata"]["topology_outcome"] == expected
 
 
+@pytest.mark.integration
+def test_source_level_unsupported_fixtures_are_not_successful_tables(tmp_path) -> None:
+    """Real source fixtures remain explicit non-success outcomes."""
+    def run_page(document, page_number=1):
+        page = document[page_number - 1]
+        regions, observations = tables_module.inspect_table_regions(
+            page, owner_identity=f"unsupported:page:{page_number}",
+        )
+        captured = capture_page(
+            page, "unsupported", page_number,
+            table_regions_override=regions,
+            table_observations_override=observations,
+            table_observation_owner=f"unsupported:page:{page_number}",
+        )
+        layout = segment_page(
+            page, doc_id="unsupported", extraction_context=captured,
+            table_regions_override=regions,
+            table_candidate_observations_override=observations,
+        )
+        layout = resolve_page(detect_page(layout, page), page)
+        return captured, observations, layout, emit_nodes(layout)
+
+    nested_path = tmp_path / "nested.pdf"
+    nested = fitz.open()
+    page = nested.new_page(width=400, height=300)
+    for rect in (fitz.Rect(40, 40, 320, 220), fitz.Rect(100, 90, 260, 180)):
+        page.draw_rect(rect)
+    page.insert_text((55, 70), "outer", fontsize=11)
+    page.insert_text((115, 120), "inner", fontsize=11)
+    nested.save(nested_path)
+    nested.close()
+
+    cross_page_path = tmp_path / "cross-page.pdf"
+    cross_page = fitz.open()
+    for page_number, text in ((1, "description qty"), (2, "continued description")):
+        page = cross_page.new_page(width=400, height=300)
+        page.insert_text((50, 60), text, fontsize=11)
+    cross_page.save(cross_page_path)
+    cross_page.close()
+
+    shaded_path = tmp_path / "shaded.pdf"
+    shaded = fitz.open()
+    page = shaded.new_page(width=400, height=300)
+    shape = page.new_shape()
+    shape.draw_rect(fitz.Rect(40, 40, 320, 180))
+    shape.finish(color=None, fill=(0.8, 0.8, 0.8), width=0, closePath=True)
+    shape.commit()
+    for x, text in ((50, "description"), (200, "qty"), (300, "price")):
+        page.insert_text((x, 80), text, fontsize=11)
+    shaded.save(shaded_path)
+    shaded.close()
+
+    scanned_path = tmp_path / "scanned.pdf"
+    source = fitz.open()
+    source_page = source.new_page(width=240, height=120)
+    source_page.insert_text((20, 60), "scanned table image", fontsize=12)
+    pixmap = source_page.get_pixmap()
+    scanned = fitz.open()
+    scanned_page = scanned.new_page(width=240, height=120)
+    scanned_page.insert_image(scanned_page.rect, pixmap=pixmap)
+    scanned.save(scanned_path)
+    scanned.close()
+    source.close()
+
+    for path, expected_category in (
+        (nested_path, "nested"),
+        (cross_page_path, "cross-page"),
+        (shaded_path, "shaded"),
+        (scanned_path, "scanned"),
+    ):
+        document = fitz.open(path)
+        try:
+            captures = []
+            all_observations = []
+            all_nodes = []
+            layouts = []
+            for page_number in range(1, len(document) + 1):
+                captured, observations, layout, nodes = run_page(document, page_number)
+                captures.append(captured)
+                all_observations.extend(observations)
+                layouts.append(layout)
+                all_nodes.extend(nodes)
+            assert not [node for node in all_nodes if node["content"]["type"] == "table"], expected_category
+            assert captures
+            assert any(
+                item.get("status") in {"proposed", "rejected", "error"}
+                for item in all_observations
+            )
+            if expected_category == "scanned":
+                assert captures[0].evidence.images or captures[0].evidence.image_occurrences
+            from learning_platform.models.document import DocumentNode
+            from learning_platform.pipeline.document.extraction import (
+                build_extraction_archive,
+            )
+            from learning_platform.pipeline.document.extraction.models import DocumentExtraction
+
+            evidence = DocumentExtraction(
+                document_id="unsupported",
+                page_count=len(captures),
+                pages=tuple(item.evidence for item in captures),
+            )
+            archive = build_extraction_archive(evidence)
+            inventory, flow = _production_document_flow(evidence, all_nodes)
+            report = verify_completeness(
+                evidence, layouts,
+                [DocumentNode.model_validate(node) for node in all_nodes],
+                archive=archive,
+                native_census={}, native_census_status="succeeded",
+                source_atom_inventory=inventory, document_flow=flow,
+            )
+            assert not any(
+                row["layer"] == "canonical"
+                and row["category"] in {"table_topology", "table_coordinate"}
+                and row["outcome"] == "represented"
+                for row in report.accounting
+            )
+        finally:
+            document.close()
+
+
 def test_fixture_matrix_exact_nodes_resolve_to_source_functions() -> None:
     matrix = Path("verification/fixtures/phase4/p4_table_fixture_matrix_20261129.md").read_text()
     references = (
@@ -271,20 +422,34 @@ def test_fixture_matrix_exact_nodes_resolve_to_source_functions() -> None:
         "tests/unit/test_table_reconstruction_tdr.py::test_real_pdf_borderless_wrapped_table_pipeline",
         "tests/unit/test_table_reconstruction_tdr.py::test_rotated_table_preserves_page_identity_and_explicit_geometry_outcome",
     )
+    semantic_claims = {
+        references[0]: ("four", "columns"),
+        references[1]: ("stacked", "row bands"),
+        references[2]: ("body row", "continuation_origins", "quantity/price"),
+        references[3]: ("rotation", "table_topology", "source references"),
+    }
     for reference in references:
         path, node = reference.split("::", 1)
         assert reference in matrix
         assert Path(path).exists()
         assert f"def {node}(" in Path(path).read_text()
+        assert all(claim.lower() in matrix.lower() for claim in semantic_claims[reference]), (
+            reference, semantic_claims[reference], matrix
+        )
 
 
 @pytest.mark.integration
 def test_real_pdf_borderless_wrapped_table_pipeline(tmp_path) -> None:
-    """Real PyMuPDF page proves capture/segment/detect/resolve/topology/emit."""
+    """Real PyMuPDF page proves capture through topology and completeness."""
     path = tmp_path / "borderless_wrapped.pdf"
     document = fitz.open()
     page = document.new_page(width=400, height=400)
-    for y, row in ((60, ("alpha", "10", "25")), (80, ("wrapped description line", "", "")), (100, ("beta", "20", "50"))):
+    for y, row in (
+        (60, ("description", "qty", "price")),
+        (80, ("alpha", "10", "25")),
+        (100, ("wrapped description line", "", "")),
+        (120, ("beta", "20", "50")),
+    ):
         for x, text in zip((40, 200, 300), row, strict=True):
             if text:
                 page.insert_text((x, y), text, fontsize=11)
@@ -295,7 +460,29 @@ def test_real_pdf_borderless_wrapped_table_pipeline(tmp_path) -> None:
     try:
         page = document[0]
         assert page.get_drawings() == []
-        layout = segment_page(page)
+        regions, observations = tables_module.inspect_table_regions(
+            page, owner_identity="doc-borderless:page:1",
+        )
+        captured = capture_page(
+            page, "doc-borderless", 1,
+            table_regions_override=regions,
+            table_observations_override=observations,
+            table_observation_owner="doc-borderless:page:1",
+        )
+        assert not captured.evidence.drawings
+        assert any(
+            item.get("status") == "accepted" and item.get("strategy") == "text-alignment"
+            for item in observations
+        )
+        assert captured.evidence.tables[0].row_count == 3
+        assert captured.evidence.tables[0].column_count == 3
+        layout = segment_page(
+            page,
+            doc_id="doc-borderless",
+            extraction_context=captured,
+            table_regions_override=regions,
+            table_candidate_observations_override=observations,
+        )
         assert any(item.status == "accepted" and item.strategy == "text-alignment" for item in layout.table_candidate_observations)
         layout = detect_page(layout, page)
         layout = resolve_page(layout, page)
@@ -305,22 +492,63 @@ def test_real_pdf_borderless_wrapped_table_pipeline(tmp_path) -> None:
     tables = [node["content"] for node in nodes if node["content"]["type"] == "table"]
     assert len(tables) == 1
     table = tables[0]
-    assert table["headers"] == ["alpha\nwrapped description line", "10", "25"]
-    assert len(table["rows"]) == 1
-    assert [cell["content"][0]["text"] for cell in table["rows"][0]["cells"]] == ["beta", "20", "50"]
-    assert table["metadata"]["table_topology"]["continuation_origins"] == [[0, 0]]
+    assert table["headers"] == ["description", "qty", "price"]
+    assert len(table["rows"]) == 2
+    assert ["".join(item["text"] for item in cell["content"]) for cell in table["rows"][0]["cells"]] == [
+        "alpha wrapped description line", "10", "25",
+    ]
+    assert ["".join(item["text"] for item in cell["content"]) for cell in table["rows"][1]["cells"]] == ["beta", "20", "50"]
+    assert table["metadata"]["table_topology"]["continuation_origins"] == [[1, 0]]
     serialized = json.dumps(table, sort_keys=True)
     reloaded = json.loads(serialized)
-    assert reloaded["metadata"]["table_topology"]["continuation_origins"] == [[0, 0]]
-    for text in ("alpha", "wrapped description line", "10", "25", "beta", "20", "50"):
+    assert reloaded["metadata"]["table_topology"]["continuation_origins"] == [[1, 0]]
+    for text in ("description", "qty", "price", "alpha", "wrapped description line", "10", "25", "beta", "20", "50"):
         assert text in serialized
-    atoms = tuple(
-        DocumentSourceAtom(text, 1, "text_span")
-        for text in ("alpha", "wrapped description line", "10", "25", "beta", "20", "50")
+    from learning_platform.pipeline.document.extraction.models import DocumentExtraction
+
+    evidence = DocumentExtraction(
+        document_id="doc-borderless", page_count=1, pages=(captured.evidence,)
     )
-    flow = tuple(
-        FlowAssignment(f"flow-{index}", "doc-borderless", atom.source_atom_id, "document", "canonical_table", "table-1")
-        for index, atom in enumerate(atoms)
+    inventory, flow = _production_document_flow(evidence, nodes)
+    assert inventory
+    assert validate_document_flow("doc-borderless", inventory, flow).valid
+    from learning_platform.models.document import DocumentNode
+    from learning_platform.pipeline.document.extraction import build_extraction_archive
+
+    archive = build_extraction_archive(evidence)
+
+    report = verify_completeness(
+        evidence, [layout], [DocumentNode.model_validate(node) for node in nodes],
+        archive=archive,
+        native_census={}, native_census_status="succeeded",
+        source_atom_inventory=inventory, document_flow=flow,
     )
-    assert validate_document_flow("doc-borderless", atoms, flow).valid
-    assert json.loads(json.dumps([item.__dict__ if hasattr(item, "__dict__") else item.source_atom_id for item in atoms]))
+    assert report.certification_status is CertificationStatus.CERTIFIED, report.findings
+    assert not any(item["invariant"] == "document_source_atom_flow" for item in report.findings)
+
+    def mutated_report(mutated_flow):
+        return verify_completeness(
+            evidence, [layout], [DocumentNode.model_validate(node) for node in nodes],
+            archive=archive,
+            native_census={}, native_census_status="succeeded",
+            source_atom_inventory=inventory, document_flow=mutated_flow,
+        )
+
+    assert mutated_report(flow[:-1]).certification_status is CertificationStatus.NOT_CERTIFIED
+    assert mutated_report(flow + (flow[0],)).certification_status is CertificationStatus.NOT_CERTIFIED
+    foreign = FlowAssignment(
+        "foreign-flow", "doc-borderless", "foreign-atom", "document",
+        "ordinary_flow", "ordinary",
+    )
+    assert mutated_report(flow[:-1] + (foreign,)).certification_status is CertificationStatus.NOT_CERTIFIED
+
+    archive_path = tmp_path / "borderless-archive"
+    archive.write(archive_path)
+    from learning_platform.pipeline.document.extraction import load_extraction_archive
+
+    reloaded = load_extraction_archive(archive_path)
+    reloaded_inventory, reloaded_flow = _production_document_flow(reloaded.evidence, nodes)
+    assert tuple(item.source_atom_id for item in reloaded_inventory) == tuple(
+        item.source_atom_id for item in inventory
+    )
+    assert validate_document_flow("doc-borderless", reloaded_inventory, reloaded_flow).valid

@@ -1,5 +1,7 @@
 {
   "revision": "0c96a40",
+  "status": "HISTORICAL_SUPERSEDED_FOR_RV_REMEDIATION",
+  "superseded_by": "tdr_rv_result_manifest.json",
   "branch": "feat/pdf-extraction-integrity-reconstruction",
   "criteria": {
     "TDR-01": "VERIFIED",

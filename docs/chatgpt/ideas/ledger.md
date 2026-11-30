@@ -169,3 +169,9 @@ The fast-tier 16-failure claim is retained as Luna's reported classification, bu
 Detailed finding descriptions, source/test references, corrected TDR statuses, and closure criteria are recorded in `docs/chatgpt/designs/table-structure-reconstruction-gap-review-20261129.md` §10.
 
 The owner authorized committing this review/ledger update. This documentation commit does not modify source code, tests, implementation behavior, or the existing TDR implementation commit. The next implementation action is limited to TDR-RV-01 through TDR-RV-07; R0–R4, historical P3/P4 evidence, and R5 boundaries remain unchanged.
+
+## 2026-11-30 — RV-01–RV-07 remediation result
+
+The authorized remediation is **VERIFIED** for all seven findings. Independent provider-text/alignment evidence now traverses the production fusion seam; the borderless fixture traverses capture through archive-backed completeness; wrapped descriptions are body-row cells with quantity/price ownership; production attach passes captured inventory and emitted flow into completeness; row/column confidence derives from boundary evidence or is unavailable; T09/T18 matrix claims are semantic and validated; and real nested, cross-page, shaded/no-stroke, and scanned-image-only sources remain explicit non-success outcomes. The focused, table/document, and document/completeness selections passed 11, 108, and 213 tests respectively (one expected document skip). The fast non-server run remains a bounded qualification with the same approved 16-node residual failure set; current raw output and the exact remediation manifest are retained under `verification/fixtures/phase4/tdr_20261129/`.
+
+The original TDR-01–TDR-10 historical result remains preserved above; this entry closes only the seven authorized review findings and does not expand R5 or unsupported scope.

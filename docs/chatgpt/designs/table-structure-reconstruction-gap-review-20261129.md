@@ -174,3 +174,19 @@ The commit changes 20 files (1,288 additions, 74 deletions) and is present at th
 | TDR-10 | VERIFIED BOUNDED QUALIFICATION — one-run measurements and Python allocation proxy only |
 
 The earlier P3/P4 and R1–R4 dispositions, accepted R0 interpretation, and R5 boundary remain unchanged. This review does not invalidate the useful implementation already committed; it corrects the completion claim to match the evidence. The authorized next action is a focused remediation of TDR-RV-01 through TDR-RV-07, followed by updated tests, manifests, fixture mappings, and ledger status. No new implementation scope is implied beyond the existing TDR authorization.
+
+## 11. RV-01–RV-07 remediation disposition — 2026-11-30
+
+The authorized remediation was implemented from review revision `fc633d9` without reopening R0–R4, P3/P4, or R5. The seven findings are **VERIFIED** within the bounded table scope:
+
+| Finding | Status | Closure evidence |
+|---|---|---|
+| RV-01 | VERIFIED | `tables.py` admits independently produced provider-text and alignment observations only after independent alignment validation; `test_real_pdf_production_path_fuses_distinct_detector_observations` asserts distinct candidate IDs, strategies, boundaries, and production fusion; direct tests retain source references and conflict refusal. |
+| RV-02 | VERIFIED | `test_real_pdf_borderless_wrapped_table_pipeline` executes capture, segment, detect, resolve, topology, emission, production-derived source flow, archive-backed completeness, and certification on a no-drawing PDF. |
+| RV-03 | VERIFIED | The same test has a distinct header, wrapped body description, quantity/price on that logical row, a subsequent body row, continuation origin `[1,0]`, two logical rows, canonical conservation, and archive round-trip. |
+| RV-04 | VERIFIED | `structure.py` now derives inventory and final flow from captured extraction and emitted nodes; attach-path coverage asserts the production call supplies both; real-PDF mutation tests reject omission, duplication, foreign atoms, and archive-reloaded identity drift. |
+| RV-05 | VERIFIED | `ConfidenceVector.from_candidate()` derives row/column values from boundary evidence and reports count-only dimensions unavailable; serialized tests distinguish evidence availability from confidence magnitude. |
+| RV-06 | VERIFIED | T09/T18 matrix mappings now describe actual body-row and rotated-pipeline assertions; the matrix test validates semantic claim phrases in addition to exact node resolution. |
+| RV-07 | VERIFIED | `test_source_level_unsupported_fixtures_are_not_successful_tables` drives real nested, cross-page, shaded/no-stroke, and scanned-image-only PDFs through capture/discovery/segmentation/detection/resolution/emission and asserts no fabricated canonical table; source diagnostics remain explicit where available. |
+
+The focused qualification selection passed 11 tests; the table/document selection passed 108 tests; the document/completeness selection passed 213 tests with one expected skip. The current fast non-server run collected 1,801 nodes, executed 1,722, passed 1,694, failed 16, skipped 12, and deselected 79; its exact failure-node set is equal at the node-list level to the approved 16-node baseline in `verification/fixtures/phase4/rv_20261129/rv_fast_nonserver.txt`. The raw current output is retained at `verification/fixtures/phase4/tdr_20261129/tdr_fast_nonserver_current.txt`. TDR-06, TDR-08, TDR-10, unsupported scope, and R5 limitations remain as previously bounded.

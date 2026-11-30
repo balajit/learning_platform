@@ -266,6 +266,67 @@ def layouts_to_nodes(layouts: list[PageLayout]) -> list[dict]:
     return out
 
 
+def _node_source_references(node: object) -> tuple[str, ...]:
+    references: list[str] = []
+
+    def visit(value: object) -> None:
+        if isinstance(value, dict):
+            for key, child in value.items():
+                if key in {"source_references", "extraction_source_references"}:
+                    if isinstance(child, list):
+                        references.extend(item for item in child if isinstance(item, str))
+                    continue
+                visit(child)
+        elif isinstance(value, list):
+            for child in value:
+                visit(child)
+
+    visit(node)
+    return tuple(dict.fromkeys(references))
+
+
+def _production_document_flow(evidence: DocumentExtraction, nodes: list[object]):
+    """Derive final source dispositions from captured evidence and emitted nodes."""
+    from learning_platform.pipeline.document.table_contracts import (
+        FlowAssignment,
+        FlowRepresentation,
+        inventory_from_document_extraction,
+    )
+
+    by_reference: dict[str, tuple[str, FlowRepresentation]] = {}
+    for node in nodes:
+        payload = node.model_dump(mode="json") if hasattr(node, "model_dump") else node
+        refs = _node_source_references(payload)
+        content = payload.get("content", {}) if isinstance(payload, dict) else {}
+        metadata = content.get("metadata", {}) if isinstance(content, dict) else {}
+        topology = metadata.get("table_topology", {}) if isinstance(metadata, dict) else {}
+        outcome = str(topology.get("outcome", "accepted")) if isinstance(topology, dict) else "accepted"
+        representation = (
+            FlowRepresentation.CANONICAL_TABLE
+            if content.get("type") == "table" and outcome == "accepted"
+            else FlowRepresentation.UNSUPPORTED
+            if outcome == "unsupported"
+            else FlowRepresentation.UNRESOLVED
+            if outcome in {"unresolved", "degraded", "unverified", "resource_unsafe"}
+            else FlowRepresentation.ORDINARY_FLOW
+        )
+        target = str(payload.get("id", "document-flow")) if isinstance(payload, dict) else "document-flow"
+        for reference in refs:
+            by_reference.setdefault(reference, (target, representation))
+
+    assignments = []
+    for index, atom in enumerate(inventory_from_document_extraction(evidence)):
+        target, representation = by_reference.get(
+            atom.source_atom_id,
+            (f"document/{evidence.document_id}/ordinary-flow", FlowRepresentation.ORDINARY_FLOW),
+        )
+        assignments.append(FlowAssignment(
+            f"flow-{index:08d}", evidence.document_id, atom.source_atom_id,
+            "document", representation, target,
+        ))
+    return tuple(inventory_from_document_extraction(evidence)), tuple(assignments)
+
+
 def build_pages_and_units(
     node_dicts: list[dict],
     validation_failures: list[dict] | None = None,
@@ -392,6 +453,9 @@ async def attach_book(
                 page_count=extraction_binding.page_count,
                 pages=tuple(page_evidence),
             )
+        source_atom_inventory, document_flow = _production_document_flow(
+            completeness_evidence, nodes,
+        )
         completeness_report = verify_completeness(
             completeness_evidence,
             layouts,
@@ -401,6 +465,8 @@ async def attach_book(
             native_census_status=native_census_status,
             archive_assets=list(_archive.assets) if _archive is not None else [],
             node_validation_failures=validation_failures,
+            source_atom_inventory=source_atom_inventory,
+            document_flow=document_flow,
         )
         extraction_binding = extraction_binding.model_copy(update={
             "completeness_report_id": completeness_report.report_id,

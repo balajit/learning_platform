@@ -1075,8 +1075,8 @@ def test_worker_output_traverses_archive_binding_reload_and_completeness(tmp_pat
     from types import SimpleNamespace
     from uuid import uuid4
 
-    from learning_platform.pipeline.document.completeness import verify_completeness
     from learning_platform.pipeline.document.extraction import load_extraction_archive
+    from learning_platform.pipeline.document.completeness import verify_completeness
     from learning_platform.pipeline.document.runner import _process_unit_pages
     from learning_platform.pipeline.document.structure import _archive_binding
 
@@ -1792,7 +1792,6 @@ def test_attach_book_saves_document_before_book() -> None:
         Span,
     )
     from learning_platform.pipeline.document.structure import attach_book
-
     layout = PageLayout(
         page_no=1,
         width=612.0,
@@ -1864,6 +1863,7 @@ def test_attach_book_certifies_repository_page_evidence(tmp_path) -> None:
         Span,
     )
     from learning_platform.pipeline.document.structure import attach_book
+    from learning_platform.pipeline.document.completeness import verify_completeness
 
     coordinates = CoordinateSystem(
         name="test", origin="top-left", axis_y="down", unit="point",
@@ -1936,6 +1936,10 @@ def test_attach_book_certifies_repository_page_evidence(tmp_path) -> None:
             "learning_platform.pipeline.pagewise.images.hydrate_figures",
             new=AsyncMock(),
         ),
+        patch(
+            "learning_platform.pipeline.document.structure.verify_completeness",
+            wraps=verify_completeness,
+        ) as completeness_mock,
     ):
         doc_repo_cls.return_value.save_document = fake_save_document
         book_repo_cls.return_value.save_book = fake_save_book
@@ -1952,6 +1956,9 @@ def test_attach_book_certifies_repository_page_evidence(tmp_path) -> None:
     assert saved_documents[0].metadata.extraction.completeness_report[
         "certification_status"
     ] == "unavailable"
+    call_kwargs = completeness_mock.call_args.kwargs
+    assert call_kwargs["source_atom_inventory"]
+    assert call_kwargs["document_flow"]
 
 
 # ── D1 PUA hygiene: private-use codepoints never served raw ──

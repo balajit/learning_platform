@@ -101,21 +101,29 @@ class ConfidenceVector:
     def from_candidate(cls, candidate: TableCandidateEvidence) -> ConfidenceVector:
         methods = tuple(candidate.source_methods)
         base = candidate.confidence
+        row_boundaries = tuple(item for item in candidate.evidence if item.axis == "y")
+        column_boundaries = tuple(item for item in candidate.evidence if item.axis == "x")
+
+        def boundary_dimension(items: tuple[BoundaryEvidence, ...], axis: str) -> ConfidenceDimension:
+            if not items:
+                return ConfidenceDimension(
+                    None, (), methods, f"{axis} boundary evidence unavailable"
+                )
+            value = sum(item.confidence for item in items) / len(items)
+            return ConfidenceDimension(
+                value,
+                tuple(f"{item.kind.value}:{item.coordinate:g}" for item in items),
+                methods,
+                "",
+            )
+
         return cls(
             region_confidence=ConfidenceDimension(
                 base, ("candidate-region",), methods,
                 "" if base is not None else "candidate did not provide region confidence",
             ),
-            row_confidence=ConfidenceDimension(
-                1.0 if candidate.rows > 0 else None,
-                ("row-count",) if candidate.rows > 0 else (), methods,
-                "row evidence unavailable" if candidate.rows <= 0 else "",
-            ),
-            column_confidence=ConfidenceDimension(
-                1.0 if candidate.columns > 0 else None,
-                ("column-count",) if candidate.columns > 0 else (), methods,
-                "column evidence unavailable" if candidate.columns <= 0 else "",
-            ),
+            row_confidence=boundary_dimension(row_boundaries, "row"),
+            column_confidence=boundary_dimension(column_boundaries, "column"),
             occupancy_confidence=ConfidenceDimension(
                 None, (), methods, "occupancy evidence not supplied by detector"
             ),
@@ -741,7 +749,12 @@ def _candidate_group_key(candidate: TableCandidateEvidence) -> tuple[object, ...
     return (
         candidate.observation_owner_id or "unscoped",
         candidate.configuration_fingerprint,
-        tuple(round(value, 3) for value in candidate.bbox),
+        candidate.status,
+        # Independent accepted detectors can place the same physical edge a few points
+        # apart (glyph bounds versus provider cell bounds). Group by a bounded
+        # ten-point region bucket, while preserving each detector's exact bbox
+        # in the fused evidence and rejecting different owners/configurations.
+        tuple(round(value / 10.0) for value in candidate.bbox),
     )
 
 

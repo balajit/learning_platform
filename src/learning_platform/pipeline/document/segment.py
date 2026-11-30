@@ -3319,6 +3319,20 @@ def attach_table_topologies(layout: PageLayout, *, native_tables=()) -> None:
         topology, *, candidate_id: str, source_method: str, candidate_bbox=None,
     ):
         """Route every accepted attached topology through the shared reconciler."""
+        def bbox_iou(left, right) -> float:
+            try:
+                lx0, ly0, lx1, ly1 = (float(value) for value in left)
+                rx0, ry0, rx1, ry1 = (float(value) for value in right)
+                intersection = max(0.0, min(lx1, rx1) - max(lx0, rx0)) * max(
+                    0.0, min(ly1, ry1) - max(ly0, ry0)
+                )
+                left_area = max(0.0, lx1 - lx0) * max(0.0, ly1 - ly0)
+                right_area = max(0.0, rx1 - rx0) * max(0.0, ry1 - ry0)
+                union = left_area + right_area - intersection
+                return intersection / union if union else 0.0
+            except (TypeError, ValueError, IndexError, ZeroDivisionError):
+                return 0.0
+
         if topology.status != "valid":
             return topology
         candidate = TableCandidateEvidence(
@@ -3330,11 +3344,12 @@ def attach_table_topologies(layout: PageLayout, *, native_tables=()) -> None:
         )
         observed = tuple(
             item for item in candidate_evidence
-            if item.candidate_id == candidate_id
+            if item.status == "accepted" and item.candidate_id == candidate_id
             or (
+                item.status == "accepted"
+                and
                 candidate_bbox is not None
-                and all(abs(float(left) - float(right)) <= 1e-3
-                        for left, right in zip(item.bbox, candidate_bbox))
+                and bbox_iou(item.bbox, candidate_bbox) >= 0.5
             )
         )
         candidates = observed or (candidate,)

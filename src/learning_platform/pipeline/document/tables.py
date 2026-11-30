@@ -260,6 +260,7 @@ def _alignment_proposal(
         "grid": logical_grid,
         "row_edges": row_edges,
         "visual_rows": len(row_clusters),
+        "columns": len(clusters),
         "continuation_origins": continuation_origins,
         "evidence": ["repeated-text-column-centers", "repeated-text-row-centers",
                      "local-text-geometry"],
@@ -560,6 +561,7 @@ def inspect_table_regions(
                 "virtual-aligned-edges",
                 "descriptive-cell-content",
             ],
+            "boundary_evidence": _table_boundary_evidence(table, box),
             "confidence": 0.45,
         })
     proposal = _alignment_proposal(page, width, height, native_line_boxes)
@@ -604,7 +606,7 @@ def inspect_table_regions(
                     return True
             return False
         if accepted_alignment and not _overlaps_existing(proposal):
-            out.append({
+                out.append({
                 "bbox": proposal["bbox"],
                 "rows": proposal["rows"],
                 "cols": proposal["cols"],
@@ -618,6 +620,94 @@ def inspect_table_regions(
                 "evidence": proposal["evidence"],
                 "confidence": proposal["confidence"],
                 "continuation_origins": proposal["continuation_origins"],
+                })
+        # A provider text-grid observation is an independent detector output,
+        # not a relabelled alignment observation. Admit it to fusion only when
+        # the separate alignment detector has independently established the
+        # same borderless region. Otherwise it remains a proposal and the
+        # fail-closed reconciliation path preserves the ambiguity.
+        if accepted_alignment and not tables:
+            for observation in observations:
+                if observation.get("strategy") != "text" or observation.get("status") != "proposed":
+                    continue
+                left = tuple(float(value) for value in observation.get("bbox") or ())
+                right = tuple(float(value) for value in proposal.get("bbox") or ())
+                if len(left) != 4 or len(right) != 4:
+                    continue
+                ix = max(0.0, min(left[2], right[2]) - max(left[0], right[0]))
+                iy = max(0.0, min(left[3], right[3]) - max(left[1], right[1]))
+                intersection = ix * iy
+                area_left = max(0.0, left[2] - left[0]) * max(0.0, left[3] - left[1])
+                area_right = max(0.0, right[2] - right[0]) * max(0.0, right[3] - right[1])
+                union = area_left + area_right - intersection
+                if union and intersection / union >= 0.5:
+                    observation["status"] = "accepted"
+                    observation["reason"] = "independent-provider-and-alignment-evidence"
+                    observation["source_methods"] = ["text-provider"]
+                    # Preserve a provider grid that disagrees on visual row
+                    # segmentation as partial column evidence. The alignment
+                    # detector owns the independently derived logical rows;
+                    # fusion must not silently relabel the provider's count.
+                    if int(observation.get("rows", 0) or 0) != int(proposal.get("rows", 0) or 0):
+                        observation["rows"] = 0
+    # Keep source-level fail-closed evidence when a page resembles an
+    # unsupported class but no accepted candidate exists. These observations
+    # are diagnostics only; they never create a table region.
+    drawing_boxes: list[tuple[float, float, float, float]] = []
+    try:
+        drawings = list(page.get_drawings() or [])
+        drawing_boxes = [
+            tuple(float(value) for value in drawing.get("rect"))
+            for drawing in drawings
+            if drawing.get("rect") is not None
+        ]
+        nested_scope = any(
+            outer != inner
+            and outer[0] <= inner[0] and outer[1] <= inner[1]
+            and outer[2] >= inner[2] and outer[3] >= inner[3]
+            for outer in drawing_boxes for inner in drawing_boxes
+        )
+    except (AttributeError, TypeError, ValueError):
+        nested_scope = False
+    if nested_scope:
+        observations.append({
+            "strategy": "scope-classification",
+            "status": "rejected",
+            "reason": "nested-table-unsupported",
+            "geometry_status": geometry_status,
+            "evidence": ["nested-vector-regions"],
+        })
+    elif drawing_boxes and not any(
+        item.get("status") in {"accepted", "proposed", "error"} for item in observations
+    ):
+        observations.append({
+            "strategy": "scope-classification",
+            "status": "rejected",
+            "reason": "shaded-or-no-stroke-table-unverified",
+            "geometry_status": geometry_status,
+            "evidence": ["vector-fill-without-independent-grid"],
+        })
+    elif not any(item.get("status") in {"accepted", "proposed", "error"} for item in observations):
+        try:
+            has_images = bool(page.get_images(full=True))
+            has_text = bool(page.get_text("words") or ())
+        except Exception:  # noqa: BLE001 — diagnostics remain best effort
+            has_images = has_text = False
+        if has_images and not has_text:
+            observations.append({
+                "strategy": "scope-classification",
+                "status": "rejected",
+                "reason": "scanned-image-only",
+                "geometry_status": geometry_status,
+                "evidence": ["image-only-source"],
+            })
+        elif has_text:
+            observations.append({
+                "strategy": "scope-classification",
+                "status": "rejected",
+                "reason": "no-independent-table-evidence",
+                "geometry_status": geometry_status,
+                "evidence": ["source-text-without-complete-grid"],
             })
     owner_payload = {
         "source": owner_identity,

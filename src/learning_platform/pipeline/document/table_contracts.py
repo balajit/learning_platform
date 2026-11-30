@@ -138,21 +138,29 @@ class DocumentFlowValidation:
 def inventory_from_document_extraction(evidence: object) -> tuple[DocumentSourceAtom, ...]:
     """Build the authoritative atom universe from captured typed page facets."""
     atoms: dict[str, DocumentSourceAtom] = {}
-    facet_names = (
-        "text_blocks", "words", "images", "image_resources", "image_occurrences",
-        "drawings", "tables", "links", "annotations", "widgets", "ocr_regions",
-    )
+    def visit(value: object, page_number: int, category: str) -> None:
+        reference = getattr(value, "source_reference", None)
+        stable = getattr(reference, "stable_id", "")
+        if stable:
+            atoms[stable] = DocumentSourceAtom(stable, page_number, category)
+        fields = getattr(type(value), "model_fields", None)
+        field_names = tuple(fields) if fields else tuple(vars(value)) if hasattr(value, "__dict__") else ()
+        for field_name in field_names:
+            if field_name in {"source_reference", "span_reference", "resource_reference"}:
+                continue
+            child = getattr(value, field_name, None)
+            if isinstance(child, (tuple, list)):
+                for item in child:
+                    visit(item, page_number, field_name)
+            elif child is not None and hasattr(type(child), "model_fields"):
+                visit(child, page_number, field_name)
+
     for page in getattr(evidence, "pages", ()) or ():
         page_number = int(getattr(page, "page_number", 0) or 0)
         page_reference = getattr(page, "stable_id", "")
         if page_reference:
             atoms[page_reference] = DocumentSourceAtom(page_reference, page_number, "page")
-        for facet in facet_names:
-            for item in getattr(page, facet, ()) or ():
-                reference = getattr(item, "source_reference", None)
-                stable = getattr(reference, "stable_id", "")
-                if stable:
-                    atoms[stable] = DocumentSourceAtom(stable, page_number, facet)
+        visit(page, page_number, "page")
     return tuple(atoms[key] for key in sorted(atoms))
 
 
