@@ -2142,8 +2142,11 @@ def _rebuild_inferred_grid(block, h_rules, h_raw, v_rules, layout, snap,
     Row bands come from h-rule levels; slots from a global vertical-edge
     consensus over content boxes (never spaces); boxes land by
     containment, boundary-crossers become colspans, recurrent interior
-    edges split sub-columns. Header/top bands the group missed are
-    pulled in under single ownership. Two tolerances, both existing:
+    edges split sub-columns. Existing group ownership is authoritative;
+    compatible prose lines may be recovered only when their geometry is
+    already inside the group's original vertical extent. No title/header
+    role is inferred by position or cell-count heuristics. Two tolerances,
+    both existing:
     snap (line-step scale) for frame/row checks, edge_tol (column-
     assign x snap) for boundary clustering. Returns True when rebuilt.
     """
@@ -2242,12 +2245,10 @@ def _rebuild_inferred_grid(block, h_rules, h_raw, v_rules, layout, snap,
         return bx0 <= cx <= bx1
 
     owned = [ln for ln in (block.lines or []) if _usable(ln)]
-    # Pullable: same-band lines from prose/heading blocks (header and
-    # top rows the group missed). TABLE/FIGURE/matrixed/lined groups
-    # and equation sets are never reconsidered. Pulled lines must live
-    # in the group's own border frame (relative positions stay true —
-    # a neighboring frame's title is never this table's header). No
-    # home frame (unframed tables) keeps today's unbounded behavior.
+    # Pullable lines are limited to the original group's vertical extent.
+    # This preserves source ownership without guessing whether preceding
+    # prose is a title, a header, or an adjacent table row. TABLE/FIGURE/
+    # matrixed/lined groups and equation sets are never reconsidered.
     _pull_kinds = (BlockKind.PROSE, BlockKind.HEADING, BlockKind.BULLET_LIST)
     extra: list = []
     for _col in layout.columns:
@@ -2256,6 +2257,9 @@ def _rebuild_inferred_grid(block, h_rules, h_raw, v_rules, layout, snap,
                 continue
             for ln in _b.lines or []:
                 if not _usable(ln):
+                    continue
+                _cy = _center_y(ln)
+                if not (by0 <= _cy <= by1):
                     continue
                 if _home is not None:
                     try:

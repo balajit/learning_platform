@@ -1,0 +1,873 @@
+{
+  "revision": "034eac9d716ccf017ed090ee87cc839ce936a932",
+  "fixture": "tests/unit/fixtures/pdfs/a2_p16.pdf",
+  "page_number": 1,
+  "driver_observed": {
+    "tables": 3,
+    "matrixed_dd_shape": [
+      7,
+      3
+    ],
+    "matrixed_ff_shape": [
+      6,
+      2
+    ],
+    "dd_html_rows": 7,
+    "ff_html_rows": 6
+  },
+  "matrixed_groups": [
+    {
+      "block_index": 3,
+      "bbox": [
+        78.984,
+        82.43,
+        306.404,
+        180.985
+      ],
+      "grid_rows": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "row_bands": [
+        [
+          80.3,
+          91.82
+        ],
+        [
+          91.82,
+          107.54
+        ],
+        [
+          107.54,
+          122.54
+        ],
+        [
+          122.54,
+          137.54
+        ],
+        [
+          137.54,
+          152.54
+        ],
+        [
+          152.54,
+          167.54
+        ],
+        [
+          167.54,
+          182.54
+        ]
+      ],
+      "cells": [
+        [
+          "Name",
+          "Notation",
+          "Symbol"
+        ],
+        [
+          "alpha particle",
+          "42He or 24α",
+          "α"
+        ],
+        [
+          "beta particle (electron)",
+          "−10e or −10β",
+          "β −"
+        ],
+        [
+          "gamma radiation",
+          "00γ",
+          "γ"
+        ],
+        [
+          "neutron",
+          "01n",
+          "n"
+        ],
+        [
+          "proton",
+          "11H or 11p",
+          "p"
+        ],
+        [
+          "positron",
+          "+10e or +10β",
+          "β +"
+        ]
+      ],
+      "line_rows": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "lines": [
+        {
+          "line_index": 0,
+          "text": "Name",
+          "bbox": [
+            78.984,
+            82.43,
+            103.214,
+            91.43
+          ],
+          "grid_row": 0,
+          "grid_col": 0
+        },
+        {
+          "line_index": 1,
+          "text": "Notation",
+          "bbox": [
+            210.77,
+            82.43,
+            246.164,
+            91.43
+          ],
+          "grid_row": 0,
+          "grid_col": 1
+        },
+        {
+          "line_index": 2,
+          "text": "Symbol",
+          "bbox": [
+            276.65,
+            82.43,
+            306.404,
+            91.43
+          ],
+          "grid_row": 0,
+          "grid_col": 1
+        },
+        {
+          "line_index": 3,
+          "text": "4",
+          "bbox": [
+            208.062,
+            94.594,
+            210.731,
+            99.723
+          ],
+          "grid_row": 1,
+          "grid_col": 1
+        },
+        {
+          "line_index": 4,
+          "text": "alpha particle",
+          "bbox": [
+            78.984,
+            96.35,
+            130.814,
+            105.35
+          ],
+          "grid_row": 1,
+          "grid_col": 0
+        },
+        {
+          "line_index": 5,
+          "text": "2He or 42α",
+          "bbox": [
+            208.233,
+            93.515,
+            250.844,
+            105.985
+          ],
+          "grid_row": 1,
+          "grid_col": 1
+        },
+        {
+          "line_index": 6,
+          "text": "α",
+          "bbox": [
+            286.49,
+            94.67,
+            293.51,
+            105.218
+          ],
+          "grid_row": 1,
+          "grid_col": 1
+        },
+        {
+          "line_index": 7,
+          "text": "0",
+          "bbox": [
+            210.212,
+            109.594,
+            212.82,
+            114.723
+          ],
+          "grid_row": 2,
+          "grid_col": 1
+        },
+        {
+          "line_index": 8,
+          "text": "0",
+          "bbox": [
+            237.987,
+            109.594,
+            240.656,
+            114.723
+          ],
+          "grid_row": 2,
+          "grid_col": 1
+        },
+        {
+          "line_index": 9,
+          "text": "beta particle (electron)",
+          "bbox": [
+            78.984,
+            111.35,
+            165.134,
+            120.35
+          ],
+          "grid_row": 2,
+          "grid_col": 0
+        },
+        {
+          "line_index": 10,
+          "text": "1e or 1β",
+          "bbox": [
+            209.974,
+            108.515,
+            248.873,
+            120.985
+          ],
+          "grid_row": 2,
+          "grid_col": 1
+        },
+        {
+          "line_index": 11,
+          "text": "β −",
+          "bbox": [
+            284.33,
+            109.67,
+            294.89,
+            120.218
+          ],
+          "grid_row": 2,
+          "grid_col": 1
+        },
+        {
+          "line_index": 12,
+          "text": "−",
+          "bbox": [
+            207.165,
+            114.548,
+            209.988,
+            120.811
+          ],
+          "grid_row": 2,
+          "grid_col": 1
+        },
+        {
+          "line_index": 13,
+          "text": "−",
+          "bbox": [
+            234.21,
+            114.548,
+            237.099,
+            120.811
+          ],
+          "grid_row": 2,
+          "grid_col": 1
+        },
+        {
+          "line_index": 14,
+          "text": "0",
+          "bbox": [
+            223.467,
+            124.594,
+            226.017,
+            129.723
+          ],
+          "grid_row": 3,
+          "grid_col": 1
+        },
+        {
+          "line_index": 15,
+          "text": "gamma radiation",
+          "bbox": [
+            78.984,
+            126.35,
+            143.414,
+            135.35
+          ],
+          "grid_row": 3,
+          "grid_col": 0
+        },
+        {
+          "line_index": 16,
+          "text": "0γ",
+          "bbox": [
+            222.769,
+            123.515,
+            236.084,
+            135.985
+          ],
+          "grid_row": 3,
+          "grid_col": 1
+        },
+        {
+          "line_index": 17,
+          "text": "γ",
+          "bbox": [
+            286.85,
+            124.67,
+            293.15,
+            135.218
+          ],
+          "grid_row": 3,
+          "grid_col": 1
+        },
+        {
+          "line_index": 18,
+          "text": "1",
+          "bbox": [
+            223.906,
+            139.594,
+            226.409,
+            144.723
+          ],
+          "grid_row": 4,
+          "grid_col": 1
+        },
+        {
+          "line_index": 19,
+          "text": "neutron",
+          "bbox": [
+            78.984,
+            141.35,
+            110.534,
+            150.35
+          ],
+          "grid_row": 4,
+          "grid_col": 0
+        },
+        {
+          "line_index": 20,
+          "text": "0n",
+          "bbox": [
+            223.334,
+            140.75,
+            235.484,
+            150.985
+          ],
+          "grid_row": 4,
+          "grid_col": 1
+        },
+        {
+          "line_index": 21,
+          "text": "n",
+          "bbox": [
+            286.61,
+            139.67,
+            293.39,
+            150.218
+          ],
+          "grid_row": 4,
+          "grid_col": 1
+        },
+        {
+          "line_index": 22,
+          "text": "1",
+          "bbox": [
+            211.083,
+            154.594,
+            213.586,
+            159.723
+          ],
+          "grid_row": 5,
+          "grid_col": 1
+        },
+        {
+          "line_index": 23,
+          "text": "proton",
+          "bbox": [
+            78.984,
+            156.35,
+            106.094,
+            165.35
+          ],
+          "grid_row": 5,
+          "grid_col": 0
+        },
+        {
+          "line_index": 24,
+          "text": "1H or 1",
+          "bbox": [
+            211.083,
+            154.594,
+            237.997,
+            165.985
+          ],
+          "grid_row": 5,
+          "grid_col": 1
+        },
+        {
+          "line_index": 25,
+          "text": "1p",
+          "bbox": [
+            235.083,
+            155.48,
+            246.806,
+            165.985
+          ],
+          "grid_row": 5,
+          "grid_col": 1
+        },
+        {
+          "line_index": 26,
+          "text": "p",
+          "bbox": [
+            286.61,
+            154.67,
+            293.39,
+            165.218
+          ],
+          "grid_row": 5,
+          "grid_col": 1
+        },
+        {
+          "line_index": 27,
+          "text": "0",
+          "bbox": [
+            210.212,
+            169.594,
+            212.82,
+            174.723
+          ],
+          "grid_row": 6,
+          "grid_col": 1
+        },
+        {
+          "line_index": 28,
+          "text": "0",
+          "bbox": [
+            237.987,
+            169.594,
+            240.656,
+            174.723
+          ],
+          "grid_row": 6,
+          "grid_col": 1
+        },
+        {
+          "line_index": 29,
+          "text": "positron",
+          "bbox": [
+            78.984,
+            171.35,
+            111.734,
+            180.35
+          ],
+          "grid_row": 6,
+          "grid_col": 0
+        },
+        {
+          "line_index": 30,
+          "text": "1e or 1β",
+          "bbox": [
+            209.974,
+            168.515,
+            248.873,
+            180.985
+          ],
+          "grid_row": 6,
+          "grid_col": 1
+        },
+        {
+          "line_index": 31,
+          "text": "β +",
+          "bbox": [
+            284.33,
+            169.67,
+            294.89,
+            180.218
+          ],
+          "grid_row": 6,
+          "grid_col": 1
+        },
+        {
+          "line_index": 32,
+          "text": "+",
+          "bbox": [
+            207.165,
+            174.548,
+            209.988,
+            180.811
+          ],
+          "grid_row": 6,
+          "grid_col": 1
+        },
+        {
+          "line_index": 33,
+          "text": "+",
+          "bbox": [
+            234.21,
+            174.548,
+            237.099,
+            180.811
+          ],
+          "grid_row": 6,
+          "grid_col": 1
+        }
+      ]
+    },
+    {
+      "block_index": 4,
+      "bbox": [
+        78.984,
+        220.67,
+        310.526,
+        303.62
+      ],
+      "grid_rows": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "row_bands": [
+        [
+          216.62,
+          231.86
+        ],
+        [
+          231.86,
+          246.89
+        ],
+        [
+          246.89,
+          261.53
+        ],
+        [
+          261.53,
+          276.29
+        ],
+        [
+          276.29,
+          290.93
+        ],
+        [
+          290.93,
+          305.69
+        ]
+      ],
+      "cells": [
+        [
+          "Constant",
+          "Value"
+        ],
+        [
+          "mass of an electron (me)",
+          "0.00055 amu"
+        ],
+        [
+          "mass of a proton (mp)",
+          "1.00728 amu"
+        ],
+        [
+          "mass of a neutron (mn)",
+          "1.00867 amu"
+        ],
+        [
+          "Becquerel (Bq)",
+          "1 disintegration/second"
+        ],
+        [
+          "Curie (Ci)",
+          "3.7 x 1010 Bq"
+        ]
+      ],
+      "line_rows": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "lines": [
+        {
+          "line_index": 0,
+          "text": "Constant",
+          "bbox": [
+            78.984,
+            220.67,
+            114.494,
+            229.67
+          ],
+          "grid_row": 0,
+          "grid_col": 0
+        },
+        {
+          "line_index": 1,
+          "text": "Value",
+          "bbox": [
+            214.97,
+            220.67,
+            238.364,
+            229.67
+          ],
+          "grid_row": 0,
+          "grid_col": 1
+        },
+        {
+          "line_index": 2,
+          "text": "mass of an electron (me)",
+          "bbox": [
+            78.984,
+            235.82,
+            170.174,
+            245.03
+          ],
+          "grid_row": 1,
+          "grid_col": 0
+        },
+        {
+          "line_index": 3,
+          "text": "0.00055 amu",
+          "bbox": [
+            241.85,
+            235.82,
+            291.764,
+            244.82
+          ],
+          "grid_row": 1,
+          "grid_col": 1
+        },
+        {
+          "line_index": 4,
+          "text": "mass of a proton (mp)",
+          "bbox": [
+            78.984,
+            250.58,
+            160.214,
+            259.79
+          ],
+          "grid_row": 2,
+          "grid_col": 0
+        },
+        {
+          "line_index": 5,
+          "text": "1.00728 amu",
+          "bbox": [
+            241.85,
+            250.58,
+            291.764,
+            259.58
+          ],
+          "grid_row": 2,
+          "grid_col": 1
+        },
+        {
+          "line_index": 6,
+          "text": "mass of a neutron (mn)",
+          "bbox": [
+            78.984,
+            265.22,
+            164.774,
+            274.43
+          ],
+          "grid_row": 3,
+          "grid_col": 0
+        },
+        {
+          "line_index": 7,
+          "text": "1.00867 amu",
+          "bbox": [
+            241.85,
+            265.22,
+            291.764,
+            274.22
+          ],
+          "grid_row": 3,
+          "grid_col": 1
+        },
+        {
+          "line_index": 8,
+          "text": "Becquerel (Bq)",
+          "bbox": [
+            78.984,
+            279.98,
+            134.894,
+            288.98
+          ],
+          "grid_row": 4,
+          "grid_col": 0
+        },
+        {
+          "line_index": 9,
+          "text": "1 disintegration/second",
+          "bbox": [
+            222.29,
+            279.71,
+            310.526,
+            288.98
+          ],
+          "grid_row": 4,
+          "grid_col": 1
+        },
+        {
+          "line_index": 10,
+          "text": "Curie (Ci)",
+          "bbox": [
+            78.984,
+            294.62,
+            114.614,
+            303.62
+          ],
+          "grid_row": 5,
+          "grid_col": 0
+        },
+        {
+          "line_index": 11,
+          "text": "3.7 x 1010 Bq",
+          "bbox": [
+            242.69,
+            294.35,
+            290.924,
+            303.62
+          ],
+          "grid_row": 5,
+          "grid_col": 1
+        }
+      ]
+    }
+  ],
+  "canonical_tables": [
+    {
+      "node_index": 2,
+      "bbox": {
+        "x": 78.98400115966797,
+        "y": 82.42999267578125,
+        "width": 227.41999053955078,
+        "height": 98.55534362792969
+      },
+      "row_count": 7,
+      "column_count": 3,
+      "rows": [
+        {
+          "row_index": 0,
+          "cells": [
+            "Name  alpha particle",
+            "Notation  42He or 42α",
+            "Symbol  α"
+          ]
+        },
+        {
+          "row_index": 1,
+          "cells": [
+            "beta particle (electron)",
+            "01e or −^{0}_{1}β −",
+            "β^{-}"
+          ]
+        },
+        {
+          "row_index": 2,
+          "cells": [
+            "gamma radiation",
+            "00γ",
+            "γ"
+          ]
+        },
+        {
+          "row_index": 3,
+          "cells": [
+            "neutron",
+            "1 n  0",
+            "n"
+          ]
+        },
+        {
+          "row_index": 4,
+          "cells": [
+            "proton",
+            "11H or 11p",
+            "p"
+          ]
+        },
+        {
+          "row_index": 5,
+          "cells": [
+            "positron",
+            "01e or +^{0}_{1}β +",
+            "β^{+}"
+          ]
+        },
+        {
+          "row_index": 6,
+          "cells": [
+            "positron",
+            "+10e or +10β",
+            "β +"
+          ]
+        }
+      ]
+    },
+    {
+      "node_index": 4,
+      "bbox": {
+        "x": 78.98400115966797,
+        "y": 220.66998291015625,
+        "width": 231.54199981689453,
+        "height": 82.95001220703125
+      },
+      "row_count": 6,
+      "column_count": 2,
+      "rows": [
+        {
+          "row_index": 0,
+          "cells": [
+            "Constant  mass of an electron (m_{e})",
+            "Value  0.00055 amu"
+          ]
+        },
+        {
+          "row_index": 1,
+          "cells": [
+            "mass of a proton (m_{p})",
+            "1.00728 amu"
+          ]
+        },
+        {
+          "row_index": 2,
+          "cells": [
+            "mass of a neutron (m_{n})",
+            "1.00867 amu"
+          ]
+        },
+        {
+          "row_index": 3,
+          "cells": [
+            "Becquerel (Bq)",
+            "1 disintegration/second"
+          ]
+        },
+        {
+          "row_index": 4,
+          "cells": [
+            "Curie (Ci)",
+            "3.7 x 1010 Bq"
+          ]
+        },
+        {
+          "row_index": 5,
+          "cells": [
+            "Curie (Ci)",
+            "3.7 x 1010 Bq"
+          ]
+        }
+      ]
+    }
+  ]
+}

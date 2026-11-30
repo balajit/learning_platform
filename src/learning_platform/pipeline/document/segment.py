@@ -3004,8 +3004,10 @@ def segment_page(page, doc_units: dict | None = None,
         _lg_groups = _merged_groups
         for _lg_group, _lg_lines in _lg_groups:
             _lg_ids = {id(ln) for ln in _lg_lines}
-            # A title-only top row is structural furniture. Keep it in the
-            # normal flow while the remaining header/data grid owns the ink.
+            # Preserve the existing structural-furniture cleanup for groups
+            # that explicitly contain a one-cell top row. The inferred-grid
+            # builder no longer pulls arbitrary preceding prose, so ordinary
+            # headers and data rows do not enter this branch.
             _title_ids = set()
             if len(_lg_group.cells or []) > 1:
                 _first = list(_lg_group.cells[0] or [])
@@ -3133,7 +3135,8 @@ def segment_page(page, doc_units: dict | None = None,
                             if int(getattr(ln, 'grid_row', -1)) != _title_row
                         ]
                         _mg.cells = _mg.cells[1:]
-                        _mg.grid_rows = _mg.grid_rows[1:]
+                        _mg.grid_rows = [int(_row) - 1
+                                         for _row in _mg.grid_rows[1:]]
                         _mg.row_bands = _mg.row_bands[1:]
                         _mg.cell_spans = [
                             (r - 1, c, w) for r, c, w in _mg.cell_spans if r > 0
