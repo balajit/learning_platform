@@ -455,3 +455,38 @@ Dependency-ordered residual work:
 The residual review did not independently execute tests. Counts recorded in implementation/qualification documents remain reported results, not independently rerun results. No GitHub status/workflow entries were returned for the implementation commit; no status is not a pass.
 
 Preserve all existing constraints: native processing remains OCR-independent; no automatic chemical balancing, autonomous solving, or source correction; extraction, rendering, and scientific validation remain separate; source provenance and table ownership remain intact; and Gate F guarantees are not weakened.
+
+
+## 2026-11-30 — Commit review at 8259bdc (EQ-R13–EQ-R23)
+
+**Review:** `docs/chatgpt/reviews/equation-handling-commit-review-8259bdc-20261130.md`  
+**Reviewed commit / branch HEAD:** `8259bdc721cd878ba6bb1b31cd3e6558d6a77f96`  
+**Prior residual review:** `docs/chatgpt/reviews/equation-handling-residual-review-20261130.md`  
+**Disposition:** **NOT APPROVED FOR MERGE OR FEATURE CLOSURE.**
+
+The commit makes substantive progress:
+- EQ-R13 and EQ-R14 parser code paths appear corrected (empty groups, empty hydrate components, and non-positive hydrate coefficients are rejected).
+- EQ-R18 gains a stack check for recognized LaTeX environment begin/end tokens.
+- EQ-R19 adds static fixture counts, coverage uniqueness, and processed-status assertions.
+- EQ-R17 gains a synthetic public `emit_nodes(PageLayout)` chemistry reaction test.
+- EQ-R16's production classifier is broadened to include multi-element, charged, and phased formulas without requiring digits.
+
+The commit does not close the feature:
+- EQ-R15 remains blocking. `block_group` is generated per layout block, and keyword substring matching does not establish source-backed worked-problem membership. Cross-block prompt/equation association and inline-equation references are not demonstrated (new EQ-R20).
+- EQ-R17 remains partially addressed. The public emit test does not cover native PDF capture through canonical persistence/archive, reload, and API/Book consumers.
+- EQ-R18 remains partial. Malformed `\\begin`/`\\end` command syntax not matched by the event regex may bypass stack validation (new EQ-R21).
+- EQ-R13/R14 fixes have no direct new regression tests in `test_chemistry_profile.py`; EQ-R18 likewise has no new malformed/nested environment tests (new EQ-R22).
+- EQ-R19 remains partial. Coverage schema/outcome reconciliation and deterministic regeneration are not established; the test hard-codes the manifest's self-reported `verification.passed == 30` (new EQ-R23).
+- EQ-R16's broadened heuristic has no production regression tests for no-digit formulas/ions; neutral single-element species remain an explicit classification policy question.
+
+**New findings:**
+- EQ-R20 HIGH — Worked-problem grouping is block-scoped and lexical, fails cross-block membership, risks false positives, and omits inline equation references.
+- EQ-R21 MEDIUM — Malformed LaTeX environment command syntax can evade event tokenization and be reported valid.
+- EQ-R22 MEDIUM — Direct regression coverage is missing for the parser and environment-validator fixes.
+- EQ-R23 MEDIUM — M6 fixture evidence remains partly self-reported and lacks reproducible deterministic regeneration.
+
+**Qualification:** Repository documentation reports serial non-server 1,845 passed / 9 skipped / 14 warnings, PostgreSQL 12 passed, and fixture-focused count 30. These are reported results; they were not independently rerun in this review. GitHub returned no combined status entries and no workflow runs for `8259bdc`. The serial run is described as residual working-tree evidence, not an explicit post-commit exact-HEAD rerun; no parallel result for this commit was established. Local DB stamping at Alembic `lp007` is not proof of clean-database migration-chain reproducibility.
+
+**Required next phases:** (1) source-backed cross-block problem graph semantics and inline math references; (2) direct parser/LaTeX regression tests; (3) malformed LaTeX command rejection; (4) full native-to-canonical/archive/API integration; (5) deterministic M6 regeneration and coverage schema/outcome validation; (6) exact-HEAD serial, server, parallel, and sibling consumer qualification.
+
+This entry supersedes any implication in the prior EQ-R13–EQ-R19 review that the listed code fixes alone would be sufficient for feature closure. Preserve OCR deferral, no-auto-balancing, no-autonomous-solving, no-source-correction, provenance/table ownership, and all Gate F guarantees.
