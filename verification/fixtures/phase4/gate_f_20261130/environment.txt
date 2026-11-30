@@ -1,0 +1,10 @@
+gate=Gate F
+starting_commit=d409985e0dcfdfc8ee8ee38d43fc1bd2175d5190
+branch=feat/pdf-extraction-integrity-post-implementation
+working_tree=dirty_uncommitted_gate_f_changes
+python=3.13.15
+pytest=9.1.1
+pytest_asyncio=1.4.0
+pytest_xdist=3.8.0
+git=2.54.0 (Apple Git-157)
+server_database=local PostgreSQL 16 on localhost:5433 (credentials omitted)

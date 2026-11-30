@@ -1272,7 +1272,7 @@ def _ocr_textless_pages(
     scale = OCR_RENDER_SCALE
     max_ocr_pixels = getattr(limits, "max_ocr_pixels", None) if limits is not None else None
     max_ocr_bytes = getattr(limits, "max_ocr_bytes", None) if limits is not None else None
-    for fig in voids:
+    for region_index, fig in enumerate(voids):
         source_image = _figure_image_identity(
             page,
             fig,
@@ -1280,7 +1280,13 @@ def _ocr_textless_pages(
             image_resources=image_resources,
         )
         base_outcome = _ocr_outcome(
-            fig, "ocr_required", "unresolved", **source_image,
+            fig,
+            "ocr_required",
+            "unresolved",
+            region_discriminator=(
+                f"{region_index}:{source_image.get('source_image_reference') or 'unmatched'}"
+            ),
+            **source_image,
         )
         base_outcome["provider"] = provider_name
         base_outcome["provider_version"] = str(provider_version) if provider_version else None
@@ -1499,9 +1505,13 @@ def _ocr_outcome(
     native_coverage_area: float | None = None,
     native_coverage_ratio: float | None = None,
     render_scale: float | None = None,
+    region_discriminator: str | None = None,
 ) -> dict:
     region_id = hashlib.sha256(
-        f"{figure.bbox[0]}:{figure.bbox[1]}:{figure.bbox[2]}:{figure.bbox[3]}".encode()
+        (
+            f"{figure.bbox[0]}:{figure.bbox[1]}:{figure.bbox[2]}:{figure.bbox[3]}:"
+            f"{region_discriminator or 'default'}"
+        ).encode()
     ).hexdigest()
     return {
         "region_id": region_id,

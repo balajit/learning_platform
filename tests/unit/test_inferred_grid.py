@@ -94,7 +94,7 @@ def test_rule_edges_anchor_polluted_gutters():
     assert sorted(flat) == sorted(p for row in rows for _, _, p in row)
 
 
-def test_table_limits_refuse_excess_rows_before_reconstruction():
+def test_derived_table_rows_are_not_rejected_by_content_size_limit():
     rows = [_row(2, [0.0, 40.0], tag=f"r{i}") for i in range(4)]
 
     out = ig.infer_slots(
@@ -105,12 +105,11 @@ def test_table_limits_refuse_excess_rows_before_reconstruction():
         limits={"max_rows": 3},
     )
 
-    assert out["slots"] == []
-    assert out["resource_failure"]["limit"] == "max_rows"
-    assert out["resource_failure"]["observed"] == 4
+    assert out["slots"]
+    assert "resource_failure" not in out
 
 
-def test_table_limits_refuse_column_and_occupancy_explosion():
+def test_derived_table_columns_and_occupancy_are_not_rejected_by_content_size_limits():
     rows = [_row(5, [0.0, 20.0, 40.0, 60.0, 80.0]) for _ in range(4)]
 
     columns = ig.infer_slots(
@@ -128,8 +127,10 @@ def test_table_limits_refuse_column_and_occupancy_explosion():
         limits={"max_occupancy_cells": 3},
     )
 
-    assert columns["resource_failure"]["limit"] == "max_columns"
-    assert occupancy["resource_failure"]["limit"] == "max_occupancy_cells"
+    assert columns["slots"]
+    assert occupancy["slots"]
+    assert "resource_failure" not in columns
+    assert "resource_failure" not in occupancy
 
 
 def test_table_limits_reject_non_finite_geometry():

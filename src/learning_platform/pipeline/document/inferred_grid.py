@@ -188,20 +188,9 @@ def infer_slots(
     payload lands in exactly one slot's list (spans additionally
     recorded) — ink conservation by construction.
     """
-    max_rows = _limit(limits, "max_rows", 2_000)
-    max_columns = _limit(limits, "max_columns", 256)
-    max_cells = _limit(limits, "max_occupancy_cells", 100_000)
     max_iterations = _limit(limits, "max_iterations", 32)
     max_comparisons = _limit(limits, "max_pairwise_comparisons", 1_000_000)
-    if len(row_boxes) > max_rows:
-        return {"slots": [], "assign": [], "spans": [], "resource_failure": _unsafe(
-            "max_rows", max_rows, len(row_boxes), "preflight",
-        )}
     total_boxes = sum(len(items) for items in row_boxes)
-    if total_boxes > max_cells:
-        return {"slots": [], "assign": [], "spans": [], "resource_failure": _unsafe(
-            "max_occupancy_cells", max_cells, total_boxes, "preflight",
-        )}
     coordinates = [value for row in row_boxes for x0, x1, _ in row for value in (x0, x1)]
     if any(not math.isfinite(float(value)) for value in coordinates):
         return {
@@ -269,15 +258,6 @@ def infer_slots(
     edges = [float(x_lo)] + mids + [float(x_hi)]
     slots = [(edges[i], edges[i + 1]) for i in range(len(edges) - 1)
              if edges[i + 1] > edges[i]]
-    if len(slots) > max_columns:
-        return {"slots": [], "assign": [], "spans": [], "resource_failure": _unsafe(
-            "max_columns", max_columns, len(slots), "boundary_inference",
-        )}
-    if len(row_boxes) * len(slots) > max_cells:
-        return {"slots": [], "assign": [], "spans": [], "resource_failure": _unsafe(
-            "max_occupancy_cells", max_cells, len(row_boxes) * len(slots), "occupancy",
-        )}
-
     assign: list[list[list]] = [[[] for _ in slots] for _ in row_boxes]
     spans: list[tuple[int, int, int]] = []
     for ri, items in enumerate(row_boxes):

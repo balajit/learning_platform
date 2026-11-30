@@ -208,6 +208,8 @@ def validate_document_flow(
     document_id: str,
     inventory: tuple[DocumentSourceAtom, ...],
     assignments: tuple[FlowAssignment, ...],
+    *,
+    target_ids: set[str] | None = None,
 ) -> DocumentFlowValidation:
     """Validate the complete source universe, not merely caller-supplied rows."""
     findings: list[ContractFinding] = []
@@ -218,11 +220,28 @@ def validate_document_flow(
             "authoritative source inventory contains duplicate atom identity",
         ))
     grouped: dict[str, list[FlowAssignment]] = {}
+    assignment_ids: set[str] = set()
     for item in assignments:
         grouped.setdefault(item.source_atom_id, []).append(item)
+        if item.assignment_id in assignment_ids:
+            findings.append(ContractFinding(
+                "duplicate_assignment_id", "flow assignment ID is duplicated",
+                item.source_atom_id, item.scope_id,
+            ))
+        assignment_ids.add(item.assignment_id)
         if item.document_id != document_id:
             findings.append(ContractFinding(
                 "flow_document_mismatch", "flow assignment belongs to another document",
+                item.source_atom_id, item.scope_id,
+            ))
+        if item.scope_id != "document":
+            findings.append(ContractFinding(
+                "flow_scope_mismatch", "flow assignment is outside document scope",
+                item.source_atom_id, item.scope_id,
+            ))
+        if target_ids is not None and item.target_id not in target_ids:
+            findings.append(ContractFinding(
+                "flow_target_not_found", "flow assignment target does not exist",
                 item.source_atom_id, item.scope_id,
             ))
     for atom in sorted(expected):

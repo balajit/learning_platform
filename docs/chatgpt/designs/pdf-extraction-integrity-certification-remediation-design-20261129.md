@@ -277,3 +277,19 @@ The remediation is complete only when:
 - current-head test evidence is reproducible and tier-labelled;
 - documentation, recommendations ledger, and idea ledger agree on statuses;
 - no historical report is rewritten to imply a test was run on a later commit.
+
+## 11. Gate F post-gate residual dispositions
+
+Gate F preserves the native/OCR lifecycle boundary: the native runner invokes `detect_page()` with no OCR provider, completes native capture/structure/verification/archive/completeness, and does not await downstream OCR. Gate F corrections strengthen census completeness, table failure classification, heuristic recovery semantics, enforceable resource boundaries, and source-flow referential integrity without making OCR a native prerequisite.
+
+F4 remains explicitly bounded where provider APIs materialize text/drawing collections before wrapper-level count checks. Gate F does not claim control over provider-internal allocation that the API does not expose.
+
+### Owner-directed F4 resource policy
+
+Resource protection must not discard student-usable document content. When a page exceeds the configured drawing budget, processing partitions the page into deterministic spatial subpages. Each subpage retains the original PDF page identity, partition identity, spatial bounds, source references, and ordering needed to merge canonical output without duplication or loss.
+
+Derived-table content-size controls are not refusal limits. `max_table_cells`, `max_table_rows`, and `max_table_columns` must not reject or truncate derived tables. Algorithmic watchdogs (`max_table_reconstruction_iterations` and `max_table_pairwise_comparisons`) remain protective controls; exhaustion produces explicit degraded/unresolved evidence and cannot be reported as complete.
+
+Gate F implements the application-level portion of this policy through `PageSpatialPartition` records and removal of derived-table content-size refusal checks. Provider-level drawing enumeration remains an explicit limitation because the installed PyMuPDF API exposes no clipped/budgeted `get_drawings()` call.
+
+The owner approved this PyMuPDF provider-materialization limitation as an explicit platform exception. The exception does not permit content loss, silent truncation, or false completeness; retained evidence, spatial partition metadata, and explicit watchdog outcomes remain mandatory.

@@ -26,6 +26,7 @@ from learning_platform.pipeline.document.extraction.models import (
     PageExtraction,
     PageExtractionContext,
     PageGeometry,
+    PageSpatialPartition,
     RawCharacter,
     RawDrawing,
     RawImage,
@@ -526,6 +527,7 @@ def _image_records(
     page_number: int,
     extraction_id: str,
     warnings: list[str],
+    limits=None,
 ) -> tuple[
     list[RawImage],
     list[RawImageResource],
@@ -555,6 +557,21 @@ def _image_records(
         ))
         return legacy, list(resources.values()), occurrences, tuple(coverage)
 
+    unique_keys = {
+        (list(row)[0] if isinstance(row, Sequence) and list(row)
+         and isinstance(list(row)[0], int) else -(index + 1))
+        for index, row in enumerate(rows)
+    }
+    if limits is not None and limits.max_images is not None:
+        if len(unique_keys) > limits.max_images:
+            refusal = limit_failure("max_images", limits.max_images, len(unique_keys))
+            setattr(page, "_image_resource_failure", refusal)
+            coverage.append(ExtractionCoverage(
+                facet="images", status=CoverageStatus.FAILED,
+                detail="image resource admission limit exceeded",
+            ))
+            return legacy, list(resources.values()), occurrences, tuple(coverage)
+
     info_rows: list[object] = []
     get_info = getattr(page, "get_image_info", None)
     if get_info is None:
@@ -581,6 +598,7 @@ def _image_records(
     extraction_failed = False
     resource_failures: dict[int, str] = {}
     seen_resources: set[int] = set()
+    observed_bytes = 0
     for index, row in enumerate(rows):
         values = list(row) if isinstance(row, Sequence) else []
         xref = values[0] if values and isinstance(values[0], int) else None
@@ -591,6 +609,10 @@ def _image_records(
             (item for item in info_rows if isinstance(item, Mapping) and item.get("xref") == xref),
             {},
         )
+        resource_key = xref if xref is not None else -(index + 1)
+        if resource_key in seen_resources:
+            continue
+        seen_resources.add(resource_key)
         image_bytes: str | None = None
         image_sha256: str | None = None
         image_format: str | None = None
@@ -606,8 +628,20 @@ def _image_records(
                 extracted = extract_image(xref) or {}
                 data = extracted.get("image") if isinstance(extracted, Mapping) else None
                 if isinstance(data, bytes):
-                    image_bytes = base64.b64encode(data).decode("ascii")
-                    image_sha256 = hashlib.sha256(data).hexdigest()
+                    if (
+                        limits is not None
+                        and limits.max_image_bytes is not None
+                        and observed_bytes + len(data) > limits.max_image_bytes
+                    ):
+                        failure = json.dumps(limit_failure(
+                            "max_image_bytes",
+                            limits.max_image_bytes,
+                            observed_bytes + len(data),
+                        ), sort_keys=True)
+                    else:
+                        image_bytes = base64.b64encode(data).decode("ascii")
+                        image_sha256 = hashlib.sha256(data).hexdigest()
+                        observed_bytes += len(data)
                 else:
                     failure = "image_payload_unavailable"
                 if isinstance(extracted, Mapping):
@@ -624,10 +658,6 @@ def _image_records(
         if failure is not None and xref is not None:
             resource_failures[xref] = failure
         resource_info = dict(info) if isinstance(info, Mapping) else {}
-        resource_key = xref if xref is not None else -(index + 1)
-        if resource_key in seen_resources:
-            continue
-        seen_resources.add(resource_key)
         legacy.append(RawImage(
             xref=xref,
             smask=smask,
@@ -742,6 +772,54 @@ def _image_records(
     return legacy, list(resources.values()), occurrences, tuple(coverage)
 
 
+def _drawing_spatial_partitions(
+    drawings: list[RawDrawing],
+    page_number: int,
+    limit: int | None,
+) -> tuple[PageSpatialPartition, ...]:
+    """Partition retained drawings for bounded downstream page work."""
+    if limit is None or limit <= 0 or len(drawings) <= limit:
+        return ()
+    ordered = sorted(
+        (
+            drawing for drawing in drawings
+            if drawing.bbox is not None
+        ),
+        key=lambda drawing: (
+            float(drawing.bbox[1]), float(drawing.bbox[0]),
+            drawing.source_reference.stable_id,
+        ),
+    )
+    partitions: list[PageSpatialPartition] = []
+    for ordinal, start in enumerate(range(0, len(ordered), limit)):
+        group = ordered[start:start + limit]
+        if not group:
+            continue
+        bbox = (
+            min(float(item.bbox[0]) for item in group),
+            min(float(item.bbox[1]) for item in group),
+            max(float(item.bbox[2]) for item in group),
+            max(float(item.bbox[3]) for item in group),
+        )
+        references = tuple(
+            item.source_reference.stable_id for item in group
+        )
+        partition_id = hashlib.sha256(_canonical({
+            "page": page_number,
+            "ordinal": ordinal,
+            "bbox": bbox,
+            "source_references": references,
+        }).encode("utf-8")).hexdigest()
+        partitions.append(PageSpatialPartition(
+            partition_id=partition_id,
+            page_number=page_number,
+            ordinal=ordinal,
+            bbox=bbox,
+            source_references=references,
+        ))
+    return tuple(partitions)
+
+
 def _table_records(
     page: object,
     document_id: str,
@@ -812,14 +890,16 @@ def _table_records(
     for table_index, region in enumerate(regions):
         table = region.get("table")
         table_ref = _reference(document_id, page_number, "table", extraction_id, table_index)
-        row_count = int(region.get("rows", 0) or 0)
-        column_count = int(region.get("cols", 0) or 0)
         raw_grid: list[list[object]] = []
         table_warnings: list[str] = []
+        extraction_succeeded = False
+        row_count = int(region.get("rows", 0) or 0)
+        column_count = int(region.get("cols", 0) or 0)
         try:
             if table is None:
                 raise ValueError("table object is unavailable")
             raw_grid = list(table.extract() or [])
+            extraction_succeeded = True
         except Exception as exc:  # noqa: BLE001
             table_warnings.append(type(exc).__name__)
         native_cells = list(getattr(table, "cells", []) or [])
@@ -842,12 +922,14 @@ def _table_records(
                     "extraction_failed",
                     "geometry_inferred",
                 ]
-                if cell_box is None:
+                if not extraction_succeeded:
+                    status = "extraction_failed"
+                elif cell_box is None:
                     status = "geometry_inferred"
                 elif raw_grid and not raw_text:
                     status = "empty_source_cell" if raw_value == "" else "no_extractable_text"
                 elif not raw_grid:
-                    status = "extraction_failed"
+                    status = "no_extractable_text"
                 else:
                     status = "extracted"
                 source_references: list[SourceReference] = []
@@ -968,6 +1050,7 @@ def capture_page(
 
     image_rows, image_resources, image_occurrences, image_coverages = _image_records(
         page, document_id, page_number, "pending", warnings,
+        limits,
     )
     image_records = [json.loads(item.metadata_json) for item in image_rows]
 
@@ -1285,6 +1368,11 @@ def capture_page(
         )
         for index, row in enumerate(drawing_rows)
     )
+    spatial_partitions = _drawing_spatial_partitions(
+        list(drawing_models),
+        page_number,
+        limits.max_drawings if limits is not None else None,
+    )
 
     table_models = [
         item.model_copy(update={
@@ -1375,6 +1463,29 @@ def capture_page(
             page_number=page_number,
             recoverable=False,
         ))
+    if isinstance(getattr(page, "_image_resource_failure", None), dict):
+        limit_failures.append(ExtractionFailure(
+            code="RESOURCE_LIMIT_EXCEEDED",
+            stage="image_admission",
+            message=json.dumps(page._image_resource_failure, sort_keys=True),
+            page_number=page_number,
+            recoverable=False,
+        ))
+    for resource in image_resource_models:
+        if not resource.extraction_failure:
+            continue
+        try:
+            payload = json.loads(resource.extraction_failure)
+        except (TypeError, json.JSONDecodeError):
+            continue
+        if payload.get("code") == "RESOURCE_LIMIT_EXCEEDED":
+            limit_failures.append(ExtractionFailure(
+                code="RESOURCE_LIMIT_EXCEEDED",
+                stage="image_admission",
+                message=json.dumps(payload, sort_keys=True),
+                page_number=page_number,
+                recoverable=False,
+            ))
     observed_limits = {
         "max_text_characters": sum(
             len(char.text or "")
@@ -1390,7 +1501,6 @@ def capture_page(
             if resource.image_bytes_base64
         ),
         "max_drawings": len(drawing_models),
-        "max_table_cells": sum(len(table.cells) for table in table_models),
         "max_ocr_regions": 0,
     }
     for name, observed in observed_limits.items():
@@ -1429,6 +1539,7 @@ def capture_page(
         image_resources=tuple(image_resource_models),
         image_occurrences=tuple(image_occurrence_models),
         drawings=drawing_models,
+        spatial_partitions=spatial_partitions,
         tables=tuple(table_models),
         links=_rebind(links),
         annotations=_rebind(annotations),

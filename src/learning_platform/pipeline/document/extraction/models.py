@@ -431,6 +431,17 @@ class RawNativeObject(EvidenceModel):
     bbox_coordinate_system: CoordinateSystem = Field(default_factory=normalized_coordinate_system)
 
 
+class PageSpatialPartition(EvidenceModel):
+    """Deterministic post-provider work partition for bounded page processing."""
+
+    partition_id: str
+    page_number: int
+    ordinal: int
+    bbox: BBox
+    source_references: tuple[str, ...] = ()
+    reason: str = "drawing_budget"
+
+
 class PageExtraction(EvidenceModel):
     """Complete typed projection of one page's captured native facets."""
 
@@ -449,6 +460,7 @@ class PageExtraction(EvidenceModel):
     image_resources: tuple[RawImageResource, ...] = ()
     image_occurrences: tuple[RawImageOccurrence, ...] = ()
     drawings: tuple[RawDrawing, ...] = ()
+    spatial_partitions: tuple[PageSpatialPartition, ...] = ()
     tables: tuple[RawTable, ...] = ()
     links: tuple[RawNativeObject, ...] = ()
     annotations: tuple[RawNativeObject, ...] = ()

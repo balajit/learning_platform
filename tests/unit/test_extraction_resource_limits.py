@@ -159,26 +159,27 @@ def test_image_byte_limit_accepts_exact_and_rejects_overage() -> None:
     assert '"observed":' in failures[0].message
 
 
-def test_drawing_and_table_cell_limits_record_structured_refusals() -> None:
+def test_drawing_budget_partitions_without_dropping_drawings() -> None:
     drawing_document = pymupdf.open()
     drawing_page = drawing_document.new_page(width=100, height=100)
-    drawing_page.draw_rect(pymupdf.Rect(10, 10, 80, 80))
+    drawing_page.draw_rect(pymupdf.Rect(10, 10, 40, 40))
+    drawing_page.draw_rect(pymupdf.Rect(60, 60, 90, 90))
     try:
         drawing_limited = capture_page(
             drawing_page,
             "drawing-limit-fixture",
             1,
-            limits=ExtractionLimits(max_drawings=0),
+            limits=ExtractionLimits(max_drawings=1),
         )
     finally:
         drawing_document.close()
 
-    drawing_failures = [
-        failure for failure in drawing_limited.evidence.failures
-        if failure.code == "RESOURCE_LIMIT_EXCEEDED"
-        and "max_drawings" in failure.message
-    ]
-    assert drawing_failures
+    assert len(drawing_limited.evidence.drawings) == 2
+    assert len(drawing_limited.evidence.spatial_partitions) == 2
+    assert all(
+        partition.source_references
+        for partition in drawing_limited.evidence.spatial_partitions
+    )
 
     fixture = Path(__file__).parent / "fixtures" / "pdfs" / "synth_picture_cell.pdf"
     with pymupdf.open(fixture) as document:
@@ -189,12 +190,70 @@ def test_drawing_and_table_cell_limits_record_structured_refusals() -> None:
             limits=ExtractionLimits(max_table_cells=0),
         )
 
-    table_failures = [
-        failure for failure in table_limited.evidence.failures
-        if failure.code == "RESOURCE_LIMIT_EXCEEDED"
+    assert table_limited.evidence.tables
+    assert not any(
+        failure.code == "RESOURCE_LIMIT_EXCEEDED"
         and "max_table_cells" in failure.message
-    ]
-    assert table_failures
+        for failure in table_limited.evidence.failures
+    )
+
+
+def test_table_provider_failure_is_not_geometry_inference() -> None:
+    document = pymupdf.open()
+    page = document.new_page(width=100, height=100)
+
+    class FailedTable:
+        cells = [None]
+
+        def extract(self):
+            raise RuntimeError("provider failure")
+
+    try:
+        evidence = capture_page(
+            page,
+            "table-provider-failure",
+            1,
+            table_regions_override=[{
+                "bbox": (10.0, 10.0, 90.0, 90.0),
+                "rows": 1,
+                "cols": 1,
+                "table": FailedTable(),
+            }],
+            table_observations_override=[],
+        ).evidence
+    finally:
+        document.close()
+
+    assert evidence.tables[0].cells[0].status == "extraction_failed"
+
+
+def test_successful_empty_table_remains_distinct_from_provider_failure() -> None:
+    document = pymupdf.open()
+    page = document.new_page(width=100, height=100)
+
+    class EmptyTable:
+        cells = [None]
+
+        def extract(self):
+            return [[]]
+
+    try:
+        evidence = capture_page(
+            page,
+            "table-empty-success",
+            1,
+            table_regions_override=[{
+                "bbox": (10.0, 10.0, 90.0, 90.0),
+                "rows": 1,
+                "cols": 1,
+                "table": EmptyTable(),
+            }],
+            table_observations_override=[],
+        ).evidence
+    finally:
+        document.close()
+
+    assert evidence.tables[0].cells[0].status == "geometry_inferred"
 
 
 def test_negative_limits_are_rejected() -> None:

@@ -322,6 +322,18 @@ PIR-11 effective configuration identity and PIR-12 bounded supported-PDF classif
 
 Owner approved Gate D and authorized Gate E for PIR-13 current-head qualification, baseline comparison, runner equivalence, and status-record evidence.
 
+## 2026-11-30 — Gate F post-gate adversarial remediation result
+
+**Gate report:** `docs/chatgpt/validation/gate-f-pdf-extraction-integrity-validation-20261130.md`
+**Manifest:** `verification/fixtures/phase4/gate_f_20261130/gate_f_result_manifest.json`
+**Disposition:** **PARTIAL — F1–F7 verified with owner-approved F4 platform exception; exact final-commit qualification pending.**
+
+Native PDF processing remains OCR-independent. Focused qualification passed 294 tests with 1 skipped; the complete working-tree population passed 1,823 tests with 9 skipped and 14 warnings. F4 provider materialization is accepted as an owner-approved PyMuPDF platform limitation, and Gate F changes remain uncommitted pending exact-final-commit qualification.
+
+## 2026-11-30 — Owner-approved F4 platform limitation
+
+Owner approved accepting PyMuPDF provider-internal materialization as the bounded F4 platform limitation. Spatial partitioning and non-destructive derived-table semantics are required and implemented; no content-loss shortcut is authorized.
+
 ## 2026-11-30 — Gate E current-head qualification result
 
 **Gate report:** `docs/chatgpt/validation/gate-e-pdf-extraction-integrity-validation-20261130.md`

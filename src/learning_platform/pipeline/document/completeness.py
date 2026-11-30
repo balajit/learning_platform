@@ -177,6 +177,7 @@ def verify_completeness(
             evidence.document_id,
             tuple(source_atom_inventory or ()),
             tuple(document_flow or ()),
+            target_ids={str(node.id) for node in nodes},
         )
         if not flow_validation.valid:
             detail = "; ".join(
@@ -353,20 +354,31 @@ def verify_completeness(
                     ))
             for table in page.tables:
                 for cell in table.cells:
-                    if cell.status != "extraction_failed":
+                    if cell.status not in {"extraction_failed", "no_extractable_text"}:
                         continue
                     cell_id = (
                         f"{table.source_reference.stable_id}/cell/"
                         f"{cell.row_index}.{cell.column_index}"
                     )
-                    failed.append({
+                    record = {
                         "page": page_number,
                         "category": "table_cell",
                         "source_id": cell_id,
-                        "reason": "table cell extraction failed",
-                    })
+                        "reason": (
+                            "table cell extraction failed"
+                            if cell.status == "extraction_failed"
+                            else "table cell has no extractable text"
+                        ),
+                    }
+                    if cell.status == "extraction_failed":
+                        failed.append(record)
+                    else:
+                        unresolved.append(record)
                     page_findings.append(_finding(
-                        "table_cell_reconciliation", "failed", page_number, cell_id,
+                        "table_cell_reconciliation",
+                        "failed" if cell.status == "extraction_failed" else "unresolved",
+                        page_number,
+                        record["reason"],
                     ))
             for failure in page.failures:
                 failed.append(failure.model_dump(mode="json"))
@@ -972,10 +984,12 @@ def _resolve_node_references(
             }
         source_value = reference_index[reference.stable_id]
         representation = getattr(source_value, "text_representation", None)
-        if getattr(representation, "mapping_status", None) == "unresolved":
+        if getattr(representation, "mapping_status", None) in {
+            "heuristic_recovery", "unresolved",
+        }:
             return {
                 "status": "unresolved",
-                "reason": "source text mapping is unresolved or lossy",
+                "reason": "source text mapping is heuristic, unresolved, or lossy",
                 "references": tuple(references),
                 "transformation_ids": tuple(
                     metadata.get("extraction_transformation_ids", ()) or ()
@@ -1180,8 +1194,23 @@ def _reconcile_native_census(
     mean that category was not observed by the census and are not coerced to
     zero.
     """
-    if not native_census:
+    if native_census is None:
         return []
+    if not native_census and evidence.page_count == 0:
+        return []
+    if not native_census:
+        return [
+            {
+                "scope": f"page:{page_number}",
+                "page": page_number,
+                "native_category": "page",
+                "archive_category": "page",
+                "observed": 0,
+                "expected": 1,
+                "disposition": "unexplained_mismatch",
+            }
+            for page_number in range(1, evidence.page_count + 1)
+        ]
     pages = {page.page_number: page for page in evidence.pages}
     records: list[dict[str, Any]] = []
     census_pages = set(native_census)

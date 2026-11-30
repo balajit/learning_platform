@@ -249,7 +249,10 @@ def test_runner_ocr_region_limit_below_exact_and_over(tmp_path, monkeypatch) -> 
     document.save(pdf)
     document.close()
 
+    seen_ocr: list[object] = []
+
     def fake_detect(layout, _page, **_kwargs):
+        seen_ocr.append(_kwargs.get("ocr"))
         layout.ocr_region_outcomes = [{
             "region_id": "ocr-limit-region",
             "bbox": [1.0, 1.0, 20.0, 20.0],
@@ -324,6 +327,7 @@ def test_runner_ocr_region_limit_below_exact_and_over(tmp_path, monkeypatch) -> 
     assert '"configured": 0' in failures[0]["message"]
     assert '"observed": 1' in failures[0]["message"]
     assert failures[0]["recoverable"] is False
+    assert seen_ocr == [None, None, None]
 
 
 def test_detect_marks_math_and_confirms_grids() -> None:
@@ -665,6 +669,29 @@ def test_ocr_occurrence_matcher_preserves_repeated_resource_and_refuses_ambiguit
     )
     assert ambiguous["source_image_reference"] is None
     assert ambiguous["source_image_resource_reference"] is None
+
+
+def test_ocr_region_identity_disambiguates_duplicate_bounding_boxes() -> None:
+    from learning_platform.pipeline.document.detect import _ocr_outcome
+
+    figure = type("Figure", (), {"bbox": (10.0, 10.0, 90.0, 90.0)})()
+    first = _ocr_outcome(
+        figure,
+        "ocr_required",
+        "unresolved",
+        region_discriminator="0:occurrence-a",
+    )
+    second = _ocr_outcome(
+        figure,
+        "ocr_required",
+        "unresolved",
+        region_discriminator="1:occurrence-b",
+    )
+
+    assert first["region_id"] != second["region_id"]
+    assert first["transformations"][0]["transformation_id"] != (
+        second["transformations"][0]["transformation_id"]
+    )
 
 
 def test_ocr_provider_and_policy_metadata_survive_archive_reload(tmp_path) -> None:

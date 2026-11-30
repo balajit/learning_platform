@@ -31,6 +31,7 @@ from learning_platform.pipeline.document.extraction import (
     RawTextBlock,
     RawWord,
     SourceReference,
+    TextRepresentation,
     TextTransformation,
     build_extraction_archive,
 )
@@ -393,12 +394,113 @@ def test_empty_successful_native_census_has_no_comparable_categories() -> None:
         [PageLayout(page_no=1)],
         [],
         archive=build_extraction_archive(evidence),
-        native_census={},
+        native_census={1: {}},
         native_census_status="succeeded",
     )
 
     assert report.certification_status == CertificationStatus.CERTIFIED
     assert report.census_reconciliation == []
+
+
+def test_empty_native_census_without_page_accounting_blocks_certification() -> None:
+    evidence = DocumentExtraction(document_id="doc-1", page_count=1, pages=(_page(),))
+    report = verify_completeness(
+        evidence,
+        [PageLayout(page_no=1)],
+        [],
+        archive=build_extraction_archive(evidence),
+        native_census={},
+        native_census_status="succeeded",
+    )
+
+    assert report.certification_status != CertificationStatus.CERTIFIED
+    assert any(
+        item["invariant"] == "native_census_reconciliation"
+        for item in report.findings
+    )
+
+
+def test_multi_page_census_missing_one_page_blocks_certification() -> None:
+    evidence = DocumentExtraction(
+        document_id="doc-1", page_count=2, pages=(_page(1), _page(2)),
+    )
+    report = verify_completeness(
+        evidence,
+        [PageLayout(page_no=1), PageLayout(page_no=2)],
+        [],
+        archive=build_extraction_archive(evidence),
+        native_census={1: {}},
+        native_census_status="succeeded",
+    )
+
+    assert report.certification_status != CertificationStatus.CERTIFIED
+    assert any(item.get("page") == 2 for item in report.failed_elements)
+
+
+def test_zero_page_document_can_certify_explicit_empty_census() -> None:
+    evidence = DocumentExtraction(document_id="doc-1", page_count=0, pages=())
+    report = verify_completeness(
+        evidence,
+        [],
+        [],
+        archive=build_extraction_archive(evidence),
+        native_census={},
+        native_census_status="succeeded",
+    )
+
+    assert report.certification_status == CertificationStatus.CERTIFIED
+
+
+def test_heuristic_text_recovery_is_not_certified_as_native() -> None:
+    page = _page()
+    span_reference = SourceReference(
+        document_id="doc-1", page_number=1, element_type="span",
+        native_position=(0,), extraction_id=page.extraction_id,
+    )
+    span = RawSpan(
+        text="recovered",
+        source_reference=span_reference,
+        text_representation=TextRepresentation(
+            raw_text="recovered",
+            normalized_text="recovered",
+            display_text="recovered",
+            mapping_status="heuristic_recovery",
+        ),
+    )
+    line = RawLine(
+        spans=(span,),
+        source_reference=SourceReference(
+            document_id="doc-1", page_number=1, element_type="line",
+            native_position=(0,), extraction_id=page.extraction_id,
+        ),
+    )
+    block = RawTextBlock(
+        lines=(line,),
+        source_reference=SourceReference(
+            document_id="doc-1", page_number=1, element_type="text_block",
+            native_position=(0,), extraction_id=page.extraction_id,
+        ),
+    )
+    evidence = DocumentExtraction(
+        document_id="doc-1", page_count=1,
+        pages=(page.model_copy(update={"text_blocks": (block,)}),),
+    )
+    node = DocumentNode(
+        page=1,
+        metadata={"extraction_source_references": [span_reference.stable_id]},
+        content=Paragraph(),
+    )
+    report = verify_completeness(
+        evidence,
+        [PageLayout(page_no=1)],
+        [node],
+        archive=build_extraction_archive(evidence),
+        native_census={1: {"text_blocks": 1, "text_lines": 1, "text_spans": 1}},
+        native_census_status="succeeded",
+    )
+
+    assert report.certification_status != CertificationStatus.CERTIFIED
+    assert any("heuristic" in item["reason"] for item in report.unresolved_elements)
 
 
 def test_required_table_and_image_item_failures_block_certification() -> None:

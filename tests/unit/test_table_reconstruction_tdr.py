@@ -149,7 +149,38 @@ def test_document_flow_validates_authoritative_universe_and_completeness() -> No
         source_atom_inventory=inventory, document_flow=assignments,
     )
     assert report.certification_status in {CertificationStatus.CERTIFIED, CertificationStatus.NOT_CERTIFIED}
-    assert not any(item["invariant"] == "document_source_atom_flow" for item in report.findings)
+    assert any(item["invariant"] == "document_source_atom_flow" for item in report.findings)
+
+
+def test_document_flow_rejects_duplicate_scope_and_missing_targets() -> None:
+    inventory = (DocumentSourceAtom("atom-1", 1, "text_run"),)
+    duplicate = FlowAssignment(
+        "same-assignment", "doc-1", "atom-1", "document", "ordinary_flow", "target-1",
+    )
+    invalid = validate_document_flow(
+        "doc-1",
+        inventory,
+        (duplicate, duplicate),
+        target_ids={"target-2"},
+    )
+
+    codes = {finding.code for finding in invalid.findings}
+    assert not invalid.valid
+    assert {"duplicate_assignment_id", "flow_target_not_found"} <= codes
+
+    scope_invalid = validate_document_flow(
+        "doc-1",
+        inventory,
+        (FlowAssignment(
+            "scope-assignment", "doc-1", "atom-1", "page:1",
+            "ordinary_flow", "target-1",
+        ),),
+        target_ids={"target-1"},
+    )
+    assert any(
+        finding.code == "flow_scope_mismatch"
+        for finding in scope_invalid.findings
+    )
 
 
 def test_candidate_admission_bounds_application_retention_and_distinguishes_provider_failure() -> None:
@@ -520,7 +551,7 @@ def test_real_pdf_borderless_wrapped_table_pipeline(tmp_path) -> None:
     report = verify_completeness(
         evidence, [layout], [DocumentNode.model_validate(node) for node in nodes],
         archive=archive,
-        native_census={}, native_census_status="succeeded",
+        native_census={1: {}}, native_census_status="succeeded",
         source_atom_inventory=inventory, document_flow=flow,
     )
     assert report.certification_status is CertificationStatus.CERTIFIED, report.findings
@@ -530,7 +561,7 @@ def test_real_pdf_borderless_wrapped_table_pipeline(tmp_path) -> None:
         return verify_completeness(
             evidence, [layout], [DocumentNode.model_validate(node) for node in nodes],
             archive=archive,
-            native_census={}, native_census_status="succeeded",
+            native_census={1: {}}, native_census_status="succeeded",
             source_atom_inventory=inventory, document_flow=mutated_flow,
         )
 

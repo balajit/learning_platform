@@ -1,0 +1,67 @@
+{
+  "gate": "Gate F",
+  "status": "verified_owner_accepted_f4_exception_pending_commit",
+  "starting_commit": "d409985e0dcfdfc8ee8ee38d43fc1bd2175d5190",
+  "branch": "feat/pdf-extraction-integrity-post-implementation",
+  "working_tree": "dirty_uncommitted_gate_f_changes",
+  "focused": {
+    "passed": 283,
+    "skipped": 1,
+    "warnings": 7,
+    "failed": 0,
+    "raw_output": "verification/fixtures/phase4/gate_f_20261130/focused_current.txt",
+    "sha256": "07f9aee387a913a9e86f3f0ed43a88e92a96e5c9c11329211eaf67cdd37eb8e7"
+  },
+  "full_working_tree": {
+    "passed": 1823,
+    "skipped": 9,
+    "warnings": 14,
+    "failed": 0,
+    "duration_seconds": 318.95,
+    "raw_output": "verification/fixtures/phase4/gate_f_20261130/full_serial_current.txt",
+    "environment": "verification/fixtures/phase4/gate_f_20261130/environment.txt",
+    "sha256": "fae417bedfe29cb794a088a7da23ea7761ec895cf4adc432df9aba33fa84e2cf"
+  },
+  "full_xdist": {
+    "passed": 1823,
+    "skipped": 9,
+    "warnings": 21,
+    "failed": 0,
+    "workers": 2,
+    "duration_seconds": 176.85,
+    "raw_output": "verification/fixtures/phase4/gate_f_20261130/full_xdist_current.txt",
+    "sha256": "ae3e423b94343ff739cb19af98c3f16ce115e2faa3ee13b90ec8e6ef50b0c8a2"
+  },
+  "full_xdist_final": {
+    "passed": 1823,
+    "skipped": 9,
+    "warnings": 21,
+    "failed": 0,
+    "workers": 2,
+    "duration_seconds": 176.22,
+    "raw_output": "verification/fixtures/phase4/gate_f_20261130/full_xdist_final.txt",
+    "sha256": "51cd8f99daa212793ef5f991690b4565b46aa93cf5f92f68be9728ae1d99f736"
+  },
+  "serial_xdist_equivalence": {
+    "status": "pass_skip_failure_population_equivalent",
+    "serial": {"passed": 1823, "skipped": 9, "failed": 0},
+    "xdist": {"passed": 1823, "skipped": 9, "failed": 0},
+    "warning_count_differs": true
+  },
+  "prechange_focused_baseline": {
+    "passed": 264,
+    "skipped": 1,
+    "warnings": 6,
+    "sha256": "385ba2ded3e58ed6d6957daea4ed3a480412a9ec514394a5151b7eaeafe30201"
+  },
+  "finding_status": {
+    "F1": "VERIFIED",
+    "F2": "VERIFIED",
+    "F3": "VERIFIED",
+    "F4": "VERIFIED_OWNER_APPROVED_PYMUPDF_PROVIDER_MATERIALIZATION_EXCEPTION",
+    "F5": "VERIFIED",
+    "F6": "VERIFIED_DEFERRED_OCR_BOUNDARY",
+    "F7": "VERIFIED_NATIVE_CONFIGURATION_BOUNDED_OCR_SCOPE"
+  },
+  "next_action": "Owner-authorized Gate F commit and exact-final-commit qualification"
+}
