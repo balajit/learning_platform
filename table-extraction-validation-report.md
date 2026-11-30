@@ -91,7 +91,7 @@ The remediation does not change the existing unsupported nested/cross-page/shade
 
 ## Status
 
-The defect-specific acceptance criteria are **VERIFIED** for the reproduced fixture and qualified scope. The repository changes are **uncommitted** and have not been pushed.
+The defect-specific acceptance criteria are **VERIFIED** for the reproduced fixture and qualified scope. At the time this report was first written, the changes were uncommitted. They were subsequently committed and pushed in `f33d92e52329bb6709c97a59123b035c2123d98d`; see the repository/evidence reconciliation below.
 
 ## Repository and evidence reconciliation (2026-11-30)
 
