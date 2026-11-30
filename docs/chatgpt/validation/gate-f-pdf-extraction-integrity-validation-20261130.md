@@ -5,10 +5,11 @@
 **Implementation commit:** `341b225392410a6d86a5c723d72c01c9f8978f47`
 **Qualification commit:** `341b225392410a6d86a5c723d72c01c9f8978f47`
 **Working tree at implementation qualification:** dirty before commit; implementation commit is now recorded
+**Execution strategy:** most individual Gate F checks were run serially; xdist was introduced only for final aggregate verification at the owner's request
 
 ## 1. Disposition
 
-**VERIFIED WITH OWNER-APPROVED F4 EXCEPTION — F1–F7 are verified for the exercised scope. F4’s PyMuPDF provider-materialization limitation is explicitly accepted as a platform limitation. Exact-commit qualification remains pending because Gate F changes are uncommitted.**
+**VERIFIED WITH OWNER-APPROVED F4 EXCEPTION — F1–F7 are verified for the exercised scope. F4’s PyMuPDF provider-materialization limitation is explicitly accepted as a platform limitation. Most individual F-gate checks were executed serially; xdist was used only in the final aggregate verification at the owner's request. The historical dirty-worktree/commit relationship remains as recorded in the raw evidence and is not changed by this documentation update.**
 
 ## 2. Completion inventory
 
@@ -22,15 +23,22 @@
 | F6 OCR deferral/identity | VERIFIED | Native runner passes `ocr=None`; duplicate bbox OCR identity test; no native OCR integration |
 | F7 effective configuration | VERIFIED/BOUNDED | Existing Gate D manifest identity/configuration tests; OCR model digest remains deferred downstream scope |
 | Focused Gate F qualification | VERIFIED | `gate_f_20261130/focused_current.txt`: 283 passed, 1 skipped, 7 warnings |
-| Complete serial qualification | VERIFIED for dirty working tree | 1,823 passed, 9 skipped, 14 warnings, 0 failed in 318.95 seconds |
-| Complete xdist qualification | VERIFIED for local equivalence | 1,823 passed, 9 skipped, 21 warnings, 0 failed in 176.85 seconds |
-| Exact implementation-commit qualification | VERIFIED | Full serial/xdist qualification ran against the implementation tree committed as `341b225392410a6d86a5c723d72c01c9f8978f47` |
+| Individual Gate F checks | PRIMARILY SERIAL | Most individual F-gate checks were executed serially; see the verified gate/test reports for their exact populations. |
+| Final aggregate serial qualification | VERIFIED for recorded working tree | 1,823 passed, 9 skipped, 14 warnings, 0 failed in 318.95 seconds |
+| Final aggregate xdist verification | SUPPLEMENTARY; owner-requested final run | 1,823 passed, 9 skipped, 21 warnings, 0 failed in 176.85 seconds |
+| Serial/xdist comparison | AGGREGATE COUNTS ONLY | Pass/skip/failure totals match; this does not establish per-test outcome equivalence. Warning totals differ. |
 
-## 3. Lifecycle confirmation
+## 3. Execution strategy and interpretation
+
+Most individual Gate F checks were run serially during the gate work. xdist was not the routine execution mode for the individual gates; it was introduced only for the final aggregate verification at the owner's request. The final xdist run is supplementary execution-mode evidence, not a substitute for the serial gate evidence and not a reason to downgrade serial gate qualification.
+
+The serial and xdist summaries have matching aggregate passed/skipped/failed counts. Aggregate equality alone does not prove per-test equivalence, ordering equivalence, or identical warning behavior. No per-test serial/xdist equivalence claim is made unless supported by test-ID-level reports.
+
+## 4. Lifecycle confirmation
 
 Native PDF processing reaches capture, segmentation, detection with no OCR provider, resolution, verification, archive binding, completeness, and attach persistence without waiting for OCR. Gate F does not move OCR earlier or make OCR mandatory.
 
-## 4. Evidence
+## 5. Evidence
 
 - Focused raw output: `verification/fixtures/phase4/gate_f_20261130/focused_current.txt`
 - Focused SHA-256: `07f9aee387a913a9e86f3f0ed43a88e92a96e5c9c11329211eaf67cdd37eb8e7`
@@ -41,8 +49,8 @@ Native PDF processing reaches capture, segmentation, detection with no OCR provi
 - Review: `docs/chatgpt/reviews/pdf-extraction-integrity-gate-f-adversarial-review-20261130.md`
 - Remediation: `docs/chatgpt/reviews/pdf-extraction-integrity-gate-f-remediation-20261130.md`
 
-## 5. Outstanding work
+## 6. Outstanding work
 
 1. The owner-approved F4 PyMuPDF provider-materialization exception remains documented and bounded; no untracked F4 defect remains.
-2. The implementation qualification is tied to commit `341b225392410a6d86a5c723d72c01c9f8978f47`; documentation-only finalization remains separate.
+2. Preserve the distinction between the implementation commit `341b225392410a6d86a5c723d72c01c9f8978f47` and later documentation-only commits. Do not infer that every individual gate ran on the final documentation commit.
 3. Deferred OCR model artifact identity remains downstream OCR scope, not a native PDF completion prerequisite.
