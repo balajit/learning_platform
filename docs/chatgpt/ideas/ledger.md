@@ -425,3 +425,33 @@ The current pipeline has geometry-aware math tokenization, a symbol registry, ex
 - EQ-007 MEDIUM — structural parsing is not scientific correctness validation (dimensional, atom/charge balance, algebraic equivalence).
 
 These are review findings and proposed work, not verified defects in every input path and not implementation claims. Existing table topology, provenance, completeness, archive, and OCR-deferral invariants remain in force. No production implementation or tests were authorized by this documentation baseline. All seven items remain PLANNED pending source inventory, owner approval, implementation, and qualification.
+
+
+## 2026-11-30 — Residual scientific equation handling review (EQ-R13–EQ-R19)
+
+**Review:** `docs/chatgpt/reviews/equation-handling-residual-review-20261130.md`  
+**Reviewed branch/HEAD:** `feat/math-equation-handling` / `054c2a6e2bd752003ea41fb1050a304c804c182a`  
+**Implementation remediation commit reviewed:** `89d0881e4fd826f55c0446567cf141a0a7622c02`  
+**Disposition:** **NOT APPROVED FOR MERGE OR FEATURE CLOSURE.**
+
+Luna's R1–R5 remediation materially improves the implementation, but the residual adversarial review identifies seven further findings. This section supersedes earlier statements that R1–R5/R6 are fully closed for feature acceptance; historical execution/test counts remain historical reported evidence and must not be read as closure of these residual defects.
+
+- EQ-R13 HIGH — Empty formula groups can be parsed and undermine reaction-balance validation.
+- EQ-R14 HIGH — Zero hydrate-component multipliers are not consistently rejected; empty hydrate components may be silently filtered.
+- EQ-R15 HIGH — Production emission creates problem graphs without establishing worked-problem boundaries.
+- EQ-R16 HIGH — Production chemistry classification uses a digit-presence heuristic and misses valid formulas/ions without digits.
+- EQ-R17 HIGH — Current integration tests do not establish the complete native-PDF-to-canonical production path; sibling consumer evidence needs exact-revision reconciliation.
+- EQ-R18 MEDIUM — LaTeX validation checks environment names but not ordered pairing/nesting.
+- EQ-R19 MEDIUM — M6 fixture and source-coverage claims are not fully enforced by automated assertions.
+
+Dependency-ordered residual work:
+1. R1a: close chemistry empty-group and hydrate-multiplier correctness (EQ-R13/R14).
+2. R2/R4a: define evidence-backed worked-problem boundaries (EQ-R15).
+3. R3a: validate LaTeX environment pairing/nesting (EQ-R18).
+4. R4a: replace digit heuristic and establish native-to-canonical integration (EQ-R16/R17).
+5. R5a: mechanically reconcile all fixture and source-coverage claims (EQ-R19).
+6. R6a: qualify exact final HEAD and reconcile sibling consumer evidence.
+
+The residual review did not independently execute tests. Counts recorded in implementation/qualification documents remain reported results, not independently rerun results. No GitHub status/workflow entries were returned for the implementation commit; no status is not a pass.
+
+Preserve all existing constraints: native processing remains OCR-independent; no automatic chemical balancing, autonomous solving, or source correction; extraction, rendering, and scientific validation remain separate; source provenance and table ownership remain intact; and Gate F guarantees are not weakened.
