@@ -186,9 +186,9 @@ The original TDR-01–TDR-10 historical result remains preserved above; this ent
 
 The reproduced first-row merge and final-row duplication correction is verified for the named regression fixtures and reported test scope. The committed correction fixes the observed row-coordinate mismatch. The fixture identifiers are test-only labels, not platform concepts. The semantic purpose and source-backed correctness of the `pre_row` mapping remain unestablished.
 
-A subsequent source review identified three broader P1 requirements not covered by the DD/FF fixture:
+A subsequent source review identified three broader P1 requirements not covered by the initial row-integrity regression fixtures:
 
-- **RV-08 — Residual occupancy heuristic:** `segment.py` still removes a first row when it has one populated cell and the next row has at least two. This can delete legitimate sparse data or section rows. Require explicit structural evidence; preserve ambiguous rows; update all row-aligned metadata atomically.
+- **RV-08 — Residual occupancy heuristic:** `segment.py` still removes a first row when it has one populated cell and the next row has at least two. This can delete legitimate sparse rows, section/grouping rows, or ordinary one-cell rows. Require explicit source-backed structural evidence; preserve ambiguous rows; update all row-aligned metadata atomically.
 - **RV-09 — Geometric admission is not ownership:** the original-group extent constraint in `table_builder.py` is necessary but insufficient. Require source/block identity, region and row-band compatibility, no competing owner, and exactly-once admission.
 - **RV-10 — Local uniqueness is not source partition:** inventory source lines before cleanup and prove exactly one canonical/flow/unresolved/failure disposition through archive reload and completeness. Reject dropped, duplicate, foreign, orphan-cache, and archive-identity mutations.
 
