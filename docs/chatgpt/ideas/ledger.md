@@ -175,3 +175,34 @@ The owner authorized committing this review/ledger update. This documentation co
 The authorized remediation is **VERIFIED** for all seven findings. Independent provider-text/alignment evidence now traverses the production fusion seam; the borderless fixture traverses capture through archive-backed completeness; wrapped descriptions are body-row cells with quantity/price ownership; production attach passes captured inventory and emitted flow into completeness; row/column confidence derives from boundary evidence or is unavailable; T09/T18 matrix claims are semantic and validated; and real nested, cross-page, shaded/no-stroke, and scanned-image-only sources remain explicit non-success outcomes. The focused, table/document, and document/completeness selections passed 11, 108, and 213 tests respectively (one expected document skip). The fast non-server run remains a bounded qualification with the same approved 16-node residual failure set; current raw output and the exact remediation manifest are retained under `verification/fixtures/phase4/tdr_20261129/`.
 
 The original TDR-01–TDR-10 historical result remains preserved above; this entry closes only the seven authorized review findings and does not expand R5 or unsupported scope.
+
+
+## 2026-11-30 — Follow-up adversarial review of matrixed table row ownership
+
+**Reviewed revision:** `f33d92e52329bb6709c97a59123b035c2123d98d`  
+**Review artifact:** `docs/chatgpt/designs/table-structure-reconstruction-gap-review-20261129.md` §12
+
+### Disposition
+
+The DD/FF first-row merge and final-row duplication correction is verified for the reproduced fixture and reported test scope. The committed correction fixes the observed row-coordinate mismatch and retains the two-tier-header compatibility behavior.
+
+A subsequent source review identified three broader P1 requirements not covered by the DD/FF fixture:
+
+- **RV-08 — Residual occupancy heuristic:** `segment.py` still removes a first row when it has one populated cell and the next row has at least two. This can delete legitimate sparse data or section rows. Require explicit structural evidence; preserve ambiguous rows; update all row-aligned metadata atomically.
+- **RV-09 — Geometric admission is not ownership:** the original-group extent constraint in `table_builder.py` is necessary but insufficient. Require source/block identity, region and row-band compatibility, no competing owner, and exactly-once admission.
+- **RV-10 — Local uniqueness is not source partition:** inventory source lines before cleanup and prove exactly one canonical/flow/unresolved/failure disposition through archive reload and completeness. Reject dropped, duplicate, foreign, orphan-cache, and archive-identity mutations.
+
+### Required interpretation
+
+- RV-08–RV-10 are OPEN; no implementation or verification is claimed.
+- Preserve the DD/FF correction, RV-01–RV-07 results, and genuine two-tier-header compatibility.
+- Do not remove `pre_row` as a shortcut for RV-08.
+- Do not treat geometric containment as source ownership.
+- Do not permit cached matrix cells to create canonical content without source-line provenance.
+- Keep ambiguous or unsupported content explicit and non-successful.
+- Validation results remain historical pre-commit evidence; the commit itself is not a test rerun.
+- This review does not authorize unrelated refactoring, new dependencies, nested/cross-page support, or R5 qualification.
+
+### Next action
+
+Luna's next bounded implementation should use the atomic acceptance criteria in the design review §12 and `table-extraction-remediation.md`. The implementation prompt should refer to these repository documents rather than duplicate their requirements.
