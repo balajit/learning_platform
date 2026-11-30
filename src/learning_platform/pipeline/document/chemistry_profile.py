@@ -145,6 +145,8 @@ class _FormulaParser:
             char = self.source[self.index]
             if closing and char == closing:
                 self.index += 1
+                if not result:
+                    raise ChemistryParseError("empty-group")
                 return result
             if char in "([":
                 self.index += 1
@@ -214,8 +216,8 @@ def parse_formula(source: str) -> ChemistryFormula:
         if coefficient_match:
             value = value[coefficient_match.end():]
         value = value.translate(_SUBSCRIPT_TRANSLATION)
-        hydrates = tuple(part for part in re.split(r"[·.]", value) if part)
-        if not hydrates:
+        hydrates = tuple(re.split(r"[·.]", value))
+        if not hydrates or any(not part for part in hydrates):
             raise ChemistryParseError("empty-formula")
         total: Counter[str] = Counter()
         isotope = None
@@ -236,9 +238,11 @@ def parse_formula(source: str) -> ChemistryFormula:
             )
             if hydrate_coefficient_match:
                 part = part[hydrate_coefficient_match.end():]
-            if hydrate_coefficient > _MAX_COUNT:
+            if hydrate_coefficient <= 0 or hydrate_coefficient > _MAX_COUNT:
                 raise ChemistryParseError("hydrate-coefficient-out-of-range")
             parsed_part = _FormulaParser(part).sequence()
+            if not parsed_part:
+                raise ChemistryParseError("empty-hydrate-component")
             total.update({key: value * hydrate_coefficient for key, value in parsed_part.items()})
         return ChemistryFormula(
             source=original,

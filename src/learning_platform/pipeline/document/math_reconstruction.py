@@ -137,9 +137,18 @@ def validate_latex_projection(latex: str) -> dict[str, object]:
             "status": "invalid",
             "diagnostics": [f"unsupported-command:{item}" for item in unsupported],
         }
-    environments = set(re.findall(r"\\(?:begin|end)\{([^{}]+)\}", value))
-    if not environments.issubset({"aligned", "cases", "matrix", "vmatrix", "system"}):
+    environment_events = re.findall(r"\\(begin|end)\{([^{}]+)\}", value)
+    allowed_environments = {"aligned", "cases", "matrix", "vmatrix", "system"}
+    if any(name not in allowed_environments for _, name in environment_events):
         return {"status": "invalid", "diagnostics": ["unsupported-environment"]}
+    stack: list[str] = []
+    for event, name in environment_events:
+        if event == "begin":
+            stack.append(name)
+        elif not stack or stack.pop() != name:
+            return {"status": "invalid", "diagnostics": ["unbalanced-environment"]}
+    if stack:
+        return {"status": "invalid", "diagnostics": ["unbalanced-environment"]}
     return {"status": "valid", "diagnostics": []}
 
 

@@ -22,7 +22,7 @@
   },
   "verification": {
     "command": "pytest -o addopts='' -q tests/unit/test_adhu_equation_fixture.py tests/unit/test_math_contracts.py tests/unit/test_chemistry_profile.py tests/unit/test_problem_graph.py",
-    "passed": 24,
+    "passed": 30,
     "warnings": 1,
     "json_validation": "passed"
   },

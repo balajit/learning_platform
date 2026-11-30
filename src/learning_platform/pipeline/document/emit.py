@@ -338,28 +338,43 @@ def emit_nodes(layout: PageLayout) -> list[dict]:
 
 def _attach_problem_solution_metadata(nodes: list[dict]) -> None:
     """Attach observed, relationship-free problem steps to the first content node."""
-    steps: list[ProblemStep] = []
+    groups: dict[str, list[tuple[int, dict]]] = {}
     for index, node in enumerate(nodes):
         content = node.get("content", {})
         if content.get("type") not in {"paragraph", "equation"}:
             continue
-        metadata = node.get("metadata", {})
-        references = tuple(metadata.get("source_references", ()) or ())
-        steps.append(ProblemStep(
-            step_id=str(node.get("id") or f"emitted-step-{index}"),
-            order=index,
-            kind="equation" if content.get("type") == "equation" else "prose",
-            source_references=references,
-            equation_references=(str(node["id"]),)
-            if content.get("type") == "equation" and node.get("id") else (),
-            content=str(content.get("latex") or content.get("text") or ""),
-            status="observed" if references else "unresolved",
-            diagnostics=() if references else ("missing-source-reference",),
-        ))
-    if not steps:
-        return
-    solution = build_problem_solution(steps)
-    nodes[0].setdefault("metadata", {})["problem_solution"] = solution.to_dict()
+        group = str(node.get("metadata", {}).get("block_group") or f"node-{index}")
+        groups.setdefault(group, []).append((index, node))
+    for group_nodes in groups.values():
+        group_text = " ".join(
+            str(node.get("content", {}).get("text")
+                or node.get("content", {}).get("latex") or "")
+            for _, node in group_nodes
+        ).casefold()
+        if not any(marker in group_text for marker in (
+            "example", "worked", "solution", "given", "find", "calculate",
+            "solve", "substitute", "therefore",
+        )):
+            continue
+        steps: list[ProblemStep] = []
+        for index, node in group_nodes:
+            content = node.get("content", {})
+            metadata = node.get("metadata", {})
+            references = tuple(metadata.get("source_references", ()) or ())
+            steps.append(ProblemStep(
+                step_id=str(node.get("id") or f"emitted-step-{index}"),
+                order=index,
+                kind="equation" if content.get("type") == "equation" else "prose",
+                source_references=references,
+                equation_references=(str(node["id"]),)
+                if content.get("type") == "equation" and node.get("id") else (),
+                content=str(content.get("latex") or content.get("text") or ""),
+                status="observed" if references else "unresolved",
+                diagnostics=() if references else ("missing-source-reference",),
+            ))
+        if steps:
+            solution = build_problem_solution(steps)
+            group_nodes[0][1].setdefault("metadata", {})["problem_solution"] = solution.to_dict()
 
 
 def _block_provenance(block: Block) -> tuple[list[str], list[str]]:
@@ -2829,7 +2844,12 @@ def _math_reconstruction_result(ln):
             chemistry_classification = "chemistry_reaction"
         else:
             formula = parse_formula(source_text)
-            if formula.status == "parsed" and any(char.isdigit() for char in source_text):
+            if (formula.status == "parsed" and (
+                    len(formula.elements) > 1
+                    or formula.charge is not None
+                    or formula.phase is not None
+                    or any(char.isdigit() for char in source_text)
+            )):
                 chemistry_profile = {"kind": "formula", "formula": formula.to_dict()}
                 chemistry_classification = "chemistry_formula"
         if chemistry_profile is not None:
