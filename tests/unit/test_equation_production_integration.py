@@ -399,7 +399,9 @@ def test_native_pdf_public_path_reaches_canonical_reload(tmp_path) -> None:
         if "H2 + O2 -> H2O" in node.get("content", {}).get("latex", "")
     ]
     assert unbalanced_nodes
-    unbalanced_profile = unbalanced_nodes[0]["metadata"]["math_reconstruction"]["chemistry_profile"]
+    unbalanced_profile = unbalanced_nodes[0]["metadata"][
+        "math_reconstruction"
+    ]["chemistry_profile"]
     assert unbalanced_profile["validation"]["status"] == "invalid"
     graph_nodes = [node for node in node_dicts if "problem_solution" in node.get("metadata", {})]
     assert graph_nodes
