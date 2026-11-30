@@ -100,13 +100,20 @@ def test_ordinary_equation_does_not_create_problem_graph() -> None:
 
 
 def test_problem_graph_stops_at_page_column_table_and_gap_boundaries() -> None:
-    def heading(node_id: str, page: int, column: int, y: float, ref: str) -> dict:
+    def heading(
+        node_id: str,
+        page: int,
+        column: int,
+        y: float,
+        ref: str,
+        marker: str = "Example 1:",
+    ) -> dict:
         return {
             "id": node_id,
             "page": page,
             "column_no": column,
             "bbox": {"x": 0, "y": y, "width": 100, "height": 12},
-            "content": {"type": "heading", "text": {"runs": [{"text": "Example 1:"}]}},
+            "content": {"type": "heading", "text": {"runs": [{"text": marker}]}},
             "metadata": {"source_references": [ref]},
         }
 
@@ -123,7 +130,6 @@ def test_problem_graph_stops_at_page_column_table_and_gap_boundaries() -> None:
     nodes = [
         heading("h1", 1, 0, 0, "h1"),
         equation("e1", 1, 0, 20, "e1"),
-        equation("page-2", 2, 0, 20, "page-2"),
         heading("h2", 1, 0, 40, "h2"),
         equation("column-2", 1, 1, 50, "column-2"),
         heading("h3", 1, 0, 70, "h3"),
@@ -138,16 +144,24 @@ def test_problem_graph_stops_at_page_column_table_and_gap_boundaries() -> None:
         equation("table-following", 1, 0, 90, "table-following"),
         heading("h4", 1, 0, 100, "h4"),
         equation("large-gap", 1, 0, 250, "large-gap"),
+        equation("page-2", 2, 0, 20, "page-2"),
+        heading("h5", 2, 0, 80, "h5", marker="Example 2:"),
+        equation("e2", 2, 0, 100, "e2"),
     ]
 
     _attach_problem_solution_metadata(nodes)
     graphs = [node["metadata"]["problem_solution"]
               for node in nodes if "problem_solution" in node.get("metadata", {})]
 
-    assert len(graphs) == 1
+    assert len(graphs) == 2
     assert [step["source_references"] for step in graphs[0]["steps"]] == [
         ["h1"], ["e1"],
     ]
+    assert [step["source_references"] for step in graphs[1]["steps"]] == [
+        ["h5"], ["e2"],
+    ]
+    page_two_unbounded = next(node for node in nodes if node["id"] == "page-2")
+    assert "problem_boundary" not in page_two_unbounded.get("metadata", {})
 
 
 def test_worked_example_requires_explicit_source_boundary() -> None:
@@ -412,6 +426,50 @@ def test_native_pdf_public_path_reaches_canonical_reload(tmp_path) -> None:
         for step in graph["steps"]
     )
     assert all(step["source_references"] for step in graph["steps"])
+    reloaded_by_id = {str(node.id): node for node in reloaded.nodes}
+    original_by_id = {str(node["id"]): node for node in node_dicts}
+    reloaded_anchor = reloaded_by_id[str(graph_nodes[0]["id"])]
+    reloaded_graph = reloaded_anchor.metadata["problem_solution"]
+    assert reloaded_graph == graph
+    assert reloaded_anchor.metadata["problem_boundary_id"] == (
+        graph_nodes[0]["metadata"]["problem_boundary_id"]
+    )
+    reloaded_equation_refs = {
+        reference
+        for step in reloaded_graph["steps"]
+        for reference in step["equation_references"]
+        if reference in reloaded_by_id
+    }
+    assert reloaded_equation_refs
+    assert all(reference in reloaded_by_id for reference in (
+        reference
+        for step in graph["steps"]
+        for reference in step["equation_references"]
+        if reference in original_by_id
+    ))
+    for original in reaction_nodes + unbalanced_nodes:
+        reloaded_node = reloaded_by_id[str(original["id"])]
+        original_reconstruction = original["metadata"]["math_reconstruction"]
+        reloaded_reconstruction = reloaded_node.metadata["math_reconstruction"]
+        assert reloaded_reconstruction["chemistry_profile"] == (
+            original_reconstruction["chemistry_profile"]
+        )
+        assert reloaded_reconstruction["source_references"] == (
+            original_reconstruction["source_references"]
+        )
+        assert reloaded_node.source.metadata["extraction_source_references"] == (
+            original["source"]["metadata"]["extraction_source_references"]
+        )
+    assert any(
+        "x = y + 1" in getattr(reloaded_node.content, "latex", "")
+        for reloaded_node in reloaded.nodes
+    )
+    assert any(
+        "\\input{secrets}" in "".join(
+            run.text for run in getattr(getattr(reloaded_node.content, "text", None), "runs", ())
+        )
+        for reloaded_node in reloaded.nodes
+    )
     assert len(archive_reload.evidence.pages) == 5
     assert archive_reload.evidence.pages[0].page_number == 1
     assert archive_reload.evidence.document_id == "native-equation"
