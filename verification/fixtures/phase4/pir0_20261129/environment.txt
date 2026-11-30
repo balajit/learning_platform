@@ -1,0 +1,14 @@
+gate=Gate 0
+branch=feat/pdf-extraction-integrity-post-implementation
+head=8c0db9e2a5138266eca3f774e46455bc4fdeba85
+python=3.13.15
+pytest=9.1.1
+pytest_asyncio=1.4.0
+pytest_xdist=3.8.0
+git=2.54.0 (Apple Git-157)
+dependency_lock=uv.lock
+dependency_lock_sha256=580ea2925fd9e3a2e66edbdf3603194843619b3c56a932aeb001749b1b53ba15
+server_database=local PostgreSQL 16 on localhost:5433 (credentials omitted)
+default_pytest_addopts=not slow and not server
+full_run_override=pytest -o addopts="" -q
+focused_run_override=pytest -o addopts="" -q <focused paths>

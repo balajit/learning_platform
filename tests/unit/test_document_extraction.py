@@ -519,6 +519,41 @@ def test_extraction_archive_externalizes_image_assets_and_is_deterministic(tmp_p
     assert loaded.evidence_json() == first.evidence_json()
 
 
+def test_effective_configuration_changes_manifest_identity_without_secrets_or_paths() -> None:
+    import pymupdf
+
+    from learning_platform.pipeline.document.extraction import (
+        build_extraction_archive,
+        capture_document,
+    )
+
+    document = pymupdf.open()
+    document.new_page(width=100, height=100)
+    evidence = capture_document(document, "configuration-document")
+    baseline = build_extraction_archive(
+        evidence,
+        source_filename="/private/source.pdf",
+        extraction_configuration={
+            "configured_limits": {"max_ocr_pixels": 100},
+            "provider": "test-provider",
+        },
+    )
+    changed = build_extraction_archive(
+        evidence,
+        source_filename="/private/source.pdf",
+        extraction_configuration={
+            "configured_limits": {"max_ocr_pixels": 101},
+            "provider": "test-provider",
+        },
+    )
+
+    assert baseline.manifest_id != changed.manifest_id
+    assert baseline.manifest.source_filename == "source.pdf"
+    manifest = baseline.manifest_json()
+    assert "/private/" not in manifest
+    assert "secret" not in manifest.lower()
+
+
 def test_extraction_archive_rejects_existing_destination_and_bad_asset_digest(tmp_path) -> None:
     import base64
 

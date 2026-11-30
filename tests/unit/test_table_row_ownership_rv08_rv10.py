@@ -9,6 +9,9 @@ import fitz
 
 sys.path.insert(0, "src")
 
+from learning_platform.pipeline.document.completeness import (  # noqa: E402
+    verify_completeness,
+)
 from learning_platform.pipeline.document.extraction import (  # noqa: E402
     build_extraction_archive,
     capture_page,
@@ -118,6 +121,107 @@ def test_production_flow_exposes_duplicate_and_foreign_owners():
     assert any(
         finding.code == "source_atom_not_in_inventory"
         for finding in foreign_report.findings
+    )
+
+
+def test_production_flow_maps_parent_text_references_to_terminal_runs():
+    evidence, _layout = _layout_with_capture(FIXTURES / "a2_p16.pdf")
+    document = DocumentExtraction(
+        document_id="rv-row-ownership",
+        page_count=1,
+        pages=(evidence,),
+    )
+    page_reference = evidence.stable_id
+    first_block = evidence.text_blocks[0]
+    first_line = first_block.lines[0]
+    first_span = first_line.spans[0]
+    reference_matrix = [
+        page_reference,
+        first_block.source_reference.stable_id,
+        first_line.source_reference.stable_id,
+        first_span.source_reference.stable_id,
+    ]
+    if first_span.characters:
+        reference_matrix.append(first_span.characters[0].source_reference.stable_id)
+    if evidence.words:
+        reference_matrix.append(evidence.words[0].source_reference.stable_id)
+    terminal_ids = {
+        span.source_reference.stable_id
+        for block in evidence.text_blocks
+        for line in block.lines
+        for span in line.spans
+    }
+    nodes = [{
+        "id": "parent-owned-node",
+        "content": {"type": "paragraph", "metadata": {
+            "extraction_source_references": reference_matrix,
+        }},
+    }]
+
+    inventory, flow = _production_document_flow(document, nodes)
+    report = validate_document_flow(document.document_id, inventory, flow)
+
+    assert report.valid
+    assert {
+        item.source_atom_id for item in flow
+    } == terminal_ids
+
+
+def test_source_deletion_between_capture_and_emission_fails_certification_after_reload(tmp_path):
+    evidence, _layout = _layout_with_capture(FIXTURES / "a2_p16.pdf")
+    original_terminal_ids = tuple(
+        span.source_reference.stable_id
+        for block in evidence.text_blocks
+        for line in block.lines
+        for span in line.spans
+    )
+    document = DocumentExtraction(
+        document_id="rv-row-ownership",
+        page_count=1,
+        pages=(evidence,),
+    )
+    archive_path = tmp_path / "source-deletion-archive"
+    build_extraction_archive(document).write(archive_path)
+    reloaded_document = load_extraction_archive(archive_path).evidence
+    nodes = [{
+        "id": "captured-node",
+        "content": {"type": "paragraph", "metadata": {
+            "extraction_source_references": list(original_terminal_ids),
+        }},
+    }]
+    first_block = reloaded_document.pages[0].text_blocks[0]
+    first_line = first_block.lines[0]
+    mutated_line = first_line.model_copy(update={"spans": first_line.spans[1:]})
+    mutated_block = first_block.model_copy(update={
+        "lines": (mutated_line, *first_block.lines[1:]),
+    })
+    mutated_evidence = reloaded_document.pages[0].model_copy(update={
+        "text_blocks": (mutated_block, *evidence.text_blocks[1:]),
+    })
+    mutated_document = reloaded_document.model_copy(update={"pages": (mutated_evidence,)})
+
+    inventory, flow = _production_document_flow(mutated_document, nodes)
+    report = validate_document_flow(mutated_document.document_id, inventory, flow)
+
+    assert not report.valid
+    assert any(
+        finding.code == "source_atom_not_in_inventory"
+        for finding in report.findings
+    )
+    completeness = verify_completeness(
+        mutated_document,
+        [],
+        [],
+        archive=build_extraction_archive(mutated_document),
+        native_census={},
+        native_census_status="succeeded",
+        source_atom_inventory=inventory,
+        document_flow=flow,
+    )
+    assert completeness.certification_status.value != "certified"
+    assert any(
+        item["invariant"] == "document_source_atom_flow"
+        for item in completeness.findings
     )
 
 

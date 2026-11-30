@@ -78,6 +78,7 @@ class CompletenessReport:
         page_reports: list[dict[str, Any]],
         findings: list[dict[str, Any]],
         accounting: list[dict[str, Any]],
+        census_reconciliation: list[dict[str, Any]],
     ) -> None:
         self.document_id = document_id
         self.extraction_status = extraction_status
@@ -97,6 +98,7 @@ class CompletenessReport:
         self.page_reports = page_reports
         self.findings = findings
         self.accounting = accounting
+        self.census_reconciliation = census_reconciliation
 
     @property
     def report_id(self) -> str:
@@ -111,7 +113,7 @@ class CompletenessReport:
 
     def _payload(self) -> dict[str, Any]:
         return {
-            "schema_version": "2",
+            "schema_version": "3",
             "document_id": self.document_id,
             "extraction_status": self.extraction_status.value,
             "projection_status": self.projection_status.value,
@@ -130,6 +132,7 @@ class CompletenessReport:
             "page_reports": self.page_reports,
             "findings": self.findings,
             "accounting": self.accounting,
+            "census_reconciliation": self.census_reconciliation,
         }
 
     def canonical_json(self) -> str:
@@ -166,6 +169,7 @@ def verify_completeness(
     failed: list[dict[str, Any]] = []
     unresolved: list[dict[str, Any]] = []
     accounting: list[dict[str, Any]] = []
+    census_reconciliation: list[dict[str, Any]] = []
     if source_atom_inventory is not None or document_flow is not None:
         from learning_platform.pipeline.document.table_contracts import validate_document_flow
 
@@ -220,6 +224,32 @@ def verify_completeness(
         accounting.append(_accounting(
             "native", "census", evidence.document_id, "unavailable", detail,
         ))
+    else:
+        census_reconciliation = _reconcile_native_census(evidence, native_census)
+        for item in census_reconciliation:
+            if item["disposition"] == "matched":
+                accounting.append(_accounting(
+                    "native", item["native_category"], item["scope"],
+                    "represented", "native census matches archived evidence",
+                ))
+                continue
+            detail = (
+                f"native {item['native_category']}={item['observed']} does not match "
+                f"archived {item['archive_category']}={item['expected']}"
+            )
+            failed.append({
+                "scope": "native_census",
+                "page": item.get("page"),
+                "category": item["native_category"],
+                "reason": detail,
+            })
+            findings.append(_finding(
+                "native_census_reconciliation", "failed", item.get("page"), detail,
+            ))
+            accounting.append(_accounting(
+                "native", item["native_category"], item["scope"],
+                "failed", detail,
+            ))
     for failure in evidence.failures:
         payload = failure.model_dump(mode="json")
         failed.append({"scope": "document", **payload})
@@ -297,6 +327,47 @@ def verify_completeness(
             ))
         else:
             accounting.extend(_page_accounting(page))
+            for resource in page.image_resources:
+                if resource.extraction_failure:
+                    failed.append({
+                        "page": page_number,
+                        "category": "image_resource",
+                        "source_id": resource.source_reference.stable_id,
+                        "reason": resource.extraction_failure,
+                    })
+                    page_findings.append(_finding(
+                        "image_occurrence_reconciliation", "failed", page_number,
+                        resource.extraction_failure,
+                    ))
+            for occurrence in page.image_occurrences:
+                if occurrence.extraction_failure:
+                    failed.append({
+                        "page": page_number,
+                        "category": "image_occurrence",
+                        "source_id": occurrence.source_reference.stable_id,
+                        "reason": occurrence.extraction_failure,
+                    })
+                    page_findings.append(_finding(
+                        "image_occurrence_reconciliation", "failed", page_number,
+                        occurrence.extraction_failure,
+                    ))
+            for table in page.tables:
+                for cell in table.cells:
+                    if cell.status != "extraction_failed":
+                        continue
+                    cell_id = (
+                        f"{table.source_reference.stable_id}/cell/"
+                        f"{cell.row_index}.{cell.column_index}"
+                    )
+                    failed.append({
+                        "page": page_number,
+                        "category": "table_cell",
+                        "source_id": cell_id,
+                        "reason": "table cell extraction failed",
+                    })
+                    page_findings.append(_finding(
+                        "table_cell_reconciliation", "failed", page_number, cell_id,
+                    ))
             for failure in page.failures:
                 failed.append(failure.model_dump(mode="json"))
                 page_findings.append(_finding(
@@ -339,8 +410,27 @@ def verify_completeness(
                 }.get(outcome.status)
                 if key:
                     ocr[key] += 1
-                if outcome.status in {"ocr_failed", "unresolved"}:
-                    if outcome.status == "unresolved":
+                if outcome.status == "ocr_completed":
+                    provenance_errors = _ocr_provenance_errors(
+                        outcome, reference_index,
+                    )
+                    if provenance_errors:
+                        ocr["unresolved"] += 1
+                        for reason in provenance_errors:
+                            unresolved.append({
+                                "page": page_number,
+                                "region_id": outcome.region_id,
+                                "reason": reason,
+                            })
+                            page_findings.append(_finding(
+                                "ocr_provenance", "failed", page_number, reason,
+                            ))
+                            accounting.append(_accounting(
+                                "archive", "ocr_region", outcome.region_id,
+                                "unresolved", reason,
+                            ))
+                if outcome.status in {"ocr_failed", "ocr_empty", "unresolved"}:
+                    if outcome.status in {"ocr_empty", "unresolved"}:
                         ocr["unresolved"] += 1
                     unresolved.append({
                         "page": page_number,
@@ -538,11 +628,52 @@ def verify_completeness(
         page_reports=page_reports,
         findings=findings,
         accounting=accounting,
+        census_reconciliation=census_reconciliation,
     )
 
 
 def _finding(invariant: str, severity: str, page: int | None, detail: str) -> dict[str, Any]:
     return {"invariant": invariant, "severity": severity, "page": page, "detail": detail}
+
+
+def _ocr_provenance_errors(
+    outcome: Any,
+    reference_index: dict[str, object],
+) -> list[str]:
+    """Validate the archived lineage required for successful OCR."""
+    errors: list[str] = []
+    region_key = f"ocr/{outcome.region_id}"
+    if reference_index.get(region_key) is not outcome:
+        errors.append("OCR region is not indexed by its stable identity")
+    if not outcome.provider or outcome.provider == "unknown":
+        errors.append("OCR provider identity is unavailable")
+    if outcome.render_scale is None:
+        errors.append("OCR render scale is unavailable")
+    occurrence = reference_index.get(outcome.source_image_reference or "")
+    resource = reference_index.get(outcome.source_image_resource_reference or "")
+    if occurrence is None:
+        errors.append("OCR source image occurrence reference is unresolved")
+    if resource is None:
+        errors.append("OCR source image resource reference is unresolved")
+    if occurrence is not None:
+        linked_resource = getattr(
+            getattr(occurrence, "resource_reference", None), "stable_id", None,
+        )
+        if linked_resource != outcome.source_image_resource_reference:
+            errors.append("OCR occurrence/resource linkage is inconsistent")
+    resource_digest = getattr(resource, "image_sha256", None)
+    if not resource_digest or resource_digest != outcome.source_image_sha256:
+        errors.append("OCR source image digest does not match archived resource")
+    for transformation in outcome.transformations:
+        transformation_value = reference_index.get(transformation.transformation_id)
+        if transformation_value is None:
+            errors.append(
+                f"OCR transformation reference is unresolved: {transformation.transformation_id}"
+            )
+            continue
+    if not outcome.transformations:
+        errors.append("OCR outcome has no archived transformation record")
+    return errors
 
 
 def _accounting(
@@ -839,6 +970,17 @@ def _resolve_node_references(
                     metadata.get("extraction_transformation_ids", ()) or ()
                 ),
             }
+        source_value = reference_index[reference.stable_id]
+        representation = getattr(source_value, "text_representation", None)
+        if getattr(representation, "mapping_status", None) == "unresolved":
+            return {
+                "status": "unresolved",
+                "reason": "source text mapping is unresolved or lossy",
+                "references": tuple(references),
+                "transformation_ids": tuple(
+                    metadata.get("extraction_transformation_ids", ()) or ()
+                ),
+            }
     transformations = tuple(
         item for item in metadata.get("extraction_transformation_ids", ()) or ()
         if isinstance(item, str)
@@ -978,6 +1120,112 @@ def _semantic_inventory(nodes: list[DocumentNode]) -> dict[str, int]:
         counts[key] = counts.get(key, 0) + 1
     counts["nodes"] = len(nodes)
     return counts
+
+
+_CENSUS_ARCHIVE_CATEGORIES: tuple[tuple[str, str], ...] = (
+    ("text_blocks", "text_blocks"),
+    ("text_lines", "text_lines"),
+    ("text_spans", "text_spans"),
+    ("characters", "characters"),
+    ("words", "words"),
+    ("images", "image_resources"),
+    ("image_occurrences", "image_occurrences"),
+    ("pymupdf_tables", "tables"),
+    ("table_rows", "table_rows"),
+    ("table_cells", "table_cells"),
+    ("links", "links"),
+    ("annotations", "annotations"),
+    ("widgets", "widgets"),
+)
+
+
+def _archived_page_census_inventory(page: PageExtraction | None) -> dict[str, int]:
+    if page is None:
+        return {}
+    return {
+        "text_blocks": len(page.text_blocks),
+        "text_lines": sum(len(block.lines) for block in page.text_blocks),
+        "text_spans": sum(
+            len(line.spans)
+            for block in page.text_blocks
+            for line in block.lines
+        ),
+        "characters": sum(
+            len(span.characters)
+            for block in page.text_blocks
+            for line in block.lines
+            for span in line.spans
+        ),
+        "words": len(page.words),
+        "image_resources": len(page.image_resources),
+        "image_occurrences": len(page.image_occurrences),
+        "tables": len(page.tables),
+        "table_rows": sum(table.row_count for table in page.tables),
+        "table_cells": sum(len(table.cells) for table in page.tables),
+        "links": len(page.links),
+        "annotations": len(page.annotations),
+        "widgets": len(page.widgets),
+    }
+
+
+def _reconcile_native_census(
+    evidence: DocumentExtraction,
+    native_census: dict[int, dict[str, Any]] | None,
+) -> list[dict[str, Any]]:
+    """Compare only categories with documented archive semantics.
+
+    Native census categories such as vector segment counts, column bands, and
+    image coverage are diagnostic rather than one-to-one archive inventories;
+    they are intentionally not treated as failures here. Missing native keys
+    mean that category was not observed by the census and are not coerced to
+    zero.
+    """
+    if not native_census:
+        return []
+    pages = {page.page_number: page for page in evidence.pages}
+    records: list[dict[str, Any]] = []
+    census_pages = set(native_census)
+    archive_pages = set(pages)
+    for page_number in sorted(census_pages | archive_pages):
+        census_page = native_census.get(page_number)
+        archive_page = _archived_page_census_inventory(pages.get(page_number))
+        if census_page is None:
+            records.append({
+                "scope": f"page:{page_number}",
+                "page": page_number,
+                "native_category": "page",
+                "archive_category": "page",
+                "observed": 0,
+                "expected": 1,
+                "disposition": "unexplained_mismatch",
+            })
+            continue
+        if page_number not in archive_pages:
+            records.append({
+                "scope": f"page:{page_number}",
+                "page": page_number,
+                "native_category": "page",
+                "archive_category": "page",
+                "observed": 1,
+                "expected": 0,
+                "disposition": "unexplained_mismatch",
+            })
+            continue
+        for native_category, archive_category in _CENSUS_ARCHIVE_CATEGORIES:
+            if native_category not in census_page:
+                continue
+            observed = int(census_page.get(native_category, 0) or 0)
+            expected = int(archive_page.get(archive_category, 0) or 0)
+            records.append({
+                "scope": f"page:{page_number}",
+                "page": page_number,
+                "native_category": native_category,
+                "archive_category": archive_category,
+                "observed": observed,
+                "expected": expected,
+                "disposition": "matched" if observed == expected else "unexplained_mismatch",
+            })
+    return records
 
 
 def _native_inventory(census: dict[int, dict[str, Any]] | None) -> dict[str, int]:

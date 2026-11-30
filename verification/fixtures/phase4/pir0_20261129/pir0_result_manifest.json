@@ -1,0 +1,66 @@
+{
+  "gate": "Gate 0",
+  "status": "revalidation_complete_implementation_unauthorized",
+  "branch": "feat/pdf-extraction-integrity-post-implementation",
+  "head": "8c0db9e2a5138266eca3f774e46455bc4fdeba85",
+  "python": "3.13.15",
+  "pytest": "9.1.1",
+  "pytest_asyncio": "1.4.0",
+  "pytest_xdist": "3.8.0",
+  "dependency_lock": {
+    "path": "uv.lock",
+    "sha256": "580ea2925fd9e3a2e66edbdf3603194843619b3c56a932aeb001749b1b53ba15"
+  },
+  "collections": {
+    "all_nonserver": {
+      "selected": 1797,
+      "deselected": 12,
+      "nodes": "verification/fixtures/phase4/pir0_20261129/all_nonserver_nodes.txt",
+      "nodes_sha256": "0d73693febe97019afec9beaae07295d072cf0897895bf514e0485471e617d79"
+    },
+    "server": {
+      "selected": 12,
+      "deselected": 1797,
+      "nodes": "verification/fixtures/phase4/pir0_20261129/server_nodes.txt",
+      "nodes_sha256": "c8f59caa28647190c09857a40bdc9488c0fee82bbe06c459ad56168ec73e52e7"
+    },
+    "focused": {
+      "selected": 234,
+      "nodes": "verification/fixtures/phase4/pir0_20261129/focused_nodes.txt",
+      "nodes_sha256": "3fe3bc52a2ac759b3f43438ee4252594d94eeff8339b5554a135e6c25545dbf1"
+    },
+    "combined": {"collected": 1809}
+  },
+  "focused_baseline": {
+    "passed": 233,
+    "skipped": 1,
+    "warnings": 6,
+    "raw_output": "verification/fixtures/phase4/pir0_20261129/focused_current.txt",
+    "sha256": "f4f244ddf766358371507238873a1960f39abd81d1e519a9daa3f4e312da50cb"
+  },
+  "full_current": {
+    "passed": 1800,
+    "skipped": 9,
+    "failed": 0,
+    "warnings": 14,
+    "duration_seconds": 312.89,
+    "raw_output": "verification/fixtures/phase4/pir0_20261129/full_current.txt",
+    "sha256": "b2c7e25028e9ff2bbb15534b61e5486234b42f17744de97b1f92bc93b1a3adbd"
+  },
+  "pir_status": {
+    "PIR-01": "REPRODUCED",
+    "PIR-02": "CHANGED_PARTIAL",
+    "PIR-03": "REPRODUCED",
+    "PIR-04": "REPRODUCED_PARTIAL_PROPAGATION",
+    "PIR-05": "REPRODUCED",
+    "PIR-06": "REPRODUCED",
+    "PIR-07": "REPRODUCED",
+    "PIR-08": "REPRODUCED",
+    "PIR-09": "REPRODUCED",
+    "PIR-10": "REPRODUCED",
+    "PIR-11": "REPRODUCED",
+    "PIR-12": "BOUNDED_SCOPE",
+    "PIR-13": "PARTIALLY_QUALIFIED"
+  },
+  "next_authorization": "Gate A implementation authorization"
+}

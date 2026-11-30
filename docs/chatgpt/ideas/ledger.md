@@ -266,3 +266,66 @@ Gate D: PIR-11–PIR-12 (reproducibility and supported-PDF scope).
 Gate E: PIR-13 (current-head qualification).
 
 **Next action:** owner review and authorization of the bounded remediation prompt. This review itself is not implementation authorization.
+
+---
+
+## 2026-11-30 — Gate A certification-soundness execution result
+
+**Branch:** `feat/pdf-extraction-integrity-post-implementation`
+**Gate report:** `docs/chatgpt/validation/gate-a-pdf-extraction-integrity-validation-20261130.md`
+**Manifest:** `verification/fixtures/phase4/pir0_20261129/gate_a_result_manifest.json`
+**Disposition:** **VERIFIED and owner-approved for the authorized Gate A scope; Gate B remains separately unauthorized.**
+
+PIR-01 census reconciliation, PIR-02 source-flow mapping/deletion proof, PIR-03 table-cell failure propagation, PIR-04 image failure propagation, PIR-07 unresolved mapping blocking, and PIR-08 empty-OCR semantics were implemented and verified for the exercised production/archive scope. Focused qualification passed 239 tests with 1 skipped; the complete PostgreSQL-backed population passed 1,806 tests with 9 skipped and 14 warnings. Gates B–E were not started.
+
+---
+
+## 2026-11-30 — Gate B OCR provenance execution result
+
+**Gate report:** `docs/chatgpt/validation/gate-b-pdf-extraction-integrity-validation-20261130.md`
+**Manifest:** `verification/fixtures/phase4/pir0_20261129/gate_b_result_manifest.json`
+**Disposition:** **VERIFIED and owner-approved for the authorized Gate B exit condition; Gate C authorized separately.**
+
+PIR-05 now resolves OCR to exact captured image occurrences/resources/digests, and PIR-06 indexes OCR region/span/transformation lineage through archive reload and certification mutations. Focused qualification passed 220 tests with 1 skipped; the complete PostgreSQL-backed population passed 1,808 tests with 9 skipped and 14 warnings. Gates C–E were not started.
+
+## 2026-11-30 — Gate B evidence-plan completion
+
+The remaining Gate B evidence obligations are now executed: repeated-resource/multiple-occurrence identity, ambiguous-match refusal, wrong resource/digest mutations, required provenance metadata loss, provider/version/confidence/policy/render metadata archive persistence, and final full qualification. The focused population passed 222 tests with 1 skipped; the complete PostgreSQL-backed population passed 1,810 tests with 9 skipped and 14 warnings. Gate B remains verified pending owner review; Gates C–E were not started.
+
+Final full-run evidence: `verification/fixtures/phase4/pir0_20261129/gate_b_full_current.txt`, SHA-256 `d74f62daedf78daafad5e65c803db39b3c92b682048b8d296d01166fa7556d0f`.
+
+## 2026-11-30 — Gate B approval and Gate C authorization
+
+Owner approved Gate B and authorized Gate C for PIR-09 and PIR-10. Gate C scope is pre-materialization resource safety and durable zero-node archive/lifecycle outcomes; Gates D–E remain unauthorized.
+
+## 2026-11-30 — Gate C resource/lifecycle execution result
+
+**Gate report:** `docs/chatgpt/validation/gate-c-pdf-extraction-integrity-validation-20261130.md`
+**Manifest:** `verification/fixtures/phase4/pir0_20261129/gate_c_result_manifest.json`
+**Disposition:** **VERIFIED and owner-approved for the authorized Gate C exit condition; Gate D authorized separately.**
+
+PIR-09 resource admission and PIR-10 zero-node archive lifecycle are implemented and qualified. Focused qualification passed 253 tests with 1 skipped; the complete PostgreSQL-backed population passed 1,813 tests with 9 skipped and 14 warnings. Gates D–E were not started.
+
+## 2026-11-30 — Gate C approval and Gate D authorization
+
+Owner approved Gate C and authorized Gate D for PIR-11 and PIR-12. Gate D scope is effective configuration/reproducibility identity and supported-PDF classification; Gate E remains unauthorized.
+
+## 2026-11-30 — Gate D reproducibility/supported-scope execution result
+
+**Gate report:** `docs/chatgpt/validation/gate-d-pdf-extraction-integrity-validation-20261130.md`
+**Manifest:** `verification/fixtures/phase4/pir0_20261129/gate_d_result_manifest.json`
+**Disposition:** **VERIFIED and owner-approved for the authorized Gate D exit condition; Gate E authorized separately.**
+
+PIR-11 effective configuration identity and PIR-12 bounded supported-PDF classification are implemented and qualified. Focused qualification passed 255 tests with 1 skipped; the complete PostgreSQL-backed population passed 1,815 tests with 9 skipped and 14 warnings. Gate E was not started.
+
+## 2026-11-30 — Gate D approval and Gate E authorization
+
+Owner approved Gate D and authorized Gate E for PIR-13 current-head qualification, baseline comparison, runner equivalence, and status-record evidence.
+
+## 2026-11-30 — Gate E current-head qualification result
+
+**Gate report:** `docs/chatgpt/validation/gate-e-pdf-extraction-integrity-validation-20261130.md`
+**Manifest:** `verification/fixtures/phase4/pir0_20261129/gate_e_result_manifest.json`
+**Disposition:** **PARTIAL/BLOCKED — local qualification and serial/xdist equivalence verified; approved-baseline and external-status evidence unavailable.**
+
+Focused, fast/slow non-server, server, serial, and xdist populations all completed without failures. GitHub REST API status evidence returned no status records (`pending`, zero statuses/check-runs), which is recorded as no status, not pass. Historical Gate 0 evidence is explicitly non-comparable to the final working-tree population, so approved-baseline comparison remains blocked.

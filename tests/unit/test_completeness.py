@@ -31,6 +31,7 @@ from learning_platform.pipeline.document.extraction import (
     RawTextBlock,
     RawWord,
     SourceReference,
+    TextTransformation,
     build_extraction_archive,
 )
 from learning_platform.pipeline.document.models import PageLayout
@@ -118,6 +119,85 @@ def test_reference_index_covers_native_element_families() -> None:
 
     assert all(value.source_reference.stable_id in index for value in values.values())
     assert "doc-1/page/1/table/6@page-1/cell/0.0" in index
+
+
+def test_ocr_provenance_mutations_block_certification() -> None:
+    page = _page()
+    coordinates = page.geometry.normalized_coordinate_system
+    resource_reference = SourceReference(
+        document_id="doc-1", page_number=1, element_type="image_resource",
+        native_position=(1,), extraction_id=page.extraction_id,
+    )
+    occurrence_reference = SourceReference(
+        document_id="doc-1", page_number=1, element_type="image_occurrence",
+        native_position=(1,), extraction_id=page.extraction_id,
+    )
+    resource = RawImageResource(
+        metadata_json="{}",
+        image_sha256="image-digest",
+        source_reference=resource_reference,
+    )
+    occurrence = RawImageOccurrence(
+        metadata_json="{}",
+        bbox=(10.0, 10.0, 90.0, 90.0),
+        resource_reference=resource_reference,
+        source_reference=occurrence_reference,
+    )
+    transformation = TextTransformation(
+        transformation_id="ocr-transform-1",
+        transformation_type="ocr_reconciliation",
+        original_value="",
+        resulting_value="recognized",
+        reason="OCR is a separate representation of image-region content",
+        algorithm="ocr_provider",
+        algorithm_version="1",
+    )
+    outcome = OcrRegionOutcome(
+        region_id="ocr-region-1",
+        bbox=(10.0, 10.0, 90.0, 90.0),
+        coordinate_system=coordinates,
+        status="ocr_completed",
+        reconciliation="ocr_only",
+        provider="TestOcr",
+        source_image_reference=occurrence_reference.stable_id,
+        source_image_resource_reference=resource_reference.stable_id,
+        source_image_sha256="image-digest",
+        render_scale=2.0,
+        transformations=(transformation,),
+    )
+    page = page.model_copy(update={
+        "image_resources": (resource,),
+        "image_occurrences": (occurrence,),
+        "ocr_regions": (outcome,),
+    })
+    evidence = DocumentExtraction(document_id="doc-1", page_count=1, pages=(page,))
+
+    for mutation in (
+        {"source_image_reference": "wrong-occurrence"},
+        {"source_image_resource_reference": "wrong-resource"},
+        {"source_image_sha256": "wrong-digest"},
+        {"transformations": ()},
+        {"provider": "unknown"},
+        {"render_scale": None},
+    ):
+        mutated_page = page.model_copy(update={
+            "ocr_regions": (outcome.model_copy(update=mutation),),
+        })
+        mutated_evidence = evidence.model_copy(update={"pages": (mutated_page,)})
+        report = verify_completeness(
+            mutated_evidence,
+            [PageLayout(page_no=1)],
+            [],
+            archive=build_extraction_archive(mutated_evidence),
+            native_census={1: {}},
+            native_census_status="succeeded",
+        )
+
+        assert report.certification_status != CertificationStatus.CERTIFIED
+        assert any(
+            item["invariant"] == "ocr_provenance"
+            for item in report.findings
+        )
 
 
 def test_completeness_reports_missing_page_and_untraceable_node() -> None:
@@ -283,6 +363,121 @@ def test_successful_census_can_certify_complete_capture_and_projection() -> None
     assert report.certification_status == CertificationStatus.CERTIFIED
 
 
+def test_native_census_mismatch_blocks_certification() -> None:
+    page = _page()
+    evidence = DocumentExtraction(document_id="doc-1", page_count=1, pages=(page,))
+    report = verify_completeness(
+        evidence,
+        [PageLayout(page_no=1)],
+        [],
+        archive=build_extraction_archive(evidence),
+        native_census={1: {"text_lines": 1}},
+        native_census_status="succeeded",
+    )
+
+    assert report.certification_status != CertificationStatus.CERTIFIED
+    assert any(
+        item["invariant"] == "native_census_reconciliation"
+        for item in report.findings
+    )
+    assert any(
+        item["disposition"] == "unexplained_mismatch"
+        for item in report.census_reconciliation
+    )
+
+
+def test_empty_successful_native_census_has_no_comparable_categories() -> None:
+    evidence = DocumentExtraction(document_id="doc-1", page_count=1, pages=(_page(),))
+    report = verify_completeness(
+        evidence,
+        [PageLayout(page_no=1)],
+        [],
+        archive=build_extraction_archive(evidence),
+        native_census={},
+        native_census_status="succeeded",
+    )
+
+    assert report.certification_status == CertificationStatus.CERTIFIED
+    assert report.census_reconciliation == []
+
+
+def test_required_table_and_image_item_failures_block_certification() -> None:
+    page = _page()
+    image_resource_reference = SourceReference(
+        document_id="doc-1", page_number=1, element_type="image_resource",
+        native_position=(0,), extraction_id=page.extraction_id,
+    )
+    image_occurrence_reference = SourceReference(
+        document_id="doc-1", page_number=1, element_type="image_occurrence",
+        native_position=(0,), extraction_id=page.extraction_id,
+    )
+    table_reference = SourceReference(
+        document_id="doc-1", page_number=1, element_type="table",
+        native_position=(0,), extraction_id=page.extraction_id,
+    )
+    page = page.model_copy(update={
+        "image_resources": (RawImageResource(
+            metadata_json="{}",
+            source_reference=image_resource_reference,
+            extraction_failure="resource unavailable",
+        ),),
+        "image_occurrences": (RawImageOccurrence(
+            metadata_json="{}",
+            source_reference=image_occurrence_reference,
+            extraction_failure="placement unavailable",
+        ),),
+        "tables": (RawTable(
+            row_count=1,
+            column_count=1,
+            detection_method="test",
+            cells=(RawTableCell(
+                row_index=0,
+                column_index=0,
+                status="extraction_failed",
+            ),),
+            source_reference=table_reference,
+        ),),
+    })
+    evidence = DocumentExtraction(document_id="doc-1", page_count=1, pages=(page,))
+    report = verify_completeness(
+        evidence,
+        [PageLayout(page_no=1)],
+        [],
+        archive=build_extraction_archive(evidence),
+        native_census={1: {}},
+        native_census_status="succeeded",
+    )
+
+    assert report.certification_status != CertificationStatus.CERTIFIED
+    assert any(item.get("category") == "table_cell" for item in report.failed_elements)
+    assert any(item.get("category") == "image_occurrence" for item in report.failed_elements)
+
+
+def test_empty_ocr_result_is_unresolved_and_blocks_certification() -> None:
+    page = _page()
+    page = page.model_copy(update={
+        "ocr_regions": (OcrRegionOutcome(
+            region_id="ocr-empty",
+            bbox=(1.0, 1.0, 20.0, 20.0),
+            coordinate_system=page.geometry.normalized_coordinate_system,
+            status="ocr_empty",
+            reconciliation="unresolved",
+        ),),
+    })
+    evidence = DocumentExtraction(document_id="doc-1", page_count=1, pages=(page,))
+    report = verify_completeness(
+        evidence,
+        [PageLayout(page_no=1)],
+        [],
+        archive=build_extraction_archive(evidence),
+        native_census={1: {}},
+        native_census_status="succeeded",
+    )
+
+    assert report.certification_status != CertificationStatus.CERTIFIED
+    assert any(item.get("region_id") == "ocr-empty" for item in report.unresolved_elements)
+
+
 def test_completeness_can_be_complete_with_warnings_without_projection_failure() -> None:
     page = _page()
     reference = SourceReference(
@@ -323,7 +518,7 @@ def test_completeness_can_be_complete_with_warnings_without_projection_failure()
         [PageLayout(page_no=1), PageLayout(page_no=2)],
         [node],
         archive=archive,
-        native_census={1: {"text_lines": 0}},
+        native_census={1: {"text_lines": 1}, 2: {}},
     )
 
     assert report.extraction_status in {
@@ -816,6 +1011,37 @@ def test_archive_binding_persists_source_backed_archive(tmp_path) -> None:
     assert source_path.with_name(
         f"{source_path.name}.extraction-archive-{archive.archive_id}"
     ).is_dir()
+
+
+def test_archive_binding_persists_effective_configuration_identity(tmp_path) -> None:
+    from types import SimpleNamespace
+    from uuid import uuid4
+
+    from learning_platform.pipeline.document.extraction import ExtractionLimits
+    from learning_platform.pipeline.document.structure import _archive_binding
+
+    source_path = tmp_path / "effective-config.pdf"
+    source_path.write_bytes(b"source bytes")
+    page = _page()
+    row = SimpleNamespace(
+        page_no=1,
+        nodes_json={"extraction": page.model_dump(mode="json")},
+    )
+    _binding, archive = _archive_binding(
+        str(source_path),
+        uuid4(),
+        [row],
+        [PageLayout(page_no=1)],
+        ExtractionLimits(max_text_characters=10, max_ocr_pixels=20),
+    )
+
+    assert archive is not None
+    configuration = archive.manifest.extraction_configuration
+    assert configuration["configured_limits"]["max_text_characters"] == 10
+    assert configuration["configured_limits"]["max_ocr_pixels"] == 20
+    assert configuration["effective_table_limits"]["max_candidates"] == 256
+    assert "runtime" in configuration
+    assert "/" not in str(configuration)
 
 
 def test_completeness_accounts_unresolved_transformation_reference() -> None:

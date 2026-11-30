@@ -159,6 +159,44 @@ def test_image_byte_limit_accepts_exact_and_rejects_overage() -> None:
     assert '"observed":' in failures[0].message
 
 
+def test_drawing_and_table_cell_limits_record_structured_refusals() -> None:
+    drawing_document = pymupdf.open()
+    drawing_page = drawing_document.new_page(width=100, height=100)
+    drawing_page.draw_rect(pymupdf.Rect(10, 10, 80, 80))
+    try:
+        drawing_limited = capture_page(
+            drawing_page,
+            "drawing-limit-fixture",
+            1,
+            limits=ExtractionLimits(max_drawings=0),
+        )
+    finally:
+        drawing_document.close()
+
+    drawing_failures = [
+        failure for failure in drawing_limited.evidence.failures
+        if failure.code == "RESOURCE_LIMIT_EXCEEDED"
+        and "max_drawings" in failure.message
+    ]
+    assert drawing_failures
+
+    fixture = Path(__file__).parent / "fixtures" / "pdfs" / "synth_picture_cell.pdf"
+    with pymupdf.open(fixture) as document:
+        table_limited = capture_page(
+            document[0],
+            "table-cell-limit-fixture",
+            1,
+            limits=ExtractionLimits(max_table_cells=0),
+        )
+
+    table_failures = [
+        failure for failure in table_limited.evidence.failures
+        if failure.code == "RESOURCE_LIMIT_EXCEEDED"
+        and "max_table_cells" in failure.message
+    ]
+    assert table_failures
+
+
 def test_negative_limits_are_rejected() -> None:
     try:
         ExtractionLimits(max_pages=-1)

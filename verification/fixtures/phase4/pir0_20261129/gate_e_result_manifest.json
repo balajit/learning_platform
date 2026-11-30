@@ -1,0 +1,46 @@
+{
+  "gate": "Gate E",
+  "status": "partial_blocked_approved_baseline",
+  "branch": "feat/pdf-extraction-integrity-post-implementation",
+  "head": "8c0db9e2a5138266eca3f774e46455bc4fdeba85",
+  "working_tree": "dirty_uncommitted_gate_a_to_d_changes",
+  "authorized_pirs": ["PIR-13"],
+  "collections": {
+    "all_nonserver": {
+      "selected": 1812,
+      "deselected": 12,
+      "nodes": "verification/fixtures/phase4/pir0_20261129/gate_e_20261130/all_nonserver_nodes.txt",
+      "sha256": "23204e0f78e828a0cff33c0aec0eb3b9d5a55c6a0d95123fad2ce36e51408e68"
+    },
+    "server": {
+      "selected": 12,
+      "deselected": 1812,
+      "nodes": "verification/fixtures/phase4/pir0_20261129/gate_e_20261130/server_nodes.txt",
+      "sha256": "368f36318e71c3e53014633a6165c6770f661fb3bd09367146135d38c7a97ff8"
+    },
+    "focused": {
+      "selected": 256,
+      "nodes": "verification/fixtures/phase4/pir0_20261129/gate_e_20261130/focused_nodes.txt",
+      "sha256": "f47c3c9ea56065f94ede4d3bd0bdbc2d63a09a12fd0f0f5275aab586c29756da"
+    },
+    "combined": {"collected": 1824}
+  },
+  "qualification": {
+    "focused": {"passed": 255, "skipped": 1, "failed": 0, "warnings": 6, "raw_output": "verification/fixtures/phase4/pir0_20261129/gate_e_20261130/focused_current.txt", "sha256": "abf69fefb081d2b3d086c8fe3d3d1c00fa200a9a371d6479354bf0e9f0a03577"},
+    "fast_nonserver": {"passed": 1739, "skipped": 6, "deselected": 79, "failed": 0, "warnings": 14, "raw_output": "verification/fixtures/phase4/pir0_20261129/gate_e_20261130/fast_nonserver_current.txt", "sha256": "6657bacd8288fa4a08ef9e59a8b0d6388bf99ba9792b66f8c05153d25a691a06"},
+    "slow_nonserver": {"passed": 64, "skipped": 3, "deselected": 1757, "failed": 0, "warnings": 7, "raw_output": "verification/fixtures/phase4/pir0_20261129/gate_e_20261130/slow_nonserver_current.txt", "sha256": "924b9d00ec4e833fb236b15b53081e0b36bee76a7fa2087607bcd8a7baf5bf85"},
+    "server": {"passed": 12, "skipped": 0, "deselected": 1812, "failed": 0, "warnings": 6, "raw_output": "verification/fixtures/phase4/pir0_20261129/gate_e_20261130/server_current.txt", "sha256": "41b477562cf8f5bb7825dcaf99d7555e755397e007a387cf47a282022471b8a4"},
+    "full_serial": {"passed": 1815, "skipped": 9, "failed": 0, "warnings": 14, "raw_output": "verification/fixtures/phase4/pir0_20261129/gate_e_20261130/full_serial_current.txt", "sha256": "8b9b8859e9b486c5d8e5e801058fd32de106f3ed791a47edfb6245e1d466e9a6"},
+    "full_xdist": {"passed": 1815, "skipped": 9, "failed": 0, "warnings": 21, "workers": 2, "raw_output": "verification/fixtures/phase4/pir0_20261129/gate_e_20261130/full_xdist_current.txt", "sha256": "00f889433c1b6162dbe91d1c3d40840206fb77b1c6e3e60eb4c39eee14530599"}
+  },
+  "serial_xdist_equivalence": {
+    "status": "pass_for_pass_skip_failure_population",
+    "serial": {"passed": 1815, "skipped": 9, "failed": 0},
+    "xdist": {"passed": 1815, "skipped": 9, "failed": 0},
+    "warning_count_differs": true
+  },
+  "baseline_comparison": "verification/fixtures/phase4/pir0_20261129/gate_e_20261130/gate_e_baseline_comparison.json",
+  "github_status": {"status": "no_status_records", "state": "pending", "total_count": 0, "check_runs": 0, "evidence": "verification/fixtures/phase4/pir0_20261129/gate_e_20261130/github_status.json"},
+  "pir_status": {"PIR-13": "PARTIAL_LOCAL_QUALIFICATION_EXTERNAL_BASELINE_STATUS_BLOCKED"},
+  "next_action": "Owner decision or approved comparable baseline for failure-ID comparison"
+}

@@ -14,6 +14,8 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import platform
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
@@ -74,11 +76,63 @@ def _source_digest(source_path: str) -> tuple[str | None, int | None]:
         return None, None
 
 
+def _effective_extraction_configuration(
+    evidence: DocumentExtraction,
+    layouts: list[PageLayout],
+    limits=None,
+) -> dict[str, object]:
+    """Return deterministic behavior-affecting configuration without secrets."""
+    from dataclasses import asdict
+
+    from learning_platform.pipeline.document.extraction import ExtractionLimits
+
+    configured_limits = asdict(limits) if limits is not None else asdict(ExtractionLimits())
+    resolved_limits = (limits or ExtractionLimits()).table_reconstruction_limits().as_dict()
+    table_strategies = sorted({
+        str(observation.strategy)
+        for layout in layouts
+        for observation in getattr(layout, "table_candidate_observations", ())
+        if getattr(observation, "strategy", None)
+    })
+    ocr_policies = sorted({
+        (
+            outcome.provider,
+            outcome.provider_version,
+            outcome.confidence_threshold,
+            outcome.confidence_policy,
+            outcome.render_scale,
+        )
+        for page in evidence.pages
+        for outcome in page.ocr_regions
+    })
+    return {
+        "schema": "effective-extraction-configuration.v1",
+        "runner": "document.v3",
+        "native_capture": "pymupdf.page",
+        "semantic_stages": ["segment", "detect", "resolve", "verify", "structure"],
+        "configured_limits": configured_limits,
+        "effective_table_limits": resolved_limits,
+        "table_strategies": table_strategies,
+        "ocr_policies": [list(item) for item in ocr_policies],
+        "algorithms": {
+            "normalization": "document-v3",
+            "ocr_reconciliation": "ocr-region-v1",
+            "table_reconciliation": "table-topology-v1",
+        },
+        "runtime": {
+            "python": platform.python_version(),
+            "python_implementation": platform.python_implementation(),
+            "python_major_minor": f"{sys.version_info.major}.{sys.version_info.minor}",
+        },
+    }
+
+
 def _archive_binding(
     source_path: str,
     document_id: UUID,
     page_rows: list[object],
     layouts: list[PageLayout],
+    limits=None,
 ) -> tuple[object | None, ExtractionArchive | None]:
     from learning_platform.models.document import (
         ExtractionBinding,
@@ -214,11 +268,9 @@ def _archive_binding(
         source_sha256=source_sha256,
         source_size=source_size,
         source_filename=Path(source_path).name,
-        extraction_configuration={
-            "runner": "document.v3",
-            "native_capture": "pymupdf.page",
-            "semantic_stages": ["segment", "detect", "resolve", "verify", "structure"],
-        },
+        extraction_configuration=_effective_extraction_configuration(
+            evidence, layouts, limits,
+        ),
         normalization_version="document-v3",
         ocr_provider=ocr_providers[0] if ocr_providers else None,
         ocr_provider_version=ocr_versions[0] if ocr_versions else None,
@@ -289,6 +341,76 @@ def _node_source_references(node: object) -> tuple[str, ...]:
     return tuple(dict.fromkeys(references))
 
 
+def _terminal_text_atoms_by_reference(
+    evidence: DocumentExtraction,
+) -> dict[str, tuple[str, ...]]:
+    """Map aggregate text evidence to its terminal text-run identities.
+
+    Page, block, line, character, and word references are parent/derived
+    evidence views. They may authorize the terminal spans they contain, but
+    they are not themselves final flow atoms. References with no captured
+    mapping are intentionally omitted so the caller can preserve them as
+    foreign identities and fail closed during flow validation.
+    """
+    mappings: dict[str, tuple[str, ...]] = {}
+
+    def reference_id(value: object) -> str:
+        reference = getattr(value, "source_reference", None)
+        source_id = str(getattr(reference, "stable_id", "") or "")
+        return source_id or str(getattr(value, "stable_id", "") or "")
+
+    for page in evidence.pages:
+        page_spans = tuple(
+            span
+            for block in page.text_blocks
+            for line in block.lines
+            for span in line.spans
+        )
+        page_terminal_ids = tuple(
+            item_id
+            for item_id in (reference_id(span) for span in page_spans)
+            if item_id
+        )
+
+        def add(value: object, terminal_ids: tuple[str, ...]) -> None:
+            value_id = reference_id(value)
+            if value_id and terminal_ids:
+                mappings[value_id] = tuple(dict.fromkeys(terminal_ids))
+
+        add(page, page_terminal_ids)
+        for block in page.text_blocks:
+            block_spans = tuple(
+                span for line in block.lines for span in line.spans
+            )
+            block_terminal_ids = tuple(
+                item_id
+                for item_id in (reference_id(span) for span in block_spans)
+                if item_id
+            )
+            add(block, block_terminal_ids)
+            for line in block.lines:
+                line_terminal_ids = tuple(
+                    item_id
+                    for item_id in (reference_id(span) for span in line.spans)
+                    if item_id
+                )
+                add(line, line_terminal_ids)
+                for span in line.spans:
+                    span_id = reference_id(span)
+                    if not span_id:
+                        continue
+                    add(span, (span_id,))
+                    for character in span.characters:
+                        add(character, (span_id,))
+        for word in page.words:
+            span_reference = getattr(word, "span_reference", None)
+            span_id = str(getattr(span_reference, "stable_id", "") or "")
+            if span_id:
+                add(word, (span_id,))
+
+    return mappings
+
+
 def _production_document_flow(evidence: DocumentExtraction, nodes: list[object]):
     """Derive final source dispositions from captured evidence and emitted nodes."""
     from learning_platform.pipeline.document.table_contracts import (
@@ -299,6 +421,7 @@ def _production_document_flow(evidence: DocumentExtraction, nodes: list[object])
 
     inventory = tuple(text_run_inventory_from_document_extraction(evidence))
     inventory_ids = {item.source_atom_id for item in inventory}
+    terminal_mapping = _terminal_text_atoms_by_reference(evidence)
     by_reference: dict[str, list[tuple[str, FlowRepresentation]]] = {}
     for node in nodes:
         payload = node.model_dump(mode="json") if hasattr(node, "model_dump") else node
@@ -324,10 +447,12 @@ def _production_document_flow(evidence: DocumentExtraction, nodes: list[object])
             if isinstance(payload, dict) else "document-flow"
         )
         for reference in refs:
-            owners = by_reference.setdefault(reference, [])
-            owner = (target, representation)
-            if owner not in owners:
-                owners.append(owner)
+            mapped_references = terminal_mapping.get(reference, (reference,))
+            for mapped_reference in mapped_references:
+                owners = by_reference.setdefault(mapped_reference, [])
+                owner = (target, representation)
+                if owner not in owners:
+                    owners.append(owner)
 
     assignments = []
     sequence = 0
@@ -412,6 +537,8 @@ async def attach_book(
     document_id: UUID,
     layouts: list[PageLayout],
     abs_path: str,
+    *,
+    limits=None,
 ) -> int:
     """Assemble + persist the book. Returns 1 on success, 0 otherwise.
 
@@ -433,14 +560,18 @@ async def attach_book(
     validation_failures: list[dict] = []
     built = build_pages_and_units(node_dicts, validation_failures)
     if built is None:
-        return 0
-    _, units, nodes = built
+        units: list[object] = []
+        nodes: list[object] = []
+    else:
+        _, units, nodes = built
 
     try:
         page_rows = await DocumentPageRepository(session).find_by_process(process_id)  # type: ignore[arg-type]
     except AttributeError:
         page_rows = []
-    extraction_binding, _archive = _archive_binding(abs_path, document_id, page_rows, layouts)
+    extraction_binding, _archive = _archive_binding(
+        abs_path, document_id, page_rows, layouts, limits,
+    )
     completeness_report = None
     native_census: dict[int, dict] | None = None
     native_census_status = "unavailable"
@@ -564,6 +695,9 @@ async def attach_book(
     )
 
     await DocumentRepository(session).save_document(document, doc_id=document_id)
+    if not nodes:
+        await session.commit()  # type: ignore[union-attr]
+        return 0
     book = BookAssembler().assemble(units, document)
     book.document_id = document_id
     await BookRepository(session).save_book(book)  # type: ignore[arg-type]

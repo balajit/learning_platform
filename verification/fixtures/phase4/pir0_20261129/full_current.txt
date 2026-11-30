@@ -1,0 +1,68 @@
+...................................ss................................... [  3%]
+........................................................................ [  7%]
+.........................................ss............................. [ 11%]
+........................................................................ [ 15%]
+........................................................................ [ 19%]
+..............................................s..s.................ss... [ 23%]
+........................................................................ [ 27%]
+........................................................................ [ 31%]
+........................................................................ [ 35%]
+........................................................................ [ 39%]
+........................................................................ [ 43%]
+........................................................................ [ 47%]
+........................................................................ [ 51%]
+........................................................................ [ 55%]
+....................s................................................... [ 59%]
+........................................................................ [ 63%]
+........................................................................ [ 67%]
+........................................................................ [ 71%]
+........................................................................ [ 75%]
+........................................................................ [ 79%]
+........................................................................ [ 83%]
+........................................................................ [ 87%]
+........................................................................ [ 91%]
+........................................................................ [ 95%]
+........................................................................ [ 99%]
+.........                                                                [100%]
+=============================== warnings summary ===============================
+src/learning_platform/agentic_ops/mcp_server/__init__.py:12
+  /Users/rthumm200/workspace/apps/master-it-base/learning_platform/src/learning_platform/agentic_ops/mcp_server/__init__.py:12: UserWarning: FastMCP import failed (cannot import name 'request_ctx' from 'mcp.server.lowlevel.server' (/Users/rthumm200/workspace/apps/master-it-base/learning_platform/.venv/lib/python3.13/site-packages/mcp/server/lowlevel/server.py)), falling back to mcp.server.MCPServer
+    from learning_platform.agentic_ops.mcp_server.reporting_server import (
+
+<frozen importlib._bootstrap>:488
+<frozen importlib._bootstrap>:488
+  <frozen importlib._bootstrap>:488: DeprecationWarning: builtin type SwigPyPacked has no __module__ attribute
+
+<frozen importlib._bootstrap>:488
+<frozen importlib._bootstrap>:488
+  <frozen importlib._bootstrap>:488: DeprecationWarning: builtin type SwigPyObject has no __module__ attribute
+
+<frozen importlib._bootstrap>:488
+  <frozen importlib._bootstrap>:488: DeprecationWarning: builtin type swigvarlink has no __module__ attribute
+
+tests/unit/test_a2_p16_table_row_integrity.py::test_dd_and_ff_retain_rows_and_source_line_ownership
+  /Users/rthumm200/workspace/apps/master-it-base/learning_platform/.venv/lib/python3.13/site-packages/torch/nn/modules/conv.py:560: UserWarning: Using padding='same' with even kernel lengths and odd dilation may require a zero-padded copy of the input be created (Triggered internally at /Users/runner/work/pytorch/pytorch/aten/src/ATen/native/Convolution.cpp:1102.)
+    return F.conv2d(
+
+tests/unit/test_auth.py::test_decode_token_success
+tests/unit/test_auth.py::test_decode_token_expired
+  /Users/rthumm200/workspace/apps/master-it-base/learning_platform/.venv/lib/python3.13/site-packages/jwt/api_jwt.py:147: InsecureKeyLengthWarning: The HMAC key is 11 bytes long, which is below the minimum recommended length of 32 bytes for SHA256. See RFC 7518 Section 3.2.
+    return self._jws.encode(
+
+tests/unit/test_auth.py::test_decode_token_success
+tests/unit/test_auth.py::test_decode_token_expired
+tests/unit/test_auth.py::test_decode_token_invalid_signature
+  /Users/rthumm200/workspace/apps/master-it-base/learning_platform/.venv/lib/python3.13/site-packages/jwt/api_jwt.py:368: InsecureKeyLengthWarning: The HMAC key is 11 bytes long, which is below the minimum recommended length of 32 bytes for SHA256. See RFC 7518 Section 3.2.
+    decoded = self.decode_complete(
+
+tests/unit/test_auth.py::test_decode_token_invalid_signature
+  /Users/rthumm200/workspace/apps/master-it-base/learning_platform/.venv/lib/python3.13/site-packages/jwt/api_jwt.py:147: InsecureKeyLengthWarning: The HMAC key is 12 bytes long, which is below the minimum recommended length of 32 bytes for SHA256. See RFC 7518 Section 3.2.
+    return self._jws.encode(
+
+tests/unit/test_parser2.py::TestDoclingConversionOptions::test_pipeline_options_enable_code_enrichment
+  /Users/rthumm200/workspace/apps/master-it-base/learning_platform/tests/unit/test_parser2.py:1285: DeprecationWarning: This field is deprecated. Use `generate_page_images=True` and call `TableItem.get_image()` to extract table images from page images.
+    assert pdf_options.generate_table_images is True
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+1800 passed, 9 skipped, 14 warnings in 312.89s (0:05:12)
+<sys>:0: DeprecationWarning: builtin type swigvarlink has no __module__ attribute

@@ -1,0 +1,27 @@
+{
+  "gate": "Gate D",
+  "status": "verified_owner_accepted_gate_e_authorized",
+  "branch": "feat/pdf-extraction-integrity-post-implementation",
+  "authorized_pirs": ["PIR-11", "PIR-12"],
+  "focused_qualification": {
+    "passed": 255,
+    "skipped": 1,
+    "warnings": 6,
+    "failed": 0
+  },
+  "full_qualification": {
+    "passed": 1815,
+    "skipped": 9,
+    "warnings": 14,
+    "failed": 0,
+    "duration_seconds": 314.83,
+    "summary_output": "verification/fixtures/phase4/pir0_20261129/gate_d_full_current.txt",
+    "summary_sha256": "6de5b9535914f0cc6ed86dc617c491955fb48e5c019fb878516584e6a965bc04"
+  },
+  "scope_matrix": "verification/fixtures/phase4/pir0_20261129/gate_d_supported_pdf_matrix.json",
+  "pir_status": {
+    "PIR-11": "IMPLEMENTED_VERIFIED_FOR_EFFECTIVE_CONFIGURATION_IDENTITY",
+    "PIR-12": "IMPLEMENTED_VERIFIED_FOR_BOUNDED_SUPPORTED_SCOPE_MATRIX"
+  },
+  "next_action": "Gate D owner approval recorded; begin authorized Gate E current-head qualification"
+}

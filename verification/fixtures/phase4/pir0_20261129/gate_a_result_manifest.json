@@ -1,0 +1,31 @@
+{
+  "gate": "Gate A",
+  "status": "verified_owner_accepted_gate_b_not_authorized",
+  "branch": "feat/pdf-extraction-integrity-post-implementation",
+  "baseline_head": "8c0db9e2a5138266eca3f774e46455bc4fdeba85",
+  "authorized_pirs": ["PIR-01", "PIR-02", "PIR-03", "PIR-04", "PIR-07", "PIR-08"],
+  "focused_qualification": {
+    "passed": 239,
+    "skipped": 1,
+    "warnings": 6,
+    "failed": 0
+  },
+  "full_qualification": {
+    "passed": 1806,
+    "skipped": 9,
+    "warnings": 14,
+    "failed": 0,
+    "duration_seconds": 310.80,
+    "summary_output": "verification/fixtures/phase4/pir0_20261129/gate_a_full_current.txt",
+    "summary_sha256": "2be1494771e28ebf0cc4917d20030ced13f70d35515619353708c7965c74af24"
+  },
+  "pir_status": {
+    "PIR-01": "IMPLEMENTED_VERIFIED_FOR_COMPARABLE_CATEGORY_SCOPE",
+    "PIR-02": "IMPLEMENTED_VERIFIED_FOR_PRODUCTION_MAPPING_AND_ARCHIVE_DELETION_SCOPE",
+    "PIR-03": "IMPLEMENTED_VERIFIED_FOR_EXERCISED_FAILURE_MODEL",
+    "PIR-04": "IMPLEMENTED_VERIFIED_FOR_EXERCISED_FAILURE_MODEL",
+    "PIR-07": "IMPLEMENTED_VERIFIED_FOR_EXERCISED_UNRESOLVED_MAPPING",
+    "PIR-08": "IMPLEMENTED_VERIFIED_FOR_EMPTY_OCR_PATH"
+  },
+  "next_action": "Gate A owner approval recorded; await separate explicit Gate B authorization"
+}

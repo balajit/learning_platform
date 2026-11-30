@@ -192,12 +192,14 @@ class OcrRegionOutcome(EvidenceModel):
     provider: str | None = None
     provider_version: str | None = None
     source_image_reference: str | None = None
+    source_image_resource_reference: str | None = None
     source_image_sha256: str | None = None
     native_text: str = ""
     ocr_text: str = ""
     confidence: float | None = None
     confidence_threshold: float | None = None
     confidence_policy: str | None = None
+    render_scale: float | None = None
     low_confidence_count: int = 0
     native_coverage_area: float | None = None
     native_coverage_ratio: float | None = None
@@ -612,6 +614,12 @@ class DocumentExtraction(EvidenceModel):
                                 index[reference.stable_id] = cell
                             index[f"{item.source_reference.stable_id}/cell/"
                                  f"{cell.row_index}.{cell.column_index}"] = cell
+            for outcome in page.ocr_regions:
+                index[outcome.region_id] = outcome
+                index[f"ocr/{outcome.region_id}"] = outcome
+                for transformation in outcome.transformations:
+                    index[transformation.transformation_id] = transformation
+                    index[f"transformation/{transformation.transformation_id}"] = transformation
             for transformation in page.transformations:
                 index[transformation.transformation_id] = transformation
                 index[f"transformation/{transformation.transformation_id}"] = transformation

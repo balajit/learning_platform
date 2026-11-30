@@ -416,7 +416,9 @@ async def run_pipeline(
             async with session_factory() as session:
                 from learning_platform.pipeline.document.structure import attach_book
 
-                attached = await attach_book(session, process_id, doc_id, all_layouts, abs_path)
+                attached = await attach_book(
+                    session, process_id, doc_id, all_layouts, abs_path, limits=limits,
+                )
                 statuses = UnitStageStatusRepository(session)  # type: ignore[arg-type]
                 for unit in units:
                     await statuses.set_status(
@@ -580,6 +582,7 @@ async def _process_unit_pages(
                 ocr=ocr,
                 tables=CachedTableProvider(layout.table_regions),
                 limits=limits,
+                extraction_context=extraction,
             )
             layout = resolve_page(
                 layout,

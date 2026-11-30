@@ -1,12 +1,12 @@
 # PDF Extraction Integrity Certification Remediation Plan
 
-**Status:** Proposed plan; implementation unauthorized pending owner approval of the relevant gate.
+**Status:** Revised proposed plan; PIR implementation remains unauthorized pending explicit owner approval of the relevant gate.
 
 **Repository:** `learning_platform`
 
-**Branch:** `feat/pdf-extraction-integrity-reconstruction`
+**Branch:** `feat/pdf-extraction-integrity-post-implementation`
 
-**Planning HEAD:** `226440dbf62d8729ef98543ddebb447ad885340e`
+**Planning HEAD:** `8c0db9e2a5138266eca3f774e46455bc4fdeba85`
 
 **Authority:** `docs/chatgpt/reviews/pdf-extraction-integrity-certification-remediation-prompt-20261129.md`, `docs/chatgpt/reviews/pdf-extraction-integrity-post-implementation-review-20261129.md`, `docs/chatgpt/designs/pdf-extraction-integrity-certification-remediation-design-20261129.md`, repository instructions, and the current ledgers.
 
@@ -16,9 +16,11 @@ I studied the complete certification-remediation prompt, proposed design, findin
 
 The reviewed design is a target contract, not implementation authorization. Work must proceed as separately reviewable gates. Each gate stops for owner review before the next gate begins. No implementation, commit, push, dependency addition, migration, or schema change is authorized by this plan alone.
 
+This is the existing repository plan for the prompt; it is being revised in place rather than duplicated. The prompt, post-implementation review, remediation design, repository instructions, and ledgers remain authoritative.
+
 ## 2. Current-state boundary
 
-The review authority inspected `b27e78c`, while the planning tree is now at `226440d`. The first action is therefore revalidation, not assuming every reviewed defect still reproduces. The current working tree contains only the planning ledger update and this new plan; both are documentation-only planning artifacts and must remain visible.
+The review authority inspected `b27e78c`, while the current branch is now at `8c0db9e`. The first action is therefore revalidation, not assuming every reviewed defect still reproduces. The current working tree contains the recommendations-ledger update associated with this plan revision; no PIR source implementation is authorized by this planning task.
 
 Preserve the following existing decisions and evidence:
 
@@ -29,6 +31,8 @@ Preserve the following existing decisions and evidence:
 - The accepted R0 failure-count interpretation and historical qualification manifests are not rewritten.
 - Provider-internal PyMuPDF materialization is not claimed to be bounded by application limits.
 - `max_pages` remains a per-part processing bound; every part must be processed.
+- The current source-atom/canonical-row implementation is a prerequisite baseline, not a substitute for PIR-01–PIR-13 acceptance evidence.
+- The current full-suite result is tier-labelled evidence, but it does not prove census reconciliation, OCR provenance, resource admission, archive lifecycle, manifest reproducibility, or supported-PDF scope.
 
 ## 3. Requirement provenance and completion model
 
@@ -42,9 +46,34 @@ Preserve the following existing decisions and evidence:
 
 Gate statuses are `NOT_STARTED`, `IN_PROGRESS`, `IMPLEMENTED`, `VERIFIED`, `BLOCKED`, `DEFERRED`, and `OUT_OF_SCOPE`. A gate is not `VERIFIED` from unit tests alone: it requires production-seam evidence, archive round-trip evidence, completeness/certification mutation rejection, and synchronized documentation/ledgers.
 
+## 3.1 Prompt-to-plan traceability
+
+| Prompt obligation | Planned treatment | Verification artifact |
+|---|---|---|
+| Revalidate the actual current HEAD before source changes | Gate 0 current-tree inventory and PIR reproduction matrix | Current-head manifest, exact node IDs, raw-output hashes |
+| Separate implementation into Gates A–E | Sections 5–9; each gate has dependencies and an owner stop | Gate disposition report and ledger status |
+| Preserve immutable evidence and exactly-once source ownership | Gate A PIR-01/PIR-02 plus existing `TextRunAtom` baseline | Production flow, archive reload, deletion/duplicate/foreign mutation tests |
+| Make item failures affect certification | Gate A PIR-03/PIR-04/PIR-07/PIR-08 | Completeness findings, page accounting, certification mutation matrix |
+| Establish OCR source/image lineage | Gate B PIR-05/PIR-06 | Real multi-image PDF, worker-to-archive replay, identity mutation evidence |
+| Enforce honest resource boundaries and zero-node lifecycle | Gate C PIR-09/PIR-10 | Provider/allocation spies, zero-node archive fixtures, terminal outcomes |
+| Pin effective configuration and supported scope | Gate D PIR-11/PIR-12 | Manifest identity mutation and machine-readable PDF support matrix |
+| Qualify the exact current head | Gate E PIR-13 | Fast, all-non-server/slow, and server manifests with exact populations |
+| Do not weaken assertions, fixtures, or historical evidence | Cross-gate policy | Diff review, preserved historical manifests, owner-approved scope decisions |
+
 ## 4. Gate 0 — Revalidation and baseline capture
 
-**Purpose:** Establish current behavior at `226440d` before any source implementation.
+**Purpose:** Establish current behavior at `8c0db9e` before any PIR source implementation.
+
+### Current baseline already available
+
+The current branch has a completed broad qualification baseline, but it is not a substitute for Gate 0's PIR-specific evidence:
+
+- Full configured population with marker exclusions disabled: `1800 passed, 9 skipped, 14 warnings`.
+- PostgreSQL server population: `12 passed` against the dedicated local PostgreSQL 16 test service.
+- Focused source-atom, archive/reload, ownership, completeness, and production-seam tests passed during the preceding implementation slice.
+- The branch contains the provider-neutral `TextRunAtom` baseline and no synthetic ordinary-flow fallback, but PIR-01/PIR-03/PIR-04/PIR-05/PIR-06/PIR-07/PIR-08/PIR-09/PIR-10/PIR-11/PIR-12 still require finding-specific reproduction or closure evidence.
+
+Gate 0 must preserve these results as entry evidence and add exact PIR-focused commands, node IDs, raw outputs, environment metadata, and hashes. It must not relabel the aggregate result as PIR closure.
 
 ### Actions
 
@@ -69,7 +98,7 @@ No source implementation begins until the owner authorizes Gate A.
 
 **Dependency:** Gate 0.
 
-**Exit condition:** A census, source-flow, item failure, glyph, or empty-OCR mutation cannot produce `CERTIFIED`; every outcome is explicit and identity-backed.
+**Exit condition:** A census, source-flow, item failure, glyph, or empty-OCR mutation cannot produce `CERTIFIED`; every outcome is explicit and identity-backed. Current execution verifies PIR-01, PIR-02, PIR-03, PIR-04, PIR-07, and PIR-08 for the authorized and exercised production/archive scope.
 
 ### PIR-01 — Native census reconciliation
 
@@ -126,6 +155,8 @@ No source implementation begins until the owner authorizes Gate A.
 - Archive/reload mutation evidence.
 - Updated completeness/certification contract documentation and both ledgers.
 
+Current artifacts: `docs/chatgpt/validation/gate-a-pdf-extraction-integrity-validation-20261130.md`, `verification/fixtures/phase4/pir0_20261129/gate_a_result_manifest.json`, and `verification/fixtures/phase4/pir0_20261129/gate_a_full_current.txt`. Gate A is **VERIFIED and owner-approved**; Gates B–E remain unauthorized.
+
 Stop and obtain owner review before Gate B.
 
 ## 6. Gate B — OCR provenance P1s
@@ -154,6 +185,8 @@ Stop and obtain owner review before Gate B.
 
 Stop and obtain owner review before Gate C.
 
+Current Gate B artifacts: `docs/chatgpt/validation/gate-b-pdf-extraction-integrity-validation-20261130.md`, `verification/fixtures/phase4/pir0_20261129/gate_b_result_manifest.json`, and `verification/fixtures/phase4/pir0_20261129/gate_b_full_current.txt`. Gate B is **VERIFIED and owner-approved**; Gate C is now authorized, while Gates D–E remain unauthorized.
+
 ## 7. Gate C — Resource safety and archive lifecycle P1s
 
 **Findings:** PIR-09, PIR-10.
@@ -180,6 +213,8 @@ Stop and obtain owner review before Gate C.
 
 Stop and obtain owner review before Gate D.
 
+Current Gate C artifacts: `docs/chatgpt/validation/gate-c-pdf-extraction-integrity-validation-20261130.md`, `verification/fixtures/phase4/pir0_20261129/gate_c_result_manifest.json`, and `verification/fixtures/phase4/pir0_20261129/gate_c_full_current.txt`. Gate C is **VERIFIED and owner-approved**; Gate D is now authorized, while Gate E remains unauthorized.
+
 ## 8. Gate D — P2 reproducibility and supported scope
 
 **Findings:** PIR-11, PIR-12.
@@ -204,6 +239,8 @@ Stop and obtain owner review before Gate D.
 
 Stop and obtain owner review before Gate E.
 
+Current Gate D artifacts: `docs/chatgpt/validation/gate-d-pdf-extraction-integrity-validation-20261130.md`, `verification/fixtures/phase4/pir0_20261129/gate_d_result_manifest.json`, `verification/fixtures/phase4/pir0_20261129/gate_d_full_current.txt`, and `verification/fixtures/phase4/pir0_20261129/gate_d_supported_pdf_matrix.json`. Gate D is **VERIFIED and owner-approved**; Gate E is now authorized.
+
 ## 9. Gate E — P2 current-head qualification
 
 **Finding:** PIR-13.
@@ -213,6 +250,8 @@ Stop and obtain owner review before Gate E.
 **Plan:** Revalidate actual HEAD after all gate work. Record exact focused, fast non-server, all-non-server/slow, and server populations separately. Capture Python/Pytest/xdist versions, marker expressions, collection/execution/pass/fail/skip/deselection counts, exact node IDs, raw output hashes, exit statuses, and available GitHub status records. Empty status is recorded as no status, never pass. Compare failure IDs against the approved baseline under identical population rules; do not rewrite historical manifests.
 
 **Evidence:** Current-head machine-readable manifest, raw outputs, baseline comparison, environment metadata, and validation report. This gate qualifies the implementation; it does not replace correctness gates.
+
+Current Gate E artifacts: `docs/chatgpt/validation/gate-e-pdf-extraction-integrity-validation-20261130.md`, `verification/fixtures/phase4/pir0_20261129/gate_e_result_manifest.json`, `verification/fixtures/phase4/pir0_20261129/gate_e_20261130/`, and `verification/fixtures/phase4/pir0_20261129/gate_e_20261130/gate_e_baseline_comparison.json`. Local qualification, serial/xdist equivalence, and GitHub API status evidence are verified; approved-baseline comparison remains blocked.
 
 ## 10. Cross-gate test and evidence policy
 
@@ -230,9 +269,9 @@ Every implementation gate must include:
 
 No test expectation, assertion, or approved baseline is weakened to obtain green results. Historical evidence is not relabeled as current-head execution.
 
-## 11. Owner decisions required before implementation
+## 11. Owner decisions and authorization boundaries
 
-1. Authorize Gate A implementation and its focused baseline execution.
+1. **Completed:** Gate A implementation, focused qualification, and Gate A closure were authorized/approved by the owner; Gate B remains separately gated.
 2. Confirm whether Gate B OCR provenance is authorized now or remains sequenced after native certification soundness.
 3. Approve any public/caller contract change required by PIR-10’s typed terminal result; no schema migration is assumed.
 4. Confirm the acceptable supported-PDF matrix scope for PIR-12, especially encrypted/credentialed, signed, XFA/widget, and large-object-graph fixtures.
@@ -243,4 +282,4 @@ No test expectation, assertion, or approved baseline is weakened to obtain green
 
 Overall certification-remediation status may be `COMPLETE` only when every authorized gate is verified, every PIR has an accurate disposition, all required archive/completeness mutations fail closed, current-head evidence is reproducible, and both ledgers/documents agree. Otherwise report `PARTIAL`, `BLOCKED`, or `DEFERRED` with the exact remaining gate and owner decision.
 
-No source implementation, commit, or push is authorized until the owner explicitly approves Gate A.
+Gate B–E source implementation remains unauthorized until the owner explicitly approves the next gate. No commit or push of the current Gate A working-tree changes is authorized without separate owner approval.

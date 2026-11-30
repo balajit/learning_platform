@@ -1,0 +1,26 @@
+{
+  "gate": "Gate C",
+  "status": "verified_owner_accepted_gate_d_authorized",
+  "branch": "feat/pdf-extraction-integrity-post-implementation",
+  "authorized_pirs": ["PIR-09", "PIR-10"],
+  "focused_qualification": {
+    "passed": 253,
+    "skipped": 1,
+    "warnings": 6,
+    "failed": 0
+  },
+  "full_qualification": {
+    "passed": 1813,
+    "skipped": 9,
+    "warnings": 14,
+    "failed": 0,
+    "duration_seconds": 312.30,
+    "summary_output": "verification/fixtures/phase4/pir0_20261129/gate_c_full_current.txt",
+    "summary_sha256": "08444ed88a8b55a6e2cdc68f1fc31b2340bad254ba407b85e9aec329eb1e67c0"
+  },
+  "pir_status": {
+    "PIR-09": "IMPLEMENTED_VERIFIED_FOR_EXERCISED_RESOURCE_BOUNDARY_SCOPE",
+    "PIR-10": "IMPLEMENTED_VERIFIED_FOR_ZERO_NODE_ARCHIVE_LIFECYCLE_AND_CALLER_CONTRACT"
+  },
+  "next_action": "Gate C owner approval recorded; begin authorized Gate D inventory and evidence work"
+}

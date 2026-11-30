@@ -1,0 +1,29 @@
+{
+  "status": "blocked_no_approved_comparable_baseline",
+  "current_head": "8c0db9e2a5138266eca3f774e46455bc4fdeba85",
+  "current_working_tree": "dirty_uncommitted_gate_a_to_d_changes",
+  "historical_gate_0": {
+    "manifest": "verification/fixtures/phase4/pir0_20261129/pir0_result_manifest.json",
+    "head": "8c0db9e2a5138266eca3f774e46455bc4fdeba85",
+    "passed": 1800,
+    "skipped": 9,
+    "failed": 0,
+    "comparable": false,
+    "reason": "Historical pre-Gate-A evidence has a different test population and is not an approved final implementation baseline."
+  },
+  "current_serial": {
+    "passed": 1815,
+    "skipped": 9,
+    "failed": 0,
+    "warnings": 14,
+    "raw_output": "verification/fixtures/phase4/pir0_20261129/gate_e_20261130/full_serial_current.txt"
+  },
+  "current_xdist": {
+    "passed": 1815,
+    "skipped": 9,
+    "failed": 0,
+    "warnings": 21,
+    "raw_output": "verification/fixtures/phase4/pir0_20261129/gate_e_20261130/full_xdist_current.txt"
+  },
+  "failure_id_comparison": "not_performed_without_approved_comparable_baseline"
+}

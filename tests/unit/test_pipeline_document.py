@@ -523,18 +523,20 @@ def test_ocr_skipped_when_native_text_exists() -> None:
 
 def test_ocr_recovers_textless_page() -> None:
     from learning_platform.pipeline.document.detect import detect_page
+    from learning_platform.pipeline.document.extraction import capture_page
     from learning_platform.pipeline.document.models import BlockKind, Detector
     from learning_platform.pipeline.document.segment import segment_page
 
     doc, page = _textless_page_with_image(["Scanned Lecture Notes", "Second line here"])
     try:
-        layout = segment_page(page)
+        extraction = capture_page(page, "ocr-provenance", 1)
+        layout = segment_page(page, extraction_context=extraction)
         assert not any(b.lines for b in layout.blocks_in_order())
         stub = _StubOcr([
             ("Scanned Lecture Notes", (80, 80, 400, 110)),
             ("Second line here", (80, 140, 350, 170)),
         ])
-        out = detect_page(layout, page, ocr=stub)
+        out = detect_page(layout, page, ocr=stub, extraction_context=extraction)
     finally:
         doc.close()
     assert stub.calls >= 1
@@ -550,7 +552,185 @@ def test_ocr_recovers_textless_page() -> None:
     assert outcome["status"] == "ocr_completed"
     assert outcome["reconciliation"] == "ocr_only"
     assert outcome["source_image_reference"] is not None
+    assert outcome["source_image_resource_reference"] is not None
+    assert outcome["source_image_sha256"] is not None
     assert outcome["ocr_text"] == "Scanned Lecture Notes Second line here"
+    ocr_spans = [
+        span
+        for block in out.blocks_in_order()
+        for line in block.lines
+        for span in line.spans
+        if span.provenance.detector == Detector.OCR
+    ]
+    assert ocr_spans
+    assert all(
+        span.provenance.source_reference == f"ocr/{outcome['region_id']}"
+        for span in ocr_spans
+    )
+    assert all(
+        outcome["transformations"][0]["transformation_id"]
+        in span.provenance.transformation_ids
+        for span in ocr_spans
+    )
+
+
+def test_ocr_two_image_page_resolves_distinct_occurrences_and_resources() -> None:
+    import fitz
+
+    from learning_platform.pipeline.document.extraction import capture_page
+    from learning_platform.pipeline.document.detect import detect_page
+    from learning_platform.pipeline.document.segment import segment_page
+
+    def image_png(text: str) -> bytes:
+        source = fitz.open()
+        source_page = source.new_page(width=180, height=120)
+        source_page.insert_text((20, 60), text, fontsize=18)
+        pixels = source_page.get_pixmap(matrix=fitz.Matrix(2, 2))
+        result = pixels.tobytes("png")
+        source.close()
+        return result
+
+    document = fitz.open()
+    page = document.new_page(width=500, height=300)
+    page.insert_image(fitz.Rect(20, 30, 230, 170), stream=image_png("left"))
+    page.insert_image(fitz.Rect(270, 30, 480, 170), stream=image_png("right"))
+    try:
+        extraction = capture_page(page, "ocr-two-images", 1)
+        layout = segment_page(page, extraction_context=extraction)
+        stub = _StubOcr([("recognized", (10, 10, 100, 30))])
+        out = detect_page(
+            layout,
+            page,
+            ocr=stub,
+            extraction_context=extraction,
+        )
+    finally:
+        document.close()
+
+    completed = [
+        item for item in out.ocr_region_outcomes
+        if item["status"] == "ocr_completed"
+    ]
+    assert len(completed) == 2
+    assert len({item["source_image_reference"] for item in completed}) == 2
+    assert len({item["source_image_resource_reference"] for item in completed}) == 2
+    assert len({item["source_image_sha256"] for item in completed}) == 2
+
+
+def test_ocr_occurrence_matcher_preserves_repeated_resource_and_refuses_ambiguity() -> None:
+    from types import SimpleNamespace
+
+    from learning_platform.pipeline.document.detect import _figure_image_identity
+    from learning_platform.pipeline.document.extraction import capture_page
+
+    document, page = _textless_page_with_image(["Repeated resource"])
+    try:
+        extraction = capture_page(page, "ocr-repeated-resource", 1)
+    finally:
+        document.close()
+    occurrence = extraction.evidence.image_occurrences[0]
+    resource = extraction.evidence.image_resources[0]
+    second_occurrence = occurrence.model_copy(update={
+        "bbox": (300.0, 40.0, 500.0, 200.0),
+        "source_reference": occurrence.source_reference.model_copy(
+            update={"native_position": (0, 1)},
+        ),
+    })
+    occurrences = (occurrence, second_occurrence)
+    first_identity = _figure_image_identity(
+        page,
+        SimpleNamespace(bbox=occurrence.bbox),
+        image_occurrences=occurrences,
+        image_resources=(resource,),
+    )
+    second_identity = _figure_image_identity(
+        page,
+        SimpleNamespace(bbox=second_occurrence.bbox),
+        image_occurrences=occurrences,
+        image_resources=(resource,),
+    )
+    assert first_identity["source_image_reference"] != second_identity["source_image_reference"]
+    assert first_identity["source_image_resource_reference"] == (
+        second_identity["source_image_resource_reference"]
+    )
+    assert first_identity["source_image_sha256"] == second_identity["source_image_sha256"]
+
+    ambiguous = _figure_image_identity(
+        page,
+        SimpleNamespace(bbox=occurrence.bbox),
+        image_occurrences=(occurrence, occurrence.model_copy(update={
+            "source_reference": second_occurrence.source_reference,
+        })),
+        image_resources=(resource,),
+    )
+    assert ambiguous["source_image_reference"] is None
+    assert ambiguous["source_image_resource_reference"] is None
+
+
+def test_ocr_provider_and_policy_metadata_survive_archive_reload(tmp_path) -> None:
+    from learning_platform.pipeline.document.extraction import (
+        OcrRegionOutcome,
+        build_extraction_archive,
+        capture_page,
+        load_extraction_archive,
+        DocumentExtraction,
+    )
+
+    document, page = _textless_page_with_image(["Metadata round trip"])
+    try:
+        extraction = capture_page(page, "ocr-metadata", 1)
+    finally:
+        document.close()
+    occurrence = extraction.evidence.image_occurrences[0]
+    resource = extraction.evidence.image_resources[0]
+    outcome = OcrRegionOutcome(
+        region_id="ocr-metadata-region",
+        bbox=occurrence.bbox,
+        coordinate_system=extraction.evidence.geometry.normalized_coordinate_system,
+        status="ocr_completed",
+        reconciliation="ocr_only",
+        provider="MetadataProvider",
+        provider_version="model-7",
+        source_image_reference=occurrence.source_reference.stable_id,
+        source_image_resource_reference=resource.source_reference.stable_id,
+        source_image_sha256=resource.image_sha256,
+        confidence=0.73,
+        confidence_threshold=0.3,
+        confidence_policy="retain-with-confidence",
+        render_scale=2.0,
+    )
+    evidence = extraction.evidence.model_copy(update={"ocr_regions": (outcome,)})
+    archive_path = tmp_path / "ocr-metadata-archive"
+    build_extraction_archive(DocumentExtraction(
+        document_id="ocr-metadata",
+        page_count=1,
+        pages=(evidence,),
+    )).write(archive_path)
+    reloaded = load_extraction_archive(archive_path).evidence.pages[0].ocr_regions[0]
+
+    assert reloaded.provider == "MetadataProvider"
+    assert reloaded.provider_version == "model-7"
+    assert reloaded.confidence == 0.73
+    assert reloaded.confidence_policy == "retain-with-confidence"
+    assert reloaded.render_scale == 2.0
+
+    drifted = outcome.model_copy(update={
+        "provider": "MetadataProviderV2",
+        "provider_version": "model-8",
+        "confidence": 0.12,
+        "confidence_policy": "retain-with-confidence-v2",
+    })
+    drifted_path = tmp_path / "ocr-metadata-drift-archive"
+    build_extraction_archive(DocumentExtraction(
+        document_id="ocr-metadata",
+        page_count=1,
+        pages=(evidence.model_copy(update={"ocr_regions": (drifted,)}),),
+    )).write(drifted_path)
+    drifted_reload = load_extraction_archive(drifted_path).evidence.pages[0].ocr_regions[0]
+    assert drifted_reload.provider == "MetadataProviderV2"
+    assert drifted_reload.provider_version == "model-8"
+    assert drifted_reload.confidence == 0.12
+    assert drifted_reload.confidence_policy == "retain-with-confidence-v2"
 
 
 def test_ocr_empty_and_failure_are_explicit() -> None:
@@ -604,6 +784,57 @@ def test_ocr_region_admission_refuses_before_provider_and_render() -> None:
     assert out.ocr_region_outcomes
     assert all(item["status"] == "unresolved" for item in out.ocr_region_outcomes)
     assert out.resource_failures[0]["stage"] == "ocr_admission"
+
+
+def test_ocr_pixel_and_decoded_byte_limits_refuse_before_pixmap() -> None:
+    import math
+    from unittest.mock import patch
+
+    from learning_platform.pipeline.document.detect import detect_page
+    from learning_platform.pipeline.document.extraction import ExtractionLimits
+    from learning_platform.pipeline.document.segment import segment_page
+
+    doc, page = _textless_page_with_image(["Pixel bound"])
+    try:
+        layout = segment_page(page)
+        figure = next(block for block in layout.blocks_in_order() if block.kind.value == "figure")
+        pixels = math.ceil(figure.bbox[2] - figure.bbox[0]) * math.ceil(
+            figure.bbox[3] - figure.bbox[1]
+        ) * 4
+        spy = _StubOcr([("should not run", (0, 0, 20, 10))])
+        with patch.object(page, "get_pixmap", wraps=page.get_pixmap) as renderer:
+            out = detect_page(
+                layout,
+                page,
+                ocr=spy,
+                limits=ExtractionLimits(max_ocr_bytes=pixels - 1),
+            )
+    finally:
+        doc.close()
+
+    assert spy.calls == 0
+    assert renderer.call_count == 0
+    assert out.ocr_region_outcomes[0]["status"] == "unresolved"
+    assert '"limit": "max_ocr_bytes"' in out.ocr_region_outcomes[0]["detail"]
+
+    doc, page = _textless_page_with_image(["Pixel bound"])
+    try:
+        layout = segment_page(page)
+        spy = _StubOcr([("should not run", (0, 0, 20, 10))])
+        with patch.object(page, "get_pixmap", wraps=page.get_pixmap) as renderer:
+            pixel_out = detect_page(
+                layout,
+                page,
+                ocr=spy,
+                limits=ExtractionLimits(max_ocr_pixels=0),
+            )
+    finally:
+        doc.close()
+
+    assert spy.calls == 0
+    assert renderer.call_count == 0
+    assert pixel_out.ocr_region_outcomes[0]["status"] == "unresolved"
+    assert '"limit": "max_ocr_pixels"' in pixel_out.ocr_region_outcomes[0]["detail"]
 
 
 def test_ocr_admission_refusal_skips_default_factory_and_renderer(monkeypatch) -> None:
@@ -936,7 +1167,12 @@ def test_ocr_outcome_round_trips_through_page_evidence_and_archive(tmp_path) -> 
     try:
         extraction = capture_page(page, "ocr-round-trip", 1)
         layout = segment_page(page, extraction_context=extraction)
-        layout = detect_page(layout, page, ocr=_ConfidenceOcrForRoundTrip())
+        layout = detect_page(
+            layout,
+            page,
+            ocr=_ConfidenceOcrForRoundTrip(),
+            extraction_context=extraction,
+        )
         outcomes = tuple(
             __import__(
                 "learning_platform.pipeline.document.extraction",
@@ -962,6 +1198,13 @@ def test_ocr_outcome_round_trips_through_page_evidence_and_archive(tmp_path) -> 
     assert outcome.confidence_policy == "retain-with-confidence"
     assert outcome.low_confidence_count == 1
     assert outcome.confidence_threshold is not None
+    assert outcome.source_image_reference is not None
+    assert outcome.source_image_resource_reference is not None
+    transformation_id = outcome.transformations[0].transformation_id
+    reference_index = reloaded.evidence.reference_index()
+    assert outcome.region_id in reference_index
+    assert f"ocr/{outcome.region_id}" in reference_index
+    assert transformation_id in reference_index
 
 
 class _ConfidenceOcrForRoundTrip:
@@ -1841,6 +2084,54 @@ def test_attach_book_saves_document_before_book() -> None:
     assert calls.index("save_document") < calls.index("save_book")
     assert saved_documents[0].metadata.extraction.extraction_status == "failed"
     assert saved_documents[0].metadata.extraction.completeness_report_id
+
+
+def test_attach_book_persists_terminal_archive_when_all_nodes_are_invalid() -> None:
+    import asyncio
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock, patch
+    from uuid import uuid4
+
+    from learning_platform.pipeline.document.models import PageLayout
+    from learning_platform.pipeline.document.structure import attach_book
+
+    calls: list[str] = []
+
+    async def fake_save_document(document, doc_id=None, **kwargs):
+        calls.append("save_document")
+        assert document.nodes == []
+        assert document.metadata.extraction is not None
+        assert document.metadata.extraction.completeness_report_id
+        return doc_id
+
+    async def fake_save_book(_book):
+        calls.append("save_book")
+
+    with (
+        patch(
+            "learning_platform.infrastructure.persistence.repositories.document.DocumentRepository"
+        ) as doc_repo_cls,
+        patch(
+            "learning_platform.infrastructure.persistence.repositories.book.BookRepository"
+        ) as book_repo_cls,
+        patch(
+            "learning_platform.pipeline.pagewise.images.persist_figure_images",
+            new=AsyncMock(),
+        ),
+        patch(
+            "learning_platform.pipeline.pagewise.images.hydrate_figures",
+            new=AsyncMock(),
+        ),
+    ):
+        doc_repo_cls.return_value.save_document = fake_save_document
+        book_repo_cls.return_value.save_book = fake_save_book
+        session = SimpleNamespace(commit=AsyncMock())
+        result = asyncio.run(
+            attach_book(session, uuid4(), uuid4(), [PageLayout(page_no=1)], "/tmp/x.pdf")
+        )
+
+    assert result == 0
+    assert calls == ["save_document"]
 
 
 def test_attach_book_certifies_repository_page_evidence(tmp_path) -> None:

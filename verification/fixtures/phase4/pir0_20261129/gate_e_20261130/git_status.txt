@@ -1,0 +1,22 @@
+## feat/pdf-extraction-integrity-post-implementation
+ M docs/chatgpt/ideas/ledger.md
+ M docs/learning_platform_Arch_Eng_Recommendations.md
+ M docs/plans/pdf-extraction-integrity-certification-remediation-plan-20261129.md
+ M src/learning_platform/pipeline/document/completeness.py
+ M src/learning_platform/pipeline/document/detect.py
+ M src/learning_platform/pipeline/document/extraction/capture.py
+ M src/learning_platform/pipeline/document/extraction/limits.py
+ M src/learning_platform/pipeline/document/extraction/models.py
+ M src/learning_platform/pipeline/document/runner.py
+ M src/learning_platform/pipeline/document/structure.py
+ M tests/unit/test_completeness.py
+ M tests/unit/test_document_extraction.py
+ M tests/unit/test_extraction_resource_limits.py
+ M tests/unit/test_pipeline_document.py
+ M tests/unit/test_table_row_ownership_rv08_rv10.py
+?? docs/chatgpt/validation/gate-a-pdf-extraction-integrity-validation-20261130.md
+?? docs/chatgpt/validation/gate-b-pdf-extraction-integrity-validation-20261130.md
+?? docs/chatgpt/validation/gate-c-pdf-extraction-integrity-validation-20261130.md
+?? docs/chatgpt/validation/gate-d-pdf-extraction-integrity-validation-20261130.md
+?? docs/chatgpt/validation/pir0-current-head-revalidation-20261129.md
+?? verification/fixtures/phase4/pir0_20261129/

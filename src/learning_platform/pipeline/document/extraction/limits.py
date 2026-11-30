@@ -36,6 +36,8 @@ class ExtractionLimits:
     max_drawings: int | None = None
     max_table_cells: int | None = None
     max_ocr_regions: int | None = None
+    max_ocr_pixels: int | None = None
+    max_ocr_bytes: int | None = None
     max_math_depth: int | None = None
     max_table_candidates: int | None = None
     max_table_rows: int | None = None

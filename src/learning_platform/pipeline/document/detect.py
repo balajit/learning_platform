@@ -214,6 +214,7 @@ def detect_page(
     ocr: OcrProvider | None = None,
     tables: TableStructureProvider | None = None,
     limits=None,
+    extraction_context=None,
 ) -> PageLayout:
     """Annotate math candidacy + confirm art blocks. Never moves lines."""
     tables = tables or FindTablesProvider()
@@ -239,7 +240,33 @@ def detect_page(
         except Exception:  # noqa: BLE001 — analytics never blocks
             pass
     _confirm_art_blocks(layout, page, tables)
-    _ocr_textless_pages(layout, page, ocr, limits=limits)
+    extraction = getattr(extraction_context, "evidence", extraction_context)
+    page_number = int(getattr(page, "number", 0) or 0) + 1
+    if hasattr(extraction, "image_occurrences"):
+        captured_page = extraction
+    else:
+        captured_page = next(
+            (
+                item for item in getattr(extraction, "pages", ()) or ()
+                if int(getattr(item, "page_number", 0) or 0) == page_number
+            ),
+            None,
+        )
+    image_resources = ()
+    if extraction is not None:
+        image_resources = tuple(getattr(extraction, "image_resources", ()) or ())
+        if captured_page is not None:
+            image_resources += tuple(
+                getattr(captured_page, "image_resources", ()) or ()
+            )
+    _ocr_textless_pages(
+        layout,
+        page,
+        ocr,
+        limits=limits,
+        image_occurrences=getattr(captured_page, "image_occurrences", ()) if captured_page else (),
+        image_resources=image_resources,
+    )
     return layout
 
 
@@ -1094,6 +1121,8 @@ def _ocr_textless_pages(
     ocr: OcrProvider | None,
     *,
     limits=None,
+    image_occurrences=(),
+    image_resources=(),
 ) -> None:
     """OCR image regions that hold no native text (scans, embedded panels).
 
@@ -1241,8 +1270,15 @@ def _ocr_textless_pages(
         )
         return
     scale = OCR_RENDER_SCALE
+    max_ocr_pixels = getattr(limits, "max_ocr_pixels", None) if limits is not None else None
+    max_ocr_bytes = getattr(limits, "max_ocr_bytes", None) if limits is not None else None
     for fig in voids:
-        source_image = _figure_image_identity(page, fig)
+        source_image = _figure_image_identity(
+            page,
+            fig,
+            image_occurrences=image_occurrences,
+            image_resources=image_resources,
+        )
         base_outcome = _ocr_outcome(
             fig, "ocr_required", "unresolved", **source_image,
         )
@@ -1250,6 +1286,35 @@ def _ocr_textless_pages(
         base_outcome["provider_version"] = str(provider_version) if provider_version else None
         base_outcome["confidence_threshold"] = OCR_MIN_SCORE_FRAC
         base_outcome["confidence_policy"] = "retain-with-confidence"
+        base_outcome["render_scale"] = scale
+        crop_width = max(0, math.ceil((fig.bbox[2] - fig.bbox[0]) * scale))
+        crop_height = max(0, math.ceil((fig.bbox[3] - fig.bbox[1]) * scale))
+        estimated_pixels = crop_width * crop_height
+        estimated_bytes = estimated_pixels * 4
+        admission_failure = None
+        for limit_name, configured, observed in (
+            ("max_ocr_pixels", max_ocr_pixels, estimated_pixels),
+            ("max_ocr_bytes", max_ocr_bytes, estimated_bytes),
+        ):
+            if configured is not None and observed > configured:
+                admission_failure = limit_failure(limit_name, configured, observed)
+                break
+        if admission_failure is not None:
+            detail = json.dumps(admission_failure, sort_keys=True)
+            outcomes.append({
+                **base_outcome,
+                "status": "unresolved",
+                "reconciliation": "unresolved",
+                "detail": detail,
+            })
+            layout.resource_failures.append({
+                "code": "RESOURCE_LIMIT_EXCEEDED",
+                "stage": "ocr_admission",
+                "message": detail,
+                "page_number": getattr(page, "number", 0) + 1,
+                "recoverable": False,
+            })
+            continue
         try:
             pix = page.get_pixmap(
                 matrix=pymupdf.Matrix(scale, scale),
@@ -1262,7 +1327,12 @@ def _ocr_textless_pages(
             outcomes.append({**base_outcome, "status": "ocr_failed", "detail": type(exc).__name__})
             continue
         if not found:
-            outcomes.append({**base_outcome, "status": "ocr_empty", "reconciliation": "ocr_only"})
+            outcomes.append({
+                **base_outcome,
+                "status": "ocr_empty",
+                "reconciliation": "unresolved",
+                "detail": "OCR provider returned no recognized text",
+            })
             continue
         ocr_text = " ".join(text for text, _box, _confidence in found)
         confidence_values = [score for _text, _box, score in found if score is not None]
@@ -1295,10 +1365,30 @@ def _ocr_textless_pages(
             if _is_prose_with_inline_math(text):
                 span = Span(
                     text=text, bbox=box, size=DEGENERATE_MED_SIZE_PT,
+                    mapping_status="ocr_derived",
                     provenance=SpanProvenance(
+                        source_reference=f"ocr/{base_outcome['region_id']}",
                         detector=_Det.OCR,
                         confidence=confidence if confidence is not None else DET_CONF_HIGH,
+                        transformation_ids=[
+                            item["transformation_id"]
+                            for item in base_outcome["transformations"]
+                        ],
                     ),
+                    transformations=[
+                        {
+                            "transformation_id": item["transformation_id"],
+                            "source_reference": f"ocr/{base_outcome['region_id']}",
+                            "transformation_type": item["transformation_type"],
+                            "original_value": item["original_value"],
+                            "resulting_value": text,
+                            "reason": item["reason"],
+                            "algorithm": item["algorithm"],
+                            "algorithm_version": item["algorithm_version"],
+                            "confidence": confidence,
+                        }
+                        for item in base_outcome["transformations"]
+                    ],
                 )
                 lines.append(Line(spans=[span], bbox=box))
             elif text.strip():
@@ -1330,24 +1420,69 @@ def _ocr_lines(ocr: OcrProvider, png: bytes) -> list[tuple[str, tuple[float, flo
     return [(text, box, None) for text, box in ocr.ocr_region(png)]
 
 
-def _figure_image_identity(page, figure: Block) -> dict[str, str | None]:
-    try:
-        rows = list(page.get_images(full=True) or [])
-    except Exception:  # noqa: BLE001 — image identity is explicit unknown
-        return {"source_image_reference": None, "source_image_sha256": None}
-    if not rows:
-        return {"source_image_reference": None, "source_image_sha256": None}
-    xref = rows[0][0] if isinstance(rows[0], (list, tuple)) and rows[0] else None
-    digest = None
-    try:
-        extracted = page.parent.extract_image(xref) if xref is not None else None
-        data = extracted.get("image") if isinstance(extracted, dict) else None
-        digest = hashlib.sha256(data).hexdigest() if isinstance(data, bytes) else None
-    except Exception:  # noqa: BLE001
-        pass
+def _bbox_iou(first: tuple[float, ...], second: tuple[float, ...]) -> float:
+    left = max(first[0], second[0])
+    top = max(first[1], second[1])
+    right = min(first[2], second[2])
+    bottom = min(first[3], second[3])
+    intersection = max(0.0, right - left) * max(0.0, bottom - top)
+    first_area = max(0.0, first[2] - first[0]) * max(0.0, first[3] - first[1])
+    second_area = max(0.0, second[2] - second[0]) * max(0.0, second[3] - second[1])
+    union = first_area + second_area - intersection
+    return intersection / union if union > 0 else 0.0
+
+
+def _figure_image_identity(
+    page,
+    figure: Block,
+    *,
+    image_occurrences=(),
+    image_resources=(),
+) -> dict[str, str | None]:
+    """Resolve a figure to one captured occurrence, resource, and digest."""
+    candidates = []
+    for occurrence in image_occurrences or ():
+        bbox = getattr(occurrence, "bbox", None)
+        if bbox is None:
+            continue
+        score = _bbox_iou(
+            tuple(float(value) for value in figure.bbox),
+            tuple(float(value) for value in bbox),
+        )
+        if score > 0:
+            candidates.append((score, occurrence))
+    if not candidates:
+        return {
+            "source_image_reference": None,
+            "source_image_resource_reference": None,
+            "source_image_sha256": None,
+        }
+    candidates.sort(key=lambda item: item[0], reverse=True)
+    if len(candidates) > 1 and abs(candidates[0][0] - candidates[1][0]) < 1e-9:
+        return {
+            "source_image_reference": None,
+            "source_image_resource_reference": None,
+            "source_image_sha256": None,
+        }
+    occurrence = candidates[0][1]
+    occurrence_reference = getattr(
+        getattr(occurrence, "source_reference", None), "stable_id", None,
+    )
+    resource_reference = getattr(
+        getattr(occurrence, "resource_reference", None), "stable_id", None,
+    )
+    resource = next(
+        (
+            item for item in image_resources or ()
+            if getattr(getattr(item, "source_reference", None), "stable_id", None)
+            == resource_reference
+        ),
+        None,
+    )
     return {
-        "source_image_reference": f"xref:{xref}" if isinstance(xref, int) else None,
-        "source_image_sha256": digest,
+        "source_image_reference": occurrence_reference,
+        "source_image_resource_reference": resource_reference,
+        "source_image_sha256": getattr(resource, "image_sha256", None),
     }
 
 
@@ -1358,10 +1493,12 @@ def _ocr_outcome(
     *,
     detail: str | None = None,
     source_image_reference: str | None = None,
+    source_image_resource_reference: str | None = None,
     source_image_sha256: str | None = None,
     native_text: str = "",
     native_coverage_area: float | None = None,
     native_coverage_ratio: float | None = None,
+    render_scale: float | None = None,
 ) -> dict:
     region_id = hashlib.sha256(
         f"{figure.bbox[0]}:{figure.bbox[1]}:{figure.bbox[2]}:{figure.bbox[3]}".encode()
@@ -1380,12 +1517,14 @@ def _ocr_outcome(
         "provider": "unknown",
         "provider_version": None,
         "source_image_reference": source_image_reference,
+        "source_image_resource_reference": source_image_resource_reference,
         "source_image_sha256": source_image_sha256,
         "native_text": native_text,
         "ocr_text": "",
         "confidence": None,
         "native_coverage_area": native_coverage_area,
         "native_coverage_ratio": native_coverage_ratio,
+        "render_scale": render_scale,
         "transformations": [{
             "transformation_id": hashlib.sha256(
                 f"ocr:{region_id}".encode()

@@ -1,0 +1,77 @@
+{
+  "schema": "supported-pdf-matrix.v1",
+  "gate": "Gate D",
+  "status": "bounded_scope_inventory",
+  "entries": [
+    {
+      "class": "native text PDF",
+      "disposition": "supported",
+      "capture_outcome": "native evidence and archive path qualified",
+      "canonical_outcome": "qualified only when completeness and source flow certify",
+      "evidence": "Gate 0/Gate A full qualification"
+    },
+    {
+      "class": "image-only/scanned PDF with qualified OCR path",
+      "disposition": "supported",
+      "capture_outcome": "image occurrence/resource and OCR outcome archived",
+      "canonical_outcome": "qualified only with exact OCR provenance and non-empty OCR",
+      "evidence": "Gate B OCR production/archive tests"
+    },
+    {
+      "class": "blank/image-only PDF with empty OCR",
+      "disposition": "unresolved",
+      "capture_outcome": "archive and OCR-empty outcome retained",
+      "canonical_outcome": "non-certified; no success-shaped OCR-only result",
+      "evidence": "Gate A/Gate B empty-OCR tests"
+    },
+    {
+      "class": "malformed or truncated PDF",
+      "disposition": "unqualified",
+      "capture_outcome": "no broad corpus qualification in current gates",
+      "canonical_outcome": "no success claim",
+      "evidence": "not executed in Gate D scope"
+    },
+    {
+      "class": "encrypted or credentialed PDF",
+      "disposition": "unqualified",
+      "capture_outcome": "credential handling not established",
+      "canonical_outcome": "no success claim",
+      "evidence": "not executed in Gate D scope"
+    },
+    {
+      "class": "tagged/structured PDF",
+      "disposition": "unqualified",
+      "capture_outcome": "tag semantics are not an independent canonical source contract",
+      "canonical_outcome": "no success claim beyond ordinary native evidence",
+      "evidence": "not independently executed"
+    },
+    {
+      "class": "signed PDF",
+      "disposition": "unqualified",
+      "capture_outcome": "signature preservation/validation not established",
+      "canonical_outcome": "no success claim",
+      "evidence": "not executed in Gate D scope"
+    },
+    {
+      "class": "XFA/form-heavy PDF",
+      "disposition": "unqualified",
+      "capture_outcome": "widget evidence may be captured but form semantics are not qualified",
+      "canonical_outcome": "no success claim for form semantics",
+      "evidence": "bounded unsupported scope"
+    },
+    {
+      "class": "unusual color-space/transparency PDF",
+      "disposition": "unqualified",
+      "capture_outcome": "no dedicated renderer matrix executed",
+      "canonical_outcome": "no success claim",
+      "evidence": "not executed in Gate D scope"
+    },
+    {
+      "class": "embedded-file or large-object-graph PDF",
+      "disposition": "unqualified",
+      "capture_outcome": "resource limits are bounded but corpus qualification is absent",
+      "canonical_outcome": "no success claim beyond explicit refusal/degraded outcomes",
+      "evidence": "Gate C limits only; Gate D corpus replay not executed"
+    }
+  ]
+}

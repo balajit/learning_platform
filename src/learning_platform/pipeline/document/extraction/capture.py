@@ -1235,11 +1235,17 @@ def capture_page(
         })
         for item in image_resources
     ]
+    resource_references_by_xref = {
+        item.xref: item.source_reference
+        for item in image_resource_models
+        if item.xref is not None
+    }
     image_occurrence_models = [
         item.model_copy(update={
             "source_reference": item.source_reference.model_copy(
                 update={"extraction_id": extraction_id},
             ),
+            "resource_reference": resource_references_by_xref.get(item.xref),
         })
         for item in image_occurrences
     ]
