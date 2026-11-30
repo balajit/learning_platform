@@ -184,7 +184,7 @@ The original TDR-01–TDR-10 historical result remains preserved above; this ent
 
 ### Disposition
 
-The DD/FF first-row merge and final-row duplication correction is verified for the reproduced fixture and reported test scope. The committed correction fixes the observed row-coordinate mismatch and retains the two-tier-header compatibility behavior.
+The reproduced first-row merge and final-row duplication correction is verified for the named regression fixtures and reported test scope. The committed correction fixes the observed row-coordinate mismatch. The fixture identifiers are test-only labels, not platform concepts. The semantic purpose and source-backed correctness of the `pre_row` mapping remain unestablished.
 
 A subsequent source review identified three broader P1 requirements not covered by the DD/FF fixture:
 
@@ -195,8 +195,9 @@ A subsequent source review identified three broader P1 requirements not covered 
 ### Required interpretation
 
 - RV-08–RV-10 are OPEN; no implementation or verification is claimed.
-- Preserve the DD/FF correction, RV-01–RV-07 results, and genuine two-tier-header compatibility.
-- Do not remove `pre_row` as a shortcut for RV-08.
+- Preserve the fixture-specific row-integrity correction and RV-01–RV-07 results without adding fixture-specific production behavior.
+- Do not presume title/header rows exist or infer their roles from position or occupancy.
+- Establish `pre_row` semantics from source-backed fixtures and row-identity invariants; do not claim two-tier-header support from a synthetic mapping test, and do not remove the mapping without understanding its contract.
 - Do not treat geometric containment as source ownership.
 - Do not permit cached matrix cells to create canonical content without source-line provenance.
 - Keep ambiguous or unsupported content explicit and non-successful.
