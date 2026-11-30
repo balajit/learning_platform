@@ -75,10 +75,10 @@ from learning_platform.pipeline.document.profile import (
     furniture_title_top,
     furniture_title_x,
     furniture_top,
-    HEAD_SCAN_WINDOW_CHARS,
     grid_row_vgap_min,
     grid_row_xoverlap,
     head_pitch,
+    HEAD_SCAN_WINDOW_CHARS,
     seg_row_vgap_max,
     indent_noise,
     indent_subord,
@@ -88,8 +88,6 @@ from learning_platform.pipeline.document.profile import (
     MARKER_MERGE_X_MAX_PT,
     MARKER_MERGE_X_MIN_PT,
     marker_merge_y,
-    MATH_TRACK_ATOM_MAX_LEN,
-    MATH_TRACK_CHARS,
     MATRIXED_FURNITURE_TOP_ROWS,
     matrixed_overlap,
     merge_overlap,
@@ -106,9 +104,9 @@ from learning_platform.pipeline.document.profile import (
     rejoin_daylight,
     rejoin_gap_ceil,
     rejoin_gap_floor,
-    REJOIN_HEADING_MAX_LEN,
     rejoin_heading_size,
     rejoin_indent_step,
+    REJOIN_HEADING_MAX_LEN,
     REJOIN_MIN_TEXT_LEN,
     rejoin_samex,
     REJOIN_SIZE_DRIFT_FRAC,
@@ -138,10 +136,11 @@ from learning_platform.pipeline.document.profile import (
     TABLE_COVERAGE_MIN_FRAC,
     TABLE_MIN_LINES,
     table_pad,
-    TWIN_ROUND_NDIGITS,
+    table_local_pad,
     vertical_run_aspect,
     vertical_run_tall,
     vote_x,
+    TWIN_ROUND_NDIGITS,
     zone_pad,
 )
 
@@ -162,8 +161,10 @@ def clear_furniture_cache(doc_id=None) -> None:
         _SEEN_BOT.clear()
         return
     for _c in (_SEEN_TOP, _SEEN_BOT):
-        for _k in [k for k in _c
-                   if isinstance(_k, tuple) and _k and _k[0] == doc_id]:
+        for _k in [
+            key for key in _c
+            if isinstance(key, tuple) and key and key[0] == doc_id
+        ]:
             del _c[_k]
 
 def _furniture_keeper(lst: list) -> object | None:
@@ -204,9 +205,31 @@ def _clear_furniture(ln) -> None:
         s.furniture_role = "none"  # type: ignore
 
 
+def _furniture_x_fraction(ln) -> float | None:
+    """Return a cached furniture x position in the candidate page's units."""
+    try:
+        width = float(getattr(ln, "_furniture_page_width", 0.0) or 0.0)
+        if width <= 0:
+            return None
+        return float(ln.bbox[0]) / width
+    except (AttributeError, TypeError, ValueError, IndexError):
+        return None
+
+
+def _furniture_positions_match(left, right) -> bool:
+    """Compare furniture candidates in normalized page-local coordinates."""
+    left_x = _furniture_x_fraction(left)
+    right_x = _furniture_x_fraction(right)
+    if left_x is not None and right_x is not None:
+        return abs(left_x - right_x) < furniture_repeat_x(1.0)
+    return abs(left.bbox[0] - right.bbox[0]) < furniture_repeat_x(
+        DEGENERATE_PAGE_W_PT
+    )
+
+
 def finalize_furniture(layouts: list, doc_id=None) -> None:
     """Document-level repetition: a top/bottom candidate repeating on ≥2 pages
-    at similar x is furniture — but only after the first occurrence.
+    at similar normalized x is furniture — but only after the first occurrence.
 
     First-wins: the elected keeper (largest/boldest, earliest on ties) keeps
     ``furniture_role="none"`` so the masthead survives once; later repeats
@@ -215,13 +238,12 @@ def finalize_furniture(layouts: list, doc_id=None) -> None:
     No y/pt for non-math."""
     # Use _SEEN_TOP/BOT collected during segment: any nt with ≥2
     # x-close entries is repeating — keep one, mark rest, filter via grid
-    _fw = (layouts[0].width or DEGENERATE_PAGE_W_PT) if layouts else DEGENERATE_PAGE_W_PT
     for _k, lst in [(k, v) for k, v in list(_SEEN_TOP.items())
                       if doc_id is None or (isinstance(k, tuple) and k
                                              and k[0] == doc_id)]:
         if len(lst) < 2:
             continue
-        if not any(abs(a.bbox[0]-b.bbox[0]) < furniture_repeat_x(_fw)
+        if not any(_furniture_positions_match(a, b)
                    for i, a in enumerate(lst) for b in lst[i+1:]):
             continue
         keeper = _furniture_keeper(lst)
@@ -235,7 +257,7 @@ def finalize_furniture(layouts: list, doc_id=None) -> None:
                                              and k[0] == doc_id)]:
         if len(lst) < 2:
             continue
-        if not any(abs(a.bbox[0]-b.bbox[0]) < furniture_repeat_x(_fw)
+        if not any(_furniture_positions_match(a, b)
                    for i, a in enumerate(lst) for b in lst[i+1:]):
             continue
         keeper = _furniture_keeper(lst)
@@ -248,7 +270,10 @@ def finalize_furniture(layouts: list, doc_id=None) -> None:
     for layout in layouts:
         for col in layout.columns:
             for b in col.blocks:
-                b.lines[:] = [ln for ln in b.lines if getattr(ln, "furniture_role", "none") not in ("header","footer")]
+                b.lines[:] = [
+                    ln for ln in b.lines
+                    if getattr(ln, "furniture_role", "none") not in ("header", "footer")
+                ]
         # also drop empty blocks
         for col in layout.columns:
             col.blocks[:] = [b for b in col.blocks if b.lines or b.kind in ("figure","table")]
@@ -272,9 +297,9 @@ from learning_platform.pipeline.document.table_builder import (
     _matrixed_group,
     _mg_interior_verticals,
     _rebuild_inferred_grid,
+    _rect_rule_edges,
     _rule_cross_verified,
     _rule_levels,
-    _rect_rule_edges,
     _stub_ok,
     audit_ink,
     snapshot_ink,
@@ -291,6 +316,7 @@ from learning_platform.pipeline.document.markers import (
     STRIP_RE,
     SUB_BULLET_RE,
     _is_o_marker_debris,
+    _math_text_signal,
     decode_pi_slots,
     is_stacked_suffix,
     is_symbol_font,
@@ -1832,9 +1858,44 @@ def _keep_cluster_ids(lines: list, med_h: float) -> list[int]:
 
 
 def segment_page(page, doc_units: dict | None = None,
-                 doc_id=None, *, extraction_context=None) -> PageLayout:
+                 doc_id=None, *, extraction_context=None,
+                 table_regions_override=None,
+                 table_candidate_observations_override=None) -> PageLayout:
     """Segment one fitz page into a PageLayout."""
-    width, height = float(page.rect.width), float(page.rect.height)
+    geometry_status = "unavailable"
+    geometry_source = ""
+    geometry_coordinate_system = ""
+    table_candidate_observations: list[dict] = []
+    _table_limits = getattr(extraction_context, "table_reconstruction_limits", None)
+    table_reconstruction_limits = (
+        _table_limits.as_dict() if _table_limits is not None else {}
+    )
+    try:
+        captured_geometry = getattr(
+            getattr(extraction_context, "evidence", None), "geometry", None
+        )
+        captured_width = float(getattr(captured_geometry, "width", 0.0) or 0.0)
+        captured_height = float(getattr(captured_geometry, "height", 0.0) or 0.0)
+    except (AttributeError, TypeError, ValueError):
+        captured_geometry = None
+        captured_width = captured_height = 0.0
+    if captured_width > 0.0 and captured_height > 0.0:
+        width, height = captured_width, captured_height
+        geometry_status = "captured"
+        geometry_source = "page-extraction"
+        geometry_coordinate_system = str(
+            getattr(getattr(captured_geometry, "normalized_coordinate_system", None), "name", "")
+        )
+    else:
+        try:
+            width = float(page.rect.width)
+            height = float(page.rect.height)
+        except (AttributeError, TypeError, ValueError):
+            width = height = 0.0
+        if width > 0.0 and height > 0.0:
+            geometry_status = "provider"
+            geometry_source = "page-provider"
+            geometry_coordinate_system = "mupdf-top-left-y-down-displayed"
     try:
         pno = int(page.number) + 1
     except Exception:  # noqa: BLE001
@@ -1849,6 +1910,22 @@ def segment_page(page, doc_units: dict | None = None,
         index for index, block in enumerate(raw_blocks)
         if block.get("type", 0) == 0
     ]
+    source_line_inventory: list[str] = []
+    if extraction_context is not None:
+        for text_block in getattr(extraction_context.evidence, "text_blocks", ()) or ():
+            for raw_line in getattr(text_block, "lines", ()) or ():
+                reference = getattr(raw_line, "source_reference", None)
+                stable_id = getattr(reference, "stable_id", None)
+                if isinstance(stable_id, str) and stable_id not in source_line_inventory:
+                    source_line_inventory.append(stable_id)
+    else:
+        for native_index, text_block in enumerate(raw_blocks):
+            if text_block.get("type", 0) != 0:
+                continue
+            for line_index, _raw_line in enumerate(text_block.get("lines", ()) or ()):
+                source_line_inventory.append(
+                    f"page:{pno}/line/{native_index}.{line_index}"
+                )
     # Native word atoms once per page (raw block/line coordinates): the
     # span loop below matches them to spans by exact text equality.
     # Mock pages (unit tests) may lack word extraction — empty is fallback.
@@ -1907,12 +1984,57 @@ def segment_page(page, doc_units: dict | None = None,
     # Table lattice up front: lines inside a data-table region read in
     # grid order, not page-column order — they must not vote page bands.
     # Computed once, reused by art placement below.
-    from learning_platform.pipeline.document.tables import find_table_regions
+    from learning_platform.pipeline.document.tables import inspect_table_regions
 
+    native_line_boxes = []
+    for block in text_blocks:
+        for line in block.get("lines", []):
+            text = "".join(str(span.get("text", "")) for span in line.get("spans", [])).strip()
+            box = line.get("bbox")
+            if not text or not box or len(box) != 4:
+                continue
+            try:
+                native_line_boxes.append((text, tuple(float(value) for value in box)))
+            except (TypeError, ValueError):
+                continue
     try:
-        table_regions = find_table_regions(page)
+        cached_regions = getattr(page, "_table_regions_cache", None)
+        cached_observations = getattr(page, "_table_observations_cache", None)
+        if table_regions_override is not None:
+            table_regions = list(table_regions_override)
+            table_candidate_observations = list(
+                table_candidate_observations_override or ()
+            )
+        elif cached_regions is not None:
+            table_regions = list(cached_regions)
+            table_candidate_observations = list(cached_observations or ())
+        else:
+            table_regions, table_candidate_observations = inspect_table_regions(
+                page,
+                native_line_boxes=native_line_boxes,
+                max_candidates=(
+                    _table_limits.max_candidates
+                    if _table_limits is not None else None
+                ),
+            )
     except Exception:  # noqa: BLE001 — lattice is best-effort
         table_regions = []
+        table_candidate_observations = [{
+            "strategy": "native-lines-strict",
+            "status": "error",
+            "reason": "inspection-failed",
+            "geometry_status": "provider" if width > 0 and height > 0 else "unavailable",
+        }]
+    from learning_platform.pipeline.document.table_topology import candidate_from_observation
+
+    table_candidate_evidence: list[dict] = []
+    for observation in table_candidate_observations:
+        try:
+            table_candidate_evidence.append(
+                candidate_from_observation(observation).to_dict()
+            )
+        except (TypeError, ValueError):
+            continue
     region_boxes = [reg["bbox"] for reg in table_regions]
 
     def _native_heading_like(ln, med: float) -> bool:
@@ -1937,7 +2059,7 @@ def segment_page(page, doc_units: dict | None = None,
         # content too — without the pad they vote a phantom band.
         # Page-relative (was a fixed 30pt).
         cx, cy = (x0 + x1) / 2.0, (y0 + y1) / 2.0
-        pad = table_pad(height)
+        pad = table_local_pad(width, height, fallback=table_pad(height))
         return any(rb[0] - pad <= cx <= rb[2] + pad and rb[1] - pad <= cy <= rb[3] + pad
                    for rb in region_boxes)
 
@@ -1945,7 +2067,7 @@ def segment_page(page, doc_units: dict | None = None,
     # stacks beside art read in attach order, not page-column order —
     # caption/label lines touching art must not vote page bands.
     art_kept, _art_regions, _released_boxes = _collect_art_boxes(
-        page, width, height, table_regions)
+        page, width, height, table_regions, text_blocks=text_blocks)
     fig_zones = [b for b, k, _s, _im in art_kept if k == BlockKind.FIGURE]
 
     def _near_figure(lb) -> bool:
@@ -2162,8 +2284,15 @@ def segment_page(page, doc_units: dict | None = None,
             if not text.strip():
                 continue  # whitespace-only lines (blank spacers) carry no ink
             bullet = _classify_bullet(text)
+            line_reference = f"page:{pno}/line/{native_bi}.{li}"
+            if extraction_context is not None:
+                try:
+                    line_reference = extraction_context.evidence.text_blocks[ native_bi ].lines[li].source_reference.stable_id
+                except (AttributeError, IndexError, TypeError):
+                    line_reference = None
             lines.append(Line(spans=out_spans, bbox=box, bullet=bullet,
                               symbol_ink=symbol_ink,
+                              source_reference=line_reference,
                               stream_index=len(lines)))
 
     _n0 = len(lines)
@@ -2185,8 +2314,7 @@ def segment_page(page, doc_units: dict | None = None,
             if _shift > script_shift_tol(_sz):
                 _ln.math_track = True
                 break
-            if (len(_tx.strip()) <= MATH_TRACK_ATOM_MAX_LEN
-                    and any(c in MATH_TRACK_CHARS for c in _tx)):
+            if _math_text_signal(_tx):
                 _ln.math_track = True
                 break
     lines = _merge_visual_lines(lines)
@@ -2333,6 +2461,7 @@ def segment_page(page, doc_units: dict | None = None,
             role = "none"
             nt = " ".join(_ln.text.strip().lower().split())
             _ntk = (doc_id, nt)
+            _ln._furniture_page_width = width  # type: ignore[attr-defined]
             # Rail header at top (grid_col in rail via profile col_snap) is furniture even without repetition — grid, not x literal.
             # Two guardrails keep real titles: repeats still collapse
             # (first-wins), but a unique bold/oversize masthead or a
@@ -2352,7 +2481,7 @@ def segment_page(page, doc_units: dict | None = None,
                 # use grid col, not x<0.15*width literal — rail band is where grid_col is rail
                 _seen = _SEEN_TOP.get(_ntk, [])
                 _is_repeat = any(
-                    abs(prev.bbox[0] - _ln.bbox[0]) < furniture_repeat_x(width)
+                    _furniture_positions_match(prev, _ln)
                     for prev in _seen
                 )
                 if _is_repeat or not (_title_like(_ln) or _section_label(_li)):
@@ -2373,8 +2502,7 @@ def segment_page(page, doc_units: dict | None = None,
             elif _is_top_candidate and nt:
                 seen = _SEEN_TOP.get(_ntk, [])
                 is_repeat = any(
-                    abs(prev.bbox[0] - _ln.bbox[0])
-                    < furniture_repeat_x(width)
+                    _furniture_positions_match(prev, _ln)
                     for prev in seen
                 )
                 if is_repeat:
@@ -2386,8 +2514,7 @@ def segment_page(page, doc_units: dict | None = None,
             elif _is_bot_candidate and nt:
                 seen = _SEEN_BOT.get(_ntk, [])
                 is_repeat = any(
-                    abs(prev.bbox[0] - _ln.bbox[0])
-                    < furniture_repeat_x(width)
+                    _furniture_positions_match(prev, _ln)
                     for prev in seen
                 )
                 if is_repeat:
@@ -2593,6 +2720,31 @@ def segment_page(page, doc_units: dict | None = None,
 
     if not lines:
         layout = PageLayout(page_no=pno, width=width, height=height,
+                            geometry_status=geometry_status,
+                            geometry_source=geometry_source,
+                            geometry_coordinate_system=geometry_coordinate_system,
+                            calibration_observations=[{
+                                "kind": "page-geometry",
+                                "status": geometry_status,
+                                "source": geometry_source or "unavailable",
+                            }, {
+                                "kind": "gap",
+                                "status": "unavailable",
+                                "sample_count": 0,
+                                "used_document_fallback": bool(doc_units),
+                            }, {
+                                "kind": "font-size",
+                                "status": "unavailable",
+                                "sample_count": 0,
+                            }, {
+                                "kind": "indent",
+                                "status": "unavailable",
+                                "sample_count": 0,
+                            }],
+                            table_candidate_observations=table_candidate_observations,
+                            table_regions=table_regions,
+                            table_candidate_evidence=table_candidate_evidence,
+                            table_reconstruction_limits=table_reconstruction_limits,
                             columns=[Column(x0=0.0, x1=width, blocks=[])])
         _add_art_blocks(page, layout, width, height, table_regions, art_kept)
         layout.census = _take_census(layout)
@@ -2662,6 +2814,24 @@ def segment_page(page, doc_units: dict | None = None,
     _indent_prof = _cal_indent(_marker_x0s, width, med_h)
     _indent_step = float(_indent_prof.get("indent_step", 0.0) or 0.0) or None
     _col_snap = float(_indent_prof.get("col_snap", 0.0) or 0.0) or None
+    calibration_observations = [
+        {
+            "kind": "gap",
+            "status": str(_prof.get("method", "unavailable")),
+            "sample_count": len(_pg_gaps),
+            "used_document_fallback": bool(not _pg_gaps and doc_units),
+        },
+        {
+            "kind": "font-size",
+            "status": str(_size_prof.get("method", "unavailable")),
+            "sample_count": sum(1 for ln in lines for span in ln.spans if span.size > 0),
+        },
+        {
+            "kind": "indent",
+            "status": str(_indent_prof.get("method", "unavailable")),
+            "sample_count": len(_marker_x0s),
+        },
+    ]
 
     # Assign columns; full-width lines read in column 0 at their y position.
     # Short lines prefer the band they START in: a stub ('Details',
@@ -2739,7 +2909,17 @@ def segment_page(page, doc_units: dict | None = None,
         blocks = _to_blocks(bucket, med_h, med_size, _break_override,
                             _indent_step=_indent_step)
         cols.append(Column(x0=x0, x1=x1, blocks=blocks))
-    layout = PageLayout(page_no=pno, width=width, height=height, columns=cols,
+    layout = PageLayout(page_no=pno, width=width, height=height,
+                       geometry_status=geometry_status,
+                       geometry_source=geometry_source,
+                       geometry_coordinate_system=geometry_coordinate_system,
+                       calibration_observations=calibration_observations,
+                       table_candidate_observations=table_candidate_observations,
+                       table_regions=table_regions,
+                        table_candidate_evidence=table_candidate_evidence,
+                        table_reconstruction_limits=table_reconstruction_limits,
+                        source_line_inventory=source_line_inventory,
+                        columns=cols,
                       grid_col_bands=_grid_bands, grid_n_rows=_grid_n_rows,
                       grid_med_h=_grid_med_h,
                       profile_break_gap=float(_prof.get("break_gap", 0.0) or 0.0),
@@ -2771,6 +2951,28 @@ def segment_page(page, doc_units: dict | None = None,
         # Adjacent groups with the same inferred columns are two detection
         # fragments of one ruled table. Merge only contiguous, strongly
         # overlapping fragments; separate tables keep their ownership.
+        try:
+            from learning_platform.pipeline.document.tables import find_frame_boxes
+            _merge_frames = find_frame_boxes(page)
+        except Exception:  # noqa: BLE001 — unframed pages keep current behavior
+            _merge_frames = []
+
+        def _frame_for_group(_bbox):
+            try:
+                _cx = (float(_bbox[0]) + float(_bbox[2])) / 2.0
+                _cy = (float(_bbox[1]) + float(_bbox[3])) / 2.0
+            except (TypeError, ValueError, IndexError):
+                return None
+            candidates = []
+            for _fi, _frame in enumerate(_merge_frames):
+                try:
+                    _fb = tuple(float(value) for value in _frame["bbox"])
+                except (KeyError, TypeError, ValueError):
+                    continue
+                if _fb[0] < _cx < _fb[2] and _fb[1] < _cy < _fb[3]:
+                    candidates.append(((_fb[2] - _fb[0]) * (_fb[3] - _fb[1]), _fi))
+            return min(candidates)[1] if candidates else None
+
         _merged_groups = []
         for _mg, _mlines in sorted(_lg_groups, key=lambda x: x[0].bbox[1]):
             if _merged_groups:
@@ -2780,7 +2982,14 @@ def segment_page(page, doc_units: dict | None = None,
                 _x_overlap = max(0.0, min(_px1, _x1) - max(_px0, _x0))
                 _min_width = max(1.0, min(_px1 - _px0, _x1 - _x0))
                 _same_columns = _prev_mg.n_cols == _mg.n_cols
+                _prev_frame = _frame_for_group(_prev_mg.bbox)
+                _current_frame = _frame_for_group(_mg.bbox)
+                _same_frame = (
+                    not _merge_frames
+                    or (_prev_frame is not None and _prev_frame == _current_frame)
+                )
                 if (_same_columns and _x_overlap / _min_width >= 0.8
+                        and _same_frame
                         and 0 <= _y0 - _py1 <= max(30.0, _lg_snap * 6.0)):
                     _prev_lines_for_merge = list(_prev_lines)
                     _prev_cells_for_merge = list(_prev_mg.cells or [])
@@ -2819,8 +3028,10 @@ def segment_page(page, doc_units: dict | None = None,
         _lg_groups = _merged_groups
         for _lg_group, _lg_lines in _lg_groups:
             _lg_ids = {id(ln) for ln in _lg_lines}
-            # A title-only top row is structural furniture. Keep it in the
-            # normal flow while the remaining header/data grid owns the ink.
+            # Preserve the existing structural-furniture cleanup for groups
+            # that explicitly contain a one-cell top row. The inferred-grid
+            # builder no longer pulls arbitrary preceding prose, so ordinary
+            # headers and data rows do not enter this branch.
             _title_ids = set()
             if len(_lg_group.cells or []) > 1:
                 _first = list(_lg_group.cells[0] or [])
@@ -2919,7 +3130,8 @@ def segment_page(page, doc_units: dict | None = None,
                     try:
                         _rebuild_inferred_grid(_b, _ig_h, _ig_h_raw, _ig_v,
                                                layout, _lg_snap,
-                                               _ig_etol, _ig_frames, page=page)
+                                               _ig_etol, _ig_frames, page=page,
+                                               table_limits=table_reconstruction_limits)
                     except Exception:  # noqa: BLE001 — keep verified grid
                         _LOG.debug("inferred grid rebuild failed; keeping MG",
                                    exc_info=True)
@@ -2932,31 +3144,6 @@ def segment_page(page, doc_units: dict | None = None,
                 except Exception:  # noqa: BLE001 — keep shared grid
                     _LOG.debug("cell column split failed; keeping MG",
                                exc_info=True)
-                _mg = _b.matrixed_group
-                if _mg is not None and len(_mg.cells or []) > 1:
-                    _first = list(_mg.cells[0] or [])
-                    _second = list(_mg.cells[1] or [])
-                    if (sum(bool(str(v or '').strip()) for v in _first) == 1
-                            and sum(bool(str(v or '').strip()) for v in _second) >= 2):
-                        _title_row = min(
-                            (int(getattr(ln, 'grid_row', -1)) for ln in _b.lines),
-                            default=-1,
-                        )
-                        _b.lines[:] = [
-                            ln for ln in _b.lines
-                            if int(getattr(ln, 'grid_row', -1)) != _title_row
-                        ]
-                        _mg.cells = _mg.cells[1:]
-                        _mg.grid_rows = _mg.grid_rows[1:]
-                        _mg.row_bands = _mg.row_bands[1:]
-                        _mg.cell_spans = [
-                            (r - 1, c, w) for r, c, w in _mg.cell_spans if r > 0
-                        ]
-                        _b.bbox = (
-                            _b.bbox[0],
-                            min((ln.bbox[1] for ln in _b.lines), default=_b.bbox[1]),
-                            _b.bbox[2], _b.bbox[3],
-                        )
     except Exception:  # noqa: BLE001 — rebuild never blocks segment
         pass
     # RowonlyMatrixedGroup: single-column row stacks with no stable
@@ -3011,11 +3198,380 @@ def segment_page(page, doc_units: dict | None = None,
     except Exception:
         _LOG.debug("row-only grouping failed; keeping flow layout", exc_info=True)
     _add_art_blocks(page, layout, width, height, table_regions, art_kept)
+    if extraction_context is not None:
+        layout.math_depth_limit = extraction_context.math_depth_limit
+        for _block in layout.blocks_in_order():
+            for _line in _block.lines:
+                _line.math_depth_limit = extraction_context.math_depth_limit
     layout.census = _take_census(layout)
     _finish_census(layout, table_regions, text_blocks)
     if isinstance(doc_units, dict) and doc_units:
         layout.doc_units = dict(doc_units)
     return layout
+
+
+def attach_table_topologies(layout: PageLayout, *, native_tables=()) -> None:
+    """Attach one validated topology to every compatibility table grid.
+
+    Native candidates are reconciled by deterministic geometry rather than
+    first-match list order. A tie remains unresolved and falls back to the
+    compatibility projection with an explicit finding.
+    """
+    from learning_platform.pipeline.document.table_topology import (
+        TableCandidateEvidence,
+        TableOutcome,
+        TopologyFinding,
+        candidate_from_observation,
+        reconcile_table_candidates,
+        topology_from_legacy_grid,
+        topology_from_native_table,
+        validate_topology_contracts,
+    )
+
+    def geometry_score(left, right) -> tuple[float, float, float] | None:
+        try:
+            lx0, ly0, lx1, ly1 = (float(value) for value in left)
+            rx0, ry0, rx1, ry1 = (float(value) for value in right)
+            ix = max(0.0, min(lx1, rx1) - max(lx0, rx0))
+            iy = max(0.0, min(ly1, ry1) - max(ly0, ry0))
+            intersection = ix * iy
+            left_area = max(0.0, lx1 - lx0) * max(0.0, ly1 - ly0)
+            right_area = max(0.0, rx1 - rx0) * max(0.0, ry1 - ry0)
+            union = left_area + right_area - intersection
+            if not left_area or not right_area or not union:
+                return None
+            return (intersection / left_area, intersection / right_area,
+                    intersection / union)
+        except (TypeError, ValueError, IndexError, ZeroDivisionError):
+            return None
+
+    def candidate_key(candidate) -> str:
+        reference = getattr(candidate, "source_reference", None)
+        stable_id = getattr(reference, "stable_id", None)
+        return str(stable_id or getattr(candidate, "detection_method", ""))
+
+    def native_match(block, remaining):
+        scored = []
+        for index, candidate in enumerate(remaining):
+            score = geometry_score(block.bbox, getattr(candidate, "bbox", None))
+            if score is None or score[0] < 0.5:
+                continue
+            dimensions = (
+                int(getattr(candidate, "row_count", 0) or 0) == int(block.table_rows or 0),
+                int(getattr(candidate, "column_count", 0) or 0) == int(block.table_cols or 0),
+            )
+            scored.append((score, dimensions, candidate_key(candidate), index, candidate))
+        if not scored:
+            return None, False
+        scored.sort(key=lambda item: (
+            -item[1][0], -item[1][1], -item[0][2], -item[0][0],
+            -item[0][1], item[2]))
+        best = scored[0]
+        tied = [item for item in scored
+                if item[1] == best[1] and item[0] == best[0]]
+        if len(tied) > 1:
+            return None, True
+        return best[4], False
+
+    def compatibility_evidence(block):
+        """Collect source references and geometry already present on cell lines."""
+        references: dict[tuple[int, int], tuple[str, ...]] = {}
+        bboxes: dict[tuple[int, int], tuple[float, float, float, float]] = {}
+        for row_index, row in enumerate(getattr(block, "table_cell_lines", ()) or ()):
+            for column_index, lines in enumerate(row or ()):
+                refs: list[str] = []
+                box = None
+                for line in lines or ():
+                    for span in getattr(line, "spans", ()) or ():
+                        reference = getattr(
+                            getattr(span, "provenance", None),
+                            "source_reference",
+                            None,
+                        )
+                        if reference:
+                            refs.append(str(reference))
+                        try:
+                            x0, y0, x1, y1 = (float(value) for value in span.bbox)
+                        except (TypeError, ValueError, IndexError):
+                            continue
+                        if box is None:
+                            box = (x0, y0, x1, y1)
+                        else:
+                            box = (
+                                min(box[0], x0), min(box[1], y0),
+                                max(box[2], x1), max(box[3], y1),
+                            )
+                if refs:
+                    references[(row_index, column_index)] = tuple(dict.fromkeys(refs))
+                if box is not None:
+                    bboxes[(row_index, column_index)] = box
+        return references, bboxes
+
+    def reconcile_attached(
+        topology, *, candidate_id: str, source_method: str, candidate_bbox=None,
+    ):
+        """Route every accepted attached topology through the shared reconciler."""
+        def bbox_iou(left, right) -> float:
+            try:
+                lx0, ly0, lx1, ly1 = (float(value) for value in left)
+                rx0, ry0, rx1, ry1 = (float(value) for value in right)
+                intersection = max(0.0, min(lx1, rx1) - max(lx0, rx0)) * max(
+                    0.0, min(ly1, ry1) - max(ly0, ry0)
+                )
+                left_area = max(0.0, lx1 - lx0) * max(0.0, ly1 - ly0)
+                right_area = max(0.0, rx1 - rx0) * max(0.0, ry1 - ry0)
+                union = left_area + right_area - intersection
+                return intersection / union if union else 0.0
+            except (TypeError, ValueError, IndexError, ZeroDivisionError):
+                return 0.0
+
+        if topology.status != "valid":
+            return topology
+        candidate = TableCandidateEvidence(
+            candidate_id=candidate_id,
+            bbox=tuple(float(value) for value in (candidate_bbox or (0, 0, 0, 0))),
+            source_methods=(source_method,),
+            rows=topology.rows,
+            columns=topology.columns,
+        )
+        observed = tuple(
+            item for item in candidate_evidence
+            if item.status == "accepted" and item.candidate_id == candidate_id
+            or (
+                item.status == "accepted"
+                and
+                candidate_bbox is not None
+                and bbox_iou(item.bbox, candidate_bbox) >= 0.5
+            )
+        )
+        candidates = observed or (candidate,)
+        reconciled = reconcile_table_candidates(
+            candidates,
+            rows=topology.rows,
+            columns=topology.columns,
+            cells=topology.cells,
+            physical_cells=topology.physical_cells,
+        )
+        contract = validate_topology_contracts(reconciled)
+        if contract.valid:
+            from dataclasses import replace
+            return replace(reconciled, candidate_bbox=tuple(float(v) for v in candidate_bbox))
+        from dataclasses import replace
+        return replace(
+            reconciled,
+            status="unresolved",
+            outcome=TableOutcome.UNRESOLVED,
+            candidate_bbox=tuple(float(v) for v in candidate_bbox),
+            findings=tuple(reconciled.findings) + tuple(
+                TopologyFinding(item.code, item.message, unresolved=True)
+                for item in contract.findings
+            ),
+        )
+
+    remaining = list(native_tables or ())
+    candidate_evidence = []
+    for candidate_payload in getattr(layout, "table_candidate_evidence", ()) or ():
+        try:
+            candidate = candidate_from_observation(candidate_payload)
+            candidate_evidence.append(candidate)
+        except (TypeError, ValueError):
+            continue
+
+    def candidate_id_for_bbox(
+        bbox: tuple[float, float, float, float], fallback: str,
+    ) -> str:
+        """Keep the discovery candidate identity through native attachment."""
+        matches = [
+            candidate.candidate_id
+            for candidate in candidate_evidence
+            if all(abs(float(left) - float(right)) <= 1e-3
+                   for left, right in zip(candidate.bbox, bbox))
+        ]
+        return matches[0] if len(matches) == 1 else fallback
+    layout.table_candidate_reconciliation = []
+    for candidate_payload in getattr(layout, "table_candidate_evidence", ()) or ():
+        try:
+            candidate = candidate_from_observation(candidate_payload)
+            reconciled = reconcile_table_candidates(
+                (candidate,),
+                rows=int(candidate_payload.get("rows", 0) or 0),
+                columns=int(candidate_payload.get("columns", 0) or 0),
+            )
+            layout.table_candidate_reconciliation.append({
+                "candidate_id": candidate.candidate_id,
+                "outcome": reconciled.outcome.value,
+                "status": reconciled.status,
+                "findings": [finding.to_dict() for finding in reconciled.findings],
+            })
+        except (TypeError, ValueError):
+            continue
+    candidate_limit = int(
+        (getattr(layout, "table_reconstruction_limits", {}) or {}).get(
+            "max_candidates", 256,
+        )
+    )
+    candidate_resource_failure = None
+    observed_candidates = len(remaining) + len(
+        getattr(layout, "table_candidate_observations", ()) or ()
+    )
+    if observed_candidates > candidate_limit:
+        candidate_resource_failure = {
+            "code": "RESOURCE_LIMIT_EXCEEDED",
+            "limit": "max_candidates",
+            "configured": candidate_limit,
+            "observed": observed_candidates,
+            "stage": "table_candidate_reconciliation",
+            "recoverable": False,
+        }
+
+    for block in layout.blocks_in_order():
+        if candidate_resource_failure and (
+            block.kind == BlockKind.TABLE
+            or block.matrixed_group is not None
+            or block.lined_group is not None
+            or block.rowonly_group is not None
+        ):
+            block.table_topology = {
+                "rows": int(getattr(block, "table_rows", 0) or 0),
+                "columns": int(getattr(block, "table_cols", 0) or 0),
+                "cells": [],
+                "physical_cells": [],
+                "status": "resource_unsafe",
+                "outcome": "resource_unsafe",
+                "observation_status": "candidate_budget_exceeded",
+                "findings": [{
+                    "code": "table_reconstruction_resource_unsafe",
+                    "message": "table candidate reconciliation budget exceeded",
+                    "coordinates": [],
+                    "unresolved": True,
+                    "details": candidate_resource_failure,
+                }],
+            }
+            continue
+        if block.kind == BlockKind.TABLE and block.table_cells:
+            cell_references, cell_bboxes = compatibility_evidence(block)
+            native, ambiguous = native_match(block, remaining)
+            if native is not None:
+                remaining.remove(native)
+                attached_candidate_id = candidate_id_for_bbox(
+                    tuple(float(value) for value in block.bbox), candidate_key(native),
+                )
+                topology = topology_from_native_table(
+                    native,
+                    compatibility_colspans=tuple(block.table_cell_spans),
+                    compatibility_rowspans=tuple(block.table_cell_rowspans),
+                    candidate_id=attached_candidate_id,
+                    source_methods=("native_table",),
+                    candidate_bbox=tuple(float(value) for value in block.bbox),
+                )
+                block.table_topology = reconcile_attached(
+                    topology,
+                    candidate_id=attached_candidate_id,
+                    source_method="native_table",
+                    candidate_bbox=tuple(float(value) for value in block.bbox),
+                ).to_dict()
+            else:
+                topology = topology_from_legacy_grid(
+                    block.table_cells,
+                    row_count=block.table_rows,
+                    column_count=block.table_cols,
+                    colspans=tuple(block.table_cell_spans),
+                    rowspans=tuple(block.table_cell_rowspans),
+                    cell_source_references=cell_references,
+                    cell_bboxes=cell_bboxes,
+                    candidate_id=(
+                        f"compatibility:{block.kind}:{block.table_rows}x"
+                        f"{block.table_cols}:{tuple(round(v, 3) for v in block.bbox)}"
+                    ),
+                    source_methods=("legacy_grid",),
+                    candidate_bbox=tuple(float(value) for value in block.bbox),
+                    continuation_origins=tuple(block.table_continuation_origins),
+                )
+                payload = reconcile_attached(
+                    topology,
+                    candidate_id=topology.candidate_id,
+                    source_method="legacy_grid",
+                    candidate_bbox=tuple(float(value) for value in block.bbox),
+                ).to_dict()
+                if ambiguous:
+                    payload["status"] = "unresolved"
+                    payload["outcome"] = "unresolved"
+                    payload["observation_status"] = "ambiguous_native_match"
+                    payload.setdefault("findings", []).append({
+                        "code": "ambiguous-native-table-match",
+                        "message": "multiple native table candidates have equal geometry evidence",
+                        "coordinates": [],
+                        "unresolved": True,
+                    })
+                block.table_topology = payload
+        elif ((block.matrixed_group is not None and block.matrixed_group.cells)
+              or (block.lined_group is not None and block.lined_group.cells)):
+            group = block.matrixed_group or block.lined_group
+            cell_references, cell_bboxes = compatibility_evidence(block)
+            topology = topology_from_legacy_grid(
+                group.cells,
+                row_count=group.n_rows,
+                column_count=group.n_cols,
+                colspans=tuple(group.cell_spans),
+                rowspans=tuple(group.row_spans),
+                cell_source_references=cell_references,
+                cell_bboxes=cell_bboxes,
+                candidate_id=(
+                    f"matrixed:{group.n_rows}x{group.n_cols}:"
+                    f"{tuple(round(v, 3) for v in block.bbox)}"
+                ),
+                source_methods=("matrixed_group",),
+                candidate_bbox=tuple(float(value) for value in block.bbox),
+            )
+            topology_payload = reconcile_attached(
+                topology,
+                candidate_id=topology.candidate_id,
+                source_method="matrixed_group",
+                candidate_bbox=tuple(float(value) for value in block.bbox),
+            ).to_dict()
+            resource_failure = (getattr(group, "audit", {}) or {}).get("resource_unsafe")
+            if resource_failure:
+                topology_payload["status"] = "resource_unsafe"
+                topology_payload["outcome"] = "resource_unsafe"
+                topology_payload.setdefault("findings", []).append({
+                    "code": "table_reconstruction_resource_unsafe",
+                    "message": "bounded inferred-grid reconstruction refused",
+                    "coordinates": [],
+                    "unresolved": True,
+                    "details": resource_failure,
+                })
+            block.table_topology = topology_payload
+        elif block.rowonly_group is not None and block.rowonly_group.rows:
+            rows = [[value] for value in block.rowonly_group.rows]
+            cell_references, cell_bboxes = compatibility_evidence(block)
+            topology = topology_from_legacy_grid(
+                rows,
+                row_count=len(rows),
+                column_count=1,
+                cell_source_references=cell_references,
+                cell_bboxes=cell_bboxes,
+                candidate_id=(
+                    f"rowonly:{len(rows)}x1:{tuple(round(v, 3) for v in block.bbox)}"
+                ),
+                source_methods=("rowonly_group",),
+                candidate_bbox=tuple(float(value) for value in block.bbox),
+            )
+            block.table_topology = reconcile_attached(
+                topology,
+                candidate_id=topology.candidate_id,
+                source_method="rowonly_group",
+                candidate_bbox=tuple(float(value) for value in block.bbox),
+            ).to_dict()
+    for block in layout.blocks_in_order():
+        if isinstance(block.table_topology, dict) and block.table_continuation_origins:
+            block.table_topology["continuation_origins"] = [
+                list(item) for item in block.table_continuation_origins
+            ]
+
+
+# Compatibility alias for existing focused callers. Production code imports
+# the public lifecycle stage above so ownership is explicit.
+_attach_table_topologies = attach_table_topologies
 
 
 def _finish_census(layout: PageLayout, table_regions, text_blocks) -> None:
@@ -3640,7 +4196,7 @@ def _make_block(lines: list[Line], med_size: float) -> Block:
 
 
 def _collect_art_boxes(page, width: float, height: float,
-                       table_regions) -> tuple[list, list, list]:
+                       table_regions, *, text_blocks=None) -> tuple[list, list, list]:
     """Gather art regions (no column assignment).
 
     Figures are art regions: raster images (minus glyphs) plus
@@ -3830,10 +4386,7 @@ def _collect_art_boxes(page, width: float, height: float,
     try:
         _tbands: list[tuple[float, float, float, float]] = []
         _tsizes: list[float] = []
-        try:
-            _td = page.get_text("dict")
-        except Exception:  # noqa: BLE001 — no text layer
-            _td = {}
+        _td = {"blocks": text_blocks} if text_blocks is not None else {}
         for _tb in (_td.get("blocks", []) or []):
             for _tl in (_tb.get("lines", []) or []):
                 _xs = []
@@ -4193,10 +4746,9 @@ def _collect_art_boxes(page, width: float, height: float,
 def _verify_tables(table_regions, text_blocks) -> list[dict]:
     """Verify each lattice region carries real grid ink.
 
-    A ruled lattice with empty cells (diagram frames, panel rulings) is
-    structure, not a data table. Verified = cell-text coverage ≥25% AND
-    ≥2 native text lines inside the region. Evidence per region, so the
-    gate can fail on phantom tables instead of serving them.
+    Return an evidence-weighted verification report. Coverage is one feature
+    among geometry, occupancy, row/column structure, and native text; it is
+    never a universal rejection threshold.
     """
     from learning_platform.pipeline.document.tables import cleaned_cells
 
@@ -4219,11 +4771,29 @@ def _verify_tables(table_regions, text_blocks) -> list[dict]:
                     or sum(len(r) for r in grid) or 1)
         nonempty = sum(1 for row in grid for c in row if str(c).strip())
         coverage = nonempty / total if total else 0.0
-        verified = bool(coverage >= TABLE_COVERAGE_MIN_FRAC and n_inside >= TABLE_MIN_LINES)
+        rows = int(reg.get("rows", 0) or 0)
+        cols = int(reg.get("cols", 0) or 0)
+        score = 0.0
+        evidence = []
+        if coverage > 0:
+            score += min(0.45, coverage * 0.45)
+            evidence.append("cell-occupancy")
+        if rows > 1:
+            score += 0.15
+            evidence.append("row-structure")
+        if cols > 1:
+            score += 0.15
+            evidence.append("column-structure")
+        if n_inside > 0:
+            score += min(0.15, n_inside / max(rows * cols, 1) * 0.15)
+            evidence.append("native-text-placement")
+        verified = score >= 0.35
         out.append({"bbox": [round(float(v), 1) for v in rb],
-                    "rows": int(reg.get("rows", 0)), "cols": int(reg.get("cols", 0)),
+                    "rows": rows, "cols": cols,
                     "coverage": round(coverage, TWIN_ROUND_NDIGITS), "n_lines": n_inside,
-                    "verified": verified})
+                    "verified": verified, "score": round(score, TWIN_ROUND_NDIGITS),
+                    "evidence": evidence,
+                    "diagnostics": ([] if verified else ["ambiguous-low-evidence"])})
     return out
 
 
@@ -4583,9 +5153,10 @@ def _add_art_blocks(page, layout: PageLayout, width: float, height: float,
         if not any(_iou(reg["bbox"], kb) > ART_REGION_OVERLAP_RATIO for kb, _kk, _ks, _ki in kept):
             layout.columns[_art_column(reg["bbox"])].blocks.append(
                 Block(kind=BlockKind.TABLE, bbox=reg["bbox"],
-                       role_confidence=ROLE_CONF_UNRESOLVED, unresolved=True,
-                       table_rows=reg["rows"], table_cols=reg["cols"],
-                       table_cells=cleaned_cells(reg))
+                        role_confidence=ROLE_CONF_UNRESOLVED, unresolved=True,
+                        table_rows=reg["rows"], table_cols=reg["cols"],
+                        table_cells=cleaned_cells(reg),
+                        table_continuation_origins=list(reg.get("continuation_origins", ())))
             )
     if not layout.columns:
         return

@@ -1,0 +1,531 @@
+...................................ssF..F..F............................ [  4%]
+........................................................................ [  8%]
+.........................ss............................................. [ 12%]
+........................................................................ [ 16%]
+.......................................................s................ [ 20%]
+..................s..s.................ss............................... [ 24%]
+...........................................F............................ [ 28%]
+........................................................................ [ 32%]
+...............................F........................................ [ 37%]
+........................................................................ [ 41%]
+F........FF.....................................................FF...... [ 45%]
+........................................................s............... [ 49%]
+....................................sss.....s........................... [ 53%]
+...........................................................s............ [ 57%]
+........................................................................ [ 61%]
+........................................................................ [ 65%]
+........................................................................ [ 69%]
+...........................................FF........................... [ 74%]
+........................................F............................... [ 78%]
+........................................................................ [ 82%]
+..................................................................FF.... [ 86%]
+........................................................................ [ 90%]
+.................................FF.FFFF................................ [ 94%]
+........................................................................ [ 98%]
+.......................                                                  [100%]
+=================================== FAILURES ===================================
+______________________ test_prefix_header_fully_captured _______________________
+tests/unit/test_a1_p1_regression.py:71: in test_prefix_header_fully_captured
+    assert audit.get("unowned", None) == []
+E   AssertionError: assert [{'text': 'Fa...37939453125]}] == []
+E     
+E     Left contains 2 more items, first extra item: {'text': 'Factor ', 'bbox': [93.14399719238281, 199.82565307617188, 121.18999481201172, 210.85137939453125]}
+E     Use -v to get more diff
+----------------------------- Captured stdout call -----------------------------
+Consider using the pymupdf_layout package for a greatly improved page layout analysis.
+______________________ test_geometry_picture_cell_visible ______________________
+tests/unit/test_a1_p1_regression.py:121: in test_geometry_picture_cell_visible
+    assert any(e.get("lanes", 0) >= 2
+E   assert False
+E    +  where False = any(<generator object test_geometry_picture_cell_visible.<locals>.<genexpr> at 0x14c59db60>)
+_________________ test_table_a_band_data_matches_transcription _________________
+tests/unit/test_a2_transcribed.py:79: in test_table_a_band_data_matches_transcription
+    assert diffs == [], diffs[:12]
+E   AssertionError: ["$.bands[4][2]: '—' != '-'", "$.bands[4][3]: '—' != '-'"]
+E   assert ["$.bands[4][...: '—' != '-'"] == []
+E     
+E     Left contains 2 more items, first extra item: "$.bands[4][2]: '—' != '-'"
+E     Use -v to get more diff
+____________________ test_mixed_panel_structured_interiors _____________________
+tests/unit/test_figure_conditions.py:139: in test_mixed_panel_structured_interiors
+    assert any("Strategy" in node_full_text(n)
+E   AssertionError: Strategy prose swallowed by caption
+E   assert False
+E    +  where False = any(<generator object test_mixed_panel_structured_interiors.<locals>.<genexpr> at 0x14c8f3060>)
+____________ test_geometry_cell_splits_into_four_evidenced_columns _____________
+tests/unit/test_lattice_subdivide.py:65: in test_geometry_cell_splits_into_four_evidenced_columns
+    assert sorted(subs) == [(1, 0, 0), (1, 0, 1), (1, 0, 2), (1, 0, 3)]
+E   assert [] == [(1, 0, 0), (...2), (1, 0, 3)]
+E     
+E     Right contains 4 more items, first extra item: (1, 0, 0)
+E     Use -v to get more diff
+_______________________ test_cell_admits_disjoint_stacks _______________________
+tests/unit/test_merged_assembly.py:477: in test_cell_admits_disjoint_stacks
+    assert got == "\\frac{N}{C},\\frac{V}{m}", got
+E   AssertionError: \frac{N}{C},mV
+E   assert '\\frac{N}{C},mV' == '\\frac{N}{C},\\frac{V}{m}'
+E     
+E     - \frac{N}{C},\frac{V}{m}
+E     + \frac{N}{C},mV
+______________ test_no_admission_flags_without_cell_claimed_bars _______________
+tests/unit/test_merged_assembly.py:803: in test_no_admission_flags_without_cell_claimed_bars
+    assert not [e for e in _unresolved() if e["stage"] == "admission"], [
+E   AssertionError: [([9, 3], [[399.7105407714844, 211.52674865722656, 406.2010498046875, 0.4734974503517151]]), ([9, 4], [[472.0605163574....0517578125e-05]]), ([23, 4], [[477.4861755371094, 459.32830810546875, 490.39068603515625, 0.43026816844940186]]), ...]
+E   assert not [{'cell': [9, 3], 'stage': 'admission', 'bars': [[399.7105407714844, 211.52674865722656, 406.2010498046875, 0.47349745...'stage': 'admission', 'bars': [[477.4861755371094, 459.32830810546875, 490.39068603515625, 0.43026816844940186]]}, ...]
+___________ test_disjoint_multibar_cell_assembles_and_clears_ledger ____________
+tests/unit/test_merged_assembly.py:815: in test_disjoint_multibar_cell_assembles_and_clears_ledger
+    assert ((37, 3), "deferred") not in got
+E   AssertionError: assert ((37, 3), 'deferred') not in {((7, 3), 'deferred'), ((7, 4), 'deferred'), ((9, 3), 'admission'), ((9, 4), 'admission'), ((10, 4), 'deferred'), ((11, 3), 'deferred'), ...}
+___________________ test_zones_separate_stacked_rail_tables ____________________
+tests/unit/test_page_layout.py:87: in test_zones_separate_stacked_rail_tables
+    assert not (jj_zones & kk_zones), "JJ/KK share a zone"
+E   AssertionError: JJ/KK share a zone
+E   assert not ({'z0', 'z1'} & {'z0'})
+__________________ test_figure_unit_group_binds_graph_caption __________________
+tests/unit/test_page_layout.py:100: in test_figure_unit_group_binds_graph_caption
+    assert groups, "no figure-unit group"
+E   AssertionError: no figure-unit group
+E   assert []
+_____________________ test_render_pins_cover_all_fixtures ______________________
+tests/unit/test_render_pins.py:45: in test_render_pins_cover_all_fixtures
+    assert pins == pdfs, \
+E   AssertionError: pin coverage gap: ['AP_Physics_1_Review2', 'ap_p0072', 'ap_p0075', 'ap_p0087', 'source_table_01', 'source_table_02', 'source_table_03', 'source_table_04', 'source_table_05', 'source_table_06']
+E   assert ['a1_p01', 'a...'a2_p04', ...] == ['AP_Physics_...'a2_p03', ...]
+E     
+E     At index 0 diff: 'a1_p01' != 'AP_Physics_1_Review2'
+E     Right contains 10 more items, first extra item: 'synth_stacked_fraction_vinculum'
+E     Use -v to get more diff
+____________________________ test_render_pins_match ____________________________
+tests/unit/test_render_pins.py:53: in test_render_pins_match
+    assert kinds == want["kinds"], f"{pin.stem}: kinds drift"
+E   AssertionError: a1_p01: kinds drift
+E   assert {'heading': 2...list': 1, ...} == {'heading': 2...area': 2, ...}
+E     
+E     Omitting 2 identical items, use -vv to show
+E     Differing items:
+E     {'form_area': 1} != {'form_area': 2}
+E     {'paragraph': 3} != {'paragraph': 4}
+E     {'table': 9} != {'table': 5}
+E     Use -v to get more diff
+_______________________ test_dd_notation_fragments_join ________________________
+tests/unit/test_script_fragment_join.py:76: in test_dd_notation_fragments_join
+    assert got[0].text == "42He or 42α "
+E   AssertionError: assert '00γ ' == '42He or 42α '
+E     
+E     - 42He or 42α 
+E     + 00γ
+----------------------------- Captured stdout call -----------------------------
+2026-11-29 13:36:12,557 [INFO] learning_platform.pipeline.document.ocr_provider:_get_engine:118: pipeline: RapidOCR torch engine initialized
+2026-11-29 13:36:12,557 [INFO] learning_platform.pipeline.document.ocr_provider:_get_engine:118: pipeline: RapidOCR torch engine initialized
+2026-11-29 13:36:12,558 [DEBUG] PIL.PngImagePlugin:call:204: STREAM b'IHDR' 16 13
+2026-11-29 13:36:12,558 [DEBUG] PIL.PngImagePlugin:call:204: STREAM b'pHYs' 41 9
+2026-11-29 13:36:12,558 [DEBUG] PIL.PngImagePlugin:call:204: STREAM b'IDAT' 62 46206
+----------------------------- Captured stderr call -----------------------------
+[32m[INFO] 2026-11-29 13:36:12,186 [RapidOCR] base.py:23: Using engine_name: torch[0m
+[32m[INFO] 2026-11-29 13:36:12,186 [RapidOCR] device_config.py:57: Using CPU device[0m
+[32m[INFO] 2026-11-29 13:36:12,191 [RapidOCR] download_file.py:60: File exists and is valid: /Users/rthumm200/workspace/apps/master-it-base/learning_platform/.venv/lib/python3.13/site-packages/rapidocr/models/PP-OCRv6_det_small.pth[0m
+[32m[INFO] 2026-11-29 13:36:12,191 [RapidOCR] main.py:50: Using /Users/rthumm200/workspace/apps/master-it-base/learning_platform/.venv/lib/python3.13/site-packages/rapidocr/models/PP-OCRv6_det_small.pth[0m
+[32m[INFO] 2026-11-29 13:36:12,239 [RapidOCR] base.py:23: Using engine_name: torch[0m
+[32m[INFO] 2026-11-29 13:36:12,239 [RapidOCR] device_config.py:57: Using CPU device[0m
+[32m[INFO] 2026-11-29 13:36:12,240 [RapidOCR] download_file.py:60: File exists and is valid: /Users/rthumm200/workspace/apps/master-it-base/learning_platform/.venv/lib/python3.13/site-packages/rapidocr/models/ch_ptocr_mobile_v2.0_cls_mobile.pth[0m
+[32m[INFO] 2026-11-29 13:36:12,240 [RapidOCR] main.py:50: Using /Users/rthumm200/workspace/apps/master-it-base/learning_platform/.venv/lib/python3.13/site-packages/rapidocr/models/ch_ptocr_mobile_v2.0_cls_mobile.pth[0m
+[32m[INFO] 2026-11-29 13:36:12,474 [RapidOCR] base.py:23: Using engine_name: torch[0m
+[32m[INFO] 2026-11-29 13:36:12,474 [RapidOCR] device_config.py:57: Using CPU device[0m
+[32m[INFO] 2026-11-29 13:36:12,484 [RapidOCR] download_file.py:60: File exists and is valid: /Users/rthumm200/workspace/apps/master-it-base/learning_platform/.venv/lib/python3.13/site-packages/rapidocr/models/PP-OCRv6_rec_small.pth[0m
+[32m[INFO] 2026-11-29 13:36:12,485 [RapidOCR] main.py:50: Using /Users/rthumm200/workspace/apps/master-it-base/learning_platform/.venv/lib/python3.13/site-packages/rapidocr/models/PP-OCRv6_rec_small.pth[0m
+------------------------------ Captured log call -------------------------------
+INFO     RapidOCR:base.py:23 Using engine_name: torch
+INFO     RapidOCR:device_config.py:57 Using CPU device
+INFO     RapidOCR:download_file.py:60 File exists and is valid: /Users/rthumm200/workspace/apps/master-it-base/learning_platform/.venv/lib/python3.13/site-packages/rapidocr/models/PP-OCRv6_det_small.pth
+INFO     RapidOCR:main.py:50 Using /Users/rthumm200/workspace/apps/master-it-base/learning_platform/.venv/lib/python3.13/site-packages/rapidocr/models/PP-OCRv6_det_small.pth
+INFO     RapidOCR:base.py:23 Using engine_name: torch
+INFO     RapidOCR:device_config.py:57 Using CPU device
+INFO     RapidOCR:download_file.py:60 File exists and is valid: /Users/rthumm200/workspace/apps/master-it-base/learning_platform/.venv/lib/python3.13/site-packages/rapidocr/models/ch_ptocr_mobile_v2.0_cls_mobile.pth
+INFO     RapidOCR:main.py:50 Using /Users/rthumm200/workspace/apps/master-it-base/learning_platform/.venv/lib/python3.13/site-packages/rapidocr/models/ch_ptocr_mobile_v2.0_cls_mobile.pth
+INFO     RapidOCR:base.py:23 Using engine_name: torch
+INFO     RapidOCR:device_config.py:57 Using CPU device
+INFO     RapidOCR:download_file.py:60 File exists and is valid: /Users/rthumm200/workspace/apps/master-it-base/learning_platform/.venv/lib/python3.13/site-packages/rapidocr/models/PP-OCRv6_rec_small.pth
+INFO     RapidOCR:main.py:50 Using /Users/rthumm200/workspace/apps/master-it-base/learning_platform/.venv/lib/python3.13/site-packages/rapidocr/models/PP-OCRv6_rec_small.pth
+INFO     learning_platform.pipeline.document.ocr_provider:ocr_provider.py:118 pipeline: RapidOCR torch engine initialized
+DEBUG    PIL.PngImagePlugin:PngImagePlugin.py:204 STREAM b'IHDR' 16 13
+DEBUG    PIL.PngImagePlugin:PngImagePlugin.py:204 STREAM b'pHYs' 41 9
+DEBUG    PIL.PngImagePlugin:PngImagePlugin.py:204 STREAM b'IDAT' 62 46206
+______________________ test_table_b_matches_transcription ______________________
+tests/unit/test_table_b_transcribed.py:42: in test_table_b_matches_transcription
+    assert diffs == [], diffs[:20]
+E   AssertionError: ['$.rows: len 20 != 21', "$.rows[0][0]: 'acceleration due to gravity on Earth strength of gravity field on Earth' != '... 'universal gravitational constant' != 'acceleration due to gravity on Earth strength of gravity field on Earth'", ...]
+E   assert ['$.rows: len... Earth'", ...] == []
+E     
+E     Left contains 81 more items, first extra item: '$.rows: len 20 != 21'
+E     Use -v to get more diff
+______________________ test_table_c_matches_transcription ______________________
+tests/unit/test_table_c_transcribed.py:84: in test_table_c_matches_transcription
+    assert diffs == [], diffs[:40]
+E   AssertionError: ["$.headers[0]: 'Quantity' != 'Quantity position'", "$.headers[1]: 'Variable' != 'Variable x⃗'", "$.headers[2]: 'MKS U...[4]: 'S.I.Base Unit' != 'S.I.Base Unit m'", "$.rows[0][0]: 'position' != 'distance/displacement,(length,height)'", ...]
+E   assert ["$.headers[0...eight)'", ...] == []
+E     
+E     Left contains 189 more items, first extra item: "$.headers[0]: 'Quantity' != 'Quantity position'"
+E     Use -v to get more diff
+_______________________ test_ee_and_ff_pass_every_check ________________________
+tests/unit/test_table_verify.py:64: in test_ee_and_ff_pass_every_check
+    assert t["verdict"] == "pass", (x0, t)
+E   AssertionError: (344.6, {'table': 2, 'bbox': [344.6, 65.3, 522.0, 627.3], 'verdict': 'fail', 'checks': {'viewer_product': ('fail', "0/...lumn_text': ('skip', 'no column slots in print'), 'structure': ('fail', 'row 1 empty with no ruling (phantom)'), ...}})
+E   assert 'fail' == 'pass'
+E     
+E     - pass
+E     + fail
+----------------------------- Captured stdout call -----------------------------
+2026-11-29 13:37:34,426 [DEBUG] PIL.PngImagePlugin:call:204: STREAM b'IHDR' 16 13
+2026-11-29 13:37:34,426 [DEBUG] PIL.PngImagePlugin:call:204: STREAM b'pHYs' 41 9
+2026-11-29 13:37:34,426 [DEBUG] PIL.PngImagePlugin:call:204: STREAM b'IDAT' 62 46206
+------------------------------ Captured log call -------------------------------
+DEBUG    PIL.PngImagePlugin:PngImagePlugin.py:204 STREAM b'IHDR' 16 13
+DEBUG    PIL.PngImagePlugin:PngImagePlugin.py:204 STREAM b'pHYs' 41 9
+DEBUG    PIL.PngImagePlugin:PngImagePlugin.py:204 STREAM b'IDAT' 62 46206
+__________________ test_dd_ink_holds_but_emit_split_convicted __________________
+tests/unit/test_table_verify.py:71: in test_dd_ink_holds_but_emit_split_convicted
+    t = _by_x(rep, 79.0, 68.8)
+        ^^^^^^^^^^^^^^^^^^^^^^
+tests/unit/test_table_verify.py:57: in _by_x
+    raise AssertionError(f"no table at {(x0, y0)}")
+E   AssertionError: no table at (79.0, 68.8)
+----------------------------- Captured stdout call -----------------------------
+2026-11-29 13:37:35,878 [DEBUG] PIL.PngImagePlugin:call:204: STREAM b'IHDR' 16 13
+2026-11-29 13:37:35,879 [DEBUG] PIL.PngImagePlugin:call:204: STREAM b'pHYs' 41 9
+2026-11-29 13:37:35,879 [DEBUG] PIL.PngImagePlugin:call:204: STREAM b'IDAT' 62 46206
+------------------------------ Captured log call -------------------------------
+DEBUG    PIL.PngImagePlugin:PngImagePlugin.py:204 STREAM b'IHDR' 16 13
+DEBUG    PIL.PngImagePlugin:PngImagePlugin.py:204 STREAM b'pHYs' 41 9
+DEBUG    PIL.PngImagePlugin:PngImagePlugin.py:204 STREAM b'IDAT' 62 46206
+__________________________ test_report_counts_present __________________________
+tests/unit/test_table_verify.py:97: in test_report_counts_present
+    assert c["tables"] == 3 and c["cells"] > 0 and c["lines"] > 0
+E   assert (4 == 3)
+----------------------------- Captured stdout call -----------------------------
+2026-11-29 13:37:38,797 [DEBUG] PIL.PngImagePlugin:call:204: STREAM b'IHDR' 16 13
+2026-11-29 13:37:38,797 [DEBUG] PIL.PngImagePlugin:call:204: STREAM b'pHYs' 41 9
+2026-11-29 13:37:38,797 [DEBUG] PIL.PngImagePlugin:call:204: STREAM b'IDAT' 62 46206
+------------------------------ Captured log call -------------------------------
+DEBUG    PIL.PngImagePlugin:PngImagePlugin.py:204 STREAM b'IHDR' 16 13
+DEBUG    PIL.PngImagePlugin:PngImagePlugin.py:204 STREAM b'pHYs' 41 9
+DEBUG    PIL.PngImagePlugin:PngImagePlugin.py:204 STREAM b'IDAT' 62 46206
+_____________________ test_table_x_equations_conserve_ink ______________________
+tests/unit/test_table_x_equations.py:75: in test_table_x_equations_conserve_ink
+    assert t in joined, t
+E   AssertionError: 
+E   assert '\uf077' in 'E = hf = hc = pc = ω photon λ λ E_{k} ,max = hf − φ kE ,max = hf −φ λ= h λ= h p p E photon = E_{i} − E f Ephoton = Ei...+ (mc2 2) 1 = 1 − 1 R H λ n^{2} 1 2 n 2 γ= 1 γ= 1 1 − v^{2} c^{2} γ = L o = Δ t = m rel γ = Lo = Δt = mrel L Δ t m a\n'
+----------------------------- Captured stdout call -----------------------------
+2026-11-29 13:37:39,992 [DEBUG] learning_platform.pipeline.document.detect:_ocr_textless_pages:1245: OCR failed for figure region
+Traceback (most recent call last):
+  File "/Users/rthumm200/workspace/apps/master-it-base/learning_platform/src/learning_platform/pipeline/document/detect.py", line 1242, in _ocr_textless_pages
+    png = pix.tobytes("png")
+  File "/Users/rthumm200/workspace/apps/master-it-base/learning_platform/.venv/lib/python3.13/site-packages/pymupdf/__init__.py", line 14187, in tobytes
+    barray = self._tobytes(idx, jpg_quality)
+  File "/Users/rthumm200/workspace/apps/master-it-base/learning_platform/.venv/lib/python3.13/site-packages/pymupdf/__init__.py", line 13727, in _tobytes
+    if   format_ == 1:  mupdf.fz_write_pixmap_as_png(out, pm)
+                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "/Users/rthumm200/workspace/apps/master-it-base/learning_platform/.venv/lib/python3.13/site-packages/pymupdf/mupdf.py", line 57493, in fz_write_pixmap_as_png
+    return _mupdf.fz_write_pixmap_as_png(out, pixmap)
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+pymupdf.mupdf.FzErrorArgument: code=4: Invalid bandwriter header dimensions/setup
+2026-11-29 13:37:39,992 [DEBUG] learning_platform.pipeline.document.detect:_ocr_textless_pages:1245: OCR failed for figure region
+Traceback (most recent call last):
+  File "/Users/rthumm200/workspace/apps/master-it-base/learning_platform/src/learning_platform/pipeline/document/detect.py", line 1242, in _ocr_textless_pages
+    png = pix.tobytes("png")
+  File "/Users/rthumm200/workspace/apps/master-it-base/learning_platform/.venv/lib/python3.13/site-packages/pymupdf/__init__.py", line 14187, in tobytes
+    barray = self._tobytes(idx, jpg_quality)
+  File "/Users/rthumm200/workspace/apps/master-it-base/learning_platform/.venv/lib/python3.13/site-packages/pymupdf/__init__.py", line 13727, in _tobytes
+    if   format_ == 1:  mupdf.fz_write_pixmap_as_png(out, pm)
+                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "/Users/rthumm200/workspace/apps/master-it-base/learning_platform/.venv/lib/python3.13/site-packages/pymupdf/mupdf.py", line 57493, in fz_write_pixmap_as_png
+    return _mupdf.fz_write_pixmap_as_png(out, pixmap)
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+pymupdf.mupdf.FzErrorArgument: code=4: Invalid bandwriter header dimensions/setup
+2026-11-29 13:37:39,995 [DEBUG] learning_platform.pipeline.document.detect:_ocr_textless_pages:1245: OCR failed for figure region
+Traceback (most recent call last):
+  File "/Users/rthumm200/workspace/apps/master-it-base/learning_platform/src/learning_platform/pipeline/document/detect.py", line 1242, in _ocr_textless_pages
+    png = pix.tobytes("png")
+  File "/Users/rthumm200/workspace/apps/master-it-base/learning_platform/.venv/lib/python3.13/site-packages/pymupdf/__init__.py", line 14187, in tobytes
+    barray = self._tobytes(idx, jpg_quality)
+  File "/Users/rthumm200/workspace/apps/master-it-base/learning_platform/.venv/lib/python3.13/site-packages/pymupdf/__init__.py", line 13727, in _tobytes
+    if   format_ == 1:  mupdf.fz_write_pixmap_as_png(out, pm)
+                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "/Users/rthumm200/workspace/apps/master-it-base/learning_platform/.venv/lib/python3.13/site-packages/pymupdf/mupdf.py", line 57493, in fz_write_pixmap_as_png
+    return _mupdf.fz_write_pixmap_as_png(out, pixmap)
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+pymupdf.mupdf.FzErrorArgument: code=4: Invalid bandwriter header dimensions/setup
+2026-11-29 13:37:39,995 [DEBUG] learning_platform.pipeline.document.detect:_ocr_textless_pages:1245: OCR failed for figure region
+Traceback (most recent call last):
+  File "/Users/rthumm200/workspace/apps/master-it-base/learning_platform/src/learning_platform/pipeline/document/detect.py", line 1242, in _ocr_textless_pages
+    png = pix.tobytes("png")
+  File "/Users/rthumm200/workspace/apps/master-it-base/learning_platform/.venv/lib/python3.13/site-packages/pymupdf/__init__.py", line 14187, in tobytes
+    barray = self._tobytes(idx, jpg_quality)
+  File "/Users/rthumm200/workspace/apps/master-it-base/learning_platform/.venv/lib/python3.13/site-packages/pymupdf/__init__.py", line 13727, in _tobytes
+    if   format_ == 1:  mupdf.fz_write_pixmap_as_png(out, pm)
+                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "/Users/rthumm200/workspace/apps/master-it-base/learning_platform/.venv/lib/python3.13/site-packages/pymupdf/mupdf.py", line 57493, in fz_write_pixmap_as_png
+    return _mupdf.fz_write_pixmap_as_png(out, pixmap)
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+pymupdf.mupdf.FzErrorArgument: code=4: Invalid bandwriter header dimensions/setup
+------------------------------ Captured log call -------------------------------
+DEBUG    learning_platform.pipeline.document.detect:detect.py:1245 OCR failed for figure region
+Traceback (most recent call last):
+  File "/Users/rthumm200/workspace/apps/master-it-base/learning_platform/src/learning_platform/pipeline/document/detect.py", line 1242, in _ocr_textless_pages
+    png = pix.tobytes("png")
+  File "/Users/rthumm200/workspace/apps/master-it-base/learning_platform/.venv/lib/python3.13/site-packages/pymupdf/__init__.py", line 14187, in tobytes
+    barray = self._tobytes(idx, jpg_quality)
+  File "/Users/rthumm200/workspace/apps/master-it-base/learning_platform/.venv/lib/python3.13/site-packages/pymupdf/__init__.py", line 13727, in _tobytes
+    if   format_ == 1:  mupdf.fz_write_pixmap_as_png(out, pm)
+                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "/Users/rthumm200/workspace/apps/master-it-base/learning_platform/.venv/lib/python3.13/site-packages/pymupdf/mupdf.py", line 57493, in fz_write_pixmap_as_png
+    return _mupdf.fz_write_pixmap_as_png(out, pixmap)
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+pymupdf.mupdf.FzErrorArgument: code=4: Invalid bandwriter header dimensions/setup
+DEBUG    learning_platform.pipeline.document.detect:detect.py:1245 OCR failed for figure region
+Traceback (most recent call last):
+  File "/Users/rthumm200/workspace/apps/master-it-base/learning_platform/src/learning_platform/pipeline/document/detect.py", line 1242, in _ocr_textless_pages
+    png = pix.tobytes("png")
+  File "/Users/rthumm200/workspace/apps/master-it-base/learning_platform/.venv/lib/python3.13/site-packages/pymupdf/__init__.py", line 14187, in tobytes
+    barray = self._tobytes(idx, jpg_quality)
+  File "/Users/rthumm200/workspace/apps/master-it-base/learning_platform/.venv/lib/python3.13/site-packages/pymupdf/__init__.py", line 13727, in _tobytes
+    if   format_ == 1:  mupdf.fz_write_pixmap_as_png(out, pm)
+                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "/Users/rthumm200/workspace/apps/master-it-base/learning_platform/.venv/lib/python3.13/site-packages/pymupdf/mupdf.py", line 57493, in fz_write_pixmap_as_png
+    return _mupdf.fz_write_pixmap_as_png(out, pixmap)
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+pymupdf.mupdf.FzErrorArgument: code=4: Invalid bandwriter header dimensions/setup
+___________________ test_table_x_energy_row_pools_fractions ____________________
+tests/unit/test_table_x_equations.py:84: in test_table_x_energy_row_pools_fractions
+    assert "hf" in eq1[0] and "/" in eq1[0], eq1
+E   AssertionError: ['E = hf = hc = pc = ω photon λ λ E_{k} ,max = hf − φ kE ,max = hf −φ λ= h λ= h p p E photon = E_{i} − E f Ephoton = E... + (mc2 2) 1 = 1 − 1 R H λ n^{2} 1 2 n 2 γ= 1 γ= 1 1 − v^{2} c^{2} γ = L o = Δ t = m rel γ = Lo = Δt = mrel L Δ t m a']
+E   assert ('hf' in 'E = hf = hc = pc = ω photon λ λ E_{k} ,max = hf − φ kE ,max = hf −φ λ= h λ= h p p E photon = E_{i} − E f Ephoton = Ei...2 + (mc2 2) 1 = 1 − 1 R H λ n^{2} 1 2 n 2 γ= 1 γ= 1 1 − v^{2} c^{2} γ = L o = Δ t = m rel γ = Lo = Δt = mrel L Δ t m a' and '/' in 'E = hf = hc = pc = ω photon λ λ E_{k} ,max = hf − φ kE ,max = hf −φ λ= h λ= h p p E photon = E_{i} − E f Ephoton = Ei...2 + (mc2 2) 1 = 1 − 1 R H λ n^{2} 1 2 n 2 γ= 1 γ= 1 1 − v^{2} c^{2} γ = L o = Δ t = m rel γ = Lo = Δt = mrel L Δ t m a')
+----------------------------- Captured stdout call -----------------------------
+2026-11-29 13:37:40,089 [DEBUG] learning_platform.pipeline.document.detect:_ocr_textless_pages:1245: OCR failed for figure region
+Traceback (most recent call last):
+  File "/Users/rthumm200/workspace/apps/master-it-base/learning_platform/src/learning_platform/pipeline/document/detect.py", line 1242, in _ocr_textless_pages
+    png = pix.tobytes("png")
+  File "/Users/rthumm200/workspace/apps/master-it-base/learning_platform/.venv/lib/python3.13/site-packages/pymupdf/__init__.py", line 14187, in tobytes
+    barray = self._tobytes(idx, jpg_quality)
+  File "/Users/rthumm200/workspace/apps/master-it-base/learning_platform/.venv/lib/python3.13/site-packages/pymupdf/__init__.py", line 13727, in _tobytes
+    if   format_ == 1:  mupdf.fz_write_pixmap_as_png(out, pm)
+                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "/Users/rthumm200/workspace/apps/master-it-base/learning_platform/.venv/lib/python3.13/site-packages/pymupdf/mupdf.py", line 57493, in fz_write_pixmap_as_png
+    return _mupdf.fz_write_pixmap_as_png(out, pixmap)
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+pymupdf.mupdf.FzErrorArgument: code=4: Invalid bandwriter header dimensions/setup
+2026-11-29 13:37:40,089 [DEBUG] learning_platform.pipeline.document.detect:_ocr_textless_pages:1245: OCR failed for figure region
+Traceback (most recent call last):
+  File "/Users/rthumm200/workspace/apps/master-it-base/learning_platform/src/learning_platform/pipeline/document/detect.py", line 1242, in _ocr_textless_pages
+    png = pix.tobytes("png")
+  File "/Users/rthumm200/workspace/apps/master-it-base/learning_platform/.venv/lib/python3.13/site-packages/pymupdf/__init__.py", line 14187, in tobytes
+    barray = self._tobytes(idx, jpg_quality)
+  File "/Users/rthumm200/workspace/apps/master-it-base/learning_platform/.venv/lib/python3.13/site-packages/pymupdf/__init__.py", line 13727, in _tobytes
+    if   format_ == 1:  mupdf.fz_write_pixmap_as_png(out, pm)
+                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "/Users/rthumm200/workspace/apps/master-it-base/learning_platform/.venv/lib/python3.13/site-packages/pymupdf/mupdf.py", line 57493, in fz_write_pixmap_as_png
+    return _mupdf.fz_write_pixmap_as_png(out, pixmap)
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+pymupdf.mupdf.FzErrorArgument: code=4: Invalid bandwriter header dimensions/setup
+2026-11-29 13:37:40,092 [DEBUG] learning_platform.pipeline.document.detect:_ocr_textless_pages:1245: OCR failed for figure region
+Traceback (most recent call last):
+  File "/Users/rthumm200/workspace/apps/master-it-base/learning_platform/src/learning_platform/pipeline/document/detect.py", line 1242, in _ocr_textless_pages
+    png = pix.tobytes("png")
+  File "/Users/rthumm200/workspace/apps/master-it-base/learning_platform/.venv/lib/python3.13/site-packages/pymupdf/__init__.py", line 14187, in tobytes
+    barray = self._tobytes(idx, jpg_quality)
+  File "/Users/rthumm200/workspace/apps/master-it-base/learning_platform/.venv/lib/python3.13/site-packages/pymupdf/__init__.py", line 13727, in _tobytes
+    if   format_ == 1:  mupdf.fz_write_pixmap_as_png(out, pm)
+                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "/Users/rthumm200/workspace/apps/master-it-base/learning_platform/.venv/lib/python3.13/site-packages/pymupdf/mupdf.py", line 57493, in fz_write_pixmap_as_png
+    return _mupdf.fz_write_pixmap_as_png(out, pixmap)
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+pymupdf.mupdf.FzErrorArgument: code=4: Invalid bandwriter header dimensions/setup
+2026-11-29 13:37:40,092 [DEBUG] learning_platform.pipeline.document.detect:_ocr_textless_pages:1245: OCR failed for figure region
+Traceback (most recent call last):
+  File "/Users/rthumm200/workspace/apps/master-it-base/learning_platform/src/learning_platform/pipeline/document/detect.py", line 1242, in _ocr_textless_pages
+    png = pix.tobytes("png")
+  File "/Users/rthumm200/workspace/apps/master-it-base/learning_platform/.venv/lib/python3.13/site-packages/pymupdf/__init__.py", line 14187, in tobytes
+    barray = self._tobytes(idx, jpg_quality)
+  File "/Users/rthumm200/workspace/apps/master-it-base/learning_platform/.venv/lib/python3.13/site-packages/pymupdf/__init__.py", line 13727, in _tobytes
+    if   format_ == 1:  mupdf.fz_write_pixmap_as_png(out, pm)
+                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "/Users/rthumm200/workspace/apps/master-it-base/learning_platform/.venv/lib/python3.13/site-packages/pymupdf/mupdf.py", line 57493, in fz_write_pixmap_as_png
+    return _mupdf.fz_write_pixmap_as_png(out, pixmap)
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+pymupdf.mupdf.FzErrorArgument: code=4: Invalid bandwriter header dimensions/setup
+------------------------------ Captured log call -------------------------------
+DEBUG    learning_platform.pipeline.document.detect:detect.py:1245 OCR failed for figure region
+Traceback (most recent call last):
+  File "/Users/rthumm200/workspace/apps/master-it-base/learning_platform/src/learning_platform/pipeline/document/detect.py", line 1242, in _ocr_textless_pages
+    png = pix.tobytes("png")
+  File "/Users/rthumm200/workspace/apps/master-it-base/learning_platform/.venv/lib/python3.13/site-packages/pymupdf/__init__.py", line 14187, in tobytes
+    barray = self._tobytes(idx, jpg_quality)
+  File "/Users/rthumm200/workspace/apps/master-it-base/learning_platform/.venv/lib/python3.13/site-packages/pymupdf/__init__.py", line 13727, in _tobytes
+    if   format_ == 1:  mupdf.fz_write_pixmap_as_png(out, pm)
+                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "/Users/rthumm200/workspace/apps/master-it-base/learning_platform/.venv/lib/python3.13/site-packages/pymupdf/mupdf.py", line 57493, in fz_write_pixmap_as_png
+    return _mupdf.fz_write_pixmap_as_png(out, pixmap)
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+pymupdf.mupdf.FzErrorArgument: code=4: Invalid bandwriter header dimensions/setup
+DEBUG    learning_platform.pipeline.document.detect:detect.py:1245 OCR failed for figure region
+Traceback (most recent call last):
+  File "/Users/rthumm200/workspace/apps/master-it-base/learning_platform/src/learning_platform/pipeline/document/detect.py", line 1242, in _ocr_textless_pages
+    png = pix.tobytes("png")
+  File "/Users/rthumm200/workspace/apps/master-it-base/learning_platform/.venv/lib/python3.13/site-packages/pymupdf/__init__.py", line 14187, in tobytes
+    barray = self._tobytes(idx, jpg_quality)
+  File "/Users/rthumm200/workspace/apps/master-it-base/learning_platform/.venv/lib/python3.13/site-packages/pymupdf/__init__.py", line 13727, in _tobytes
+    if   format_ == 1:  mupdf.fz_write_pixmap_as_png(out, pm)
+                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "/Users/rthumm200/workspace/apps/master-it-base/learning_platform/.venv/lib/python3.13/site-packages/pymupdf/mupdf.py", line 57493, in fz_write_pixmap_as_png
+    return _mupdf.fz_write_pixmap_as_png(out, pixmap)
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+pymupdf.mupdf.FzErrorArgument: code=4: Invalid bandwriter header dimensions/setup
+_________________ test_table_x_relativity_row_pools_fractions __________________
+tests/unit/test_table_x_equations.py:106: in test_table_x_relativity_row_pools_fractions
+    assert eq7, texts
+E   AssertionError: ['E = hf = hc = pc = ω photon λ λ E_{k} ,max = hf − φ kE ,max = hf −φ λ= h λ= h p p E photon = E_{i} − E f Ephoton = E...mc2 2) 1 = 1 − 1 R H λ n^{2} 1 2 n 2 γ= 1 γ= 1 1 − v^{2} c^{2} γ = L o = Δ t = m rel γ = Lo = Δt = mrel L Δ t m a', '']
+E   assert []
+----------------------------- Captured stdout call -----------------------------
+2026-11-29 13:37:40,186 [DEBUG] learning_platform.pipeline.document.detect:_ocr_textless_pages:1245: OCR failed for figure region
+Traceback (most recent call last):
+  File "/Users/rthumm200/workspace/apps/master-it-base/learning_platform/src/learning_platform/pipeline/document/detect.py", line 1242, in _ocr_textless_pages
+    png = pix.tobytes("png")
+  File "/Users/rthumm200/workspace/apps/master-it-base/learning_platform/.venv/lib/python3.13/site-packages/pymupdf/__init__.py", line 14187, in tobytes
+    barray = self._tobytes(idx, jpg_quality)
+  File "/Users/rthumm200/workspace/apps/master-it-base/learning_platform/.venv/lib/python3.13/site-packages/pymupdf/__init__.py", line 13727, in _tobytes
+    if   format_ == 1:  mupdf.fz_write_pixmap_as_png(out, pm)
+                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "/Users/rthumm200/workspace/apps/master-it-base/learning_platform/.venv/lib/python3.13/site-packages/pymupdf/mupdf.py", line 57493, in fz_write_pixmap_as_png
+    return _mupdf.fz_write_pixmap_as_png(out, pixmap)
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+pymupdf.mupdf.FzErrorArgument: code=4: Invalid bandwriter header dimensions/setup
+2026-11-29 13:37:40,186 [DEBUG] learning_platform.pipeline.document.detect:_ocr_textless_pages:1245: OCR failed for figure region
+Traceback (most recent call last):
+  File "/Users/rthumm200/workspace/apps/master-it-base/learning_platform/src/learning_platform/pipeline/document/detect.py", line 1242, in _ocr_textless_pages
+    png = pix.tobytes("png")
+  File "/Users/rthumm200/workspace/apps/master-it-base/learning_platform/.venv/lib/python3.13/site-packages/pymupdf/__init__.py", line 14187, in tobytes
+    barray = self._tobytes(idx, jpg_quality)
+  File "/Users/rthumm200/workspace/apps/master-it-base/learning_platform/.venv/lib/python3.13/site-packages/pymupdf/__init__.py", line 13727, in _tobytes
+    if   format_ == 1:  mupdf.fz_write_pixmap_as_png(out, pm)
+                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "/Users/rthumm200/workspace/apps/master-it-base/learning_platform/.venv/lib/python3.13/site-packages/pymupdf/mupdf.py", line 57493, in fz_write_pixmap_as_png
+    return _mupdf.fz_write_pixmap_as_png(out, pixmap)
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+pymupdf.mupdf.FzErrorArgument: code=4: Invalid bandwriter header dimensions/setup
+2026-11-29 13:37:40,189 [DEBUG] learning_platform.pipeline.document.detect:_ocr_textless_pages:1245: OCR failed for figure region
+Traceback (most recent call last):
+  File "/Users/rthumm200/workspace/apps/master-it-base/learning_platform/src/learning_platform/pipeline/document/detect.py", line 1242, in _ocr_textless_pages
+    png = pix.tobytes("png")
+  File "/Users/rthumm200/workspace/apps/master-it-base/learning_platform/.venv/lib/python3.13/site-packages/pymupdf/__init__.py", line 14187, in tobytes
+    barray = self._tobytes(idx, jpg_quality)
+  File "/Users/rthumm200/workspace/apps/master-it-base/learning_platform/.venv/lib/python3.13/site-packages/pymupdf/__init__.py", line 13727, in _tobytes
+    if   format_ == 1:  mupdf.fz_write_pixmap_as_png(out, pm)
+                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "/Users/rthumm200/workspace/apps/master-it-base/learning_platform/.venv/lib/python3.13/site-packages/pymupdf/mupdf.py", line 57493, in fz_write_pixmap_as_png
+    return _mupdf.fz_write_pixmap_as_png(out, pixmap)
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+pymupdf.mupdf.FzErrorArgument: code=4: Invalid bandwriter header dimensions/setup
+2026-11-29 13:37:40,189 [DEBUG] learning_platform.pipeline.document.detect:_ocr_textless_pages:1245: OCR failed for figure region
+Traceback (most recent call last):
+  File "/Users/rthumm200/workspace/apps/master-it-base/learning_platform/src/learning_platform/pipeline/document/detect.py", line 1242, in _ocr_textless_pages
+    png = pix.tobytes("png")
+  File "/Users/rthumm200/workspace/apps/master-it-base/learning_platform/.venv/lib/python3.13/site-packages/pymupdf/__init__.py", line 14187, in tobytes
+    barray = self._tobytes(idx, jpg_quality)
+  File "/Users/rthumm200/workspace/apps/master-it-base/learning_platform/.venv/lib/python3.13/site-packages/pymupdf/__init__.py", line 13727, in _tobytes
+    if   format_ == 1:  mupdf.fz_write_pixmap_as_png(out, pm)
+                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "/Users/rthumm200/workspace/apps/master-it-base/learning_platform/.venv/lib/python3.13/site-packages/pymupdf/mupdf.py", line 57493, in fz_write_pixmap_as_png
+    return _mupdf.fz_write_pixmap_as_png(out, pixmap)
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+pymupdf.mupdf.FzErrorArgument: code=4: Invalid bandwriter header dimensions/setup
+------------------------------ Captured log call -------------------------------
+DEBUG    learning_platform.pipeline.document.detect:detect.py:1245 OCR failed for figure region
+Traceback (most recent call last):
+  File "/Users/rthumm200/workspace/apps/master-it-base/learning_platform/src/learning_platform/pipeline/document/detect.py", line 1242, in _ocr_textless_pages
+    png = pix.tobytes("png")
+  File "/Users/rthumm200/workspace/apps/master-it-base/learning_platform/.venv/lib/python3.13/site-packages/pymupdf/__init__.py", line 14187, in tobytes
+    barray = self._tobytes(idx, jpg_quality)
+  File "/Users/rthumm200/workspace/apps/master-it-base/learning_platform/.venv/lib/python3.13/site-packages/pymupdf/__init__.py", line 13727, in _tobytes
+    if   format_ == 1:  mupdf.fz_write_pixmap_as_png(out, pm)
+                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "/Users/rthumm200/workspace/apps/master-it-base/learning_platform/.venv/lib/python3.13/site-packages/pymupdf/mupdf.py", line 57493, in fz_write_pixmap_as_png
+    return _mupdf.fz_write_pixmap_as_png(out, pixmap)
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+pymupdf.mupdf.FzErrorArgument: code=4: Invalid bandwriter header dimensions/setup
+DEBUG    learning_platform.pipeline.document.detect:detect.py:1245 OCR failed for figure region
+Traceback (most recent call last):
+  File "/Users/rthumm200/workspace/apps/master-it-base/learning_platform/src/learning_platform/pipeline/document/detect.py", line 1242, in _ocr_textless_pages
+    png = pix.tobytes("png")
+  File "/Users/rthumm200/workspace/apps/master-it-base/learning_platform/.venv/lib/python3.13/site-packages/pymupdf/__init__.py", line 14187, in tobytes
+    barray = self._tobytes(idx, jpg_quality)
+  File "/Users/rthumm200/workspace/apps/master-it-base/learning_platform/.venv/lib/python3.13/site-packages/pymupdf/__init__.py", line 13727, in _tobytes
+    if   format_ == 1:  mupdf.fz_write_pixmap_as_png(out, pm)
+                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "/Users/rthumm200/workspace/apps/master-it-base/learning_platform/.venv/lib/python3.13/site-packages/pymupdf/mupdf.py", line 57493, in fz_write_pixmap_as_png
+    return _mupdf.fz_write_pixmap_as_png(out, pixmap)
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+pymupdf.mupdf.FzErrorArgument: code=4: Invalid bandwriter header dimensions/setup
+=============================== warnings summary ===============================
+src/learning_platform/agentic_ops/mcp_server/__init__.py:12
+  /Users/rthumm200/workspace/apps/master-it-base/learning_platform/src/learning_platform/agentic_ops/mcp_server/__init__.py:12: UserWarning: FastMCP import failed (cannot import name 'request_ctx' from 'mcp.server.lowlevel.server' (/Users/rthumm200/workspace/apps/master-it-base/learning_platform/.venv/lib/python3.13/site-packages/mcp/server/lowlevel/server.py)), falling back to mcp.server.MCPServer
+    from learning_platform.agentic_ops.mcp_server.reporting_server import (
+
+<frozen importlib._bootstrap>:488
+<frozen importlib._bootstrap>:488
+  <frozen importlib._bootstrap>:488: DeprecationWarning: builtin type SwigPyPacked has no __module__ attribute
+
+<frozen importlib._bootstrap>:488
+<frozen importlib._bootstrap>:488
+  <frozen importlib._bootstrap>:488: DeprecationWarning: builtin type SwigPyObject has no __module__ attribute
+
+<frozen importlib._bootstrap>:488
+  <frozen importlib._bootstrap>:488: DeprecationWarning: builtin type swigvarlink has no __module__ attribute
+
+tests/unit/test_auth.py::test_decode_token_success
+tests/unit/test_auth.py::test_decode_token_expired
+  /Users/rthumm200/workspace/apps/master-it-base/learning_platform/.venv/lib/python3.13/site-packages/jwt/api_jwt.py:147: InsecureKeyLengthWarning: The HMAC key is 11 bytes long, which is below the minimum recommended length of 32 bytes for SHA256. See RFC 7518 Section 3.2.
+    return self._jws.encode(
+
+tests/unit/test_auth.py::test_decode_token_success
+tests/unit/test_auth.py::test_decode_token_expired
+tests/unit/test_auth.py::test_decode_token_invalid_signature
+  /Users/rthumm200/workspace/apps/master-it-base/learning_platform/.venv/lib/python3.13/site-packages/jwt/api_jwt.py:368: InsecureKeyLengthWarning: The HMAC key is 11 bytes long, which is below the minimum recommended length of 32 bytes for SHA256. See RFC 7518 Section 3.2.
+    decoded = self.decode_complete(
+
+tests/unit/test_auth.py::test_decode_token_invalid_signature
+  /Users/rthumm200/workspace/apps/master-it-base/learning_platform/.venv/lib/python3.13/site-packages/jwt/api_jwt.py:147: InsecureKeyLengthWarning: The HMAC key is 12 bytes long, which is below the minimum recommended length of 32 bytes for SHA256. See RFC 7518 Section 3.2.
+    return self._jws.encode(
+
+tests/unit/test_ee_lattice_tall_cells.py::test_ee_stays_3x3
+  /Users/rthumm200/workspace/apps/master-it-base/learning_platform/.venv/lib/python3.13/site-packages/torch/nn/modules/conv.py:560: UserWarning: Using padding='same' with even kernel lengths and odd dilation may require a zero-padded copy of the input be created (Triggered internally at /Users/runner/work/pytorch/pytorch/aten/src/ATen/native/Convolution.cpp:1102.)
+    return F.conv2d(
+
+tests/unit/test_parser2.py::TestDoclingConversionOptions::test_pipeline_options_enable_code_enrichment
+  /Users/rthumm200/workspace/apps/master-it-base/learning_platform/tests/unit/test_parser2.py:1285: DeprecationWarning: This field is deprecated. Use `generate_page_images=True` and call `TableItem.get_image()` to extract table images from page images.
+    assert pdf_options.generate_table_images is True
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/unit/test_a1_p1_regression.py::test_prefix_header_fully_captured
+FAILED tests/unit/test_a1_p1_regression.py::test_geometry_picture_cell_visible
+FAILED tests/unit/test_a2_transcribed.py::test_table_a_band_data_matches_transcription
+FAILED tests/unit/test_figure_conditions.py::test_mixed_panel_structured_interiors
+FAILED tests/unit/test_lattice_subdivide.py::test_geometry_cell_splits_into_four_evidenced_columns
+FAILED tests/unit/test_merged_assembly.py::test_cell_admits_disjoint_stacks
+FAILED tests/unit/test_merged_assembly.py::test_no_admission_flags_without_cell_claimed_bars
+FAILED tests/unit/test_merged_assembly.py::test_disjoint_multibar_cell_assembles_and_clears_ledger
+FAILED tests/unit/test_page_layout.py::test_zones_separate_stacked_rail_tables
+FAILED tests/unit/test_page_layout.py::test_figure_unit_group_binds_graph_caption
+FAILED tests/unit/test_render_pins.py::test_render_pins_cover_all_fixtures - ...
+FAILED tests/unit/test_render_pins.py::test_render_pins_match - AssertionErro...
+FAILED tests/unit/test_script_fragment_join.py::test_dd_notation_fragments_join
+FAILED tests/unit/test_table_b_transcribed.py::test_table_b_matches_transcription
+FAILED tests/unit/test_table_c_transcribed.py::test_table_c_matches_transcription
+FAILED tests/unit/test_table_verify.py::test_ee_and_ff_pass_every_check - Ass...
+FAILED tests/unit/test_table_verify.py::test_dd_ink_holds_but_emit_split_convicted
+FAILED tests/unit/test_table_verify.py::test_report_counts_present - assert (...
+FAILED tests/unit/test_table_x_equations.py::test_table_x_equations_conserve_ink
+FAILED tests/unit/test_table_x_equations.py::test_table_x_energy_row_pools_fractions
+FAILED tests/unit/test_table_x_equations.py::test_table_x_relativity_row_pools_fractions
+21 failed, 1715 passed, 15 skipped, 12 deselected, 14 warnings in 219.82s (0:03:39)
+<sys>:0: DeprecationWarning: builtin type swigvarlink has no __module__ attribute
+exit_code=1

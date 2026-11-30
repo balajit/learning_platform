@@ -26,6 +26,7 @@ from learning_platform.pipeline.document.extraction import (
     build_extraction_archive,
     load_extraction_archive,
 )
+from learning_platform.pipeline.document.extraction.models import DOCUMENT_FACETS, ExtractionFailure
 
 if TYPE_CHECKING:
     from uuid import UUID
@@ -127,22 +128,63 @@ def _archive_binding(
         except Exception:  # noqa: BLE001 — source page count remains bounded by rows
             pass
     source_sha256, source_size = _source_digest(source_path)
-    evidence = DocumentExtraction(
-        document_id=str(document_id),
-        page_count=page_count,
-        pages=tuple(evidence_pages),
-        provider=(evidence_pages[0].provider if evidence_pages else "pymupdf"),
-        provider_version=(evidence_pages[0].provider_version if evidence_pages else None),
-        engine_version=(evidence_pages[0].engine_version if evidence_pages else None),
-        coverage=(ExtractionCoverage(
-            facet="pages",
-            status=(
-                "observed" if len(evidence_pages) == page_count else
-                "partial" if evidence_pages else "failed"
+    document_capture = None
+    if Path(source_path).is_file():
+        try:
+            import pymupdf
+            from learning_platform.pipeline.document.extraction import capture_document
+
+            with pymupdf.open(source_path) as source_document:
+                document_capture = capture_document(
+                    source_document,
+                    str(document_id),
+                    pages=[],
+                )
+        except Exception:  # noqa: BLE001 — document facets remain explicit below
+            _LOG.exception("document-level capture failed for %s", source_path)
+    if document_capture is not None:
+        evidence = document_capture.model_copy(update={
+            "pages": tuple(evidence_pages),
+            "coverage": (*document_capture.coverage, ExtractionCoverage(
+                facet="persisted_pages",
+                status=(
+                    "observed" if len(evidence_pages) == page_count else
+                    "partial" if evidence_pages else "failed"
+                ),
+                detail=f"{len(evidence_pages)} of {page_count} pages captured",
+            )),
+        })
+    else:
+        capture_failure = ExtractionFailure(
+            code="DOCUMENT_CAPTURE_FAILED",
+            stage="document_capture",
+            message="document-level capture failed; document facets are unavailable",
+            recoverable=False,
+        )
+        evidence = DocumentExtraction(
+            document_id=str(document_id),
+            page_count=page_count,
+            pages=tuple(evidence_pages),
+            provider=(evidence_pages[0].provider if evidence_pages else "pymupdf"),
+            provider_version=(evidence_pages[0].provider_version if evidence_pages else None),
+            engine_version=(evidence_pages[0].engine_version if evidence_pages else None),
+            coverage=(
+                *(ExtractionCoverage(
+                    facet=facet,
+                    status="failed",
+                    detail="document-level capture failed",
+                ) for facet in DOCUMENT_FACETS),
+                ExtractionCoverage(
+                    facet="pages",
+                    status=(
+                        "observed" if len(evidence_pages) == page_count else
+                        "partial" if evidence_pages else "failed"
+                    ),
+                    detail=f"{len(evidence_pages)} of {page_count} pages captured",
+                ),
             ),
-            detail=f"{len(evidence_pages)} of {page_count} pages captured",
-        ),),
-    )
+            failures=(capture_failure,),
+        )
     ocr_by_page = {page.page_number: page.ocr_regions for page in evidence_pages}
     if ocr_by_page:
         evidence = evidence.model_copy(update={
@@ -209,6 +251,7 @@ def _archive_binding(
         source_sha256=archive.manifest.source_sha256 or "",
         extraction_schema_version=archive.manifest.extraction_schema_version,
         extraction_status=completeness.status,
+        certification_status="unavailable",
         page_count=page_count,
         page_geometries=page_bindings,
         completeness=completeness,
@@ -221,6 +264,87 @@ def layouts_to_nodes(layouts: list[PageLayout]) -> list[dict]:
     for layout in sorted(layouts, key=lambda l: l.page_no):
         out.extend(emit_nodes(layout))
     return out
+
+
+def _node_source_references(node: object) -> tuple[str, ...]:
+    references: list[str] = []
+
+    def visit(value: object) -> None:
+        if isinstance(value, dict):
+            for key, child in value.items():
+                if key in {"source_references", "extraction_source_references"}:
+                    if isinstance(child, list):
+                        references.extend(item for item in child if isinstance(item, str))
+                    continue
+                visit(child)
+        elif isinstance(value, list):
+            for child in value:
+                visit(child)
+
+    visit(node)
+    return tuple(dict.fromkeys(references))
+
+
+def _production_document_flow(evidence: DocumentExtraction, nodes: list[object]):
+    """Derive final source dispositions from captured evidence and emitted nodes."""
+    from learning_platform.pipeline.document.table_contracts import (
+        FlowAssignment,
+        FlowRepresentation,
+        inventory_from_document_extraction,
+    )
+
+    inventory = tuple(inventory_from_document_extraction(evidence))
+    inventory_ids = {item.source_atom_id for item in inventory}
+    by_reference: dict[str, list[tuple[str, FlowRepresentation]]] = {}
+    for node in nodes:
+        payload = node.model_dump(mode="json") if hasattr(node, "model_dump") else node
+        refs = _node_source_references(payload)
+        content = payload.get("content", {}) if isinstance(payload, dict) else {}
+        metadata = content.get("metadata", {}) if isinstance(content, dict) else {}
+        topology = metadata.get("table_topology", {}) if isinstance(metadata, dict) else {}
+        outcome = str(topology.get("outcome", "accepted")) if isinstance(topology, dict) else "accepted"
+        representation = (
+            FlowRepresentation.CANONICAL_TABLE
+            if content.get("type") == "table" and outcome == "accepted"
+            else FlowRepresentation.UNSUPPORTED
+            if outcome == "unsupported"
+            else FlowRepresentation.UNRESOLVED
+            if outcome in {"unresolved", "degraded", "unverified", "resource_unsafe"}
+            else FlowRepresentation.ORDINARY_FLOW
+        )
+        target = str(payload.get("id", "document-flow")) if isinstance(payload, dict) else "document-flow"
+        for reference in refs:
+            owners = by_reference.setdefault(reference, [])
+            owner = (target, representation)
+            if owner not in owners:
+                owners.append(owner)
+
+    assignments = []
+    sequence = 0
+    for atom in inventory:
+        owners = by_reference.get(atom.source_atom_id, [])
+        if not owners:
+            owners = [(
+                f"document/{evidence.document_id}/ordinary-flow",
+                FlowRepresentation.ORDINARY_FLOW,
+            )]
+        for owner_index, (target, representation) in enumerate(owners):
+            assignments.append(FlowAssignment(
+                f"flow-{sequence:08d}-{owner_index}", evidence.document_id,
+                atom.source_atom_id, "document", representation, target,
+            ))
+            sequence += 1
+
+    # Preserve foreign references as assignments so the authoritative flow
+    # validator reports them instead of silently dropping them.
+    for source_atom_id in sorted(set(by_reference) - inventory_ids):
+        for owner_index, (target, representation) in enumerate(by_reference[source_atom_id]):
+            assignments.append(FlowAssignment(
+                f"flow-foreign-{sequence:08d}-{owner_index}", evidence.document_id,
+                source_atom_id, "document", representation, target,
+            ))
+            sequence += 1
+    return inventory, tuple(assignments)
 
 
 def build_pages_and_units(
@@ -313,7 +437,8 @@ async def attach_book(
         page_rows = []
     extraction_binding, _archive = _archive_binding(abs_path, document_id, page_rows, layouts)
     completeness_report = None
-    native_census: dict[int, dict] = {}
+    native_census: dict[int, dict] | None = None
+    native_census_status = "unavailable"
     if Path(abs_path).is_file():
         try:
             import pymupdf
@@ -325,13 +450,11 @@ async def attach_book(
                     index + 1: _native_census(page)
                     for index, page in enumerate(source_document)
                 }
+                native_census_status = "succeeded"
         except Exception:  # noqa: BLE001 — completeness remains explicit below
             _LOG.exception("independent native census failed for %s", abs_path)
     if extraction_binding is not None:
-        from learning_platform.pipeline.document.extraction import (
-            DocumentExtraction,
-            PageExtraction,
-        )
+        from learning_platform.pipeline.document.extraction import PageExtraction
 
         page_evidence = [
             PageExtraction.model_validate(payload)
@@ -341,24 +464,37 @@ async def attach_book(
             if isinstance(payload, dict)
         ]
 
-        completeness_evidence = DocumentExtraction(
-            document_id=str(document_id),
-            page_count=extraction_binding.page_count,
-            pages=tuple(page_evidence),
+        completeness_evidence = _archive.evidence if _archive is not None else None
+        if completeness_evidence is None:
+            from learning_platform.pipeline.document.extraction import DocumentExtraction
+
+            completeness_evidence = DocumentExtraction(
+                document_id=str(document_id),
+                page_count=extraction_binding.page_count,
+                pages=tuple(page_evidence),
+            )
+        source_atom_inventory, document_flow = _production_document_flow(
+            completeness_evidence, nodes,
         )
         completeness_report = verify_completeness(
             completeness_evidence,
             layouts,
             nodes,
+            archive=_archive,
             native_census=native_census,
+            native_census_status=native_census_status,
             archive_assets=list(_archive.assets) if _archive is not None else [],
             node_validation_failures=validation_failures,
+            source_atom_inventory=source_atom_inventory,
+            document_flow=document_flow,
         )
         extraction_binding = extraction_binding.model_copy(update={
             "completeness_report_id": completeness_report.report_id,
             "completeness_report": {
                 "extraction_status": completeness_report.extraction_status.value,
                 "projection_status": completeness_report.projection_status.value,
+                "certification_status": completeness_report.certification_status.value,
+                "census_status": completeness_report.census_status,
                 "native_inventory": completeness_report.native_inventory,
                 "archived_inventory": completeness_report.archived_inventory,
                 "normalized_inventory": completeness_report.normalized_inventory,
@@ -369,6 +505,11 @@ async def attach_book(
                 "finding_count": len(completeness_report.findings),
             },
             "extraction_status": completeness_report.extraction_status.value,
+            "certification_status": completeness_report.certification_status.value,
+            "completeness": extraction_binding.completeness.model_copy(update={
+                "certification_status": completeness_report.certification_status.value,
+                "census_status": completeness_report.census_status,
+            }),
         })
 
     # Stable ids: every builder that processes these layouts (book attach

@@ -1,0 +1,85 @@
+{
+  "revision": "fc633d9",
+  "parent_implementation": "aad1029",
+  "branch": "feat/pdf-extraction-integrity-reconstruction",
+  "scope": "TDR-RV-01 through TDR-RV-07 only",
+  "criteria": {
+    "RV-01": "VERIFIED",
+    "RV-02": "VERIFIED",
+    "RV-03": "VERIFIED",
+    "RV-04": "VERIFIED",
+    "RV-05": "VERIFIED",
+    "RV-06": "VERIFIED",
+    "RV-07": "VERIFIED"
+  },
+  "executions": [
+    {
+      "name": "rv-focused",
+      "command": ".venv/bin/pytest -q tests/unit/test_table_reconstruction_tdr.py",
+      "collected": 11,
+      "executed": 11,
+      "passed": 11,
+      "failed": 0,
+      "skipped": 0,
+      "deselected": 0,
+      "warnings": 7,
+      "duration_seconds": 1.70,
+      "exit_code": 0
+    },
+    {
+      "name": "table-document-focused",
+      "command": ".venv/bin/pytest -q tests/unit/test_table_reconstruction_tdr.py tests/unit/test_table_topology.py tests/unit/test_table_contracts.py tests/unit/test_table_contract.py tests/unit/test_table_regions.py tests/unit/test_table_phase4_adversarial.py tests/unit/test_synth_table_e2e.py tests/unit/test_table_typing.py tests/unit/test_inferred_grid.py tests/unit/test_pipeline_document.py::test_attach_book_certifies_repository_page_evidence",
+      "collected": 112,
+      "executed": 108,
+      "passed": 108,
+      "failed": 0,
+      "skipped": 0,
+      "deselected": 4,
+      "warnings": 7,
+      "duration_seconds": 4.05,
+      "exit_code": 0
+    },
+    {
+      "name": "document-completeness-focused",
+      "command": ".venv/bin/pytest -q tests/unit/test_completeness.py tests/unit/test_document_extraction.py tests/unit/test_extraction_resource_limits.py tests/unit/test_pipeline_document.py -m 'not slow and not server'",
+      "collected": 214,
+      "executed": 214,
+      "passed": 213,
+      "failed": 0,
+      "skipped": 1,
+      "deselected": 0,
+      "warnings": 6,
+      "duration_seconds": 1.76,
+      "exit_code": 0
+    },
+    {
+      "name": "fast-nonserver",
+      "command": ".venv/bin/pytest -q -m 'not slow and not server'",
+      "collected": 1801,
+      "executed": 1722,
+      "passed": 1694,
+      "failed": 16,
+      "skipped": 12,
+      "deselected": 79,
+      "warnings": 14,
+      "duration_seconds": 69.83,
+      "exit_code": 1,
+      "failure_set_comparison": "same 16 node IDs as verification/fixtures/phase4/rv_20261129/rv_fast_nonserver.txt",
+      "raw_output": "tdr_fast_nonserver_current.txt"
+    }
+  ],
+  "evidence": {
+    "fixture_matrix": "p4_table_fixture_matrix_20261129.md",
+    "current_fast_output": "tdr_fast_nonserver_current.txt",
+    "scaling_manifest": "tdr_scaling_manifest.json",
+    "digests_sha256": {
+      "current_fast_output": "4fb735f1846b78d5d3f74292681e74bd21a22d8124d737fe20db8dfe4a343ff3",
+      "fixture_matrix": "f1fa168fddae119629f3f4751cf7760e81d5bb9b44b1bffd544440f03cda3930"
+    }
+  },
+  "limitations": [
+    "R5 remains out of scope.",
+    "Nested, cross-page, shaded/no-stroke, and scanned-image-only inputs remain non-success scope.",
+    "TDR-06 provider-internal materialization limitation, TDR-08 deterministic strategy, and TDR-10 bounded timing/allocation evidence remain unchanged."
+  ]
+}

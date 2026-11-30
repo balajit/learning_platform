@@ -1,0 +1,215 @@
+# ChatGPT Project Ledger
+
+**Repository:** `balajit/learning_platform`  
+**Branch context:** `feat/pdf-extraction-integrity-reconstruction`  
+**Purpose:** Durable record of owner decisions, interpretations, and review conclusions made during ChatGPT-assisted project work. This ledger supplements—not replaces—the implementation plan and engineering recommendations ledger.
+
+---
+
+## 2026-11-29 — Owner authorization: accept R0 failure-count comparison as improvement
+
+**Decision owner:** Project owner  
+**Related evidence commit:** `88730cc` — `docs(pdf): complete authorized R0 evidence`  
+**Related evidence:** `verification/fixtures/phase4/r0_20261129/r0_result_manifest.json`, `all_nonserver_failure_nodes.txt`, `all_nonserver_run.txt`
+
+### Owner decision
+
+The owner explicitly authorizes treating the R0 comparison of the approved baseline failure counts (39-node approved `origin/main` baseline and the preserved historical 38-node baseline) against the recovered current all-non-server result of 21 failures as an improvement.
+
+This is the accepted project-level baseline interpretation for R0. Do not continue to characterize the 39/38-versus-21 result as an unapproved comparison or withhold the improvement conclusion on the basis that the baseline run selected the fast-tier population while the current run selected the all-non-server population.
+
+### Recorded result
+
+| Reference | Failure count | Current result | Reduction |
+|---|---:|---:|---:|
+| Owner-authorized `origin/main` baseline | 39 | 21 | 18 fewer failures (46.2%) |
+| Preserved historical baseline | 38 | 21 | 17 fewer failures (44.7%) |
+
+The current all-non-server run completed with 21 failures, 1,715 passes, 15 skips, 12 deselections, and 14 warnings. Its 21 failure node IDs are contained in the owner-authorized 39-node baseline failure set. The raw output and SHA-256 evidence are retained in the R0 evidence directory and referenced by the result manifest.
+
+### Interpretation and reporting rule
+
+- Report the result as an **owner-authorized improvement from 39/38 baseline failures to 21 current failures**.
+- Preserve both baseline records: the 39-node owner-authorized baseline and the historical 38-node baseline. Do not silently replace one with the other.
+- The observed reduction is 18 failures relative to 39 and 17 relative to 38.
+- This owner decision authorizes the project-level failure-count comparison despite the different selected test populations. It does not change the recorded collection populations, manufacture a same-population baseline run, or claim serial/xdist equivalence.
+- Retain the exact node-ID containment evidence and the population metadata so later reviewers can see precisely what was compared.
+- Do not reopen this accepted R0 interpretation as a blocking issue in R1–R4 planning. Any later qualification that requires same-population serial/xdist comparison remains governed by the existing R5 requirements.
+
+### Scope and authorization
+
+This decision concerns interpretation of the R0 baseline comparison only. It does not authorize R1–R4 implementation, change the OCR deferral, or alter the existing package sequencing and acceptance criteria.
+
+
+---
+
+## 2026-11-29 — Review disposition: R1-R4 closure requires bounded remediation
+
+**Review target:** ec07eed024fe4a5c10dc3a68da85d32fee5d994a (branch feat/pdf-extraction-integrity-reconstruction)  
+**Reviewed commits:** 6492c48, 388c0f1, 9959db6, a822bd3, ec07eed  
+**Remediation plan:** docs/plans/pdf-extraction-integrity-r1-r4-review-remediation-plan-20261129.md
+
+### Review disposition
+
+The implementation contains substantive R1-R4 improvements, but the review does not accept the claim that all four packages are fully closed at ec07eed. The disposition is bounded remediation, not a rejection of the overall architecture or a request to rewrite completed work.
+
+### Findings recorded
+
+| ID | Severity | Package | Finding |
+|---|---|---|---|
+| RV-01 | P1 | R2 | verify_completeness() does not reconcile document-level DocumentExtraction.coverage and top-level failures. Failed document facets can therefore be omitted from certification derivation. |
+| RV-02 | P1 | R2 | capture_document() numbers explicit page subsets by subset-local enumeration, losing original source page identity for later partitions. |
+| RV-03 | P1 | R4 | Full geometric rectangle-union coverage is still used as sufficient for native_only; geometry is not proof of semantic content completeness. |
+| RV-04 | P2 | R1 | Worker output persistence and archive round-trip are tested separately; a single production-seam worker-to-archive-reload test is missing. |
+| RV-05 | P2 | R3 | Invocation-budget evidence does not demonstrate per-strategy counts across every supported public path identified by the plan. |
+| RV-06 | P2 | Documentation | The implementation plan contains stale R3/R4 PARTIAL/IN PROGRESS headings alongside VERIFIED criteria and closure inventory. |
+
+### Required interpretation
+
+- RV-01 through RV-03 are implementation correctness defects and block acceptance of the corresponding package gates.
+- RV-04 and RV-05 are qualification gaps; they require executable tests and reproducible evidence, not merely narrative assertions.
+- RV-06 requires the authoritative status to be made internally consistent while preserving historical execution notes.
+- The existing R1-R4 implementation is retained unless a finding requires a narrowly scoped correction.
+- The owner-authorized R0 comparison of 39/38 baseline failures versus 21 current failures remains accepted as an improvement and is not reopened by this review.
+- R5 remains a separate qualification phase. This review does not authorize expanding the remediation into R5 serial/xdist, cross-platform lockfile, or full-suite qualification.
+- The remediation plan is the execution source of truth for these six review items. Update the existing engineering recommendations ledger and this decision ledger as evidence/status changes; do not create duplicate tracking documents.
+
+### Authorization boundary
+
+The owner requested a remediation plan and Luna execution prompt for the six identified findings. Work is limited to the atomic acceptance criteria in the remediation plan. No unrelated detector redesign, pipeline rewrite, schema migration, compatibility branch, or R5 expansion is authorized. Existing AGENTS.md commit-approval discipline remains in force: implementation and test changes remain uncommitted until the owner explicitly approves the specific commit.
+
+---
+
+## 2026-11-29 — Review remediation execution result
+
+**Execution revision:** `b04ef50b1aa191c0322da6bf7fbc3e9d5e27039d` before remediation edits
+
+### Recorded result
+
+RV-01 through RV-05 are verified within the bounded remediation scope. RV-01 and RV-02 correct document-level completeness accounting and preserve original source page identity across explicit page parts. RV-03 makes geometric native coverage diagnostic rather than semantic proof. RV-04 proves the actual worker payload traverses binding, archive serialization/reload, and completeness. RV-05 qualifies discovery ownership and invocation budgets across supported public paths. RV-06 is verified by reconciling the original plan headings, historical notes, recommendations ledger, and this ledger.
+
+The focused remediation selection passed 40 tests with one skip; the relevant package regression passed 282 tests with one skip. The fast non-server tier collected 1,790 tests and executed 1,711 tests with 1,683 passes, 16 approved residual failures, 12 skips, and 79 deselections; no new failure node was observed. Raw outputs and hashes are recorded in `verification/fixtures/phase4/rv_20261129/rv_result_manifest.json`.
+
+R5 remains separate and the owner-authorized R0 39/38-to-21 improvement remains accepted without reinterpretation. No commit or push was performed by this remediation execution.
+---
+
+## 2026-11-29 — Original table-structure design gap review
+
+**Reviewed branch:** `feat/pdf-extraction-integrity-reconstruction`  
+**Reviewed revision:** `a9d2d2a1414cd9572b08f5db358d9bfed1f24e12`  
+**Design source:** User-supplied *Implementation design: table structure reconstruction in `learning_platform`*  
+**Review artifact:** `docs/chatgpt/designs/table-structure-reconstruction-gap-review-20261129.md`
+
+### Disposition
+
+The original table design is substantially implemented for the owner-approved qualified scope. The existing detector boundaries, shared topology/evidence contracts, source/ownership validation, fail-closed canonical emission, bounded inference, resource safeguards, and P4 fixture/benchmark evidence are retained. The earlier `docs/reviews/table-design-ledger-reconciliation-20261129.md` `READY` result remains scoped and is not a claim that every original-design capability is complete.
+
+### Remaining gaps recorded
+
+- **TDR-01:** production cross-detector evidence fusion is not established; the shared reconciler treats multiple candidates as unresolved and the production attachment path supplies singleton candidates.
+- **TDR-02:** synthetic borderless slot inference exists, but pure borderless acceptance through the production pipeline and canonical output is not demonstrated.
+- **TDR-03:** the mapped wrapped-description test checks slot assignment, not one logical row with continuation text in the same cell.
+- **TDR-04:** document-wide exactly-once source-atom flow accounting remains explicitly deferred; table-local contract validation is not a document-wide source partition proof.
+- **TDR-05:** the proposed independent region/row/column/occupancy/span confidence dimensions are not represented as one typed confidence contract.
+- **TDR-06:** `max_table_candidates` is enforced after discovery at topology attachment, not as a pre-discovery admission bound.
+- **TDR-07/TDR-10:** T03/T18 test traceability and broad scaling/peak-memory evidence need stronger qualification.
+- **TDR-08/TDR-09:** Hypothesis adoption is deferred; nested/cross-page and shaded/scanned table promotion remain explicit unsupported/non-success scope.
+
+### Required interpretation
+
+- Preserve completed P3/P4 and R1–R4 results within their documented scopes.
+- Do not change the accepted R0 baseline interpretation.
+- Do not count proposal/unverified/unsupported table outcomes as successful canonical reconstruction.
+- Treat TDR-01–TDR-10 as review findings and recommendations, not implementation authorization.
+- No source changes, new dependencies, detector-threshold changes, schema migrations, Docling work, nested/multi-page support, or broader qualification are authorized by this review.
+
+### Next action
+
+Obtain owner direction on whether to authorize the narrow follow-up for TDR-01–TDR-03 and whether TDR-05/TDR-06 are required product contracts. Keep TDR-04 and explicitly unsupported classes separately gated.
+
+---
+
+## 2026-11-29 — Owner authorization: complete original table design gaps
+
+The owner authorizes implementation and qualification of TDR-01 through TDR-07 and TDR-10, explicit engineering-decision/test-strategy completion for TDR-08, and truthful non-success verification for TDR-09. TDR-04 is no longer deferred. The authorized scope includes source, tests, deterministic real-PyMuPDF fixtures, pipeline/archive/completeness integration, resource controls, performance/memory evidence, and updates to existing plans, fixture matrices, reviews, and ledgers.
+
+The authorization preserves completed P3/P4 and R1–R4 behavior, the accepted R0 interpretation, the existing topology/canonical contracts, and the no-duplicate-module architecture. It excludes Docling, nested/cross-page/shaded/scanned successful promotion, R5 qualification, schema migration, unrelated rewrites, and commit/push until separate owner approval.
+
+The live atomic inventory is recorded in section 8 of `docs/chatgpt/designs/table-structure-reconstruction-gap-review-20261129.md`. The implementation starts from revision `0c96a40` on `feat/pdf-extraction-integrity-reconstruction` with one pre-existing task ledger modification recorded before source work.
+
+---
+
+## 2026-11-29 — Original table-design follow-up execution result
+
+TDR-01 through TDR-10 are implemented and qualified within the bounded scope recorded in the gap-review section 9. The shared topology boundary now fuses same-region detector observations deterministically, accepts independent-evidence borderless tables through the real PyMuPDF production path, preserves wrapped logical-row continuation, validates a document-scoped exactly-once source-atom universe, serializes independent confidence dimensions, and records the actual candidate-admission/provider boundary.
+
+The focused TDR selection is `tests/unit/test_table_reconstruction_tdr.py` and currently passes 10 tests with 6 warnings. The real-PDF tests prove no stroked borders, production fusion, rotated geometry identity, canonical wrapped-row output, unsupported-scope non-success, and fixture-matrix node resolution. TDR-10 evidence is in `verification/fixtures/phase4/tdr_20261129/tdr_scaling_manifest.json`; the large case is a measured deterministic resource refusal, not an overstated performance pass.
+
+No Hypothesis dependency was added. Nested, cross-page, shaded/no-stroke, and scanned-image-only cases remain explicit non-success outcomes. P3/P4 and R1–R4 historical qualification, the accepted R0 interpretation, and R5 boundaries remain unchanged.
+
+
+## 2026-11-30 — Independent review of TDR implementation commit aad1029
+
+Reviewed committed source, tests, manifests, fixture matrix, and documentation for `aad1029c9b3c5eab000866094412760d956b3a47`. The commit is present at the branch head and contains 20 changed files. The review was source/evidence inspection; no tests were independently executed.
+
+**Disposition: PARTIAL, not COMPLETE.** The implementation is substantial, but seven review findings require focused remediation or corrected qualification:
+
+- **TDR-RV-01 / P1:** the real-PDF fusion test clones one accepted observation and relabels it as a second strategy; independent detector evidence generation is not demonstrated.
+- **TDR-RV-02 / P1:** the borderless integration test skips `capture_page` and `verify_completeness`; the required full capture-to-completeness path is not proven.
+- **TDR-RV-03 / P1:** the wrapped description is appended to the header row, not a data row with quantity/price retained on the same logical row.
+- **TDR-RV-04 / P1:** document-flow validation is optional at `verify_completeness`; the production `structure.py` caller supplies neither inventory nor flow. The tests exercise a standalone validator and manually fabricated assignments, not automatic document-wide source accounting.
+- **TDR-RV-05 / P2:** row/column confidence is set to 1.0 from positive row/column counts alone; count existence is not confidence.
+- **TDR-RV-06 / P2:** T09 and T18 fixture descriptions overstate their test assertions; T18 checks extraction geometry, not table-topology degradation/canonical refusal.
+- **TDR-RV-07 / P2:** unsupported-scope tests exercise synthetic emitter metadata, not source-level classification for each claimed input class.
+
+**Scoped accepted work:** TDR-06 remains verified only at the first application-controlled boundary, with provider-internal PyMuPDF materialization explicitly outside the bound. TDR-08's deterministic testing decision is accepted. TDR-10 is accepted as bounded one-run `perf_counter`/`tracemalloc` evidence, not a broad scaling or native-memory proof. TDR-09 remains partial pending source-level outcome evidence.
+
+The fast-tier 16-failure claim is retained as Luna's reported classification, but the committed TDR manifest does not include the current exact failure node IDs or raw output digest needed to reproduce the comparison.
+
+Detailed finding descriptions, source/test references, corrected TDR statuses, and closure criteria are recorded in `docs/chatgpt/designs/table-structure-reconstruction-gap-review-20261129.md` §10.
+
+The owner authorized committing this review/ledger update. This documentation commit does not modify source code, tests, implementation behavior, or the existing TDR implementation commit. The next implementation action is limited to TDR-RV-01 through TDR-RV-07; R0–R4, historical P3/P4 evidence, and R5 boundaries remain unchanged.
+
+## 2026-11-30 — RV-01–RV-07 remediation result
+
+The authorized remediation is **VERIFIED** for all seven findings. Independent provider-text/alignment evidence now traverses the production fusion seam; the borderless fixture traverses capture through archive-backed completeness; wrapped descriptions are body-row cells with quantity/price ownership; production attach passes captured inventory and emitted flow into completeness; row/column confidence derives from boundary evidence or is unavailable; T09/T18 matrix claims are semantic and validated; and real nested, cross-page, shaded/no-stroke, and scanned-image-only sources remain explicit non-success outcomes. The focused, table/document, and document/completeness selections passed 11, 108, and 213 tests respectively (one expected document skip). The fast non-server run remains a bounded qualification with the same approved 16-node residual failure set; current raw output and the exact remediation manifest are retained under `verification/fixtures/phase4/tdr_20261129/`.
+
+The original TDR-01–TDR-10 historical result remains preserved above; this entry closes only the seven authorized review findings and does not expand R5 or unsupported scope.
+
+
+## 2026-11-30 — Follow-up adversarial review of matrixed table row ownership
+
+**Reviewed revision:** `f33d92e52329bb6709c97a59123b035c2123d98d`  
+**Review artifact:** `docs/chatgpt/designs/table-structure-reconstruction-gap-review-20261129.md` §12
+
+### Disposition
+
+The reproduced first-row merge and final-row duplication correction is verified for the named regression fixtures and reported test scope. The committed correction fixes the observed row-coordinate mismatch. The fixture identifiers are test-only labels, not platform concepts. The semantic purpose and source-backed correctness of the `pre_row` mapping remain unestablished.
+
+A subsequent source review identified three broader P1 requirements not covered by the initial row-integrity regression fixtures:
+
+- **RV-08 — Residual occupancy heuristic:** `segment.py` still removes a first row when it has one populated cell and the next row has at least two. This can delete legitimate sparse rows, section/grouping rows, or ordinary one-cell rows. Require explicit source-backed structural evidence; preserve ambiguous rows; update all row-aligned metadata atomically.
+- **RV-09 — Geometric admission is not ownership:** the original-group extent constraint in `table_builder.py` is necessary but insufficient. Require source/block identity, region and row-band compatibility, no competing owner, and exactly-once admission.
+- **RV-10 — Local uniqueness is not source partition:** inventory source lines before cleanup and prove exactly one canonical/flow/unresolved/failure disposition through archive reload and completeness. Reject dropped, duplicate, foreign, orphan-cache, and archive-identity mutations.
+
+### Required interpretation
+
+- RV-08–RV-10 are IMPLEMENTED within the bounded source-row and document-flow qualification below. The owner’s no-legacy development decision is intentional: geometry-only inferred-grid recovery is not retained as a compatibility contract.
+- Preserve the fixture-specific row-integrity correction and RV-01–RV-07 results without adding fixture-specific production behavior.
+- Do not presume title/header rows exist or infer their roles from position or occupancy.
+- Establish `pre_row` semantics from source-backed fixtures and row-identity invariants; do not claim two-tier-header support from a synthetic mapping test, and do not remove the mapping without understanding its contract.
+- Do not treat geometric containment as source ownership.
+- Do not permit cached matrix cells to create canonical content without source-line provenance.
+- Keep ambiguous or unsupported content explicit and non-successful.
+- Validation results remain historical pre-commit evidence; the commit itself is not a test rerun.
+
+### RV-08–RV-10 implementation result
+
+The occupancy-only row deletion path is removed. Captured and provider-only lines carry deterministic source identities before segmentation; inferred-grid recovery requires distinct source identities and observed row-band evidence, while ambiguous single-line external content remains ordinary flow. Production document flow now preserves duplicate and foreign owners for `validate_document_flow()` instead of collapsing them with `setdefault()`. Archive reload retains the authoritative inventory and exactly-once ordinary-flow dispositions. `pre_row` is gated by explicit matrixed formation evidence; no source-backed two-tier-header capability is claimed.
+
+Implementation notes, the source ownership contract, `pre_row` findings, and validation status are recorded under `docs/chatgpt/reviews/` and `docs/chatgpt/validation/`. The full applicable non-server qualification remains a required final execution gate.
+- This review does not authorize unrelated refactoring, new dependencies, nested/cross-page support, or R5 qualification.
+
+### Next action
+
+Luna's next bounded implementation should use the atomic acceptance criteria in the design review §12 and `table-extraction-remediation.md`. The implementation prompt should refer to these repository documents rather than duplicate their requirements.

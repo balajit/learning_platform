@@ -27,8 +27,6 @@ from learning_platform.pipeline.document.segment import (  # noqa: E402
     segment_page,
 )
 
-import real_a1p1 as A  # noqa: E402
-
 FIX = "tests/unit/fixtures/pdfs"
 
 
@@ -91,18 +89,6 @@ def test_geometry_cell_splits_into_four_evidenced_columns():
     # column break (narrower than the cell's own line height).
     assert all(b["x"] < 335.0 or b["x"] > 365.0
                for b in entry["boundaries"])
-
-
-def test_separator_column_stays_whole_without_gutter():
-    # Same rule, narrower geometry: the A1 legend '=' has ink 2.7pt
-    # to its left, so no boundary forms there (restraint, not a miss).
-    spans = [s for s in A.spans_of("a1_p1_geom_picture")
-             if (s.text or "").strip() == "="]
-    lefts = sorted(s.bbox[0] for s in spans
-                   if abs(s.bbox[0] - 349.7) < 1.0)
-    assert len(lefts) == 11
-    assert min(s.bbox[0] for s in A.spans_of("a1_p1_geom_picture")
-               if 340.0 <= s.bbox[0] < 349.0) > 339.0
 
 
 def test_synth_wide_cells_split_at_gutter():

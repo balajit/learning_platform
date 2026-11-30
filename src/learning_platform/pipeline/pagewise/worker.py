@@ -9,6 +9,7 @@ land in ``lp_document_units``; per-stage outcomes go to
 from __future__ import annotations
 
 import logging
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from learning_platform.infrastructure.persistence.models.document_units import (
@@ -29,7 +30,13 @@ if TYPE_CHECKING:
     from uuid import UUID
 
 
-async def prescan_and_plan(session: object, process_id: UUID, abs_path: str) -> list[object]:
+async def prescan_and_plan(
+    session: object,
+    process_id: UUID,
+    abs_path: str,
+    *,
+    max_pages: int | None = None,
+) -> list[object]:
     """Run the PyMuPDF prescan, persist unit plan + page needs catalog.
 
     Returns the created unit rows.  Idempotent: existing units for the
@@ -48,6 +55,26 @@ async def prescan_and_plan(session: object, process_id: UUID, abs_path: str) -> 
         return existing
 
     plans, signals, page_count = await _to_thread_plan(abs_path)
+    if max_pages is not None:
+        if max_pages < 1:
+            raise ValueError("max_pages must be at least one page per processing part")
+        partitioned: list[object] = []
+        for plan in plans:
+            start = int(plan.page_start)
+            end = int(plan.page_end)
+            part = 1
+            while start <= end:
+                part_end = min(start + max_pages - 1, end)
+                partitioned.append(replace(
+                    plan,
+                    title=(plan.title if start == plan.page_start and part_end == end
+                           else f"{plan.title} (part {part})"),
+                    page_start=start,
+                    page_end=part_end,
+                ))
+                start = part_end + 1
+                part += 1
+        plans = partitioned
     _LOG.info(
         "prescan: %s -> %d pages, %d units", abs_path, page_count, len(plans)
     )

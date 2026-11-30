@@ -1,0 +1,73 @@
+{
+  "revision": "dd519b916b0fa9c00a0d331be2e83e8ef36c4467",
+  "branch": "feat/pdf-extraction-integrity-reconstruction",
+  "scope": "RV-08 through RV-10 and pre_row investigation",
+  "owner_decision": "no legacy inferred-grid recovery behavior is required during development",
+  "criteria": {
+    "RV-08": "IMPLEMENTED_AND_VERIFIED",
+    "RV-09": "IMPLEMENTED_AND_VERIFIED_BOUNDED",
+    "RV-10": "IMPLEMENTED_AND_VERIFIED_BOUNDED",
+    "pre_row": "IMPLEMENTED_PARTIALLY_VERIFIED"
+  },
+  "executions": [
+    {
+      "name": "rv08-rv10-ownership",
+      "command": ".venv/bin/pytest -q tests/unit/test_table_row_ownership_rv08_rv10.py",
+      "collected": 3,
+      "executed": 3,
+      "passed": 3,
+      "failed": 0,
+      "skipped": 0,
+      "deselected": 0,
+      "exit_code": 0
+    },
+    {
+      "name": "row-integrity-and-table-regression",
+      "command": ".venv/bin/pytest -q tests/unit/test_a2_p16_table_row_integrity.py tests/unit/test_table_reconstruction_tdr.py tests/unit/test_merged_assembly.py tests/unit/test_table_typing.py",
+      "collected": 52,
+      "executed": 52,
+      "passed": 52,
+      "failed": 0,
+      "skipped": 0,
+      "deselected": 0,
+      "exit_code": 0
+    },
+    {
+      "name": "document-completeness",
+      "command": ".venv/bin/pytest -q tests/unit/test_completeness.py tests/unit/test_document_extraction.py tests/unit/test_pipeline_document.py -m 'not slow and not server'",
+      "collected": 207,
+      "executed": 207,
+      "passed": 206,
+      "failed": 0,
+      "skipped": 1,
+      "deselected": 0,
+      "exit_code": 0
+    },
+    {
+      "name": "fast-nonserver",
+      "command": ".venv/bin/pytest -q -m 'not slow and not server'",
+      "collected": 1801,
+      "executed": 1717,
+      "passed": 1704,
+      "failed": 13,
+      "skipped": 12,
+      "deselected": 79,
+      "warnings": 14,
+      "exit_code": 1,
+      "baseline": "verification/fixtures/phase4/rv_20261129/rv_fast_nonserver.txt",
+      "failure_set_comparison": "current failure IDs are a strict subset of the approved 16-node baseline; three baseline merged-assembly failures are resolved; no new failure ID",
+      "raw_output": "rv08_rv10_fast_nonserver_current.txt",
+      "raw_output_sha256": "b7c6bb7a444799d386af25a3ad1bb46988aa4e913da7b7ced7bd092b1ca71d53"
+    }
+  ],
+  "artifacts": {
+    "raw_fast_output": "rv08_rv10_fast_nonserver_current.txt",
+    "source_ownership_contract": "docs/chatgpt/reviews/table-source-ownership-disposition-contract.md",
+    "pre_row_findings": "docs/chatgpt/reviews/table-pre-row-investigation.md"
+  },
+  "limitations": [
+    "No source-backed legitimate two-tier-header fixture exists; pre_row support is not claimed.",
+    "The full non-server tier retains 13 approved residual failures.",
+    "Nested, cross-page, shaded/no-stroke, scanned-image-only, and R5 scopes remain unchanged."
+  ]
+}

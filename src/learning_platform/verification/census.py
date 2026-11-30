@@ -61,11 +61,17 @@ def _x_bands(lines: list, width: float) -> list[tuple[float, float]]:
 def native_census(page) -> dict:
     """Independent native inventory of one fitz page. No pipeline code."""
     width, height = float(page.rect.width), float(page.rect.height)
+    text_dict = page.get_text("dict")
+    blocks = text_dict.get("blocks", [])
     lines = _line_texts(page)
+    text_blocks = [block for block in blocks if block.get("type", 0) == 0]
+    text_lines = [line for block in text_blocks for line in block.get("lines", [])]
+    text_spans = [span for line in text_lines for span in line.get("spans", [])]
+    characters = [char for span in text_spans for char in span.get("chars", [])]
 
     fonts: dict[str, int] = {}
     sizes: list[float] = []
-    for b in page.get_text("dict").get("blocks", []):
+    for b in blocks:
         if b.get("type", 0) != 0:
             continue
         for ln in b.get("lines", []):
@@ -132,10 +138,20 @@ def native_census(page) -> dict:
         links = 0
 
     words = sum(len(t.split()) for t, _ in lines)
+    table_rows = table_cells = 0
+    try:
+        for table in page.find_tables().tables or []:
+            table_rows += int(getattr(table, "row_count", 0) or 0)
+            table_cells += len(getattr(table, "cells", []) or [])
+    except Exception:  # noqa: BLE001 — table finder unavailable
+        pass
     return {
         "width": width,
         "height": height,
         "text_lines": len(lines),
+        "text_blocks": len(text_blocks),
+        "text_spans": len(text_spans),
+        "characters": len(characters),
         "words": words,
         "column_bands": _x_bands(lines, width),
         "fonts": fonts,
@@ -144,11 +160,19 @@ def native_census(page) -> dict:
         "numbered": numbered,
         "math_lines": math_lines,
         "images": len(images),
+        "image_resources": len(images),
+        "image_occurrences": sum(
+            len(page.get_image_rects(int(info[0])))
+            for info in images
+            if info and info[0] is not None
+        ),
         "image_coverage": round(img_area / max(width * height, 1.0), 3),
         "vector_rects": rects,
         "vector_lines": line_segs,
         "vector_curves": curves,
         "pymupdf_tables": tables,
+        "table_rows": table_rows,
+        "table_cells": table_cells,
         "margin_chrome": chrome,
         "annotations": annots,
         "links": links,

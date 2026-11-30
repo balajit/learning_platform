@@ -783,6 +783,18 @@ def test_resistance_stack_assembles_fraction():
     assert _covers(latex, spans)
 
 
+def test_controlled_bar_geometry_accepts_one_visual_fraction():
+    from learning_platform.pipeline.document.models import Span
+    from learning_platform.pipeline.document.segment import _is_fraction_bar
+
+    numerator = Span(text="A", bbox=(10.0, 10.0, 18.0, 18.0), size=8.0)
+    denominator = Span(text="s", bbox=(10.0, 22.0, 18.0, 30.0), size=8.0)
+    line = SimpleNamespace(spans=[numerator, denominator], grid_row=-1)
+    bar = (9.0, 20.0, 19.0, 0.5)
+
+    assert _is_fraction_bar(bar, [line]) is True
+
+
 def test_no_admission_flags_without_cell_claimed_bars():
     """Admission flags fire only for bars the cell claims (cell map).
     Stray ln.bars (a neighbor row's bar riding a line) that the verdict

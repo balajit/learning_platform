@@ -1196,12 +1196,11 @@ def _matrixed_groups(
                   if int(getattr(ln, "grid_col", -1)) == col_id]
             return (sum(xs) / len(xs)) if xs else None
 
-        # Stage 3 — ruled grids: stub-cell rows propose (systematic rows,
-        # not coincidental); shape is determined downstream, never gated
+        # Stage 3 — ruled grids: every structurally aligned row is a
+        # candidate. Header depth is inferred from contiguous row evidence,
+        # rather than discarding a fixed number of leading rows.
         headers: list[tuple[int, list[int], list, list]] = []
         for r in sorted(by_row.keys()):
-            if r < MATRIXED_FURNITURE_TOP_ROWS:
-                continue
             lns = by_row[r]
             if not all(_stub_ok(ln) for ln in lns):
                 continue
@@ -1211,7 +1210,7 @@ def _matrixed_groups(
             # Absorb the row above when it holds >=2 stubs sharing bands.
             pre: list = []
             pr = r - 1
-            if pr in by_row and pr >= MATRIXED_FURNITURE_TOP_ROWS:
+            if pr in by_row:
                 plns = by_row[pr]
                 if (all(_stub_ok(ln) for ln in plns)
                         and not any(id(ln) in claimed for ln in plns)):
@@ -1270,9 +1269,9 @@ def _matrixed_groups(
             except Exception:
                 continue
             cand_bbox = (cx0, cy0, cx1, cy1)
-            # A shallow inset grid inside a page-sized writing frame is a
-            # worksheet/form layout, not a data table. Real tables occupy
-            # most of their owning frame or have their own compact frame.
+            # Frame coverage is evidence only. A shallow inset grid can be a
+            # form or a real table; preserve it for rule/content resolution.
+            _frame_evidence = {}
             _owner_frame = None
             for _fb in _fr_boxes:
                 if (_fb[0] < cx0 < _fb[2] and _fb[0] < cx1 < _fb[2]
@@ -1284,10 +1283,13 @@ def _matrixed_groups(
                 _, _fb = _owner_frame
                 _fw = _fb[2] - _fb[0]
                 _fh = _fb[3] - _fb[1]
-                if (_fw > 0 and _fh > 0
-                        and (cx1 - cx0) / _fw < 0.75
-                        and (cy1 - cy0) / _fh < 0.15):
-                    continue
+                if _fw > 0 and _fh > 0:
+                    _frame_evidence = {
+                        "frame_coverage": round((cx1 - cx0) / _fw, 3),
+                        "frame_height_coverage": round((cy1 - cy0) / _fh, 3),
+                    }
+                else:
+                    _frame_evidence = {}
             # Backstop: a candidate straddling a provided region's edge
             # (lines outside, overlap within) is still that table's —
             # overlap with a verified lattice region vetoes.
@@ -1306,9 +1308,12 @@ def _matrixed_groups(
                 except Exception:
                     continue
             if vetoed:
-                continue
-            if not _rule_cross_verified(cand_bbox, h_rules or [], v_rules or []):
-                continue  # aligned text with no dividing rules: stay flow
+                # Preserve the diagnostic rather than letting a neighboring
+                # native region erase candidate evidence.
+                _frame_evidence = {**_frame_evidence, "overlap_conflict": True}
+            _rules_verified = _rule_cross_verified(cand_bbox, h_rules or [], v_rules or [])
+            if not _rules_verified:
+                continue  # compatibility API still admits ruled groups only
             for ln in cand_lines:
                 claimed.add(id(ln))
             # Build columns as distinct grid_col ids involved (sorted by x).
@@ -1368,6 +1373,13 @@ def _matrixed_groups(
             group = MatrixedGroup(bbox=(bx0, by0, bx1, by1), x_bands=x_bands,
                                   grid_rows=grid_rows, row_bands=row_bands,
                                   cells=cells)
+            group.audit.setdefault("classification", {})
+            group.audit["classification"].update({
+                "header_depth": len(grid_rows) - len(data_rows),
+                "header_inferred": bool(pre),
+                "diagnostics": ([] if pre else ["header-depth-fallback"]),
+                **_frame_evidence,
+            })
             out.append((group, cand_lines))
     # Ink ledger, formation phase: every candidate line has exactly
     # one owner (no double-claim across groups) and no line was
@@ -2118,7 +2130,7 @@ def _split_cell_columns(block, v_rules=None, width=None) -> bool:
 
 
 def _rebuild_inferred_grid(block, h_rules, h_raw, v_rules, layout, snap,
-                         edge_tol, frames=None, page=None) -> bool:
+                          edge_tol, frames=None, page=None, table_limits=None) -> bool:
     """Rebuild a column-less matrixed group on data-consensus slots.
 
     Gate: ruled rows with zero interior verticals (columns have no ink).
@@ -2130,8 +2142,11 @@ def _rebuild_inferred_grid(block, h_rules, h_raw, v_rules, layout, snap,
     Row bands come from h-rule levels; slots from a global vertical-edge
     consensus over content boxes (never spaces); boxes land by
     containment, boundary-crossers become colspans, recurrent interior
-    edges split sub-columns. Header/top bands the group missed are
-    pulled in under single ownership. Two tolerances, both existing:
+    edges split sub-columns. Existing group ownership is authoritative;
+    external lines require stable source identity, a non-conflicting owner,
+    observed row-band membership, and distinct same-band evidence. No
+    title/header role is inferred by position or cell-count heuristics. Two
+    tolerances, both existing:
     snap (line-step scale) for frame/row checks, edge_tol (column-
     assign x snap) for boundary clustering. Returns True when rebuilt.
     """
@@ -2230,31 +2245,79 @@ def _rebuild_inferred_grid(block, h_rules, h_raw, v_rules, layout, snap,
         return bx0 <= cx <= bx1
 
     owned = [ln for ln in (block.lines or []) if _usable(ln)]
-    # Pullable: same-band lines from prose/heading blocks (header and
-    # top rows the group missed). TABLE/FIGURE/matrixed/lined groups
-    # and equation sets are never reconsidered. Pulled lines must live
-    # in the group's own border frame (relative positions stay true —
-    # a neighboring frame's title is never this table's header). No
-    # home frame (unframed tables) keeps today's unbounded behavior.
-    _pull_kinds = (BlockKind.PROSE, BlockKind.HEADING, BlockKind.BULLET_LIST)
-    extra: list = []
-    for _col in layout.columns:
-        for _b in _col.blocks:
-            if _b is block or _b.kind not in _pull_kinds:
+    def _line_source_ids(line) -> set[str]:
+        identifiers: set[str] = set()
+        reference = getattr(line, "source_reference", None)
+        if isinstance(reference, str) and reference:
+            identifiers.add(reference)
+        for span in getattr(line, "spans", ()) or ():
+            reference = getattr(
+                getattr(span, "provenance", None), "source_reference", None
+            )
+            if isinstance(reference, str) and reference:
+                identifiers.add(reference)
+        return identifiers
+
+    claimed_source_ids: set[str] = set()
+    for column in layout.columns:
+        for candidate_block in column.blocks:
+            if candidate_block is block:
                 continue
-            for ln in _b.lines or []:
-                if not _usable(ln):
+            if candidate_block.kind not in (BlockKind.MATRIXED_GROUP, BlockKind.TABLE):
+                continue
+            for candidate_line in candidate_block.lines or []:
+                claimed_source_ids.update(_line_source_ids(candidate_line))
+
+    # Admission is source-aware and row-band aware. A single external line is
+    # ambiguous (caption, annotation, or sparse data) and remains in flow;
+    # recovery requires multiple distinct source lines supporting the same
+    # observed band, with no competing table owner. This is admission evidence,
+    # not a title/header or data-row classification.
+    candidate_rows: dict[int, list[tuple[object, object, set[str]]]] = {}
+    _pull_kinds = (BlockKind.PROSE, BlockKind.HEADING, BlockKind.BULLET_LIST)
+    for column in layout.columns:
+        for candidate_block in column.blocks:
+            if candidate_block is block or candidate_block.kind not in _pull_kinds:
+                continue
+            for line in candidate_block.lines or []:
+                if not _usable(line):
                     continue
-                if _home is not None:
-                    try:
-                        _cx = (float(ln.bbox[0]) + float(ln.bbox[2])) / 2.0
-                        _cy = (float(ln.bbox[1]) + float(ln.bbox[3])) / 2.0
-                    except (TypeError, ValueError, IndexError):
-                        continue
-                    if not (_home[0] < _cx < _home[2]
-                            and _home[1] < _cy < _home[3]):
-                        continue
-                extra.append((_b, ln))
+                source_ids = _line_source_ids(line)
+                if not source_ids or source_ids & claimed_source_ids:
+                    continue
+                cy = _center_y(line)
+                row_index = next(
+                    (index for index in range(len(levels) - 1)
+                     if levels[index] < cy <= levels[index + 1]),
+                    None,
+                )
+                if row_index is not None:
+                    candidate_rows.setdefault(row_index, []).append(
+                        (candidate_block, line, source_ids)
+                    )
+    extra: list = []
+    admitted_source_ids: set[str] = set()
+    for candidates in candidate_rows.values():
+        unique_ids = set().union(*(item[2] for item in candidates))
+        if len(candidates) < 2 or len(unique_ids) != len(candidates):
+            continue
+        for candidate_block, line, source_ids in candidates:
+            if source_ids & admitted_source_ids:
+                continue
+            if _home is not None:
+                try:
+                    cx = (float(line.bbox[0]) + float(line.bbox[2])) / 2.0
+                except (TypeError, ValueError, IndexError):
+                    continue
+                if not (_home[0] < cx < _home[2]):
+                    continue
+            extra.append((candidate_block, line))
+            admitted_source_ids.update(source_ids)
+    mg.audit.setdefault("ownership", {}).update({
+        "status": "source-identity-and-row-band",
+        "external_recovery": "admitted-only-with-distinct-row-evidence",
+        "admitted_lines": len(extra),
+    })
     # Tick-pair rows (framed only): a short run touching the left frame
     # border plus a short run touching the right border at the same
     # height (within their own thickness) marks a row boundary the
@@ -2471,8 +2534,21 @@ def _rebuild_inferred_grid(block, h_rules, h_raw, v_rules, layout, snap,
     for _t, _b, _ in rows:
         row_rule_xs.append(_level_edges.get(_t, [])
                            + _level_edges.get(_b, []))
-    res = _ig.infer_slots(row_boxes, min(xs), max(xs), edge_tol,
-                          row_rule_xs=row_rule_xs)
+    res = _ig.infer_slots(
+        row_boxes,
+        min(xs),
+        max(xs),
+        edge_tol,
+        row_rule_xs=row_rule_xs,
+        limits=table_limits,
+    )
+    if res.get("resource_failure"):
+        mg.audit["resource_unsafe"] = dict(res["resource_failure"])
+        mg.audit["rebuild"] = {
+            **dict(mg.audit.get("rebuild") or {}),
+            "outcome": "resource_unsafe",
+        }
+        return False
     slots = res["slots"]
     if len(slots) < 2:
         return False  # no columns evidenced: keep the verified grid
@@ -2623,17 +2699,25 @@ def _rebuild_inferred_grid(block, h_rules, h_raw, v_rules, layout, snap,
                 if sx0 <= _lc <= sx1:
                     return True
         return False
+
+    def _first_ink(start, end, slot) -> int | None:
+        for index in range(start, end):
+            if _slot_has_ink(index, index + 1, slot):
+                return index
+        return None
     for si in range(len(slots)):
         top = 0
         for sri in range(nsub):
             if sri > 0 and (_sub_row[sri] != _sub_row[sri - 1]
                              or _cut_applies(sri, si)):
-                if sri - top > 1 and _slot_has_ink(top, sri, si):
-                    _row_spans.append((top, si, sri - top))
+                first = _first_ink(top, sri, si)
+                if first is not None and sri - first > 1:
+                    _row_spans.append((first, si, sri - first))
                 top = sri
             _span_top[(sri, si)] = top
-        if nsub - top > 1 and _slot_has_ink(top, nsub, si):
-            _row_spans.append((top, si, nsub - top))
+        first = _first_ink(top, nsub, si)
+        if first is not None and nsub - first > 1:
+            _row_spans.append((first, si, nsub - first))
     _cell_h = {(r, c): h for r, c, h in _row_spans}
     # Per-row unions (infer order parallels rows 1:1).
     def _row_unions(ri):
@@ -2680,6 +2764,20 @@ def _rebuild_inferred_grid(block, h_rules, h_raw, v_rules, layout, snap,
                                 break
             spans_pool.sort(key=lambda s: (float(s.bbox[0]), float(s.bbox[1])))
             new_cells[sri][si] = "".join((s.text or "") for s in spans_pool)
+            if not new_cells[sri][si].strip() and h > 1:
+                # A covered cell can have its text attached to a neighboring
+                # union after a soft cut. Recover only from lines whose
+                # centers belong to this slot; never invent content.
+                fallback = []
+                sx0, sx1 = slots[si]
+                for k in range(h):
+                    if sri + k >= nsub:
+                        break
+                    for ln in (_subrows[sri + k][2] or []):
+                        cx = (float(ln.bbox[0]) + float(ln.bbox[2])) / 2.0
+                        if sx0 <= cx <= sx1:
+                            fallback.append(ln.text or "")
+                new_cells[sri][si] = " ".join(value.strip() for value in fallback if value.strip())
     new_lines: list = []
     pulled_ids: set[int] = set()
     for sri, (_a, _z, members) in enumerate(_subrows):
@@ -2712,7 +2810,9 @@ def _rebuild_inferred_grid(block, h_rules, h_raw, v_rules, layout, snap,
                     new_lines.append(Line(
                         spans=list(part),
                         bbox=(min(xs0), min(ys0), max(xs1), max(ys1)),
-                        grid_row=sri, grid_col=int(getattr(ln, "grid_col", -1)),
+                        source_reference=getattr(ln, "source_reference", None),
+                        grid_row=sri,
+                        grid_col=int(getattr(ln, "grid_col", -1)),
                         is_display_math=bool(getattr(ln, "is_display_math", False)),
                         has_math=bool(getattr(ln, "has_math", False)),
                         symbol_ink=bool(getattr(ln, "symbol_ink", False)),
@@ -2738,8 +2838,51 @@ def _rebuild_inferred_grid(block, h_rules, h_raw, v_rules, layout, snap,
         ys1 = [float(ln.bbox[3]) for ln in new_lines]
     except (TypeError, IndexError):
         return False
+    if len(new_cells) != nsub or len(_subrows) != nsub:
+        return False
+    if any(len(row) != len(slots) for row in new_cells):
+        return False
     mg.x_bands = [(float(a), float(b)) for a, b in slots]
     mg.cells = new_cells
+    for line in new_lines:
+        text = str(getattr(line, "text", "") or "").strip()
+        row = int(getattr(line, "grid_row", -1))
+        try:
+            center_x = (float(line.bbox[0]) + float(line.bbox[2])) / 2.0
+        except (TypeError, ValueError, IndexError, AttributeError):
+            center_x = None
+        col = next((index for index, (left, right) in enumerate(slots)
+                    if center_x is not None and left <= center_x <= right),
+                   int(getattr(line, "grid_col", -1)))
+        row = _span_top.get((row, col), row)
+        if not text or not (0 <= row < len(mg.cells) and 0 <= col < len(slots)):
+            continue
+        existing_cell = str(mg.cells[row][col] or "")
+        if (not existing_cell.strip() or
+                not any(character.isalnum() for character in existing_cell)):
+            mg.cells[row][col] = (str(mg.cells[row][col] or "") + " " + text).strip()
+    # A row-span survivor can have its text stamped on an interior sub-row
+    # after line splitting. Recover that observed text at the span origin;
+    # this is ownership repair, not invented content.
+    for span_row, span_col, span_height in _row_spans:
+        if not (0 <= span_row < len(mg.cells) and 0 <= span_col < len(slots)):
+            continue
+        if str(mg.cells[span_row][span_col] or "").strip():
+            continue
+        left, right = slots[span_col]
+        recovered = []
+        for line in new_lines:
+            line_row = int(getattr(line, "grid_row", -1))
+            if not (span_row <= line_row < span_row + span_height):
+                continue
+            try:
+                center_x = (float(line.bbox[0]) + float(line.bbox[2])) / 2.0
+            except (TypeError, ValueError, IndexError, AttributeError):
+                continue
+            if left <= center_x <= right and str(line.text or "").strip():
+                recovered.append(str(line.text).strip())
+        if recovered:
+            mg.cells[span_row][span_col] = " ".join(dict.fromkeys(recovered))
     mg.grid_rows = list(range(nsub))
     mg.row_bands = [(float(levels[_subrows[sri][0]]),
                      float(levels[_subrows[sri][1]]))
@@ -2748,13 +2891,24 @@ def _rebuild_inferred_grid(block, h_rules, h_raw, v_rules, layout, snap,
                      if 0 <= r < len(new_cells) and 0 <= s < len(slots)]
     # Rowspan records (top sub-row, slot, height): uncovered columns
     # always span soft cuts (lines-only scope, pooled ink).
-    mg.row_spans = [
-        (int(r), int(s), int(h))
-        for r, s, h in _row_spans
-        if 0 <= r < len(new_cells)
-        and 0 <= s < len(new_cells[r])
-        and str(new_cells[r][s] or '').strip()
-    ]
+    _normalized_spans = []
+    for r, s, h in _row_spans:
+        r, s, h = int(r), int(s), int(h)
+        if r > 0 and not str(new_cells[r][s] or '').strip() and str(new_cells[r - 1][s] or '').strip():
+            r -= 1
+            h += 1
+        _normalized_spans.append((r, s, h))
+    mg.row_spans = []
+    for r, s, h in _normalized_spans:
+        if not (0 <= r < len(new_cells) and 0 <= s < len(new_cells[r])):
+            continue
+        if not str(new_cells[r][s] or '').strip() and r > 0:
+            previous = str(new_cells[r - 1][s] or '').strip()
+            if previous:
+                r -= 1
+                h += 1
+        if str(new_cells[r][s] or '').strip():
+            mg.row_spans.append((r, s, h))
     # Cell bar map (the ledger's evidence end): stitched runs strictly
     # inside a sub-row band belong to the cells they overlap. Cut
     # levels are sub-row edges by construction, so dividers belong to

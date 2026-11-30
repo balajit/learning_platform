@@ -1,0 +1,14 @@
+{
+  "canonical_item_count": 3,
+  "canonical_pdf_sha256": "8587398f8917fe8329b5e37c67c5845bde685eec9473ffad9aa049a07e6f62dd",
+  "canonical_png_bytes": 13243,
+  "canonical_png_sha256": "4104e6d0994e222936a8aa7191fbe125b079b5e0a594a6d63b6b28159fe1da7b",
+  "comparison_renderer": "PyMuPDF pixmap at 144 dpi",
+  "independent_renderer": "ReviewerRenderService",
+  "page": 1,
+  "source": "tests/unit/fixtures/pdfs/AP_Physics_1_Review2.pdf",
+  "source_page_count": 18,
+  "source_pdf_sha256": "a083547835f0599dfcdc465ffbbc99eb899ddbc6a95f131b9e108b6235f51798",
+  "source_png_bytes": 25592,
+  "source_png_sha256": "98c76cc4ce84f50d7251a25b79f8de8f669dee8721fd07564e72d95fc43487ab"
+}

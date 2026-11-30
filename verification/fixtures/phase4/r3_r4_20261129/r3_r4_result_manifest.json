@@ -1,0 +1,71 @@
+{
+  "date": "2026-11-29",
+  "branch": "feat/pdf-extraction-integrity-reconstruction",
+  "base_head_before_uncommitted_work": "eb5cdf8",
+  "scope": "R1-R4 package qualification; R0 and R5 are excluded",
+  "r0_interpretation": {
+    "owner_authorized": true,
+    "approved_baseline_failures": 39,
+    "historical_baseline_failures": 38,
+    "current_fast_failures": 16,
+    "current_all_nonserver_failures": 21,
+    "interpretation": "owner-authorized improvement; not a same-population serial/xdist equivalence claim"
+  },
+  "packages": {
+    "R1": {
+      "status": "VERIFIED",
+      "scope": "focused OCR contract/resource package",
+      "evidence": "implementation plan §R1; exact OCR targets and runner/archive/resource tests"
+    },
+    "R2": {
+      "status": "VERIFIED",
+      "scope": "completeness, document facets, lineage, and per-part max_pages package",
+      "evidence": "implementation plan §R2; 37-test pre-change baseline and post-change package evidence"
+    },
+    "R3": {
+      "status": "VERIFIED",
+      "focused_suite": {
+        "command": ".venv/bin/pytest -q tests/unit/test_table_regions.py tests/unit/test_table_topology.py tests/unit/test_table_contracts.py tests/unit/test_extraction_loop.py tests/unit/test_verification.py",
+        "passed": 68,
+        "failed": 0,
+        "skipped": 0,
+        "warnings": 6,
+        "exit_code": 0
+      },
+      "criteria": ["R3-C1", "R3-C2", "R3-C3", "R3-C4"],
+      "evidence": "real-PDF lineage, boundary/source evidence, invocation counters, identity isolation, ambiguity and completeness tests"
+    },
+    "R4": {
+      "status": "VERIFIED",
+      "package_regression": {
+        "command": ".venv/bin/pytest -q tests/unit/test_pipeline_document.py tests/unit/test_completeness.py tests/unit/test_extraction_resource_limits.py tests/unit/test_document_extraction.py",
+        "passed": 206,
+        "failed": 0,
+        "skipped": 1,
+        "warnings": 6,
+        "exit_code": 0
+      },
+      "criteria": ["R4-C1", "R4-C2", "R4-C3"],
+      "evidence": "complete/partial/invalid geometry matrix, archive reload, binding propagation, completeness certification, and disjoint status contract tests"
+    }
+  },
+  "fast_nonserver_regression": {
+    "command": ".venv/bin/pytest -q",
+    "collected": 1781,
+    "executed": 1702,
+    "passed": 1674,
+    "failed": 16,
+    "skipped": 12,
+    "deselected": 79,
+    "warnings": 14,
+    "duration_seconds": 68.00,
+    "exit_code": 1,
+    "failure_set": "verification/fixtures/phase4/r0_20261129/fast_failure_nodes.txt",
+    "classification": "all current failures remain within the owner-approved R0 failure set; no current-only node observed"
+  },
+  "limitations": [
+    "R5 serial/xdist population-equivalence, all-non-server baseline comparability, server prerequisites, and full qualification remain outside R1-R4.",
+    "The native-first policy does not synthesize both_preserved or duplicate_suppressed detector outcomes without a separately authorized subregion OCR contract; the typed values are persisted and remain disjoint."
+  ],
+  "working_tree": "uncommitted; no commit or push performed"
+}

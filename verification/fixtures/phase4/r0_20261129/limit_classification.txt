@@ -1,0 +1,15 @@
+limit | scope | actual boundary | source/evidence | owner
+max_pages | document capture plus runner unit clamp; scope is not yet a single authoritative budget | pre-page enumeration in capture_document; runner also clamps unit end | extraction/capture.py:1533-1535; runner.py:335,523-526 | core PDF/R2 inventory
+max_text_characters | page | post-materialization detection | capture.py:1337-1364 counts captured characters after native blocks exist | core PDF/R2 inventory
+max_images | page | post-materialization detection | capture.py:1345,1355-1364 counts image models after capture | core PDF/R2 inventory
+max_image_bytes | page | post-materialization detection | capture.py:1346-1350 decodes retained base64 payloads before comparison | core PDF/R2 inventory
+max_drawings | page | post-materialization detection | capture.py:1351,1355-1364 counts drawing models after capture | core PDF/R2 inventory
+max_table_cells | page | post-materialization detection | capture.py:1352,1355-1364 counts cells after table extraction | core PDF/R3 inventory
+max_ocr_regions | page | pre-provider/pre-render refusal in detector; capture observed value remains zero | detect.py:1147-1169 before provider/render; capture.py:1353 | deferred OCR/R1
+max_math_depth | page/layout | bounded reconstruction admission | capture.py:1424 passes limit into segmentation/reconstruction | deferred OCR-independent math/core inventory
+max_table_candidates | page | post-discovery refusal before topology/table acceptance | capture.py:763-776 after inspect_table_regions; segment.py:3379-3397 after observations | core PDF/R3 inventory
+max_table_rows | page/table strategy | preflight/boundary checks after candidate observations exist | inferred_grid.py:191-204,272-278 | core PDF/R3 inventory
+max_table_columns | page/table strategy | boundary check after inferred slots exist | inferred_grid.py:191-196,272-278 | core PDF/R3 inventory
+max_table_occupancy_cells | page/table strategy | preflight and boundary checks before grid expansion | inferred_grid.py:193,203,278 | core PDF/R3 inventory
+max_table_reconstruction_iterations | page/table strategy | bounded subdivision loop | inferred_grid.py:195,308-310 | core PDF/R3 inventory
+max_table_pairwise_comparisons | page/table strategy | preflight budget before pairwise work | inferred_grid.py:195,223-225 | core PDF/R3 inventory

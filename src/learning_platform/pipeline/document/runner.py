@@ -16,6 +16,7 @@ from uuid import UUID
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from learning_platform.core.source_identity import document_id_for_path
+from learning_platform.pipeline.document.extraction import ExtractionLimits
 from learning_platform.pipeline.document.models import PageLayout
 from learning_platform.pipeline.document.profile import RUNNER_MAX_ATTEMPTS
 
@@ -205,6 +206,7 @@ def _sorted_report(report: dict[str, list]) -> dict[str, list]:
 
 def extract_page_layout(page, abs_path: str,
                         *, max_attempts: int = MAX_EXTRACTION_ATTEMPTS,
+                        limits: ExtractionLimits | None = None,
                         ) -> tuple[PageLayout, list[dict]]:
     """Segment → verify a page, repairing issue areas up to a fixed budget.
 
@@ -218,19 +220,62 @@ def extract_page_layout(page, abs_path: str,
     when nothing is repairable. Returns the winning layout plus
     per-attempt history for the dry run.
     """
-    from learning_platform.pipeline.document.detect import detect_page
+    from learning_platform.pipeline.document.detect import CachedTableProvider, detect_page
     from learning_platform.pipeline.document.extraction import capture_page
     from learning_platform.pipeline.document.extraction import OcrRegionOutcome
     from learning_platform.pipeline.document.resolve import resolve_page
     from learning_platform.pipeline.document.segment import segment_page
-    from learning_platform.pipeline.document.tables import find_table_regions
+    from learning_platform.pipeline.document.tables import inspect_table_regions
     from learning_platform.pipeline.document.verify import count_issues, verify_layout
 
     # Lattice regions once per page: shared by the chain (via resolve) and
     # the repair path below, so the fence holds everywhere with one detect.
-    table_regions = find_table_regions(page)
-    layout = resolve_page(detect_page(segment_page(page, doc_id=abs_path), page), page)
+    table_regions, table_observations = inspect_table_regions(
+        page,
+        owner_identity=f"{document_id_for_path(abs_path)}:page:{int(getattr(page, 'number', 0)) + 1}",
+        max_candidates=(
+            limits.max_table_candidates if limits is not None else None
+        ),
+    )
+    extraction = capture_page(
+        page,
+        str(document_id_for_path(abs_path)),
+        int(getattr(page, "number", 0)) + 1,
+        limits=limits,
+        table_regions_override=table_regions,
+        table_observations_override=table_observations,
+        table_observation_owner=(
+            f"{document_id_for_path(abs_path)}:page:{int(getattr(page, 'number', 0)) + 1}"
+        ),
+    )
+    layout = segment_page(
+        page,
+        doc_id=abs_path,
+        extraction_context=extraction,
+        table_regions_override=table_regions,
+        table_candidate_observations_override=table_observations,
+    )
+    layout = resolve_page(
+        detect_page(
+            layout, page, tables=CachedTableProvider(layout.table_regions),
+            limits=limits,
+        ),
+        page,
+        extraction_context=extraction,
+        table_regions=layout.table_regions,
+    )
     layout = verify_layout(abs_path, layout)
+    # PyMuPDF table handles are provider objects used during resolution, not
+    # durable layout evidence. Remove them before the bounded repair loop so
+    # deep-copy snapshots remain deterministic and serializable.
+    table_regions = [
+        {key: value for key, value in region.items() if key != "table"}
+        for region in table_regions
+    ]
+    layout.table_regions = [
+        {key: value for key, value in region.items() if key != "table"}
+        for region in layout.table_regions
+    ]
     first = count_issues(layout)
     history = [{"attempt": 1, "issues": first, "families": [],
                 "blocks": [], "passes": [], "untouched_ok": True, "ink_ok": True,
@@ -285,6 +330,8 @@ async def run_pipeline(
     process_id: UUID,
     abs_path: str,
     session_factory: async_sessionmaker,
+    *,
+    limits: ExtractionLimits | None = None,
 ) -> dict[str, int]:
     """Execute the document pipeline chain for one document process row."""
     from learning_platform.infrastructure.persistence.models.document_units import (
@@ -303,7 +350,12 @@ async def run_pipeline(
     from learning_platform.pipeline.pagewise.worker import prescan_and_plan
 
     async with session_factory() as session:
-        units = await prescan_and_plan(session, process_id, abs_path)
+        units = await prescan_and_plan(
+            session,
+            process_id,
+            abs_path,
+            max_pages=limits.max_pages if limits is not None else None,
+        )
         await session.commit()
 
     doc_id = document_id_for_path(abs_path)
@@ -329,7 +381,7 @@ async def run_pipeline(
                 statuses = UnitStageStatusRepository(session)  # type: ignore[arg-type]
                 unit_repo = DocumentUnitRepository(session)  # type: ignore[arg-type]
                 layouts = await _process_unit_pages(
-                    session, page_repo, process_id, unit, abs_path,
+                    session, page_repo, process_id, unit, abs_path, limits=limits,
                 )
                 await statuses.set_status(unit.id, STAGE_SEGMENT, STAGE_COMPLETE)
                 await statuses.set_status(unit.id, STAGE_DETECT, STAGE_COMPLETE)
@@ -469,6 +521,9 @@ def measure_document_units(abs_path: str, start: int, end: int, step: int = 5) -
 
 async def _process_unit_pages(
     session: object, page_repo: object, process_id: UUID, unit: object, abs_path: str,
+    *,
+    limits: ExtractionLimits | None = None,
+    ocr=None,
 ) -> list[PageLayout]:
     """Segment → detect → resolve → verify every page of one unit."""
     import asyncio
@@ -476,14 +531,18 @@ async def _process_unit_pages(
     import pymupdf
 
     from learning_platform.infrastructure.persistence.models.document_units import PAGE_FULL
-    from learning_platform.pipeline.document.detect import detect_page
-    from learning_platform.pipeline.document.extraction import capture_page
+    from learning_platform.pipeline.document.detect import CachedTableProvider, detect_page
+    from learning_platform.pipeline.document.extraction import (
+        ExtractionFailure,
+        OcrRegionOutcome,
+        capture_page,
+        limit_failure,
+    )
     from learning_platform.pipeline.document.resolve import resolve_page
     from learning_platform.pipeline.document.segment import segment_page
     from learning_platform.pipeline.document.verify import verify_layout
 
     start, end = int(unit.page_start), int(unit.page_end)  # type: ignore[attr-defined]
-
     # Native outline once per unit (document-level): titles grouped by
     # 1-based page. Pages without entries get [] → pure geometric logic.
     toc_by_page: dict[int, list[str]] = {}
@@ -505,21 +564,49 @@ async def _process_unit_pages(
     def one(pno: int) -> tuple[PageLayout, object]:
         with pymupdf.open(abs_path) as doc:
             page = doc[pno - 1]
-            extraction = capture_page(page, str(document_id_for_path(abs_path)), pno)
+            extraction = capture_page(
+                page, str(document_id_for_path(abs_path)), pno, limits=limits,
+                table_observation_owner=f"{document_id_for_path(abs_path)}:page:{pno}",
+            )
             layout = segment_page(
                 page,
                 doc_units=_doc_units or None,
                 doc_id=str(document_id_for_path(abs_path)),
                 extraction_context=extraction,
             )
-            layout = detect_page(layout, page)
-            layout = resolve_page(layout, page, toc_titles=toc_by_page.get(pno))
+            layout = detect_page(
+                layout,
+                page,
+                ocr=ocr,
+                tables=CachedTableProvider(layout.table_regions),
+                limits=limits,
+            )
+            layout = resolve_page(
+                layout,
+                page,
+                toc_titles=toc_by_page.get(pno),
+                extraction_context=extraction,
+                table_regions=layout.table_regions,
+            )
+            ocr_regions = tuple(
+                OcrRegionOutcome.model_validate(item)
+                for item in layout.ocr_region_outcomes
+            )
             extraction = extraction.model_copy(update={
-                "ocr_regions": tuple(
-                    OcrRegionOutcome.model_validate(item)
-                    for item in layout.ocr_region_outcomes
-                ),
+                "evidence": extraction.evidence.model_copy(update={
+                    "ocr_regions": ocr_regions,
+                }),
             })
+            if layout.resource_failures:
+                failures = tuple(
+                    ExtractionFailure.model_validate(failure)
+                    for failure in layout.resource_failures
+                )
+                extraction = extraction.model_copy(update={
+                    "evidence": extraction.evidence.model_copy(update={
+                        "failures": (*extraction.evidence.failures, *failures),
+                    }),
+                })
             return verify_layout(abs_path, layout), extraction
 
     results = await asyncio.gather(*(asyncio.to_thread(one, p) for p in range(start, end + 1)))

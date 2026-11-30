@@ -1,0 +1,104 @@
+...................................ss....F..F..F........................ [  4%]
+........................................................................ [  8%]
+............................ss.......................................... [ 13%]
+........................................................................ [ 17%]
+......................................s................................. [ 21%]
+.s..s.................ss................................................ [ 26%]
+......................F....F..........F................................. [ 30%]
+........................................................................ [ 35%]
+....F................................................................... [ 39%]
+..........F.F...FF..FFFFFFF............................................. [ 43%]
+......F.FF.............................................................. [ 48%]
+s...................................................sss.....s........... [ 52%]
+........................................................................ [ 56%]
+.s...................................................................... [ 61%]
+........................................................................ [ 65%]
+........................................................................ [ 70%]
+..........................................................FF............ [ 74%]
+.......................................................F................ [ 78%]
+........................................................................ [ 83%]
+........................................................................ [ 87%]
+.F...F...FFF...............F........................................F... [ 91%]
+..FFFFFFF............................................................... [ 96%]
+............................................................             [100%]
+=============================== warnings summary ===============================
+src/learning_platform/agentic_ops/mcp_server/__init__.py:12
+  /Users/rthumm200/workspace/apps/master-it-base/learning_platform/src/learning_platform/agentic_ops/mcp_server/__init__.py:12: UserWarning: FastMCP import failed (cannot import name 'request_ctx' from 'mcp.server.lowlevel.server' (/Users/rthumm200/workspace/apps/master-it-base/learning_platform/.venv/lib/python3.13/site-packages/mcp/server/lowlevel/server.py)), falling back to mcp.server.MCPServer
+    from learning_platform.agentic_ops.mcp_server.reporting_server import (
+
+<frozen importlib._bootstrap>:488
+<frozen importlib._bootstrap>:488
+  <frozen importlib._bootstrap>:488: DeprecationWarning: builtin type SwigPyPacked has no __module__ attribute
+
+<frozen importlib._bootstrap>:488
+<frozen importlib._bootstrap>:488
+  <frozen importlib._bootstrap>:488: DeprecationWarning: builtin type SwigPyObject has no __module__ attribute
+
+<frozen importlib._bootstrap>:488
+  <frozen importlib._bootstrap>:488: DeprecationWarning: builtin type swigvarlink has no __module__ attribute
+
+tests/unit/test_auth.py::test_decode_token_success
+tests/unit/test_auth.py::test_decode_token_expired
+  /Users/rthumm200/workspace/apps/master-it-base/learning_platform/.venv/lib/python3.13/site-packages/jwt/api_jwt.py:147: InsecureKeyLengthWarning: The HMAC key is 11 bytes long, which is below the minimum recommended length of 32 bytes for SHA256. See RFC 7518 Section 3.2.
+    return self._jws.encode(
+
+tests/unit/test_auth.py::test_decode_token_success
+tests/unit/test_auth.py::test_decode_token_expired
+tests/unit/test_auth.py::test_decode_token_invalid_signature
+  /Users/rthumm200/workspace/apps/master-it-base/learning_platform/.venv/lib/python3.13/site-packages/jwt/api_jwt.py:368: InsecureKeyLengthWarning: The HMAC key is 11 bytes long, which is below the minimum recommended length of 32 bytes for SHA256. See RFC 7518 Section 3.2.
+    decoded = self.decode_complete(
+
+tests/unit/test_auth.py::test_decode_token_invalid_signature
+  /Users/rthumm200/workspace/apps/master-it-base/learning_platform/.venv/lib/python3.13/site-packages/jwt/api_jwt.py:147: InsecureKeyLengthWarning: The HMAC key is 12 bytes long, which is below the minimum recommended length of 32 bytes for SHA256. See RFC 7518 Section 3.2.
+    return self._jws.encode(
+
+tests/unit/test_ee_lattice_tall_cells.py::test_ee_stays_3x3
+  /Users/rthumm200/workspace/apps/master-it-base/learning_platform/.venv/lib/python3.13/site-packages/torch/nn/modules/conv.py:560: UserWarning: Using padding='same' with even kernel lengths and odd dilation may require a zero-padded copy of the input be created (Triggered internally at /Users/runner/work/pytorch/pytorch/aten/src/ATen/native/Convolution.cpp:1102.)
+    return F.conv2d(
+
+tests/unit/test_parser2.py::TestDoclingConversionOptions::test_pipeline_options_enable_code_enrichment
+  /Users/rthumm200/workspace/apps/master-it-base/learning_platform/tests/unit/test_parser2.py:1285: DeprecationWarning: This field is deprecated. Use `generate_page_images=True` and call `TableItem.get_image()` to extract table images from page images.
+    assert pdf_options.generate_table_images is True
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/unit/test_a1_p1_regression.py::test_prefix_header_fully_captured
+FAILED tests/unit/test_a1_p1_regression.py::test_geometry_picture_cell_visible
+FAILED tests/unit/test_a2_transcribed.py::test_table_a_band_data_matches_transcription
+FAILED tests/unit/test_figure_conditions.py::test_mixed_panel_structured_interiors
+FAILED tests/unit/test_figure_conditions.py::test_inline_images_flow_with_text
+FAILED tests/unit/test_frame_fence.py::test_two_column_ruled_table_identifies
+FAILED tests/unit/test_lattice_subdivide.py::test_geometry_cell_splits_into_four_evidenced_columns
+FAILED tests/unit/test_merged_assembly.py::test_page_line_dedupes_overlapped_space_middot
+FAILED tests/unit/test_merged_assembly.py::test_page_line_seats_fused_unit_middot
+FAILED tests/unit/test_merged_assembly.py::test_page_line_assembles_disjoint_stacks
+FAILED tests/unit/test_merged_assembly.py::test_cell_admits_disjoint_stacks
+FAILED tests/unit/test_merged_assembly.py::test_page_line_strips_script_padding
+FAILED tests/unit/test_merged_assembly.py::test_page_line_keeps_pooled_halves_ordered
+FAILED tests/unit/test_merged_assembly.py::test_page_line_covers_all_ink - As...
+FAILED tests/unit/test_merged_assembly.py::test_merged_cell_line_covers_all_ink
+FAILED tests/unit/test_merged_assembly.py::test_resistance_stack_assembles_fraction
+FAILED tests/unit/test_merged_assembly.py::test_no_admission_flags_without_cell_claimed_bars
+FAILED tests/unit/test_merged_assembly.py::test_disjoint_multibar_cell_assembles_and_clears_ledger
+FAILED tests/unit/test_page_data_exact.py::test_page_carries_exact_table_data
+FAILED tests/unit/test_page_layout.py::test_zones_separate_stacked_rail_tables
+FAILED tests/unit/test_page_layout.py::test_figure_unit_group_binds_graph_caption
+FAILED tests/unit/test_render_pins.py::test_render_pins_cover_all_fixtures - ...
+FAILED tests/unit/test_render_pins.py::test_render_pins_match - AssertionErro...
+FAILED tests/unit/test_script_fragment_join.py::test_dd_notation_fragments_join
+FAILED tests/unit/test_synth_table_e2e.py::test_lattice_e2e_single_table_conserves
+FAILED tests/unit/test_synth_table_e2e.py::test_synth_render_pin_kinds_match[synth_lattice_three_col]
+FAILED tests/unit/test_table_b_transcribed.py::test_table_b_matches_transcription
+FAILED tests/unit/test_table_c_transcribed.py::test_table_c_matches_transcription
+FAILED tests/unit/test_table_contract.py::test_all_fixture_tables_validate - ...
+FAILED tests/unit/test_table_ledger.py::test_fold_audit_present_and_clean_on_synth_lattice
+FAILED tests/unit/test_table_typing.py::test_a2_p3_inferred_grid_shape - Asse...
+FAILED tests/unit/test_table_verify.py::test_ee_and_ff_pass_every_check - Ass...
+FAILED tests/unit/test_table_verify.py::test_dd_ink_holds_but_emit_split_convicted
+FAILED tests/unit/test_table_verify.py::test_gg_figure_art_passes_caption_flagged
+FAILED tests/unit/test_table_verify.py::test_report_counts_present - assert (...
+FAILED tests/unit/test_table_x_equations.py::test_table_x_equations_conserve_ink
+FAILED tests/unit/test_table_x_equations.py::test_table_x_energy_row_pools_fractions
+FAILED tests/unit/test_table_x_equations.py::test_table_x_relativity_row_pools_fractions
+38 failed, 1591 passed, 15 skipped, 12 deselected, 14 warnings in 157.03s (0:02:37)
+<sys>:0: DeprecationWarning: builtin type swigvarlink has no __module__ attribute

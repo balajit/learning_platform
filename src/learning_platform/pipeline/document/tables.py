@@ -18,13 +18,12 @@ regions via the ``FindTablesProvider``.
 
 from __future__ import annotations
 
+import hashlib
 import logging
+import json
 import re
 
 from learning_platform.pipeline.document.profile import (
-    TABLE_FRAME_MAX_ROWS,
-    TABLE_FRAME_SPAN_FRAC,
-    TABLE_PROSE_STUB_FRAC,
     TABLE_STUB_MAX_LEN,
     rule_cross_edge,
     table_border_margin,
@@ -32,20 +31,43 @@ from learning_platform.pipeline.document.profile import (
 
 _LOG = logging.getLogger(__name__)
 
-# A region spanning more than half the page in BOTH axes is frame-scale:
-# either a full-page data table or a layout frame. Smaller regions are
-# always kept — no frame can be that small, no data table needs defending.
-_FRAME_SPAN = TABLE_FRAME_SPAN_FRAC
-# Frame-scale lattices are shallow frames (Cornell ruling: 1–3 rows;
-# worksheet/A1 two-column frames: 2 rows) unless proven otherwise.
-# Deep lattices (A2 p8 6×3, p18 12×11, GTO ledgers 49×3) are data.
-_FRAME_MAX_ROWS = TABLE_FRAME_MAX_ROWS
-# Inside a deep frame-scale region, stubs (short non-sentence lines) below
-# half means prose-filled: paragraphs live in frames, values live in tables.
-# Observed: Cornell ≤0.37, WHS ≤0.29, GTO ledger 0.51, A2 data ≥0.98.
-_PROSE_MAX_STUB = TABLE_PROSE_STUB_FRAC
-
 _SENTENCE_RE = re.compile(r"[A-Za-z]{2,}.*\.\s*$")
+
+
+class _AlignmentTable:
+    """Minimal provider projection for an accepted native alignment grid."""
+
+    def __init__(self, bbox, grid: list[list[str]], row_edges: list[float] | None = None) -> None:
+        from types import SimpleNamespace
+
+        self.bbox = tuple(float(value) for value in bbox)
+        self._grid = [list(row) for row in grid]
+        self.row_count = len(self._grid)
+        self.column_count = max((len(row) for row in self._grid), default=0)
+        x0, y0, x1, y1 = self.bbox
+        edges = row_edges or [
+            y0 + (y1 - y0) * index / max(self.row_count, 1)
+            for index in range(self.row_count + 1)
+        ]
+        col_width = (x1 - x0) / max(self.column_count, 1)
+        self.rows = []
+        self.cells = []
+        for row in range(self.row_count):
+            row_box = (x0, edges[row], x1, edges[row + 1])
+            row_cells = []
+            for column in range(self.column_count):
+                cell = (
+                    x0 + column * col_width,
+                    row_box[1],
+                    x0 + (column + 1) * col_width,
+                    row_box[3],
+                )
+                row_cells.append(cell)
+                self.cells.append(cell)
+            self.rows.append(SimpleNamespace(bbox=row_box, cells=row_cells))
+
+    def extract(self) -> list[list[str]]:
+        return [list(row) for row in self._grid]
 
 
 def _is_stub_text(text: str) -> bool:
@@ -59,6 +81,8 @@ def _is_stub_text(text: str) -> bool:
 def hugs_all_edges(box: tuple, width: float, height: float) -> bool:
     """True when the box is a page-border frame (all four edges at the rim)."""
     try:
+        # This compatibility helper describes page-border contact. Candidate
+        # table padding uses local geometry at its call sites.
         mx, my = table_border_margin(width), table_border_margin(height)
     except (TypeError, ValueError):
         return False
@@ -89,55 +113,647 @@ def _native_lines(page) -> list[tuple[str, float, float]]:
     return out
 
 
-def find_table_regions(page, *, raise_errors: bool = False) -> list[dict]:
-    """Return [{'bbox', 'rows', 'cols'}] data-table regions on one page."""
-    width, height = float(page.rect.width), float(page.rect.height)
+def _native_line_boxes(page) -> list[tuple[str, tuple[float, float, float, float]]]:
+    """Return native text-line boxes for conservative alignment proposals."""
+    try:
+        blocks = page.get_text("dict").get("blocks", [])
+    except Exception:  # noqa: BLE001 - candidate evidence is best effort
+        return []
+    out = []
+    for block in blocks:
+        if block.get("type", 0) != 0:
+            continue
+        for line in block.get("lines", []):
+            text = "".join(str(span.get("text", "")) for span in line.get("spans", [])).strip()
+            box = line.get("bbox")
+            if not text or not box or len(box) != 4:
+                continue
+            try:
+                out.append((text, tuple(float(value) for value in box)))
+            except (TypeError, ValueError):
+                continue
+    return out
+
+
+def _alignment_proposal(
+    page,
+    width: float,
+    height: float,
+    native_line_boxes: list[tuple[str, tuple[float, float, float, float]]] | None = None,
+) -> dict | None:
+    """Propose a borderless table from repeated local text alignments.
+
+    This is intentionally a proposal only. Resolution must reconcile it with
+    geometry and ownership evidence before it becomes a table region.
+    """
+    lines = native_line_boxes if native_line_boxes is not None else _native_line_boxes(page)
+    if len(lines) < 4 or width <= 0 or height <= 0:
+        return None
+    heights = sorted(box[3] - box[1] for _, box in lines if box[3] > box[1])
+    if not heights:
+        return None
+    tolerance = max(heights[len(heights) // 2] * 1.5, 2.0)
+    centers = sorted((box[0] + box[2]) / 2.0 for _, box in lines)
+    clusters: list[list[float]] = []
+    for center in centers:
+        if not clusters or center - clusters[-1][-1] > tolerance:
+            clusters.append([center])
+        else:
+            clusters[-1].append(center)
+    clusters = [cluster for cluster in clusters if len(cluster) >= 2]
+    if len(clusters) < 2:
+        return None
+    selected = [
+        (text, box)
+        for text, box in lines
+         if any(
+             abs((box[0] + box[2]) / 2.0 - sum(cluster) / len(cluster)) <= tolerance
+             or abs(box[0] - sum(cluster) / len(cluster)) <= tolerance
+               for cluster in clusters)
+    ]
+    if len(selected) < 4:
+        return None
+    row_tolerance = max(heights[len(heights) // 2] * 0.75, 1.0)
+    row_clusters: list[list[float]] = []
+    for center in sorted((box[1] + box[3]) / 2.0 for _, box in selected):
+        if not row_clusters or center - row_clusters[-1][-1] > row_tolerance:
+            row_clusters.append([center])
+        else:
+            row_clusters[-1].append(center)
+    if len(row_clusters) < 2:
+        return None
+    x0 = min(box[0] for _, box in selected)
+    y0 = min(box[1] for _, box in selected)
+    x1 = max(box[2] for _, box in selected)
+    y1 = max(box[3] for _, box in selected)
+    if (x1 - x0) <= 0 or (y1 - y0) <= 0:
+        return None
+    grid = [
+        [
+            next(
+                (
+                    text
+                    for text, box in selected
+                    if abs((box[1] + box[3]) / 2.0 - sum(row) / len(row)) <= row_tolerance
+                    and (
+                        abs((box[0] + box[2]) / 2.0 - sum(col) / len(col)) <= tolerance
+                        or abs(box[0] - sum(col) / len(col)) <= tolerance
+                    )
+                ),
+                "",
+            )
+            for col in clusters
+        ]
+        for row in row_clusters
+    ]
+    logical_grid: list[list[str]] = []
+    continuation_origins: list[tuple[int, int]] = []
+    logical_groups: list[list[int]] = []
+    for visual_index, visual_row in enumerate(grid):
+        if (
+            logical_grid
+            and visual_row
+            and visual_row[0]
+            and not any(visual_row[1:])
+            and logical_grid[-1][0]
+        ):
+            logical_grid[-1][0] = f"{logical_grid[-1][0]}\n{visual_row[0]}"
+            continuation_origins.append((len(logical_grid) - 1, 0))
+            logical_groups[-1].append(visual_index)
+        else:
+            logical_grid.append(list(visual_row))
+            logical_groups.append([visual_index])
+    visual_centers = [sum(row) / len(row) for row in row_clusters]
+    row_edges = [y0]
+    for left, right in zip(logical_groups, logical_groups[1:], strict=False):
+        row_edges.append((visual_centers[left[-1]] + visual_centers[right[0]]) / 2.0)
+    row_edges.append(y1)
+    non_sentence = sum(not _is_stub_text(text) for text, _box in selected)
+    dense_row_threshold = max(2, (len(logical_grid) + 1) // 2)
+    dense_rows = sum(sum(bool(value) for value in row) >= 2 for row in logical_grid)
+    supported_columns = sum(
+        sum(bool(row[column]) for row in logical_grid) >= dense_row_threshold
+        for column in range(len(clusters))
+    )
+    sufficiently_independent = (
+        len(row_clusters) >= 2
+        and len(clusters) >= 2
+        and dense_rows >= dense_row_threshold
+        and supported_columns >= 2
+        and non_sentence < len(selected) // 2
+    )
+    return {
+        "candidate_id": (
+            f"text-alignment:{tuple(round(value, 3) for value in (x0, y0, x1, y1))}"
+        ),
+        "bbox": (x0, y0, x1, y1),
+        "rows": len(logical_grid),
+        "cols": len(clusters),
+        "strategy": "text-alignment",
+        "cells": [[text for text, box in selected
+                   if abs((box[1] + box[3]) / 2.0 - sum(row) / len(row)) <= row_tolerance
+                   and (
+                       abs((box[0] + box[2]) / 2.0 - sum(col) / len(col)) <= tolerance
+                       or abs(box[0] - sum(col) / len(col)) <= tolerance
+                   )]
+                 for row in row_clusters for col in clusters],
+        "grid": logical_grid,
+        "row_edges": row_edges,
+        "visual_rows": len(row_clusters),
+        "columns": len(clusters),
+        "continuation_origins": continuation_origins,
+        "evidence": ["repeated-text-column-centers", "repeated-text-row-centers",
+                     "local-text-geometry"],
+        "source_methods": ["alignment"],
+        "boundary_evidence": [
+            *[
+                {
+                    "axis": "x",
+                    "coordinate": sum(cluster) / len(cluster),
+                    "start": y0,
+                    "end": y1,
+                    "kind": "text_gutter",
+                    "source_id": None,
+                    "confidence": min(1.0, len(cluster) / len(selected)),
+                }
+                for cluster in clusters
+            ],
+            *[
+                {
+                    "axis": "y",
+                    "coordinate": sum(row) / len(row),
+                    "start": x0,
+                    "end": x1,
+                    "kind": "row_band",
+                    "source_id": None,
+                    "confidence": min(1.0, len(row) / len(selected)),
+                }
+                for row in row_clusters
+            ],
+        ],
+        "confidence": min(1.0, 0.35 + 0.1 * len(clusters) + 0.1 * len(row_clusters)),
+        "independent_row_evidence": len(row_clusters) >= 2,
+        "independent_column_evidence": len(clusters) >= 2,
+        "accepted_alignment": sufficiently_independent,
+    }
+
+
+def _candidate_diagnostic(box, rows, cols, width, height, texts, evidence):
+    status, reason, score, reasons = _classify_lattice(
+        box, rows, cols, width, height, texts, evidence,
+    )
+    return {
+        "strategy": "native-lines-strict",
+        "status": "proposed" if status == "accepted" else status,
+        "reason": "ambiguous-frame-or-table" if status == "accepted" else reason,
+        "bbox": box,
+        "rows": rows,
+        "columns": cols,
+        "geometry_status": "provider" if width > 0 and height > 0 else "unavailable",
+        "evidence": reasons,
+        "confidence": score,
+        "diagnostics": ["frame-evidence-retained"],
+    }
+
+
+def _classify_lattice(box, rows, cols, width, height, texts, evidence):
+    """Classify a candidate from combined evidence, never one veto feature."""
+    span_w = (box[2] - box[0]) / width if width else 0.0
+    span_h = (box[3] - box[1]) / height if height else 0.0
+    score = 0.0
+    reasons = list(evidence)
+    if rows > 1:
+        score += 0.18
+        reasons.append("multiple-row-structure")
+    if cols > 1:
+        score += 0.18
+        reasons.append("multiple-column-structure")
+    if span_w > 0 and span_h > 0:
+        score += min(0.18, 0.09 * span_w + 0.09 * span_h)
+    nonempty = [text.strip() for text in texts if text.strip()]
+    prose_ratio = 0.0
+    if nonempty:
+        score += 0.18
+        if len(nonempty) >= max(2, rows):
+            score += 0.12
+        prose_ratio = sum(not _is_stub_text(text) for text in nonempty) / len(nonempty)
+        reasons.append("descriptive-cell-content" if prose_ratio else "label-value-cell-content")
+        score -= 0.4 * prose_ratio
+    if span_w >= 0.5 and span_h >= 0.5:
+        reasons.append("large-region-is-supporting-evidence")
+        # A large shallow frame carrying many lines is a writing/layout
+        # frame, not a compact data table. Keep compact stub-filled frames as
+        # candidates; reject only when density or prose supplies the
+        # competing structural explanation.
+        if rows <= 3 and (
+            prose_ratio > 0.75
+            or len(nonempty) > max(rows * cols * 10, 20)
+        ):
+            reasons.append("dense-shallow-frame-content")
+            return (
+                "rejected",
+                "ambiguous-frame-or-table",
+                min(score, 1.0),
+                list(dict.fromkeys(reasons)),
+            )
+    status = "accepted" if score >= 0.45 else "proposed"
+    reason = "evidence-weighted-table" if status == "accepted" else "ambiguous-frame-or-table"
+    return status, reason, min(score, 1.0), list(dict.fromkeys(reasons))
+
+
+def inspect_table_regions(
+    page,
+    *,
+    raise_errors: bool = False,
+    native_line_boxes: list[tuple[str, tuple[float, float, float, float]]] | None = None,
+    owner_identity: str = "unknown-source",
+    configuration_fingerprint: str = "table-discovery-v1",
+    max_candidates: int | None = None,
+) -> tuple[list[dict], list[dict]]:
+    """Return accepted regions and observations for all table strategies."""
+    try:
+        width, height = float(page.rect.width), float(page.rect.height)
+    except (AttributeError, TypeError, ValueError):
+        width = height = 0.0
+    geometry_status = "provider" if width > 0 and height > 0 else "unavailable"
+    observations: list[dict] = []
+    out = []
     try:
         tables = page.find_tables(
             horizontal_strategy="lines_strict",
             vertical_strategy="lines_strict",
         ).tables or []
-    except Exception:  # noqa: BLE001 — table finder unavailable
+    except Exception as exc:  # noqa: BLE001 - table finder is optional
         if raise_errors:
             raise
-        return []
-    out = []
-    # Native text once per page, only when a frame-scale candidate needs
-    # the prose test below. Small regions never consult text at all.
+        observations.append({
+            "strategy": "native-lines-strict",
+            "status": "error",
+            "reason": f"provider-error:{type(exc).__name__}",
+            "geometry_status": geometry_status,
+            "evidence": ["provider-unavailable"],
+        })
+        tables = []
+    if max_candidates is not None and len(tables) > max_candidates:
+        return [], [{
+            "strategy": "native-lines-strict",
+            "status": "error",
+            "reason": "candidate-admission-resource-refusal",
+            "geometry_status": geometry_status,
+            "diagnostics": [{
+                "code": "RESOURCE_LIMIT_EXCEEDED",
+                "limit": "max_candidates",
+                "configured": int(max_candidates),
+                "observed": len(tables),
+                "stage": "provider-enumeration-retention",
+                "provider_internal_materialization": True,
+                "recoverable": False,
+            }],
+        }]
+    # Native text is evidence for every candidate. A page span, row count, or
+    # prose ratio is never an independent rejection rule.
     cached_lines: list | None = None
     for t in tables:
         try:
             rows, cols = int(t.row_count), int(t.col_count)
             if rows < 1 or cols < 1:
+                observations.append({
+                    "strategy": "native-lines-strict",
+                    "status": "rejected",
+                    "reason": "invalid-dimensions",
+                    "geometry_status": geometry_status,
+                })
                 continue
             box = tuple(float(v) for v in t.bbox)
             if hugs_all_edges(box, width, height):
-                continue  # page box, never data
-            span_w = (box[2] - box[0]) / width if width else 0.0
-            span_h = (box[3] - box[1]) / height if height else 0.0
-            if span_w > _FRAME_SPAN and span_h > _FRAME_SPAN:
-                # Frame-scale: shallow lattices are layout frames (Cornell
-                # ruling, worksheet two-column frames — even when full of
-                # equation stubs, as on 04d pages). Deep lattices prove
-                # themselves by depth, then by content: prose-filled means
-                # frame, stub-filled means a real full-page data table
-                # (A2 p8/p18, GTO ledgers). Fractions only, no point sizes.
-                # Veto failure falls back to flow layout — ink is never lost.
-                if rows <= _FRAME_MAX_ROWS:
-                    continue
-                if cached_lines is None:
-                    cached_lines = _native_lines(page)
-                inside = [tx for tx, cx, cy in cached_lines
-                          if box[0] <= cx <= box[2] and box[1] <= cy <= box[3]]
-                if inside and (
-                    sum(1 for tx in inside if _is_stub_text(tx)) / len(inside)
-                    < _PROSE_MAX_STUB
-                ):
-                    continue
-            out.append({"bbox": box, "rows": rows, "cols": cols, "table": t})
+                observations.append({
+                    "strategy": "native-lines-strict",
+                    "status": "rejected",
+                    "reason": "page-border-frame",
+                    "bbox": box,
+                    "rows": rows,
+                    "columns": cols,
+                    "geometry_status": geometry_status,
+                    "evidence": ["all-four-page-edges", "structural-frame"],
+                    "diagnostics": ["page-border-is-not-table-candidate"],
+                })
+                continue
+            if cached_lines is None:
+                cached_lines = _native_lines(page)
+            inside = [tx for tx, cx, cy in cached_lines
+                      if box[0] <= cx <= box[2] and box[1] <= cy <= box[3]]
+            status, reason, score, evidence = _classify_lattice(
+                box, rows, cols, width, height, inside,
+                ["native-horizontal-lines", "native-vertical-lines"],
+            )
+            region = {
+                "bbox": box,
+                "rows": rows,
+                "cols": cols,
+                "table": t,
+                "strategy": "native-lines-strict",
+                "candidate_id": (
+                    f"native-lines-strict:{tuple(round(value, 3) for value in box)}"
+                ),
+                "boundary_evidence": _table_boundary_evidence(t, box),
+                "source_methods": ["native-lines-strict"],
+                "evidence": evidence,
+                "confidence": score,
+            }
+            if status == "accepted":
+                out.append(region)
+            observations.append({
+                "strategy": "native-lines-strict",
+                "status": status,
+                "reason": reason,
+                "bbox": box,
+                "candidate_id": region["candidate_id"],
+                "boundary_evidence": region["boundary_evidence"],
+                "source_methods": region["source_methods"],
+                "rows": rows,
+                "columns": cols,
+                "geometry_status": geometry_status,
+                "evidence": region["evidence"],
+                "confidence": score,
+            })
+            if status == "accepted" and hugs_all_edges(box, width, height):
+                observations.append(_candidate_diagnostic(
+                    box, rows, cols, width, height, inside,
+                    ["all-four-page-edges", "accepted-native-grid"],
+                ))
         except Exception:  # noqa: BLE001 — skip malformed detections
+            observations.append({
+                "strategy": "native-lines-strict",
+                "status": "error",
+                "reason": "malformed-provider-candidate",
+                "geometry_status": geometry_status,
+            })
             continue
-    return out
+    # Evaluate text and alignment strategies even when a ruled candidate was
+    # accepted. A ruled table elsewhere on the page must not suppress a
+    # borderless-table proposal.
+    try:
+        text_tables = page.find_tables(
+            vertical_strategy="text",
+            horizontal_strategy="text",
+            min_words_vertical=3,
+            min_words_horizontal=1,
+        ).tables or []
+    except Exception as exc:  # noqa: BLE001 - text proposals are optional
+        observations.append({
+            "strategy": "text",
+            "status": "error",
+            "reason": f"provider-error:{type(exc).__name__}",
+            "geometry_status": geometry_status,
+            "evidence": ["proposal-provider-unavailable"],
+        })
+        text_tables = []
+    if max_candidates is not None and len(tables) + len(text_tables) > max_candidates:
+        return [], [{
+            "strategy": "table-discovery",
+            "status": "error",
+            "reason": "candidate-admission-resource-refusal",
+            "geometry_status": geometry_status,
+            "diagnostics": [{
+                "code": "RESOURCE_LIMIT_EXCEEDED",
+                "limit": "max_candidates",
+                "configured": int(max_candidates),
+                "observed": len(tables) + len(text_tables),
+                "stage": "provider-enumeration-retention",
+                "provider_internal_materialization": True,
+                "recoverable": False,
+            }],
+        }]
+    for table in text_tables:
+        try:
+            rows, cols = int(table.row_count), int(table.col_count)
+            box = tuple(float(value) for value in table.bbox)
+        except (AttributeError, TypeError, ValueError):
+            observations.append({
+                "strategy": "text",
+                "status": "error",
+                "reason": "malformed-proposal",
+                "geometry_status": geometry_status,
+            })
+            continue
+        if rows < 1 or cols < 1 or box[2] <= box[0] or box[3] <= box[1]:
+            observations.append({
+                "strategy": "text",
+                "status": "rejected",
+                "reason": "invalid-proposal",
+                "bbox": box,
+                "rows": rows,
+                "columns": cols,
+                "geometry_status": geometry_status,
+            })
+            continue
+        observations.append({
+            "strategy": "text",
+            "status": "proposed",
+            "reason": "ambiguous-frame-or-table",
+            "bbox": box,
+            "candidate_id": f"text:{tuple(round(value, 3) for value in box)}",
+            "rows": rows,
+            "columns": cols,
+            "geometry_status": geometry_status,
+            "evidence": [
+                "provider-text-strategy",
+                "virtual-aligned-edges",
+                "descriptive-cell-content",
+            ],
+            "boundary_evidence": _table_boundary_evidence(table, box),
+            "confidence": 0.45,
+        })
+    proposal = _alignment_proposal(page, width, height, native_line_boxes)
+    if proposal is not None:
+        provider_error = any(item.get("status") == "error" for item in observations)
+        try:
+            has_vector_drawings = bool(page.get_drawings())
+        except Exception:  # noqa: BLE001 — test doubles and providers may omit vectors
+            has_vector_drawings = False
+        accepted_alignment = (
+            bool(proposal.get("accepted_alignment"))
+            and not provider_error
+            and not tables
+            and not has_vector_drawings
+        )
+        alignment_observation = {
+            **proposal,
+            "status": "accepted" if accepted_alignment else "proposed",
+            "reason": (
+                "independent-row-column-evidence"
+                if accepted_alignment
+                else "borderless-alignment-candidate"
+            ),
+            "geometry_status": geometry_status,
+            "strategy": "text-alignment",
+            "source_methods": ["alignment"],
+        }
+        observations.append(alignment_observation)
+        def _overlaps_existing(region: dict) -> bool:
+            left = tuple(float(value) for value in proposal["bbox"])
+            for existing in out:
+                right = tuple(float(value) for value in existing["bbox"])
+                ix = max(0.0, min(left[2], right[2]) - max(left[0], right[0]))
+                iy = max(0.0, min(left[3], right[3]) - max(left[1], right[1]))
+                intersection = ix * iy
+                union = (
+                    max(0.0, left[2] - left[0]) * max(0.0, left[3] - left[1])
+                    + max(0.0, right[2] - right[0]) * max(0.0, right[3] - right[1])
+                    - intersection
+                )
+                if union and intersection / union >= 0.5:
+                    return True
+            return False
+        if accepted_alignment and not _overlaps_existing(proposal):
+                out.append({
+                "bbox": proposal["bbox"],
+                "rows": proposal["rows"],
+                "cols": proposal["cols"],
+                "table": _AlignmentTable(
+                    proposal["bbox"], proposal["grid"], proposal["row_edges"]
+                ),
+                "strategy": "text-alignment",
+                "candidate_id": proposal["candidate_id"],
+                "boundary_evidence": proposal["boundary_evidence"],
+                "source_methods": ["alignment"],
+                "evidence": proposal["evidence"],
+                "confidence": proposal["confidence"],
+                "continuation_origins": proposal["continuation_origins"],
+                })
+        # A provider text-grid observation is an independent detector output,
+        # not a relabelled alignment observation. Admit it to fusion only when
+        # the separate alignment detector has independently established the
+        # same borderless region. Otherwise it remains a proposal and the
+        # fail-closed reconciliation path preserves the ambiguity.
+        if accepted_alignment and not tables:
+            for observation in observations:
+                if observation.get("strategy") != "text" or observation.get("status") != "proposed":
+                    continue
+                left = tuple(float(value) for value in observation.get("bbox") or ())
+                right = tuple(float(value) for value in proposal.get("bbox") or ())
+                if len(left) != 4 or len(right) != 4:
+                    continue
+                ix = max(0.0, min(left[2], right[2]) - max(left[0], right[0]))
+                iy = max(0.0, min(left[3], right[3]) - max(left[1], right[1]))
+                intersection = ix * iy
+                area_left = max(0.0, left[2] - left[0]) * max(0.0, left[3] - left[1])
+                area_right = max(0.0, right[2] - right[0]) * max(0.0, right[3] - right[1])
+                union = area_left + area_right - intersection
+                if union and intersection / union >= 0.5:
+                    observation["status"] = "accepted"
+                    observation["reason"] = "independent-provider-and-alignment-evidence"
+                    observation["source_methods"] = ["text-provider"]
+                    # Preserve a provider grid that disagrees on visual row
+                    # segmentation as partial column evidence. The alignment
+                    # detector owns the independently derived logical rows;
+                    # fusion must not silently relabel the provider's count.
+                    if int(observation.get("rows", 0) or 0) != int(proposal.get("rows", 0) or 0):
+                        observation["rows"] = 0
+    # Keep source-level fail-closed evidence when a page resembles an
+    # unsupported class but no accepted candidate exists. These observations
+    # are diagnostics only; they never create a table region.
+    drawing_boxes: list[tuple[float, float, float, float]] = []
+    try:
+        drawings = list(page.get_drawings() or [])
+        drawing_boxes = [
+            tuple(float(value) for value in drawing.get("rect"))
+            for drawing in drawings
+            if drawing.get("rect") is not None
+        ]
+        nested_scope = any(
+            outer != inner
+            and outer[0] <= inner[0] and outer[1] <= inner[1]
+            and outer[2] >= inner[2] and outer[3] >= inner[3]
+            for outer in drawing_boxes for inner in drawing_boxes
+        )
+    except (AttributeError, TypeError, ValueError):
+        nested_scope = False
+    if nested_scope:
+        observations.append({
+            "strategy": "scope-classification",
+            "status": "rejected",
+            "reason": "nested-table-unsupported",
+            "geometry_status": geometry_status,
+            "evidence": ["nested-vector-regions"],
+        })
+    elif drawing_boxes and not any(
+        item.get("status") in {"accepted", "proposed", "error"} for item in observations
+    ):
+        observations.append({
+            "strategy": "scope-classification",
+            "status": "rejected",
+            "reason": "shaded-or-no-stroke-table-unverified",
+            "geometry_status": geometry_status,
+            "evidence": ["vector-fill-without-independent-grid"],
+        })
+    elif not any(item.get("status") in {"accepted", "proposed", "error"} for item in observations):
+        try:
+            has_images = bool(page.get_images(full=True))
+            has_text = bool(page.get_text("words") or ())
+        except Exception:  # noqa: BLE001 — diagnostics remain best effort
+            has_images = has_text = False
+        if has_images and not has_text:
+            observations.append({
+                "strategy": "scope-classification",
+                "status": "rejected",
+                "reason": "scanned-image-only",
+                "geometry_status": geometry_status,
+                "evidence": ["image-only-source"],
+            })
+        elif has_text:
+            observations.append({
+                "strategy": "scope-classification",
+                "status": "rejected",
+                "reason": "no-independent-table-evidence",
+                "geometry_status": geometry_status,
+                "evidence": ["source-text-without-complete-grid"],
+            })
+    owner_payload = {
+        "source": owner_identity,
+        "page": int(getattr(page, "number", 0) or 0) + 1,
+        "geometry": [width, height],
+        "configuration": configuration_fingerprint,
+    }
+    owner_id = hashlib.sha256(
+        json.dumps(owner_payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+    for region in out:
+        region.setdefault("observation_owner_id", owner_id)
+    for observation in observations:
+        observation.setdefault("observation_owner_id", owner_id)
+    return out, observations
+
+
+def _table_boundary_evidence(table, box: tuple[float, float, float, float]) -> list[dict]:
+    """Extract stable boundary observations from a native table candidate."""
+    coordinates: dict[str, set[float]] = {"x": set(), "y": set()}
+    for cell in getattr(table, "cells", ()) or ():
+        try:
+            x0, y0, x1, y1 = (float(value) for value in cell)
+        except (TypeError, ValueError, IndexError):
+            continue
+        coordinates["x"].update((x0, x1))
+        coordinates["y"].update((y0, y1))
+    evidence: list[dict] = []
+    for axis, values in coordinates.items():
+        start, end = (box[1], box[3]) if axis == "x" else (box[0], box[2])
+        for coordinate in sorted(values):
+            evidence.append({
+                "axis": axis,
+                "coordinate": coordinate,
+                "start": start,
+                "end": end,
+                "kind": "lattice",
+                "source_id": "pymupdf.table.cells",
+                "confidence": 1.0,
+            })
+    return evidence
+
+
+def find_table_regions(page, *, raise_errors: bool = False) -> list[dict]:
+    """Return accepted native regions, preserving compatibility."""
+    return inspect_table_regions(page, raise_errors=raise_errors)[0]
 
 
 def cleaned_cells(region: dict) -> list[list[str]]:

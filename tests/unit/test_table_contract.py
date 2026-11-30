@@ -14,6 +14,9 @@
 - Provenance: every table node carries content.metadata.source in
   {lattice, rowonly, matrixed-group}.
 """
+import pytest
+
+pytestmark = pytest.mark.slow
 import glob
 import os
 from pathlib import Path

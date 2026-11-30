@@ -9,7 +9,7 @@ can point at the ink it came from.
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -117,6 +117,8 @@ class Line(BaseModel):
     symbol_ink: bool = False  # font-private/symbol glyphs were cleaned here
     reading_index: int = -1  # seat in the global band sort; frozen at segment
     stream_index: int = -1  # native yield position (PyMuPDF dict order)
+    # Stable native line identity, when captured before segmentation.
+    source_reference: str | None = None
     grid_col: int = -1  # pure-bbox grid column cell; assigned at segment
     grid_row: int = -1  # pure-bbox grid row cell; assigned at segment
     furniture_role: Literal["none", "header", "footer", "rail"] = "none"  # Pass-0 furniture mark (grid+profile, like script_role)
@@ -126,6 +128,10 @@ class Line(BaseModel):
     reorder_reason: Literal["none", "wrap_merge", "equation_row",
                             "column_assign", "native_scramble",
                             "grid_fallback"] = "none"
+    # One cached, additive math reconstruction result for this line. Emitters
+    # read this result for both LaTeX and metadata so the two cannot diverge.
+    math_reconstruction: dict = Field(default_factory=dict)
+    math_depth_limit: int | None = None
 
     @property
     def text(self) -> str:
@@ -269,6 +275,8 @@ class Block(BaseModel):
     table_cell_lines: list = Field(default_factory=list)  # fenced per-cell Lines
     table_cell_spans: list[tuple[int, int, int]] = Field(default_factory=list)  # (row, col, width): full-width rows span, never split
     table_cell_rowspans: list[tuple[int, int, int]] = Field(default_factory=list)  # (row, col, height): tall unruled cells span down, never split
+    table_continuation_origins: list[tuple[int, int]] = Field(default_factory=list)
+    table_topology: Any = None  # validated shared topology, when available
     # Ink ledger (table_builder audit): per-phase accounting reports,
     # e.g. {"fold": {...}}. Additive only — never read by layout
     # logic, only by tests and the UI.
@@ -339,13 +347,47 @@ class PageCensus(BaseModel):
     column_bands: list[tuple[float, float]] = Field(default_factory=list)
 
 
+class TableCandidateObservation(BaseModel):
+    """Evidence for an accepted, rejected, or proposed table candidate."""
+
+    strategy: str
+    status: Literal["accepted", "rejected", "proposed", "error"]
+    reason: str = ""
+    bbox: tuple[float, float, float, float] | None = None
+    rows: int = 0
+    columns: int = 0
+    geometry_status: Literal["provider", "unavailable"] = "unavailable"
+    evidence: list[str] = Field(default_factory=list)
+    confidence: float | None = None
+    cells: list[list[str]] = Field(default_factory=list)
+    diagnostics: list[str] = Field(default_factory=list)
+    candidate_id: str = ""
+    source_methods: list[str] = Field(default_factory=list)
+    boundary_evidence: list[dict] = Field(default_factory=list)
+    observation_owner_id: str = ""
+
+
 class PageLayout(BaseModel):
     page_no: int = 0
     width: float = 0.0
     height: float = 0.0
+    # Geometry provenance is separate from the numeric dimensions. A fallback
+    # scale must not look like measured source geometry to downstream stages.
+    geometry_status: Literal["captured", "provider", "unavailable"] = "unavailable"
+    geometry_source: str = ""
+    geometry_coordinate_system: str = ""
+    calibration_observations: list[dict[str, object]] = Field(default_factory=list)
     columns: list[Column] = Field(default_factory=list)
     findings: list[RegionFinding] = Field(default_factory=list)
     census: PageCensus | None = None
+    table_candidate_observations: list[TableCandidateObservation] = Field(default_factory=list)
+    table_regions: list[dict] = Field(default_factory=list)
+    table_candidate_evidence: list[dict] = Field(default_factory=list)
+    table_candidate_reconciliation: list[dict] = Field(default_factory=list)
+    table_reconstruction_limits: dict[str, int] = Field(default_factory=dict)
+    # Authoritative native line identities captured before segmentation. These
+    # are evidence inventory keys, not inferred layout IDs.
+    source_line_inventory: list[str] = Field(default_factory=list)
     grid_col_bands: list[tuple[float, float]] = Field(default_factory=list)
     grid_n_rows: int = 0
     grid_med_h: float = DEGENERATE_MED_H_PT
@@ -359,6 +401,7 @@ class PageLayout(BaseModel):
     # empty = unset → per-page behavior unchanged). For degenerate/sparse
     # pages whose own ink can't calibrate anything.
     doc_units: dict = Field(default_factory=dict)
+    math_depth_limit: int | None = None
     # Size-class split from the page's own largest relative size gap
     # (0.0 = unset → legacy ratios). Body vs small script classes.
     profile_body_size: float = 0.0
@@ -378,6 +421,7 @@ class PageLayout(BaseModel):
     # keeps the page rendering; this list keeps the miss visible.
     tree_misses: list = Field(default_factory=list)
     ocr_region_outcomes: list[dict] = Field(default_factory=list)
+    resource_failures: list[dict] = Field(default_factory=list)
 
     def blocks_in_order(self) -> list[Block]:
         return [b for c in self.columns for b in c.blocks]

@@ -1,0 +1,73 @@
+{
+  "revision": "0c96a40",
+  "status": "HISTORICAL_SUPERSEDED_FOR_RV_REMEDIATION",
+  "superseded_by": "tdr_rv_result_manifest.json",
+  "branch": "feat/pdf-extraction-integrity-reconstruction",
+  "criteria": {
+    "TDR-01": "VERIFIED",
+    "TDR-02": "VERIFIED",
+    "TDR-03": "VERIFIED",
+    "TDR-04": "VERIFIED",
+    "TDR-05": "VERIFIED",
+    "TDR-06": "VERIFIED",
+    "TDR-07": "VERIFIED",
+    "TDR-08": "VERIFIED",
+    "TDR-09": "VERIFIED",
+    "TDR-10": "VERIFIED"
+  },
+  "executions": [
+    {
+      "name": "tdr-focused",
+      "command": ".venv/bin/pytest -q tests/unit/test_table_reconstruction_tdr.py",
+      "collected": 10,
+      "executed": 10,
+      "passed": 10,
+      "failed": 0,
+      "skipped": 0,
+      "deselected": 0,
+      "warnings": 6,
+      "exit_code": 0
+    },
+    {
+      "name": "table-package-focused",
+      "command": ".venv/bin/pytest -q tests/unit/test_table_reconstruction_tdr.py tests/unit/test_table_topology.py tests/unit/test_table_contracts.py tests/unit/test_table_contract.py tests/unit/test_table_regions.py tests/unit/test_table_phase4_adversarial.py tests/unit/test_synth_table_e2e.py tests/unit/test_table_typing.py tests/unit/test_inferred_grid.py",
+      "collected": 110,
+      "executed": 106,
+      "passed": 106,
+      "failed": 0,
+      "skipped": 0,
+      "deselected": 4,
+      "warnings": 6,
+      "exit_code": 0
+    },
+    {
+      "name": "document-package-focused",
+      "command": ".venv/bin/pytest -q tests/unit/test_completeness.py tests/unit/test_document_extraction.py tests/unit/test_extraction_resource_limits.py tests/unit/test_pipeline_document.py -m 'not slow and not server'",
+      "collected": 214,
+      "executed": 214,
+      "passed": 213,
+      "failed": 0,
+      "skipped": 1,
+      "deselected": 0,
+      "warnings": 6,
+      "exit_code": 0
+    },
+    {
+      "name": "fast-nonserver",
+      "command": ".venv/bin/pytest -q -m 'not slow and not server'",
+      "collected": 1800,
+      "executed": 1721,
+      "passed": 1693,
+      "failed": 16,
+      "skipped": 12,
+      "deselected": 79,
+      "warnings": 14,
+      "exit_code": 1,
+      "classification": "same approved residual failure node set as verification/fixtures/phase4/rv_20261129/rv_fast_nonserver.txt"
+    }
+  ],
+  "limitations": [
+    "The fast-tier run added the ten TDR tests to the prior 1790-node population; the current collect-only result is 1800 collected, 1721 executed, and 79 deselected.",
+    "R5 serial/xdist, server, cross-platform, and project-wide qualification remain out of scope."
+  ]
+}

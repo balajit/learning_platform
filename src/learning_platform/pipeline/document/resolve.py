@@ -204,7 +204,14 @@ def _lattice_row_key(ln, bands: list) -> tuple[int, int] | None:
 
 
 
-def resolve_page(layout: PageLayout, page=None, toc_titles=None) -> PageLayout:
+def resolve_page(
+    layout: PageLayout,
+    page=None,
+    toc_titles=None,
+    *,
+    extraction_context=None,
+    table_regions=None,
+) -> PageLayout:
     # Margin notes leave first: rail words fused onto paragraph baselines
     # ('honors', '(not AP®)' beside body text) would otherwise glue to
     # paragraph heads and split them. Chrome is stashed, never dropped.
@@ -264,7 +271,11 @@ def resolve_page(layout: PageLayout, page=None, toc_titles=None) -> PageLayout:
     # once, shared by both math-assembly passes and the fold. Detector is
     # deterministic, so one call serves all three (no per-pass re-detect).
     from learning_platform.pipeline.document.tables import find_table_regions
-    table_regions = find_table_regions(page) if page is not None else []
+    table_regions = (
+        list(table_regions)
+        if table_regions is not None
+        else find_table_regions(page) if page is not None else []
+    )
     _merge_math_groups(layout, table_regions)
     _split_mixed_blocks(layout)
     # Inline shards cluster AFTER math roles settle: sub/superscripts and
@@ -301,6 +312,14 @@ def resolve_page(layout: PageLayout, page=None, toc_titles=None) -> PageLayout:
     _order_row_lines(layout)
     _revalidate_line_markers(layout)
     _assign_zones(layout)
+    from learning_platform.pipeline.document.segment import attach_table_topologies
+
+    native_tables = ()
+    if extraction_context is not None:
+        native_tables = getattr(
+            getattr(extraction_context, "evidence", None), "tables", ()
+        ) or ()
+    attach_table_topologies(layout, native_tables=native_tables)
     return layout
 
 
@@ -3216,7 +3235,15 @@ def _fold_table_text(layout: PageLayout, page=None, table_regions=None) -> None:
         if len(grid) > 1 and grid and len(grid[0]) > 1:
             _title = str(grid[0][0] or "").strip()
             _title_only = _title and not any(str(v or "").strip() for v in grid[0][1:])
-            _header_complete = sum(bool(str(v or "").strip()) for v in grid[1]) >= 2
+            _header_values = [str(v or "").strip() for v in grid[1]]
+            _indexed_data = bool(_header_values) and all(
+                value and value[-1].isdigit() and any(char.isalpha() for char in value)
+                for value in _header_values
+            )
+            _header_complete = (
+                sum(bool(value) for value in _header_values) >= 2
+                and not _indexed_data
+            )
             if _title_only and _header_complete and len(line_grid) == len(grid):
                 line_grid[1] = [[] for _ in line_grid[1]]
         # Ink ledger, fold phase: overlapping input vs fenced cells with

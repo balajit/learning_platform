@@ -225,6 +225,107 @@ def test_runner_segments_and_marks_stubs_degraded(tmp_path) -> None:
     asyncio.run(go())
 
 
+def test_runner_ocr_region_limit_below_exact_and_over(tmp_path, monkeypatch) -> None:
+    import asyncio
+    import uuid
+
+    import fitz
+    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+    from learning_platform.infrastructure.persistence.models.base import Base
+    from learning_platform.infrastructure.persistence.models.document_process import (
+        DocumentProcessRow,
+    )
+    from learning_platform.infrastructure.persistence.repositories.document_units import (
+        DocumentPageRepository,
+    )
+    from learning_platform.pipeline.document.extraction import ExtractionLimits
+    from learning_platform.pipeline.document.runner import run_pipeline
+
+    pdf = str(tmp_path / "ocr-limit.pdf")
+    document = fitz.open()
+    page = document.new_page(width=612, height=792)
+    page.insert_text((72.0, 72.0), "OCR limit production path", fontsize=12)
+    document.save(pdf)
+    document.close()
+
+    def fake_detect(layout, _page, **_kwargs):
+        layout.ocr_region_outcomes = [{
+            "region_id": "ocr-limit-region",
+            "bbox": [1.0, 1.0, 20.0, 20.0],
+            "coordinate_system": {
+                "name": "mupdf-top-left-y-down-unrotated",
+                "origin": "top-left",
+                "axis_y": "down",
+                "unit": "point",
+            },
+            "status": "ocr_completed",
+            "reconciliation": "ocr_only",
+        }]
+        limits = _kwargs.get("limits")
+        if limits is not None and limits.max_ocr_regions == 0:
+            layout.resource_failures = [{
+                "code": "RESOURCE_LIMIT_EXCEEDED",
+                "stage": "ocr_admission",
+                "message": '{"configured": 0, "limit": "max_ocr_regions", "observed": 1}',
+                "page_number": 1,
+                "recoverable": False,
+            }]
+        return layout
+
+    monkeypatch.setattr(
+        "learning_platform.pipeline.document.detect.detect_page", fake_detect,
+    )
+
+    async def run_with_limit(limit: int) -> dict:
+        engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+        try:
+            async with engine.begin() as connection:
+                await connection.run_sync(Base.metadata.create_all)
+            factory = async_sessionmaker(engine, expire_on_commit=False)
+            process_id = uuid.uuid4()
+            async with factory() as session:
+                session.add(DocumentProcessRow(
+                    id=process_id, source="ocr-limit.pdf", abs_path=pdf,
+                    run_mode="default",
+                ))
+                await session.commit()
+            await run_pipeline(
+                process_id, pdf, factory,
+                limits=ExtractionLimits(max_ocr_regions=limit),
+            )
+            async with factory() as session:
+                pages = await DocumentPageRepository(session).find_by_process(process_id)
+                return pages[0].nodes_json["extraction"]
+        finally:
+            await engine.dispose()
+
+    below = asyncio.run(run_with_limit(2))
+    exact = asyncio.run(run_with_limit(1))
+    over = asyncio.run(run_with_limit(0))
+
+    assert len(below["ocr_regions"]) == 1
+    assert len(exact["ocr_regions"]) == 1
+    assert len(over["ocr_regions"]) == 1
+    assert not any(
+        failure["code"] == "RESOURCE_LIMIT_EXCEEDED"
+        and failure["message"]
+        for failure in below["failures"]
+    )
+    assert not any(
+        failure["code"] == "RESOURCE_LIMIT_EXCEEDED"
+        for failure in exact["failures"]
+    )
+    failures = [
+        failure for failure in over["failures"]
+        if failure["code"] == "RESOURCE_LIMIT_EXCEEDED"
+    ]
+    assert len(failures) == 1
+    assert '"configured": 0' in failures[0]["message"]
+    assert '"observed": 1' in failures[0]["message"]
+    assert failures[0]["recoverable"] is False
+
+
 def test_detect_marks_math_and_confirms_grids() -> None:
     import fitz
 
@@ -478,6 +579,180 @@ def test_ocr_empty_and_failure_are_explicit() -> None:
     assert empty.ocr_region_outcomes[0]["status"] == "ocr_empty"
 
 
+def test_ocr_region_admission_refuses_before_provider_and_render() -> None:
+    from learning_platform.pipeline.document.detect import detect_page
+    from learning_platform.pipeline.document.extraction import ExtractionLimits
+    from learning_platform.pipeline.document.segment import segment_page
+
+    class _SpyOcr(_StubOcr):
+        pass
+
+    doc, page = _textless_page_with_image(["Admission refusal"])
+    spy = _SpyOcr([("should not run", (0, 0, 20, 10))])
+    try:
+        layout = segment_page(page)
+        out = detect_page(
+            layout,
+            page,
+            ocr=spy,
+            limits=ExtractionLimits(max_ocr_regions=0),
+        )
+    finally:
+        doc.close()
+
+    assert spy.calls == 0
+    assert out.ocr_region_outcomes
+    assert all(item["status"] == "unresolved" for item in out.ocr_region_outcomes)
+    assert out.resource_failures[0]["stage"] == "ocr_admission"
+
+
+def test_ocr_admission_refusal_skips_default_factory_and_renderer(monkeypatch) -> None:
+    from unittest.mock import patch
+
+    from learning_platform.pipeline.document.detect import detect_page
+    from learning_platform.pipeline.document.extraction import ExtractionLimits
+    from learning_platform.pipeline.document.segment import segment_page
+
+    doc, page = _textless_page_with_image(["Default refusal"])
+    try:
+        layout = segment_page(page)
+        with (
+            patch(
+                "learning_platform.pipeline.document.ocr_provider.TorchRapidOcrProvider",
+                side_effect=AssertionError("default OCR provider was constructed"),
+            ) as factory,
+            patch.object(page, "get_pixmap", wraps=page.get_pixmap) as renderer,
+        ):
+            out = detect_page(layout, page, limits=ExtractionLimits(max_ocr_regions=0))
+    finally:
+        doc.close()
+
+    assert factory.call_count == 0
+    assert renderer.call_count == 0
+    assert len(out.ocr_region_outcomes) == 1
+    assert out.ocr_region_outcomes[0]["status"] == "unresolved"
+
+
+def test_partial_native_coverage_never_promotes_to_native_only() -> None:
+    import fitz
+
+    from learning_platform.pipeline.document.detect import _ocr_textless_pages
+    from learning_platform.pipeline.document.models import Block, BlockKind, Column, Line, PageLayout, Span
+
+    doc = fitz.open()
+    page = doc.new_page(width=200, height=200)
+    layout = PageLayout(
+        page_no=1,
+        width=200.0,
+        height=200.0,
+        columns=[Column(blocks=[
+            Block(kind=BlockKind.FIGURE, bbox=(20.0, 20.0, 180.0, 180.0)),
+            Block(
+                kind=BlockKind.PROSE,
+                bbox=(20.0, 20.0, 172.0, 180.0),
+                lines=[Line(
+                    spans=[Span(text="native", bbox=(20.0, 20.0, 172.0, 180.0))],
+                    bbox=(20.0, 20.0, 172.0, 180.0),
+                )],
+            ),
+        ])],
+    )
+    try:
+        _ocr_textless_pages(layout, page, _StubOcr([]))
+    finally:
+        doc.close()
+
+    assert layout.ocr_region_outcomes
+    assert layout.ocr_region_outcomes[0]["reconciliation"] == "unresolved"
+    assert "semantic content completeness is unavailable" in (
+        layout.ocr_region_outcomes[0]["detail"]
+    )
+
+
+def test_complete_and_invalid_native_coverage_follow_decision_table() -> None:
+    import fitz
+
+    from learning_platform.pipeline.document.detect import _ocr_textless_pages
+    from learning_platform.pipeline.document.models import (
+        Block,
+        BlockKind,
+        Column,
+        Line,
+        PageLayout,
+        Span,
+    )
+
+    def outcome(figure_bbox, line_bboxes):
+        doc = fitz.open()
+        page = doc.new_page(width=200, height=200)
+        lines = [
+            Line(
+                spans=[Span(text="native", bbox=bbox)],
+                bbox=bbox,
+            )
+            for bbox in line_bboxes
+        ]
+        layout = PageLayout(
+            page_no=1,
+            width=200.0,
+            height=200.0,
+            columns=[Column(blocks=[
+                Block(kind=BlockKind.FIGURE, bbox=figure_bbox),
+                Block(kind=BlockKind.PROSE, bbox=figure_bbox, lines=lines),
+            ])],
+        )
+        try:
+            _ocr_textless_pages(layout, page, _StubOcr([]))
+            return layout.ocr_region_outcomes[0]
+        finally:
+            doc.close()
+
+    complete = outcome(
+        (20.0, 20.0, 180.0, 180.0),
+        [(20.0, 20.0, 180.0, 180.0)],
+    )
+    overlapping = outcome(
+        (20.0, 20.0, 180.0, 180.0),
+        [(20.0, 20.0, 120.0, 180.0), (80.0, 20.0, 180.0, 180.0)],
+    )
+    invalid = outcome(
+        (180.0, 180.0, 20.0, 20.0),
+        [(20.0, 20.0, 180.0, 180.0)],
+    )
+    zero_coverage = outcome(
+        (20.0, 20.0, 180.0, 180.0),
+        [(0.0, 0.0, 10.0, 10.0)],
+    )
+    non_finite = outcome(
+        (float("nan"), 20.0, 180.0, 180.0),
+        [(20.0, 20.0, 180.0, 180.0)],
+    )
+    zero_area = outcome(
+        (20.0, 20.0, 20.0, 180.0),
+        [(20.0, 20.0, 180.0, 180.0)],
+    )
+    native_text_outside = outcome(
+        (20.0, 20.0, 180.0, 180.0),
+        [(0.0, 0.0, 10.0, 10.0)],
+    )
+    out_of_region = outcome(
+        (20.0, 20.0, 180.0, 180.0),
+        [(190.0, 190.0, 199.0, 199.0)],
+    )
+
+    assert complete["reconciliation"] == "unresolved"
+    assert overlapping["reconciliation"] == "unresolved"
+    assert complete["native_coverage_ratio"] == 1.0
+    assert overlapping["native_coverage_ratio"] == 1.0
+    assert "semantic content completeness is unavailable" in complete["detail"]
+    assert invalid["reconciliation"] != "native_only"
+    assert zero_coverage["reconciliation"] != "native_only"
+    assert non_finite["reconciliation"] != "native_only"
+    assert zero_area["reconciliation"] != "native_only"
+    assert native_text_outside["reconciliation"] != "native_only"
+    assert out_of_region["reconciliation"] != "native_only"
+
+
 def test_live_torch_ocr_smoke() -> None:
     import os
 
@@ -585,6 +860,323 @@ def test_ocr_provider_applies_injected_filter() -> None:
     assert not english_line_filter("二")
 
 
+def test_ocr_provider_retains_low_confidence_observations() -> None:
+    from types import SimpleNamespace
+
+    import learning_platform.pipeline.document.ocr_provider as prov_mod
+    from learning_platform.pipeline.document.ocr_provider import TorchRapidOcrProvider
+
+    import numpy as np
+
+    fake = SimpleNamespace(
+        boxes=np.array([
+            [[0, 0], [10, 0], [10, 10], [0, 10]],
+            [[12, 0], [22, 0], [22, 10], [12, 10]],
+        ]),
+        txts=("uncertain", "clear"),
+        scores=(0.1, 0.99),
+    )
+    prov_mod._engine = lambda arr: fake  # noqa: SLF001 — stub the singleton
+    try:
+        import io as _io
+
+        from PIL import Image as _Image
+
+        buf = _io.BytesIO()
+        _Image.new("RGB", (24, 12), "white").save(buf, format="PNG")
+        got = TorchRapidOcrProvider().ocr_region_with_confidence(buf.getvalue())
+    finally:
+        prov_mod._engine = None
+    assert [item[0] for item in got] == ["uncertain", "clear"]
+    assert [item[2] for item in got] == [0.1, 0.99]
+
+
+def test_ocr_outcome_records_confidence_policy_for_low_score() -> None:
+    from learning_platform.pipeline.document.detect import detect_page
+    from learning_platform.pipeline.document.segment import segment_page
+
+    class _ConfidenceOcr:
+        def ocr_region_with_confidence(self, image_bytes):
+            return [("Low confidence label", (80, 80, 400, 110), 0.1)]
+
+    doc, page = _textless_page_with_image(["Low confidence label"])
+    try:
+        layout = segment_page(page)
+        out = detect_page(
+            layout,
+            page,
+            ocr=_ConfidenceOcr(),
+        )
+    finally:
+        doc.close()
+    outcome = out.ocr_region_outcomes[0]
+    from learning_platform.pipeline.document.extraction import OcrRegionOutcome
+
+    validated = OcrRegionOutcome.model_validate(outcome)
+    dumped = validated.model_dump(mode="json")
+    assert outcome["confidence_policy"] == "retain-with-confidence"
+    assert outcome["low_confidence_count"] == 1
+    assert dumped["confidence_threshold"] is not None
+    assert dumped["confidence_policy"] == "retain-with-confidence"
+    assert dumped["low_confidence_count"] == 1
+
+
+def test_ocr_outcome_round_trips_through_page_evidence_and_archive(tmp_path) -> None:
+    from learning_platform.pipeline.document.detect import detect_page
+    from learning_platform.pipeline.document.extraction import (
+        build_extraction_archive,
+        capture_page,
+        load_extraction_archive,
+        DocumentExtraction,
+    )
+    from learning_platform.pipeline.document.segment import segment_page
+
+    doc, page = _textless_page_with_image(["Round trip OCR"])
+    archive_path = tmp_path / "ocr-archive"
+    try:
+        extraction = capture_page(page, "ocr-round-trip", 1)
+        layout = segment_page(page, extraction_context=extraction)
+        layout = detect_page(layout, page, ocr=_ConfidenceOcrForRoundTrip())
+        outcomes = tuple(
+            __import__(
+                "learning_platform.pipeline.document.extraction",
+                fromlist=["OcrRegionOutcome"],
+            ).OcrRegionOutcome.model_validate(item)
+            for item in layout.ocr_region_outcomes
+        )
+        extraction = extraction.model_copy(update={
+            "evidence": extraction.evidence.model_copy(update={"ocr_regions": outcomes}),
+        })
+        archive = build_extraction_archive(DocumentExtraction(
+            document_id="ocr-round-trip",
+            page_count=1,
+            pages=(extraction.evidence,),
+        ))
+        archive.write(archive_path)
+        reloaded = load_extraction_archive(archive_path)
+    finally:
+        doc.close()
+
+    outcome = reloaded.evidence.pages[0].ocr_regions[0]
+    assert outcome.provider == "_ConfidenceOcrForRoundTrip"
+    assert outcome.confidence_policy == "retain-with-confidence"
+    assert outcome.low_confidence_count == 1
+    assert outcome.confidence_threshold is not None
+
+
+class _ConfidenceOcrForRoundTrip:
+    def ocr_region_with_confidence(self, image_bytes):
+        return [("Round trip OCR", (80, 80, 400, 110), 0.1)]
+
+
+def test_runner_worker_persists_injected_ocr_outcome(tmp_path) -> None:
+    import asyncio
+    from types import SimpleNamespace
+    from uuid import uuid4
+
+    from learning_platform.pipeline.document.runner import _process_unit_pages
+
+    doc, _page = _textless_page_with_image(["Runner OCR"])
+    pdf = tmp_path / "runner-ocr.pdf"
+    doc.save(pdf)
+    doc.close()
+
+    class _PageRepo:
+        def __init__(self) -> None:
+            self.payload = None
+
+        async def upsert_page(self, _process_id, _page_no, **kwargs):
+            self.payload = kwargs["nodes_json"]
+
+    repo = _PageRepo()
+    unit = SimpleNamespace(page_start=1, page_end=1, id=uuid4())
+    layouts = asyncio.run(_process_unit_pages(
+        SimpleNamespace(),
+        repo,
+        uuid4(),
+        unit,
+        str(pdf),
+        ocr=_ConfidenceOcrForRoundTrip(),
+    ))
+
+    assert layouts
+    assert repo.payload is not None
+    outcome = repo.payload["extraction"]["ocr_regions"][0]
+    assert outcome["status"] == "ocr_completed"
+    assert outcome["confidence_policy"] == "retain-with-confidence"
+    assert outcome["low_confidence_count"] == 1
+
+
+def test_table_discovery_budget_covers_capture_runner_repair_and_reuse(
+    tmp_path, monkeypatch,
+) -> None:
+    import asyncio
+    import fitz
+    from types import SimpleNamespace
+    from uuid import uuid4
+
+    from learning_platform.pipeline.document import tables as tables_module
+    from learning_platform.pipeline.document.extraction import capture_page
+    from learning_platform.pipeline.document.runner import (
+        _process_unit_pages,
+        extract_page_layout,
+    )
+
+    pdf = tmp_path / "table-budget.pdf"
+    document = fitz.open()
+    page = document.new_page(width=200, height=200)
+    page.insert_text((20, 40), "budget")
+    document.save(pdf)
+    document.close()
+
+    calls = []
+    original = tables_module.inspect_table_regions
+
+    def counted(*args, **kwargs):
+        calls.append(kwargs.copy())
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(tables_module, "inspect_table_regions", counted)
+
+    source = fitz.open(pdf)
+    try:
+        capture_page(source[0], "budget", 1)
+        assert len(calls) == 1
+        calls.clear()
+
+        capture_page(
+            source[0], "budget", 1,
+            table_regions_override=[], table_observations_override=[],
+        )
+        assert calls == []
+
+        layout, _history = extract_page_layout(source[0], str(pdf), max_attempts=3)
+        assert layout.page_no == 1
+        assert len(calls) == 1
+        calls.clear()
+    finally:
+        source.close()
+
+    class _PageRepo:
+        async def upsert_page(self, _process_id, _page_no, **kwargs):
+            self.payload = kwargs["nodes_json"]
+
+    repo = _PageRepo()
+    asyncio.run(_process_unit_pages(
+        SimpleNamespace(), repo, uuid4(),
+        SimpleNamespace(page_start=1, page_end=1, id=uuid4()),
+        str(pdf), ocr=_ConfidenceOcrForRoundTrip(),
+    ))
+    assert len(calls) == 1
+
+
+def test_worker_output_traverses_archive_binding_reload_and_completeness(tmp_path) -> None:
+    import asyncio
+    from types import SimpleNamespace
+    from uuid import uuid4
+
+    from learning_platform.pipeline.document.extraction import load_extraction_archive
+    from learning_platform.pipeline.document.completeness import verify_completeness
+    from learning_platform.pipeline.document.runner import _process_unit_pages
+    from learning_platform.pipeline.document.structure import _archive_binding
+
+    doc, _page = _textless_page_with_image(["Worker archive OCR"])
+    pdf = tmp_path / "worker-archive-ocr.pdf"
+    doc.save(pdf)
+    doc.close()
+
+    class _PageRepo:
+        def __init__(self) -> None:
+            self.payload = None
+
+        async def upsert_page(self, _process_id, _page_no, **kwargs):
+            self.payload = kwargs["nodes_json"]
+
+    repo = _PageRepo()
+    unit = SimpleNamespace(page_start=1, page_end=1, id=uuid4())
+    layouts = asyncio.run(_process_unit_pages(
+        SimpleNamespace(), repo, uuid4(), unit, str(pdf),
+        ocr=_ConfidenceOcrForRoundTrip(),
+    ))
+    assert repo.payload is not None
+
+    binding, archive = _archive_binding(
+        str(pdf), uuid4(),
+        [SimpleNamespace(page_no=1, nodes_json=repo.payload)],
+        layouts,
+    )
+    assert binding is not None
+    assert archive is not None
+    reloaded = load_extraction_archive(
+        __import__("pathlib").Path(f"{pdf}.extraction-archive-{archive.archive_id}"),
+    )
+    outcome = reloaded.evidence.pages[0].ocr_regions[0]
+    report = verify_completeness(
+        reloaded.evidence,
+        layouts,
+        [],
+        archive=reloaded,
+        native_census={1: {}},
+        native_census_status="succeeded",
+    )
+
+    assert outcome.region_id == repo.payload["extraction"]["ocr_regions"][0]["region_id"]
+    assert outcome.status == "ocr_completed"
+    assert outcome.provider == "_ConfidenceOcrForRoundTrip"
+    assert outcome.confidence == 0.1
+    assert outcome.confidence_threshold is not None
+    assert outcome.confidence_policy == "retain-with-confidence"
+    assert outcome.low_confidence_count == 1
+    assert outcome.source_image_reference is not None
+    assert report.ocr_coverage["completed"] == 1
+
+
+def test_worker_archive_path_preserves_provider_failure_as_non_certified(tmp_path) -> None:
+    import asyncio
+    from types import SimpleNamespace
+    from uuid import uuid4
+
+    from learning_platform.pipeline.document.completeness import verify_completeness
+    from learning_platform.pipeline.document.extraction import load_extraction_archive
+    from learning_platform.pipeline.document.runner import _process_unit_pages
+    from learning_platform.pipeline.document.structure import _archive_binding
+
+    doc, _page = _textless_page_with_image(["Worker failure OCR"])
+    pdf = tmp_path / "worker-failure-ocr.pdf"
+    doc.save(pdf)
+    doc.close()
+
+    class _FailingOcr(_ConfidenceOcrForRoundTrip):
+        def ocr_region_with_confidence(self, _image_bytes):
+            raise RuntimeError("provider failure")
+
+    class _PageRepo:
+        async def upsert_page(self, _process_id, _page_no, **kwargs):
+            self.payload = kwargs["nodes_json"]
+
+    repo = _PageRepo()
+    layouts = asyncio.run(_process_unit_pages(
+        SimpleNamespace(), repo, uuid4(),
+        SimpleNamespace(page_start=1, page_end=1, id=uuid4()),
+        str(pdf), ocr=_FailingOcr(),
+    ))
+    binding, archive = _archive_binding(
+        str(pdf), uuid4(),
+        [SimpleNamespace(page_no=1, nodes_json=repo.payload)], layouts,
+    )
+    assert binding is not None and archive is not None
+    reloaded = load_extraction_archive(
+        __import__("pathlib").Path(f"{pdf}.extraction-archive-{archive.archive_id}"),
+    )
+    report = verify_completeness(
+        reloaded.evidence, layouts, [], archive=reloaded,
+        native_census={1: {}}, native_census_status="succeeded",
+    )
+    assert reloaded.evidence.pages[0].ocr_regions[0].status == "ocr_failed"
+    assert report.certification_status.value == "not_certified"
+    assert report.ocr_coverage["failed"] == 1
+
+
 def test_table_lattice_emits_table_node() -> None:
     import fitz
 
@@ -616,6 +1208,70 @@ def test_table_lattice_emits_table_node() -> None:
     assert len(tn) == 1
     assert tn[0]["content"]["headers"] == ["H1", "H2"]
     assert tn[0]["content"]["rows"][0]["cells"][0]["content"][0]["text"] == "a"
+
+
+def test_real_pdf_table_candidate_lineage_reaches_canonical_emission(
+    tmp_path, monkeypatch,
+) -> None:
+    import fitz
+
+    from learning_platform.pipeline.document.emit import emit_nodes
+    from learning_platform.pipeline.document.runner import extract_page_layout
+    from learning_platform.pipeline.document import tables as tables_module
+
+    pdf = tmp_path / "lineage.pdf"
+    document = fitz.open()
+    page = document.new_page(width=612, height=792)
+    for x0, x1 in ((72, 200), (200, 328)):
+        for y0, y1 in ((72, 100), (100, 128)):
+            page.draw_rect(fitz.Rect(x0, y0, x1, y1), color=(0, 0, 0), width=1.0)
+    page.insert_text((75, 92), "H1", fontsize=12)
+    page.insert_text((203, 92), "H2", fontsize=12)
+    page.insert_text((75, 120), "a", fontsize=12)
+    page.insert_text((203, 120), "b", fontsize=12)
+    document.save(pdf)
+    document.close()
+
+    calls = []
+    original_inspect = tables_module.inspect_table_regions
+
+    def counted_inspect(*args, **kwargs):
+        calls.append(kwargs.copy())
+        return original_inspect(*args, **kwargs)
+
+    monkeypatch.setattr(tables_module, "inspect_table_regions", counted_inspect)
+    document = fitz.open(pdf)
+    try:
+        layout, _history = extract_page_layout(document[0], str(pdf))
+        nodes = emit_nodes(layout)
+    finally:
+        document.close()
+
+    observations = [
+        item for item in layout.table_candidate_observations
+        if item.status == "accepted"
+    ]
+    tables = [node for node in nodes if node["content"]["type"] == "table"]
+    assert observations
+    assert all(item.observation_owner_id for item in observations)
+    assert all(item.boundary_evidence for item in observations)
+    assert all(item.source_methods == ["native-lines-strict"] for item in observations)
+    assert calls and len(calls) == 1
+    assert tables
+    topology = tables[0]["content"]["metadata"]["table_topology"]
+    assert topology["candidate_bbox"] == [72.0, 72.0, 328.0, 128.0]
+    assert topology["source_methods"]
+    assert all(
+        reference
+        for cell in topology["physical_cells"]
+        for reference in cell.get("source_references", [])
+    )
+    assert any(
+        node["content"]["metadata"]["table_topology"].get("candidate_id")
+        == item.candidate_id
+        for node in tables
+        for item in observations
+    )
 
 
 def test_glyph_images_not_figures() -> None:
@@ -1136,7 +1792,6 @@ def test_attach_book_saves_document_before_book() -> None:
         Span,
     )
     from learning_platform.pipeline.document.structure import attach_book
-
     layout = PageLayout(
         page_no=1,
         width=612.0,
@@ -1149,9 +1804,11 @@ def test_attach_book_saves_document_before_book() -> None:
         ])],
     )
     calls: list[str] = []
+    saved_documents: list[object] = []
 
     async def fake_save_document(document, doc_id=None, **kwargs):
         calls.append("save_document")
+        saved_documents.append(document)
         return doc_id
 
     async def fake_save_book(book):
@@ -1182,6 +1839,126 @@ def test_attach_book_saves_document_before_book() -> None:
 
     assert result == 1
     assert calls.index("save_document") < calls.index("save_book")
+    assert saved_documents[0].metadata.extraction.extraction_status == "failed"
+    assert saved_documents[0].metadata.extraction.completeness_report_id
+
+
+def test_attach_book_certifies_repository_page_evidence(tmp_path) -> None:
+    import asyncio
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock, patch
+    from uuid import uuid4
+
+    from learning_platform.pipeline.document.extraction import (
+        CoordinateSystem,
+        PageExtraction,
+        PageGeometry,
+    )
+    from learning_platform.pipeline.document.models import (
+        Block,
+        BlockKind,
+        Column,
+        Line,
+        PageLayout,
+        Span,
+    )
+    from learning_platform.pipeline.document.structure import attach_book
+    from learning_platform.pipeline.document.completeness import verify_completeness
+
+    coordinates = CoordinateSystem(
+        name="test", origin="top-left", axis_y="down", unit="point",
+    )
+    page = PageExtraction(
+        document_id="doc-1",
+        page_number=1,
+        geometry=PageGeometry(
+            page_rect={
+                "values": (0.0, 0.0, 100.0, 100.0),
+                "coordinate_system": coordinates,
+            },
+            width=100.0,
+            height=100.0,
+            source_width=100.0,
+            source_height=100.0,
+            original_coordinate_system=coordinates,
+            normalized_coordinate_system=coordinates,
+            display_coordinate_system=coordinates,
+        ),
+        extraction_id="page-1",
+    )
+    page_row = SimpleNamespace(
+        page_no=1,
+        nodes_json={"extraction": page.model_dump(mode="json")},
+    )
+    source_path = tmp_path / "source.pdf"
+    source_path.write_bytes(b"source bytes")
+    layout = PageLayout(
+        page_no=1,
+        width=100.0,
+        height=100.0,
+        columns=[Column(
+            x0=0.0,
+            x1=100.0,
+            blocks=[Block(
+                kind=BlockKind.PROSE,
+                bbox=(10.0, 10.0, 80.0, 25.0),
+                lines=[Line(
+                    spans=[Span(text="source", bbox=(10.0, 10.0, 50.0, 22.0))],
+                    bbox=(10.0, 10.0, 50.0, 22.0),
+                )],
+            )],
+        )],
+    )
+    saved_documents: list[object] = []
+
+    async def fake_save_document(document, doc_id=None, **kwargs):
+        saved_documents.append(document)
+        return doc_id
+
+    async def fake_save_book(book):
+        return None
+
+    with (
+        patch(
+            "learning_platform.infrastructure.persistence.repositories.document.DocumentRepository"
+        ) as doc_repo_cls,
+        patch(
+            "learning_platform.infrastructure.persistence.repositories.book.BookRepository"
+        ) as book_repo_cls,
+        patch(
+            "learning_platform.infrastructure.persistence.repositories.document_units.DocumentPageRepository"
+        ) as page_repo_cls,
+        patch(
+            "learning_platform.pipeline.pagewise.images.persist_figure_images",
+            new=AsyncMock(),
+        ),
+        patch(
+            "learning_platform.pipeline.pagewise.images.hydrate_figures",
+            new=AsyncMock(),
+        ),
+        patch(
+            "learning_platform.pipeline.document.structure.verify_completeness",
+            wraps=verify_completeness,
+        ) as completeness_mock,
+    ):
+        doc_repo_cls.return_value.save_document = fake_save_document
+        book_repo_cls.return_value.save_book = fake_save_book
+        page_repo_cls.return_value.find_by_process = AsyncMock(return_value=[page_row])
+        session = SimpleNamespace(commit=AsyncMock())
+        result = asyncio.run(
+            attach_book(session, uuid4(), uuid4(), [layout], str(source_path))
+        )
+
+    assert result == 1
+    assert saved_documents[0].metadata.extraction.page_count == 1
+    assert saved_documents[0].metadata.extraction.completeness_report_id
+    assert saved_documents[0].metadata.extraction.certification_status == "unavailable"
+    assert saved_documents[0].metadata.extraction.completeness_report[
+        "certification_status"
+    ] == "unavailable"
+    call_kwargs = completeness_mock.call_args.kwargs
+    assert call_kwargs["source_atom_inventory"]
+    assert call_kwargs["document_flow"]
 
 
 # ── D1 PUA hygiene: private-use codepoints never served raw ──
@@ -2920,6 +3697,38 @@ def test_unique_top_title_survives_finalize() -> None:
     assert any("Only Title" in t for t in flow)
 
 
+def test_repeating_masthead_matches_normalized_x_across_page_sizes() -> None:
+    import fitz
+
+    from learning_platform.pipeline.document.segment import (
+        clear_furniture_cache,
+        finalize_furniture,
+        segment_page,
+    )
+
+    clear_furniture_cache()
+    doc = fitz.open()
+    doc.new_page(width=612.0, height=792.0)
+    doc.new_page(width=1224.0, height=792.0)
+    for page, x in ((doc[0], 72.0), (doc[1], 144.0)):
+        page.insert_text((x, 60.0), "Scaled Appendix Reference", fontsize=18)
+        page.insert_text((x, 400.0), "Body copy here.", fontsize=12)
+        page.insert_text((x, 430.0), "Filler body line one here.", fontsize=12)
+        page.insert_text((x, 460.0), "Filler body line two here.", fontsize=12)
+    try:
+        layouts = [segment_page(page) for page in doc]
+        finalize_furniture(layouts)
+        flows = [
+            [ln.text.strip() for block in layout.blocks_in_order() for ln in block.lines]
+            for layout in layouts
+        ]
+    finally:
+        clear_furniture_cache()
+        doc.close()
+    assert any("Scaled Appendix" in text for text in flows[0])
+    assert not any("Scaled Appendix" in text for text in flows[1])
+
+
 def test_section_label_survives_top_band() -> None:
     """A short colon label before dotted entries is content, not furniture."""
     import fitz
@@ -2985,6 +3794,14 @@ def test_display_line_short_atoms_no_relation() -> None:
     assert is_display_math_line([]) is False
 
 
+def test_long_relation_and_unicode_math_atoms_are_tracked() -> None:
+    from learning_platform.pipeline.document.markers import _math_text_signal
+
+    assert _math_text_signal("velocity = acceleration * time")
+    assert _math_text_signal("charge ∝ field strength")
+    assert not _math_text_signal("https://example.test/path/to/resource")
+
+
 def test_page_med_prefers_page_then_doc_then_phantom() -> None:
     from learning_platform.pipeline.document.profile import page_med
     assert page_med([9.0, 10.0, 11.0], {"unit_line": 12.0}, "unit_line", 99.0) == 10.0
@@ -2994,8 +3811,18 @@ def test_page_med_prefers_page_then_doc_then_phantom() -> None:
     assert page_med([0.0, -1.0], {"unit_glyph": 8.0}, "unit_glyph", 99.0) == 8.0
 
 
+def test_typography_calibration_preserves_source_precision() -> None:
+    from learning_platform.pipeline.document.profile import calibrate_sizes
+    from learning_platform.pipeline.document.scripts import _row_size_split
+
+    profile = calibrate_sizes([7.92, 12.0])
+    assert profile["small_size"] == 7.92
+    assert _row_size_split([7.92, 12.0]) == (12.0, 7.92)
+
+
 def test_segment_page_accepts_doc_units() -> None:
     import fitz
+    from learning_platform.pipeline.document.extraction import capture_page
     from learning_platform.pipeline.document.segment import segment_page
     doc = fitz.open()
     page = doc.new_page(width=612, height=792)
@@ -3003,6 +3830,18 @@ def test_segment_page_accepts_doc_units() -> None:
     try:
         layout = segment_page(page, doc_units={"unit_line": 12.0})
         assert layout.doc_units == {"unit_line": 12.0}
+        assert layout.geometry_status == "provider"
+        assert layout.geometry_source == "page-provider"
+        assert {item["kind"] for item in layout.calibration_observations} == {
+            "gap", "font-size", "indent"
+        }
+        extraction = capture_page(page, "test-document", 1)
+        captured_layout = segment_page(page, extraction_context=extraction)
+        assert captured_layout.geometry_status == "captured"
+        assert captured_layout.geometry_source == "page-extraction"
+        assert captured_layout.geometry_coordinate_system == (
+            extraction.evidence.geometry.normalized_coordinate_system.name
+        )
         layout2 = segment_page(page)
         assert layout2.doc_units == {}
     finally:

@@ -1,0 +1,122 @@
+{
+  "revision": "0c96a40",
+  "command": ".venv/bin/python - <<'PY' ... infer_slots scaling with perf_counter and tracemalloc ... PY",
+  "method": "tracemalloc peak allocation plus perf_counter wall time; one deterministic run per case",
+  "environment": "local .venv Python 3.13",
+  "reference_equivalence": "verification/fixtures/phase4/p4_inferred_grid_equivalence_20261129.md",
+  "cases": [
+    {
+      "name": "small",
+      "rows": 20,
+      "columns": 3,
+      "source_text_boxes": 60,
+      "candidate_count": 1,
+      "occupancy_density": 1.0,
+      "overlap_density": 0.0,
+      "seconds": 0.00232833,
+      "peak_bytes": 34968,
+      "assigned": 60,
+      "resource_failure": null
+    },
+    {
+      "name": "medium",
+      "rows": 100,
+      "columns": 6,
+      "source_text_boxes": 600,
+      "candidate_count": 1,
+      "occupancy_density": 1.0,
+      "overlap_density": 0.0,
+      "seconds": 0.07353442,
+      "peak_bytes": 254182,
+      "assigned": 600,
+      "resource_failure": null
+    },
+    {
+      "name": "large-bounded-refusal",
+      "rows": 250,
+      "columns": 8,
+      "source_text_boxes": 2000,
+      "candidate_count": 1,
+      "occupancy_density": 1.0,
+      "overlap_density": 0.0,
+      "seconds": 0.00297408,
+      "peak_bytes": 279220,
+      "assigned": 0,
+      "resource_failure": {
+        "code": "RESOURCE_LIMIT_EXCEEDED",
+        "limit": "max_pairwise_comparisons",
+        "configured": 1000000,
+        "observed": 3498250,
+        "stage": "gap_filter",
+        "recoverable": false
+      }
+    },
+    {
+      "name": "sparse",
+      "rows": 40,
+      "columns": 4,
+      "source_text_boxes": 80,
+      "candidate_count": 1,
+      "detector_observations": 1,
+      "tables_per_page": 1,
+      "occupancy_density": 0.5,
+      "overlap_density": 0.0,
+      "seconds": 0.00359579,
+      "peak_bytes": 76456,
+      "assigned": 80,
+      "resource_failure": null
+    },
+    {
+      "name": "dense-overlap",
+      "rows": 100,
+      "columns": 6,
+      "source_text_boxes": 600,
+      "candidate_count": 1,
+      "detector_observations": 1,
+      "tables_per_page": 1,
+      "occupancy_density": 1.0,
+      "overlap_density": 0.25,
+      "seconds": 0.068817,
+      "peak_bytes": 289808,
+      "assigned": 600,
+      "resource_failure": null
+    },
+    {
+      "name": "fusion-1-observations",
+      "rows": 4,
+      "columns": 3,
+      "source_text_boxes": 12,
+      "candidate_count": 1,
+      "detector_observations": 1,
+      "tables_per_page": 2,
+      "occupancy_density": 1.0,
+      "overlap_density": 0.0,
+      "seconds": 0.00032283,
+      "peak_bytes": 6016,
+      "assigned": 0,
+      "outcome": "accepted",
+      "resource_failure": null
+    },
+    {
+      "name": "fusion-3-observations",
+      "rows": 4,
+      "columns": 3,
+      "source_text_boxes": 12,
+      "candidate_count": 3,
+      "detector_observations": 3,
+      "tables_per_page": 2,
+      "occupancy_density": 1.0,
+      "overlap_density": 0.0,
+      "seconds": 0.00030679,
+      "peak_bytes": 4631,
+      "assigned": 0,
+      "outcome": "accepted",
+      "resource_failure": null
+    }
+  ],
+  "limitations": [
+    "The large case demonstrates deterministic refusal before unsafe pairwise work; it is not a successful 250-row/2000-box timing claim.",
+    "Provider-internal PyMuPDF candidate materialization is separately classified in the discovery-boundary diagnostics.",
+    "The existing reference-vs-optimized benchmark remains the authoritative output-equivalence result."
+  ]
+}

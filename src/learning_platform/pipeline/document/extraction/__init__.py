@@ -13,6 +13,11 @@ from learning_platform.pipeline.document.extraction.capture import (
     capture_page,
     derive_text_representation,
 )
+from learning_platform.pipeline.document.extraction.limits import (
+    ExtractionLimits,
+    TableReconstructionLimits,
+    limit_failure,
+)
 from learning_platform.pipeline.document.extraction.models import (
     AssetReference,
     BoundingBox,
@@ -75,6 +80,9 @@ __all__ = [
     "SourceReference",
     "TextRepresentation",
     "TextTransformation",
+    "ExtractionLimits",
+    "TableReconstructionLimits",
+    "limit_failure",
     "capture_page",
     "capture_document",
     "build_extraction_archive",

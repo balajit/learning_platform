@@ -55,7 +55,7 @@ def _row_size_split(sizes: list[float]) -> tuple[float, float]:
     spans == body_size are body. No fixed ratio. Uniform rows yield
     small_top == body_size (no small class).
     """
-    vals = sorted({round(float(s), 1) for s in sizes if s and s > 0})
+    vals = sorted({float(s) for s in sizes if s and s > 0})
     if len(vals) < 2:
         body = vals[0] if vals else DEGENERATE_MED_SIZE_PT
         return body, body
@@ -100,11 +100,11 @@ def derive_regime(spans: list) -> ScriptRegime:
     units ≈ 0.5pt at body: single-glyph perception + print noise — no
     quantile, no dominance bar; a raised glyph is a raised glyph).
     """
-    sizes = [round(float(getattr(s, "size", 0) or 0), 1) for s in spans]
+    sizes = [float(getattr(s, "size", 0) or 0) for s in spans]
     body, small_top = _row_size_split(sizes)
     dom = body or Counter(sizes).most_common(1)[0][0] or DEGENERATE_MED_SIZE_PT
     cand = [_origin_y(s) for s in spans
-            if round(float(getattr(s, "size", 0) or 0), 1) == dom]
+            if float(getattr(s, "size", 0) or 0) == dom]
     base = statistics.median(cand) if cand else 0.0
     return ScriptRegime(dom=dom, base=base, small_top=small_top,
                         noise=script_noise_floor(dom))
@@ -121,7 +121,7 @@ def apply_regime(spans: list, *, dom: float, small: float,
     for s in spans:
         try:
             t = str(getattr(s, "text", ""))
-            sz = round(float(getattr(s, "size", 0) or 0), 1)
+            sz = float(getattr(s, "size", 0) or 0)
             oy = _origin_y(s)
             bare = t.strip().replace(" ", "")
             nospace = bare.replace(" ", "")
@@ -185,7 +185,7 @@ def mark_line_scripts(ln) -> bool:
     if not (lsmall < ldom):
         return False
     lcand = [_origin_y(s) for s in lspans
-             if round(float(getattr(s, "size", 0) or 0), 1) == ldom]
+             if float(getattr(s, "size", 0) or 0) == ldom]
     if not lcand:
         return False
     base = statistics.median(lcand)
@@ -229,7 +229,7 @@ def inherit_script_runs(spans: list, *, dom: float, base: float,
             if getattr(s, "script_role", "none") != "none":
                 continue
             try:
-                sz = round(float(getattr(s, "size", 0) or 0), 1)
+                sz = float(getattr(s, "size", 0) or 0)
                 oy = _origin_y(s)
                 gx0, gx1 = float(s.bbox[0]), float(s.bbox[2])
             except (TypeError, ValueError, IndexError):
@@ -315,7 +315,7 @@ def mark_row_scripts(lines: list) -> dict[int, dict]:
             _lreg = derive_regime(lspans)
             ldom = _lreg.dom or dom
             lcand = [_origin_y(s) for s in lspans
-                     if round(float(getattr(s, "size", 0) or 0), 1)
+                     if float(getattr(s, "size", 0) or 0)
                      == ldom]
             if _lreg.small_top < ldom and lcand:
                 use_dom = ldom
@@ -329,7 +329,7 @@ def mark_row_scripts(lines: list) -> dict[int, dict]:
                 role, dy, r = "none", 0.0, 1.0
                 try:
                     t = str(getattr(s, "text", ""))
-                    sz = round(float(getattr(s, "size", 0) or 0), 1)
+                    sz = float(getattr(s, "size", 0) or 0)
                     oy = _origin_y(s)
                     r = (sz / use_dom) if use_dom else 1.0
                     dy = (use_base - oy) / use_dom if use_dom else 0.0

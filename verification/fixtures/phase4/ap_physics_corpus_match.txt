@@ -1,0 +1,51 @@
+AP Physics Fixture Corpus Match
+
+Comparison source:
+- Commit: 4b5c3f5637688f7f99638fbd450487518d195ff3
+- Corpus path: pdfs/ap_physics/p####.pdf
+- Corpus count: 1694 page PDFs
+- Remote ref: origin/main points to this commit
+- Local main ref at investigation start: b204d4150a3d8c15c3e46b65f4c58e0b06a91209; it does not contain the corpus
+
+Comparison method:
+- Exact byte comparison used SHA-256 and byte size.
+- Source-page candidate comparison used page count, page rectangle, normalized page text digest, and normalized text length.
+- Normalized text removes whitespace runs only; this is a candidate match signal, not proof of byte identity or visual equivalence.
+- Documented replacement candidates were checked at corpus pages 85, 88, and 102 for fixtures ap_p0072, ap_p0075, and ap_p0087 respectively.
+
+Results:
+
+Fixture | Corpus page | Exact bytes | Normalized page signature | Notes
+--- | --- | --- | --- | ---
+ap_p0001.pdf | p0001.pdf | no | yes | Same page signature; PDF serialization differs.
+ap_p0018.pdf | p0018.pdf | no | yes | Same page signature; PDF serialization differs.
+ap_p0030.pdf | p0030.pdf | no | yes | Same page signature; PDF serialization differs.
+ap_p0036.pdf | p0036.pdf | yes | yes | Exact fixture/source-page byte match.
+ap_p0044.pdf | p0044.pdf | yes | yes | Exact fixture/source-page byte match.
+ap_p0051.pdf | p0051.pdf | yes | yes | Exact fixture/source-page byte match.
+ap_p0069.pdf | p0069.pdf | yes | yes | Exact fixture/source-page byte match.
+ap_p0072.pdf | p0085.pdf | no | no | Documented replacement candidate; no exact normalized match anywhere in corpus.
+ap_p0073.pdf | p0073.pdf | yes | yes | Exact fixture/source-page byte match.
+ap_p0075.pdf | p0088.pdf | no | no | Documented replacement candidate; no exact normalized match anywhere in corpus.
+ap_p0087.pdf | p0102.pdf | no | no | Documented replacement candidate; no exact normalized match anywhere in corpus.
+ap_p0090.pdf | p0090.pdf | no | yes | Same page signature; PDF serialization differs.
+
+Summary:
+- 5 fixtures are exact byte matches to the corresponding corpus page.
+- 4 additional fixtures have matching normalized text/page geometry signatures but different PDF bytes.
+- 3 documented replacement fixtures have no normalized signature match at their candidate pages or anywhere in the 1694-page corpus.
+- The corpus provides independently useful source artifacts for the 9 matched fixtures.
+- The 3 replacement fixtures remain unresolved and must not be silently replaced or treated as equivalent.
+- The historical 18-page comparison PDF remains unavailable; this corpus does not establish that historical input's identity.
+
+Fixture copy operation:
+- Source commit: 4b5c3f5637688f7f99638fbd450487518d195ff3
+- Copied into `tests/unit/fixtures/pdfs/`: `ap_p0001.pdf`, `ap_p0018.pdf`, `ap_p0030.pdf`, `ap_p0036.pdf`, `ap_p0044.pdf`, `ap_p0051.pdf`, `ap_p0069.pdf`, `ap_p0073.pdf`, and `ap_p0090.pdf`.
+- Destination SHA-256 values were verified equal to the corresponding corpus files after copying.
+- `ap_p0072.pdf`, `ap_p0075.pdf`, and `ap_p0087.pdf` were not copied and retain their pre-copy SHA-256 values because no source match was established.
+
+Post-copy focused validation:
+- Command: `PYTHONDONTWRITEBYTECODE=1 uv run --frozen pytest -q --tb=line -p no:cacheprovider tests/unit/test_a1_p1_regression.py tests/unit/test_a2_transcribed.py tests/unit/test_table_b_transcribed.py tests/unit/test_table_c_transcribed.py tests/unit/test_page_data_exact.py`
+- Result: `6 failed, 4 passed, 7 warnings`.
+- Observed changes include source-sensitive table ownership, em-dash normalization, equation LaTeX/structure, unit/fraction ordering, and exact page-data ordering.
+- These failures are recorded as fixture-source qualification failures; expected transcriptions and assertions were not changed.

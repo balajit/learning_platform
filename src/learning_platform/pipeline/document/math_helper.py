@@ -22,27 +22,31 @@ with hand-built tokens. It is the single equation renderer.
 
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import dataclass, field
 
 from learning_platform.pipeline.document.profile import (
+    DEGENERATE_MED_SIZE_PT,
+    FLOAT_EQ_EPS_PT,
+    MATH_SCORE_GAP_WEIGHT,
+    QUORUM_MIN_COUNT,
+    TWIN_ROUND_NDIGITS,
+    WORD_MIN_LEN,
     bar_center_gap,
     bar_side_gap,
     center_align,
-    DEGENERATE_MED_SIZE_PT,
-    FLOAT_EQ_EPS_PT,
     frac_den_band,
     frac_num_band,
     fused_size_drift,
     math_ghost_left,
     math_ghost_vovl,
-    MATH_SCORE_GAP_WEIGHT,
-    QUORUM_MIN_COUNT,
     radical_overbar_gap,
     radical_overbar_tol,
     radical_run_gap,
     script_cluster_gap,
     script_displace_tol,
+    script_gap_ceiling,
     script_xoverlap_tol,
     small_size,
     stack_half_gap,
@@ -52,10 +56,7 @@ from learning_platform.pipeline.document.profile import (
     stack_xoverlap,
     subscript_pair_xoverlap,
     token_align_tol,
-    TWIN_ROUND_NDIGITS,
     walk_center_strict,
-    WORD_MIN_LEN,
-    script_gap_ceiling,
 )
 
 # Relation glyphs split an equation into left/right operands. Mirrors
@@ -75,6 +76,46 @@ _MINUS = frozenset({"−", "–", "—", "‐"})
 # sets — a '≠' inside a walk is legacy-literal, not a boundary).
 _WALK_REL = frozenset({"=", "→", "<", ">", "≤", "≥"})
 _WALK_STOP = _WALK_REL | frozenset({"/", ",", ";", ":"})
+
+
+def _stable_id(value) -> str | None:
+    """Return a stable source/transformation identifier without inventing one."""
+    if value is None:
+        return None
+    if isinstance(value, str):
+        return value
+    if isinstance(value, dict):
+        value = value.get("stable_id", value.get("id"))
+        return value if isinstance(value, str) else None
+    value = getattr(value, "stable_id", None)
+    return value if isinstance(value, str) else None
+
+
+def _stable_ids(value) -> tuple[str, ...]:
+    if value is None:
+        return ()
+    if isinstance(value, (str, dict)) or _stable_id(value) is not None:
+        value = (value,)
+    try:
+        values = value
+        out: list[str] = []
+        for item in values:
+            identifier = _stable_id(item)
+            if identifier is not None and identifier not in out:
+                out.append(identifier)
+        return tuple(out)
+    except TypeError:
+        return ()
+
+
+def _json_value(value):
+    if value is None or isinstance(value, (str, int, float, bool)):
+        return value
+    if isinstance(value, dict):
+        return {str(k): _json_value(value[k]) for k in sorted(value, key=str)}
+    if isinstance(value, (tuple, list)):
+        return [_json_value(item) for item in value]
+    return _stable_id(value)
 
 
 def _is_word_char(ch: str) -> bool:
@@ -109,20 +150,18 @@ class MathToken:
     # not geometry (split fragments); clusters tile by order, not gaps
     grid_row: int = -1  # pure-bbox grid row of the source span (-1 unknown)
     grid_col: int = -1  # pure-bbox grid column of the source span
+    source_references: tuple[str, ...] = ()
+    transformation_ids: tuple[str, ...] = ()
+    geometry_authority: str = "inferred_span"
 
     def classify(self) -> MathToken:
         """Fill role_kind from glyph class (idempotent, no geometry)."""
         tx = (self.text or "").strip()
+        spec = symbol_spec(tx)
         if not tx:
             self.role_kind = "blank"
-        elif tx in REL_OPS:
-            self.role_kind = "relation"
-        elif tx in ADD_OPS or tx in MUL_OPS:
-            self.role_kind = "operator"
-        elif tx == "/":
-            self.role_kind = "slash"
-        elif tx in "()[]{}":
-            self.role_kind = "paren"
+        elif spec is not None:
+            self.role_kind = spec.category
         elif self.role in ("sub", "super"):
             self.role_kind = "script"
         elif tx in _PUNCT or len(tx) != len(tx.strip(".,;:!?\"'’‘")):
@@ -133,6 +172,31 @@ class MathToken:
             self.role_kind = "punct"
         return self
 
+    def to_dict(self, token_index: int | None = None) -> dict[str, object]:
+        """Serialize observed token state without inventing source identity."""
+        result: dict[str, object] = {
+            "bbox": list(self.bbox),
+            "bound_to": self.bound_to,
+            "cancelled": self.cancelled,
+            "claimed_by": _json_value(self.claimed_by),
+            "font": self.font,
+            "geometry_authority": self.geometry_authority,
+            "grid_col": self.grid_col,
+            "grid_row": self.grid_row,
+            "group": self.group,
+            "marker": self.marker,
+            "order_bound": self.order_bound,
+            "role": self.role,
+            "role_kind": self.role_kind,
+            "size": self.size,
+            "source_references": list(self.source_references),
+            "text": self.text,
+            "transformation_ids": list(self.transformation_ids),
+        }
+        if token_index is not None:
+            result["token_index"] = token_index
+        return result
+
 
 @dataclass
 class MathNode:
@@ -141,16 +205,110 @@ class MathNode:
     Kinds: atom (literal ink), frac (num, den), sup/sub (base, script),
     group (tight parens over one child), sqrt (radicand), rel (lhs, op,
     rhs), add (terms with signs), mul (juxtaposed/× factors), vec
-    (arrow base), bar (overbar base), cancel (struck child).
+    (arrow base), bar (overbar base), cancel (struck child), matrix, and
+    det (structured row/column containers).
     Rendering is a pure walk.
     """
 
     kind: str
     text: str = ""
     kids: list = field(default_factory=list)
+    token_indexes: tuple[int, ...] = ()
+    source_references: tuple[str, ...] = ()
+    bbox: tuple | None = None
+    inference: str = "observed"
+    matrix_rows: tuple[tuple[MathNode, ...], ...] = ()
+    body: MathNode | None = None
+    lower: MathNode | None = None
+    upper: MathNode | None = None
+    pairs: tuple[tuple[MathNode, MathNode], ...] = ()
+    number: str | None = None
+    alignment_operators: tuple[str, ...] = ()
 
     def to_latex(self) -> str:
         return _render(self)
+
+    def to_dict(self) -> dict[str, object]:
+        """Serialize the tree with ordered children and explicit ownership."""
+        result = {
+            "bbox": list(self.bbox) if self.bbox is not None else None,
+            "children": [child.to_dict() for child in self.kids],
+            "inference": self.inference,
+            "kind": self.kind,
+            "source_references": list(self.source_references),
+            "text": self.text,
+            "token_indexes": list(self.token_indexes),
+        }
+        if self.kind in {"matrix", "det"}:
+            result["rows"] = [
+                [child.to_dict() for child in row]
+                for row in self.matrix_rows
+            ]
+        if self.kind in {"cases", "system", "multiline"}:
+            result["pairs"] = [
+                [left.to_dict(), right.to_dict()]
+                for left, right in self.pairs
+            ]
+        if self.number is not None:
+            result["number"] = self.number
+        if self.alignment_operators:
+            result["alignment_operators"] = list(self.alignment_operators)
+        return result
+
+    def validate_structure(self) -> tuple[str, ...]:
+        """Return deterministic structural findings for container nodes."""
+        findings: list[str] = []
+        required_children = {
+            "frac": 2,
+            "sup": 2,
+            "sub": 2,
+            "rel": 2,
+            "sqrt": 1,
+            "vec": 1,
+            "bar": 1,
+            "cancel": 1,
+        }.get(self.kind)
+        if required_children is not None and len(self.kids) < required_children:
+            findings.append(f"{self.kind}_has_insufficient_children")
+        for child in self.kids:
+            findings.extend(child.validate_structure())
+        if self.kind in {"matrix", "det"}:
+            if not self.matrix_rows:
+                findings.append(f"{self.kind}_has_no_rows")
+            elif any(not row for row in self.matrix_rows):
+                findings.append(f"{self.kind}_has_empty_row")
+            else:
+                width = len(self.matrix_rows[0])
+                if width == 0 or any(len(row) != width for row in self.matrix_rows):
+                    findings.append(f"{self.kind}_is_not_rectangular")
+            for row in self.matrix_rows:
+                for child in row:
+                    findings.extend(child.validate_structure())
+        if self.kind in {"integral", "sum", "prod", "limit"}:
+            if self.body is None:
+                findings.append(f"{self.kind}_has_no_body")
+            else:
+                findings.extend(self.body.validate_structure())
+            if self.kind == "limit" and self.lower is None:
+                findings.append("limit_has_no_bound")
+            for bound in (self.lower, self.upper):
+                if bound is not None:
+                    findings.extend(bound.validate_structure())
+        if self.kind in {"cases", "system", "multiline"}:
+            if not self.pairs:
+                findings.append(f"{self.kind}_has_no_pairs")
+            if self.kind == "multiline" and self.alignment_operators \
+                    and len(self.alignment_operators) != len(self.pairs):
+                findings.append("multiline_operator_count_mismatch")
+            for left, right in self.pairs:
+                findings.extend(left.validate_structure())
+                findings.extend(right.validate_structure())
+        return tuple(findings)
+
+    def to_json(self) -> str:
+        """Return canonical JSON for stable archive and test comparisons."""
+        return json.dumps(self.to_dict(), ensure_ascii=False, sort_keys=True,
+                          separators=(",", ":"))
 
 
 # ---------------------------------------------------------------------------
@@ -164,9 +322,54 @@ _CMD = {
     "±": r"\pm", "≈": r"\approx", "∝": r"\propto", "∈": r"\in",
     "≡": r"\equiv",
     "∀": r"\forall", "∃": r"\exists", "∘": r"\circ", "′": r"\prime",
+    "∉": r"\notin", "⊂": r"\subset", "⊆": r"\subseteq",
+    "⊃": r"\supset", "⊇": r"\supseteq", "∪": r"\cup",
+    "∩": r"\cap", "∧": r"\land", "∨": r"\lor",
+    "⇒": r"\Rightarrow", "⇔": r"\Leftrightarrow",
 }
 _ESC = str.maketrans({"&": r"\&", "%": r"\%", "#": r"\#", "$": r"\$",
                       "~": r"\~", "_": r"\_", "{": r"\{", "}": r"\}"})
+
+
+@dataclass(frozen=True, slots=True)
+class MathSymbolSpec:
+    """Shared lexical and rendering contract for one math symbol."""
+
+    category: str
+    latex: str | None = None
+    parser_role: str = "infix"
+    precedence: int = 0
+    associativity: str = "left"
+
+
+_SYMBOL_REGISTRY: dict[str, MathSymbolSpec] = {
+    **{symbol: MathSymbolSpec("relation", _CMD.get(symbol))
+       for symbol in ("=", "→", "<", ">", "≤", "≥", "≠", "≈", "∝", "≡",
+                      "∈", "∉", "⊂", "⊆", "⊃", "⊇")},
+    **{symbol: MathSymbolSpec("operator", _CMD.get(symbol), precedence=20)
+       for symbol in ("+", "-", "−", "×", "⋅", "·", "*", "÷", "∪", "∩",
+                      "∧", "∨", "⇒", "⇔")},
+    "/": MathSymbolSpec("slash", precedence=30),
+    "⁄": MathSymbolSpec("slash", precedence=30),
+    **{symbol: MathSymbolSpec("paren", parser_role="delimiter")
+       for symbol in "()[]{}"},
+    **{symbol: MathSymbolSpec("punct") for symbol in (",", ";", ":")},
+}
+
+
+def symbol_spec(text: str) -> MathSymbolSpec | None:
+    """Return the one shared parser/rendering specification for a glyph."""
+    return _SYMBOL_REGISTRY.get((text or "").strip())
+
+
+# Keep compatibility names as projections of the central registry.
+REL_OPS = frozenset(symbol for symbol, spec in _SYMBOL_REGISTRY.items()
+                    if spec.category == "relation")
+ADD_OPS = frozenset({"+", "-", "−"})
+MUL_OPS = frozenset(symbol for symbol, spec in _SYMBOL_REGISTRY.items()
+                    if spec.category == "operator" and symbol not in ADD_OPS)
+_DIVISION_MARKS = frozenset(symbol for symbol, spec in _SYMBOL_REGISTRY.items()
+                            if spec.category == "slash" or symbol == "÷")
 
 
 def _latex(text: str) -> str:
@@ -219,6 +422,50 @@ def _render(node: MathNode, tight: bool = False) -> str:
                 + _render(node.kids[1], True) + "}")
     if k == "sqrt":
         return "\\sqrt{" + "".join(_render(c, True) for c in node.kids) + "}"
+    if k in {"matrix", "det"}:
+        if node.validate_structure():
+            return ""
+        environment = "vmatrix" if k == "det" else "matrix"
+        rows = [
+            " & ".join(_render(child, True) for child in row)
+            for row in node.matrix_rows
+        ]
+        return "\\begin{" + environment + "}" + r" \\".join(rows) + "\\end{" + environment + "}"
+    if k in {"integral", "sum", "prod"}:
+        if node.validate_structure():
+            return ""
+        operator = {"integral": r"\int", "sum": r"\sum", "prod": r"\prod"}[k]
+        rendered = operator
+        if node.lower is not None:
+            rendered += "_{" + _render(node.lower, True) + "}"
+        if node.upper is not None:
+            rendered += "^{" + _render(node.upper, True) + "}"
+        separator = " " if k == "integral" and node.lower is None and node.upper is None else ""
+        return rendered + separator + _render(node.body, tight)
+    if k == "limit":
+        if node.validate_structure():
+            return ""
+        return r"\lim_{" + _render(node.lower, True) + "}" + _render(node.body, tight)
+    if k in {"cases", "system", "multiline"}:
+        if node.validate_structure():
+            return ""
+        environment = "cases" if k == "cases" else "aligned"
+        rows = []
+        for index, (left, right) in enumerate(node.pairs):
+            operator = (
+                " & " + _latex(node.alignment_operators[index]) + " "
+                if k in {"system", "multiline"} and index < len(node.alignment_operators)
+                else ""
+            )
+            separator = "" if operator else " & "
+            rows.append(f"{_render(left, True)}{separator}{operator}{_render(right, True)}")
+        rendered = (
+            "\\begin{" + environment + "}" + r" \\".join(rows)
+            + "\\end{" + environment + "}"
+        )
+        if node.number is not None:
+            rendered += "\\tag{" + _latex(node.number) + "}"
+        return rendered
     if k == "rel":
         left = _render(node.kids[0], tight)
         right = _render(node.kids[1], tight) if len(node.kids) > 1 else ""
@@ -284,7 +531,7 @@ def _pack_words(text: str, words) -> list[tuple[str, tuple]] | None:
 
 
 def _split_run(text: str, bbox, size: float, role: str, cancelled: bool,
-               font: str) -> list[dict]:
+                font: str, source_references=(), transformation_ids=()) -> list[dict]:
     """Today's relation/paren split over one (text, box) run.
 
     Middle dots split into own tokens too: native ink fuses both
@@ -294,14 +541,15 @@ def _split_run(text: str, bbox, size: float, role: str, cancelled: bool,
     second separator vanishes. Proportional slicing (existing
     mechanism, no new numerics)."""
     parts = [m.group(0) for m in re.finditer(
-        r"[=≠≤≥≈∝≡→<>()·⋅]|[^\s=≠≤≥≈∝≡→<>()·⋅]+", text)]
+        r"[=≠≤≥≈∝≡→<>()·⋅∈∉⊂⊆⊃⊇∪∩∧∨⇒⇔]|[^\s=≠≤≥≈∝≡→<>()·⋅∈∉⊂⊆⊃⊇∪∩∧∨⇒⇔]+", text)]
     if len(parts) <= 1 or (
             any(p in ("(", ")") for p in parts)
             and any(p.isalpha() and len(p) >= WORD_MIN_LEN for p in parts)):
         # Prose-glued parens stay whole (splitting would fuse words).
         return [{"text": " ".join(text.split()), "bbox": tuple(bbox),
                  "size": size, "role": role, "cancelled": cancelled,
-                 "font": font}]
+                 "font": font, "source_references": tuple(source_references),
+                 "transformation_ids": tuple(transformation_ids)}]
     total = sum(len(p) for p in parts) or 1
     bx0, by0, bx1, by1 = (float(v) for v in bbox)
     # Whitespace between matches is a word boundary the ligature fuse
@@ -309,7 +557,7 @@ def _split_run(text: str, bbox, size: float, role: str, cancelled: bool,
     # '101325Pa' would eat a print word space). Relation-adjacent
     # pieces (no whitespace between) keep the legacy fuse behavior.
     bounds = [m.span() for m in re.finditer(
-        r"[=≠≤≥≈∝≡→<>()·⋅]|[^\s=≠≤≥≈∝≡→<>()·⋅]+", text)]
+        r"[=≠≤≥≈∝≡→<>()·⋅∈∉⊂⊆⊃⊇∪∩∧∨⇒⇔]|[^\s=≠≤≥≈∝≡→<>()·⋅∈∉⊂⊆⊃⊇∪∩∧∨⇒⇔]+", text)]
     out, x, _prev_end = [], bx0, None
     for p, (_s, _e) in zip(parts, bounds, strict=True):
         w = (bx1 - bx0) * len(p) / total
@@ -317,13 +565,16 @@ def _split_run(text: str, bbox, size: float, role: str, cancelled: bool,
                      and re.search(r"\s", text[_prev_end:_s] or ""))
         out.append({"text": p, "bbox": (x, by0, x + w, by1), "size": size,
                     "role": role, "cancelled": cancelled, "font": font,
-                    "gap_before": _gap})
+                    "gap_before": _gap,
+                    "source_references": tuple(source_references),
+                    "transformation_ids": tuple(transformation_ids)})
         x, _prev_end = x + w, _e
     return out
 
 
 def _slice_token(text: str, bbox, size: float, role: str, cancelled: bool,
-                 font: str, words=(), grid=(-1, -1)) -> list[dict]:
+                 font: str, words=(), grid=(-1, -1), source_references=(),
+                 transformation_ids=()) -> list[dict]:
     """Split relations/parens into own tokens, packed in native word boxes.
 
     When words cover the text exactly, each chunk subdivides inside its own
@@ -341,7 +592,8 @@ def _slice_token(text: str, bbox, size: float, role: str, cancelled: bool,
     for _ri, (run_text, run_box) in enumerate(runs):
         _mark = len(out)
         out.extend(_split_run(run_text, run_box, size, role,
-                              cancelled, font))
+                              cancelled, font, source_references,
+                              transformation_ids))
         if _ri and _mark < len(out):
             out[_mark]["gap_before"] = True
     for _p in out:
@@ -397,7 +649,7 @@ def reorder_fused_separators(items: list) -> list:
         except (TypeError, ValueError, IndexError):
             continue
         _vals = [_fixed[_i] for _i in _order]
-        for _slot, _v in zip(_g, _vals):
+        for _slot, _v in zip(_g, _vals, strict=True):
             _fixed[_slot] = _v
     return _fixed
 
@@ -429,6 +681,9 @@ def tokenize(spans: list) -> list[MathToken]:
             marker = bool(g("is_marker", False))
             words = list(g("word_boxes", []) or [])
             grid = (int(g("grid_row", -1) or -1), int(g("grid_col", -1) or -1))
+            source_references = _stable_ids(g("source_references", g("source_reference")))
+            transformation_ids = _stable_ids(
+                g("transformation_ids", g("transformation_id")))
         else:
             t, bb = str(s.text or ""), tuple(s.bbox)
             size = float(s.size or 0.0)
@@ -439,6 +694,20 @@ def tokenize(spans: list) -> list[MathToken]:
             words = list(getattr(s, "word_boxes", []) or [])
             grid = (int(getattr(s, "grid_row", -1) or -1),
                     int(getattr(s, "grid_col", -1) or -1))
+            provenance = getattr(s, "provenance", None)
+            source_references = _stable_ids(
+                getattr(provenance, "source_reference", None)
+                or getattr(s, "source_references", getattr(s, "source_reference", None)))
+            provenance_transforms = getattr(provenance, "transformation_ids", ())
+            span_transforms = tuple(
+                getattr(record, "transformation_id", "")
+                for record in (getattr(s, "transformations", ()) or ())
+                if getattr(record, "transformation_id", "")
+            )
+            transformation_ids = _stable_ids(
+                (*provenance_transforms, *span_transforms,
+                 *getattr(s, "transformation_ids", ()),
+                 *getattr(s, "transformation_id", ())))
         if not t.strip():
             try:
                 _w = float(bb[2]) - float(bb[0])
@@ -454,7 +723,11 @@ def tokenize(spans: list) -> list[MathToken]:
         raw.append({"text": t, "bbox": tuple(bb), "size": size,
                     "role": role, "cancelled": cancelled,
                     "font": font, "marker": marker, "words": words,
-                    "grid": grid, "gap_before": bool(_gap_before or _leading)})
+                    "grid": grid, "gap_before": bool(_gap_before or _leading),
+                     "source_references": source_references,
+                     "transformation_ids": transformation_ids,
+                     "geometry_authority": (
+                         "native_word" if words else "inferred_span")})
         _gap_before = False
     # Lone-o-to-zero disambiguation (math font/role neighborhood, never
     # content): a text-font 'o'/'O' beside relation/digit/paren ink in a
@@ -515,8 +788,12 @@ def tokenize(spans: list) -> list[MathToken]:
         for piece in _slice_token(r["text"], r["bbox"], r["size"],
                                   r["role"], r["cancelled"], r["font"],
                                   r.get("words", []),
-                                  r.get("grid", (-1, -1))):
+                                   r.get("grid", (-1, -1)),
+                                   r.get("source_references", ()),
+                                   r.get("transformation_ids", ())):
             piece["marker"] = piece.get("marker", r["marker"])
+            piece["geometry_authority"] = r.get(
+                "geometry_authority", "inferred_span")
             sliced.append(piece)
         # The raw span's own boundary rides the head piece; interior
         # word boundaries come from _split_run itself and stand.
@@ -544,6 +821,12 @@ def tokenize(spans: list) -> list[MathToken]:
                 max(merged[-1]["bbox"][3], tk["bbox"][3]))
             if tk.get("grid", (-1, -1)) != merged[-1].get("grid", (-1, -1)):
                 merged[-1]["grid"] = (-1, -1)
+            merged[-1]["source_references"] = tuple(dict.fromkeys(
+                (*merged[-1].get("source_references", ()),
+                 *tk.get("source_references", ()))))
+            merged[-1]["transformation_ids"] = tuple(dict.fromkeys(
+                (*merged[-1].get("transformation_ids", ()),
+                 *tk.get("transformation_ids", ()))))
         else:
             merged.append(dict(tk))
     # Compound-unit hyphen fuse: letter-hyphen-letter with tight gaps.
@@ -588,9 +871,23 @@ def tokenize(spans: list) -> list[MathToken]:
                 "size": a["size"], "role": "none",
                 "cancelled": bool(a.get("cancelled") or h.get("cancelled")
                                   or c.get("cancelled")),
-                "font": a.get("font", ""), "marker": False,
-                "grid": _grids.pop() if len(_grids) == 1 else (-1, -1),
-                "gap_before": bool(a.get("gap_before"))})
+                 "font": a.get("font", ""), "marker": False,
+                 "geometry_authority": (
+                     "native_word" if {
+                         a.get("geometry_authority"),
+                         h.get("geometry_authority"),
+                         c.get("geometry_authority"),
+                     } == {"native_word"} else "inferred_span"),
+                 "grid": _grids.pop() if len(_grids) == 1 else (-1, -1),
+                "gap_before": bool(a.get("gap_before")),
+                "source_references": tuple(dict.fromkeys(
+                    (*a.get("source_references", ()),
+                     *h.get("source_references", ()),
+                     *c.get("source_references", ())))),
+                "transformation_ids": tuple(dict.fromkeys(
+                    (*a.get("transformation_ids", ()),
+                     *h.get("transformation_ids", ()),
+                     *c.get("transformation_ids", ()))))})
     # Lone-o mapping already ran on whole spans above (legacy parity);
     # fused pieces carry the mapped text forward.
     fused = reorder_fused_separators(fused)
@@ -599,8 +896,12 @@ def tokenize(spans: list) -> list[MathToken]:
                       role=str(t.get("role", "none") or "none"),
                       cancelled=bool(t.get("cancelled", False)),
                       font=str(t.get("font", "") or ""),
-                      marker=bool(t.get("marker", False)),
-                      grid_row=int(t.get("grid", (-1, -1))[0]),
+                       marker=bool(t.get("marker", False)),
+                       source_references=tuple(t.get("source_references", ())),
+                       transformation_ids=tuple(t.get("transformation_ids", ())),
+                       geometry_authority=str(
+                           t.get("geometry_authority", "inferred_span")),
+                       grid_row=int(t.get("grid", (-1, -1))[0]),
                       grid_col=int(t.get("grid", (-1, -1))[1])).classify()
             for t in fused if (t.get("text") or "").strip()]
 
@@ -1247,7 +1548,7 @@ def _defers_to_bar(toks, ids, i, j, bars, ref_h, groups, done, units
         except Exception:  # noqa: BLE001 — unknown scale: no decline
             return False
         for k in _live:
-            if k == i or k == j:
+            if k in (i, j):
                 continue
             t = toks[k]
             tx = (t.text or "").strip()
@@ -1762,6 +2063,167 @@ def _between_division(toks: list[MathToken], lo: int, hi: int) -> str:
     return "other" if seen_other else "bare"
 
 
+def _parse_bounded_operator_literal(toks: list[MathToken]) -> MathNode | None:
+    """Parse one operator glyph with an explicit body and script bounds."""
+    live = [token for token in toks if (token.text or "").strip() and not token.marker]
+    if not live:
+        return None
+    operators = {"∫": "integral", "∑": "sum", "∏": "prod", "lim": "limit"}
+    operator_index = next(
+        (index for index, token in enumerate(live) if token.text.strip() in operators),
+        None,
+    )
+    if operator_index is None:
+        return None
+    operator = live[operator_index].text.strip()
+    lower_tokens = [
+        token for token in live[operator_index + 1:]
+        if token.role in {"sub", "lower"}
+    ]
+    upper_tokens = [
+        token for token in live[operator_index + 1:]
+        if token.role in {"super", "upper"}
+    ]
+    bound_tokens = set(id(token) for token in (*lower_tokens, *upper_tokens))
+    body_tokens = [
+        token for token in live[operator_index + 1:]
+        if id(token) not in bound_tokens
+    ]
+    body = parse_equation(body_tokens) if body_tokens else None
+    if body is None:
+        return None
+    lower = parse_equation(lower_tokens) if lower_tokens else None
+    upper = parse_equation(upper_tokens) if upper_tokens else None
+    if operators[operator] == "limit" and upper is not None:
+        return None
+    if lower_tokens and lower is None or upper_tokens and upper is None:
+        return None
+    return MathNode(kind=operators[operator], body=body, lower=lower, upper=upper)
+
+
+def _parse_multiline_rows(toks: list[MathToken]) -> MathNode | None:
+    """Assemble observed grid rows into aligned relation pairs."""
+    live = [token for token in toks if (token.text or "").strip() and not token.marker]
+    row_ids = sorted({token.grid_row for token in live if token.grid_row >= 0})
+    if len(row_ids) < 2:
+        return None
+    pairs: list[tuple[MathNode, MathNode]] = []
+    operators: list[str] = []
+    for row_id in row_ids:
+        row_tokens = [token for token in live if token.grid_row == row_id]
+        equation = parse_equation(row_tokens)
+        if equation is None or equation.kind != "rel" or len(equation.kids) != 2:
+            return None
+        pairs.append((equation.kids[0], equation.kids[1]))
+        operators.append(equation.text)
+    return MathNode(
+        kind="multiline",
+        pairs=tuple(pairs),
+        alignment_operators=tuple(operators),
+    )
+
+
+def _parse_matrix_literal(toks: list[MathToken]) -> MathNode | None:
+    """Parse explicit bracket/comma/semicolon matrix syntax."""
+    live = [token for token in toks if (token.text or "").strip() and not token.marker]
+    if len(live) < 5 or live[0].text.strip() != "[" or live[-1].text.strip() != "]":
+        return None
+    rows: list[list[list[MathToken]]] = [[]]
+    depth = 0
+    for token in live[1:-1]:
+        text = (token.text or "").strip()
+        if text in "([{":
+            depth += 1
+        elif text in ")]}" and depth:
+            depth -= 1
+        if depth == 0 and text == ";":
+            rows.append([])
+            continue
+        if depth == 0 and text == ",":
+            rows[-1].append([])
+            continue
+        if not rows[-1]:
+            rows[-1].append([])
+        rows[-1][-1].append(token)
+    if any(not row or any(not cell for cell in row) for row in rows):
+        return None
+    width = len(rows[0])
+    if width == 0 or any(len(row) != width for row in rows):
+        return None
+    parsed_rows: list[tuple[MathNode, ...]] = []
+    for row in rows:
+        parsed: list[MathNode] = []
+        for cell_tokens in row:
+            cell = parse_equation(cell_tokens)
+            if cell is None:
+                return None
+            parsed.append(cell)
+        parsed_rows.append(tuple(parsed))
+    return MathNode(kind="matrix", matrix_rows=tuple(parsed_rows))
+
+
+def _parse_cases_literal(toks: list[MathToken]) -> MathNode | None:
+    """Parse explicit ``{condition:expression;...}`` cases syntax."""
+    live = [token for token in toks if (token.text or "").strip() and not token.marker]
+    if len(live) < 5 or live[0].text.strip() != "{" or live[-1].text.strip() != "}":
+        return None
+    rows: list[list[MathToken]] = [[]]
+    depth = 0
+    for token in live[1:-1]:
+        text = token.text.strip()
+        if text in "([{":
+            depth += 1
+        elif text in ")]}" and depth:
+            depth -= 1
+        if depth == 0 and text == ";":
+            rows.append([])
+            continue
+        rows[-1].append(token)
+    pairs: list[tuple[MathNode, MathNode]] = []
+    for row in rows:
+        separators = [index for index, token in enumerate(row)
+                      if token.text.strip() == ":"]
+        if len(separators) != 1:
+            return None
+        split = separators[0]
+        left = parse_equation(row[:split])
+        right = parse_equation(row[split + 1:])
+        if left is None or right is None:
+            return None
+        pairs.append((left, right))
+    return MathNode(kind="cases", pairs=tuple(pairs)) if pairs else None
+
+
+def _parse_system_literal(toks: list[MathToken]) -> MathNode | None:
+    """Parse brace-delimited rows of explicit equations as a system."""
+    live = [token for token in toks if (token.text or "").strip() and not token.marker]
+    if len(live) < 5:
+        return None
+    opening = live[0].text.strip()
+    closing = live[-1].text.strip()
+    if (opening, closing) not in (("{", "}"), ("⎧", "⎩")):
+        return None
+    rows: list[list[MathToken]] = [[]]
+    for token in live[1:-1]:
+        if token.text.strip() == ";":
+            rows.append([])
+        else:
+            rows[-1].append(token)
+    pairs: list[tuple[MathNode, MathNode]] = []
+    operators: list[str] = []
+    for row in rows:
+        equation = parse_equation(row)
+        if equation is None or equation.kind != "rel" or len(equation.kids) != 2:
+            return None
+        pairs.append((equation.kids[0], equation.kids[1]))
+        operators.append(equation.text)
+    return MathNode(
+        kind="system",
+        pairs=tuple(pairs),
+        alignment_operators=tuple(operators),
+    ) if pairs else None
+
+
 def parse_equation(toks: list[MathToken], bars=()) -> MathNode | None:
     """Assemble tokens into a precedence tree (PEMDAS).
 
@@ -1773,6 +2235,21 @@ def parse_equation(toks: list[MathToken], bars=()) -> MathNode | None:
     silently drops.
     """
     toks = _twin_dedupe(toks)
+    bounded_operator = _parse_bounded_operator_literal(toks)
+    if bounded_operator is not None:
+        return bounded_operator
+    multiline = _parse_multiline_rows(toks)
+    if multiline is not None:
+        return multiline
+    system = _parse_system_literal(toks)
+    if system is not None:
+        return system
+    cases = _parse_cases_literal(toks)
+    if cases is not None:
+        return cases
+    matrix = _parse_matrix_literal(toks)
+    if matrix is not None:
+        return matrix
     for t in toks:
         t.group = None
         t.bound_to = None

@@ -47,7 +47,7 @@ class TestLLMGatewayProbe:
         mock_llm = MagicMock()
 
         async def _slow(*_: object, **__: object) -> None:
-            await asyncio.sleep(100)
+            await asyncio.Future()
 
         with (
             patch(

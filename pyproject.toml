@@ -46,6 +46,7 @@ dependencies = [
 dev = [
     "pytest>=8.3.0",
     "pytest-asyncio>=0.24.0",
+    "pytest-xdist>=3.6.0",
     "mypy>=1.13.0",
     "ruff>=0.8.0",
     "aiosqlite>=0.22.1",
@@ -80,12 +81,35 @@ plugins = ["pydantic.mypy"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+python_files = ["test_*.py", "*_test.py"]
+python_classes = ["Test*"]
+python_functions = ["test_*"]
+norecursedirs = [
+    ".git",
+    ".hg",
+    ".mypy_cache",
+    ".pytest_cache",
+    ".ruff_cache",
+    ".tox",
+    ".venv",
+    "venv",
+    "env",
+    "build",
+    "dist",
+    "htmlcov",
+    "node_modules",
+    "data",
+    "coverage",
+]
 asyncio_mode = "auto"
-addopts = ["-m", "not slow and not server"]
+asyncio_default_fixture_loop_scope = "function"
+asyncio_default_test_loop_scope = "function"
+addopts = ["-m", "not slow and not server", "--strict-markers"]
 markers = [
     "integration: in-process integration tests (no live server required)",
     "server: requires a live PostgreSQL instance on port 5433",
     "slow: tests that run the full pipeline and are intentionally slow",
+    "e2e: end-to-end tests that exercise multiple production stages",
 ]
 
 [tool.hatch.metadata]

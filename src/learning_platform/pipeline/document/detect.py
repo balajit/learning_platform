@@ -13,11 +13,14 @@ without touching stages.
 from __future__ import annotations
 
 import hashlib
+import json
+import math
 import logging
 import re
 from typing import Protocol
 
 from learning_platform.pipeline.document.analytics import record as _arec
+from learning_platform.pipeline.document.extraction.limits import limit_failure
 from learning_platform.pipeline.document.markers import (
     _span_math_claim,
     is_stacked_suffix,
@@ -30,8 +33,6 @@ from learning_platform.pipeline.document.models import (
     PageLayout,
 )
 from learning_platform.pipeline.document.profile import (
-    absorb_overlap,
-    arrow_x_overlap,
     DEBRIS_MAX_LEN,
     DEBRIS_OPERATOR_MAX_LEN,
     DEGENERATE_MED_H_PT,
@@ -41,41 +42,44 @@ from learning_platform.pipeline.document.profile import (
     DET_CONF_HIGH,
     DET_CONF_LOW,
     DET_CONF_MID,
-    detect_merge_tol,
-    detect_panel_min_h,
     FIGURE_OVERLAP_FRAC,
     FIGURE_PANEL_MIN_AREA_FRAC,
     FRAC_BASE_MAX_LEN,
+    OCR_MIN_SCORE_FRAC,
+    OCR_RENDER_SCALE,
+    SENTENCE_MIN_WORDS,
+    STACKED_ALPHA_LEN_MAX,
+    STACKED_MAX_LEN,
+    STACKED_SUFFIX_LEN,
+    STACKED_TIGHT_LEN_MAX,
+    TABLE_GRID_MIN_COVER,
+    TABLE_ROLE_CONF,
+    absorb_overlap,
+    arrow_x_overlap,
+    detect_merge_tol,
+    detect_panel_min_h,
     ghost_arrow_gap,
-    stack_touch_tol,
     math_nonbody,
     math_shard_band,
     math_shift,
-    OCR_RENDER_SCALE,
+    page_med,
     rejoin_contain_back,
     rejoin_contain_fwd,
     rejoin_suffix_x,
     rowrel_yoverlap,
-    SENTENCE_MIN_WORDS,
     stack_above_tol,
     stack_num_x_tol,
-    STACKED_ALPHA_LEN_MAX,
+    stack_touch_tol,
     stacked_fullsize,
     stacked_gap_below,
-    STACKED_MAX_LEN,
     stacked_pair_gap,
     stacked_pair_xoverlap,
-    STACKED_SUFFIX_LEN,
-    STACKED_TIGHT_LEN_MAX,
     subscript_x_max,
     subscript_x_min,
     suffix_denom_slack,
-    suffix_gap_floor,
     suffix_gap,
-    page_med,
-    TABLE_GRID_MIN_COVER,
+    suffix_gap_floor,
     table_pad,
-    TABLE_ROLE_CONF,
     walk_center_strict,
 )
 
@@ -192,11 +196,24 @@ class FindTablesProvider:
         return DrawingGridProvider().grids(page)
 
 
+class CachedTableProvider:
+    """Reuse page-scoped table observations without rediscovering them."""
+
+    def __init__(self, regions: list[dict] | tuple[dict, ...]) -> None:
+        self._regions = tuple(regions)
+        self.calls = 0
+
+    def grids(self, _page) -> list[dict]:
+        self.calls += 1
+        return [dict(region) for region in self._regions]
+
+
 def detect_page(
     layout: PageLayout,
     page,
     ocr: OcrProvider | None = None,
     tables: TableStructureProvider | None = None,
+    limits=None,
 ) -> PageLayout:
     """Annotate math candidacy + confirm art blocks. Never moves lines."""
     tables = tables or FindTablesProvider()
@@ -222,7 +239,7 @@ def detect_page(
         except Exception:  # noqa: BLE001 — analytics never blocks
             pass
     _confirm_art_blocks(layout, page, tables)
-    _ocr_textless_pages(layout, page, ocr)
+    _ocr_textless_pages(layout, page, ocr, limits=limits)
     return layout
 
 
@@ -1027,9 +1044,7 @@ def _stacked_pair(a, b, med_h: float, figs: list, med_size: float = 0.0,
     )
     if tight_suffix:
         pass
-    elif len(ta) > STACKED_SUFFIX_LEN or len(tb) > STACKED_SUFFIX_LEN:
-        return False
-    elif _is_prose_with_inline_math(ta) or _is_prose_with_inline_math(tb):
+    elif len(ta) > STACKED_SUFFIX_LEN or len(tb) > STACKED_SUFFIX_LEN or _is_prose_with_inline_math(ta) or _is_prose_with_inline_math(tb):
         return False
     else:
         # Fraction pieces: digits/operators, or tiny alpha stacks
@@ -1050,7 +1065,36 @@ def _stacked_pair(a, b, med_h: float, figs: list, med_size: float = 0.0,
     return True
 
 
-def _ocr_textless_pages(layout: PageLayout, page, ocr: OcrProvider | None) -> None:
+def _union_area(rects: list[tuple[float, float, float, float]]) -> float:
+    """Return exact union area for clipped native-text rectangles."""
+    events = sorted({x for x0, _y0, x1, _y1 in rects for x in (x0, x1)})
+    area = 0.0
+    for left, right in zip(events, events[1:]):
+        if right <= left:
+            continue
+        intervals = sorted(
+            (y0, y1)
+            for x0, y0, x1, y1 in rects
+            if x0 < right and x1 > left and y1 > y0
+        )
+        if intervals:
+            merged: list[tuple[float, float]] = []
+            for start, stop in intervals:
+                if merged and start <= merged[-1][1]:
+                    merged[-1] = (merged[-1][0], max(merged[-1][1], stop))
+                else:
+                    merged.append((start, stop))
+            area += (right - left) * sum(stop - start for start, stop in merged)
+    return area
+
+
+def _ocr_textless_pages(
+    layout: PageLayout,
+    page,
+    ocr: OcrProvider | None,
+    *,
+    limits=None,
+) -> None:
     """OCR image regions that hold no native text (scans, embedded panels).
 
     Native ink always wins where it exists — OCR only fills voids. A figure
@@ -1100,20 +1144,84 @@ def _ocr_textless_pages(layout: PageLayout, page, ocr: OcrProvider | None) -> No
         b for b in figures
         if not any(_overlap(ln_box, b.bbox) > 0.0 for ln_box in text_boxes)
     ]
-    native_figures = [figure for figure in figures if figure not in voids]
+    eligible_voids = list(voids)
+    configured_ocr = getattr(limits, "max_ocr_regions", None) if limits is not None else None
+    if configured_ocr is not None and len(voids) > configured_ocr:
+        detail = json.dumps(
+            limit_failure("max_ocr_regions", configured_ocr, len(voids)),
+            sort_keys=True,
+        )
+        outcomes.extend(
+            _ocr_outcome(
+                figure,
+                "unresolved",
+                "unresolved",
+                detail=detail,
+            )
+            for figure in voids
+        )
+        layout.resource_failures.append({
+            "code": "RESOURCE_LIMIT_EXCEEDED",
+            "stage": "ocr_admission",
+            "message": detail,
+            "page_number": getattr(page, "number", 0) + 1,
+            "recoverable": False,
+        })
+        voids = []
+    native_figures = [figure for figure in figures if figure not in eligible_voids]
     for figure in native_figures:
+        figure_box = tuple(float(value) for value in figure.bbox)
+        if (
+            len(figure_box) != 4
+            or not all(math.isfinite(value) for value in figure_box)
+            or figure_box[2] <= figure_box[0]
+            or figure_box[3] <= figure_box[1]
+        ):
+            outcomes.append(_ocr_outcome(
+                figure,
+                "unresolved",
+                "unresolved",
+                native_text="",
+                detail="invalid image-region geometry; native coverage is unavailable",
+            ))
+            continue
         native_text = " ".join(
             line.text
             for block in layout.blocks_in_order()
             for line in block.lines
             if _overlap(line.bbox, figure.bbox) > 0.0
         )
+        figure_area = max(
+            0.0,
+            (figure.bbox[2] - figure.bbox[0]) * (figure.bbox[3] - figure.bbox[1]),
+        )
+        covered_rects = [
+            (
+                max(figure.bbox[0], line.bbox[0]),
+                max(figure.bbox[1], line.bbox[1]),
+                min(figure.bbox[2], line.bbox[2]),
+                min(figure.bbox[3], line.bbox[3]),
+            )
+            for block in layout.blocks_in_order()
+            for line in block.lines
+            if _overlap(line.bbox, figure.bbox) > 0.0
+        ]
+        covered_area = _union_area(covered_rects)
+        # Rectangle union is diagnostic only. It cannot establish that the
+        # native text semantically accounts for all relevant image content;
+        # without a separately qualified content-completeness contract, even
+        # geometrically complete native coverage remains unresolved.
         outcomes.append(_ocr_outcome(
             figure,
-            "native_text_available",
-            "native_only",
+            "unresolved",
+            "unresolved",
             native_text=native_text,
-            detail="native text overlaps image region",
+            native_coverage_area=covered_area,
+            native_coverage_ratio=(covered_area / figure_area if figure_area > 0 else None),
+            detail=(
+                "native geometry coverage is diagnostic; semantic content "
+                "completeness is unavailable"
+            ),
         ))
     if not voids:
         layout.ocr_region_outcomes.extend(outcomes)
@@ -1140,6 +1248,8 @@ def _ocr_textless_pages(layout: PageLayout, page, ocr: OcrProvider | None) -> No
         )
         base_outcome["provider"] = provider_name
         base_outcome["provider_version"] = str(provider_version) if provider_version else None
+        base_outcome["confidence_threshold"] = OCR_MIN_SCORE_FRAC
+        base_outcome["confidence_policy"] = "retain-with-confidence"
         try:
             pix = page.get_pixmap(
                 matrix=pymupdf.Matrix(scale, scale),
@@ -1156,6 +1266,10 @@ def _ocr_textless_pages(layout: PageLayout, page, ocr: OcrProvider | None) -> No
             continue
         ocr_text = " ".join(text for text, _box, _confidence in found)
         confidence_values = [score for _text, _box, score in found if score is not None]
+        low_confidence_count = sum(
+            1 for _text, _box, score in found
+            if score is not None and score < OCR_MIN_SCORE_FRAC
+        )
         outcomes.append({
             **base_outcome,
             "status": "ocr_completed",
@@ -1165,6 +1279,7 @@ def _ocr_textless_pages(layout: PageLayout, page, ocr: OcrProvider | None) -> No
                 sum(confidence_values) / len(confidence_values)
                 if confidence_values else None
             ),
+            "low_confidence_count": low_confidence_count,
         })
         lines: list[Line] = []
         labels: list[tuple[str, tuple]] = []
@@ -1245,6 +1360,8 @@ def _ocr_outcome(
     source_image_reference: str | None = None,
     source_image_sha256: str | None = None,
     native_text: str = "",
+    native_coverage_area: float | None = None,
+    native_coverage_ratio: float | None = None,
 ) -> dict:
     region_id = hashlib.sha256(
         f"{figure.bbox[0]}:{figure.bbox[1]}:{figure.bbox[2]}:{figure.bbox[3]}".encode()
@@ -1267,6 +1384,8 @@ def _ocr_outcome(
         "native_text": native_text,
         "ocr_text": "",
         "confidence": None,
+        "native_coverage_area": native_coverage_area,
+        "native_coverage_ratio": native_coverage_ratio,
         "transformations": [{
             "transformation_id": hashlib.sha256(
                 f"ocr:{region_id}".encode()

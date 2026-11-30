@@ -1,0 +1,396 @@
+"""Additive serialization and outcome contract for mathematical reconstruction.
+
+This module deliberately delegates parsing and LaTeX rendering to
+``math_helper``. It records what the existing parser observed without treating
+fallback text or a nonempty projection as structural success.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from enum import StrEnum
+
+from learning_platform.pipeline.document.math_helper import MathNode, MathToken, parse_equation
+
+
+class MathReconstructionStatus(StrEnum):
+    """Explicit outcomes for one mathematical reconstruction attempt."""
+
+    RECONSTRUCTED = "reconstructed"
+    RECONSTRUCTED_WITH_WARNINGS = "reconstructed_with_warnings"
+    PARTIALLY_RECONSTRUCTED = "partially_reconstructed"
+    PRESERVED_UNRESOLVED = "preserved_unresolved"
+    UNRESOLVED = "unresolved"
+    UNSUPPORTED = "unsupported"
+    EXTRACTION_FAILURE = "extraction_failure"
+
+
+_STATUS_VALUES = frozenset(status.value for status in MathReconstructionStatus)
+_UNSUPPORTED_GLYPHS = frozenset({"∬", "∭", "∮", "∐"})
+
+
+def _ordered_unique(values) -> tuple[str, ...]:
+    result: list[str] = []
+    for value in values or ():
+        if value is not None and value not in result:
+            result.append(str(value))
+    return tuple(result)
+
+
+def _json_value(value):
+    if value is None or isinstance(value, (str, int, float, bool)):
+        return value
+    if isinstance(value, dict):
+        return {str(key): _json_value(value[key]) for key in sorted(value, key=str)}
+    if isinstance(value, (tuple, list)):
+        return [_json_value(item) for item in value]
+    return None
+
+
+def _token_ownership(tokens: tuple[MathToken, ...]) -> tuple[dict[str, object], ...]:
+    return tuple(
+        {
+            "bound_to": token.bound_to,
+            "claimed_by": _json_value(token.claimed_by),
+            "group": token.group,
+            "token_index": index,
+        }
+        for index, token in enumerate(tokens)
+    )
+
+
+def _box(token: MathToken) -> tuple[float, float, float, float]:
+    try:
+        return tuple(float(value) for value in token.bbox)
+    except (TypeError, ValueError):
+        return (0.0, 0.0, 0.0, 0.0)
+
+
+def _text_matches(node_text: str, token_text: str, kind: str) -> bool:
+    node_text = (node_text or "").strip()
+    token_text = (token_text or "").strip()
+    if node_text == token_text:
+        return True
+    if kind == "vec" and token_text.endswith("\u20d7"):
+        return node_text == token_text[:-1]
+    if kind == "bar" and token_text.endswith("\u0304"):
+        return node_text == token_text[:-1]
+    if kind == "sqrt" and token_text.startswith("√"):
+        return node_text == token_text[1:].strip()
+    return False
+
+
+def _annotate_tree(node: MathNode, tokens: tuple[MathToken, ...]) -> tuple[int, ...]:
+    """Attach deterministic token ownership and source facts to a parsed tree."""
+    cursor = [0]
+    used: set[int] = set()
+
+    def find(text: str, kind: str) -> tuple[int, ...]:
+        candidates = list(range(cursor[0], len(tokens))) + list(range(0, cursor[0]))
+        for index in candidates:
+            if index in used:
+                continue
+            if _text_matches(text, tokens[index].text, kind):
+                used.add(index)
+                cursor[0] = max(cursor[0], index + 1)
+                return (index,)
+        return ()
+
+    def visit(current: MathNode) -> tuple[int, ...]:
+        indexes: list[int] = []
+        if current.kind in {"rel", "term"} and current.text:
+            indexes.extend(find(current.text, current.kind))
+        if current.kind == "atom":
+            indexes.extend(find(current.text, current.kind))
+        if current.kind == "matrix":
+            for index, token in enumerate(tokens):
+                if index in used or (token.text or "").strip() not in "[],;":
+                    continue
+                used.add(index)
+                indexes.append(index)
+        if current.kind in {"cases", "system"}:
+            for index, token in enumerate(tokens):
+                if index in used or (token.text or "").strip() not in "{}:;":
+                    continue
+                used.add(index)
+                indexes.append(index)
+        if current.kind in {"system", "multiline"}:
+            for operator in current.alignment_operators:
+                indexes.extend(find(operator, "rel"))
+        operator_glyph = {
+            "integral": "∫",
+            "sum": "∑",
+            "prod": "∏",
+            "limit": "lim",
+        }.get(current.kind)
+        if operator_glyph:
+            indexes.extend(find(operator_glyph, current.kind))
+        nested_children = list(current.kids)
+        nested_children.extend(
+            child
+            for row in current.matrix_rows
+            for child in row
+        )
+        nested_children.extend(
+            child
+            for pair in current.pairs
+            for child in pair
+        )
+        for child in (current.body, current.lower, current.upper):
+            if child is not None:
+                nested_children.append(child)
+        for child in nested_children:
+            indexes.extend(visit(child))
+        if current.kind in {"vec", "bar", "sqrt"} and not indexes:
+            indexes.extend(find(current.text, current.kind))
+        indexes = sorted(set(indexes))
+        current.token_indexes = tuple(indexes)
+        refs = []
+        boxes = []
+        for index in indexes:
+            token = tokens[index]
+            refs.extend(token.source_references)
+            boxes.append(_box(token))
+        for child in nested_children:
+            refs.extend(child.source_references)
+            if child.bbox is not None:
+                boxes.append(tuple(child.bbox))
+        current.source_references = _ordered_unique(refs)
+        if boxes:
+            current.bbox = (
+                min(box[0] for box in boxes),
+                min(box[1] for box in boxes),
+                max(box[2] for box in boxes),
+                max(box[3] for box in boxes),
+            )
+        current.inference = "observed" if indexes else "inferred"
+        return tuple(indexes)
+
+    return visit(node)
+
+
+def _deduplicated_indexes(tokens: tuple[MathToken, ...]) -> tuple[int, ...]:
+    seen: set[tuple[object, ...]] = set()
+    excluded: list[int] = []
+    for index, token in enumerate(tokens):
+        try:
+            key = ((token.text or "").strip(),
+                   tuple(round(float(value), 6) for value in token.bbox))
+        except (TypeError, ValueError):
+            continue
+        if key[0] and key in seen:
+            excluded.append(index)
+        seen.add(key)
+    return tuple(excluded)
+
+
+def _node_depth(node: MathNode) -> int:
+    """Return structural depth across every MathNode child container."""
+    children = list(node.kids)
+    children.extend(child for row in node.matrix_rows for child in row)
+    children.extend(child for pair in node.pairs for child in pair)
+    children.extend(
+        child for child in (node.body, node.lower, node.upper) if child is not None
+    )
+    if not children:
+        return 1
+    return 1 + max(_node_depth(child) for child in children)
+
+
+@dataclass(frozen=True, slots=True)
+class MathReconstructionResult:
+    """Serializable reconstruction result with explicit uncertainty."""
+
+    status: str
+    node: MathNode | None = None
+    latex: str = ""
+    fallback_text: str = ""
+    warnings: tuple[str, ...] = ()
+    unsupported_constructs: tuple[str, ...] = ()
+    diagnostics: tuple[str, ...] = ()
+    source_references: tuple[str, ...] = ()
+    transformation_ids: tuple[str, ...] = ()
+    tokens: tuple[dict[str, object], ...] = ()
+    token_ownership: tuple[dict[str, object], ...] = ()
+    token_dispositions: tuple[dict[str, object], ...] = ()
+    accounting: dict[str, object] | None = None
+
+    def __post_init__(self) -> None:
+        if self.status not in _STATUS_VALUES:
+            raise ValueError(f"unsupported math reconstruction status: {self.status!r}")
+        object.__setattr__(self, "warnings", _ordered_unique(self.warnings))
+        object.__setattr__(self, "unsupported_constructs",
+                           _ordered_unique(self.unsupported_constructs))
+        object.__setattr__(self, "diagnostics", _ordered_unique(self.diagnostics))
+        object.__setattr__(self, "source_references",
+                           _ordered_unique(self.source_references))
+        object.__setattr__(self, "transformation_ids",
+                           _ordered_unique(self.transformation_ids))
+
+    def to_dict(self) -> dict[str, object]:
+        """Return deterministic, JSON-compatible reconstruction evidence."""
+        result = {
+            "diagnostics": list(self.diagnostics),
+            "fallback_text": self.fallback_text,
+            "latex": self.latex,
+            "node": self.node.to_dict() if self.node is not None else None,
+            "source_references": list(self.source_references),
+            "status": self.status,
+            "token_ownership": [dict(row) for row in self.token_ownership],
+            "token_dispositions": [dict(row) for row in self.token_dispositions],
+            "tokens": [dict(token) for token in self.tokens],
+            "transformation_ids": list(self.transformation_ids),
+            "unsupported_constructs": list(self.unsupported_constructs),
+            "warnings": list(self.warnings),
+        }
+        result["accounting"] = _json_value(self.accounting or {})
+        return result
+
+    def to_json(self) -> str:
+        """Return canonical JSON suitable for stable evidence comparisons."""
+        return json.dumps(self.to_dict(), ensure_ascii=False, sort_keys=True,
+                          separators=(",", ":"))
+
+
+def reconstruct_equation(
+    tokens: list[MathToken] | tuple[MathToken, ...],
+    bars=(),
+    *,
+    fallback_text: str = "",
+    status: str | MathReconstructionStatus | None = None,
+    warnings=(),
+    unsupported_constructs=(),
+    diagnostics=(),
+    source_references=(),
+    transformation_ids=(),
+    max_depth: int | None = None,
+) -> MathReconstructionResult:
+    """Parse once and retain an explicit outcome plus source ownership.
+
+    ``status`` is an analyst/provider assertion for cases such as unsupported
+    constructs or extraction failure. Without one, this function derives only
+    the narrow statuses supported by the existing parser result.
+    """
+    token_tuple = tuple(tokens)
+    duplicate_indexes = set(_deduplicated_indexes(token_tuple))
+    requested_status = status.value if isinstance(status, MathReconstructionStatus) else status
+    if requested_status is None:
+        unsupported = sorted({
+            glyph
+            for token in token_tuple
+            for glyph in (token.text or "")
+            if glyph in _UNSUPPORTED_GLYPHS
+        })
+        if unsupported:
+            requested_status = MathReconstructionStatus.UNSUPPORTED.value
+            unsupported_constructs = (*unsupported_constructs, *unsupported)
+            diagnostics = (*diagnostics, "unsupported-advanced-glyph")
+    if requested_status in {
+        MathReconstructionStatus.EXTRACTION_FAILURE.value,
+        MathReconstructionStatus.UNSUPPORTED.value,
+        MathReconstructionStatus.UNRESOLVED.value,
+        MathReconstructionStatus.PRESERVED_UNRESOLVED.value,
+    }:
+        node = None
+    else:
+        try:
+            node = parse_equation(list(token_tuple), bars=bars)
+        except Exception as exc:  # noqa: BLE001 - preserve parser failure explicitly
+            node = None
+            requested_status = MathReconstructionStatus.EXTRACTION_FAILURE.value
+            diagnostics = (*diagnostics, type(exc).__name__)
+    if node is not None and max_depth is not None and _node_depth(node) > max_depth:
+        diagnostics = (*diagnostics, "math_depth_limit_exceeded")
+        node = None
+        if requested_status not in {
+            MathReconstructionStatus.EXTRACTION_FAILURE.value,
+            MathReconstructionStatus.UNSUPPORTED.value,
+        }:
+            requested_status = MathReconstructionStatus.PRESERVED_UNRESOLVED.value
+    if node is not None:
+        structural_findings = node.validate_structure()
+        if structural_findings:
+            diagnostics = (*diagnostics, *structural_findings)
+            node = None
+            if requested_status not in {
+                MathReconstructionStatus.EXTRACTION_FAILURE.value,
+                MathReconstructionStatus.UNSUPPORTED.value,
+            }:
+                requested_status = MathReconstructionStatus.PRESERVED_UNRESOLVED.value
+
+    represented_indexes: tuple[int, ...] = ()
+    if node is not None:
+        represented_indexes = _annotate_tree(node, token_tuple)
+    represented = set(represented_indexes)
+    excluded = set(duplicate_indexes)
+    for index, token in enumerate(token_tuple):
+        if not (token.text or "").strip():
+            excluded.add(index)
+    unresolved = set(range(len(token_tuple))) - represented - excluded
+    token_dispositions = tuple(
+        {
+            "token_index": index,
+            "disposition": (
+                "represented" if index in represented
+                else "excluded" if index in excluded
+                else "unresolved"
+            ),
+            "reason": (
+                "parser_node_ownership" if index in represented
+                else "duplicate_or_whitespace" if index in excluded
+                else "no_parser_node_owner"
+            ),
+        }
+        for index in range(len(token_tuple))
+    )
+    accounting = {
+        "input": list(range(len(token_tuple))),
+        "represented": sorted(represented),
+        "excluded": sorted(excluded),
+        "unresolved": sorted(unresolved),
+        "partition_valid": not (represented & excluded or represented & unresolved
+                                 or excluded & unresolved),
+    }
+    if unresolved and requested_status is None:
+        warnings = (*warnings, "unresolved-token-ownership")
+    if requested_status is None:
+        if node is None:
+            result_status = MathReconstructionStatus.PRESERVED_UNRESOLVED.value
+        elif unresolved:
+            result_status = MathReconstructionStatus.PARTIALLY_RECONSTRUCTED.value
+        elif warnings:
+            result_status = MathReconstructionStatus.RECONSTRUCTED_WITH_WARNINGS.value
+        else:
+            result_status = MathReconstructionStatus.RECONSTRUCTED.value
+    else:
+        result_status = requested_status
+
+    refs = _ordered_unique((*source_references,
+                            *(ref for token in token_tuple for ref in token.source_references)))
+    transforms = _ordered_unique((*transformation_ids,
+                                  *(item for token in token_tuple
+                                    for item in token.transformation_ids)))
+    serialized_tokens = tuple(token.to_dict(index) for index, token in enumerate(token_tuple))
+    return MathReconstructionResult(
+        status=result_status,
+        node=node,
+        latex=node.to_latex() if node is not None else "",
+        fallback_text=fallback_text,
+        warnings=tuple(warnings),
+        unsupported_constructs=tuple(unsupported_constructs),
+        diagnostics=tuple(diagnostics),
+        source_references=refs,
+        transformation_ids=transforms,
+        tokens=serialized_tokens,
+        token_ownership=_token_ownership(token_tuple),
+        token_dispositions=token_dispositions,
+        accounting=accounting,
+    )
+
+
+__all__ = [
+    "MathReconstructionResult",
+    "MathReconstructionStatus",
+    "reconstruct_equation",
+]

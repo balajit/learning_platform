@@ -1,0 +1,5 @@
+fast_nonserver: 1684/1763 tests collected (79 deselected) in 9.32s; warnings summary present
+all_nonserver: 1751/1763 tests collected (12 deselected) in 9.32s; warnings summary present
+server: 12/1763 tests collected (1751 deselected) in 9.32s; warnings summary present
+focused_ocr: 3 tests collected in 0.02s; warnings summary present; execution deferred by OCR sequencing decision
+focused_table_status: 69 tests collected in 0.06s; warnings summary present

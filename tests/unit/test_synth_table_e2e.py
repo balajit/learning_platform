@@ -43,6 +43,8 @@ from learning_platform.pipeline.document.segment import (  # noqa: E402
     clear_furniture_cache,
     segment_page,
 )
+
+pytestmark = pytest.mark.e2e
 from textutil import node_full_text  # noqa: E402
 
 FIX = Path("tests/unit/fixtures")
