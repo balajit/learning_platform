@@ -280,9 +280,13 @@ The remediation is complete only when:
 
 ## 11. Gate F post-gate residual dispositions
 
-Gate F preserves the native/OCR lifecycle boundary: the native runner invokes `detect_page()` with no OCR provider, completes native capture/structure/verification/archive/completeness, and does not await downstream OCR. Gate F corrections strengthen census completeness, table failure classification, heuristic recovery semantics, enforceable resource boundaries, and source-flow referential integrity without making OCR a native prerequisite.
+Gate F preserves the native/OCR lifecycle boundary: the native runner invokes `detect_page()` with no OCR provider, completes native capture/structure/verification/archive/completeness, and does not await downstream OCR. OCR is deferred until native PDF processing is complete; it is a downstream stage and must not be required for native extraction certification, native archive completion, or native canonical output. Gate F corrections strengthen census completeness, table failure classification, heuristic recovery semantics, enforceable resource boundaries, and source-flow referential integrity without moving OCR into the native path. Any later OCR-derived canonical enrichment must be represented as a separate, explicitly linked downstream result and must not silently mutate or overwrite the native canonical record.
 
 F4 remains explicitly bounded where provider APIs materialize text/drawing collections before wrapper-level count checks. Gate F does not claim control over provider-internal allocation that the API does not expose.
+
+### Gate F execution evidence interpretation
+
+Most individual Gate F checks were executed serially. xdist was used only for final aggregate verification at the owner's request. Serial execution is the primary evidence for individual gate qualification; final xdist results are supplementary. Matching aggregate pass/skip/failure totals do not establish per-test equivalence. Do not rerun verified populations solely to resolve a documentation discrepancy; use the verified test reports as the source of truth and add targeted tests only for specific uncovered acceptance cases.
 
 ### Owner-directed F4 resource policy
 
