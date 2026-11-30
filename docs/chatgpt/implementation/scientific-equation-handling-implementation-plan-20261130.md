@@ -209,4 +209,5 @@ Each phase must update the implementation report, finding disposition, tests, ev
 - R1 chemistry parser correctness, R2 problem-graph integrity, R3 shared-symbol/rendering integrity, R4 production integration, and R5 fixture/source-coverage remediation are implemented in the current working tree.
 - Focused remediation populations passed 90 chemistry/equation tests, 6 graph tests, 31 rendering/contract tests, 41 production integration tests, and 32 fixture/source-coverage tests.
 - Full serial non-server qualification passed `1,843 passed, 9 skipped, 14 warnings`; PostgreSQL server qualification passed 12 tests; the parallel remediation subset passed 32 tests.
-- R6 remains open because this evidence was collected before the remediation changes were committed. Exact-HEAD rerun and final finding disposition are still required.
+- Exact-head qualification was rerun at `89d0881`: serial non-server `1,843 passed, 9 skipped, 14 warnings`, PostgreSQL server `12 passed`, and parallel remediation subset `32 passed`.
+- R6 remains incomplete: actual downstream renderer configuration/safety and canonical/API/archive consumer integration are not independently evidenced. Final disposition remains NOT APPROVED FOR FEATURE CLOSURE OR MERGE.

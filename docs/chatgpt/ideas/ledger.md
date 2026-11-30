@@ -384,6 +384,14 @@ M5 authorized qualification is complete for the committed implementation. Target
 
 R1–R5 remediation is implemented and qualified in the working tree. Focused populations passed 90 chemistry/equation tests, 6 graph tests, 31 rendering/contract tests, 41 production integration tests, and 32 fixture/source-coverage tests; the full serial non-server suite passed 1,843 tests with 9 skips and 14 warnings; PostgreSQL server tests passed 12 tests; and the parallel remediation subset passed 32 tests. R6 remains open until the changes are committed and the same evidence is rerun at the exact final HEAD.
 
+## 2026-11-30 — R6 exact-head qualification status
+
+Exact-head qualification at `89d0881` passed 1,843 serial non-server tests, 12 PostgreSQL server tests, and 32 parallel remediation tests. R6 remains incomplete because the actual downstream renderer configuration/safety boundary and canonical/API/archive consumer integration are not independently evidenced. The review disposition remains **NOT APPROVED FOR FEATURE CLOSURE OR MERGE**.
+
+## 2026-11-30 — Sibling canonical/API/archive verification
+
+Sibling verification confirmed EquationItem schema/API serialization, direct SQLite EquationItem save/reload, frontend API mapping, KaTeX rendering, and focused frontend lesson-content tests (`4 passed`). The backend consumer population reached `52 passed, 2 failed`, with the remaining failure unrelated to equation persistence; the frontend full suite/build retain unrelated failures. End-to-end canonical/API/archive qualification remains incomplete.
+
 ## 2026-11-30 — Gate F final adversarial closure review
 
 Final review disposition: **CLOSED WITH BOUNDED EXCEPTION**. F1–F7 are supported by implementation and test evidence; F4 retains the owner-approved PyMuPDF provider-materialization limitation. Native PDF processing remains OCR-independent. Implementation qualification is tied to `341b225`; later commits are documentation/evidence reconciliation only.
