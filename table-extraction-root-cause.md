@@ -56,3 +56,13 @@ Before remediation, the relevant existing tests executed successfully but did no
 ## Evidence boundary
 
 The diagnostic artifact intentionally records the baseline source geometry and intermediate structures. Generated HTML remains an inspection output and is not a committed regression fixture.
+
+## Follow-up review findings (2026-11-30)
+
+The DD/FF root cause remains the post-cleanup mismatch between `MatrixedGroup.grid_rows` and line `grid_row` stamps. The committed fix addresses that reproduced defect. A subsequent source review identified broader risks that are separate from the original mismatch:
+
+- **RV-08 (P1):** `segment.py` still contains a first-row deletion rule based on one populated cell in row one and at least two in row two. This can misclassify legitimate sparse data or section rows. Cell occupancy is not structural evidence.
+- **RV-09 (P1):** the vertical-extent constraint in `table_builder.py` limits recovery but does not prove source ownership, particularly for unframed tables, captions, and annotations.
+- **RV-10 (P1):** uniqueness among retained matrixed lines does not prove that every original source line has exactly one final canonical/flow/unresolved/failure disposition.
+
+These findings do not change the DD/FF diagnosis or negate its fixture-specific correction. They define the additional adversarial conditions required before generalizing the fix to arbitrary table shapes. Full acceptance criteria are in `docs/chatgpt/designs/table-structure-reconstruction-gap-review-20261129.md` §12 and `table-extraction-remediation.md`.
