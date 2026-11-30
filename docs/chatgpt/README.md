@@ -5,3 +5,4 @@ designs/  for the design documents
 architecture/ for the architecture specifications
 samplecode/   for the code samples.
 ideas/   for a ledger of ideas thoughts discussed.
+implementation/ requirements and coding-agent handoffs
