@@ -12,7 +12,8 @@
     "warnings": 7,
     "failed": 0,
     "raw_output": "verification/fixtures/phase4/gate_f_20261130/focused_current.txt",
-    "sha256": "07f9aee387a913a9e86f3f0ed43a88e92a96e5c9c11329211eaf67cdd37eb8e7"
+    "sha256": "07f9aee387a913a9e86f3f0ed43a88e92a96e5c9c11329211eaf67cdd37eb8e7",
+    "report_reconciliation": "283 passed / 1 skipped is the count recorded in the verified focused report and validation report; the prior 294 entry in docs/chatgpt/ideas/ledger.md was stale and is corrected."
   },
   "full_working_tree": {
     "passed": 1823,
@@ -22,7 +23,8 @@
     "duration_seconds": 318.95,
     "raw_output": "verification/fixtures/phase4/gate_f_20261130/full_serial_current.txt",
     "environment": "verification/fixtures/phase4/gate_f_20261130/environment.txt",
-    "sha256": "fae417bedfe29cb794a088a7da23ea7761ec895cf4adc432df9aba33fa84e2cf"
+    "sha256": "fae417bedfe29cb794a088a7da23ea7761ec895cf4adc432df9aba33fa84e2cf",
+    "execution_phase": "final_aggregate_serial_verification"
   },
   "full_xdist": {
     "passed": 1823,
@@ -32,7 +34,8 @@
     "workers": 2,
     "duration_seconds": 176.85,
     "raw_output": "verification/fixtures/phase4/gate_f_20261130/full_xdist_current.txt",
-    "sha256": "ae3e423b94343ff739cb19af98c3f16ce115e2faa3ee13b90ec8e6ef50b0c8a2"
+    "sha256": "ae3e423b94343ff739cb19af98c3f16ce115e2faa3ee13b90ec8e6ef50b0c8a2",
+    "execution_phase": "final_aggregate_verification_only"
   },
   "full_xdist_final": {
     "passed": 1823,
@@ -42,13 +45,24 @@
     "workers": 2,
     "duration_seconds": 176.22,
     "raw_output": "verification/fixtures/phase4/gate_f_20261130/full_xdist_final.txt",
-    "sha256": "51cd8f99daa212793ef5f991690b4565b46aa93cf5f92f68be9728ae1d99f736"
+    "sha256": "51cd8f99daa212793ef5f991690b4565b46aa93cf5f92f68be9728ae1d99f736",
+    "execution_phase": "final_aggregate_verification_only"
   },
   "serial_xdist_equivalence": {
-    "status": "pass_skip_failure_population_equivalent",
-    "serial": {"passed": 1823, "skipped": 9, "failed": 0},
-    "xdist": {"passed": 1823, "skipped": 9, "failed": 0},
-    "warning_count_differs": true
+    "status": "aggregate_counts_match_only",
+    "serial": {
+      "passed": 1823,
+      "skipped": 9,
+      "failed": 0
+    },
+    "xdist": {
+      "passed": 1823,
+      "skipped": 9,
+      "failed": 0
+    },
+    "warning_count_differs": true,
+    "per_test_equivalence_claimed": false,
+    "note": "Matching aggregate counts do not establish per-test outcome equivalence. xdist was used only for final verification, not as the routine individual-gate execution mode."
   },
   "prechange_focused_baseline": {
     "passed": 264,
@@ -65,5 +79,10 @@
     "F6": "VERIFIED_DEFERRED_OCR_BOUNDARY",
     "F7": "VERIFIED_NATIVE_CONFIGURATION_BOUNDED_OCR_SCOPE"
   },
-  "next_action": "Push Gate F commits and retain F4 owner-approved exception"
+  "next_action": "Luna: reconcile documentation/evidence provenance and verify F1/F2 coverage; do not rerun verified test populations solely to resolve the historical count discrepancy.",
+  "execution_strategy": {
+    "individual_gate_execution": "Most individual Gate F checks were executed serially.",
+    "xdist_timing": "xdist was introduced only for final aggregate verification, at the owner's request.",
+    "interpretation": "Serial gate runs are primary qualification evidence; final xdist runs are supplementary execution-mode verification."
+  }
 }
