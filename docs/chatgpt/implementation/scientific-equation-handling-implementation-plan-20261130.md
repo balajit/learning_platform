@@ -212,6 +212,10 @@ Each phase must update the implementation report, finding disposition, tests, ev
 - Exact-head qualification was rerun at `89d0881`: serial non-server `1,843 passed, 9 skipped, 14 warnings`, PostgreSQL server `12 passed`, and parallel remediation subset `32 passed`.
 - R6 remains incomplete: actual downstream renderer configuration/safety and canonical/API/archive consumer integration are not independently evidenced. Final disposition remains NOT APPROVED FOR FEATURE CLOSURE OR MERGE.
 
+## 12. EQ-R20–EQ-R23 remediation execution
+
+The current working tree implements source-backed worked-problem boundaries, inline equation references, conservative no-digit chemistry classification, malformed LaTeX environment-command rejection, direct parser/validator regressions, native-PDF-to-canonical/archive reload coverage, and deterministic M6 digest/outcome reconciliation. The focused remediation population passes 112 tests, including the native public-path test. Current serial-only exact-working-tree qualification passes 1,855 non-server tests with 9 skips and 14 warnings; PostgreSQL server qualification passes 12 tests. Parallel qualification is intentionally excluded by owner direction; sibling-consumer reconciliation and final closure review remain pending.
+
 
 ## 11. Follow-up review at commit 8259bdc — closure status supersession
 

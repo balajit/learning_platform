@@ -91,6 +91,32 @@ def test_invalid_elements_and_zero_coefficients_are_unresolved() -> None:
         assert formula.status == "unresolved"
 
 
+def test_empty_groups_and_hydrate_components_are_rejected() -> None:
+    for source in (
+        "()", "[]", "(())", "([ ])", "2()",
+        "H2O·0NaCl", "H2O.0NaCl", "·H2O", "H2O·", "H2O··NaCl",
+    ):
+        formula = parse_formula(source)
+        assert formula.status == "unresolved", source
+        assert formula.diagnostics
+
+
+def test_formula_multiplier_bounds_and_valid_neighbors() -> None:
+    assert parse_formula("H2O·5H2O").status == "parsed"
+    assert parse_formula("H2O·1000000NaCl").status == "parsed"
+    for source in ("H2O·1000001NaCl", "H2O·0NaCl", "2()"):
+        assert parse_formula(source).status == "unresolved"
+
+
+def test_empty_reaction_participants_cannot_validate() -> None:
+    reaction = parse_reaction("() → ()")
+    validation = validate_reaction(reaction)
+
+    assert reaction.status == "unresolved"
+    assert validation.status == "indeterminate"
+    assert any(item.startswith("unresolved-participant:") for item in reaction.diagnostics)
+
+
 def test_ascii_and_unicode_ionic_notation_is_deterministic() -> None:
     cases = {
         "Na+": (1, (("Na", 1),)),

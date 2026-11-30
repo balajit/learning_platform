@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 
@@ -43,10 +44,29 @@ def test_adhu_fixture_classifies_equation_text_and_container_ownership() -> None
     assert manifest["kind_counts"] == {
         "equation": 1633, "formula": 229, "mixed_content": 124,
     }
-    assert manifest["verification"]["passed"] == 30
     assert manifest["verification"]["json_validation"] == "passed"
+    assert manifest["verification"]["command"].endswith(
+        "tests/unit/test_problem_graph.py"
+    )
+    assert hashlib.sha256(FIXTURE.read_bytes()).hexdigest() == (
+        manifest["verification"]["fixture_sha256"]
+    )
+    assert hashlib.sha256(COVERAGE.read_bytes()).hexdigest() == (
+        manifest["verification"]["source_coverage_sha256"]
+    )
     assert manifest["source_coverage_count"] == 247
     assert manifest["source_coverage_failed"] == 0
+    assert manifest["source_coverage_outcomes"] == {
+        "discovered": 247,
+        "attempted": 247,
+        "processed": 247,
+        "failed": 0,
+        "skipped": 0,
+    }
+    assert manifest["determinism"]["byte_stable_fixture"] is True
+    assert manifest["determinism"]["byte_stable_source_coverage"] is True
     assert len(coverage) == manifest["source_pdf_count"] == 247
     assert len({item["source"] for item in coverage}) == len(coverage)
+    assert all(set(item) == {"source", "status"} for item in coverage)
+    assert all(isinstance(item["source"], str) and item["source"] for item in coverage)
     assert {item["status"] for item in coverage} == {"processed"}

@@ -7,11 +7,24 @@ repairs source material.
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
+
+
+_BOUNDARY_HEADING_RE = re.compile(
+    r"^(?:worked\s+)?(?:example|problem|solution)"
+    r"(?:\s+(?:[A-Za-z]|\d+))?\s*[:.)-]?\s*$",
+    re.IGNORECASE,
+)
+_BOUNDARY_LABEL_RE = re.compile(
+    r"^(?:worked\s+)?(?:example|problem|solution)\s+(?:[A-Za-z]|\d+)"
+    r"\s*[:.)-]\s+",
+    re.IGNORECASE,
+)
 
 
 def _unique(values: tuple[str, ...] | list[str]) -> tuple[str, ...]:
@@ -21,6 +34,134 @@ def _unique(values: tuple[str, ...] | list[str]) -> tuple[str, ...]:
         if value and value not in result:
             result.append(value)
     return tuple(result)
+
+
+def _node_text(node: Mapping[str, Any]) -> str:
+    content = node.get("content") or {}
+    if content.get("type") == "equation":
+        return str(content.get("latex") or "")
+    text = content.get("text") or ""
+    if isinstance(text, dict):
+        return "".join(str(run.get("text", "")) for run in text.get("runs", ()))
+    return str(text)
+
+
+def _node_references(node: Mapping[str, Any]) -> tuple[str, ...]:
+    references: list[str] = []
+    metadata = node.get("metadata") or {}
+    for key in ("source_references", "extraction_source_references"):
+        references.extend(str(item) for item in metadata.get(key, ()) or ())
+    content = node.get("content") or {}
+    text = content.get("text") or {}
+    if isinstance(text, dict):
+        for run in text.get("runs", ()) or ():
+            references.extend(
+                str(item)
+                for item in (run.get("metadata") or {}).get("source_references", ()) or ()
+            )
+    return _unique(references)
+
+
+def _inline_equation_references(node: Mapping[str, Any]) -> tuple[str, ...]:
+    content = node.get("content") or {}
+    text = content.get("text") or {}
+    if not isinstance(text, dict):
+        return ()
+    references: list[str] = []
+    for index, run in enumerate(text.get("runs", ()) or ()):
+        metadata = run.get("metadata") or {}
+        if not metadata.get("math"):
+            continue
+        references.append(f"{node.get('id', 'node')}:inline-equation:{index}")
+    return tuple(references)
+
+
+def problem_boundary_marker(node: Mapping[str, Any]) -> str | None:
+    """Return an explicit source marker, never an incidental keyword match.
+
+    Headings are structural evidence. Paragraph labels are accepted only when
+    they begin with a numbered/lettered problem marker and a delimiter. Plain
+    prose containing words such as ``finding`` or ``solution`` is not a
+    boundary signal.
+    """
+    content_type = (node.get("content") or {}).get("type")
+    text = " ".join(_node_text(node).split())
+    if content_type == "heading" and _BOUNDARY_HEADING_RE.fullmatch(text):
+        return text.casefold()
+    if content_type == "paragraph" and _BOUNDARY_LABEL_RE.match(text):
+        return text.split(":", 1)[0].strip().casefold()
+    return None
+
+
+def source_backed_problem_groups(
+    nodes: list[dict],
+) -> tuple[tuple[str, tuple[dict, ...]], ...]:
+    """Group only content inside explicit, ownership-compatible boundaries.
+
+    A marker starts a problem scope and the next heading, explicit marker,
+    table/figure, column change, or large vertical gap closes it. This is a
+    conservative association contract: unsupported or ambiguous content is
+    left as ordinary canonical content instead of being assigned to a graph.
+    """
+    groups: list[tuple[str, tuple[dict, ...]]] = []
+    current_id: str | None = None
+    current: list[dict] = []
+    current_column: object = None
+    last_bottom: float | None = None
+
+    def finish() -> None:
+        nonlocal current_id, current, current_column, last_bottom
+        if current_id is not None:
+            equation_present = any(
+                (node.get("content") or {}).get("type") == "equation"
+                or _inline_equation_references(node)
+                for node in current
+            )
+            if equation_present and len(current) > 1:
+                groups.append((current_id, tuple(current)))
+        current_id = None
+        current = []
+        current_column = None
+        last_bottom = None
+
+    for node in nodes:
+        content_type = (node.get("content") or {}).get("type")
+        marker = problem_boundary_marker(node)
+        if marker is not None:
+            finish()
+            current_id = f"problem:{node.get('page', 0)}:{node.get('id', marker)}"
+            current = [node]
+            current_column = node.get("column_no")
+            node.setdefault("metadata", {})["problem_boundary"] = {
+                "id": current_id,
+                "marker": marker,
+                "evidence": list(_node_references(node)),
+            }
+            last_bottom = float((node.get("bbox") or {}).get("y", 0.0)) + float(
+                (node.get("bbox") or {}).get("height", 0.0)
+            )
+            continue
+        if current_id is None:
+            continue
+        if content_type in {"heading", "figure", "table"}:
+            finish()
+            continue
+        if node.get("column_no") != current_column:
+            finish()
+            continue
+        bbox = node.get("bbox") or {}
+        top = float(bbox.get("y", 0.0))
+        if last_bottom is not None and top - last_bottom > 96.0:
+            finish()
+            continue
+        current.append(node)
+        node.setdefault("metadata", {})["problem_boundary"] = {
+            "id": current_id,
+            "evidence": list(_node_references(node)),
+        }
+        last_bottom = top + float(bbox.get("height", 0.0))
+    finish()
+    return tuple(groups)
 
 
 @dataclass(frozen=True, slots=True)

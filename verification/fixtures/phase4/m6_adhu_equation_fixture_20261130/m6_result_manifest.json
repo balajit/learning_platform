@@ -22,14 +22,16 @@
   },
   "verification": {
     "command": "pytest -o addopts='' -q tests/unit/test_adhu_equation_fixture.py tests/unit/test_math_contracts.py tests/unit/test_chemistry_profile.py tests/unit/test_problem_graph.py",
-    "passed": 30,
+    "passed": 35,
     "warnings": 1,
-    "json_validation": "passed"
+    "json_validation": "passed",
+    "fixture_sha256": "fe192fa66a718dc482186e06b3b2aece1d2e9c6a447992e4ce5141c81cd11ea2",
+    "source_coverage_sha256": "cceea5078e6d7854d197adfc946107c3763864a56b83c65c6fb184b3a33b91cf"
   },
   "boundaries": [
     "Source PDFs were scanned read-only and were not copied into the repository.",
-    "No production implementation code was changed.",
-    "Remaining gates and new domain behavior remain out of scope."
+    "The equation fixture contains no source paths, page numbers, or hashes.",
+    "Domain behavior and native integration are qualified separately from M6 capture evidence."
   ],
   "kind_counts": {
     "equation": 1633,
@@ -38,5 +40,18 @@
   },
   "source_coverage": "verification/fixtures/phase4/m6_adhu_equation_fixture_20261130/m6_source_coverage.json",
   "source_coverage_count": 247,
-  "source_coverage_failed": 0
+  "source_coverage_failed": 0,
+  "source_coverage_outcomes": {
+    "discovered": 247,
+    "attempted": 247,
+    "processed": 247,
+    "failed": 0,
+    "skipped": 0
+  },
+  "determinism": {
+    "algorithm": "sha256",
+    "reconciliation_command": "pytest -o addopts='' -q tests/unit/test_adhu_equation_fixture.py",
+    "byte_stable_fixture": true,
+    "byte_stable_source_coverage": true
+  }
 }

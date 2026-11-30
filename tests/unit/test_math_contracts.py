@@ -208,6 +208,34 @@ def test_renderer_allowlist_and_mathml_projection_fail_closed() -> None:
                                                        MathNode(kind="atom", text="2")])) is None
 
 
+def test_latex_environment_syntax_is_validated_before_pairing() -> None:
+    malformed = {
+        r"\begin matrix": "malformed-environment:begin",
+        r"\begin{matrix": "malformed-environment:begin",
+        r"\end matrix": "malformed-environment:end",
+        r"\begin{}": "malformed-environment-name",
+        r"\begin{matrix}{extra}": "malformed-environment-extra-argument",
+    }
+    for source, diagnostic in malformed.items():
+        result = validate_latex_projection(source)
+        assert result["status"] == "invalid", source
+        assert diagnostic in result["diagnostics"]
+
+
+def test_latex_environment_pairing_and_nesting_are_ordered() -> None:
+    assert validate_latex_projection(
+        r"\begin{aligned}\begin{matrix}x\end{matrix}\end{aligned}"
+    )["status"] == "valid"
+    for source in (
+        r"\begin{matrix}x",
+        r"\end{matrix}x",
+        r"\begin{aligned}x\end{matrix}",
+        r"\begin{aligned}\begin{matrix}x\end{aligned}\end{matrix}",
+    ):
+        result = validate_latex_projection(source)
+        assert result["status"] == "invalid", source
+
+
 def test_math_node_and_nesting_limits_are_reported_separately() -> None:
     result = reconstruct_equation(
         (

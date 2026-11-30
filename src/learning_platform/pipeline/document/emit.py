@@ -43,6 +43,8 @@ from learning_platform.pipeline.document.models import (
 from learning_platform.pipeline.document.problem_graph import (
     ProblemStep,
     build_problem_solution,
+    problem_boundary_marker,
+    source_backed_problem_groups,
 )
 from learning_platform.pipeline.document.profile import (
     DEGENERATE_MED_H_PT,
@@ -306,8 +308,32 @@ def emit_nodes(layout: PageLayout) -> list[dict]:
                     continue
                 text = "\n".join(ln.text for ln in block.lines).strip()
                 if text:
-                    nodes.append(_paragraph_node(layout, block, group, False, order, text=text, column_no=ci))
-                    order += 1
+                    explicit_markers = [
+                        line for line in block.lines
+                        if problem_boundary_marker({
+                            "content": {"type": "paragraph", "text": line.text},
+                        }) is not None
+                    ]
+                    if len(explicit_markers) > 1:
+                        # A single source block may contain multiple explicit
+                        # example labels. Split only at those source-backed
+                        # labels; never split ordinary prose heuristically.
+                        for line in block.lines:
+                            single = block.model_copy(update={
+                                "lines": [line],
+                                "bbox": line.bbox,
+                            })
+                            nodes.append(_paragraph_node(
+                                layout, single, group, False, order,
+                                text=line.text, column_no=ci,
+                            ))
+                            order += 1
+                    else:
+                        nodes.append(_paragraph_node(
+                            layout, block, group, False, order,
+                            text=text, column_no=ci,
+                        ))
+                        order += 1
     _assign_layout_rows(layout.page_no, nodes, layout.grid_med_h or DEGENERATE_MED_H_PT)
     _order_nodes_by_row(nodes)
     _group_figure_neighbors(nodes)
@@ -337,44 +363,40 @@ def emit_nodes(layout: PageLayout) -> list[dict]:
 
 
 def _attach_problem_solution_metadata(nodes: list[dict]) -> None:
-    """Attach observed, relationship-free problem steps to the first content node."""
-    groups: dict[str, list[tuple[int, dict]]] = {}
-    for index, node in enumerate(nodes):
-        content = node.get("content", {})
-        if content.get("type") not in {"paragraph", "equation"}:
-            continue
-        group = str(node.get("metadata", {}).get("block_group") or f"node-{index}")
-        groups.setdefault(group, []).append((index, node))
-    for group_nodes in groups.values():
-        group_text = " ".join(
-            str(node.get("content", {}).get("text")
-                or node.get("content", {}).get("latex") or "")
-            for _, node in group_nodes
-        ).casefold()
-        if not any(marker in group_text for marker in (
-            "example", "worked", "solution", "given", "find", "calculate",
-            "solve", "substitute", "therefore",
-        )):
-            continue
+    """Attach graphs only to explicit source-backed worked-problem groups."""
+    for boundary_id, group_nodes in source_backed_problem_groups(nodes):
         steps: list[ProblemStep] = []
-        for index, node in group_nodes:
+        for index, node in enumerate(group_nodes):
             content = node.get("content", {})
             metadata = node.get("metadata", {})
-            references = tuple(metadata.get("source_references", ()) or ())
+            references = tuple(
+                metadata.get("extraction_source_references", ())
+                or metadata.get("source_references", ())
+                or ()
+            )
+            inline_references = tuple(
+                str(item)
+                for item in metadata.get("inline_equation_references", ()) or ()
+            )
+            equation_references = inline_references
+            if content.get("type") == "equation" and node.get("id"):
+                equation_references = (str(node["id"]),)
             steps.append(ProblemStep(
                 step_id=str(node.get("id") or f"emitted-step-{index}"),
-                order=index,
+                order=int(node.get("seq", index) or index),
                 kind="equation" if content.get("type") == "equation" else "prose",
                 source_references=references,
-                equation_references=(str(node["id"]),)
-                if content.get("type") == "equation" and node.get("id") else (),
+                prose_references=references if content.get("type") != "equation" else (),
+                equation_references=equation_references,
                 content=str(content.get("latex") or content.get("text") or ""),
                 status="observed" if references else "unresolved",
                 diagnostics=() if references else ("missing-source-reference",),
             ))
         if steps:
             solution = build_problem_solution(steps)
-            group_nodes[0][1].setdefault("metadata", {})["problem_solution"] = solution.to_dict()
+            anchor = group_nodes[0]
+            anchor.setdefault("metadata", {})["problem_solution"] = solution.to_dict()
+            anchor["metadata"]["problem_boundary_id"] = boundary_id
 
 
 def _block_provenance(block: Block) -> tuple[list[str], list[str]]:
@@ -416,7 +438,7 @@ def _attach_extraction_provenance(
                 visit(child)
 
     visit(node.get("content", {}))
-    if fallback is not None:
+    if fallback is not None and not references:
         references.extend(reference for reference in fallback[0]
                           if reference not in references)
     if not transformations and fallback is not None:
@@ -2319,8 +2341,18 @@ def _paragraph_node(layout: PageLayout, block: Block, group: str, anchor: bool, 
     runs = _block_runs(block, sep="\n")
     if not body.strip() and not any(str(r.get("text", "")).strip() for r in runs):
         body = ""
+    node_id = _new_id(f"p{layout.page_no}:{group}:paragraph:{order}")
+    inline_refs = tuple(
+        f"{node_id}:inline-equation:{index}"
+        for index, run in enumerate(runs)
+        if (run.get("metadata") or {}).get("math")
+    )
+    metadata = _base_meta(group, anchor, order, block.kind, block.role_confidence,
+                          ocr=_is_ocr_block(block))
+    if inline_refs:
+        metadata["inline_equation_references"] = list(inline_refs)
     return {
-        "id": _new_id(f"p{layout.page_no}:{group}:paragraph:{order}"),
+        "id": node_id,
         "parent_id": None,
         "children": [],
         "content": {"type": "paragraph", "text": {"runs": runs},
@@ -2332,8 +2364,7 @@ def _paragraph_node(layout: PageLayout, block: Block, group: str, anchor: bool, 
         "bbox": _bbox_tuple(block.bbox),
         "style": None,
         "level": 0,
-        "metadata": _base_meta(group, anchor, order, block.kind, block.role_confidence,
-                               ocr=_is_ocr_block(block)),
+        "metadata": metadata,
     }
 
 
@@ -2753,8 +2784,15 @@ def _emit_merged_paragraph(head, w, latex, ln, layout, group, order,
             return order
         _pb = Block(kind=BlockKind.PROSE, lines=[ln], bbox=ln.bbox)
         _node = _paragraph_node(layout, _pb, group, False, order,
-                                column_no=column_no)
+                                 column_no=column_no)
         _node["content"]["text"] = {"runs": _hruns}
+        inline_refs = [
+            f"{_node['id']}:inline-equation:{index}"
+            for index, run in enumerate(_hruns)
+            if (run.get("metadata") or {}).get("math")
+        ]
+        if inline_refs:
+            _node["metadata"]["inline_equation_references"] = inline_refs
         nodes.append(_node)
         return order + 1
     except Exception:  # noqa: BLE001 — never blocks emit
@@ -2845,7 +2883,8 @@ def _math_reconstruction_result(ln):
         else:
             formula = parse_formula(source_text)
             if (formula.status == "parsed" and (
-                    len(formula.elements) > 1
+                    (len(formula.elements) > 1
+                     and any(char.islower() for char in source_text))
                     or formula.charge is not None
                     or formula.phase is not None
                     or any(char.isdigit() for char in source_text)

@@ -101,6 +101,9 @@ class PhysicsExpressionProfile:
 def validate_latex_projection(latex: str) -> dict[str, object]:
     """Perform bounded, non-executing validation of generated LaTeX syntax."""
     value = str(latex or "")
+    environment_events, environment_error = _latex_environment_events(value)
+    if environment_error is not None:
+        return {"status": "invalid", "diagnostics": [environment_error]}
     depth = 0
     for character in value:
         if character == "{":
@@ -137,7 +140,6 @@ def validate_latex_projection(latex: str) -> dict[str, object]:
             "status": "invalid",
             "diagnostics": [f"unsupported-command:{item}" for item in unsupported],
         }
-    environment_events = re.findall(r"\\(begin|end)\{([^{}]+)\}", value)
     allowed_environments = {"aligned", "cases", "matrix", "vmatrix", "system"}
     if any(name not in allowed_environments for _, name in environment_events):
         return {"status": "invalid", "diagnostics": ["unsupported-environment"]}
@@ -150,6 +152,40 @@ def validate_latex_projection(latex: str) -> dict[str, object]:
     if stack:
         return {"status": "invalid", "diagnostics": ["unbalanced-environment"]}
     return {"status": "valid", "diagnostics": []}
+
+
+def _latex_environment_events(
+    value: str,
+) -> tuple[list[tuple[str, str]], str | None]:
+    """Tokenize begin/end commands before validating their arguments.
+
+    A command-shaped ``\\begin`` or ``\\end`` is never allowed to disappear
+    merely because its argument is malformed. This scanner is intentionally
+    bounded and non-executing; it validates syntax only.
+    """
+    events: list[tuple[str, str]] = []
+    command_re = re.compile(r"(?<!\\)\\(begin|end)\b")
+    cursor = 0
+    for match in command_re.finditer(value):
+        if match.start() < cursor:
+            continue
+        index = match.end()
+        while index < len(value) and value[index].isspace():
+            index += 1
+        if index >= len(value) or value[index] != "{":
+            return [], f"malformed-environment:{match.group(1)}"
+        close = value.find("}", index + 1)
+        if close < 0:
+            return [], f"malformed-environment:{match.group(1)}"
+        name = value[index + 1:close]
+        if not name or not re.fullmatch(r"[A-Za-z][A-Za-z0-9*_-]*", name):
+            return [], "malformed-environment-name"
+        after = close + 1
+        if after < len(value) and value[after] == "{":
+            return [], "malformed-environment-extra-argument"
+        events.append((match.group(1), name))
+        cursor = after
+    return events, None
 
 
 def validate_mathml_projection(mathml: str | None) -> dict[str, object]:
