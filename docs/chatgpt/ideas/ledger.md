@@ -334,6 +334,10 @@ Native PDF processing remains independent of OCR; OCR is deferred until native P
 
 Owner approved accepting PyMuPDF provider-internal materialization as the bounded F4 platform limitation. Spatial partitioning and non-destructive derived-table semantics are required and implemented; no content-loss shortcut is authorized.
 
+## 2026-11-30 — Gate F final adversarial closure review
+
+Final review disposition: **CLOSED WITH BOUNDED EXCEPTION**. F1–F7 are supported by implementation and test evidence; F4 retains the owner-approved PyMuPDF provider-materialization limitation. Native PDF processing remains OCR-independent. Implementation qualification is tied to `341b225`; later commits are documentation/evidence reconciliation only.
+
 ## 2026-11-30 — Gate E current-head qualification result
 
 **Gate report:** `docs/chatgpt/validation/gate-e-pdf-extraction-integrity-validation-20261130.md`
