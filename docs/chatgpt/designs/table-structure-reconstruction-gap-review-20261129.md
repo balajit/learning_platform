@@ -125,3 +125,52 @@ The original design and historical P3/P4 records remain unchanged; this section 
 | TDR-10 | VERIFIED bounded qualification | Existing reference/optimized equivalence is preserved. New `tdr_scaling_manifest.json` records deterministic wall time, `tracemalloc` peak allocation, assignments, and resource refusal across small/medium/large cases. Absolute timing gates were not added. |
 
 The follow-up selection, source changes, evidence manifest, and documentation references are recorded in the working tree. This section does not claim R5, cross-platform, server, or project-wide qualification.
+
+
+## 10. Independent adversarial review of TDR implementation commit aad1029 — 2026-11-30
+
+**Reviewed commit:** `aad1029c9b3c5eab000866094412760d956b3a47`  
+**Parent:** `0c96a403f6d5b0d78c62075a3f8fe775e1b74b76`  
+**Branch:** `feat/pdf-extraction-integrity-reconstruction`  
+**Review basis:** committed source, tests, manifests, fixture matrix, plans, and ledgers. This was a source/evidence review; tests were not executed independently during this review.
+
+### Review disposition
+
+**PARTIAL — the commit is valid and materially advances the design, but the report's overall COMPLETE disposition and several VERIFIED labels are not supported by the committed tests.**
+
+The commit changes 20 files (1,288 additions, 74 deletions) and is present at the branch head. The following findings require remediation or narrower qualification.
+
+| Finding | Severity | Affected TDR | Finding and evidence | Required closure |
+|---|---|---|---|---|
+| TDR-RV-01 | P1 | TDR-01 | `test_real_pdf_production_path_fuses_distinct_detector_observations` copies one accepted observation, changes its candidate ID and strategy label to `text-alignment`, and submits the copy beside the original. This proves that the production seam carries two differently labelled observations, not that independent detector implementations produce and contribute independently derived evidence. | Exercise actual independent detector paths against the same real PDF. Assert each detector's independently generated boundaries, methods, source references, and candidate identity before fusion; then assert agreement, hybrid, and conflict outcomes without cloning or relabelling an observation. |
+| TDR-RV-02 | P1 | TDR-02 | `test_real_pdf_borderless_wrapped_table_pipeline` invokes `segment_page`, `detect_page`, `resolve_page`, and `emit_nodes` directly. It does not invoke `capture_page` or `verify_completeness`. The test therefore does not prove the required capture-to-completeness path. | Add a real-PDF test traversing capture, segmentation, detection, resolution, topology, canonical emission, document source accounting, and completeness. Assert no stroked/vector table evidence, independent row/column evidence, source ownership, canonical output, and final completeness disposition. |
+| TDR-RV-03 | P1 | TDR-03 | The wrapped text in the same borderless fixture follows the first visual row `alpha / 10 / 25`; the expected output puts `alpha\nwrapped description line` in the table headers. The fixture demonstrates a wrapped header, not a multi-line data-row description whose quantity and price remain on that logical row. | Add a fixture with a preceding header and a distinct data row containing a wrapped description plus quantity and price. Assert the description continuation is owned by that data-row cell, quantity/price remain on the same row, logical row count is correct, and no phantom row or duplicate text is emitted. |
+| TDR-RV-04 | P1 | TDR-04 | The new `verify_completeness` hook is optional: the production call in `structure.py` does not pass `source_atom_inventory` or `document_flow`. `inventory_from_document_extraction` is not wired into that production call. The new test validates the standalone helper, but its completeness assertion permits either `CERTIFIED` or `NOT_CERTIFIED` and only checks that no flow finding exists. The borderless test constructs arbitrary atom IDs from text strings and manually assigns every atom to a table; it does not derive and reconcile the actual extracted source universe against actual canonical table and ordinary-flow output. | Integrate authoritative inventory construction and final disposition derivation into the actual attach/completeness path. Prove accepted table atoms, ordinary-flow atoms, rejected candidates, unresolved atoms, unsupported atoms, and failures are partitioned exactly once. Add production-path omission/duplication mutations and assert certification fails on each. Prove archive/reload retains the same atom identities and dispositions. |
+| TDR-RV-05 | P2 | TDR-05 | `ConfidenceVector.from_candidate` assigns row and column confidence of `1.0` whenever `candidate.rows > 0` or `candidate.columns > 0`. A positive count is not evidence of perfect boundary confidence. The vector is typed and serializable, but those two values are not independently measured confidence dimensions. | Either derive each dimension from its own evidence and a documented calibration/derivation contract, or represent it as unavailable until such evidence exists. Do not use `1.0` as a proxy for the existence of a count. Add tests distinguishing evidence availability from confidence magnitude. |
+| TDR-RV-06 | P2 | TDR-07 | The T09 matrix description says the test proves a logical body-row continuation, but the test asserts the continuation is in the header. The T18 node only tests capture geometry/page identity; it does not assert table-topology degradation or absence of fabricated canonical table output. The matrix-resolution test checks that names exist and appear in the matrix, not that their assertions prove the stated behavior. | Correct T09 after TDR-RV-03 is fixed. Add a rotated-table assertion that exercises the table pipeline and proves either normalized topology/canonical ownership or the explicitly intended non-success result. Strengthen matrix validation so the referenced tests and their expected assertions are genuinely aligned with the fixture claims. |
+| TDR-RV-07 | P2 | TDR-09 | The new unsupported-scope test constructs synthetic `Block` metadata and asks the emitter to reject it. This verifies an emission guard, but does not independently demonstrate that actual nested, cross-page, shaded/no-stroke, and scanned-image-only inputs are detected and classified into the stated non-success outcomes. | Keep the existing scope restriction. Add representative source fixtures or explicitly map existing source-level tests for each unsupported class, asserting the real detector/pipeline result and completeness disposition. Do not promote any class to successful reconstruction. |
+
+### Evidence and qualification observations
+
+1. The result manifest records the fast-tier 16 failures as the same approved residual set, but does not contain the current run's exact failure node IDs or raw output digest. Its pointer to the earlier `rv_fast_nonserver.txt` is not, by itself, a reproducible comparison of the new 1,800-node run against that prior run. Preserve the claim as reported, but qualify it as not independently reproducible from the committed TDR manifest until current failure IDs/output are retained and compared.
+2. The scaling manifest is useful bounded evidence: it records one run per case and uses `tracemalloc` as a Python allocation proxy. The 250-row/2,000-box case is a resource refusal, not successful large-input reconstruction. Keep the qualification explicitly bounded; do not describe it as an RSS/native-allocation measurement or a broad asymptotic proof.
+3. TDR-06 is appropriately qualified with the PyMuPDF provider-materialization limitation documented. The provider returns a materialized candidate list before the application can enforce its retention boundary.
+4. TDR-08's decision not to add Hypothesis is acceptable as a documented dependency/test-strategy decision, provided deterministic generated cases are not described as randomized property testing.
+5. The commit and branch-head state were verified. The commit is unsigned according to GitHub's verification metadata; no signing requirement was found in the reviewed project instructions. No independent test execution or local working-tree inspection was performed in this review.
+
+### Corrected status
+
+| TDR | Review status |
+|---|---|
+| TDR-01 | IN_PROGRESS — independent detector evidence not demonstrated |
+| TDR-02 | IN_PROGRESS — capture/completeness integration missing |
+| TDR-03 | IN_PROGRESS — data-row continuation acceptance not tested |
+| TDR-04 | IN_PROGRESS — validator exists, but production inventory/flow integration is absent |
+| TDR-05 | IN_PROGRESS — row/column confidence values are not valid measurements |
+| TDR-06 | VERIFIED WITH PROVIDER LIMITATION — bounded application-controlled admission only |
+| TDR-07 | IN_PROGRESS — T09/T18 traceability claims need correction |
+| TDR-08 | VERIFIED DECISION — deterministic strategy retained; no Hypothesis dependency |
+| TDR-09 | PARTIAL — emission guard is tested; source-level classification evidence is incomplete |
+| TDR-10 | VERIFIED BOUNDED QUALIFICATION — one-run measurements and Python allocation proxy only |
+
+The earlier P3/P4 and R1–R4 dispositions, accepted R0 interpretation, and R5 boundary remain unchanged. This review does not invalidate the useful implementation already committed; it corrects the completion claim to match the evidence. The authorized next action is a focused remediation of TDR-RV-01 through TDR-RV-07, followed by updated tests, manifests, fixture mappings, and ledger status. No new implementation scope is implied beyond the existing TDR authorization.

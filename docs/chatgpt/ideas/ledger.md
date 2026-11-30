@@ -146,3 +146,26 @@ TDR-01 through TDR-10 are implemented and qualified within the bounded scope rec
 The focused TDR selection is `tests/unit/test_table_reconstruction_tdr.py` and currently passes 10 tests with 6 warnings. The real-PDF tests prove no stroked borders, production fusion, rotated geometry identity, canonical wrapped-row output, unsupported-scope non-success, and fixture-matrix node resolution. TDR-10 evidence is in `verification/fixtures/phase4/tdr_20261129/tdr_scaling_manifest.json`; the large case is a measured deterministic resource refusal, not an overstated performance pass.
 
 No Hypothesis dependency was added. Nested, cross-page, shaded/no-stroke, and scanned-image-only cases remain explicit non-success outcomes. P3/P4 and R1–R4 historical qualification, the accepted R0 interpretation, and R5 boundaries remain unchanged.
+
+
+## 2026-11-30 — Independent review of TDR implementation commit aad1029
+
+Reviewed committed source, tests, manifests, fixture matrix, and documentation for `aad1029c9b3c5eab000866094412760d956b3a47`. The commit is present at the branch head and contains 20 changed files. The review was source/evidence inspection; no tests were independently executed.
+
+**Disposition: PARTIAL, not COMPLETE.** The implementation is substantial, but seven review findings require focused remediation or corrected qualification:
+
+- **TDR-RV-01 / P1:** the real-PDF fusion test clones one accepted observation and relabels it as a second strategy; independent detector evidence generation is not demonstrated.
+- **TDR-RV-02 / P1:** the borderless integration test skips `capture_page` and `verify_completeness`; the required full capture-to-completeness path is not proven.
+- **TDR-RV-03 / P1:** the wrapped description is appended to the header row, not a data row with quantity/price retained on the same logical row.
+- **TDR-RV-04 / P1:** document-flow validation is optional at `verify_completeness`; the production `structure.py` caller supplies neither inventory nor flow. The tests exercise a standalone validator and manually fabricated assignments, not automatic document-wide source accounting.
+- **TDR-RV-05 / P2:** row/column confidence is set to 1.0 from positive row/column counts alone; count existence is not confidence.
+- **TDR-RV-06 / P2:** T09 and T18 fixture descriptions overstate their test assertions; T18 checks extraction geometry, not table-topology degradation/canonical refusal.
+- **TDR-RV-07 / P2:** unsupported-scope tests exercise synthetic emitter metadata, not source-level classification for each claimed input class.
+
+**Scoped accepted work:** TDR-06 remains verified only at the first application-controlled boundary, with provider-internal PyMuPDF materialization explicitly outside the bound. TDR-08's deterministic testing decision is accepted. TDR-10 is accepted as bounded one-run `perf_counter`/`tracemalloc` evidence, not a broad scaling or native-memory proof. TDR-09 remains partial pending source-level outcome evidence.
+
+The fast-tier 16-failure claim is retained as Luna's reported classification, but the committed TDR manifest does not include the current exact failure node IDs or raw output digest needed to reproduce the comparison.
+
+Detailed finding descriptions, source/test references, corrected TDR statuses, and closure criteria are recorded in `docs/chatgpt/designs/table-structure-reconstruction-gap-review-20261129.md` §10.
+
+The owner authorized committing this review/ledger update. This documentation commit does not modify source code, tests, implementation behavior, or the existing TDR implementation commit. The next implementation action is limited to TDR-RV-01 through TDR-RV-07; R0–R4, historical P3/P4 evidence, and R5 boundaries remain unchanged.
