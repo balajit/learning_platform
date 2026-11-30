@@ -345,3 +345,25 @@ Final review disposition: **CLOSED WITH BOUNDED EXCEPTION**. F1–F7 are support
 **Disposition:** **PARTIAL/BLOCKED — local qualification and serial/xdist equivalence verified; approved-baseline and external-status evidence unavailable.**
 
 Focused, fast/slow non-server, server, serial, and xdist populations all completed without failures. GitHub REST API status evidence returned no status records (`pending`, zero statuses/check-runs), which is recorded as no status, not pass. Historical Gate 0 evidence is explicitly non-comparable to the final working-tree population, so approved-baseline comparison remains blocked.
+
+
+## 2026-11-30 — Equation handling adversarial review and design baseline
+
+**Review:** `docs/chatgpt/reviews/equation-handling-adversarial-review-20261130.md`  
+**Design:** `docs/chatgpt/designs/scientific-equation-handling-design-20261130.md`  
+**Requirements:** `docs/chatgpt/implementation/scientific-equation-handling-requirements-20261130.md`  
+**Reviewed branch/HEAD:** `feat/math-equation-handling` / `25afaaf08c7d7101c750af591b6b045ae55ba023` (recheck before implementation)
+
+**Disposition:** SUBSTANTIVE GENERIC MATHEMATICAL FOUNDATION; DOMAIN-AWARE EQUATION HANDLING NOT YET QUALIFIED.
+
+The current pipeline has geometry-aware math tokenization, a symbol registry, expression tree, LaTeX projection, source lineage, explicit unresolved statuses, and physics/worked-problem fixtures. The review identifies these planned gaps:
+
+- EQ-001 HIGH — reaction-arrow families are incomplete/inconsistent across display admission, tokenization, parsing, and rendering.
+- EQ-002 HIGH — no typed chemical formula/reaction semantics for elements, counts, coefficients, charges, phases, conditions, and participant sides.
+- EQ-003 HIGH — unsupported scientific constructs rely on a narrow hard-coded glyph list; generic rendering can overstate support.
+- EQ-004 HIGH — worked-problem tests prove preservation/routing, not step correctness, substitution, units, or final-answer linkage.
+- EQ-005 MEDIUM — canonical output is LaTeX-first; MathML presence is not evidence of populated/validated parity.
+- EQ-006 MEDIUM — table/mixed-content ownership for chemical formulas and reactions is not fully specified.
+- EQ-007 MEDIUM — structural parsing is not scientific correctness validation (dimensional, atom/charge balance, algebraic equivalence).
+
+These are review findings and proposed work, not verified defects in every input path and not implementation claims. Existing table topology, provenance, completeness, archive, and OCR-deferral invariants remain in force. No production implementation or tests were authorized by this documentation baseline. All seven items remain PLANNED pending source inventory, owner approval, implementation, and qualification.
