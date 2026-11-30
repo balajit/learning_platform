@@ -37,13 +37,13 @@ The source row geometry is independently separated by horizontal rule bands. DD�
 
 The canonical helper `_typed_table_rows()` in `src/learning_platform/pipeline/document/emit.py` builds `row_idx` from the stale group IDs. It also contains a valid compatibility rule for a legitimate two-tier header: a line whose row ID is immediately before the first stored group row is mapped to canonical row zero. With DD’s stale IDs, the actual header line has row ID `0`, so it is treated as a synthetic preceding header; the actual alpha line has row ID `1`, which is the first stored group row and is also mapped to canonical row zero. The header and first data row are consequently combined.
 
-The two-tier-header rule is not itself the defect. It is receiving a group whose row-ID and line-stamp coordinate systems disagree. Removing that rule would break legitimate split headers and is not an acceptable correction.
+The observed defect is the mismatch between the group's row IDs and the line-stamp coordinate system. `_typed_table_rows()` contains a `pre_row` mapping rule, but the existence of that rule does not establish that it represents a legitimate two-tier-header feature. The reviewed synthetic mapping test is not source-backed evidence of such a table structure. Do not remove or preserve the rule on that assumption; establish its intended contract with source-backed fixtures and row-identity assertions.
 
 ## Defect B: last-row duplication
 
 The same stale mapping leaves the final group row ID (`7` for DD, `6` for FF) without a source line after cleanup. The last real source line maps to the preceding canonical row. The canonical table still iterates the cached `MatrixedGroup.cells`, so the empty final line-backed row receives the cached final cell values. This creates a second visible copy of the final source row with no corresponding source-line ownership.
 
-This is a distinct manifestation from the first-row merge: the first defect is an erroneous `pre_row` admission into row zero; the second is an orphaned final group row whose cached cell text survives without line ownership. Both originate at the same earlier metadata inconsistency in segment cleanup, not in HTML rendering or a second emission pass.
+This is a distinct manifestation from the first-row merge: the first defect is an incorrect row-zero mapping involving `pre_row`; the second is an orphaned final group row whose cached cell text survives without line ownership. Both originate at the earlier metadata inconsistency in segment cleanup, not in HTML rendering or a second emission pass. The fixture labels used in this diagnosis identify regression inputs only; they must not be encoded as platform behavior.
 
 ## Root-cause boundary
 
@@ -59,10 +59,10 @@ The diagnostic artifact intentionally records the baseline source geometry and i
 
 ## Follow-up review findings (2026-11-30)
 
-The DD/FF root cause remains the post-cleanup mismatch between `MatrixedGroup.grid_rows` and line `grid_row` stamps. The committed fix addresses that reproduced defect. A subsequent source review identified broader risks that are separate from the original mismatch:
+The reproduced root cause remains the post-cleanup mismatch between `MatrixedGroup.grid_rows` and line `grid_row` stamps. The committed fix addresses that defect in the recorded regression fixtures. A subsequent source review identified broader risks that are separate from the original mismatch:
 
-- **RV-08 (P1):** `segment.py` still contains a first-row deletion rule based on one populated cell in row one and at least two in row two. This can misclassify legitimate sparse data or section rows. Cell occupancy is not structural evidence.
+- **RV-08 (P1):** `segment.py` still contains a first-row deletion rule based on one populated cell in the first row and at least two in the next. This can misclassify legitimate sparse data, section/grouping rows, or ordinary one-cell rows. Cell occupancy is not structural evidence, and title/header roles must not be presumed.
 - **RV-09 (P1):** the vertical-extent constraint in `table_builder.py` limits recovery but does not prove source ownership, particularly for unframed tables, captions, and annotations.
 - **RV-10 (P1):** uniqueness among retained matrixed lines does not prove that every original source line has exactly one final canonical/flow/unresolved/failure disposition.
 
-These findings do not change the DD/FF diagnosis or negate its fixture-specific correction. They define the additional adversarial conditions required before generalizing the fix to arbitrary table shapes. Full acceptance criteria are in `docs/chatgpt/designs/table-structure-reconstruction-gap-review-20261129.md` §12 and `table-extraction-remediation.md`.
+These findings do not change the reproduced diagnosis or negate the fixture-specific correction. They define the additional adversarial conditions required before generalizing the fix to arbitrary table shapes. Full acceptance criteria are in `docs/chatgpt/designs/table-structure-reconstruction-gap-review-20261129.md` §12 and `table-extraction-remediation.md`.
