@@ -1,0 +1,77 @@
+"""M3 source-backed chemistry formula and reaction profile tests."""
+
+from __future__ import annotations
+
+from learning_platform.pipeline.document.chemistry_profile import (
+    parse_formula,
+    parse_reaction,
+    validate_reaction,
+)
+from learning_platform.pipeline.document.markers import is_display_math_line
+from learning_platform.pipeline.document.math_helper import symbol_registry, tokenize
+
+
+def test_case_sensitive_elements_and_nested_formula_counts() -> None:
+    cobalt = parse_formula("Co")
+    carbon_monoxide = parse_formula("CO")
+    hydroxide = parse_formula("Ca(OH)2")
+
+    assert cobalt.elements == (("Co", 1),)
+    assert carbon_monoxide.elements == (("C", 1), ("O", 1))
+    assert hydroxide.elements == (("Ca", 1), ("H", 2), ("O", 2))
+
+
+def test_formula_preserves_coefficient_charge_phase_isotope_and_hydrate() -> None:
+    formula = parse_formula("2^13CuSO4·5H2O(aq)")
+
+    assert formula.status == "parsed"
+    assert formula.coefficient == 2
+    assert formula.isotope == "13"
+    assert formula.phase == "aq"
+    assert formula.hydrates == ("^13CuSO4", "5H2O")
+    assert formula.elements == (("Cu", 1), ("H", 10), ("O", 9), ("S", 1))
+
+
+def test_reaction_arrows_are_shared_with_math_admission_and_tokenization() -> None:
+    reaction = parse_reaction("2H2 + O2 ⇌ 2H2O")
+    spans = [{"text": "2H2 + O2 ⇌ 2H2O", "bbox": (0, 0, 100, 10), "size": 10}]
+
+    assert reaction.status == "parsed"
+    assert reaction.arrow == "⇌"
+    assert len(reaction.reactants) == 2
+    assert len(reaction.products) == 1
+    assert is_display_math_line(tokenize(spans)) is True
+    assert "⇌" in symbol_registry()
+
+
+def test_reaction_conditions_and_catalysts_remain_source_backed_annotations() -> None:
+    reaction = parse_reaction("H2 + O2 ->[heat][cat:Pt] H2O")
+
+    assert reaction.status == "parsed"
+    assert reaction.conditions == ("heat",)
+    assert reaction.catalysts == ("Pt",)
+    assert reaction.source == "H2 + O2 ->[heat][cat:Pt] H2O"
+
+
+def test_unbalanced_reaction_is_reported_without_auto_balancing() -> None:
+    reaction = parse_reaction("H2 + O2 → H2O")
+    validation = validate_reaction(reaction)
+
+    assert reaction.source == "H2 + O2 → H2O"
+    assert validation.status == "invalid"
+    assert validation.atom_balance is False
+    assert "atom-imbalance" in validation.diagnostics
+    assert reaction.reactants[0].formula.coefficient == 1
+
+
+def test_ambiguous_or_cross_source_reaction_remains_unresolved() -> None:
+    missing_arrow = parse_reaction("H2 + O2")
+    malformed = parse_reaction("Na(Cl → NaCl")
+    cross_source = parse_reaction("H2 → H2", source_references=("cell/a", "cell/b"))
+
+    assert missing_arrow.status == "unresolved"
+    assert "missing-reaction-arrow" in missing_arrow.diagnostics
+    assert malformed.status == "unresolved"
+    assert any(item.startswith("unresolved-participant:") for item in malformed.diagnostics)
+    assert cross_source.status == "unresolved"
+    assert "ambiguous-cross-source-ownership" in cross_source.diagnostics

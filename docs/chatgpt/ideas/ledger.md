@@ -356,6 +356,10 @@ M2 authorized work is complete. The registry explicitly classifies Greek symbols
 
 Owner authorized M3 chemistry-profile implementation after M2 closure. M4–M5 remain unauthorized; M3 must preserve the M1/M2 source-backed contracts and must not add OCR, solved-problem, or autonomous-correction behavior.
 
+## 2026-11-30 — M3 chemistry closure qualification
+
+M3 authorized work is complete. The chemistry profile preserves case-sensitive element identity, nested formula structure, coefficients, isotopes, charges, phases, hydrates/adducts, reaction arrows, source-backed conditions/catalysts, participant sides, source ownership, and unresolved ambiguity. Atom and charge conservation are separate versioned validation results; unbalanced source reactions are never auto-balanced or rewritten. Focused M3 qualification passed 87 tests; broader non-server qualification passed 1,830 tests with 9 skips and 14 warnings. M4–M5, OCR, solved-problem semantics, and autonomous correction remain unauthorized.
+
 ## 2026-11-30 — Gate F final adversarial closure review
 
 Final review disposition: **CLOSED WITH BOUNDED EXCEPTION**. F1–F7 are supported by implementation and test evidence; F4 retains the owner-approved PyMuPDF provider-materialization limitation. Native PDF processing remains OCR-independent. Implementation qualification is tied to `341b225`; later commits are documentation/evidence reconciliation only.

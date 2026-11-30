@@ -327,6 +327,9 @@ _CMD = {
     "⊃": r"\supset", "⊇": r"\supseteq", "∪": r"\cup",
     "∩": r"\cap", "∧": r"\land", "∨": r"\lor",
     "⇒": r"\Rightarrow", "⇔": r"\Leftrightarrow",
+    "⇌": r"\rightleftharpoons", "⇄": r"\rightleftarrows",
+    "⇋": r"\leftrightharpoons", "↔": r"\leftrightarrow",
+    "⟷": r"\longleftrightarrow", "⟶": r"\longrightarrow",
 }
 _ESC = str.maketrans({"&": r"\&", "%": r"\%", "#": r"\#", "$": r"\$",
                       "~": r"\~", "_": r"\_", "{": r"\{", "}": r"\}"})
@@ -347,7 +350,8 @@ class MathSymbolSpec:
 _SYMBOL_REGISTRY: dict[str, MathSymbolSpec] = {
     **{symbol: MathSymbolSpec("relation", _CMD.get(symbol), token_boundary=True)
        for symbol in ("=", "→", "<", ">", "≤", "≥", "≠", "≈", "∝", "≡",
-                      "∈", "∉", "⊂", "⊆", "⊃", "⊇")},
+                       "∈", "∉", "⊂", "⊆", "⊃", "⊇", "⇌", "⇄", "⇋",
+                       "↔", "⟷", "⟶")},
     **{symbol: MathSymbolSpec(
         "operator", _CMD.get(symbol), precedence=20,
         token_boundary=symbol in {"⋅", "·"},

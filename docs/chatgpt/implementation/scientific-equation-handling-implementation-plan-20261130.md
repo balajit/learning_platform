@@ -1,12 +1,12 @@
 # Scientific Equation Handling — M1–M5 Implementation Plan
 
-**Status:** M0 inventory complete; M1 and M2 complete; M3 implementation authorized; M4–M5 unauthorized.
+**Status:** M0 inventory complete; M1–M3 complete; M4–M5 unauthorized.
 **Branch:** `feat/math-equation-handling`
 **M0 HEAD:** `ba91ef40f483a61f281749b73921ba1e19091e6d`
 
 ## 1. Sequencing and authorization
 
-Each phase requires separate owner authorization. M1 and M2 are complete and M3 is now authorized; M4–M5 remain unauthorized. No dependency, migration, schema migration, or push is authorized beyond the currently authorized phase.
+Each phase requires separate owner authorization. M1–M3 are complete; M4–M5 remain unauthorized. No dependency, migration, schema migration, or push is authorized beyond the currently authorized phase.
 
 ```text
 M0 inventory
@@ -113,6 +113,14 @@ Add chemistry formula/reaction interpretation over the generic expression contra
 - Coefficients never become formula subscripts; charges never become arithmetic operators without evidence.
 - Unbalanced source reactions can be faithfully reconstructed and separately reported invalid; they are never auto-balanced.
 - Cross-cell reactions remain unresolved without explicit source-backed relation links.
+
+### Current M3 evidence
+
+- `chemistry_profile.py` provides case-sensitive nested formula parsing with coefficients, isotopes, charges, phases, hydrates, and source-preserving unresolved outcomes.
+- Reaction parsing recognizes forward, reversible, equilibrium, and specialized arrows through the shared math registry; source-backed conditions and catalysts are preserved; participant ownership remains unresolved when cross-source relation links are absent.
+- Atom and charge balance are optional versioned validation results and never modify or auto-balance source reactions.
+- Focused chemistry and regression qualification passes 87 tests; broader non-server qualification passes `1,830 passed, 9 skipped, 14 warnings` with `pytest -o addopts='' -q --ignore=tests/server`.
+- **M3 closure:** complete for the authorized phase scope. M4–M5, OCR, solved-problem semantics, and autonomous correction remain unauthorized or out of scope.
 
 ## 5. M4 — Solved-problem graph
 
