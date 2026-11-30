@@ -253,7 +253,7 @@ The existing uniqueness assertion covers retained matrixed lines only. It cannot
 
 | ID | Priority | Required outcome | Status |
 |---|---|---|---|
-| RV-08 | P1 | Remove occupancy-only title inference; require explicit structural evidence and atomic row-state transformation | OPEN |
+| RV-08 | P1 | Remove occupancy-only row deletion; require explicit source-backed structural evidence and atomic row-state transformation | OPEN |
 | RV-09 | P1 | Strengthen source-line admission beyond geometric containment | OPEN |
 | RV-10 | P1 | Prove exactly-once source-to-canonical disposition through archive reload and completeness | OPEN |
 
