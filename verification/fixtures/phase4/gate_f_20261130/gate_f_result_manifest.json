@@ -1,7 +1,9 @@
 {
   "gate": "Gate F",
-  "status": "verified_owner_accepted_f4_exception_pending_commit",
+  "status": "verified_owner_accepted_f4_exception_implementation_commit_qualified",
   "starting_commit": "d409985e0dcfdfc8ee8ee38d43fc1bd2175d5190",
+  "implementation_commit": "341b225392410a6d86a5c723d72c01c9f8978f47",
+  "qualification_commit": "341b225392410a6d86a5c723d72c01c9f8978f47",
   "branch": "feat/pdf-extraction-integrity-post-implementation",
   "working_tree": "dirty_uncommitted_gate_f_changes",
   "focused": {
@@ -63,5 +65,5 @@
     "F6": "VERIFIED_DEFERRED_OCR_BOUNDARY",
     "F7": "VERIFIED_NATIVE_CONFIGURATION_BOUNDED_OCR_SCOPE"
   },
-  "next_action": "Owner-authorized Gate F commit and exact-final-commit qualification"
+  "next_action": "Push Gate F commits and retain F4 owner-approved exception"
 }

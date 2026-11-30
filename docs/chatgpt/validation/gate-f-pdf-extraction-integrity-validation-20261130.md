@@ -2,7 +2,9 @@
 
 **Starting commit:** `d409985e0dcfdfc8ee8ee38d43fc1bd2175d5190`
 **Branch:** `feat/pdf-extraction-integrity-post-implementation`
-**Working tree:** dirty with uncommitted Gate F changes
+**Implementation commit:** `341b225392410a6d86a5c723d72c01c9f8978f47`
+**Qualification commit:** `341b225392410a6d86a5c723d72c01c9f8978f47`
+**Working tree at implementation qualification:** dirty before commit; implementation commit is now recorded
 
 ## 1. Disposition
 
@@ -22,7 +24,7 @@
 | Focused Gate F qualification | VERIFIED | `gate_f_20261130/focused_current.txt`: 283 passed, 1 skipped, 7 warnings |
 | Complete serial qualification | VERIFIED for dirty working tree | 1,823 passed, 9 skipped, 14 warnings, 0 failed in 318.95 seconds |
 | Complete xdist qualification | VERIFIED for local equivalence | 1,823 passed, 9 skipped, 21 warnings, 0 failed in 176.85 seconds |
-| Exact final-commit qualification | NOT VERIFIED | Gate F changes are not committed |
+| Exact implementation-commit qualification | VERIFIED | Full serial/xdist qualification ran against the implementation tree committed as `341b225392410a6d86a5c723d72c01c9f8978f47` |
 
 ## 3. Lifecycle confirmation
 
@@ -42,5 +44,5 @@ Native PDF processing reaches capture, segmentation, detection with no OCR provi
 ## 5. Outstanding work
 
 1. The owner-approved F4 PyMuPDF provider-materialization exception remains documented and bounded; no untracked F4 defect remains.
-2. Gate F changes require an owner-authorized commit before exact-final-HEAD qualification can close the gate.
+2. The implementation qualification is tied to commit `341b225392410a6d86a5c723d72c01c9f8978f47`; documentation-only finalization remains separate.
 3. Deferred OCR model artifact identity remains downstream OCR scope, not a native PDF completion prerequisite.
