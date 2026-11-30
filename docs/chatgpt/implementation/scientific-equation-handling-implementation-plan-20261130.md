@@ -1,0 +1,148 @@
+# Scientific Equation Handling — M1–M5 Implementation Plan
+
+**Status:** M0 inventory complete; implementation not authorized.
+**Branch:** `feat/math-equation-handling`
+**M0 HEAD:** `ba91ef40f483a61f281749b73921ba1e19091e6d`
+
+## 1. Sequencing and authorization
+
+Each phase requires separate owner authorization. No production implementation, dependency, migration, schema change, test execution, commit, or push is authorized by M0.
+
+```text
+M0 inventory
+   -> M1 domain-neutral contract
+      -> M2 mathematics/physics
+         -> M3 chemistry
+            -> M4 solved problems
+               -> M5 qualification
+```
+
+OCR equation recognition remains downstream and separately gated; it is not a dependency of native PDF equation handling.
+
+## 2. M1 — Domain-neutral expression contract
+
+### Objective
+
+Introduce one versioned source-backed expression contract around the existing `MathToken`, `MathNode`, and `MathReconstructionResult` foundation without creating a competing parser/model family.
+
+### Likely scope
+
+- `src/learning_platform/pipeline/document/math_helper.py`
+- `src/learning_platform/pipeline/document/math_reconstruction.py`
+- `src/learning_platform/pipeline/document/models.py`
+- `src/learning_platform/models/document.py`
+- `src/learning_platform/pipeline/document/emit.py`
+- archive/API/persistence adapters discovered during implementation
+
+### Tasks
+
+1. Define versioned `ExpressionEvidence`/expression metadata contract with source refs, ordered tokens, disposition accounting, structure, status, diagnostics, and derived renderer outputs.
+2. Make the symbol registry authoritative across markers, tokenizer, parser, renderer, and unsupported diagnostics.
+3. Preserve existing `Equation.latex`, `mathml`, `label`, `is_block`, and metadata consumers additively.
+4. Define status precedence: capture, reconstruction, rendering, and domain validation remain separate.
+5. Define unknown/multi-codepoint/combining-symbol preservation and unsupported outcomes.
+6. Add deterministic serialization and archive/reload tests before persistence/API changes.
+
+### Acceptance
+
+- Every input token has exactly one disposition.
+- A nonempty LaTeX string cannot produce structural success when status is unresolved/unsupported.
+- Existing LaTeX consumers remain compatible.
+- Repeated serialization and archive reload are deterministic.
+
+### Out of scope
+
+Chemistry grammar, autonomous solving, OCR equation recognition, and scientific correctness validators.
+
+## 3. M2 — Mathematics and physics hardening
+
+### Objective
+
+Expand supported generic mathematics and physics notation while retaining source-faithful evidence.
+
+### Tasks
+
+1. Add registry entries for reaction-independent scientific operators, vectors, bars, units, Greek symbols, integrals, derivatives, gradients, sums/products/limits, uncertainty, and equation numbering.
+2. Extend parser constructs only where generic tree semantics are clear; unsupported constructs remain explicit.
+3. Add physics domain interpretation as an additive profile: unit-bearing expression, vector/tensor hints, uncertainty, and equation grouping.
+4. Add renderer validation and optional MathML projection only after structured output is stable.
+5. Add resource bounds for token count, depth, node count, matrix dimensions, nesting, and render input.
+
+### Acceptance
+
+- Precedence/associativity and source order remain deterministic.
+- Vector/unit/calculus structure is represented only when source evidence supports it.
+- Dimensional/physical validation is separate from reconstruction status.
+- Existing physics fixtures remain compatible.
+
+## 4. M3 — Chemistry profile
+
+### Objective
+
+Add chemistry formula/reaction interpretation over the generic expression contract.
+
+### Tasks
+
+1. Define case-sensitive element symbols and nested formula grammar.
+2. Distinguish coefficients, subscripts, isotope notation, ionic charges, phases, hydrates/adducts, and participant sides.
+3. Add forward/reversible/specialized arrow registry entries and conditions/catalyst placement.
+4. Preserve ambiguous glyphs as unresolved rather than guessing.
+5. Add optional atom/charge conservation validators as separate versioned results.
+6. Preserve table cell/row ownership and mixed prose/formula/reaction runs.
+
+### Acceptance
+
+- `Co` and `CO` remain distinct source-backed interpretations.
+- Coefficients never become formula subscripts; charges never become arithmetic operators without evidence.
+- Unbalanced source reactions can be faithfully reconstructed and separately reported invalid; they are never auto-balanced.
+- Cross-cell reactions remain unresolved without explicit source-backed relation links.
+
+## 5. M4 — Solved-problem graph
+
+### Objective
+
+Represent ordered source-backed worked-problem steps without autonomous solving or source correction.
+
+### Tasks
+
+1. Define ordered `ProblemSolution` and step relationship records.
+2. Link prompt/context prose, equations, substitutions, intermediate results, final answers, variables, and units only when observed.
+3. Preserve missing/ambiguous links as unresolved with evidence.
+4. Add canonical/API/persistence projections additively.
+5. Keep mathematical/physical correctness validators optional and separate.
+
+### Acceptance
+
+- Step ordering and source references survive archive/reload.
+- Partial and multiple-path solutions remain representable.
+- No missing coefficient, unit, step, or final answer is invented.
+
+## 6. M5 — Qualification
+
+### Tasks
+
+1. Build source-licensed or synthetic fixtures across mathematics, physics, chemistry, and solved problems.
+2. Add adversarial glyph/font/geometry/table cases.
+3. Qualify archive/reload, API/UI consumers, search/indexing, and enrichment.
+4. Run failure injection for unsupported symbols, malformed structure, renderer rejection, source-token loss, depth/node/token bounds, and partial capture.
+5. Qualify deterministic serial/parallel behavior and exact current-head evidence.
+
+### Acceptance
+
+- Every claimed domain capability has production-path, archive, consumer, and failure evidence.
+- Unsupported scope remains explicit non-success.
+- No test passes solely because LaTeX is nonempty.
+- Final qualification is tied to the exact committed implementation.
+
+## 7. Compatibility, persistence, security, and rollback
+
+- Add fields before changing existing `Equation`/`EquationItem` contracts.
+- Version expression and registry serialization; preserve historical payload readability.
+- Do not add migrations until persistence consumers are inventoried and authorized.
+- Allowlist renderer commands; never execute arbitrary TeX macros or shell-based TeX.
+- Bound tokens, depth, nodes, matrices, nesting, and renderer work.
+- Roll back by disabling only the new additive domain projection while retaining the existing generic expression and LaTeX fields; never discard source evidence.
+
+## 8. Required phase review outputs
+
+Each phase must update the implementation report, finding disposition, tests, evidence manifest, recommendations ledger, and ideas ledger before requesting the next authorization.

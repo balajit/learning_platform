@@ -117,6 +117,15 @@ Create source-licensed or synthetic fixtures with explicit expected outputs and 
 9. Updated design/review/requirements documents under `docs/chatgpt/`.
 10. Recommendation ledger and ideas ledger entries with statuses clearly marked PLANNED until implemented and verified.
 
+## 6.1 M0 completion record
+
+M0 inventory and planning artifacts:
+
+- `docs/chatgpt/reviews/equation-handling-m0-source-inventory-20261130.md`
+- `docs/chatgpt/implementation/scientific-equation-handling-implementation-plan-20261130.md`
+
+M0 confirmed the native call graph, canonical/downstream consumers, EQ-001–EQ-007 source dispositions, domain-neutral contract requirements, chemistry/physics/solved-problem proposals, and test/fixture gaps. No production implementation or test execution was performed. M1 remains separately unauthorized.
+
 ## 7. Prohibited shortcuts
 
 - No regex-only chemical parser.

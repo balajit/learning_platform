@@ -179,6 +179,12 @@ A rendered projection must not upgrade an unresolved reconstruction. A chemicall
 
 Each phase requires a separate design review and owner authorization before production implementation.
 
+## 11.1 M0 repository reconciliation
+
+M0 source inventory was performed against `feat/math-equation-handling` at `ba91ef40f483a61f281749b73921ba1e19091e6d`, with merge base `25afaaf08c7d7101c750af591b6b045fb48`. The current branch contains documentation-only equation work and no equation production implementation commits. The actual native call graph, consumer inventory, EQ-001–EQ-007 traceability, and current test gaps are recorded in `docs/chatgpt/reviews/equation-handling-m0-source-inventory-20261130.md`.
+
+M0 confirms that `MathToken`, `MathNode`, `MathReconstructionResult`, source references, token dispositions, and deterministic LaTeX rendering are an existing generic foundation. Chemistry, domain-aware physics, solved-problem structure, MathML parity, and scientific correctness validation remain unimplemented design scope.
+
 ## 12. Acceptance principles
 
 - Source ink is conserved or explicitly accounted for as unsupported/unresolved/duplicate/decoration with evidence.

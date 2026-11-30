@@ -334,6 +334,10 @@ Native PDF processing remains independent of OCR; OCR is deferred until native P
 
 Owner approved accepting PyMuPDF provider-internal materialization as the bounded F4 platform limitation. Spatial partitioning and non-destructive derived-table semantics are required and implemented; no content-loss shortcut is authorized.
 
+## 2026-11-30 — M0 scientific equation handling inventory
+
+M0 completed source-backed inventory and phased planning on `feat/math-equation-handling` at `ba91ef40f483a61f281749b73921ba1e19091e6d`. The existing generic math reconstruction foundation is preserved; EQ-001–EQ-007 remain planned domain-contract/coverage work. No production code or tests were changed/run. M1 requires separate owner authorization.
+
 ## 2026-11-30 — Gate F final adversarial closure review
 
 Final review disposition: **CLOSED WITH BOUNDED EXCEPTION**. F1–F7 are supported by implementation and test evidence; F4 retains the owner-approved PyMuPDF provider-materialization limitation. Native PDF processing remains OCR-independent. Implementation qualification is tied to `341b225`; later commits are documentation/evidence reconciliation only.
