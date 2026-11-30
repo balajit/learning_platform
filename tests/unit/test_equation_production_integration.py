@@ -99,6 +99,57 @@ def test_ordinary_equation_does_not_create_problem_graph() -> None:
     assert "problem_solution" not in nodes[0]["metadata"]
 
 
+def test_problem_graph_stops_at_page_column_table_and_gap_boundaries() -> None:
+    def heading(node_id: str, page: int, column: int, y: float, ref: str) -> dict:
+        return {
+            "id": node_id,
+            "page": page,
+            "column_no": column,
+            "bbox": {"x": 0, "y": y, "width": 100, "height": 12},
+            "content": {"type": "heading", "text": {"runs": [{"text": "Example 1:"}]}},
+            "metadata": {"source_references": [ref]},
+        }
+
+    def equation(node_id: str, page: int, column: int, y: float, ref: str) -> dict:
+        return {
+            "id": node_id,
+            "page": page,
+            "column_no": column,
+            "bbox": {"x": 0, "y": y, "width": 100, "height": 12},
+            "content": {"type": "equation", "latex": "x = 1"},
+            "metadata": {"source_references": [ref]},
+        }
+
+    nodes = [
+        heading("h1", 1, 0, 0, "h1"),
+        equation("e1", 1, 0, 20, "e1"),
+        equation("page-2", 2, 0, 20, "page-2"),
+        heading("h2", 1, 0, 40, "h2"),
+        equation("column-2", 1, 1, 50, "column-2"),
+        heading("h3", 1, 0, 70, "h3"),
+        {
+            "id": "table-1",
+            "page": 1,
+            "column_no": 0,
+            "bbox": {"x": 0, "y": 80, "width": 100, "height": 12},
+            "content": {"type": "table"},
+            "metadata": {"source_references": ["table-1"]},
+        },
+        equation("table-following", 1, 0, 90, "table-following"),
+        heading("h4", 1, 0, 100, "h4"),
+        equation("large-gap", 1, 0, 250, "large-gap"),
+    ]
+
+    _attach_problem_solution_metadata(nodes)
+    graphs = [node["metadata"]["problem_solution"]
+              for node in nodes if "problem_solution" in node.get("metadata", {})]
+
+    assert len(graphs) == 1
+    assert [step["source_references"] for step in graphs[0]["steps"]] == [
+        ["h1"], ["e1"],
+    ]
+
+
 def test_worked_example_requires_explicit_source_boundary() -> None:
     nodes = [{
         "id": "heading-1",
@@ -264,22 +315,35 @@ def test_native_pdf_public_path_reaches_canonical_reload(tmp_path) -> None:
 
     source = tmp_path / "native-equation.pdf"
     with pymupdf.open() as document:
-        page = document.new_page(width=400, height=300)
-        page.insert_text((40, 60), "Example 1: find the reaction result.", fontsize=14)
-        page.insert_text((40, 100), "2H2 + O2 -> 2H2O", fontsize=16)
-        page.insert_text(
-            (40, 140),
-            "Therefore the observed source remains unbalanced if changed.",
-            fontsize=12,
+        page_specs = (
+            (
+                ("Example 1: find the reaction result.", 14),
+                ("2H2 + O2 -> 2H2O", 16),
+                ("Therefore the observed source remains unbalanced if changed.", 12),
+            ),
+            (("x = y + 1", 14),),
+            (("H2 + O2 -> H2O", 14),),
+            (("The speed v = d/t is observed.", 12),),
+            ((r"\input{secrets}", 14),),
         )
+        for page_spec in page_specs:
+            page = document.new_page(width=400, height=220)
+            for index, (text, size) in enumerate(page_spec):
+                page.insert_text((40, 60 + index * 45), text, fontsize=size)
         document.save(source)
 
+    layouts = []
+    captured_pages = []
+    histories = []
     with pymupdf.open(source) as document:
-        layout, history = extract_page_layout(document[0], str(source))
-        captured = capture_page(document[0], "native-equation", 1)
+        for page_number, page in enumerate(document, start=1):
+            layout, history = extract_page_layout(page, str(source))
+            layouts.append(layout)
+            histories.append(history)
+            captured_pages.append(capture_page(page, "native-equation", page_number).evidence)
 
-    assert history
-    node_dicts = layouts_to_nodes([layout])
+    assert all(histories)
+    node_dicts = layouts_to_nodes(layouts)
     built = build_pages_and_units(node_dicts, validation_failures=[])
     assert built is not None
     pages, units, nodes = built
@@ -287,8 +351,8 @@ def test_native_pdf_public_path_reaches_canonical_reload(tmp_path) -> None:
     reloaded = CanonicalDocument.model_validate(canonical.model_dump(mode="json"))
     archive = build_extraction_archive(DocumentExtraction(
         document_id="native-equation",
-        page_count=1,
-        pages=(captured.evidence,),
+        page_count=len(captured_pages),
+        pages=tuple(captured_pages),
     ))
     archive_path = archive.write(tmp_path / "archive")
     archive_reload = load_extraction_archive(archive_path)
@@ -296,5 +360,56 @@ def test_native_pdf_public_path_reaches_canonical_reload(tmp_path) -> None:
     assert pages and reloaded.nodes
     assert [node.id for node in reloaded.nodes] == [node.id for node in nodes]
     assert any(node.content.type == "paragraph" for node in reloaded.nodes)
+    equation_nodes = [
+        node for node in node_dicts
+        if node.get("content", {}).get("type") == "equation"
+    ]
+    def emitted_text(node: dict) -> str:
+        content = node.get("content", {})
+        if content.get("type") == "equation":
+            return str(content.get("latex") or "")
+        text = content.get("text", {})
+        if isinstance(text, dict):
+            return "".join(str(run.get("text", "")) for run in text.get("runs", ()))
+        return str(
+            (node.get("metadata", {}).get("math_reconstruction") or {}).get(
+                "fallback_text", ""
+            )
+        )
+
+    scientific_text = [
+        emitted_text(node)
+        for node in node_dicts
+        if node.get("content", {}).get("type") in {"equation", "paragraph"}
+    ]
+    assert any("2H2 + O2 -> 2H2O" in text for text in scientific_text)
+    assert any("x = y + 1" in text for text in scientific_text)
+    assert any("The speed v = d/t is observed." in text for text in scientific_text)
+    assert any(r"\input{secrets}" in text for text in scientific_text)
+    reaction_nodes = [
+        node for node in equation_nodes
+        if "2H2 + O2 -> 2H2O" in node.get("content", {}).get("latex", "")
+    ]
+    assert reaction_nodes
+    reaction_profile = reaction_nodes[0]["metadata"]["math_reconstruction"]["chemistry_profile"]
+    assert reaction_profile["kind"] == "reaction"
+    assert reaction_profile["validation"]["status"] == "valid"
+    unbalanced_nodes = [
+        node for node in equation_nodes
+        if "H2 + O2 -> H2O" in node.get("content", {}).get("latex", "")
+    ]
+    assert unbalanced_nodes
+    unbalanced_profile = unbalanced_nodes[0]["metadata"]["math_reconstruction"]["chemistry_profile"]
+    assert unbalanced_profile["validation"]["status"] == "invalid"
+    graph_nodes = [node for node in node_dicts if "problem_solution" in node.get("metadata", {})]
+    assert graph_nodes
+    graph = graph_nodes[0]["metadata"]["problem_solution"]
+    assert graph["status"] == "observed"
+    assert any(
+        step["kind"] == "equation" and step["equation_references"]
+        for step in graph["steps"]
+    )
+    assert all(step["source_references"] for step in graph["steps"])
+    assert len(archive_reload.evidence.pages) == 5
     assert archive_reload.evidence.pages[0].page_number == 1
     assert archive_reload.evidence.document_id == "native-equation"

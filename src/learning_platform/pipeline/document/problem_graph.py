@@ -107,10 +107,11 @@ def source_backed_problem_groups(
     current_id: str | None = None
     current: list[dict] = []
     current_column: object = None
+    current_page: object = None
     last_bottom: float | None = None
 
     def finish() -> None:
-        nonlocal current_id, current, current_column, last_bottom
+        nonlocal current_id, current, current_column, current_page, last_bottom
         if current_id is not None:
             equation_present = any(
                 (node.get("content") or {}).get("type") == "equation"
@@ -122,6 +123,7 @@ def source_backed_problem_groups(
         current_id = None
         current = []
         current_column = None
+        current_page = None
         last_bottom = None
 
     for node in nodes:
@@ -132,6 +134,7 @@ def source_backed_problem_groups(
             current_id = f"problem:{node.get('page', 0)}:{node.get('id', marker)}"
             current = [node]
             current_column = node.get("column_no")
+            current_page = node.get("page")
             node.setdefault("metadata", {})["problem_boundary"] = {
                 "id": current_id,
                 "marker": marker,
@@ -147,6 +150,9 @@ def source_backed_problem_groups(
             finish()
             continue
         if node.get("column_no") != current_column:
+            finish()
+            continue
+        if node.get("page") != current_page:
             finish()
             continue
         bbox = node.get("bbox") or {}
