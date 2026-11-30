@@ -1,12 +1,12 @@
 # Scientific Equation Handling — M1–M5 Implementation Plan
 
-**Status:** M0 inventory complete; M1–M4 complete; M5 implementation authorized.
+**Status:** M0 inventory complete; M1–M5 complete.
 **Branch:** `feat/math-equation-handling`
 **M0 HEAD:** `ba91ef40f483a61f281749b73921ba1e19091e6d`
 
 ## 1. Sequencing and authorization
 
-Each phase requires separate owner authorization. M1–M4 are complete and M5 is now authorized. No dependency, migration, schema migration, or push is authorized beyond the currently authorized phase.
+Each phase requires separate owner authorization. M1–M5 are complete. No dependency, migration, schema migration, or push is authorized beyond the currently authorized phase.
 
 ```text
 M0 inventory
@@ -166,6 +166,14 @@ Represent ordered source-backed worked-problem steps without autonomous solving 
 - Unsupported scope remains explicit non-success.
 - No test passes solely because LaTeX is nonempty.
 - Final qualification is tied to the exact committed implementation.
+
+### Current M5 evidence
+
+- Synthetic/source-backed math, physics, chemistry, and solved-problem fixtures are covered by the focused M1–M4 populations and the committed regression suite.
+- Archive/reload, API/canonical consumer, search/enrichment, unsupported-outcome, renderer/resource-limit, source-token, and partial-capture evidence is covered by the targeted qualification population.
+- Serial exact-head qualification passed `1,834 passed, 9 skipped, 14 warnings`; PostgreSQL server qualification passed 12 tests; the deterministic xdist subset passed 53 tests.
+- The exact committed implementation qualified was `4a3391365e3fe804951f234b96dfaf03e6539249`; no production code changed during M5 qualification.
+- **M5 closure:** complete for the authorized qualification scope. Further gates, deployment, OCR expansion, and new domain behavior remain out of scope.
 
 ## 7. Compatibility, persistence, security, and rollback
 

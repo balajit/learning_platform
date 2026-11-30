@@ -1,0 +1,34 @@
+{
+  "phase": "M5",
+  "scope": "qualification of committed M1-M4 equation handling implementation",
+  "branch": "feat/math-equation-handling",
+  "qualified_head": "4a3391365e3fe804951f234b96dfaf03e6539249",
+  "status": "pass",
+  "results": {
+    "targeted_serial": {
+      "command": "pytest -o addopts='' -q tests/unit/test_completeness.py tests/unit/test_document_extraction.py tests/unit/test_api.py tests/unit/test_concept_extractor.py tests/unit/test_verification.py tests/unit/test_problem_graph.py tests/unit/test_chemistry_profile.py tests/unit/test_math_contracts.py",
+      "passed": 160,
+      "warnings": 6
+    },
+    "postgresql_server": {
+      "command": "pytest -o addopts='' -q tests/server",
+      "passed": 12
+    },
+    "parallel_subset": {
+      "command": "pytest -o addopts='' -q -n 2 tests/unit/test_verification.py tests/unit/test_document_extraction.py tests/unit/test_problem_graph.py tests/unit/test_math_contracts.py tests/unit/test_chemistry_profile.py",
+      "passed": 53,
+      "warnings": 13
+    },
+    "full_non_server_serial": {
+      "command": "pytest -o addopts='' -q --ignore=tests/server",
+      "passed": 1834,
+      "skipped": 9,
+      "warnings": 14
+    }
+  },
+  "boundaries": [
+    "No production code changed during M5 qualification.",
+    "M5 qualification did not start remaining unauthorized gates.",
+    "OCR expansion, deployment, and new domain behavior remain out of scope."
+  ]
+}

@@ -372,6 +372,10 @@ M4 authorized work is complete. The graph preserves ordered source-backed steps,
 
 Owner authorized M5 qualification after M4 closure. M5 must qualify the existing M1–M4 capabilities and failure boundaries without adding unauthorized domain behavior, autonomous solving, or source correction.
 
+## 2026-11-30 — M5 qualification closure
+
+M5 authorized qualification is complete for the committed implementation. Targeted archive/consumer/failure populations passed 160 tests, the PostgreSQL server population passed 12 tests, the deterministic xdist subset passed 53 tests, and the full serial non-server qualification passed 1,834 tests with 9 skips and 14 warnings. Qualification is tied to commit `4a3391365e3fe804951f234b96dfaf03e6539249`; no production code changed during M5. Remaining gates, deployment, OCR expansion, and new domain behavior are out of scope.
+
 ## 2026-11-30 — Gate F final adversarial closure review
 
 Final review disposition: **CLOSED WITH BOUNDED EXCEPTION**. F1–F7 are supported by implementation and test evidence; F4 retains the owner-approved PyMuPDF provider-materialization limitation. Native PDF processing remains OCR-independent. Implementation qualification is tied to `341b225`; later commits are documentation/evidence reconciliation only.
