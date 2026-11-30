@@ -1,0 +1,191 @@
+"""Source-backed worked-problem graph records for M4.
+
+The graph records observed relationships only. It never solves, reorders, or
+repairs source material.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
+
+
+def _unique(values: tuple[str, ...] | list[str]) -> tuple[str, ...]:
+    result: list[str] = []
+    for value in values:
+        value = str(value)
+        if value and value not in result:
+            result.append(value)
+    return tuple(result)
+
+
+@dataclass(frozen=True, slots=True)
+class ProblemRelationship:
+    """One observed or explicitly unresolved edge between source-backed steps."""
+
+    source_step_id: str
+    target_step_id: str
+    kind: str
+    status: str = "observed"
+    source_references: tuple[str, ...] = ()
+    diagnostics: tuple[str, ...] = ()
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "source_step_id": self.source_step_id,
+            "target_step_id": self.target_step_id,
+            "kind": self.kind,
+            "status": self.status,
+            "source_references": list(self.source_references),
+            "diagnostics": list(self.diagnostics),
+        }
+
+    @classmethod
+    def from_dict(cls, value: Mapping[str, Any]) -> ProblemRelationship:
+        return cls(
+            source_step_id=str(value.get("source_step_id", "")),
+            target_step_id=str(value.get("target_step_id", "")),
+            kind=str(value.get("kind", "")),
+            status=str(value.get("status", "unresolved")),
+            source_references=tuple(str(item) for item in value.get("source_references", ())),
+            diagnostics=tuple(str(item) for item in value.get("diagnostics", ())),
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class ProblemStep:
+    """One ordered source-backed worked-problem step."""
+
+    step_id: str
+    order: int
+    kind: str
+    source_references: tuple[str, ...] = ()
+    prose_references: tuple[str, ...] = ()
+    equation_references: tuple[str, ...] = ()
+    content: str = ""
+    variable_bindings: tuple[tuple[str, str], ...] = ()
+    unit_bindings: tuple[tuple[str, str], ...] = ()
+    status: str = "observed"
+    diagnostics: tuple[str, ...] = ()
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "step_id": self.step_id,
+            "order": self.order,
+            "kind": self.kind,
+            "source_references": list(self.source_references),
+            "prose_references": list(self.prose_references),
+            "equation_references": list(self.equation_references),
+            "content": self.content,
+            "variable_bindings": {key: value for key, value in self.variable_bindings},
+            "unit_bindings": {key: value for key, value in self.unit_bindings},
+            "status": self.status,
+            "diagnostics": list(self.diagnostics),
+        }
+
+    @classmethod
+    def from_dict(cls, value: Mapping[str, Any]) -> ProblemStep:
+        return cls(
+            step_id=str(value.get("step_id", "")),
+            order=int(value.get("order", 0)),
+            kind=str(value.get("kind", "unresolved")),
+            source_references=tuple(str(item) for item in value.get("source_references", ())),
+            prose_references=tuple(str(item) for item in value.get("prose_references", ())),
+            equation_references=tuple(str(item) for item in value.get("equation_references", ())),
+            content=str(value.get("content", "")),
+            variable_bindings=tuple(
+                sorted((str(key), str(item))
+                       for key, item in (value.get("variable_bindings") or {}).items())
+            ),
+            unit_bindings=tuple(
+                sorted((str(key), str(item))
+                       for key, item in (value.get("unit_bindings") or {}).items())
+            ),
+            status=str(value.get("status", "unresolved")),
+            diagnostics=tuple(str(item) for item in value.get("diagnostics", ())),
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class ProblemSolution:
+    """Deterministic ordered graph for a fully or partially worked problem."""
+
+    steps: tuple[ProblemStep, ...] = ()
+    relationships: tuple[ProblemRelationship, ...] = ()
+    source_references: tuple[str, ...] = ()
+    status: str = "observed"
+    schema_version: str = "1"
+
+    def __post_init__(self) -> None:
+        ids = [step.step_id for step in self.steps]
+        if any(not value for value in ids):
+            raise ValueError("problem steps require stable source-backed identifiers")
+        if len(ids) != len(set(ids)):
+            raise ValueError("problem step identifiers must be unique")
+        object.__setattr__(
+            self, "steps",
+            tuple(sorted(self.steps, key=lambda step: (step.order, step.step_id))),
+        )
+        object.__setattr__(self, "source_references", _unique(self.source_references))
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "schema_version": self.schema_version,
+            "status": self.status,
+            "source_references": list(self.source_references),
+            "steps": [step.to_dict() for step in self.steps],
+            "relationships": [item.to_dict() for item in self.relationships],
+        }
+
+    def to_json(self) -> str:
+        return json.dumps(
+            self.to_dict(), ensure_ascii=False, sort_keys=True, separators=(",", ":")
+        )
+
+    @classmethod
+    def from_dict(cls, value: Mapping[str, Any]) -> ProblemSolution:
+        return cls(
+            steps=tuple(ProblemStep.from_dict(item) for item in value.get("steps", ())),
+            relationships=tuple(ProblemRelationship.from_dict(item)
+                                for item in value.get("relationships", ())),
+            source_references=tuple(str(item) for item in value.get("source_references", ())),
+            status=str(value.get("status", "unresolved")),
+            schema_version=str(value.get("schema_version", "1")),
+        )
+
+
+def build_problem_solution(
+    steps: tuple[ProblemStep, ...] | list[ProblemStep],
+    relationships: tuple[ProblemRelationship, ...] | list[ProblemRelationship] = (),
+) -> ProblemSolution:
+    """Build a graph from explicit records without inferring missing edges."""
+    step_ids = {step.step_id for step in steps}
+    normalized: list[ProblemRelationship] = []
+    for relationship in relationships:
+        if (relationship.source_step_id not in step_ids
+                or relationship.target_step_id not in step_ids):
+            normalized.append(ProblemRelationship(
+                relationship.source_step_id,
+                relationship.target_step_id,
+                relationship.kind,
+                "unresolved",
+                relationship.source_references,
+                (*relationship.diagnostics, "missing-step-reference"),
+            ))
+        else:
+            normalized.append(relationship)
+    status = "observed" if all(item.status == "observed" for item in normalized) else "partial"
+    source_refs = tuple(ref for step in steps for ref in step.source_references)
+    return ProblemSolution(tuple(steps), tuple(normalized), _unique(source_refs), status)
+
+
+__all__ = [
+    "ProblemRelationship",
+    "ProblemSolution",
+    "ProblemStep",
+    "build_problem_solution",
+]

@@ -1,12 +1,12 @@
 # Scientific Equation Handling — M1–M5 Implementation Plan
 
-**Status:** M0 inventory complete; M1–M3 complete; M4–M5 unauthorized.
+**Status:** M0 inventory complete; M1–M4 complete; M5 implementation authorized.
 **Branch:** `feat/math-equation-handling`
 **M0 HEAD:** `ba91ef40f483a61f281749b73921ba1e19091e6d`
 
 ## 1. Sequencing and authorization
 
-Each phase requires separate owner authorization. M1–M3 are complete; M4–M5 remain unauthorized. No dependency, migration, schema migration, or push is authorized beyond the currently authorized phase.
+Each phase requires separate owner authorization. M1–M4 are complete and M5 is now authorized. No dependency, migration, schema migration, or push is authorized beyond the currently authorized phase.
 
 ```text
 M0 inventory
@@ -141,6 +141,14 @@ Represent ordered source-backed worked-problem steps without autonomous solving 
 - Step ordering and source references survive archive/reload.
 - Partial and multiple-path solutions remain representable.
 - No missing coefficient, unit, step, or final answer is invented.
+
+### Current M4 evidence
+
+- `problem_graph.py` provides deterministic `ProblemSolution`, `ProblemStep`, and `ProblemRelationship` records with source references, prose/equation links, observed variable/unit bindings, and explicit unresolved diagnostics.
+- Ordered steps, partial work, multiple paths, and missing relationship targets remain representable without inferred edges or autonomous solving.
+- Deterministic dictionary/JSON round-trip tests cover archive-compatible serialization; canonical/API persistence integration remains additive and unchanged.
+- Focused M4 qualification passes 91 tests; broader non-server qualification passes `1,834 passed, 9 skipped, 14 warnings` with `pytest -o addopts='' -q --ignore=tests/server`.
+- **M4 closure:** complete for the authorized phase scope. M5, OCR, autonomous solving, source correction, and expanded qualification remain unauthorized or out of scope.
 
 ## 6. M5 — Qualification
 

@@ -360,6 +360,18 @@ Owner authorized M3 chemistry-profile implementation after M2 closure. M4–M5 r
 
 M3 authorized work is complete. The chemistry profile preserves case-sensitive element identity, nested formula structure, coefficients, isotopes, charges, phases, hydrates/adducts, reaction arrows, source-backed conditions/catalysts, participant sides, source ownership, and unresolved ambiguity. Atom and charge conservation are separate versioned validation results; unbalanced source reactions are never auto-balanced or rewritten. Focused M3 qualification passed 87 tests; broader non-server qualification passed 1,830 tests with 9 skips and 14 warnings. M4–M5, OCR, solved-problem semantics, and autonomous correction remain unauthorized.
 
+## 2026-11-30 — M4 authorization
+
+Owner authorized M4 solved-problem graph implementation after M3 closure. M5 remains unauthorized; M4 must preserve the M1–M3 source-backed contracts and must not add autonomous solving or source correction.
+
+## 2026-11-30 — M4 solved-problem graph closure qualification
+
+M4 authorized work is complete. The graph preserves ordered source-backed steps, prose/equation references, observed variable/unit bindings, partial and multiple paths, unresolved missing links, and deterministic archive-compatible serialization. It does not infer steps, solve equations, correct source content, or assert mathematical/physical correctness. Focused M4 qualification passed 91 tests; broader non-server qualification passed 1,834 tests with 9 skips and 14 warnings. M5 remains unauthorized.
+
+## 2026-11-30 — M5 authorization
+
+Owner authorized M5 qualification after M4 closure. M5 must qualify the existing M1–M4 capabilities and failure boundaries without adding unauthorized domain behavior, autonomous solving, or source correction.
+
 ## 2026-11-30 — Gate F final adversarial closure review
 
 Final review disposition: **CLOSED WITH BOUNDED EXCEPTION**. F1–F7 are supported by implementation and test evidence; F4 retains the owner-approved PyMuPDF provider-materialization limitation. Native PDF processing remains OCR-independent. Implementation qualification is tied to `341b225`; later commits are documentation/evidence reconciliation only.
