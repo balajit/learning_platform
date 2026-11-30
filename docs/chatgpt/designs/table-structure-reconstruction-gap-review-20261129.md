@@ -197,20 +197,20 @@ The focused qualification selection passed 11 tests; the table/document selectio
 
 ### Disposition
 
-The DD/FF first-row merge and final-row duplication correction is verified for the reproduced fixture and reported test scope. The fix correctly addresses the observed row-coordinate mismatch and preserves the legitimate two-tier-header compatibility path. It does not yet establish general safety of structural-row classification or source-line ownership. The following findings extend, but do not invalidate, the fixture-specific correction or RV-01–RV-07 closure.
+The reproduced first-row merge and final-row duplication correction is verified for the specific regression fixtures and reported test scope. The fix addresses the observed row-coordinate mismatch. It does not establish general safety of structural-row classification, source-line ownership, or the semantic validity of the `pre_row` mapping behavior. Fixture names are test identifiers only; they are not product concepts or special cases. The following findings extend, but do not invalidate, the fixture-specific correction or RV-01–RV-07 closure.
 
-### RV-08 — P1: residual cell-occupancy title-row heuristic
+### RV-08 — P1: residual cell-occupancy row-deletion heuristic
 
 **Location:** `src/learning_platform/pipeline/document/segment.py`, post-`_split_cell_columns()` matrixed-group cleanup.
 
-Production code still removes the first matrix row when it has exactly one populated cell and the second row has at least two. Cell occupancy is not reliable structural evidence: a legitimate sparse first data row or section row can satisfy the same condition.
+Production code still removes the first matrix row when it has exactly one populated cell and the second row has at least two. Cell occupancy is not reliable structural evidence: a legitimate sparse data row, section/grouping row, or other source row can satisfy the same condition. The platform must not presume that a table has a title or header, or that its first row has any particular semantic role.
 
 **Required implementation and acceptance criteria:**
-1. Remove cell-occupancy-only classification as sufficient evidence for deleting a row. Position, populated-cell count, or density of the next row cannot independently establish title/structural status.
+1. Remove cell-occupancy-only classification as sufficient evidence for deleting a row. Position, populated-cell count, or density of adjacent rows cannot independently establish that a source row is structural, non-content, a title, or a header.
 2. Permit removal only with explicit, independently established structural evidence. If ambiguous, preserve the row as content or emit a typed unresolved diagnostic; never silently discard it.
 3. Make structural-row removal an atomic validated transformation across `cells`, `grid_rows`, `row_bands`, spans, cell bars, line row IDs, and bbox. If vectors cannot be reconciled, retain/refuse the transformed representation.
-4. Add fixtures for a legitimate sparse first data row followed by a dense row, an explicitly classified one-cell section row, and an ordinary one-cell data row that must remain content.
-5. Preserve DD/FF, EE, graph, multi-table independence, and genuine two-tier-header compatibility.
+4. Add generic fixtures for a sparse first row followed by a denser row, a one-cell section/grouping row with independently established structural evidence, an ordinary one-cell data row, and tables with no header/title semantics. Assert that source rows are preserved unless a separately evidenced transformation applies.
+5. Preserve all existing regression fixtures (including the fixtures currently named DD/FF and EE), graph behavior, and multi-table independence. Treat fixture names as test identifiers only. Do not assert two-tier-header support unless a source-backed fixture demonstrates that structure and the intended mapping.
 
 ### RV-09 — P1: geometric containment is not source-line ownership
 
@@ -247,7 +247,7 @@ The existing uniqueness assertion covers retained matrixed lines only. It cannot
 - Cached matrix cell text cannot independently create canonical source content without source-line provenance.
 - Every source atom has exactly one terminal canonical/flow/unresolved/failure disposition.
 - Ambiguity remains explicit and non-successful.
-- Preserve the valid two-tier-header path; do not remove `pre_row` as a shortcut.
+- Do not presume `pre_row` represents a valid two-tier-header feature. Inspect and document its actual mapping contract; retain, change, or remove it only based on source-backed evidence and row-identity invariants. A synthetic mapping test alone does not establish a supported source-table structure.
 
 ### Follow-up inventory
 
@@ -257,4 +257,4 @@ The existing uniqueness assertion covers retained matrixed lines only. It cannot
 | RV-09 | P1 | Strengthen source-line admission beyond geometric containment | OPEN |
 | RV-10 | P1 | Prove exactly-once source-to-canonical disposition through archive reload and completeness | OPEN |
 
-The next Luna execution should be bounded to RV-08–RV-10 and use these acceptance criteria. Preserve RV-01–RV-07, the DD/FF correction, and two-tier-header behavior. This review does not authorize unrelated refactoring, new dependencies, nested/cross-page support, or R5 qualification.
+The next Luna execution should be bounded to RV-08–RV-10 and use these acceptance criteria. Preserve RV-01–RV-07 and the verified fixture-specific row-integrity correction without adding fixture-specific production behavior. This review does not authorize unrelated refactoring, new dependencies, nested/cross-page support, or R5 qualification.
