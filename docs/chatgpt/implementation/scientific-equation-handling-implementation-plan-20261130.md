@@ -218,7 +218,7 @@ The current working tree implements source-backed worked-problem boundaries, inl
 
 ## 14. EQ-R24–EQ-R26 final review remediation
 
-At final test/documentation HEAD `1eb6a24`, canonical reload assertions compare reloaded problem-solution graphs, equation references, chemistry profiles, source provenance, ordinary mathematics, and unsupported-content preservation. The page-boundary test uses natural page order and verifies explicit page-2 boundary behavior. The final qualification report uses `LOCAL_TEST_DATABASE_URL` and contains no credential-shaped PostgreSQL URL. The authorized source directory contains all 247 PDFs and all coverage paths exist; EQ-R23 remains OPEN/BLOCKED because the original fixture-generation algorithm is not present and byte-level fixture regeneration remains unproven.
+At final evidence HEAD `2e86a9f`, canonical reload assertions compare reloaded problem-solution graphs, equation references, chemistry profiles, source provenance, ordinary mathematics, and unsupported-content preservation. The page-boundary test uses natural page order and verifies explicit page-2 boundary behavior. The final qualification report uses `LOCAL_TEST_DATABASE_URL` and contains no credential-shaped PostgreSQL URL. All 247 source PDFs were copied into repository-local anonymized page fixtures. The reconstructed local generator produces 2,443 records versus the historical 1,986, so EQ-R23 remains OPEN/BLOCKED pending algorithm reconciliation.
 
 
 ## 11. Follow-up review at commit 8259bdc — closure status supersession

@@ -3,7 +3,7 @@
 **Date:** 2026-11-30
 **Repository:** `balajit/learning_platform`
 **Branch:** `feat/math-equation-handling`
-**Final qualification HEAD:** `1eb6a24`
+**Final qualification HEAD:** `2e86a9f`
 **Production implementation HEAD:** `f9cd657`
 **Remote baseline before this final qualification:** `9ed97e0273703d1edd236a09cd46f7e8813f20ea`
 **Prior implementation commit:** `58e56218306b4e280adc9bf0aca4404b6ce5e124`
@@ -11,7 +11,7 @@
 
 ## 1. Scope and environment
 
-This report supersedes neither the historical consolidated review nor the residual review. It records the final bounded remediation and independent qualification of EQ-R13–EQ-R26 at final test/documentation HEAD `1eb6a24`. Production behavior remains the exact implementation qualified at `f9cd657`; `1eb6a24` adds only regression assertions and report corrections.
+This report supersedes neither the historical consolidated review nor the residual review. It records the final bounded remediation and independent qualification of EQ-R13–EQ-R26 at final HEAD `2e86a9f`. Production behavior remains the exact implementation qualified at `f9cd657`; later commits add regression assertions, local M6 fixtures/generators, and report corrections.
 
 The learning-platform repository was clean at preflight, on branch `feat/math-equation-handling`, with HEAD and `origin/feat/math-equation-handling` both at `9ed97e0` before the final remediation commits. Python qualification used the repository virtual environment, pytest, and the existing locked project dependencies. The local PostgreSQL test database was used only for the server-marked test population.
 
@@ -80,7 +80,7 @@ The committed fixture and source-coverage artifacts now have:
 
 ## 4. Qualification evidence
 
-### Learning-platform production implementation `f9cd657` and final test HEAD `1eb6a24`
+### Learning-platform production implementation `f9cd657` and final test/evidence HEAD `2e86a9f`
 
 Focused population:
 
@@ -111,7 +111,7 @@ pytest -o addopts='' -n auto --dist loadscope -q --ignore=tests/server
 1856 passed, 9 skipped, 129 warnings in 133.42s
 ```
 
-The serial and parallel populations have matching pass and skip counts. Warning counts differ by execution mode. Matching aggregate counts do not establish per-test equivalence; no divergent failure was observed in the completed runs. The full populations were run against the production implementation at `f9cd657`. The final HEAD `1eb6a24` changes only test assertions and this report, so the prior full production qualification remains applicable; the new canonical-reload and natural-page-order tests were run directly at `1eb6a24`.
+The serial and parallel populations have matching pass and skip counts. Warning counts differ by execution mode. Matching aggregate counts do not establish per-test equivalence; no divergent failure was observed in the completed runs. The full populations were run against the production implementation at `f9cd657`. Later commits add tests, local fixtures/generators, and documentation only; the focused population was rerun directly at final HEAD `2e86a9f`.
 
 PostgreSQL server population:
 
@@ -203,6 +203,9 @@ The authorized source population contains 247 PDF files by `%PDF-` signature, to
 - `docs/chatgpt/ideas/ledger.md`
 - `docs/learning_platform_Arch_Eng_Recommendations.md`
 - `verification/fixtures/phase4/m6_adhu_equation_fixture_20261130/m6_result_manifest.json`
+- `scripts/prepare_m6_local_fixture.py`
+- `scripts/regenerate_m6_local_fixture.py`
+- `tests/unit/fixtures/pdfs/m6_source_pages_20261130/`
 
 ## 8. Superseding remediation findings
 

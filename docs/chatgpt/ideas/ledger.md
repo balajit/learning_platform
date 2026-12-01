@@ -506,3 +506,7 @@ The recursive source scan found 247 PDF-signature files and 2,876 pages, reconci
 ## 2026-11-30 — EQ-R24–EQ-R26 remediation
 
 Canonical reload assertions now compare scientific metadata and problem graphs semantically after model serialization; the page-boundary test follows production page order; and the PostgreSQL report command uses `LOCAL_TEST_DATABASE_URL` without credential-shaped URLs. The new test/documentation HEAD is `1eb6a24`. EQ-R23 remains OPEN/BLOCKED.
+
+## 2026-11-30 — Repository-local M6 corpus and generator reconstruction
+
+All 247 source PDFs were identified by file signature, and one deterministic equation-bearing page per source was copied into `tests/unit/fixtures/pdfs/m6_source_pages_20261130/` with anonymized local IDs. `scripts/prepare_m6_local_fixture.py` and `scripts/regenerate_m6_local_fixture.py` provide a repository-local workflow. The reconstructed generator produced 2,443 candidate records versus the historical 1,986 records, so the historical fixture was not replaced and EQ-R23 remains OPEN/BLOCKED pending algorithm reconciliation.
