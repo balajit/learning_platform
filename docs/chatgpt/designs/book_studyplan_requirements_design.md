@@ -1,6 +1,6 @@
 # Book and Study Plan — Requirements and Design
 
-**Status:** Proposed design  
+**Status:** Proposed design with owner decisions applied
 **Date:** 2026-12-01  
 **Source:** [Book hierarchy and Study Plan discussion](../ideas/book_studyplan_discussion.md)  
 **Target:** `balajit/learning_platform`
@@ -398,16 +398,23 @@ The work is complete when all of the following are true:
 
 Phases 1, 2, and 4 can proceed largely independently after the initial code inspection. Phase 3 should use the validator as a regression guard. Phase 5 is a later enhancement, not a blocker for the core requirements.
 
-## 12. Open decisions before implementation
+## 12. Resolved owner decisions
 
-1. **Eligible LearningUnit types:** Which exact unit types are teachable and therefore expected to appear in both Book lessons and Study Plan lessons?
-2. **Anchor conflict policy:** When heading-derived boundaries conflict with LearningUnit boundaries, what is the deterministic resolution?
-3. **Duplicate plan cleanup:** If the database already contains multiple plans for one document, which plan should be retained as current, and should others be archived or deleted?
-4. **Validation severity:** Which integrity findings should block processing versus be recorded as warnings?
-5. **API empty-value convention:** Should absent objectives/prerequisites be represented as empty arrays or null, consistent with current API conventions?
-6. **Milestone grouping:** Should chapter-aware grouping be considered after the core consistency work, and what should happen when a chapter contains mixed difficulty or prerequisite dependencies?
+The implementation direction is defined by
+`docs/chatgpt/decisions/book_studyplan_owner_decisions.md`. The previously open
+decisions are resolved as follows:
 
-These decisions should be resolved by inspecting the current model and repository conventions and, where they affect product behavior, confirming expected behavior with the product owner. They must not be guessed during implementation.
+1. `LESSON` and `TOPIC` are normal teachable units expected in both Book and Study Plan. `MODULE` and `COURSE` are structural by default. Module-only sequencing is an explicit degraded mode only when no eligible lesson/topic units exist; `COURSE` is never eligible by default.
+2. Reliable LearningUnit source-node boundaries take precedence over headings. Ambiguous boundaries remain unresolved and produce diagnostics; page slices may preserve the same source page number across multiple lessons.
+3. The long-term invariant is one current Study Plan per document enforced by a unique `lp_study_plans.document_id` constraint. Disposable development duplicates may be reset; valuable shared-environment duplicates require inspection and owner-approved cleanup before migration.
+4. Integrity severity follows the owner decision table: eligible mapping defects, duplicate mappings, and ambiguous eligible mappings are errors; structural omissions are informational or warnings; order fallback is a warning.
+5. Missing `learning_objectives` and `prerequisites` serialize as empty arrays, never `null`.
+6. Chapter-aware milestone grouping remains a later enhancement and is not part of the initial consistency/persistence work.
+
+The implementation must still verify environment-specific duplicate data,
+database behavior, and current consumer compatibility before changing runtime
+behavior. No product decision should be inferred beyond the owner decision
+document.
 
 ## 13. Source basis and limitations
 

@@ -1,0 +1,340 @@
+# Book and Study Plan Implementation Plan
+
+**Status:** Phase 0 complete with environment disposition — Phase 2 validator contract in progress
+**Date:** 2026-12-01
+**Branch:** `main`
+**Primary requirements:** `docs/chatgpt/designs/book_studyplan_requirements_design.md`
+**Owner decisions:** `docs/chatgpt/decisions/book_studyplan_owner_decisions.md`
+
+## 1. Objective
+
+Make the Book and Study Plan dependable, separately represented, linked through validated LearningUnit IDs, deterministically persisted, and complete through the existing Study Plan read API.
+
+The implementation must preserve the distinction:
+
+```text
+Book:       CanonicalBook → Chapter → Lesson → Page → Item
+Study Plan: StudyPlan → Lessons → Milestones → Checkpoints
+Link:       BookLesson.unit_id ↔ StudyPlan Lesson.unit_id
+```
+
+This plan does not merge the two representations, redesign LearningUnit itself, add learner progress, add plan history, or introduce chapter-aware milestone grouping into the initial implementation.
+
+## 2. Resolved decisions governing execution
+
+- `LESSON` and `TOPIC` are the normal teachable units expected in both Book lessons and Study Plan lessons.
+- `MODULE` and `COURSE` are structural by default and normally map to Book chapters.
+- Module-only sequencing remains only as an explicit degraded mode when no `LESSON` or `TOPIC` units exist, the module is content-bearing, and it has no eligible teachable descendants.
+- Reliable LearningUnit source-node boundaries take precedence over heading boundaries.
+- Ambiguous boundaries and low-confidence mappings produce diagnostics; they are not silently resolved by raw overlap or title/order assumptions.
+- Integrity errors make the result invalid for learner-facing readiness without necessarily discarding generated artifacts.
+- `StudyPlanRepository` owns replacement semantics but never commits; the caller owns the transaction.
+- The first-release persistence invariant is one current plan per document, enforced by a unique constraint on `lp_study_plans.document_id`.
+- Existing development duplicates may be reset. Shared or valuable environments require duplicate inspection and owner-approved cleanup before the constraint is applied.
+- API `learning_objectives` and `prerequisites` serialize as empty arrays when absent.
+- Schema changes use the existing LP Alembic chain only.
+
+## 3. Scope and exclusions
+
+### Included
+
+- Book/ LearningUnit structural alignment.
+- Explicit Book ↔ Study Plan integrity diagnostics.
+- Repository-level current-plan replacement.
+- Alembic uniqueness migration and migration validation.
+- Deterministic plan and child-row retrieval.
+- Study Plan API objectives/prerequisites fields.
+- Unit, integration, persistence, migration, and API tests.
+- Documentation and traceability updates.
+
+### Excluded
+
+- Combining Book and Study Plan into one hierarchy.
+- Replacing or redesigning the LearningUnit model.
+- Learner progress, enrollment, personalization, or plan history.
+- Chapter-aware milestone grouping in the initial release.
+- Silent migration or deletion of valuable duplicate production/staging plans.
+- Unrelated equation/M6 work.
+
+## 4. Completion ledger
+
+| ID | Phase | Requirement source | Acceptance condition | Status |
+|---|---|---|---|---|
+| BSP-P0-01 | 0 | EXISTING_DECISION | Current code paths, migrations, tests, and consumers are inventoried | VERIFIED |
+| BSP-P0-02 | 0 | EXISTING_DECISION | Eligibility and degraded module-only behavior are explicitly mapped | VERIFIED |
+| BSP-P0-03 | 0 | EXISTING_DECISION | Duplicate-data and migration safety decision is recorded per environment | VERIFIED — no target database configured; current checkout is disposable/local |
+| BSP-P0-04 | 0 | DERIVED_REQUIREMENT | Boundary conflict and diagnostic contracts are specified before implementation | VERIFIED |
+| BSP-P1-01 | 1 | PERSIST-001/006 | One current Study Plan per document is represented in ORM and migration | NOT_STARTED |
+| BSP-P1-02 | 1 | PERSIST-002/003/004 | Repository replacement is atomic and replaces all child rows | NOT_STARTED |
+| BSP-P1-03 | 1 | PERSIST-005/API-005 | Plan, lesson, milestone, and checkpoint retrieval is explicitly ordered | NOT_STARTED |
+| BSP-P1-04 | 1 | PERSIST-007 | Save, replace, rollback, orphan, duplicate, and retrieval tests pass | NOT_STARTED |
+| BSP-P2-01 | 2 | LINK-001/002 | Pure validator compares Book, Plan, and eligible unit IDs | VERIFIED |
+| BSP-P2-02 | 2 | LINK-003–007 | All required mismatch, null, duplicate, ambiguity, and structural cases are reported | VERIFIED |
+| BSP-P2-03 | 2 | LINK-008/009 | Diagnostics are structured, stable, actionable, and non-mutating | VERIFIED |
+| BSP-P2-04 | 2 | DERIVED_REQUIREMENT | Validator is integrated into the relevant processing/readiness path | NOT_STARTED |
+| BSP-P3-01 | 3 | BOOK-003/004/005 | Reliable unit boundaries control Book structure before heuristic fallback | NOT_STARTED |
+| BSP-P3-02 | 3 | BOOK-008/009/010 | Matching records overlap, fallback, ambiguity, and null outcomes | NOT_STARTED |
+| BSP-P3-03 | 3 | BOOK-006/007/011 | Fallback remains deterministic and required edge cases are tested | NOT_STARTED |
+| BSP-P4-01 | 4 | API-001/004 | Existing Study Plan API fields and compatibility remain intact | NOT_STARTED |
+| BSP-P4-02 | 4 | API-002/003 | Objectives and prerequisites are returned as ordered arrays | NOT_STARTED |
+| BSP-P4-03 | 4 | API-005/006 | API ordering, empty values, missing metadata, and missing-plan behavior are tested | NOT_STARTED |
+| BSP-P5-01 | 5 | PLAN-001–008 | Existing sequence behavior remains valid under the new eligibility/diagnostic contracts | NOT_STARTED |
+| BSP-P5-02 | 5 | ALL | Full unit, integration, persistence, migration, and API qualification passes | NOT_STARTED |
+| BSP-P5-03 | 5 | ALL | Documentation, evidence, and recommendation ledger are reconciled | NOT_STARTED |
+
+## 5. Phase 0 — Current-state inventory and contract confirmation
+
+**Goal:** Establish an implementation baseline and remove ambiguity before code changes.
+
+### Tasks / todos
+
+- [x] Read and inventory the live `BookAssembler`, Book models, Book persistence path, and Book tests.
+- [x] Read and inventory both Study Plan generation paths: `TopologicalSequenceBuilder` and `pipeline.document.plan.build_plan()`.
+- [x] Trace LearningUnit creation, ID stabilization, module conversion, parent/child references, and prerequisite references.
+- [x] Confirm every call site of `StudyPlanRepository.save_plan()`, `find_by_document()`, and `delete_by_document()`.
+- [x] Inventory all Study Plan API consumers and response-shape tests.
+- [x] Inventory LP Alembic revisions and current head (`lp007`). The referenced governance scripts were not present in this checkout.
+- [x] Add a database-free static LP migration-chain check at `scripts/check_lp_migrations.py` and cover it with `tests/unit/test_lp_migration_chain.py`.
+- [x] Inspect the available target configuration: `DATABASE_URL`, `DB_ENV`, and `.env` are absent, so no database rows are available for duplicate inspection.
+- [x] Classify the available environment as local/disposable under the owner decision; shared/valuable target status is not claimed.
+- [x] Record the exact eligible-unit rule: `LESSON`/`TOPIC` normal path; explicit module-only degraded path; `COURSE` excluded.
+- [x] Define the data needed to identify content-bearing module fallback and absence of eligible descendants.
+- [x] Define reliable boundary evidence: resolvable nodes, coherent ordered spans, meaningful coverage, non-conflicting ownership, and compatible hierarchy.
+- [x] Define diagnostic payload fields: document ID, unit IDs, Book/Plan lesson IDs, node/page ranges, candidates, reason, severity, and mapping method.
+- [x] Define heading/unit conflict behavior using the owner resolution order.
+- [x] Confirm API collection serialization convention as `[]` for absent objectives/prerequisites.
+- [x] Record findings in the implementation plan and requirements/design documentation before implementation.
+
+### Phase 0 exit criteria
+
+- [x] No unresolved product decision is being silently guessed.
+- [x] Duplicate-data handling is explicitly disposed for the available environment: no configured target exists; any future shared/valuable target requires preflight inspection and owner approval.
+- [x] Validator and mapping contracts are written and reviewable.
+- [x] Baseline tests and known failures are recorded: `120 passed, 2 skipped, 1 warning` for the focused Book/Study Plan population; static migration-chain check passed with head `lp007`.
+
+## 6. Phase 1 — Study Plan persistence invariant
+
+**Goal:** Make repository saves replace one current plan atomically and make all retrieval deterministic.
+
+### Tasks / todos
+
+- [ ] Choose whether to expose `replace_for_document()` or retain `save_plan()` with explicit replacement semantics.
+- [ ] Implement repository-level replacement without committing inside the repository.
+- [ ] Delete the current plan's checkpoints, lessons, and milestones in verified dependency-safe order.
+- [ ] Insert the replacement parent and all child rows in the caller's transaction.
+- [ ] Ensure a child-write failure rolls back the complete replacement.
+- [ ] Add explicit `ORDER BY` clauses for current plan selection and all ordered child collections.
+- [ ] Align persisted JSON fields and domain conversion for objectives and prerequisites.
+- [ ] Add a unique constraint on `lp_study_plans.document_id` through a new LP Alembic revision.
+- [ ] Add a preflight duplicate check to the migration/qualification workflow.
+- [ ] Do not delete valuable duplicate rows without environment-specific owner approval.
+- [ ] Update ORM declarations and migration revision together.
+- [ ] Verify SQLite and PostgreSQL behavior where both are supported.
+
+### Required tests
+
+- [ ] First plan save and retrieval.
+- [ ] Repeated save for the same document replaces the current plan.
+- [ ] Replacement removes old lessons, milestones, and checkpoints.
+- [ ] Replacement does not orphan child rows.
+- [ ] Injected parent-write failure rolls back.
+- [ ] Injected lesson/milestone/checkpoint failure rolls back.
+- [ ] Retrieval returns exactly one plan.
+- [ ] Retrieval ordering follows stored `order` values.
+- [ ] Unique constraint rejects a second current plan.
+- [ ] Migration upgrade, downgrade policy, current, and head checks pass.
+
+### Phase 1 exit criteria
+
+- [ ] PERSIST-001 through PERSIST-007 are verified.
+- [ ] Migration is present in the LP Alembic chain and validated.
+- [ ] No repository method commits independently.
+
+## 7. Phase 2 — Book ↔ Study Plan integrity validator
+
+**Goal:** Make shared LearningUnit identity an explicit, observable, non-mutating contract.
+
+### Tasks / todos
+
+- [x] Define validator input types for Book lessons, Study Plan lessons, and LearningUnit metadata.
+- [x] Define stable diagnostic codes from the design, with owner severity policy applied.
+- [x] Implement eligible-unit selection using type fields, never titles or array position.
+- [x] Report eligible `LESSON`/`TOPIC` units missing from the Book.
+- [x] Report eligible `LESSON`/`TOPIC` units missing from the Study Plan.
+- [x] Report Study Plan lessons pointing to units absent from eligible Book lessons.
+- [x] Report duplicate Book mappings.
+- [x] Report duplicate Study Plan mappings.
+- [x] Report ambiguous mappings.
+- [x] Report Book lessons with null unit IDs when a mapping is expected.
+- [x] Report structural `COURSE`/`MODULE` omissions as informational or warning according to the decision table.
+- [x] Include document, unit, lesson, node/page, candidates, reason, severity, and fallback method where available.
+- [x] Guarantee that validation does not mutate Book, Plan, or LearningUnit inputs.
+- [ ] Integrate validation after generation and before learner-facing readiness is labelled valid.
+- [ ] Keep generated artifacts available when integrity errors occur unless downstream processing cannot safely continue.
+
+### Required tests
+
+- [x] Exact one-to-one match.
+- [x] Plan unit absent from Book.
+- [x] Eligible Book unit absent from Plan.
+- [x] Null Book lesson unit ID.
+- [x] Duplicate Book mapping.
+- [x] Duplicate Plan mapping.
+- [x] Ambiguous mapping.
+- [x] Structural-unit omission.
+- [x] Multiple simultaneous defects.
+- [x] Stable codes and identifiers.
+- [x] Input immutability.
+
+### Phase 2 exit criteria
+
+- [ ] LINK-001 through LINK-009 are verified — integration/readiness wiring remains outstanding.
+- [x] Validator output is suitable for logs, tests, and readiness reporting.
+
+## 8. Phase 3 — BookAssembler alignment
+
+**Goal:** Prefer reliable LearningUnit structure while retaining deterministic fallback behavior.
+
+### Tasks / todos
+
+- [ ] Add a reliable unit-boundary analysis step before final Book segmentation.
+- [ ] Resolve `source_node_ids` to current canonical document nodes.
+- [ ] Verify coherent ordered spans and meaningful candidate coverage.
+- [ ] Detect competing unit ownership and parent/child hierarchy conflicts.
+- [ ] Use reliable unit hierarchy for chapter and lesson structure when available.
+- [ ] Use heading anchors for titles and supporting evidence, not to override reliable boundaries.
+- [ ] Split content at document-node boundaries when a page crosses unit boundaries.
+- [ ] Preserve original page numbers when creating multiple page slices from one source page.
+- [ ] Retain page-count fallback only when reliable unit structure is unavailable.
+- [ ] Retain current 4–6 page lesson and five-lesson chapter defaults.
+- [ ] Replace greedy raw-overlap-only matching with normalized coverage/order diagnostics.
+- [ ] Make thresholds explicit/configurable if evidence supports thresholds; do not invent universal constants.
+- [ ] Record overlap, order fallback, ambiguity, unresolved cases, and null mappings.
+- [ ] Ensure module-only degraded mode is explicit and not silently treated as normal lesson mapping.
+- [ ] Run the Phase 2 validator against assembled output.
+
+### Required tests
+
+- [ ] Reliable LearningUnit boundaries override conflicting headings.
+- [ ] Heading titles are preserved as supporting labels.
+- [ ] A page crossing a unit boundary produces correct page slices.
+- [ ] Cross-page lessons retain page numbers and order.
+- [ ] Mixed-quality headings.
+- [ ] Missing anchors with reliable units.
+- [ ] No reliable units with heuristic fallback.
+- [ ] Source-node overlap mapping.
+- [ ] Low-coverage incidental overlap does not become an unquestioned match.
+- [ ] Ambiguous competing units produce diagnostics.
+- [ ] Order fallback produces a warning.
+- [ ] Unmatched lessons retain content and expose null mappings.
+- [ ] Structural module/course omissions are not reported as teachable defects.
+
+### Phase 3 exit criteria
+
+- [ ] BOOK-001 through BOOK-011 are verified.
+- [ ] Book output remains structurally compatible with existing consumers.
+- [ ] Validator diagnostics cover all mapping outcomes.
+
+## 9. Phase 4 — Study Plan read API
+
+**Goal:** Expose stored learning metadata additively and deterministically.
+
+### Tasks / todos
+
+- [ ] Add `learning_objectives: list[str]` to `LessonResponse`.
+- [ ] Add `prerequisites: list[UUID]` to `LessonResponse`.
+- [ ] Map domain values in `documents_read.py` without changing existing fields.
+- [ ] Serialize absent collections as `[]`.
+- [ ] Preserve stored objective and prerequisite order.
+- [ ] Ensure repository retrieval ordering is applied before route serialization.
+- [ ] Confirm OpenAPI schema and existing consumer compatibility.
+- [ ] Update route documentation only where necessary.
+
+### Required tests
+
+- [ ] Existing fields remain present.
+- [ ] Objectives are returned.
+- [ ] Prerequisites are returned with existing UUID representation.
+- [ ] Empty objectives serialize as `[]`.
+- [ ] Empty prerequisites serialize as `[]`.
+- [ ] Missing optional metadata does not fail the endpoint.
+- [ ] Lesson order is deterministic.
+- [ ] Missing-plan behavior remains compatible.
+
+### Phase 4 exit criteria
+
+- [ ] API-001 through API-006 are verified.
+- [ ] No breaking response-field removal or type change occurs.
+
+## 10. Phase 5 — Sequence behavior regression and qualification
+
+**Goal:** Verify that persistence, validation, Book changes, and API changes preserve existing sequence behavior.
+
+### Tasks / todos
+
+- [ ] Reconfirm Study Plan remains separate from Book.
+- [ ] Reconfirm `LESSON`/`TOPIC` normal eligibility.
+- [ ] Reconfirm explicit degraded module-only behavior.
+- [ ] Reconfirm prerequisite topological ordering.
+- [ ] Reconfirm difficulty balancing and document-order tie-breaking.
+- [ ] Reconfirm cycle detection and reporting behavior.
+- [ ] Reconfirm milestone batch size four and minimum group size two baseline.
+- [ ] Reconfirm difficulty-based checkpoint selection.
+- [ ] Verify no prerequisite violation crosses milestone boundaries.
+- [ ] Verify plan/Book diagnostics do not mutate generated artifacts.
+- [ ] Run unit, integration, persistence, migration, and API test populations.
+- [ ] Run static checks, formatting, and migration smoke checks.
+- [ ] Run supported SQLite and PostgreSQL qualification separately where applicable.
+- [ ] Record actual commands, results, warnings, skips, and environment limitations.
+
+### Phase 5 exit criteria
+
+- [ ] PLAN-001 through PLAN-008 are verified.
+- [ ] All required acceptance criteria have evidence.
+- [ ] Any environment-blocked qualification is explicitly reported, not marked passed.
+
+## 11. Cross-cutting documentation and rollout tasks
+
+- [ ] Update the requirements/design document to reflect resolved owner decisions.
+- [ ] Keep the owner decision document unchanged as the controlling product direction unless a new decision supersedes it.
+- [ ] Update API/schema documentation for objectives and prerequisites.
+- [ ] Document validator codes, severity, and readiness behavior.
+- [ ] Document migration preflight and duplicate-data policy.
+- [ ] Document the module-only degraded mode and its diagnostics.
+- [ ] Record backward-compatibility considerations for existing API consumers.
+- [ ] Add or update migration validation evidence.
+- [ ] Update the implementation plan status after each phase.
+- [ ] Update the recommendations ledger before implementing recommendations and reconcile statuses at closure.
+- [ ] Do not commit or push without explicit owner approval for the relevant change set.
+
+## 12. Dependencies and ordering
+
+```text
+Phase 0: inventory and contracts
+    ├── Phase 1: persistence invariant
+    ├── Phase 2: integrity validator
+    └── Phase 4: API fields
+
+Phase 2 validator
+    └── Phase 3: BookAssembler alignment
+
+Phases 1–4
+    └── Phase 5: integrated qualification
+```
+
+Phases 1, 2, and 4 can proceed independently after Phase 0. Phase 3 depends on the validator contract so that boundary changes are observable. Phase 5 depends on all required core phases.
+
+## 13. Closure gate
+
+The work may be reported **COMPLETE** only when:
+
+- [ ] Every original requirement is accounted for.
+- [ ] Every applicable owner decision is implemented or explicitly documented as blocked.
+- [ ] All persistence, validator, Book, sequence, and API tests execute successfully.
+- [ ] Migration upgrade/head/smoke checks execute successfully.
+- [ ] No duplicate current-plan invariant remains unresolved in the target environment.
+- [ ] Diagnostics are structured, stable, and non-mutating.
+- [ ] Documentation and evidence references are current.
+- [ ] The recommendations ledger has no unaccounted-for task item.
+
+If any actionable item remains, report **PARTIAL**, **BLOCKED**, or **DEFERRED** with the exact outstanding task and next action.
