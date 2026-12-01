@@ -75,13 +75,18 @@ def _project_table_c():
 def test_table_c_matches_transcription() -> None:
     want = json.loads((FIX / "expected_a2_p03.json").read_text())[0]
     got = _project_table_c()
-    expected = _norm_pins({"headers": want["headers"], "rows": want["rows"]},
-                          grouping=False)
+    expected = _norm_pins({"headers": want["headers"], "rows": want["rows"]}, grouping=False)
     assert len(got["rows"]) == len(expected["rows"]) == 41
     assert got["headers"] == expected["headers"]
+
     def compact(value: str) -> str:
-        return value.replace(" ", "").replace("{", "").replace("}", "") \
-            .replace("^", "").replace("_", "")
+        return (
+            value.replace(" ", "")
+            .replace("{", "")
+            .replace("}", "")
+            .replace("^", "")
+            .replace("_", "")
+        )
 
     for expected_row, actual_row in zip(expected["rows"], got["rows"]):
         assert compact(expected_row[0]) in compact(actual_row[0])

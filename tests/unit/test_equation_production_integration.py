@@ -29,12 +29,14 @@ def _line(text: str) -> Line:
 
 def _sourced_line(text: str, y: float, reference: str, *, display: bool) -> Line:
     return Line(
-        spans=[Span(
-            text=text,
-            bbox=(0.0, y, 180.0, y + 12.0),
-            size=12.0,
-            provenance=SpanProvenance(source_reference=reference),
-        )],
+        spans=[
+            Span(
+                text=text,
+                bbox=(0.0, y, 180.0, y + 12.0),
+                size=12.0,
+                provenance=SpanProvenance(source_reference=reference),
+            )
+        ],
         bbox=(0.0, y, 180.0, y + 12.0),
         is_display_math=display,
     )
@@ -71,28 +73,35 @@ def test_public_emit_path_attaches_chemistry_metadata() -> None:
         page_no=1,
         width=200.0,
         height=100.0,
-        columns=[Column(blocks=[Block(
-            kind=BlockKind.EQUATION_SET,
-            bbox=(0.0, 0.0, 200.0, 100.0),
-            lines=[line],
-        )])],
+        columns=[
+            Column(
+                blocks=[
+                    Block(
+                        kind=BlockKind.EQUATION_SET,
+                        bbox=(0.0, 0.0, 200.0, 100.0),
+                        lines=[line],
+                    )
+                ]
+            )
+        ],
     )
 
     nodes = emit_nodes(layout)
 
-    equations = [node for node in nodes
-                 if node.get("content", {}).get("type") == "equation"]
+    equations = [node for node in nodes if node.get("content", {}).get("type") == "equation"]
     assert equations
     profile = equations[0]["metadata"]["math_reconstruction"]["chemistry_profile"]
     assert profile["kind"] == "reaction"
 
 
 def test_ordinary_equation_does_not_create_problem_graph() -> None:
-    nodes = [{
-        "id": "equation-1",
-        "content": {"type": "equation", "latex": "x = 1"},
-        "metadata": {"source_references": ["line/1"]},
-    }]
+    nodes = [
+        {
+            "id": "equation-1",
+            "content": {"type": "equation", "latex": "x = 1"},
+            "metadata": {"source_references": ["line/1"]},
+        }
+    ]
 
     _attach_problem_solution_metadata(nodes)
 
@@ -150,34 +159,43 @@ def test_problem_graph_stops_at_page_column_table_and_gap_boundaries() -> None:
     ]
 
     _attach_problem_solution_metadata(nodes)
-    graphs = [node["metadata"]["problem_solution"]
-              for node in nodes if "problem_solution" in node.get("metadata", {})]
+    graphs = [
+        node["metadata"]["problem_solution"]
+        for node in nodes
+        if "problem_solution" in node.get("metadata", {})
+    ]
 
     assert len(graphs) == 2
     assert [step["source_references"] for step in graphs[0]["steps"]] == [
-        ["h1"], ["e1"],
+        ["h1"],
+        ["e1"],
     ]
     assert [step["source_references"] for step in graphs[1]["steps"]] == [
-        ["h5"], ["e2"],
+        ["h5"],
+        ["e2"],
     ]
     page_two_unbounded = next(node for node in nodes if node["id"] == "page-2")
     assert "problem_boundary" not in page_two_unbounded.get("metadata", {})
 
 
 def test_worked_example_requires_explicit_source_boundary() -> None:
-    nodes = [{
-        "id": "heading-1",
-        "content": {"type": "heading", "text": {"runs": [{"text": "Example 1:"}]}},
-        "metadata": {"source_references": ["heading/1"]},
-    }, {
-        "id": "prompt-1",
-        "content": {"type": "paragraph", "text": "Find the result."},
-        "metadata": {"source_references": ["line/1"]},
-    }, {
-        "id": "equation-2",
-        "content": {"type": "equation", "latex": "x = 1"},
-        "metadata": {"source_references": ["line/2"]},
-    }]
+    nodes = [
+        {
+            "id": "heading-1",
+            "content": {"type": "heading", "text": {"runs": [{"text": "Example 1:"}]}},
+            "metadata": {"source_references": ["heading/1"]},
+        },
+        {
+            "id": "prompt-1",
+            "content": {"type": "paragraph", "text": "Find the result."},
+            "metadata": {"source_references": ["line/1"]},
+        },
+        {
+            "id": "equation-2",
+            "content": {"type": "equation", "latex": "x = 1"},
+            "metadata": {"source_references": ["line/2"]},
+        },
+    ]
 
     _attach_problem_solution_metadata(nodes)
 
@@ -193,25 +211,52 @@ def test_public_emit_groups_cross_block_worked_example_and_inline_math() -> None
         page_no=1,
         width=200.0,
         height=160.0,
-        columns=[Column(blocks=[
-            Block(kind=BlockKind.HEADING, bbox=(0, 0, 200, 15),
-                  lines=[_sourced_line("Example 1:", 0, "heading/1", display=False)]),
-            Block(kind=BlockKind.PROSE, bbox=(0, 20, 200, 35),
-                  lines=[_sourced_line("Find the speed.", 20, "prompt/1", display=False)]),
-            Block(kind=BlockKind.EQUATION_SET, bbox=(0, 40, 200, 55),
-                  lines=[_sourced_line("v = d/t", 40, "equation/1", display=True)]),
-            Block(kind=BlockKind.PROSE, bbox=(0, 60, 200, 75),
-                  lines=[Line(
-                      spans=[
-                          Span(text="Therefore ", bbox=(0, 60, 70, 72), size=12,
-                               provenance=SpanProvenance(source_reference="inline/1")),
-                          Span(text="v = d/t", bbox=(70, 60, 130, 72), size=12,
-                               provenance=SpanProvenance(
-                                   source_reference="inline/1", detector=Detector.MATH)),
-                      ],
-                      bbox=(0, 60, 130, 72),
-                  )]),
-        ])],
+        columns=[
+            Column(
+                blocks=[
+                    Block(
+                        kind=BlockKind.HEADING,
+                        bbox=(0, 0, 200, 15),
+                        lines=[_sourced_line("Example 1:", 0, "heading/1", display=False)],
+                    ),
+                    Block(
+                        kind=BlockKind.PROSE,
+                        bbox=(0, 20, 200, 35),
+                        lines=[_sourced_line("Find the speed.", 20, "prompt/1", display=False)],
+                    ),
+                    Block(
+                        kind=BlockKind.EQUATION_SET,
+                        bbox=(0, 40, 200, 55),
+                        lines=[_sourced_line("v = d/t", 40, "equation/1", display=True)],
+                    ),
+                    Block(
+                        kind=BlockKind.PROSE,
+                        bbox=(0, 60, 200, 75),
+                        lines=[
+                            Line(
+                                spans=[
+                                    Span(
+                                        text="Therefore ",
+                                        bbox=(0, 60, 70, 72),
+                                        size=12,
+                                        provenance=SpanProvenance(source_reference="inline/1"),
+                                    ),
+                                    Span(
+                                        text="v = d/t",
+                                        bbox=(70, 60, 130, 72),
+                                        size=12,
+                                        provenance=SpanProvenance(
+                                            source_reference="inline/1", detector=Detector.MATH
+                                        ),
+                                    ),
+                                ],
+                                bbox=(0, 60, 130, 72),
+                            )
+                        ],
+                    ),
+                ]
+            )
+        ],
     )
 
     nodes = emit_nodes(layout)
@@ -227,39 +272,61 @@ def test_public_emit_groups_cross_block_worked_example_and_inline_math() -> None
         for ref in step["equation_references"]
     )
     assert [step["source_references"] for step in graph["steps"]] == [
-        ["heading/1"], ["prompt/1"], ["equation/1"], ["inline/1"],
+        ["heading/1"],
+        ["prompt/1"],
+        ["equation/1"],
+        ["inline/1"],
     ]
 
 
 def test_public_emit_keeps_independent_examples_and_incidental_prose_separate() -> None:
     def example(number: int, y: float) -> list[Block]:
         return [
-            Block(kind=BlockKind.HEADING, bbox=(0, y, 200, y + 15),
-                  lines=[_sourced_line(f"Example {number}:", y, f"h/{number}", display=False)]),
-            Block(kind=BlockKind.EQUATION_SET, bbox=(0, y + 20, 200, y + 35),
-                  lines=[_sourced_line(f"x = {number}", y + 20, f"e/{number}", display=True)]),
+            Block(
+                kind=BlockKind.HEADING,
+                bbox=(0, y, 200, y + 15),
+                lines=[_sourced_line(f"Example {number}:", y, f"h/{number}", display=False)],
+            ),
+            Block(
+                kind=BlockKind.EQUATION_SET,
+                bbox=(0, y + 20, 200, y + 35),
+                lines=[_sourced_line(f"x = {number}", y + 20, f"e/{number}", display=True)],
+            ),
         ]
 
     layout = PageLayout(
         page_no=1,
         width=200.0,
         height=200.0,
-        columns=[Column(blocks=[
-            *example(1, 0),
-            Block(kind=BlockKind.PROSE, bbox=(0, 60, 200, 75),
-                  lines=[_sourced_line(
-                      "The solution therefore follows.", 60, "plain/1", display=False,
-                  )]),
-            *example(2, 90),
-        ])],
+        columns=[
+            Column(
+                blocks=[
+                    *example(1, 0),
+                    Block(
+                        kind=BlockKind.PROSE,
+                        bbox=(0, 60, 200, 75),
+                        lines=[
+                            _sourced_line(
+                                "The solution therefore follows.",
+                                60,
+                                "plain/1",
+                                display=False,
+                            )
+                        ],
+                    ),
+                    *example(2, 90),
+                ]
+            )
+        ],
     )
 
     nodes = emit_nodes(layout)
     anchors = [node for node in nodes if "problem_solution" in node.get("metadata", {})]
 
     assert len(anchors) == 2
-    assert all(anchor["metadata"]["problem_solution"]["status"] == "observed"
-               for anchor in anchors)
+    assert all(
+        anchor["metadata"]["problem_solution"]["status"] == "observed" for anchor in anchors
+    )
     assert all(
         "problem_solution" not in node.get("metadata", {})
         for node in nodes
@@ -270,15 +337,17 @@ def test_public_emit_keeps_independent_examples_and_incidental_prose_separate() 
 def test_public_emit_splits_explicit_examples_within_one_source_block() -> None:
     def math_line(text: str, y: float, reference: str) -> Line:
         return Line(
-            spans=[Span(
-                text=text,
-                bbox=(0, y, 180, y + 12),
-                size=12,
-                provenance=SpanProvenance(
-                    source_reference=reference,
-                    detector=Detector.MATH,
-                ),
-            )],
+            spans=[
+                Span(
+                    text=text,
+                    bbox=(0, y, 180, y + 12),
+                    size=12,
+                    provenance=SpanProvenance(
+                        source_reference=reference,
+                        detector=Detector.MATH,
+                    ),
+                )
+            ],
             bbox=(0, y, 180, y + 12),
         )
 
@@ -293,12 +362,14 @@ def test_public_emit_splits_explicit_examples_within_one_source_block() -> None:
         ],
     )
 
-    nodes = emit_nodes(PageLayout(
-        page_no=1,
-        width=200,
-        height=100,
-        columns=[Column(blocks=[block])],
-    ))
+    nodes = emit_nodes(
+        PageLayout(
+            page_no=1,
+            width=200,
+            height=100,
+            columns=[Column(blocks=[block])],
+        )
+    )
     anchors = [node for node in nodes if "problem_solution" in node.get("metadata", {})]
 
     assert len(anchors) == 2
@@ -308,7 +379,7 @@ def test_public_emit_splits_explicit_examples_within_one_source_block() -> None:
             for step in anchor["metadata"]["problem_solution"]["steps"]
         )
         for anchor in anchors
-    } == {(('h/1',), ('e/1',)), (('h/2',), ('e/2',))}
+    } == {(("h/1",), ("e/1",)), (("h/2",), ("e/2",))}
 
 
 def test_native_pdf_public_path_reaches_canonical_reload(tmp_path) -> None:
@@ -363,11 +434,13 @@ def test_native_pdf_public_path_reaches_canonical_reload(tmp_path) -> None:
     pages, units, nodes = built
     canonical = CanonicalDocument(source=str(source), title=source.name, nodes=nodes)
     reloaded = CanonicalDocument.model_validate(canonical.model_dump(mode="json"))
-    archive = build_extraction_archive(DocumentExtraction(
-        document_id="native-equation",
-        page_count=len(captured_pages),
-        pages=tuple(captured_pages),
-    ))
+    archive = build_extraction_archive(
+        DocumentExtraction(
+            document_id="native-equation",
+            page_count=len(captured_pages),
+            pages=tuple(captured_pages),
+        )
+    )
     archive_path = archive.write(tmp_path / "archive")
     archive_reload = load_extraction_archive(archive_path)
 
@@ -375,9 +448,9 @@ def test_native_pdf_public_path_reaches_canonical_reload(tmp_path) -> None:
     assert [node.id for node in reloaded.nodes] == [node.id for node in nodes]
     assert any(node.content.type == "paragraph" for node in reloaded.nodes)
     equation_nodes = [
-        node for node in node_dicts
-        if node.get("content", {}).get("type") == "equation"
+        node for node in node_dicts if node.get("content", {}).get("type") == "equation"
     ]
+
     def emitted_text(node: dict) -> str:
         content = node.get("content", {})
         if content.get("type") == "equation":
@@ -386,9 +459,7 @@ def test_native_pdf_public_path_reaches_canonical_reload(tmp_path) -> None:
         if isinstance(text, dict):
             return "".join(str(run.get("text", "")) for run in text.get("runs", ()))
         return str(
-            (node.get("metadata", {}).get("math_reconstruction") or {}).get(
-                "fallback_text", ""
-            )
+            (node.get("metadata", {}).get("math_reconstruction") or {}).get("fallback_text", "")
         )
 
     scientific_text = [
@@ -401,7 +472,8 @@ def test_native_pdf_public_path_reaches_canonical_reload(tmp_path) -> None:
     assert any("The speed v = d/t is observed." in text for text in scientific_text)
     assert any(r"\input{secrets}" in text for text in scientific_text)
     reaction_nodes = [
-        node for node in equation_nodes
+        node
+        for node in equation_nodes
         if "2H2 + O2 -> 2H2O" in node.get("content", {}).get("latex", "")
     ]
     assert reaction_nodes
@@ -409,21 +481,21 @@ def test_native_pdf_public_path_reaches_canonical_reload(tmp_path) -> None:
     assert reaction_profile["kind"] == "reaction"
     assert reaction_profile["validation"]["status"] == "valid"
     unbalanced_nodes = [
-        node for node in equation_nodes
+        node
+        for node in equation_nodes
         if "H2 + O2 -> H2O" in node.get("content", {}).get("latex", "")
     ]
     assert unbalanced_nodes
-    unbalanced_profile = unbalanced_nodes[0]["metadata"][
-        "math_reconstruction"
-    ]["chemistry_profile"]
+    unbalanced_profile = unbalanced_nodes[0]["metadata"]["math_reconstruction"][
+        "chemistry_profile"
+    ]
     assert unbalanced_profile["validation"]["status"] == "invalid"
     graph_nodes = [node for node in node_dicts if "problem_solution" in node.get("metadata", {})]
     assert graph_nodes
     graph = graph_nodes[0]["metadata"]["problem_solution"]
     assert graph["status"] == "observed"
     assert any(
-        step["kind"] == "equation" and step["equation_references"]
-        for step in graph["steps"]
+        step["kind"] == "equation" and step["equation_references"] for step in graph["steps"]
     )
     assert all(step["source_references"] for step in graph["steps"])
     reloaded_by_id = {str(node.id): node for node in reloaded.nodes}
@@ -431,8 +503,9 @@ def test_native_pdf_public_path_reaches_canonical_reload(tmp_path) -> None:
     reloaded_anchor = reloaded_by_id[str(graph_nodes[0]["id"])]
     reloaded_graph = reloaded_anchor.metadata["problem_solution"]
     assert reloaded_graph == graph
-    assert reloaded_anchor.metadata["problem_boundary_id"] == (
-        graph_nodes[0]["metadata"]["problem_boundary_id"]
+    assert (
+        reloaded_anchor.metadata["problem_boundary_id"]
+        == (graph_nodes[0]["metadata"]["problem_boundary_id"])
     )
     reloaded_equation_refs = {
         reference
@@ -441,31 +514,38 @@ def test_native_pdf_public_path_reaches_canonical_reload(tmp_path) -> None:
         if reference in reloaded_by_id
     }
     assert reloaded_equation_refs
-    assert all(reference in reloaded_by_id for reference in (
-        reference
-        for step in graph["steps"]
-        for reference in step["equation_references"]
-        if reference in original_by_id
-    ))
+    assert all(
+        reference in reloaded_by_id
+        for reference in (
+            reference
+            for step in graph["steps"]
+            for reference in step["equation_references"]
+            if reference in original_by_id
+        )
+    )
     for original in reaction_nodes + unbalanced_nodes:
         reloaded_node = reloaded_by_id[str(original["id"])]
         original_reconstruction = original["metadata"]["math_reconstruction"]
         reloaded_reconstruction = reloaded_node.metadata["math_reconstruction"]
-        assert reloaded_reconstruction["chemistry_profile"] == (
-            original_reconstruction["chemistry_profile"]
+        assert (
+            reloaded_reconstruction["chemistry_profile"]
+            == (original_reconstruction["chemistry_profile"])
         )
-        assert reloaded_reconstruction["source_references"] == (
-            original_reconstruction["source_references"]
+        assert (
+            reloaded_reconstruction["source_references"]
+            == (original_reconstruction["source_references"])
         )
-        assert reloaded_node.source.metadata["extraction_source_references"] == (
-            original["source"]["metadata"]["extraction_source_references"]
+        assert (
+            reloaded_node.source.metadata["extraction_source_references"]
+            == (original["source"]["metadata"]["extraction_source_references"])
         )
     assert any(
         "x = y + 1" in getattr(reloaded_node.content, "latex", "")
         for reloaded_node in reloaded.nodes
     )
     assert any(
-        "\\input{secrets}" in "".join(
+        "\\input{secrets}"
+        in "".join(
             run.text for run in getattr(getattr(reloaded_node.content, "text", None), "runs", ())
         )
         for reloaded_node in reloaded.nodes

@@ -3,7 +3,8 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections import defaultdict
-from typing import AsyncGenerator, TYPE_CHECKING
+from collections.abc import AsyncGenerator
+from typing import TYPE_CHECKING
 
 import nest_asyncio
 
@@ -11,15 +12,16 @@ from learning_platform.models.annotation import Annotation
 from learning_platform.models.concept import Concept
 from learning_platform.models.document import CanonicalDocument
 from learning_platform.stages.concept_extractor._helpers import plain_text
-from learning_platform.stages.concept_extractor.strategy import ConceptExtractionStrategy
-
 from learning_platform.stages.concept_extractor.agents.extractor_agent_factory import (
     ConceptPipelineFactory,
 )
 from learning_platform.stages.concept_extractor.agents.extractor_schemas import (
     ConceptCategory as AgentCategory,
+)
+from learning_platform.stages.concept_extractor.agents.extractor_schemas import (
     ConceptExtractionResult,
 )
+from learning_platform.stages.concept_extractor.strategy import ConceptExtractionStrategy
 from learning_platform.stages.concept_extractor.two_pass_concept_pipeline import (
     SSENodeReviewerPipeline,
 )
@@ -78,10 +80,12 @@ class LlmConceptStrategy(ConceptExtractionStrategy):
                 cleaned_text = text.strip()
                 page_idx = getattr(node, "page_number", 1) or getattr(node, "page", 1) or 1
 
-                nodes_by_page[page_idx].append({
-                    "id": node_id_str,
-                    "text": cleaned_text,
-                })
+                nodes_by_page[page_idx].append(
+                    {
+                        "id": node_id_str,
+                        "text": cleaned_text,
+                    }
+                )
                 node_map[node_id_str] = cleaned_text
 
         if not nodes_by_page:
@@ -146,4 +150,5 @@ class LlmConceptStrategy(ConceptExtractionStrategy):
     def _map_category(agent_category: AgentCategory):
         """Maps agent schema categories to domain ConceptCategory enums."""
         from learning_platform.models.concept import ConceptCategory as DomainCategory
+
         return DomainCategory(agent_category.value)

@@ -19,8 +19,8 @@ regions via the ``FindTablesProvider``.
 from __future__ import annotations
 
 import hashlib
-import logging
 import json
+import logging
 import re
 
 from learning_platform.pipeline.document.profile import (
@@ -46,8 +46,7 @@ class _AlignmentTable:
         self.column_count = max((len(row) for row in self._grid), default=0)
         x0, y0, x1, y1 = self.bbox
         edges = row_edges or [
-            y0 + (y1 - y0) * index / max(self.row_count, 1)
-            for index in range(self.row_count + 1)
+            y0 + (y1 - y0) * index / max(self.row_count, 1) for index in range(self.row_count + 1)
         ]
         col_width = (x1 - x0) / max(self.column_count, 1)
         self.rows = []
@@ -86,12 +85,7 @@ def hugs_all_edges(box: tuple, width: float, height: float) -> bool:
         mx, my = table_border_margin(width), table_border_margin(height)
     except (TypeError, ValueError):
         return False
-    return (
-        box[0] <= mx
-        and box[1] <= my
-        and box[2] >= width - mx
-        and box[3] >= height - my
-    )
+    return box[0] <= mx and box[1] <= my and box[2] >= width - mx and box[3] >= height - my
 
 
 def _native_lines(page) -> list[tuple[str, float, float]]:
@@ -166,10 +160,11 @@ def _alignment_proposal(
     selected = [
         (text, box)
         for text, box in lines
-         if any(
-             abs((box[0] + box[2]) / 2.0 - sum(cluster) / len(cluster)) <= tolerance
-             or abs(box[0] - sum(cluster) / len(cluster)) <= tolerance
-               for cluster in clusters)
+        if any(
+            abs((box[0] + box[2]) / 2.0 - sum(cluster) / len(cluster)) <= tolerance
+            or abs(box[0] - sum(cluster) / len(cluster)) <= tolerance
+            for cluster in clusters
+        )
     ]
     if len(selected) < 4:
         return None
@@ -243,27 +238,34 @@ def _alignment_proposal(
         and non_sentence < len(selected) // 2
     )
     return {
-        "candidate_id": (
-            f"text-alignment:{tuple(round(value, 3) for value in (x0, y0, x1, y1))}"
-        ),
+        "candidate_id": (f"text-alignment:{tuple(round(value, 3) for value in (x0, y0, x1, y1))}"),
         "bbox": (x0, y0, x1, y1),
         "rows": len(logical_grid),
         "cols": len(clusters),
         "strategy": "text-alignment",
-        "cells": [[text for text, box in selected
-                   if abs((box[1] + box[3]) / 2.0 - sum(row) / len(row)) <= row_tolerance
-                   and (
-                       abs((box[0] + box[2]) / 2.0 - sum(col) / len(col)) <= tolerance
-                       or abs(box[0] - sum(col) / len(col)) <= tolerance
-                   )]
-                 for row in row_clusters for col in clusters],
+        "cells": [
+            [
+                text
+                for text, box in selected
+                if abs((box[1] + box[3]) / 2.0 - sum(row) / len(row)) <= row_tolerance
+                and (
+                    abs((box[0] + box[2]) / 2.0 - sum(col) / len(col)) <= tolerance
+                    or abs(box[0] - sum(col) / len(col)) <= tolerance
+                )
+            ]
+            for row in row_clusters
+            for col in clusters
+        ],
         "grid": logical_grid,
         "row_edges": row_edges,
         "visual_rows": len(row_clusters),
         "columns": len(clusters),
         "continuation_origins": continuation_origins,
-        "evidence": ["repeated-text-column-centers", "repeated-text-row-centers",
-                     "local-text-geometry"],
+        "evidence": [
+            "repeated-text-column-centers",
+            "repeated-text-row-centers",
+            "local-text-geometry",
+        ],
         "source_methods": ["alignment"],
         "boundary_evidence": [
             *[
@@ -300,7 +302,13 @@ def _alignment_proposal(
 
 def _candidate_diagnostic(box, rows, cols, width, height, texts, evidence):
     status, reason, score, reasons = _classify_lattice(
-        box, rows, cols, width, height, texts, evidence,
+        box,
+        rows,
+        cols,
+        width,
+        height,
+        texts,
+        evidence,
     )
     return {
         "strategy": "native-lines-strict",
@@ -345,10 +353,7 @@ def _classify_lattice(box, rows, cols, width, height, texts, evidence):
         # frame, not a compact data table. Keep compact stub-filled frames as
         # candidates; reject only when density or prose supplies the
         # competing structural explanation.
-        if rows <= 3 and (
-            prose_ratio > 0.75
-            or len(nonempty) > max(rows * cols * 10, 20)
-        ):
+        if rows <= 3 and (prose_ratio > 0.75 or len(nonempty) > max(rows * cols * 10, 20)):
             reasons.append("dense-shallow-frame-content")
             return (
                 "rejected",
@@ -379,37 +384,46 @@ def inspect_table_regions(
     observations: list[dict] = []
     out = []
     try:
-        tables = page.find_tables(
-            horizontal_strategy="lines_strict",
-            vertical_strategy="lines_strict",
-        ).tables or []
+        tables = (
+            page.find_tables(
+                horizontal_strategy="lines_strict",
+                vertical_strategy="lines_strict",
+            ).tables
+            or []
+        )
     except Exception as exc:  # noqa: BLE001 - table finder is optional
         if raise_errors:
             raise
-        observations.append({
-            "strategy": "native-lines-strict",
-            "status": "error",
-            "reason": f"provider-error:{type(exc).__name__}",
-            "geometry_status": geometry_status,
-            "evidence": ["provider-unavailable"],
-        })
+        observations.append(
+            {
+                "strategy": "native-lines-strict",
+                "status": "error",
+                "reason": f"provider-error:{type(exc).__name__}",
+                "geometry_status": geometry_status,
+                "evidence": ["provider-unavailable"],
+            }
+        )
         tables = []
     if max_candidates is not None and len(tables) > max_candidates:
-        return [], [{
-            "strategy": "native-lines-strict",
-            "status": "error",
-            "reason": "candidate-admission-resource-refusal",
-            "geometry_status": geometry_status,
-            "diagnostics": [{
-                "code": "RESOURCE_LIMIT_EXCEEDED",
-                "limit": "max_candidates",
-                "configured": int(max_candidates),
-                "observed": len(tables),
-                "stage": "provider-enumeration-retention",
-                "provider_internal_materialization": True,
-                "recoverable": False,
-            }],
-        }]
+        return [], [
+            {
+                "strategy": "native-lines-strict",
+                "status": "error",
+                "reason": "candidate-admission-resource-refusal",
+                "geometry_status": geometry_status,
+                "diagnostics": [
+                    {
+                        "code": "RESOURCE_LIMIT_EXCEEDED",
+                        "limit": "max_candidates",
+                        "configured": int(max_candidates),
+                        "observed": len(tables),
+                        "stage": "provider-enumeration-retention",
+                        "provider_internal_materialization": True,
+                        "recoverable": False,
+                    }
+                ],
+            }
+        ]
     # Native text is evidence for every candidate. A page span, row count, or
     # prose ratio is never an independent rejection rule.
     cached_lines: list | None = None
@@ -417,33 +431,45 @@ def inspect_table_regions(
         try:
             rows, cols = int(t.row_count), int(t.col_count)
             if rows < 1 or cols < 1:
-                observations.append({
-                    "strategy": "native-lines-strict",
-                    "status": "rejected",
-                    "reason": "invalid-dimensions",
-                    "geometry_status": geometry_status,
-                })
+                observations.append(
+                    {
+                        "strategy": "native-lines-strict",
+                        "status": "rejected",
+                        "reason": "invalid-dimensions",
+                        "geometry_status": geometry_status,
+                    }
+                )
                 continue
             box = tuple(float(v) for v in t.bbox)
             if hugs_all_edges(box, width, height):
-                observations.append({
-                    "strategy": "native-lines-strict",
-                    "status": "rejected",
-                    "reason": "page-border-frame",
-                    "bbox": box,
-                    "rows": rows,
-                    "columns": cols,
-                    "geometry_status": geometry_status,
-                    "evidence": ["all-four-page-edges", "structural-frame"],
-                    "diagnostics": ["page-border-is-not-table-candidate"],
-                })
+                observations.append(
+                    {
+                        "strategy": "native-lines-strict",
+                        "status": "rejected",
+                        "reason": "page-border-frame",
+                        "bbox": box,
+                        "rows": rows,
+                        "columns": cols,
+                        "geometry_status": geometry_status,
+                        "evidence": ["all-four-page-edges", "structural-frame"],
+                        "diagnostics": ["page-border-is-not-table-candidate"],
+                    }
+                )
                 continue
             if cached_lines is None:
                 cached_lines = _native_lines(page)
-            inside = [tx for tx, cx, cy in cached_lines
-                      if box[0] <= cx <= box[2] and box[1] <= cy <= box[3]]
+            inside = [
+                tx
+                for tx, cx, cy in cached_lines
+                if box[0] <= cx <= box[2] and box[1] <= cy <= box[3]
+            ]
             status, reason, score, evidence = _classify_lattice(
-                box, rows, cols, width, height, inside,
+                box,
+                rows,
+                cols,
+                width,
+                height,
+                inside,
                 ["native-horizontal-lines", "native-vertical-lines"],
             )
             region = {
@@ -452,9 +478,7 @@ def inspect_table_regions(
                 "cols": cols,
                 "table": t,
                 "strategy": "native-lines-strict",
-                "candidate_id": (
-                    f"native-lines-strict:{tuple(round(value, 3) for value in box)}"
-                ),
+                "candidate_id": (f"native-lines-strict:{tuple(round(value, 3) for value in box)}"),
                 "boundary_evidence": _table_boundary_evidence(t, box),
                 "source_methods": ["native-lines-strict"],
                 "evidence": evidence,
@@ -462,108 +486,134 @@ def inspect_table_regions(
             }
             if status == "accepted":
                 out.append(region)
-            observations.append({
-                "strategy": "native-lines-strict",
-                "status": status,
-                "reason": reason,
-                "bbox": box,
-                "candidate_id": region["candidate_id"],
-                "boundary_evidence": region["boundary_evidence"],
-                "source_methods": region["source_methods"],
-                "rows": rows,
-                "columns": cols,
-                "geometry_status": geometry_status,
-                "evidence": region["evidence"],
-                "confidence": score,
-            })
+            observations.append(
+                {
+                    "strategy": "native-lines-strict",
+                    "status": status,
+                    "reason": reason,
+                    "bbox": box,
+                    "candidate_id": region["candidate_id"],
+                    "boundary_evidence": region["boundary_evidence"],
+                    "source_methods": region["source_methods"],
+                    "rows": rows,
+                    "columns": cols,
+                    "geometry_status": geometry_status,
+                    "evidence": region["evidence"],
+                    "confidence": score,
+                }
+            )
             if status == "accepted" and hugs_all_edges(box, width, height):
-                observations.append(_candidate_diagnostic(
-                    box, rows, cols, width, height, inside,
-                    ["all-four-page-edges", "accepted-native-grid"],
-                ))
+                observations.append(
+                    _candidate_diagnostic(
+                        box,
+                        rows,
+                        cols,
+                        width,
+                        height,
+                        inside,
+                        ["all-four-page-edges", "accepted-native-grid"],
+                    )
+                )
         except Exception:  # noqa: BLE001 — skip malformed detections
-            observations.append({
-                "strategy": "native-lines-strict",
-                "status": "error",
-                "reason": "malformed-provider-candidate",
-                "geometry_status": geometry_status,
-            })
+            observations.append(
+                {
+                    "strategy": "native-lines-strict",
+                    "status": "error",
+                    "reason": "malformed-provider-candidate",
+                    "geometry_status": geometry_status,
+                }
+            )
             continue
     # Evaluate text and alignment strategies even when a ruled candidate was
     # accepted. A ruled table elsewhere on the page must not suppress a
     # borderless-table proposal.
     try:
-        text_tables = page.find_tables(
-            vertical_strategy="text",
-            horizontal_strategy="text",
-            min_words_vertical=3,
-            min_words_horizontal=1,
-        ).tables or []
+        text_tables = (
+            page.find_tables(
+                vertical_strategy="text",
+                horizontal_strategy="text",
+                min_words_vertical=3,
+                min_words_horizontal=1,
+            ).tables
+            or []
+        )
     except Exception as exc:  # noqa: BLE001 - text proposals are optional
-        observations.append({
-            "strategy": "text",
-            "status": "error",
-            "reason": f"provider-error:{type(exc).__name__}",
-            "geometry_status": geometry_status,
-            "evidence": ["proposal-provider-unavailable"],
-        })
+        observations.append(
+            {
+                "strategy": "text",
+                "status": "error",
+                "reason": f"provider-error:{type(exc).__name__}",
+                "geometry_status": geometry_status,
+                "evidence": ["proposal-provider-unavailable"],
+            }
+        )
         text_tables = []
     if max_candidates is not None and len(tables) + len(text_tables) > max_candidates:
-        return [], [{
-            "strategy": "table-discovery",
-            "status": "error",
-            "reason": "candidate-admission-resource-refusal",
-            "geometry_status": geometry_status,
-            "diagnostics": [{
-                "code": "RESOURCE_LIMIT_EXCEEDED",
-                "limit": "max_candidates",
-                "configured": int(max_candidates),
-                "observed": len(tables) + len(text_tables),
-                "stage": "provider-enumeration-retention",
-                "provider_internal_materialization": True,
-                "recoverable": False,
-            }],
-        }]
+        return [], [
+            {
+                "strategy": "table-discovery",
+                "status": "error",
+                "reason": "candidate-admission-resource-refusal",
+                "geometry_status": geometry_status,
+                "diagnostics": [
+                    {
+                        "code": "RESOURCE_LIMIT_EXCEEDED",
+                        "limit": "max_candidates",
+                        "configured": int(max_candidates),
+                        "observed": len(tables) + len(text_tables),
+                        "stage": "provider-enumeration-retention",
+                        "provider_internal_materialization": True,
+                        "recoverable": False,
+                    }
+                ],
+            }
+        ]
     for table in text_tables:
         try:
             rows, cols = int(table.row_count), int(table.col_count)
             box = tuple(float(value) for value in table.bbox)
         except (AttributeError, TypeError, ValueError):
-            observations.append({
-                "strategy": "text",
-                "status": "error",
-                "reason": "malformed-proposal",
-                "geometry_status": geometry_status,
-            })
+            observations.append(
+                {
+                    "strategy": "text",
+                    "status": "error",
+                    "reason": "malformed-proposal",
+                    "geometry_status": geometry_status,
+                }
+            )
             continue
         if rows < 1 or cols < 1 or box[2] <= box[0] or box[3] <= box[1]:
-            observations.append({
+            observations.append(
+                {
+                    "strategy": "text",
+                    "status": "rejected",
+                    "reason": "invalid-proposal",
+                    "bbox": box,
+                    "rows": rows,
+                    "columns": cols,
+                    "geometry_status": geometry_status,
+                }
+            )
+            continue
+        observations.append(
+            {
                 "strategy": "text",
-                "status": "rejected",
-                "reason": "invalid-proposal",
+                "status": "proposed",
+                "reason": "ambiguous-frame-or-table",
                 "bbox": box,
+                "candidate_id": f"text:{tuple(round(value, 3) for value in box)}",
                 "rows": rows,
                 "columns": cols,
                 "geometry_status": geometry_status,
-            })
-            continue
-        observations.append({
-            "strategy": "text",
-            "status": "proposed",
-            "reason": "ambiguous-frame-or-table",
-            "bbox": box,
-            "candidate_id": f"text:{tuple(round(value, 3) for value in box)}",
-            "rows": rows,
-            "columns": cols,
-            "geometry_status": geometry_status,
-            "evidence": [
-                "provider-text-strategy",
-                "virtual-aligned-edges",
-                "descriptive-cell-content",
-            ],
-            "boundary_evidence": _table_boundary_evidence(table, box),
-            "confidence": 0.45,
-        })
+                "evidence": [
+                    "provider-text-strategy",
+                    "virtual-aligned-edges",
+                    "descriptive-cell-content",
+                ],
+                "boundary_evidence": _table_boundary_evidence(table, box),
+                "confidence": 0.45,
+            }
+        )
     proposal = _alignment_proposal(page, width, height, native_line_boxes)
     if proposal is not None:
         provider_error = any(item.get("status") == "error" for item in observations)
@@ -590,6 +640,7 @@ def inspect_table_regions(
             "source_methods": ["alignment"],
         }
         observations.append(alignment_observation)
+
         def _overlaps_existing(region: dict) -> bool:
             left = tuple(float(value) for value in proposal["bbox"])
             for existing in out:
@@ -605,22 +656,25 @@ def inspect_table_regions(
                 if union and intersection / union >= 0.5:
                     return True
             return False
+
         if accepted_alignment and not _overlaps_existing(proposal):
-                out.append({
-                "bbox": proposal["bbox"],
-                "rows": proposal["rows"],
-                "cols": proposal["cols"],
-                "table": _AlignmentTable(
-                    proposal["bbox"], proposal["grid"], proposal["row_edges"]
-                ),
-                "strategy": "text-alignment",
-                "candidate_id": proposal["candidate_id"],
-                "boundary_evidence": proposal["boundary_evidence"],
-                "source_methods": ["alignment"],
-                "evidence": proposal["evidence"],
-                "confidence": proposal["confidence"],
-                "continuation_origins": proposal["continuation_origins"],
-                })
+            out.append(
+                {
+                    "bbox": proposal["bbox"],
+                    "rows": proposal["rows"],
+                    "cols": proposal["cols"],
+                    "table": _AlignmentTable(
+                        proposal["bbox"], proposal["grid"], proposal["row_edges"]
+                    ),
+                    "strategy": "text-alignment",
+                    "candidate_id": proposal["candidate_id"],
+                    "boundary_evidence": proposal["boundary_evidence"],
+                    "source_methods": ["alignment"],
+                    "evidence": proposal["evidence"],
+                    "confidence": proposal["confidence"],
+                    "continuation_origins": proposal["continuation_origins"],
+                }
+            )
         # A provider text-grid observation is an independent detector output,
         # not a relabelled alignment observation. Admit it to fusion only when
         # the separate alignment detector has independently established the
@@ -628,7 +682,10 @@ def inspect_table_regions(
         # fail-closed reconciliation path preserves the ambiguity.
         if accepted_alignment and not tables:
             for observation in observations:
-                if observation.get("strategy") != "text" or observation.get("status") != "proposed":
+                if (
+                    observation.get("strategy") != "text"
+                    or observation.get("status") != "proposed"
+                ):
                     continue
                 left = tuple(float(value) for value in observation.get("bbox") or ())
                 right = tuple(float(value) for value in proposal.get("bbox") or ())
@@ -663,30 +720,37 @@ def inspect_table_regions(
         ]
         nested_scope = any(
             outer != inner
-            and outer[0] <= inner[0] and outer[1] <= inner[1]
-            and outer[2] >= inner[2] and outer[3] >= inner[3]
-            for outer in drawing_boxes for inner in drawing_boxes
+            and outer[0] <= inner[0]
+            and outer[1] <= inner[1]
+            and outer[2] >= inner[2]
+            and outer[3] >= inner[3]
+            for outer in drawing_boxes
+            for inner in drawing_boxes
         )
     except (AttributeError, TypeError, ValueError):
         nested_scope = False
     if nested_scope:
-        observations.append({
-            "strategy": "scope-classification",
-            "status": "rejected",
-            "reason": "nested-table-unsupported",
-            "geometry_status": geometry_status,
-            "evidence": ["nested-vector-regions"],
-        })
+        observations.append(
+            {
+                "strategy": "scope-classification",
+                "status": "rejected",
+                "reason": "nested-table-unsupported",
+                "geometry_status": geometry_status,
+                "evidence": ["nested-vector-regions"],
+            }
+        )
     elif drawing_boxes and not any(
         item.get("status") in {"accepted", "proposed", "error"} for item in observations
     ):
-        observations.append({
-            "strategy": "scope-classification",
-            "status": "rejected",
-            "reason": "shaded-or-no-stroke-table-unverified",
-            "geometry_status": geometry_status,
-            "evidence": ["vector-fill-without-independent-grid"],
-        })
+        observations.append(
+            {
+                "strategy": "scope-classification",
+                "status": "rejected",
+                "reason": "shaded-or-no-stroke-table-unverified",
+                "geometry_status": geometry_status,
+                "evidence": ["vector-fill-without-independent-grid"],
+            }
+        )
     elif not any(item.get("status") in {"accepted", "proposed", "error"} for item in observations):
         try:
             has_images = bool(page.get_images(full=True))
@@ -694,21 +758,25 @@ def inspect_table_regions(
         except Exception:  # noqa: BLE001 — diagnostics remain best effort
             has_images = has_text = False
         if has_images and not has_text:
-            observations.append({
-                "strategy": "scope-classification",
-                "status": "rejected",
-                "reason": "scanned-image-only",
-                "geometry_status": geometry_status,
-                "evidence": ["image-only-source"],
-            })
+            observations.append(
+                {
+                    "strategy": "scope-classification",
+                    "status": "rejected",
+                    "reason": "scanned-image-only",
+                    "geometry_status": geometry_status,
+                    "evidence": ["image-only-source"],
+                }
+            )
         elif has_text:
-            observations.append({
-                "strategy": "scope-classification",
-                "status": "rejected",
-                "reason": "no-independent-table-evidence",
-                "geometry_status": geometry_status,
-                "evidence": ["source-text-without-complete-grid"],
-            })
+            observations.append(
+                {
+                    "strategy": "scope-classification",
+                    "status": "rejected",
+                    "reason": "no-independent-table-evidence",
+                    "geometry_status": geometry_status,
+                    "evidence": ["source-text-without-complete-grid"],
+                }
+            )
     owner_payload = {
         "source": owner_identity,
         "page": int(getattr(page, "number", 0) or 0) + 1,
@@ -739,15 +807,17 @@ def _table_boundary_evidence(table, box: tuple[float, float, float, float]) -> l
     for axis, values in coordinates.items():
         start, end = (box[1], box[3]) if axis == "x" else (box[0], box[2])
         for coordinate in sorted(values):
-            evidence.append({
-                "axis": axis,
-                "coordinate": coordinate,
-                "start": start,
-                "end": end,
-                "kind": "lattice",
-                "source_id": "pymupdf.table.cells",
-                "confidence": 1.0,
-            })
+            evidence.append(
+                {
+                    "axis": axis,
+                    "coordinate": coordinate,
+                    "start": start,
+                    "end": end,
+                    "kind": "lattice",
+                    "source_id": "pymupdf.table.cells",
+                    "confidence": 1.0,
+                }
+            )
     return evidence
 
 
@@ -887,13 +957,14 @@ def _split_at_walls(ln, cells: list, ncols: int) -> list:
                     _pcx = (float(_pbx[0]) + float(_pbx[2])) / 2.0
                     # Slices keep word_id -1 (unknown): word identity
                     # is claimed only for whole spans, never for parts.
-                    _ns = _src_sp.model_copy(update={
-                        "text": _ptx,
-                        "bbox": tuple(float(v) for v in _pbx),
-                        "word_id": -1,
-                    })
-                except (TypeError, ValueError, IndexError,
-                        AttributeError):
+                    _ns = _src_sp.model_copy(
+                        update={
+                            "text": _ptx,
+                            "bbox": tuple(float(v) for v in _pbx),
+                            "word_id": -1,
+                        }
+                    )
+                except (TypeError, ValueError, IndexError, AttributeError):
                     _ok = False
                     break
                 _new.append((_pcx, _ns))
@@ -910,10 +981,14 @@ def _split_at_walls(ln, cells: list, ncols: int) -> list:
         xs = [float(s.bbox[0]) for s in g] + [float(s.bbox[2]) for s in g]
         ys = [float(s.bbox[1]) for s in g] + [float(s.bbox[3]) for s in g]
         try:
-            frags.append(ln.model_copy(update={
-                "spans": g,
-                "bbox": (min(xs), min(ys), max(xs), max(ys)),
-            }))
+            frags.append(
+                ln.model_copy(
+                    update={
+                        "spans": g,
+                        "bbox": (min(xs), min(ys), max(xs), max(ys)),
+                    }
+                )
+            )
         except Exception:  # noqa: BLE001 — keep the whole line, never drop
             return [ln]
     return frags or [ln]
@@ -939,7 +1014,7 @@ def _word_slice_pieces(span, bounds: list) -> list | None:
     try:
         _tx = str(span.text or "")
         _boxes = []
-        for _w in (span.word_boxes or []):
+        for _w in span.word_boxes or []:
             try:
                 _wv = list(_w)
             except TypeError:
@@ -954,8 +1029,7 @@ def _word_slice_pieces(span, bounds: list) -> list | None:
                 return None
         if len(_boxes) < 2:
             return None
-        _runs = [(m.start(), m.end())
-                 for m in re.finditer(r"\S+", _tx)]
+        _runs = [(m.start(), m.end()) for m in re.finditer(r"\S+", _tx)]
         if len(_runs) != len(_boxes):
             return None
         for _a, _b in zip(_boxes, _boxes[1:]):
@@ -968,13 +1042,13 @@ def _word_slice_pieces(span, bounds: list) -> list | None:
             return None
         if not (_sx1 > _sx0):
             return None
-        _edges = sorted({float(x) for _, x0, x1 in bounds
-                         for x in (x0, x1)})
+        _edges = sorted({float(x) for _, x0, x1 in bounds for x in (x0, x1)})
         if len(_edges) < 2:
             return None
         _lo, _hi = min(_edges[0], _edges[-1]), max(_edges[0], _edges[-1])
-        _walls = sorted({x for _ci, x0, x1 in bounds for x in (x0, x1)
-                         if _lo < x < _hi and _sx0 < x < _sx1})
+        _walls = sorted(
+            {x for _ci, x0, x1 in bounds for x in (x0, x1) if _lo < x < _hi and _sx0 < x < _sx1}
+        )
     except (TypeError, ValueError, IndexError, AttributeError):
         return None
     if not _walls:
@@ -998,15 +1072,14 @@ def _word_slice_pieces(span, bounds: list) -> list | None:
         _edges_tx = [0] + _offs + [len(_tx)]
         pieces = []
         for _j in range(len(_edges_tx) - 1):
-            _wb = _boxes[_bounds_idx[_j]:_bounds_idx[_j + 1]]
+            _wb = _boxes[_bounds_idx[_j] : _bounds_idx[_j + 1]]
             _fx0 = min(b[0] for b in _wb)
             _fx1 = max(b[2] for b in _wb)
             _fy0 = min(b[1] for b in _wb)
             _fy1 = max(b[3] for b in _wb)
             if not (_fx1 > _fx0 and _fy1 > _fy0):
                 return None
-            pieces.append((_tx[_edges_tx[_j]:_edges_tx[_j + 1]],
-                           (_fx0, _fy0, _fx1, _fy1)))
+            pieces.append((_tx[_edges_tx[_j] : _edges_tx[_j + 1]], (_fx0, _fy0, _fx1, _fy1)))
         return pieces if len(pieces) >= 2 else None
     except (TypeError, ValueError, IndexError, AttributeError):
         return None
@@ -1036,15 +1109,21 @@ def _split_at_word_gaps(ln, spans: list, bounds: list) -> list | None:
             # Slices keep word_id -1 (unknown) by construction: a
             # piece may cover several words, and word identity is
             # claimed only for whole spans, never for parts.
-            _ns = spans[0].model_copy(update={
-                "text": _ptx,
-                "bbox": tuple(float(v) for v in _pbx),
-                "word_id": -1,
-            })
-            frags.append(ln.model_copy(update={
-                "spans": [_ns],
-                "bbox": tuple(float(v) for v in _pbx),
-            }))
+            _ns = spans[0].model_copy(
+                update={
+                    "text": _ptx,
+                    "bbox": tuple(float(v) for v in _pbx),
+                    "word_id": -1,
+                }
+            )
+            frags.append(
+                ln.model_copy(
+                    update={
+                        "spans": [_ns],
+                        "bbox": tuple(float(v) for v in _pbx),
+                    }
+                )
+            )
     except Exception:  # noqa: BLE001 — keep the whole line
         return None
     return frags if len(frags) >= 2 else None
@@ -1101,11 +1180,9 @@ def _rect_row_levels(page, region_bbox) -> list:
                 _my = (_ay0 + _ay1) / 2.0
                 if not (_ry0 <= _my <= _ry1):
                     continue
-                if not (_ax0 <= _rx0 + _tol_edge
-                        and _ax1 >= _rx1 - _tol_edge):
+                if not (_ax0 <= _rx0 + _tol_edge and _ax1 >= _rx1 - _tol_edge):
                     continue  # fragmented tick: no lattice cut
-                if (_ay0 <= _ry0 + _tol_edge
-                        and _ay1 >= _ry1 - _tol_edge):
+                if _ay0 <= _ry0 + _tol_edge and _ay1 >= _ry1 - _tol_edge:
                     continue  # region frame, never an interior cut:
                     # the frame spans end-to-end by definition, so its
                     # own midpoint would otherwise cut the region in
@@ -1141,8 +1218,7 @@ def _line_roles(ln) -> tuple:
         roles = [str(getattr(s, "script_role", "none") or "none") for s in spans]
     except (TypeError, AttributeError):
         return (False, False)
-    return (all(r in ("sub", "super") for r in roles),
-            any(r == "none" for r in roles))
+    return (all(r in ("sub", "super") for r in roles), any(r == "none" for r in roles))
 
 
 def _shared_band(a, b) -> bool:
@@ -1268,10 +1344,8 @@ def join_script_fragments(cell_lines: list) -> list:
                             break
                     else:
                         _pooled.extend(_fspans)
-                    _union = (min(_fx0, _bx0), min(_fy0, _by0),
-                              max(_fx1, _bx1), max(_fy1, _by1))
-                    _merged = _base.model_copy(
-                        update={"spans": _pooled, "bbox": _union})
+                    _union = (min(_fx0, _bx0), min(_fy0, _by0), max(_fx1, _bx1), max(_fy1, _by1))
+                    _merged = _base.model_copy(update={"spans": _pooled, "bbox": _union})
                 except Exception:  # noqa: BLE001 — keep the split lines
                     continue
                 lns[_bi] = _merged
@@ -1316,6 +1390,7 @@ def assign_cells(region: dict, lines: list, page=None) -> tuple | None:
         ncols = max(len(r.cells) for r in rows)
     except Exception:  # noqa: BLE001
         return None
+
     # Rect-ruled sub-rows: the line-strategy lattice is blind to rect
     # ink, so rect-ruled tables arrive with a handful of rows for
     # dozens of printed bands. Levels strictly inside a lattice row
@@ -1342,16 +1417,16 @@ def assign_cells(region: dict, lines: list, page=None) -> tuple | None:
             if not (_y0 <= cy <= _y1):
                 continue
             _h = _y1 - _y0
-            if _best is None or _h < _best[1] or (
-                    _h == _best[1] and _i < _best[0]):
+            if _best is None or _h < _best[1] or (_h == _best[1] and _i < _best[0]):
                 _best = (_i, _h)
         return None if _best is None else _best[0]
+
     _split_happened = False
     if page is not None:
         try:
             from types import SimpleNamespace as _NS
-            _rb = (region.get("bbox", ()) if isinstance(region, dict)
-                   else ())
+
+            _rb = region.get("bbox", ()) if isinstance(region, dict) else ()
             _rlv = _rect_row_levels(page, _rb)
         except Exception:  # noqa: BLE001 — lattice stands
             _rlv = []
@@ -1365,21 +1440,19 @@ def assign_cells(region: dict, lines: list, page=None) -> tuple | None:
                 except (TypeError, ValueError, IndexError, AttributeError):
                     _sub.append(_r)
                     continue
-                _cuts = sorted({float(_y) for _y in _rlv
-                                if _rt0 < float(_y) < _rt1})
+                _cuts = sorted({float(_y) for _y in _rlv if _rt0 < float(_y) < _rt1})
                 if not _cuts:
                     _sub.append(_r)
                     continue
                 _edges = [_rt0] + _cuts + [_rt1]
                 for _k in range(len(_edges) - 1):
                     try:
-                        _cb = [tuple(float(v) for v in _cb)
-                               for _cb in _rcells]
+                        _cb = [tuple(float(v) for v in _cb) for _cb in _rcells]
                     except (TypeError, ValueError):
                         _cb = list(_rcells)
-                    _sub.append(_NS(bbox=(_rbb[0], _edges[_k],
-                                          _rbb[2], _edges[_k + 1]),
-                                    cells=_cb))
+                    _sub.append(
+                        _NS(bbox=(_rbb[0], _edges[_k], _rbb[2], _edges[_k + 1]), cells=_cb)
+                    )
             if len(_sub) > len(rows):
                 rows = _sub
                 _split_happened = True
@@ -1407,8 +1480,9 @@ def assign_cells(region: dict, lines: list, page=None) -> tuple | None:
                 _rwx0 = float(_srow.bbox[0])
                 _rwx1 = float(_srow.bbox[2])
                 _rtol = rule_cross_edge(max(_rwx1 - _rwx0, 0.0))
-                _full = (ncols > 1 and float(lb[0]) <= _rwx0 + _rtol
-                         and float(lb[2]) >= _rwx1 - _rtol)
+                _full = (
+                    ncols > 1 and float(lb[0]) <= _rwx0 + _rtol and float(lb[2]) >= _rwx1 - _rtol
+                )
             except (TypeError, ValueError, IndexError):
                 _full = False
             if _full:
@@ -1434,8 +1508,7 @@ def assign_cells(region: dict, lines: list, page=None) -> tuple | None:
                     _rb = _r.bbox
                     _in = _rb[1] <= cy <= _rb[3]
                     _h = float(_rb[3]) - float(_rb[1])
-                except (TypeError, ValueError, IndexError,
-                        AttributeError):
+                except (TypeError, ValueError, IndexError, AttributeError):
                     continue
                 if _in:
                     _cand.append((_h, _ri, _r))
@@ -1519,11 +1592,9 @@ def assign_cells(region: dict, lines: list, page=None) -> tuple | None:
                         _top = _y
                 _band_top[_r] = _top
             _band_rank = {}
-            for _rnk, _r in enumerate(sorted(
-                    _roots, key=_band_top.__getitem__)):
+            for _rnk, _r in enumerate(sorted(_roots, key=_band_top.__getitem__)):
                 _band_rank[_r] = _rnk
-            _keys = [(_band_rank[_r], _k)
-                     for _k, _r in enumerate(_canon)]
+            _keys = [(_band_rank[_r], _k) for _k, _r in enumerate(_canon)]
             _ord = sorted(range(len(_lns)), key=_keys.__getitem__)
             line_grid[_ri][_ci] = [_lns[k] for k in _ord]
             _txt = grid[_ri][_ci]
@@ -1542,8 +1613,7 @@ def assign_cells(region: dict, lines: list, page=None) -> tuple | None:
                 _joined = join_script_fragments(_lns)
             except Exception:  # noqa: BLE001 — keep the split lines
                 continue
-            if len(_joined) == len(_lns) and all(
-                    _m is _l for _m, _l in zip(_joined, _lns)):
+            if len(_joined) == len(_lns) and all(_m is _l for _m, _l in zip(_joined, _lns)):
                 continue
             line_grid[_ri][_ci] = _joined
             grid[_ri][_ci] = [_ln.text.strip() for _ln in _joined]
@@ -1562,6 +1632,7 @@ def assign_cells(region: dict, lines: list, page=None) -> tuple | None:
             line_grid.pop()
         if not grid:
             return None
+
     # Phantom-row collapse (independent of subdivision): a leading or
     # trailing row that can never fill is not a row. Unfillable means
     # no fenced lines AND a band shadowed by earlier bands: first-match
@@ -1613,8 +1684,7 @@ def assign_cells(region: dict, lines: list, page=None) -> tuple | None:
         return None
     if not assigned_any:
         return None
-    return ([["\n".join(cell).strip() for cell in row] for row in grid],
-            line_grid, done)
+    return ([["\n".join(cell).strip() for cell in row] for row in grid], line_grid, done)
 
 
 def spanning_rows(table, grid: list, line_grid: list) -> list:
@@ -1646,17 +1716,16 @@ def spanning_rows(table, grid: list, line_grid: list) -> list:
             continue
         _rtol = rule_cross_edge(_rx1 - _rx0)
         try:
-            _rlines = [ln for _brow in (line_grid[_ri] or [])
-                       for ln in (_brow or [])]
+            _rlines = [ln for _brow in (line_grid[_ri] or []) for ln in (_brow or [])]
         except (TypeError, IndexError):
             continue
         if not _rlines:
             continue
         try:
             _all_full = all(
-                float(ln.bbox[0]) <= _rx0 + _rtol
-                and float(ln.bbox[2]) >= _rx1 - _rtol
-                for ln in _rlines)
+                float(ln.bbox[0]) <= _rx0 + _rtol and float(ln.bbox[2]) >= _rx1 - _rtol
+                for ln in _rlines
+            )
         except (TypeError, ValueError, IndexError):
             continue
         if not _all_full:
@@ -1672,8 +1741,7 @@ def spanning_rows(table, grid: list, line_grid: list) -> list:
                 _old = grid[_ri][_ci]
             except (TypeError, IndexError):
                 _old = ""
-            _old_txt = (_old if isinstance(_old, str)
-                        else "\n".join(str(x) for x in (_old or [])))
+            _old_txt = _old if isinstance(_old, str) else "\n".join(str(x) for x in (_old or []))
             grid[_ri][_ci] = []
             line_grid[_ri][_ci] = []
             if not _lns and _old_txt.strip():
@@ -1776,8 +1844,7 @@ def tall_cell_spans(table, grid: list, line_grid: list, page=None) -> list:
         # edge fraction: the row-cut definition. Ticks, fraction bars,
         # and border stubs never divide anything.
         try:
-            _tol = max(float(_xedge(cx1 - cx0)), 0.1) \
-                if _xedge is not None else 0.0
+            _tol = max(float(_xedge(cx1 - cx0)), 0.1) if _xedge is not None else 0.0
         except (TypeError, ValueError):
             _tol = 0.0
         return rx0 <= cx0 + _tol and rx1 >= cx1 - _tol
@@ -1808,11 +1875,9 @@ def tall_cell_spans(table, grid: list, line_grid: list, page=None) -> list:
                             continue
                         if (_ax1 - _ax0) < (_ay1 - _ay0):
                             continue
-                        if _has_tb and (_ay0 <= _tb[1] <= _ay1
-                                or _ay0 <= _tb[3] <= _ay1):
+                        if _has_tb and (_ay0 <= _tb[1] <= _ay1 or _ay0 <= _tb[3] <= _ay1):
                             continue  # border, never a divider
-                        _rules.append(((_ay0 + _ay1) / 2.0,
-                                       _ax0, _ax1))
+                        _rules.append(((_ay0 + _ay1) / 2.0, _ax0, _ax1))
                     elif _it[0] == "l" and len(_it) > 2:
                         _p0, _p1 = _it[1], _it[2]
                         _lx0, _ly0 = float(_p0.x), float(_p0.y)
@@ -1821,22 +1886,20 @@ def tall_cell_spans(table, grid: list, line_grid: list, page=None) -> list:
                             continue
                         if _lx1 == _lx0 and _ly1 == _ly0:
                             continue
-                        _rules.append((_ly0,
-                                       min(_lx0, _lx1),
-                                       max(_lx0, _lx1)))
+                        _rules.append((_ly0, min(_lx0, _lx1), max(_lx0, _lx1)))
                 except (TypeError, ValueError, AttributeError):
                     continue
     except Exception:  # noqa: BLE001 — no ruling evidence
         return []
     try:
         _by_y: dict = {}
-        for (_ry, _rx0, _rx1) in _rules:
+        for _ry, _rx0, _rx1 in _rules:
             _by_y.setdefault(_ry, []).append((_rx0, _rx1))
         _rules = []
         for _ry in sorted(_by_y):
             _iv = sorted(_by_y[_ry])
             _cx0, _cx1 = _iv[0]
-            for (_ix0, _ix1) in _iv[1:]:
+            for _ix0, _ix1 in _iv[1:]:
                 if _ix0 <= _cx1:
                     _cx1 = max(_cx1, _ix1)
                 else:
@@ -1853,7 +1916,7 @@ def tall_cell_spans(table, grid: list, line_grid: list, page=None) -> list:
         # border (strict — every cell has one). Same midpoint idiom
         # the row splitter uses for levels.
         _cx0, _cx1 = float(cbox[0]), float(cbox[2])
-        for (_ry, _rx0, _rx1) in _rules:
+        for _ry, _rx0, _rx1 in _rules:
             if not (ytop <= _ry < ybot):
                 continue
             if _divides(_rx0, _rx1, _cx0, _cx1):
@@ -1874,23 +1937,24 @@ def tall_cell_spans(table, grid: list, line_grid: list, page=None) -> list:
                 _ri += 1
                 continue
             _run = 0
-            while _ri + _run + 1 < _nrows and not _inked(
-                    _ri + _run + 1, _ci):
+            while _ri + _run + 1 < _nrows and not _inked(_ri + _run + 1, _ci):
                 _run += 1
             if _run >= 1:
                 _cbox = _cell_box(_ri, _ci)
                 _ctop = _row_box(_ri + 1)
                 _bot = _row_box(_ri + _run)
-                if (_cbox is not None and _ctop is not None
-                        and _bot is not None):
+                if _cbox is not None and _ctop is not None and _bot is not None:
                     try:
                         _ytop = float(_ctop[1])
                         _ybot = float(_bot[3])
                     except (TypeError, ValueError, IndexError):
                         _ytop, _ybot = None, None
-                    if (_ytop is not None and _ybot is not None
-                            and _ybot > _ytop
-                            and not _divided(_cbox, _ytop, _ybot)):
+                    if (
+                        _ytop is not None
+                        and _ybot is not None
+                        and _ybot > _ytop
+                        and not _divided(_cbox, _ytop, _ybot)
+                    ):
                         spans.append((_ri, _ci, _run + 1))
             _ri += _run + 1
     return spans
@@ -1923,8 +1987,7 @@ def find_frame_boxes(page) -> list[dict]:
             r = d.get("rect")
             if r is None:
                 continue
-            boxes.append((float(r.x0), float(r.y0),
-                          float(r.x1), float(r.y1)))
+            boxes.append((float(r.x0), float(r.y0), float(r.x1), float(r.y1)))
         except (TypeError, ValueError, AttributeError):
             continue
     parent = list(range(len(boxes)))
@@ -1938,8 +2001,10 @@ def find_frame_boxes(page) -> list[dict]:
     for i in range(len(boxes)):
         for j in range(i + 1, len(boxes)):
             a, b = boxes[i], boxes[j]
-            if (min(a[2], b[2]) - max(a[0], b[0]) >= -0.5
-                    and min(a[3], b[3]) - max(a[1], b[1]) >= -0.5):
+            if (
+                min(a[2], b[2]) - max(a[0], b[0]) >= -0.5
+                and min(a[3], b[3]) - max(a[1], b[1]) >= -0.5
+            ):
                 ri, rj = _find(i), _find(j)
                 if ri != rj:
                     parent[ri] = rj
@@ -1952,16 +2017,17 @@ def find_frame_boxes(page) -> list[dict]:
         ys0 = [boxes[i][1] for i in members]
         xs1 = [boxes[i][2] for i in members]
         ys1 = [boxes[i][3] for i in members]
-        out.append({
-            "bbox": (min(xs0), min(ys0), max(xs1), max(ys1)),
-            "members": [boxes[i] for i in members],
-        })
+        out.append(
+            {
+                "bbox": (min(xs0), min(ys0), max(xs1), max(ys1)),
+                "members": [boxes[i] for i in members],
+            }
+        )
     out.sort(key=lambda f: (f["bbox"][1], f["bbox"][0]))
     return out
 
 
-def frame_wall_splits(box: tuple, frames: list[dict],
-                      line_h: float) -> list[float]:
+def frame_wall_splits(box: tuple, frames: list[dict], line_h: float) -> list[float]:
     """Frame-wall x-positions strictly inside a box (fence verdict).
 
     A member rect's vertical edge splits the box only when the edge

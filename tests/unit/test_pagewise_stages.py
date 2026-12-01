@@ -24,9 +24,7 @@ async def session_factory():
 @pytest.fixture
 def albert_pdf(tmp_path) -> str:
     try:
-        return shutil.copy(
-            "tests/unit/fixtures/pdfs/albert_50p.pdf", tmp_path / "albert.pdf"
-        )
+        return shutil.copy("tests/unit/fixtures/pdfs/albert_50p.pdf", tmp_path / "albert.pdf")
     except FileNotFoundError:
         pytest.skip("tests/unit/fixtures/pdfs/albert_50p.pdf fixture not present")
     raise AssertionError("unreachable")
@@ -98,23 +96,25 @@ def test_run_batch_maps_pages_and_skips_unknown(tmp_path) -> None:
 
     class FakeParser:
         def parse(self, source: str):
-            return DocumentEnvelope(documents=[
-                CanonicalDocument(
-                    source=source, title="b",
-                    metadata=DocumentMetadata(title="b"),
-                    nodes=[
-                        _node("p1a", 1), _node("p1b", 1),
-                        _node("p3a", 3),
-                        _node("nopage", 0), _node("far", 99),
-                    ],
-                )
-            ])
+            return DocumentEnvelope(
+                documents=[
+                    CanonicalDocument(
+                        source=source,
+                        title="b",
+                        metadata=DocumentMetadata(title="b"),
+                        nodes=[
+                            _node("p1a", 1),
+                            _node("p1b", 1),
+                            _node("p3a", 3),
+                            _node("nopage", 0),
+                            _node("far", 99),
+                        ],
+                    )
+                ]
+            )
 
     out = _run_batch(FakeParser(), pdf, [10, 20, 30])
-    texts = [
-        [n["content"]["text"]["runs"][0]["text"] for n in page_nodes]
-        for page_nodes in out
-    ]
+    texts = [[n["content"]["text"]["runs"][0]["text"] for n in page_nodes] for page_nodes in out]
     assert texts[0] == ["p1a", "p1b"]
     assert texts[1] == []
     assert texts[2] == ["p3a"]
@@ -150,18 +150,19 @@ def test_run_batch_places_nested_children_on_own_page(tmp_path) -> None:
 
     class FakeParser:
         def parse(self, source: str):
-            return DocumentEnvelope(documents=[
-                CanonicalDocument(
-                    source=source, title="b",
-                    metadata=DocumentMetadata(title="b"), nodes=[parent]
-                )
-            ])
+            return DocumentEnvelope(
+                documents=[
+                    CanonicalDocument(
+                        source=source,
+                        title="b",
+                        metadata=DocumentMetadata(title="b"),
+                        nodes=[parent],
+                    )
+                ]
+            )
 
     out = _run_batch(FakeParser(), pdf, [10, 20])
-    texts = [
-        [n["content"]["text"]["runs"][0]["text"] for n in page_nodes]
-        for page_nodes in out
-    ]
+    texts = [[n["content"]["text"]["runs"][0]["text"] for n in page_nodes] for page_nodes in out]
     assert texts[0] == ["parent-on-1"]
     assert texts[1] == ["child-on-2"]
     assert all(n["children"] == [] for page_nodes in out for n in page_nodes)
@@ -173,14 +174,38 @@ def test_plan_batches_groups_by_need() -> None:
     from learning_platform.pipeline.pagewise.deep_capture import plan_batches
 
     pages = [
-        SimpleNamespace(page_no=1, needs_ocr=False, likely_table=False,
-                        likely_formula=False, image_count=0, has_vector_drawings=False),
-        SimpleNamespace(page_no=2, needs_ocr=False, likely_table=True,
-                        likely_formula=False, image_count=0, has_vector_drawings=False),
-        SimpleNamespace(page_no=3, needs_ocr=False, likely_table=True,
-                        likely_formula=False, image_count=0, has_vector_drawings=False),
-        SimpleNamespace(page_no=4, needs_ocr=False, likely_table=False,
-                        likely_formula=False, image_count=5, has_vector_drawings=False),
+        SimpleNamespace(
+            page_no=1,
+            needs_ocr=False,
+            likely_table=False,
+            likely_formula=False,
+            image_count=0,
+            has_vector_drawings=False,
+        ),
+        SimpleNamespace(
+            page_no=2,
+            needs_ocr=False,
+            likely_table=True,
+            likely_formula=False,
+            image_count=0,
+            has_vector_drawings=False,
+        ),
+        SimpleNamespace(
+            page_no=3,
+            needs_ocr=False,
+            likely_table=True,
+            likely_formula=False,
+            image_count=0,
+            has_vector_drawings=False,
+        ),
+        SimpleNamespace(
+            page_no=4,
+            needs_ocr=False,
+            likely_table=False,
+            likely_formula=False,
+            image_count=5,
+            has_vector_drawings=False,
+        ),
     ]
     batches = plan_batches(pages, max_batch=5)
     assert [[p.page_no for p in b] for b in batches] == [[2, 3], [4]]
@@ -217,22 +242,24 @@ async def test_deep_capture_with_fake_parser(session_factory, albert_pdf) -> Non
             doc.close()
             nodes = [
                 DocumentNode(
-                    content=Paragraph(text=StyledText(runs=[TextRun(text=f"deep p{i}") ])),
+                    content=Paragraph(text=StyledText(runs=[TextRun(text=f"deep p{i}")])),
                     page=i,
                 )
                 for i in range(1, n + 1)
             ]
             return DocumentEnvelope(
                 documents=[
-                    CanonicalDocument(source=source, title="fake",
-                                      metadata=DocumentMetadata(title="fake"), nodes=nodes)
+                    CanonicalDocument(
+                        source=source,
+                        title="fake",
+                        metadata=DocumentMetadata(title="fake"),
+                        nodes=nodes,
+                    )
                 ]
             )
 
     async with session_factory() as session:
-        proc = DocumentProcessRow(
-            source="a.pdf", abs_path=str(albert_pdf), status="processing"
-        )
+        proc = DocumentProcessRow(source="a.pdf", abs_path=str(albert_pdf), status="processing")
         session.add(proc)
         await session.flush()
         units = await prescan_and_plan(session, proc.id, str(albert_pdf))
@@ -266,9 +293,7 @@ async def test_concepts_degraded_without_llm(session_factory, albert_pdf) -> Non
     )
 
     async with session_factory() as session:
-        proc = DocumentProcessRow(
-            source="a.pdf", abs_path=str(albert_pdf), status="processing"
-        )
+        proc = DocumentProcessRow(source="a.pdf", abs_path=str(albert_pdf), status="processing")
         session.add(proc)
         await session.flush()
         units = await prescan_and_plan(session, proc.id, str(albert_pdf))
@@ -280,8 +305,9 @@ async def test_concepts_degraded_without_llm(session_factory, albert_pdf) -> Non
         await session.commit()
         # No LLM gateway in test env -> degraded with rule-based concepts.
         assert outcome == "degraded"
-        statuses = {s.stage: s for s in
-                    await UnitStageStatusRepository(session).find_by_unit(first.id)}
+        statuses = {
+            s.stage: s for s in await UnitStageStatusRepository(session).find_by_unit(first.id)
+        }
         assert statuses["concepts"].status == "degraded"
         assert statuses["concepts"].error_code == "llm_unavailable"
 
@@ -298,9 +324,7 @@ async def test_attach_completed_units(session_factory, albert_pdf) -> None:
     )
 
     async with session_factory() as session:
-        proc = DocumentProcessRow(
-            source="a.pdf", abs_path=str(albert_pdf), status="processing"
-        )
+        proc = DocumentProcessRow(source="a.pdf", abs_path=str(albert_pdf), status="processing")
         session.add(proc)
         await session.flush()
         units = await prescan_and_plan(session, proc.id, str(albert_pdf))

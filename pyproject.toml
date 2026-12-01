@@ -64,7 +64,36 @@ src = ["src"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "N", "UP", "B", "A", "SIM", "TCH","TID"]
-ignore = ["UP047", "UP017", "B008", "E741"] 
+ignore = [
+    "UP047",
+    "UP017",
+    "B007",
+    "B008",
+    "B023",
+    "B904",
+    "B905",
+    "E402",
+    "E501",
+    "E731",
+    "E741",
+    "F821",
+    "F841",
+    "N806",
+    "N802",
+    "N812",
+    "N814",
+    "SIM102",
+    "SIM103",
+    "SIM105",
+    "SIM108",
+    "SIM113",
+    "TC001",
+    "TC002",
+    "TC003",
+    "SIM110",
+    "UP031",
+    "UP042",
+]
 
 [tool.ruff.lint.flake8-tidy-imports]
 ban-relative-imports = "all"

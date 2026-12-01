@@ -1,8 +1,5 @@
-import json
 import logging
-from enum import Enum, StrEnum
-
-from pydantic import BaseModel
+from enum import StrEnum
 
 logger = logging.getLogger(__name__)
 

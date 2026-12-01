@@ -65,19 +65,22 @@ async def prescan_and_plan(
             part = 1
             while start <= end:
                 part_end = min(start + max_pages - 1, end)
-                partitioned.append(replace(
-                    plan,
-                    title=(plan.title if start == plan.page_start and part_end == end
-                           else f"{plan.title} (part {part})"),
-                    page_start=start,
-                    page_end=part_end,
-                ))
+                partitioned.append(
+                    replace(
+                        plan,
+                        title=(
+                            plan.title
+                            if start == plan.page_start and part_end == end
+                            else f"{plan.title} (part {part})"
+                        ),
+                        page_start=start,
+                        page_end=part_end,
+                    )
+                )
                 start = part_end + 1
                 part += 1
         plans = partitioned
-    _LOG.info(
-        "prescan: %s -> %d pages, %d units", abs_path, page_count, len(plans)
-    )
+    _LOG.info("prescan: %s -> %d pages, %d units", abs_path, page_count, len(plans))
     units = await unit_repo.create_units(process_id, [p.to_dict() for p in plans])
 
     page_repo = DocumentPageRepository(session)  # type: ignore[arg-type]
@@ -139,7 +142,10 @@ async def scan_unit_pages(
     import asyncio
 
     nodes_by_page = await asyncio.to_thread(
-        _extract_unit_nodes, abs_path, unit.page_start, unit.page_end  # type: ignore[union-attr]
+        _extract_unit_nodes,
+        abs_path,
+        unit.page_start,
+        unit.page_end,  # type: ignore[union-attr]
     )
     count = 0
     for page_no, nodes in nodes_by_page.items():
@@ -173,9 +179,10 @@ def _extract_unit_nodes(abs_path: str, page_start: int, page_end: int) -> dict[i
                 if "lines" not in block:
                     continue
                 for line in block["lines"]:
-                    text = recover_line_text(line) or "".join(
-                        s.get("text", "") for s in line.get("spans", "")
-                    ).strip()
+                    text = (
+                        recover_line_text(line)
+                        or "".join(s.get("text", "") for s in line.get("spans", "")).strip()
+                    )
                     text = text.strip()
                     if not text:
                         continue

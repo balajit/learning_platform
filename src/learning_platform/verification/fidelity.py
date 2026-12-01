@@ -82,14 +82,22 @@ def _table_facts(nodes: list[dict[str, Any]]) -> list[dict[str, Any]]:
             for cell in (row.get("cells", []) if isinstance(row, dict) else [])
             if isinstance(cell, dict)
         ]
-        facts.append({
-            "bbox": _box(node),
-            "columns": int(content.get("column_count", 0) or 0),
-            "rows": len(rows),
-            "headers": [_norm(value) for value in content.get("headers", []) or []],
-            "cells": [_norm(_node_text({"content": {"type": "table", "rows": [{"cells": [cell]}]}})) for cell in cells],
-            "spans": sorted((int(cell.get("row_span", 1) or 1), int(cell.get("col_span", 1) or 1)) for cell in cells),
-        })
+        facts.append(
+            {
+                "bbox": _box(node),
+                "columns": int(content.get("column_count", 0) or 0),
+                "rows": len(rows),
+                "headers": [_norm(value) for value in content.get("headers", []) or []],
+                "cells": [
+                    _norm(_node_text({"content": {"type": "table", "rows": [{"cells": [cell]}]}}))
+                    for cell in cells
+                ],
+                "spans": sorted(
+                    (int(cell.get("row_span", 1) or 1), int(cell.get("col_span", 1) or 1))
+                    for cell in cells
+                ),
+            }
+        )
     return facts
 
 
@@ -98,21 +106,27 @@ def _math_facts(nodes: list[dict[str, Any]]) -> list[dict[str, Any]]:
     for node in nodes:
         content = node.get("content") or {}
         if content.get("type") == "equation":
-            facts.append({
-                "bbox": _box(node),
-                "latex": str(content.get("latex") or ""),
-                "metadata": content.get("metadata") or {},
-            })
+            facts.append(
+                {
+                    "bbox": _box(node),
+                    "latex": str(content.get("latex") or ""),
+                    "metadata": content.get("metadata") or {},
+                }
+            )
         for row in content.get("rows", []) or [] if content.get("type") == "table" else []:
             for cell in row.get("cells", []) if isinstance(row, dict) else []:
                 metadata = cell.get("metadata") or {}
                 reconstruction = metadata.get("math_reconstruction")
                 if reconstruction:
-                    facts.append({
-                        "bbox": _box(node),
-                        "latex": str(reconstruction.get("latex") or metadata.get("latex") or ""),
-                        "metadata": reconstruction,
-                    })
+                    facts.append(
+                        {
+                            "bbox": _box(node),
+                            "latex": str(
+                                reconstruction.get("latex") or metadata.get("latex") or ""
+                            ),
+                            "metadata": reconstruction,
+                        }
+                    )
     return facts
 
 
@@ -143,38 +157,50 @@ def compare_document(
         source_text = _norm(view.native_text)
         page_discrepancies = []
         if page_number not in pages_nodes:
-            page_discrepancies.append({
-                "dimension": "page",
-                "stage": "extraction",
-                "reason": "source page has no canonical output",
-            })
+            page_discrepancies.append(
+                {
+                    "dimension": "page",
+                    "stage": "extraction",
+                    "reason": "source page has no canonical output",
+                }
+            )
         elif not canonical_text:
-            page_discrepancies.append({
-                "dimension": "content",
-                "stage": "projection",
-                "reason": "canonical page contains no comparable text",
-            })
-        elif source_text and canonical_text not in source_text and source_text not in canonical_text:
-            page_discrepancies.append({
-                "dimension": "content",
-                "stage": "extraction_or_reconstruction",
-                "reason": "normalized source and canonical page text differ",
-            })
+            page_discrepancies.append(
+                {
+                    "dimension": "content",
+                    "stage": "projection",
+                    "reason": "canonical page contains no comparable text",
+                }
+            )
+        elif (
+            source_text and canonical_text not in source_text and source_text not in canonical_text
+        ):
+            page_discrepancies.append(
+                {
+                    "dimension": "content",
+                    "stage": "extraction_or_reconstruction",
+                    "reason": "normalized source and canonical page text differ",
+                }
+            )
 
         tables = _table_facts(nodes)
         if tables and not view.of_kind("table-grid"):
-            page_discrepancies.append({
-                "dimension": "table",
-                "stage": "comparison",
-                "reason": "canonical table has no independently classified native table region",
-            })
+            page_discrepancies.append(
+                {
+                    "dimension": "table",
+                    "stage": "comparison",
+                    "reason": "canonical table has no independently classified native table region",
+                }
+            )
         math = _math_facts(nodes)
         if math and _source_math_count(view) == 0:
-            page_discrepancies.append({
-                "dimension": "math",
-                "stage": "comparison",
-                "reason": "canonical math has no independently classified native math region",
-            })
+            page_discrepancies.append(
+                {
+                    "dimension": "math",
+                    "stage": "comparison",
+                    "reason": "canonical math has no independently classified native math region",
+                }
+            )
         discrepancies.extend({"page": page_number, **item} for item in page_discrepancies)
         page_rows[str(page_number)] = {
             "source_text_length": len(source_text),
@@ -189,18 +215,22 @@ def compare_document(
 
     missing_pages = sorted(set(range(1, source_pages + 1)) - set(canonical_pages))
     if missing_pages:
-        discrepancies.append({
-            "dimension": "page",
-            "stage": "extraction",
-            "reason": "canonical page set is incomplete",
-            "pages": missing_pages,
-        })
+        discrepancies.append(
+            {
+                "dimension": "page",
+                "stage": "extraction",
+                "reason": "canonical page set is incomplete",
+                "pages": missing_pages,
+            }
+        )
     if canonical_pages and max(canonical_pages) > source_pages:
-        discrepancies.append({
-            "dimension": "page",
-            "stage": "projection",
-            "reason": "canonical output contains pages outside source bounds",
-        })
+        discrepancies.append(
+            {
+                "dimension": "page",
+                "stage": "projection",
+                "reason": "canonical output contains pages outside source bounds",
+            }
+        )
 
     visual = {
         "status": "blocked",
@@ -220,15 +250,23 @@ def compare_document(
             "semantic": semantic_status,
             "visual": visual,
             "page": "pass" if not missing_pages else "fail",
-            "table": "pass" if not any(item["dimension"] == "table" for item in discrepancies) else "fail",
-            "math": "pass" if not any(item["dimension"] == "math" for item in discrepancies) else "fail",
-            "content": "pass" if not any(item["dimension"] == "content" for item in discrepancies) else "fail",
+            "table": "pass"
+            if not any(item["dimension"] == "table" for item in discrepancies)
+            else "fail",
+            "math": "pass"
+            if not any(item["dimension"] == "math" for item in discrepancies)
+            else "fail",
+            "content": "pass"
+            if not any(item["dimension"] == "content" for item in discrepancies)
+            else "fail",
         },
         "discrepancies": discrepancies,
         "pages": page_rows,
         "verdict": (
-            "fail" if semantic_status != "pass" or visual["status"] == "fail"
-            else "blocked" if visual["status"] == "blocked"
+            "fail"
+            if semantic_status != "pass" or visual["status"] == "fail"
+            else "blocked"
+            if visual["status"] == "blocked"
             else "pass"
         ),
     }

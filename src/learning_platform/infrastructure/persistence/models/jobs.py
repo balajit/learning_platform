@@ -20,7 +20,9 @@ class JobRow(Base):
     document_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
     study_plan_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
 
-    job_type: Mapped[str] = mapped_column(String(64), nullable=False)  # e.g., CONCEPT_EXTRACTION, OCR_PROCESS
+    job_type: Mapped[str] = mapped_column(
+        String(64), nullable=False
+    )  # e.g., CONCEPT_EXTRACTION, OCR_PROCESS
     # pending | submitting | in_progress | completed | partial_success | failed | cancelled
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="pending")
     current_attempt: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
@@ -30,7 +32,9 @@ class JobRow(Base):
     succeeded_items: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     failed_items: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
 
-    metadata_payload: Mapped[str | None] = mapped_column(Text, nullable=True)  # Generic JSON metadata
+    metadata_payload: Mapped[str | None] = mapped_column(
+        Text, nullable=True
+    )  # Generic JSON metadata
 
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
     started_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
@@ -80,9 +84,7 @@ class JobItemRow(Base):
     """Granular work unit inside a general job."""
 
     __tablename__ = "lp_job_items"
-    __table_args__ = (
-        Index("idx_job_items_job_status", "job_id", "status"),
-    )
+    __table_args__ = (Index("idx_job_items_job_status", "job_id", "status"),)
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     job_id: Mapped[uuid.UUID] = mapped_column(
@@ -144,7 +146,9 @@ class LLMJobRow(Base):
         ForeignKey("lp_jobs.id", ondelete="CASCADE"), unique=True, nullable=False
     )
 
-    provider: Mapped[str] = mapped_column(String(64), nullable=False)  # e.g., anthropic_batch, local_qwen
+    provider: Mapped[str] = mapped_column(
+        String(64), nullable=False
+    )  # e.g., anthropic_batch, local_qwen
     model_name: Mapped[str] = mapped_column(String(128), nullable=False)
     system_prompt: Mapped[str | None] = mapped_column(Text, nullable=True)
     json_schema: Mapped[str | None] = mapped_column(Text, nullable=True)

@@ -11,7 +11,6 @@ from learning_platform.models.document import (
     Note,
     Paragraph,
 )
-
 from learning_platform.stages.enricher.detectors._helpers import plain_text
 
 _CALLOUT_PATTERN = re.compile(

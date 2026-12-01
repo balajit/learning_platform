@@ -2,11 +2,16 @@
 import logging
 import os
 from enum import Enum
-from typing import Type
 
-from learning_platform.stages.concept_extractor.agents.base_extractor_agent import BaseConceptExtractorAgent
-from learning_platform.stages.concept_extractor.agents.extractor_agent_anthropic import AnthropicConceptAgent
-from learning_platform.stages.concept_extractor.agents.extractor_agent_langchain import LangChainConceptAgent
+from learning_platform.stages.concept_extractor.agents.base_extractor_agent import (
+    BaseConceptExtractorAgent,
+)
+from learning_platform.stages.concept_extractor.agents.extractor_agent_anthropic import (
+    AnthropicConceptAgent,
+)
+from learning_platform.stages.concept_extractor.agents.extractor_agent_langchain import (
+    LangChainConceptAgent,
+)
 from learning_platform.stages.concept_extractor.agents.extractor_agent_qwen import QwenConceptAgent
 
 
@@ -27,7 +32,7 @@ class ConceptAgentFactory:
 
     @classmethod
     def register_provider(
-        cls, provider: AgentProvider, agent_cls: Type[BaseConceptExtractorAgent]
+        cls, provider: AgentProvider, agent_cls: type[BaseConceptExtractorAgent]
     ) -> None:
         cls._registry[provider] = agent_cls
 
@@ -48,9 +53,8 @@ class ConceptAgentFactory:
 
 
 # factory.py
-import os
 from enum import Enum
-from typing import NamedTuple, Type
+from typing import NamedTuple
 
 from learning_platform.stages.concept_extractor.agents.base_extractor_agent import (
     BaseConceptExtractorAgent,
@@ -69,11 +73,13 @@ from learning_platform.stages.concept_extractor.agents.extractor_agent_langchain
 )
 from learning_platform.stages.concept_extractor.agents.extractor_agent_qwen import QwenConceptAgent
 
-_logger : logging.Logger = logging.getLogger(__name__)
+_logger: logging.Logger = logging.getLogger(__name__)
+
+
 class PipelineProfile(str, Enum):
-    LOCAL_QWEN = "local_qwen"       # Pass 1: Qwen Extractor | Pass 2: Qwen 14B Reviewer
-    HYBRID_QWEN_HAIKU = "hybrid"    # Pass 1: Qwen Extractor | Pass 2: Claude Haiku Reviewer
-    CLOUD_ANTHROPIC = "anthropic"   # Pass 1: Anthropic Extractor | Pass 2: Anthropic Reviewer
+    LOCAL_QWEN = "local_qwen"  # Pass 1: Qwen Extractor | Pass 2: Qwen 14B Reviewer
+    HYBRID_QWEN_HAIKU = "hybrid"  # Pass 1: Qwen Extractor | Pass 2: Claude Haiku Reviewer
+    CLOUD_ANTHROPIC = "anthropic"  # Pass 1: Anthropic Extractor | Pass 2: Anthropic Reviewer
 
 
 class AgentPair(NamedTuple):
@@ -93,7 +99,6 @@ class ConceptPipelineFactory:
             extractor_cls=QwenConceptAgent,
             reviewer_cls=QwenLocalReviewerAgent,
         ),
-
         PipelineProfile.CLOUD_ANTHROPIC: AgentPair(
             extractor_cls=AnthropicConceptAgent,
             reviewer_cls=QwenLocalReviewerAgent,
@@ -101,9 +106,7 @@ class ConceptPipelineFactory:
     }
 
     @classmethod
-    def register_profile(
-        cls, profile: PipelineProfile, pair: AgentPair
-    ) -> None:
+    def register_profile(cls, profile: PipelineProfile, pair: AgentPair) -> None:
         cls._registry[profile] = pair
 
     @classmethod

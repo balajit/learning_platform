@@ -1,16 +1,20 @@
-from dataclasses import dataclass, field
-from typing import List, Dict, Any, Optional
+from dataclasses import dataclass
+from typing import Any
 
-from learning_platform.stages.html_parser.partitioning_strategy import PartitionConfig, PartitioningStrategy
+from learning_platform.stages.html_parser.partitioning_strategy import (
+    PartitionConfig,
+    PartitioningStrategy,
+)
 
 
 @dataclass
 class BookPartitionSpec:
     """Defines the boundaries and metadata for a single CanonicalDocument/Book to be scraped."""
+
     title: str
     unit_title: str
     group_title: str
-    pages: List[Dict[str, str]]  # List of {"title": ..., "url": ...}
+    pages: list[dict[str, str]]  # List of {"title": ..., "url": ...}
 
 
 class DocumentTreePartitioner:
@@ -18,17 +22,16 @@ class DocumentTreePartitioner:
     Generalized partitioner that translates a discovered navigation hierarchy
     into individual Book Partition Specifications based on selected strategies.
     """
-    def __init__(self, config: Optional[PartitionConfig] = None):
+
+    def __init__(self, config: PartitionConfig | None = None):
         self.config = config or PartitionConfig()
 
-    def partition_tree(self, tree: Dict[str, Any], site_title: str) -> List[BookPartitionSpec]:
+    def partition_tree(self, tree: dict[str, Any], site_title: str) -> list[BookPartitionSpec]:
         units = tree.get("units", [])
 
         # Calculate total page count across all units and groups
         total_pages = sum(
-            len(group.get("pages", []))
-            for unit in units
-            for group in unit.get("groups", [])
+            len(group.get("pages", [])) for unit in units for group in unit.get("groups", [])
         )
 
         # -----------------------------------------------------------------
@@ -56,7 +59,9 @@ class DocumentTreePartitioner:
         else:  # BY_GROUP (Default)
             return self._partition_by_group(units, site_title)
 
-    def _partition_flat(self, units: List[Dict[str, Any]], site_title: str) -> List[BookPartitionSpec]:
+    def _partition_flat(
+        self, units: list[dict[str, Any]], site_title: str
+    ) -> list[BookPartitionSpec]:
         """Combines all units and groups into a single unified Book spec."""
         all_pages = []
         for unit in units:
@@ -72,7 +77,9 @@ class DocumentTreePartitioner:
             )
         ]
 
-    def _partition_by_unit(self, units: List[Dict[str, Any]], site_title: str) -> List[BookPartitionSpec]:
+    def _partition_by_unit(
+        self, units: list[dict[str, Any]], site_title: str
+    ) -> list[BookPartitionSpec]:
         """Groups all sidebar pages under a Top Tab/Unit into a single Book spec."""
         specs = []
         for unit in units:
@@ -92,7 +99,9 @@ class DocumentTreePartitioner:
                 )
         return specs
 
-    def _partition_by_group(self, units: List[Dict[str, Any]], site_title: str) -> List[BookPartitionSpec]:
+    def _partition_by_group(
+        self, units: list[dict[str, Any]], site_title: str
+    ) -> list[BookPartitionSpec]:
         """Creates a distinct Book spec for every Sidebar Group (1:1 mapping)."""
         specs = []
         for unit in units:

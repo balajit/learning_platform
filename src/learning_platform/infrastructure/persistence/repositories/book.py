@@ -153,12 +153,16 @@ class BookRepository:
         if len(seen_ids) <= 1:
             return 0, 0
         shelf_rows = (
-            await self._session.execute(
-                select(BookShelfDocumentRow.book_shelf_id).where(
-                    BookShelfDocumentRow.document_id == primary_doc_id
+            (
+                await self._session.execute(
+                    select(BookShelfDocumentRow.book_shelf_id).where(
+                        BookShelfDocumentRow.document_id == primary_doc_id
+                    )
                 )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
         shelf_ids: list[UUID] = list(dict.fromkeys(shelf_rows))
         if not shelf_ids:
             return 0, 0

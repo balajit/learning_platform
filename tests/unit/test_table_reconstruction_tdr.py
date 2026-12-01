@@ -3,27 +3,30 @@
 from __future__ import annotations
 
 import json
-from types import SimpleNamespace
 from pathlib import Path
+from types import SimpleNamespace
 
 import fitz
 import pytest
 
-from learning_platform.pipeline.document.completeness import CertificationStatus, verify_completeness
+from learning_platform.pipeline.document import tables as tables_module
+from learning_platform.pipeline.document.completeness import (
+    CertificationStatus,
+    verify_completeness,
+)
 from learning_platform.pipeline.document.detect import detect_page
 from learning_platform.pipeline.document.emit import emit_nodes
 from learning_platform.pipeline.document.extraction.capture import capture_page
-from learning_platform.pipeline.document.models import PageLayout
-from learning_platform.pipeline.document.models import Block, BlockKind, Column
+from learning_platform.pipeline.document.models import Block, BlockKind, Column, PageLayout
 from learning_platform.pipeline.document.resolve import resolve_page
 from learning_platform.pipeline.document.segment import clear_furniture_cache, segment_page
+from learning_platform.pipeline.document.structure import _production_document_flow
 from learning_platform.pipeline.document.table_contracts import (
     DocumentSourceAtom,
     FlowAssignment,
     inventory_from_document_extraction,
     validate_document_flow,
 )
-from learning_platform.pipeline.document import tables as tables_module
 from learning_platform.pipeline.document.table_topology import (
     BoundaryEvidence,
     ConfidenceVector,
@@ -33,7 +36,6 @@ from learning_platform.pipeline.document.table_topology import (
     reconcile_table_candidates,
 )
 from learning_platform.pipeline.document.tables import inspect_table_regions
-from learning_platform.pipeline.document.structure import _production_document_flow
 
 
 def _candidate(
@@ -87,7 +89,9 @@ def test_same_region_agreement_and_hybrid_fusion_are_order_independent() -> None
 
 def test_conflicting_or_cross_identity_observations_remain_unresolved() -> None:
     conflict = reconcile_table_candidates(
-        (_candidate("rows-2"), _candidate("rows-3", rows=3)), rows=3, columns=3,
+        (_candidate("rows-2"), _candidate("rows-3", rows=3)),
+        rows=3,
+        columns=3,
     )
     assert conflict.outcome is TableOutcome.UNRESOLVED
     assert any(item.code == "candidate_reconciliation_conflict" for item in conflict.findings)
@@ -103,8 +107,11 @@ def test_confidence_vector_is_dimension_specific_and_serializable() -> None:
     topology = reconcile_table_candidates((_candidate("confidence"),), rows=2, columns=3)
     vector = json.loads(topology.to_json())["confidence_vector"]
     assert set(vector) == {
-        "region_confidence", "row_confidence", "column_confidence",
-        "occupancy_confidence", "span_confidence",
+        "region_confidence",
+        "row_confidence",
+        "column_confidence",
+        "occupancy_confidence",
+        "span_confidence",
     }
     assert vector["row_confidence"]["value"] == 0.0
     assert vector["column_confidence"]["value"] == 0.0
@@ -123,20 +130,25 @@ def test_document_flow_validates_authoritative_universe_and_completeness() -> No
     assignments = tuple(
         FlowAssignment(f"flow-{atom}", "doc-1", atom, "document", representation, "target")
         for atom, representation in (
-            ("a", "canonical_table"), ("b", "ordinary_flow"), ("c", "unresolved"),
+            ("a", "canonical_table"),
+            ("b", "ordinary_flow"),
+            ("c", "unresolved"),
         )
     )
     assert validate_document_flow("doc-1", inventory, assignments).valid
     source = SimpleNamespace(stable_id="doc-1/page/1/span/0@extract-1")
     captured = SimpleNamespace(
-        pages=(SimpleNamespace(
-            page_number=1,
-            stable_id="doc-1/page/1@extract-1",
-            text_blocks=(SimpleNamespace(source_reference=source),),
-        ),),
+        pages=(
+            SimpleNamespace(
+                page_number=1,
+                stable_id="doc-1/page/1@extract-1",
+                text_blocks=(SimpleNamespace(source_reference=source),),
+            ),
+        ),
     )
     assert [item.source_atom_id for item in inventory_from_document_extraction(captured)] == [
-        "doc-1/page/1/span/0@extract-1", "doc-1/page/1@extract-1",
+        "doc-1/page/1/span/0@extract-1",
+        "doc-1/page/1@extract-1",
     ]
     assert not validate_document_flow("doc-1", inventory, assignments[:-1]).valid
     assert not validate_document_flow("doc-1", inventory, assignments + (assignments[0],)).valid
@@ -145,17 +157,29 @@ def test_document_flow_validates_authoritative_universe_and_completeness() -> No
 
     report = verify_completeness(
         DocumentExtraction(document_id="doc-1", page_count=0, pages=()),
-        [PageLayout(page_no=1)], [], native_census={}, native_census_status="succeeded",
-        source_atom_inventory=inventory, document_flow=assignments,
+        [PageLayout(page_no=1)],
+        [],
+        native_census={},
+        native_census_status="succeeded",
+        source_atom_inventory=inventory,
+        document_flow=assignments,
     )
-    assert report.certification_status in {CertificationStatus.CERTIFIED, CertificationStatus.NOT_CERTIFIED}
+    assert report.certification_status in {
+        CertificationStatus.CERTIFIED,
+        CertificationStatus.NOT_CERTIFIED,
+    }
     assert any(item["invariant"] == "document_source_atom_flow" for item in report.findings)
 
 
 def test_document_flow_rejects_duplicate_scope_and_missing_targets() -> None:
     inventory = (DocumentSourceAtom("atom-1", 1, "text_run"),)
     duplicate = FlowAssignment(
-        "same-assignment", "doc-1", "atom-1", "document", "ordinary_flow", "target-1",
+        "same-assignment",
+        "doc-1",
+        "atom-1",
+        "document",
+        "ordinary_flow",
+        "target-1",
     )
     invalid = validate_document_flow(
         "doc-1",
@@ -171,25 +195,33 @@ def test_document_flow_rejects_duplicate_scope_and_missing_targets() -> None:
     scope_invalid = validate_document_flow(
         "doc-1",
         inventory,
-        (FlowAssignment(
-            "scope-assignment", "doc-1", "atom-1", "page:1",
-            "ordinary_flow", "target-1",
-        ),),
+        (
+            FlowAssignment(
+                "scope-assignment",
+                "doc-1",
+                "atom-1",
+                "page:1",
+                "ordinary_flow",
+                "target-1",
+            ),
+        ),
         target_ids={"target-1"},
     )
-    assert any(
-        finding.code == "flow_scope_mismatch"
-        for finding in scope_invalid.findings
-    )
+    assert any(finding.code == "flow_scope_mismatch" for finding in scope_invalid.findings)
 
 
-def test_candidate_admission_bounds_application_retention_and_distinguishes_provider_failure() -> None:
+def test_candidate_admission_bounds_application_retention_and_distinguishes_provider_failure() -> (
+    None
+):
     class FinderPage:
         rect = SimpleNamespace(width=400.0, height=400.0)
         number = 0
 
         def find_tables(self, **_kwargs):
-            tables = [SimpleNamespace(row_count=2, col_count=2, bbox=(10, 10, 100, 100)) for _ in range(3)]
+            tables = [
+                SimpleNamespace(row_count=2, col_count=2, bbox=(10, 10, 100, 100))
+                for _ in range(3)
+            ]
             return SimpleNamespace(tables=tables)
 
         def get_text(self, *_args):
@@ -206,10 +238,14 @@ def test_candidate_admission_bounds_application_retention_and_distinguishes_prov
             raise RuntimeError("provider failed")
 
     _regions, failed = inspect_table_regions(FailedPage(), max_candidates=2)
-    assert any(item["status"] == "error" and item["reason"].startswith("provider-error") for item in failed)
+    assert any(
+        item["status"] == "error" and item["reason"].startswith("provider-error")
+        for item in failed
+    )
     assert not any(
         diagnostic.get("code") == "RESOURCE_LIMIT_EXCEEDED"
-        for item in failed for diagnostic in item.get("diagnostics", ())
+        for item in failed
+        for diagnostic in item.get("diagnostics", ())
         if isinstance(diagnostic, dict)
     )
 
@@ -233,7 +269,8 @@ def test_real_pdf_production_path_fuses_distinct_detector_observations(tmp_path)
     try:
         page = document[0]
         regions, observations = tables_module.inspect_table_regions(
-            page, owner_identity="doc-fusion:page:1",
+            page,
+            owner_identity="doc-fusion:page:1",
         )
         accepted = [item for item in observations if item.get("status") == "accepted"]
         assert {item.get("strategy") for item in accepted} >= {"text-alignment", "text"}
@@ -267,16 +304,21 @@ def test_rotated_table_preserves_page_identity_and_explicit_geometry_outcome() -
     page.set_rotation(90)
     try:
         regions, observations = tables_module.inspect_table_regions(
-            page, owner_identity="doc-rotated:page:1",
+            page,
+            owner_identity="doc-rotated:page:1",
         )
         extraction = capture_page(
-            page, "doc-rotated", 1,
+            page,
+            "doc-rotated",
+            1,
             table_regions_override=regions,
             table_observations_override=observations,
             table_observation_owner="doc-rotated:page:1",
         )
         layout = segment_page(
-            page, doc_id="doc-rotated", extraction_context=extraction,
+            page,
+            doc_id="doc-rotated",
+            extraction_context=extraction,
             table_regions_override=regions,
             table_candidate_observations_override=observations,
         )
@@ -293,9 +335,7 @@ def test_rotated_table_preserves_page_identity_and_explicit_geometry_outcome() -
         for table in extraction.evidence.tables
         for reference in table.source_references
     )
-    rotated_tables = [
-        node["content"] for node in nodes if node["content"]["type"] == "table"
-    ]
+    rotated_tables = [node["content"] for node in nodes if node["content"]["type"] == "table"]
     if rotated_tables:
         assert all(table["metadata"]["table_topology"]["rows"] >= 1 for table in rotated_tables)
         assert all(
@@ -303,7 +343,9 @@ def test_rotated_table_preserves_page_identity_and_explicit_geometry_outcome() -
             for table in rotated_tables
         )
     else:
-        assert any(item.get("status") in {"rejected", "proposed", "error"} for item in observations)
+        assert any(
+            item.get("status") in {"rejected", "proposed", "error"} for item in observations
+        )
 
 
 def test_unsupported_nested_cross_page_and_scanned_scope_never_emits_success() -> None:
@@ -319,7 +361,12 @@ def test_unsupported_nested_cross_page_and_scanned_scope_never_emits_success() -
             table_rows=1,
             table_cols=1,
             table_cells=[["unsupported source"]],
-            table_topology={**metadata, "rows": 1, "columns": 1, "cells": [{"row": 0, "column": 0, "content": "unsupported source"}]},
+            table_topology={
+                **metadata,
+                "rows": 1,
+                "columns": 1,
+                "cells": [{"row": 0, "column": 0, "content": "unsupported source"}],
+            },
         )
         nodes = emit_nodes(PageLayout(page_no=1, columns=[Column(blocks=[block])]))
         assert nodes[0]["content"]["metadata"]["topology_outcome"] == expected
@@ -328,19 +375,25 @@ def test_unsupported_nested_cross_page_and_scanned_scope_never_emits_success() -
 @pytest.mark.integration
 def test_source_level_unsupported_fixtures_are_not_successful_tables(tmp_path) -> None:
     """Real source fixtures remain explicit non-success outcomes."""
+
     def run_page(document, page_number=1):
         page = document[page_number - 1]
         regions, observations = tables_module.inspect_table_regions(
-            page, owner_identity=f"unsupported:page:{page_number}",
+            page,
+            owner_identity=f"unsupported:page:{page_number}",
         )
         captured = capture_page(
-            page, "unsupported", page_number,
+            page,
+            "unsupported",
+            page_number,
             table_regions_override=regions,
             table_observations_override=observations,
             table_observation_owner=f"unsupported:page:{page_number}",
         )
         layout = segment_page(
-            page, doc_id="unsupported", extraction_context=captured,
+            page,
+            doc_id="unsupported",
+            extraction_context=captured,
             table_regions_override=regions,
             table_candidate_observations_override=observations,
         )
@@ -407,7 +460,9 @@ def test_source_level_unsupported_fixtures_are_not_successful_tables(tmp_path) -
                 all_observations.extend(observations)
                 layouts.append(layout)
                 all_nodes.extend(nodes)
-            assert not [node for node in all_nodes if node["content"]["type"] == "table"], expected_category
+            assert not [node for node in all_nodes if node["content"]["type"] == "table"], (
+                expected_category
+            )
             assert captures
             assert any(
                 item.get("status") in {"proposed", "rejected", "error"}
@@ -429,11 +484,14 @@ def test_source_level_unsupported_fixtures_are_not_successful_tables(tmp_path) -
             archive = build_extraction_archive(evidence)
             inventory, flow = _production_document_flow(evidence, all_nodes)
             report = verify_completeness(
-                evidence, layouts,
+                evidence,
+                layouts,
                 [DocumentNode.model_validate(node) for node in all_nodes],
                 archive=archive,
-                native_census={}, native_census_status="succeeded",
-                source_atom_inventory=inventory, document_flow=flow,
+                native_census={},
+                native_census_status="succeeded",
+                source_atom_inventory=inventory,
+                document_flow=flow,
             )
             assert not any(
                 row["layer"] == "canonical"
@@ -465,7 +523,9 @@ def test_fixture_matrix_exact_nodes_resolve_to_source_functions() -> None:
         assert Path(path).exists()
         assert f"def {node}(" in Path(path).read_text()
         assert all(claim.lower() in matrix.lower() for claim in semantic_claims[reference]), (
-            reference, semantic_claims[reference], matrix
+            reference,
+            semantic_claims[reference],
+            matrix,
         )
 
 
@@ -492,10 +552,13 @@ def test_real_pdf_borderless_wrapped_table_pipeline(tmp_path) -> None:
         page = document[0]
         assert page.get_drawings() == []
         regions, observations = tables_module.inspect_table_regions(
-            page, owner_identity="doc-borderless:page:1",
+            page,
+            owner_identity="doc-borderless:page:1",
         )
         captured = capture_page(
-            page, "doc-borderless", 1,
+            page,
+            "doc-borderless",
+            1,
             table_regions_override=regions,
             table_observations_override=observations,
             table_observation_owner="doc-borderless:page:1",
@@ -514,7 +577,10 @@ def test_real_pdf_borderless_wrapped_table_pipeline(tmp_path) -> None:
             table_regions_override=regions,
             table_candidate_observations_override=observations,
         )
-        assert any(item.status == "accepted" and item.strategy == "text-alignment" for item in layout.table_candidate_observations)
+        assert any(
+            item.status == "accepted" and item.strategy == "text-alignment"
+            for item in layout.table_candidate_observations
+        )
         layout = detect_page(layout, page)
         layout = resolve_page(layout, page)
         nodes = emit_nodes(layout)
@@ -525,15 +591,32 @@ def test_real_pdf_borderless_wrapped_table_pipeline(tmp_path) -> None:
     table = tables[0]
     assert table["headers"] == ["description", "qty", "price"]
     assert len(table["rows"]) == 2
-    assert ["".join(item["text"] for item in cell["content"]) for cell in table["rows"][0]["cells"]] == [
-        "alpha wrapped description line", "10", "25",
+    assert [
+        "".join(item["text"] for item in cell["content"]) for cell in table["rows"][0]["cells"]
+    ] == [
+        "alpha wrapped description line",
+        "10",
+        "25",
     ]
-    assert ["".join(item["text"] for item in cell["content"]) for cell in table["rows"][1]["cells"]] == ["beta", "20", "50"]
+    assert [
+        "".join(item["text"] for item in cell["content"]) for cell in table["rows"][1]["cells"]
+    ] == ["beta", "20", "50"]
     assert table["metadata"]["table_topology"]["continuation_origins"] == [[1, 0]]
     serialized = json.dumps(table, sort_keys=True)
     reloaded = json.loads(serialized)
     assert reloaded["metadata"]["table_topology"]["continuation_origins"] == [[1, 0]]
-    for text in ("description", "qty", "price", "alpha", "wrapped description line", "10", "25", "beta", "20", "50"):
+    for text in (
+        "description",
+        "qty",
+        "price",
+        "alpha",
+        "wrapped description line",
+        "10",
+        "25",
+        "beta",
+        "20",
+        "50",
+    ):
         assert text in serialized
     from learning_platform.pipeline.document.extraction.models import DocumentExtraction
 
@@ -549,29 +632,46 @@ def test_real_pdf_borderless_wrapped_table_pipeline(tmp_path) -> None:
     archive = build_extraction_archive(evidence)
 
     report = verify_completeness(
-        evidence, [layout], [DocumentNode.model_validate(node) for node in nodes],
+        evidence,
+        [layout],
+        [DocumentNode.model_validate(node) for node in nodes],
         archive=archive,
-        native_census={1: {}}, native_census_status="succeeded",
-        source_atom_inventory=inventory, document_flow=flow,
+        native_census={1: {}},
+        native_census_status="succeeded",
+        source_atom_inventory=inventory,
+        document_flow=flow,
     )
     assert report.certification_status is CertificationStatus.CERTIFIED, report.findings
     assert not any(item["invariant"] == "document_source_atom_flow" for item in report.findings)
 
     def mutated_report(mutated_flow):
         return verify_completeness(
-            evidence, [layout], [DocumentNode.model_validate(node) for node in nodes],
+            evidence,
+            [layout],
+            [DocumentNode.model_validate(node) for node in nodes],
             archive=archive,
-            native_census={1: {}}, native_census_status="succeeded",
-            source_atom_inventory=inventory, document_flow=mutated_flow,
+            native_census={1: {}},
+            native_census_status="succeeded",
+            source_atom_inventory=inventory,
+            document_flow=mutated_flow,
         )
 
     assert mutated_report(flow[:-1]).certification_status is CertificationStatus.NOT_CERTIFIED
-    assert mutated_report(flow + (flow[0],)).certification_status is CertificationStatus.NOT_CERTIFIED
-    foreign = FlowAssignment(
-        "foreign-flow", "doc-borderless", "foreign-atom", "document",
-        "ordinary_flow", "ordinary",
+    assert (
+        mutated_report(flow + (flow[0],)).certification_status is CertificationStatus.NOT_CERTIFIED
     )
-    assert mutated_report(flow[:-1] + (foreign,)).certification_status is CertificationStatus.NOT_CERTIFIED
+    foreign = FlowAssignment(
+        "foreign-flow",
+        "doc-borderless",
+        "foreign-atom",
+        "document",
+        "ordinary_flow",
+        "ordinary",
+    )
+    assert (
+        mutated_report(flow[:-1] + (foreign,)).certification_status
+        is CertificationStatus.NOT_CERTIFIED
+    )
 
     archive_path = tmp_path / "borderless-archive"
     archive.write(archive_path)

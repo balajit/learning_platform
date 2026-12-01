@@ -93,8 +93,16 @@ def test_invalid_elements_and_zero_coefficients_are_unresolved() -> None:
 
 def test_empty_groups_and_hydrate_components_are_rejected() -> None:
     for source in (
-        "()", "[]", "(())", "([ ])", "2()",
-        "H2O·0NaCl", "H2O.0NaCl", "·H2O", "H2O·", "H2O··NaCl",
+        "()",
+        "[]",
+        "(())",
+        "([ ])",
+        "2()",
+        "H2O·0NaCl",
+        "H2O.0NaCl",
+        "·H2O",
+        "H2O·",
+        "H2O··NaCl",
     ):
         formula = parse_formula(source)
         assert formula.status == "unresolved", source

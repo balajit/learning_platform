@@ -18,7 +18,6 @@ from httpx import ASGITransport, AsyncClient
 
 from learning_platform.api.app import create_app
 from learning_platform.api.auth import get_current_user
-
 from learning_platform.api.deps import get_pipeline_orchestrator, get_session
 from learning_platform.cache import pipeline_cache
 from learning_platform.config import Settings

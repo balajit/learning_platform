@@ -32,8 +32,12 @@ def _col(x0: float, x1: float, starts: list[float], y0: float = 100.0) -> Column
 
 def _layout(width: float, cols: list[Column]) -> PageLayout:
     return PageLayout(
-        page_no=1, width=width, height=842.0, grid_med_h=11.0,
-        columns=cols, census=PageCensus(),
+        page_no=1,
+        width=width,
+        height=842.0,
+        grid_med_h=11.0,
+        columns=cols,
+        census=PageCensus(),
     )
 
 

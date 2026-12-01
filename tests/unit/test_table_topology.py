@@ -71,13 +71,9 @@ def test_compatibility_adapter_preserves_optional_source_geometry() -> None:
     )
 
     assert topology.status == "valid"
-    assert topology.physical_cells[0].source_references == (
-        "doc/page/1/table/0/cell/0",
-    )
+    assert topology.physical_cells[0].source_references == ("doc/page/1/table/0/cell/0",)
     assert topology.physical_cells[0].bbox == (1.0, 2.0, 10.0, 12.0)
-    assert topology.cells[0].source_references == (
-        "doc/page/1/table/0/cell/0",
-    )
+    assert topology.cells[0].source_references == ("doc/page/1/table/0/cell/0",)
 
 
 def test_emission_preserves_empty_header_column_coordinates() -> None:
@@ -101,10 +97,14 @@ def test_emission_preserves_empty_header_column_coordinates() -> None:
     assert content["headers"] == ["Name", "", "Value"]
     row = content["rows"][0]
     assert [cell["content"][0]["text"] for cell in row["cells"]] == [
-        "left", "middle", "right",
+        "left",
+        "middle",
+        "right",
     ]
     assert [cell["metadata"]["source_coordinates"]["column"] for cell in row["cells"]] == [
-        0, 1, 2,
+        0,
+        1,
+        2,
     ]
 
 
@@ -245,9 +245,7 @@ def test_nested_topology_emits_explicit_unsupported_outcome() -> None:
     assert content["headers"] == []
     assert content["rows"] == []
     assert content["metadata"]["topology_outcome"] == "unsupported"
-    assert content["metadata"]["topology_findings"][0]["code"] == (
-        "unsupported_topology_scope"
-    )
+    assert content["metadata"]["topology_findings"][0]["code"] == ("unsupported_topology_scope")
 
 
 def test_header_projection_preserves_body_rowspan_source_origin() -> None:
@@ -511,13 +509,16 @@ def test_attach_table_topologies_prefers_geometry_matched_native_table() -> None
         table_cols=2,
         table_cells=[["left", ""]],
     )
-    layout = PageLayout(page_no=1, width=100.0, height=100.0,
-                        columns=[Column(x0=0.0, x1=100.0, blocks=[block])])
+    layout = PageLayout(
+        page_no=1, width=100.0, height=100.0, columns=[Column(x0=0.0, x1=100.0, blocks=[block])]
+    )
     _attach_table_topologies(layout, native_tables=(native,))
     assert block.table_topology["status"] == "valid"
-    assert block.table_topology["physical_cells"][0]["source_references"] == [
-        "doc-1/page/1/span/root@page-1"
-    ] or block.table_topology["physical_cells"][0]["source_references"] == []
+    assert (
+        block.table_topology["physical_cells"][0]["source_references"]
+        == ["doc-1/page/1/span/root@page-1"]
+        or block.table_topology["physical_cells"][0]["source_references"] == []
+    )
     assert block.table_topology["cells"][0]["provenance"] == "native"
 
 
@@ -549,7 +550,8 @@ def test_attach_table_topologies_covers_rowonly_groups() -> None:
     assert block.table_topology["status"] == "valid"
     assert block.table_topology["rows"] == 2
     assert [cell["content"] for cell in block.table_topology["cells"]] == [
-        "first", "second",
+        "first",
+        "second",
     ]
 
 
@@ -570,14 +572,22 @@ def test_attach_compatibility_topology_carries_line_source_evidence() -> None:
         table_rows=1,
         table_cols=1,
         table_cells=[["observed"]],
-        table_cell_lines=[[[Line(
-            spans=[Span(
-                text="observed",
-                bbox=(10.0, 20.0, 40.0, 30.0),
-                provenance=SpanProvenance(source_reference="doc/page/1/span/0"),
-            )],
-            bbox=(10.0, 20.0, 40.0, 30.0),
-        )]]],
+        table_cell_lines=[
+            [
+                [
+                    Line(
+                        spans=[
+                            Span(
+                                text="observed",
+                                bbox=(10.0, 20.0, 40.0, 30.0),
+                                provenance=SpanProvenance(source_reference="doc/page/1/span/0"),
+                            )
+                        ],
+                        bbox=(10.0, 20.0, 40.0, 30.0),
+                    )
+                ]
+            ]
+        ],
     )
     layout = PageLayout(
         page_no=1,
@@ -649,17 +659,21 @@ def test_public_and_compatibility_topology_attachers_are_equivalent() -> None:
             page_no=1,
             width=100.0,
             height=100.0,
-            columns=[Column(
-                x0=0.0,
-                x1=100.0,
-                blocks=[Block(
-                    kind=BlockKind.TABLE,
-                    table_rows=2,
-                    table_cols=2,
-                    table_cells=[["h1", "h2"], ["a", "b"]],
-                    table_cell_spans=[(1, 0, 2)],
-                )],
-            )],
+            columns=[
+                Column(
+                    x0=0.0,
+                    x1=100.0,
+                    blocks=[
+                        Block(
+                            kind=BlockKind.TABLE,
+                            table_rows=2,
+                            table_cols=2,
+                            table_cells=[["h1", "h2"], ["a", "b"]],
+                            table_cell_spans=[(1, 0, 2)],
+                        )
+                    ],
+                )
+            ],
         )
 
     public = layout()
@@ -692,7 +706,10 @@ def test_immutable_candidate_and_boundary_evidence_serializes_deterministically(
 
     assert candidate.source_methods == ("alignment",)
     assert candidate.bbox == (
-        10.0, 10.0, 90.0, 50.0,
+        10.0,
+        10.0,
+        90.0,
+        50.0,
     )
     assert boundary.kind is EvidenceKind.TEXT_GUTTER
     assert candidate.to_json() == candidate.to_json()
@@ -700,19 +717,23 @@ def test_immutable_candidate_and_boundary_evidence_serializes_deterministically(
 
 
 def test_detector_observation_normalizes_to_immutable_candidate_evidence() -> None:
-    candidate = candidate_from_observation({
-        "strategy": "text-alignment",
-        "status": "proposed",
-        "bbox": (0, 0, 100, 100),
-        "boundary_evidence": [{
-            "axis": "y",
-            "coordinate": 50,
-            "start": 0,
-            "end": 100,
-            "kind": "row_band",
-            "confidence": 0.8,
-        }],
-    })
+    candidate = candidate_from_observation(
+        {
+            "strategy": "text-alignment",
+            "status": "proposed",
+            "bbox": (0, 0, 100, 100),
+            "boundary_evidence": [
+                {
+                    "axis": "y",
+                    "coordinate": 50,
+                    "start": 0,
+                    "end": 100,
+                    "kind": "row_band",
+                    "confidence": 0.8,
+                }
+            ],
+        }
+    )
 
     assert candidate.candidate_id.startswith("text-alignment:")
     assert candidate.ambiguous
@@ -774,23 +795,22 @@ def test_alignment_candidate_requires_independent_row_and_column_evidence() -> N
         candidate_id="borderless-1",
         bbox=(0, 0, 100, 100),
         source_methods=("alignment",),
-        evidence=(BoundaryEvidence(
-            axis="x",
-            coordinate=50,
-            start=0,
-            end=100,
-            kind=EvidenceKind.TEXT_GUTTER,
-            confidence=0.9,
-        ),),
+        evidence=(
+            BoundaryEvidence(
+                axis="x",
+                coordinate=50,
+                start=0,
+                end=100,
+                kind=EvidenceKind.TEXT_GUTTER,
+                confidence=0.9,
+            ),
+        ),
     )
 
     topology = reconcile_table_candidates((candidate,), rows=2, columns=2)
 
     assert topology.outcome is TableOutcome.UNRESOLVED
-    assert any(
-        item.code == "insufficient_alignment_evidence"
-        for item in topology.findings
-    )
+    assert any(item.code == "insufficient_alignment_evidence" for item in topology.findings)
 
 
 def test_reconciled_hybrid_candidate_is_accepted() -> None:

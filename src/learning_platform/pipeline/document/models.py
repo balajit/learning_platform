@@ -85,7 +85,9 @@ class Span(BaseModel):
     color: str = ""  # display-only hex (#RRGGBB); never branches layout logic
     provenance: SpanProvenance = Field(default_factory=SpanProvenance)
     script_role: Literal["none", "sub", "super", "arrow"] = "none"  # Pass-0 row-relative mark
-    cancelled: bool = False  # struck through by a diagonal cancellation stroke (pairs with its twin)
+    cancelled: bool = (
+        False  # struck through by a diagonal cancellation stroke (pairs with its twin)
+    )
     script_dy: float = 0.0  # displacement in row-dominant units (ratio, never points)
     script_r: float = 1.0  # size relative to the row dominant (ratio, never points)
     origin_y: float = 0.0  # native text origin-y (baseline anchor for Pass 0)
@@ -102,7 +104,9 @@ class Span(BaseModel):
     # script attachment consults it before geometry). Survivable through
     # model_copy like every other field.
     word_id: int = -1
-    furniture_role: Literal["none", "header", "footer", "rail"] = "none"  # Pass-0 furniture mark (like script_role)
+    furniture_role: Literal["none", "header", "footer", "rail"] = (
+        "none"  # Pass-0 furniture mark (like script_role)
+    )
 
 
 class Line(BaseModel):
@@ -121,13 +125,17 @@ class Line(BaseModel):
     source_reference: str | None = None
     grid_col: int = -1  # pure-bbox grid column cell; assigned at segment
     grid_row: int = -1  # pure-bbox grid row cell; assigned at segment
-    furniture_role: Literal["none", "header", "footer", "rail"] = "none"  # Pass-0 furniture mark (grid+profile, like script_role)
-    bars: list[tuple[float, float, float, float]] = Field(default_factory=list)  # drawn vincula bound to this line (segment; grid-safe division evidence)
+    furniture_role: Literal["none", "header", "footer", "rail"] = (
+        "none"  # Pass-0 furniture mark (grid+profile, like script_role)
+    )
+    bars: list[tuple[float, float, float, float]] = Field(
+        default_factory=list
+    )  # drawn vincula bound to this line (segment; grid-safe division evidence)
     keep_cluster: int = -1  # keep-together cluster id (math ink only, segment)
     math_track: bool = False  # pre-merge segregation: line carries math ink, prose stages skip it
-    reorder_reason: Literal["none", "wrap_merge", "equation_row",
-                            "column_assign", "native_scramble",
-                            "grid_fallback"] = "none"
+    reorder_reason: Literal[
+        "none", "wrap_merge", "equation_row", "column_assign", "native_scramble", "grid_fallback"
+    ] = "none"
     # One cached, additive math reconstruction result for this line. Emitters
     # read this result for both LaTeX and metadata so the two cannot diverge.
     math_reconstruction: dict = Field(default_factory=dict)
@@ -273,8 +281,12 @@ class Block(BaseModel):
     table_cols: int = 0  # TABLE blocks only: grid cols from the rule lattice
     table_cells: list[list[str]] = Field(default_factory=list)  # row-major cleaned cell text
     table_cell_lines: list = Field(default_factory=list)  # fenced per-cell Lines
-    table_cell_spans: list[tuple[int, int, int]] = Field(default_factory=list)  # (row, col, width): full-width rows span, never split
-    table_cell_rowspans: list[tuple[int, int, int]] = Field(default_factory=list)  # (row, col, height): tall unruled cells span down, never split
+    table_cell_spans: list[tuple[int, int, int]] = Field(
+        default_factory=list
+    )  # (row, col, width): full-width rows span, never split
+    table_cell_rowspans: list[tuple[int, int, int]] = Field(
+        default_factory=list
+    )  # (row, col, height): tall unruled cells span down, never split
     table_continuation_origins: list[tuple[int, int]] = Field(default_factory=list)
     table_topology: Any = None  # validated shared topology, when available
     # Ink ledger (table_builder audit): per-phase accounting reports,
@@ -298,7 +310,7 @@ class Block(BaseModel):
     # MATRIXED_GROUP / LINED_FIELD_GROUP blocks only: synthetic homework fields with no re lattice.
     # Columns are text x-bands (snapped at col_snap ±12) and rows are grid_row bands.
     matrixed_group: MatrixedGroup | None = None
-    lined_group: "LinedFieldGroup | None" = None
+    lined_group: LinedFieldGroup | None = None
     # Row-only synthetic tables (single x-band row stacks): payload when a
     # row-banded group is detected; the node emits as a 1-column table.
     rowonly_group: RowonlyMatrixedGroup | None = None
@@ -330,6 +342,7 @@ class PageCensus(BaseModel):
     Counts are stored, not recomputed per check: every later stage and
     the PNG overlay verify against this instead of recounting the tree.
     """
+
     n_columns: int = 0
     lines_per_column: list[int] = Field(default_factory=list)
     blocks_per_column: list[int] = Field(default_factory=list)

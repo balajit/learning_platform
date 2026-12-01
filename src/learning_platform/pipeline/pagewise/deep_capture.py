@@ -119,9 +119,7 @@ async def deep_capture_unit(
         return 0
 
 
-def _run_batch(
-    parser: object, abs_path: str, page_nos: list[int]
-) -> list[list[dict]]:
+def _run_batch(parser: object, abs_path: str, page_nos: list[int]) -> list[list[dict]]:
     """Splice a batch into a temp PDF, parse, map nodes back to pages."""
     import tempfile
     from pathlib import Path
@@ -142,9 +140,7 @@ def _run_batch(
         from learning_platform.pipeline.pagewise.scripts import polish_page_nodes
 
         doc = envelope.documents[0]
-        flat = flatten_nodes(
-            [node.model_dump(mode="json") for node in doc.nodes]
-        )
+        flat = flatten_nodes([node.model_dump(mode="json") for node in doc.nodes])
         by_page: dict[int, list[dict]] = {pno: [] for pno in page_nos}
         dropped = 0
         for dumped in flat:

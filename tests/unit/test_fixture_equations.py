@@ -3,6 +3,7 @@
 Fixtures in fixtures/pdfs (vendored single pages, see README).
 No test in this file may reach outside the repo.
 """
+
 from pathlib import Path
 
 import fitz
@@ -43,15 +44,18 @@ def test_equation_page_vec_and_frac_latex() -> None:
         r"d = (v_{ave.}) (t)",
         r"v = at",
         r"v_{ave.} = \frac{v_{0}+v}{2}",
-        (r"v_{ave.} = \frac{\cancel{v_{0}}+v}{2} = "
-         r"\frac{0+v}{2} = \frac{v}{2} = \frac{1}{2} v"),
-        (r"d = v_{ave.} t = \frac{1}{2} vt \to \vec{d} = \frac{1}{2} vt = "
-         r"\frac{1}{2} (at) t = \frac{1}{2} at^{2}"),
+        (
+            r"v_{ave.} = \frac{\cancel{v_{0}}+v}{2} = "
+            r"\frac{0+v}{2} = \frac{v}{2} = \frac{1}{2} v"
+        ),
+        (
+            r"d = v_{ave.} t = \frac{1}{2} vt \to \vec{d} = \frac{1}{2} vt = "
+            r"\frac{1}{2} (at) t = \frac{1}{2} at^{2}"
+        ),
         r"\vec{d} = \vec{v}_{o} t + \frac{1}{2} \vec{a} t^{2}",
     ]
     nodes = _run("e_equations.pdf")
-    got = [n["content"]["latex"]
-           for n in nodes if n.get("content", {}).get("type") == "equation"]
+    got = [n["content"]["latex"] for n in nodes if n.get("content", {}).get("type") == "equation"]
     assert got == want
 
 
@@ -78,25 +82,16 @@ def test_native_equation_geometry_and_source_lineage() -> None:
         layout = resolve_page(layout, page, extraction_context=extraction)
         nodes = emit_nodes(layout)
 
-    equations = [
-        node for node in nodes
-        if node.get("content", {}).get("type") == "equation"
-    ]
+    equations = [node for node in nodes if node.get("content", {}).get("type") == "equation"]
     trees = [
-        node.get("metadata", {}).get("math_reconstruction", {}).get("node")
-        for node in equations
+        node.get("metadata", {}).get("math_reconstruction", {}).get("node") for node in equations
     ]
-    references = {
-        reference
-        for tree in trees
-        for reference in tree.get("source_references", ())
-    }
+    references = {reference for tree in trees for reference in tree.get("source_references", ())}
 
     assert len(equations) == 8
     assert all(tree and tree.get("bbox") for tree in trees)
     assert len(references) >= 8
-    assert all(reference.startswith("native-geometry-fixture/page/1/")
-               for reference in references)
+    assert all(reference.startswith("native-geometry-fixture/page/1/") for reference in references)
 
 
 def test_math_depth_limit_reaches_production_emission() -> None:
@@ -120,19 +115,14 @@ def test_math_depth_limit_reaches_production_emission() -> None:
         layout = resolve_page(layout, page, extraction_context=extraction)
         nodes = emit_nodes(layout)
 
-    equations = [
-        node for node in nodes
-        if node.get("content", {}).get("type") == "equation"
-    ]
+    equations = [node for node in nodes if node.get("content", {}).get("type") == "equation"]
     assert equations
     reconstructions = [
-        node.get("metadata", {}).get("math_reconstruction", {})
-        for node in equations
+        node.get("metadata", {}).get("math_reconstruction", {}) for node in equations
     ]
     assert all(item.get("status") == "preserved_unresolved" for item in reconstructions)
     assert all(
-        "math_depth_limit_exceeded" in item.get("diagnostics", [])
-        for item in reconstructions
+        "math_depth_limit_exceeded" in item.get("diagnostics", []) for item in reconstructions
     )
 
 

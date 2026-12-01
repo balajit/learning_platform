@@ -26,8 +26,8 @@ _EXPLICIT_DEFINITION_PATTERN = re.compile(
 _INLINE_DEFINITION_PATTERN = re.compile(
     r"\b(?!(?:It|This|That|These|Those|There|He|She|They|We|You)\b)"  # Exclude pronouns
     r"(?P<term>[A-Z][a-zA-Z0-9_\-]*(?:\s+[A-Za-z0-9_\-]+){0,4})\s+"  # Term (1 to 5 words, starting capitalized)
-    r"(?:is|are|refers to|is defined as|denotes|means)\s+"          # Definitional verbs
-    r"(?P<definition>(?:a|an|the|any|every|a type of|a set of|a process of)?\s*[^.!?\n]{10,200}[.!?])", # Definition body
+    r"(?:is|are|refers to|is defined as|denotes|means)\s+"  # Definitional verbs
+    r"(?P<definition>(?:a|an|the|any|every|a type of|a set of|a process of)?\s*[^.!?\n]{10,200}[.!?])",  # Definition body
     re.IGNORECASE,
 )
 
@@ -37,7 +37,9 @@ class DefinitionDetector:
 
     def detect(self, document: CanonicalDocument) -> list[DefinitionAnnotation]:
         definition_annotations: list[DefinitionAnnotation] = []
-        seen_pairs: set[tuple[str, str]] = set()  # (node_id, term_lower) to prevent duplicate annotations
+        seen_pairs: set[tuple[str, str]] = (
+            set()
+        )  # (node_id, term_lower) to prevent duplicate annotations
 
         # 1. Process explicit definition labels (High Confidence)
         for node, match in find_pattern(document, _EXPLICIT_DEFINITION_PATTERN):

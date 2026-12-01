@@ -7,6 +7,7 @@ the drawn/printed geometry: boundary positions are gutter midpoints
 or exact image edges, every one verified span-free — never
 transcribed from implementation output.
 """
+
 import sys
 
 sys.path.insert(0, "src")
@@ -38,8 +39,7 @@ def _table(name, pred):
         lay = segment_page(page)
         detect_page(lay, page)
         lay = resolve_page(lay, page)
-        tables = [b for b in lay.blocks_in_order()
-                  if b.kind == BlockKind.TABLE and pred(b)]
+        tables = [b for b in lay.blocks_in_order() if b.kind == BlockKind.TABLE and pred(b)]
     finally:
         doc.close()
     assert len(tables) == 1, name
@@ -47,8 +47,7 @@ def _table(name, pred):
 
 
 def _geom():
-    return _table("a1_p01",
-                  lambda b: abs(float(b.bbox[1]) - 485.2) < 3.0)
+    return _table("a1_p01", lambda b: abs(float(b.bbox[1]) - 485.2) < 3.0)
 
 
 def _subs(t):
@@ -75,8 +74,7 @@ def test_synth_wide_cells_split_at_gutter():
     assert sorted(subs) == [(0, 1, 0), (0, 1, 1), (1, 1, 0), (1, 1, 1)]
     audit = _audit(t)
     assert len(audit.get("subdivided", [])) == 2
-    joined = "\n".join(ln.text for k in sorted(subs)
-                       for ln in subs[k]["lines"])
+    joined = "\n".join(ln.text for k in sorted(subs) for ln in subs[k]["lines"])
     assert "alpha" in joined and "delta" in joined
 
 
@@ -99,8 +97,7 @@ def test_synth_separator_splits_around_run():
     # formula | '=' run | legend (right-label cell is separate, not a sub)
     assert sorted(subs) == [(0, 0, 0), (0, 0, 1), (0, 0, 2)]
     audit = _audit(t)
-    (entry,) = [e for e in audit.get("subdivided", [])
-                if list(e["at"]) == [0, 0]]
+    (entry,) = [e for e in audit.get("subdivided", []) if list(e["at"]) == [0, 0]]
     kinds = [b["kind"] for b in entry["boundaries"]]
     assert kinds == ["gutter", "gutter"]
 

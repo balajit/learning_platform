@@ -7,8 +7,8 @@ from __future__ import annotations
 
 import json
 import logging
-from uuid import UUID
 from typing import TYPE_CHECKING
+from uuid import UUID
 
 from sqlalchemy import delete
 
@@ -36,8 +36,8 @@ _LOG = logging.getLogger(__name__)
 class AgentPipelineOutputRepository:
     """Bulk-insert helpers for all agent pipeline output tables."""
 
-    def __init__(self, session: "AsyncSession") -> None:
-        self._session: "AsyncSession" = session
+    def __init__(self, session: AsyncSession) -> None:
+        self._session: AsyncSession = session
 
     async def save_keywords(self, document_id: UUID, items: list[KeywordItem]) -> None:
         if not items:
@@ -167,7 +167,9 @@ class AgentPipelineOutputRepository:
         )
         await self._session.flush()
 
-    async def delete_practice_questions_for_lesson(self, document_id: UUID, lesson_id: UUID) -> None:
+    async def delete_practice_questions_for_lesson(
+        self, document_id: UUID, lesson_id: UUID
+    ) -> None:
         await self._session.execute(
             delete(PracticeQuestionRow).where(
                 PracticeQuestionRow.document_id == document_id,

@@ -292,12 +292,14 @@ async def test_process_pending_uses_single_pipeline(
 
     with patch(
         "learning_platform.pipeline.document.runner.run_pipeline",
-        new=AsyncMock(return_value={
-            "units_total": 1,
-            "units_failed": 0,
-            "units_complete": 1,
-            "attached": 1,
-        }),
+        new=AsyncMock(
+            return_value={
+                "units_total": 1,
+                "units_failed": 0,
+                "units_complete": 1,
+                "attached": 1,
+            }
+        ),
     ) as run_pipeline:
         await poller._process_pending()
 
@@ -331,12 +333,14 @@ async def test_process_pending_requeues_stuck_processing_rows(
 
     with patch(
         "learning_platform.pipeline.document.runner.run_pipeline",
-        new=AsyncMock(return_value={
-            "units_total": 1,
-            "units_failed": 0,
-            "units_complete": 1,
-            "attached": 1,
-        }),
+        new=AsyncMock(
+            return_value={
+                "units_total": 1,
+                "units_failed": 0,
+                "units_complete": 1,
+                "attached": 1,
+            }
+        ),
     ):
         await poller._process_pending()
 
@@ -368,12 +372,14 @@ async def test_process_pending_does_not_reprocess_after_initial_run(
 
     with patch(
         "learning_platform.pipeline.document.runner.run_pipeline",
-        new=AsyncMock(return_value={
-            "units_total": 1,
-            "units_failed": 0,
-            "units_complete": 1,
-            "attached": 1,
-        }),
+        new=AsyncMock(
+            return_value={
+                "units_total": 1,
+                "units_failed": 0,
+                "units_complete": 1,
+                "attached": 1,
+            }
+        ),
     ) as run_pipeline:
         await poller._process_pending()
         await poller._process_pending()
@@ -465,9 +471,7 @@ async def test_book_process_commits_pipeline_writes(
         await book_repo.create_entry(str(doc_id), document_process_id=doc_proc.id)
         await session.commit()
 
-    async def _run_with_db_write(
-        self, document_id, *, document_process_id=None
-    ):  # type: ignore[no-untyped-def]
+    async def _run_with_db_write(self, document_id, *, document_process_id=None):  # type: ignore[no-untyped-def]
         self._session.add(
             BookChapterRow(
                 document_id=document_id,

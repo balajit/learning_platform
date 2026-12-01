@@ -36,8 +36,11 @@ def _page_runs(nodes: list) -> list:
         c = n.get("content", {}) or {}
         t = c.get("type", "")
         if t in ("heading", "paragraph"):
-            runs = (c.get("text", {}) or {}).get("runs", []) \
-                if isinstance(c.get("text", ""), dict) else []
+            runs = (
+                (c.get("text", {}) or {}).get("runs", [])
+                if isinstance(c.get("text", ""), dict)
+                else []
+            )
             for r in runs:
                 if not isinstance(r, dict):
                     continue
@@ -48,8 +51,7 @@ def _page_runs(nodes: list) -> list:
             for row in c.get("rows", []) or []:
                 cells = row.get("cells", row) if isinstance(row, dict) else []
                 for cell in cells:
-                    runs = cell.get("content", []) \
-                        if isinstance(cell, dict) else []
+                    runs = cell.get("content", []) if isinstance(cell, dict) else []
                     for r in runs:
                         if not isinstance(r, dict):
                             continue
@@ -61,7 +63,7 @@ def _page_runs(nodes: list) -> list:
 
 def _has_run(stream: list, want: list) -> tuple[bool, int]:
     for i in range(len(stream) - len(want) + 1):
-        if stream[i:i + len(want)] == want:
+        if stream[i : i + len(want)] == want:
             return True, i
     return False, -1
 
@@ -73,13 +75,17 @@ def test_page_carries_exact_table_data():
     _, nodes = _layout("a2_p16")
     stream = _page_runs(nodes)
 
-    dd_want = [("4", "super"), ("2", "sub"), ("He", "none"),
-               ("or", "none"),
-               ("4", "super"), ("2", "sub"), ("α", "none")]
+    dd_want = [
+        ("4", "super"),
+        ("2", "sub"),
+        ("He", "none"),
+        ("or", "none"),
+        ("4", "super"),
+        ("2", "sub"),
+        ("α", "none"),
+    ]
     found, _at = _has_run(stream, dd_want)
-    assert found, (
-        "DD alpha notation not exact on the page; "
-        f"(full stream {len(stream)} runs)")
+    assert found, f"DD alpha notation not exact on the page; (full stream {len(stream)} runs)"
 
     ee_h3 = [("3", "super"), ("H", "none")]
     found_h3, _ = _has_run(stream, ee_h3)

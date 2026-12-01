@@ -362,8 +362,8 @@ class CuratorAgent:
             AgentLessonCompletionRepository,
         )
         from learning_platform.infrastructure.persistence.repositories.agent_lesson_progress import (
-            AgentLessonProgressRepository,
             ALL_AGENT_TYPES,
+            AgentLessonProgressRepository,
         )
 
         async def prepare(state: _PipelineState) -> _PipelineState:

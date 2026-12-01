@@ -20,6 +20,7 @@ from pydantic import BaseModel, Field
 # Enums
 # ──────────────────────────────────────────────────────────────────────────────
 
+
 class KnowledgeRole(StrEnum):
     DEFINITION = "definition"
     PRINCIPLE = "principle"
@@ -37,7 +38,7 @@ class ConceptCategory(StrEnum):
     FACT = "fact"
     RULE = "rule"
     FORMULA = "formula"
-    #TODO: remove DEFINITION
+    # TODO: remove DEFINITION
     DEFINITION = "definition"
 
 
@@ -84,27 +85,28 @@ class Concept(BaseModel):
 
     id: UUID = Field(default_factory=uuid4)
     name: str
-    #TODO:add description: ConceptDescription | None = None
+    # TODO:add description: ConceptDescription | None = None
     category: ConceptCategory
     aliases: list[str] = Field(default_factory=list)
     importance: float = 0.0
-    #TODO: add confidence: float
-    #TODO: remove mention_count from model
+    # TODO: add confidence: float
+    # TODO: remove mention_count from model
     mention_count: int = 0
     source_node_ids: list[UUID] = Field(default_factory=list)
     source_unit_ids: list[UUID] = Field(default_factory=list)
     page_number: int = 0
     metadata: dict[str, Any] = Field(default_factory=dict)
-    description: str|None = None
+    description: str | None = None
 
 
-#TODO: Need to update infrastructure with Row and repository
+# TODO: Need to update infrastructure with Row and repository
 class ConceptDescription(BaseModel):
     concept_id: UUID
     text: str
     source_node_ids: list[UUID]
     generated_by: str | None = None
     generation_version: str | None = None
+
 
 # ──────────────────────────────────────────────────────────────────────────────
 # Relationships

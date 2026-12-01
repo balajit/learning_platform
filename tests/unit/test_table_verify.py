@@ -19,6 +19,7 @@ cross-check. a2_p16 pins:
 If the emit split is ever fixed, the DD pins flip to pass — that
 update is expected and welcome, not a regression.
 """
+
 import sys
 
 import pytest
@@ -30,7 +31,6 @@ pytestmark = pytest.mark.slow
 sys.path.insert(0, "pdfs/scripts")
 
 from a2_helpers import FIX, _layout  # noqa: E402
-
 from table_driver import collect_tables  # noqa: E402
 
 from learning_platform.verification.figure_verify import (  # noqa: E402
@@ -43,8 +43,7 @@ from learning_platform.verification.table_verify import (  # noqa: E402
 
 def _rep():
     lay, nodes = _layout("a2_p16")
-    rep = verify_table_page(str(FIX / "a2_p16.pdf"), 0, nodes,
-                            collect_tables(lay))
+    rep = verify_table_page(str(FIX / "a2_p16.pdf"), 0, nodes, collect_tables(lay))
     frep = verify_figures_page(str(FIX / "a2_p16.pdf"), 0, nodes)
     return rep, frep
 

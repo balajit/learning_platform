@@ -113,8 +113,7 @@ class Settings(BaseSettings):
             )
         if provider == "anthropic" and not self.anthropic_api_key.strip():
             errors.append(
-                "ANTHROPIC_API_KEY (or MUSE_API_KEY) is required "
-                "when LLM_PROVIDER=anthropic"
+                "ANTHROPIC_API_KEY (or MUSE_API_KEY) is required when LLM_PROVIDER=anthropic"
             )
 
         if errors:

@@ -245,12 +245,16 @@ class ProblemStep:
             equation_references=tuple(str(item) for item in value.get("equation_references", ())),
             content=str(value.get("content", "")),
             variable_bindings=tuple(
-                sorted((str(key), str(item))
-                       for key, item in (value.get("variable_bindings") or {}).items())
+                sorted(
+                    (str(key), str(item))
+                    for key, item in (value.get("variable_bindings") or {}).items()
+                )
             ),
             unit_bindings=tuple(
-                sorted((str(key), str(item))
-                       for key, item in (value.get("unit_bindings") or {}).items())
+                sorted(
+                    (str(key), str(item))
+                    for key, item in (value.get("unit_bindings") or {}).items()
+                )
             ),
             status=str(value.get("status", "unresolved")),
             diagnostics=tuple(str(item) for item in value.get("diagnostics", ())),
@@ -274,14 +278,18 @@ class ProblemSolution:
         if len(ids) != len(set(ids)):
             raise ValueError("problem step identifiers must be unique")
         object.__setattr__(
-            self, "steps",
+            self,
+            "steps",
             tuple(sorted(self.steps, key=lambda step: (step.order, step.step_id))),
         )
         derived_references = (
             *self.source_references,
             *(reference for step in self.steps for reference in step.source_references),
-            *(reference for relationship in self.relationships
-              for reference in relationship.source_references),
+            *(
+                reference
+                for relationship in self.relationships
+                for reference in relationship.source_references
+            ),
         )
         object.__setattr__(self, "source_references", _unique(derived_references))
         aggregate = self._aggregate_status()
@@ -315,8 +323,9 @@ class ProblemSolution:
     def from_dict(cls, value: Mapping[str, Any]) -> ProblemSolution:
         return cls(
             steps=tuple(ProblemStep.from_dict(item) for item in value.get("steps", ())),
-            relationships=tuple(ProblemRelationship.from_dict(item)
-                                for item in value.get("relationships", ())),
+            relationships=tuple(
+                ProblemRelationship.from_dict(item) for item in value.get("relationships", ())
+            ),
             source_references=tuple(str(item) for item in value.get("source_references", ())),
             status=str(value.get("status", "unresolved")),
             schema_version=str(value.get("schema_version", "1")),
@@ -331,16 +340,20 @@ def build_problem_solution(
     step_ids = {step.step_id for step in steps}
     normalized: list[ProblemRelationship] = []
     for relationship in relationships:
-        if (relationship.source_step_id not in step_ids
-                or relationship.target_step_id not in step_ids):
-            normalized.append(ProblemRelationship(
-                relationship.source_step_id,
-                relationship.target_step_id,
-                relationship.kind,
-                "unresolved",
-                relationship.source_references,
-                (*relationship.diagnostics, "missing-step-reference"),
-            ))
+        if (
+            relationship.source_step_id not in step_ids
+            or relationship.target_step_id not in step_ids
+        ):
+            normalized.append(
+                ProblemRelationship(
+                    relationship.source_step_id,
+                    relationship.target_step_id,
+                    relationship.kind,
+                    "unresolved",
+                    relationship.source_references,
+                    (*relationship.diagnostics, "missing-step-reference"),
+                )
+            )
         else:
             normalized.append(relationship)
     return ProblemSolution(tuple(steps), tuple(normalized))

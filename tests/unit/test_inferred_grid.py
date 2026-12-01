@@ -1,4 +1,5 @@
 """Unit tests for inferred grid columns (pure geometry, no pipeline)."""
+
 from learning_platform.pipeline.document import inferred_grid as ig
 
 
@@ -10,8 +11,7 @@ XS5 = [0.0, 50.0, 100.0, 160.0, 230.0]
 
 
 def test_consensus_finds_five_columns():
-    rows = [_row(5, [x + (i % 3 - 1) * 1.5 for x in XS5], tag=f"r{i}")
-            for i in range(9)]
+    rows = [_row(5, [x + (i % 3 - 1) * 1.5 for x in XS5], tag=f"r{i}") for i in range(9)]
     out = ig.infer_slots(rows, -5.0, 245.0, tol=6.0)
     assert len(out["slots"]) == 5, out["slots"]
     # Every payload lands exactly once (ink conservation).
@@ -22,8 +22,7 @@ def test_consensus_finds_five_columns():
 
 
 def test_no_recurring_gutter_gives_one_slot():
-    rows = [[(0.0, 10.0, "a"), (30.0 + i * 10.0, 40.0 + i * 10.0, f"b{i}")]
-            for i in range(5)]
+    rows = [[(0.0, 10.0, "a"), (30.0 + i * 10.0, 40.0 + i * 10.0, f"b{i}")] for i in range(5)]
     out = ig.infer_slots(rows, -5.0, 90.0, tol=4.0)
     assert len(out["slots"]) == 1
     assert out["spans"] == []
@@ -31,8 +30,7 @@ def test_no_recurring_gutter_gives_one_slot():
 
 def test_touching_boxes_never_split():
     # Adjacent glyphs (no daylight) merge: spaces never split cells.
-    rows = [[(0.0, 10.0, "a"), (10.0, 20.0, "b"), (60.0, 70.0, "c")]
-            for _ in range(5)]
+    rows = [[(0.0, 10.0, "a"), (10.0, 20.0, "b"), (60.0, 70.0, "c")] for _ in range(5)]
     out = ig.infer_slots(rows, -5.0, 80.0, tol=4.0)
     assert len(out["slots"]) == 2
     assert out["assign"][0][0] == ["a", "b"]
@@ -52,8 +50,7 @@ def test_recurring_interior_edge_splits_sub_column():
     rows = []
     for i in range(5):
         if i < 3:
-            rows.append([(0.0, 8.0, f"a{i}"), (12.0, 20.0, f"b{i}"),
-                         (60.0, 68.0, f"c{i}")])
+            rows.append([(0.0, 8.0, f"a{i}"), (12.0, 20.0, f"b{i}"), (60.0, 68.0, f"c{i}")])
         else:
             rows.append([(0.0, 20.0, f"w{i}"), (60.0, 68.0, f"c{i}")])
     out = ig.infer_slots(rows, -5.0, 75.0, tol=4.0)
@@ -67,10 +64,12 @@ def test_recurring_interior_edge_splits_sub_column():
 
 def test_lone_splitter_does_not_split():
     # One row subdividing against four whole rows: no consensus, no split.
-    rows = [[(0.0, 8.0, f"a{i}"), (12.0, 20.0, f"b{i}"),
-             (60.0, 68.0, f"c{i}")] if i == 0
-            else [(0.0, 20.0, f"w{i}"), (60.0, 68.0, f"c{i}")]
-            for i in range(5)]
+    rows = [
+        [(0.0, 8.0, f"a{i}"), (12.0, 20.0, f"b{i}"), (60.0, 68.0, f"c{i}")]
+        if i == 0
+        else [(0.0, 20.0, f"w{i}"), (60.0, 68.0, f"c{i}")]
+        for i in range(5)
+    ]
     out = ig.infer_slots(rows, -5.0, 75.0, tol=4.0)
     assert len(out["slots"]) == 2, out["slots"]
 
@@ -87,8 +86,7 @@ def test_rule_edges_anchor_polluted_gutters():
     ]
     rules = [[0.0, 50.0, 100.0]] * 5  # tile edges recur every row
     out = ig.infer_slots(rows, 0.0, 108.0, tol=4.0, row_rule_xs=rules)
-    assert out["slots"] == [(0.0, 50.0), (50.0, 100.0), (100.0, 108.0)], \
-        out["slots"]
+    assert out["slots"] == [(0.0, 50.0), (50.0, 100.0), (100.0, 108.0)], out["slots"]
     assert out["spans"] == [], out["spans"]
     flat = [p for row in out["assign"] for slot in row for p in slot]
     assert sorted(flat) == sorted(p for row in rows for _, _, p in row)

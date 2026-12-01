@@ -87,7 +87,7 @@ def _validate_question(entry: dict[str, Any], lesson_id: UUID) -> QuizQuestion |
     question = str(entry.get("question", "")).strip()
     choices = entry.get("choices", [])
     correct_index = entry.get("correct_index", 0)
-    explanation = entry.get("explanation", None)
+    explanation = entry.get("explanation")
     if not question:
         return None
     if not isinstance(choices, list) or len(choices) < 2:
@@ -129,14 +129,14 @@ class QuizzesAgent:
         key_concepts: list[str] | None = None,
     ) -> list[QuizQuestion]:
         """Generate MCQ questions for a lesson. Raises on LLM failure."""
+        from learning_platform.infrastructure.persistence.models.agent_pipeline_outputs import (
+            QuizQuestionRow,
+        )
         from learning_platform.infrastructure.persistence.repositories.agent_lesson_completions import (
             AgentLessonCompletionRepository,
         )
         from learning_platform.infrastructure.persistence.repositories.agent_pipeline_outputs import (
             AgentPipelineOutputRepository,
-        )
-        from learning_platform.infrastructure.persistence.models.agent_pipeline_outputs import (
-            QuizQuestionRow,
         )
 
         completion_repo = AgentLessonCompletionRepository(session)

@@ -21,8 +21,6 @@ from learning_platform.models.document import (
     TextRun,
 )
 from learning_platform.models.knowledge_graph import (
-    EdgeType,
-    GraphEdge,
     GraphNode,
     KnowledgeGraph,
 )

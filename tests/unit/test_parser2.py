@@ -444,13 +444,20 @@ class TestBridgeTreeBuilding:
         merger._figure_captions = {}
 
         body = SimpleNamespace(
-            self_ref="#/body", parent=None, text="", label="unspecified",
-            prov=[], content_layer="body",
+            self_ref="#/body",
+            parent=None,
+            text="",
+            label="unspecified",
+            prov=[],
+            content_layer="body",
         )
         child = SimpleNamespace(
-            self_ref="#/texts/1", parent=SimpleNamespace(cref="#/body"),
-            text="hello", label="paragraph",
-            prov=[], content_layer="body",
+            self_ref="#/texts/1",
+            parent=SimpleNamespace(cref="#/body"),
+            text="hello",
+            label="paragraph",
+            prov=[],
+            content_layer="body",
         )
         merger.docling_doc = SimpleNamespace(
             iterate_items=lambda with_groups=False: [(body, 0), (child, 1)],
@@ -480,13 +487,20 @@ class TestBridgeTreeBuilding:
         merger._figure_captions = {}
 
         body = SimpleNamespace(
-            self_ref="#/body", parent=None, text="", label="unspecified",
-            prov=[], content_layer="body",
+            self_ref="#/body",
+            parent=None,
+            text="",
+            label="unspecified",
+            prov=[],
+            content_layer="body",
         )
         orphan = SimpleNamespace(
-            self_ref="#/texts/0", parent=SimpleNamespace(cref="#/body"),
-            text="Chapter 11 SUMMARY", label="page_header",
-            prov=[], content_layer="furniture",
+            self_ref="#/texts/0",
+            parent=SimpleNamespace(cref="#/body"),
+            text="Chapter 11 SUMMARY",
+            label="page_header",
+            prov=[],
+            content_layer="furniture",
         )
         merger.docling_doc = SimpleNamespace(
             iterate_items=lambda with_groups=False: [(body, 0)],
@@ -1446,8 +1460,7 @@ class TestFlattenDedup:
         assert [node.content for node in doc.nodes] or True
         texts = [
             node.content.text.plain_text
-            if hasattr(node.content, "text")
-            and hasattr(node.content.text, "plain_text")
+            if hasattr(node.content, "text") and hasattr(node.content.text, "plain_text")
             else ""
             for node in doc.nodes
         ]
@@ -1591,10 +1604,20 @@ class TestQueryStyleMajorityVote:
         cache = PageStyleCache.__new__(PageStyleCache)
         cache.page_w = 612.0
         cache.page_h = 792.0
-        regular = {"font": "Calibri", "size": 12.0, "flags": 0, "color": 0,
-                   "text": "If the pipe is horizontal then the y values cancel "}
-        fragment = {"font": "Calibri-BoldItalic", "size": 12.0, "flags": 18,
-                    "color": 0, "text": "P1 = P2 = Patm"}
+        regular = {
+            "font": "Calibri",
+            "size": 12.0,
+            "flags": 0,
+            "color": 0,
+            "text": "If the pipe is horizontal then the y values cancel ",
+        }
+        fragment = {
+            "font": "Calibri-BoldItalic",
+            "size": 12.0,
+            "flags": 18,
+            "color": 0,
+            "text": "P1 = P2 = Patm",
+        }
         cache.spans = [
             (fitz.Rect(108, 150, 550, 165), regular),
             (fitz.Rect(108, 165, 550, 180), regular),
@@ -1724,9 +1747,7 @@ class TestKeyValueAreaMapping:
         container = canonical_root.children[0]
         assert container.content.type == "paragraph"
         texts = [
-            n.content.text.plain_text
-            for n in container.children
-            if n.content.type == "text_item"
+            n.content.text.plain_text for n in container.children if n.content.type == "text_item"
         ]
         assert texts == ["29. NaBr", "30. CaCl2"]
 
@@ -1734,10 +1755,10 @@ class TestKeyValueAreaMapping:
         import logging
 
         root = BridgeNode(self_ref="#/body", label="AI-BODY", name="Body")
-        root.children.append(
-            self._kv_group([("NO3", 70.0, 150.0), ("nitrate", 350.0, 150.0)])
-        )
-        with caplog.at_level(logging.WARNING, logger="learning_platform.stages.parser2.docling_node_mapper"):
+        root.children.append(self._kv_group([("NO3", 70.0, 150.0), ("nitrate", 350.0, 150.0)]))
+        with caplog.at_level(
+            logging.WARNING, logger="learning_platform.stages.parser2.docling_node_mapper"
+        ):
             build_document_tree(
                 BridgeDocument(root=root, source="test.pdf", title="Test", page_count=1),
                 "test.pdf",
@@ -1795,9 +1816,7 @@ class TestBorderlessTableFallback:
             build_document_tree,
         )
 
-        nodes = [
-            _grid_text_node(f"r{r}c{c}", c, r) for r in range(4) for c in range(5)
-        ]
+        nodes = [_grid_text_node(f"r{r}c{c}", c, r) for r in range(4) for c in range(5)]
         root = BridgeNode(self_ref="#/body", label="AI-BODY", name="Body")
         merger = _fallback_merger()
         merger._recover_borderless_tables(nodes, root)
@@ -1833,9 +1852,7 @@ class TestBorderlessTableFallback:
         assert not [n for n in nodes if n.name == "TableItem"]
 
     def test_two_column_prose_ignored(self) -> None:
-        nodes = [
-            _grid_text_node(f"para {r}", c, r) for r in range(6) for c in range(2)
-        ]
+        nodes = [_grid_text_node(f"para {r}", c, r) for r in range(6) for c in range(2)]
         root = BridgeNode(self_ref="#/body", label="AI-BODY", name="Body")
         merger = _fallback_merger()
         merger._recover_borderless_tables(nodes, root)
@@ -1844,9 +1861,7 @@ class TestBorderlessTableFallback:
         assert not [n for n in nodes if n.name == "TableItem"]
 
     def test_page_with_docling_table_skipped(self) -> None:
-        nodes = [
-            _grid_text_node(f"r{r}c{c}", c, r) for r in range(4) for c in range(5)
-        ]
+        nodes = [_grid_text_node(f"r{r}c{c}", c, r) for r in range(4) for c in range(5)]
         existing = BridgeNode(
             self_ref="#/tables/0",
             parent_cref="#/body",

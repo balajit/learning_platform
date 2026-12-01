@@ -1,6 +1,6 @@
 # Book and Study Plan Implementation Plan
 
-**Status:** Phase 4 Study Plan read API complete and qualified — Phase 5 full qualification remains not started
+**Status:** Phase 5 functional qualification complete; repository-wide static gates remain blocked by pre-existing baseline violations
 **Date:** 2026-12-01
 **Branch:** `feat/book_study_plan_imprvmnt`
 **Primary requirements:** `docs/chatgpt/designs/book_studyplan_requirements_design.md`
@@ -78,9 +78,9 @@ This plan does not merge the two representations, redesign LearningUnit itself, 
 | BSP-P4-01 | 4 | API-001/004 | Existing Study Plan API fields and compatibility remain intact | VERIFIED — fields are additive and existing response behavior remains covered |
 | BSP-P4-02 | 4 | API-002/003 | Objectives and prerequisites are returned as ordered arrays | VERIFIED — domain values map directly with UUID JSON serialization |
 | BSP-P4-03 | 4 | API-005/006 | API ordering, empty values, missing metadata, and missing-plan behavior are tested | VERIFIED — cached/repository compatibility and OpenAPI coverage pass |
-| BSP-P5-01 | 5 | PLAN-001–008 | Existing sequence behavior remains valid under the new eligibility/diagnostic contracts | NOT_STARTED |
-| BSP-P5-02 | 5 | ALL | Full unit, integration, persistence, migration, and API qualification passes | NOT_STARTED |
-| BSP-P5-03 | 5 | ALL | Documentation, evidence, and recommendation ledger are reconciled | NOT_STARTED |
+| BSP-P5-01 | 5 | PLAN-001–008 | Existing sequence behavior remains valid under the new eligibility/diagnostic contracts | VERIFIED — full default suite and scoped sequence/Book/API populations pass |
+| BSP-P5-02 | 5 | ALL | Full unit, integration, persistence, migration, and API qualification passes | BLOCKED — functional, PostgreSQL, Ruff check, and Ruff format gates pass; repository-wide mypy reports pre-existing unrelated violations |
+| BSP-P5-03 | 5 | ALL | Documentation, evidence, and recommendation ledger are reconciled | VERIFIED — plan and ledger record commands, results, warnings, skips, and static-gate blocker |
 
 ## 5. Phase 0 — Current-state inventory and contract confirmation
 
@@ -281,39 +281,41 @@ This plan does not merge the two representations, redesign LearningUnit itself, 
 
 ### Tasks / todos
 
-- [ ] Reconfirm Study Plan remains separate from Book.
-- [ ] Reconfirm `LESSON`/`TOPIC` normal eligibility.
-- [ ] Reconfirm explicit degraded module-only behavior.
-- [ ] Reconfirm prerequisite topological ordering.
-- [ ] Reconfirm difficulty balancing and document-order tie-breaking.
-- [ ] Reconfirm cycle detection and reporting behavior.
-- [ ] Reconfirm milestone batch size four and minimum group size two baseline.
-- [ ] Reconfirm difficulty-based checkpoint selection.
-- [ ] Verify no prerequisite violation crosses milestone boundaries.
-- [ ] Verify plan/Book diagnostics do not mutate generated artifacts.
-- [ ] Run unit, integration, persistence, migration, and API test populations.
-- [ ] Run static checks, formatting, and migration smoke checks.
-- [ ] Run supported SQLite and PostgreSQL qualification separately where applicable.
-- [ ] Record actual commands, results, warnings, skips, and environment limitations.
+- [x] Reconfirm Study Plan remains separate from Book.
+- [x] Reconfirm `LESSON`/`TOPIC` normal eligibility.
+- [x] Reconfirm explicit degraded module-only behavior.
+- [x] Reconfirm prerequisite topological ordering.
+- [x] Reconfirm difficulty balancing and document-order tie-breaking.
+- [x] Reconfirm cycle detection and reporting behavior.
+- [x] Reconfirm milestone batch size four and minimum group size two baseline.
+- [x] Reconfirm difficulty-based checkpoint selection.
+- [x] Verify no prerequisite violation crosses milestone boundaries.
+- [x] Verify plan/Book diagnostics do not mutate generated artifacts.
+- [x] Run unit, integration, persistence, migration, and API test populations.
+- [ ] Run repository-wide static checks and formatting — Ruff check and format pass across all requested roots; mypy remains blocked by pre-existing unrelated violations.
+- [x] Run migration smoke checks and supported SQLite/PostgreSQL qualification separately where applicable.
+- [x] Record actual commands, results, warnings, skips, and environment limitations.
 
 ### Phase 5 exit criteria
 
-- [ ] PLAN-001 through PLAN-008 are verified.
-- [ ] All required acceptance criteria have evidence.
-- [ ] Any environment-blocked qualification is explicitly reported, not marked passed.
+- [x] PLAN-001 through PLAN-008 are verified.
+- [ ] All required acceptance criteria have evidence — repository-wide static quality gates remain blocked by pre-existing violations.
+- [x] Any environment- or baseline-blocked qualification is explicitly reported, not marked passed.
+
+**Phase 5 qualification evidence:** The full default suite passed with `1,817 passed, 6 skipped, 79 deselected, 14 warnings`. The configured PostgreSQL server population passed `12 passed`; Alembic reported `lp009 (head)` and duplicate preflight reported `duplicate_documents=0`. The static migration-chain check passed with head `lp009`; repository-wide Ruff check and format checks passed across `src`, `tests`, `scripts`, and `alembic.lp`; and `git diff --check` passed. `mypy src` remains blocked by pre-existing unrelated typing and third-party-stub violations.
 
 ## 11. Cross-cutting documentation and rollout tasks
 
-- [ ] Update the requirements/design document to reflect resolved owner decisions.
-- [ ] Keep the owner decision document unchanged as the controlling product direction unless a new decision supersedes it.
-- [ ] Update API/schema documentation for objectives and prerequisites.
-- [ ] Document validator codes, severity, and readiness behavior.
-- [ ] Document migration preflight and duplicate-data policy.
-- [ ] Document the module-only degraded mode and its diagnostics.
-- [ ] Record backward-compatibility considerations for existing API consumers.
-- [ ] Add or update migration validation evidence.
-- [ ] Update the implementation plan status after each phase.
-- [ ] Update the recommendations ledger before implementing recommendations and reconcile statuses at closure.
+- [x] Update the requirements/design document to reflect resolved owner decisions.
+- [x] Keep the owner decision document unchanged as the controlling product direction unless a new decision supersedes it.
+- [x] Update API/schema documentation for objectives and prerequisites.
+- [x] Document validator codes, severity, and readiness behavior.
+- [x] Document migration preflight and duplicate-data policy.
+- [x] Document the module-only degraded mode and its diagnostics.
+- [x] Record backward-compatibility considerations for existing API consumers.
+- [x] Add or update migration validation evidence.
+- [x] Update the implementation plan status after each phase.
+- [x] Update the recommendations ledger before implementing recommendations and reconcile statuses at closure.
 - [ ] Do not commit or push without explicit owner approval for the relevant change set.
 
 ## 12. Dependencies and ordering

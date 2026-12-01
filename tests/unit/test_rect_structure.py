@@ -13,6 +13,7 @@ non-spanning fence row with no divider in its line-gap fails as
 phantom; the corrected fence passes; a divider slicing through a
 fenced row span fails; row count != dividers+1 fails.
 """
+
 import sys
 from types import SimpleNamespace
 
@@ -37,15 +38,16 @@ FRAME = (100.0, 100.0, 200.0, 300.0)
 
 
 def _stub_page(rects):
-    return SimpleNamespace(get_drawings=lambda: [
-        {"items": [("re", SimpleNamespace(
-            x0=r[0], y0=r[1], x1=r[2], y1=r[3])) for r in rects]}])
+    return SimpleNamespace(
+        get_drawings=lambda: [
+            {"items": [("re", SimpleNamespace(x0=r[0], y0=r[1], x1=r[2], y1=r[3])) for r in rects]}
+        ]
+    )
 
 
 def test_frame_rect_is_never_a_row_level():
     assert _rect_row_levels(_stub_page([FRAME]), FRAME) == []
-    assert _rect_row_levels(
-        _stub_page([FRAME, (100.0, 199.0, 200.0, 201.0)]), FRAME) == [200.0]
+    assert _rect_row_levels(_stub_page([FRAME, (100.0, 199.0, 200.0, 201.0)]), FRAME) == [200.0]
 
 
 def _synthetic_pdf(path, texts, rules=()):
@@ -62,13 +64,18 @@ def _synthetic_pdf(path, texts, rules=()):
 
 
 def _node(rows):
-    return {"id": "t0",
-            "bbox": {"x": 100, "y": 100, "width": 100, "height": 200},
-            "content": {
-                "type": "table", "metadata": {},
-                "rows": [{"cells": [
-                    {"content": [{"text": t}], "metadata": {}} for t in row]}
-                    for row in rows]}}
+    return {
+        "id": "t0",
+        "bbox": {"x": 100, "y": 100, "width": 100, "height": 200},
+        "content": {
+            "type": "table",
+            "metadata": {},
+            "rows": [
+                {"cells": [{"content": [{"text": t}], "metadata": {}} for t in row]}
+                for row in rows
+            ],
+        },
+    }
 
 
 def _viewer(boxes, texts):
@@ -78,17 +85,13 @@ def _viewer(boxes, texts):
         if b is None:
             cell_lines.append([[]])
         else:
-            cell_lines.append([[
-                Line(spans=[Span(text=t)], bbox=tuple(b))]])
-    return {"bbox": FRAME,
-            "cells": [[t] for t in texts],
-            "cell_lines": cell_lines, "spans": []}
+            cell_lines.append([[Line(spans=[Span(text=t)], bbox=tuple(b))]])
+    return {"bbox": FRAME, "cells": [[t] for t in texts], "cell_lines": cell_lines, "spans": []}
 
 
 def _rep(pdf, node_rows, fence):
     boxes, texts = zip(*fence) if fence else ([], [])
-    rep = verify_table_page(str(pdf), 0, [_node(node_rows)],
-                            [_viewer(list(boxes), list(texts))])
+    rep = verify_table_page(str(pdf), 0, [_node(node_rows)], [_viewer(list(boxes), list(texts))])
     assert len(rep["tables"]) == 1, rep
     assert rep["unmatched_viewer"] == [] and rep["unmatched_nodes"] == []
     return rep["tables"][0]
@@ -102,9 +105,11 @@ def plain_page(tmp_path):
 
 
 def test_phantom_empty_row_fails_structure(plain_page):
-    t = _rep(plain_page, [["R1"], [""], ["R3"]],
-             [((100, 110, 200, 140), "R1"), (None, ""),
-              ((100, 240, 200, 275), "R3")])
+    t = _rep(
+        plain_page,
+        [["R1"], [""], ["R3"]],
+        [((100, 110, 200, 140), "R1"), (None, ""), ((100, 240, 200, 275), "R3")],
+    )
     assert t["checks"]["structure"][0] == "fail"
     assert "phantom" in t["checks"]["structure"][1]
     # everything else holds: the failure is structural, not ink
@@ -113,45 +118,49 @@ def test_phantom_empty_row_fails_structure(plain_page):
 
 
 def test_corrected_fence_passes(plain_page):
-    t = _rep(plain_page, [["R1"], ["R3"]],
-             [((100, 110, 200, 140), "R1"),
-              ((100, 240, 200, 275), "R3")])
+    t = _rep(
+        plain_page, [["R1"], ["R3"]], [((100, 110, 200, 140), "R1"), ((100, 240, 200, 275), "R3")]
+    )
     assert t["verdict"] == "pass", t["checks"]
 
 
 @pytest.fixture()
 def ruled_page(tmp_path):
     pdf = tmp_path / "ruled.pdf"
-    _synthetic_pdf(pdf, [("R1", (110, 130)), ("R2", (110, 260))],
-                   rules=[(100.0, 199.0, 200.0, 201.0)])
+    _synthetic_pdf(
+        pdf, [("R1", (110, 130)), ("R2", (110, 260))], rules=[(100.0, 199.0, 200.0, 201.0)]
+    )
     assert _dividers(fitz.open(str(pdf))[0], FRAME, "h") == [200.0]
     return pdf
 
 
 def test_ruled_dims_agree_passes(ruled_page):
-    t = _rep(ruled_page, [["R1"], ["R2"]],
-             [((100, 110, 200, 140), "R1"),
-              ((100, 240, 200, 275), "R2")])
+    t = _rep(
+        ruled_page, [["R1"], ["R2"]], [((100, 110, 200, 140), "R1"), ((100, 240, 200, 275), "R2")]
+    )
     assert t["checks"]["structure"][0] == "pass", t["checks"]
     assert "dividers agree" in t["checks"]["structure"][1]
 
 
 def test_divider_through_row_span_fails(ruled_page):
-    t = _rep(ruled_page, [["R1"], ["R2"]],
-             [((100, 110, 200, 220), "R1"),
-              ((100, 240, 200, 275), "R2")])
+    t = _rep(
+        ruled_page, [["R1"], ["R2"]], [((100, 110, 200, 220), "R1"), ((100, 240, 200, 275), "R2")]
+    )
     assert t["checks"]["structure"][0] == "fail"
     assert "cuts fenced row" in t["checks"]["structure"][1]
 
 
 def test_row_count_mismatch_fails(tmp_path):
     pdf = tmp_path / "three.pdf"
-    _synthetic_pdf(pdf, [("R1", (110, 130)), ("R2", (110, 165)),
-                         ("R3", (110, 260))],
-                   rules=[(100.0, 199.0, 200.0, 201.0)])
-    t = _rep(pdf, [["R1"], ["R2"], ["R3"]],
-             [((100, 110, 200, 140), "R1"),
-              ((100, 150, 200, 180), "R2"),
-              ((100, 240, 200, 275), "R3")])
+    _synthetic_pdf(
+        pdf,
+        [("R1", (110, 130)), ("R2", (110, 165)), ("R3", (110, 260))],
+        rules=[(100.0, 199.0, 200.0, 201.0)],
+    )
+    t = _rep(
+        pdf,
+        [["R1"], ["R2"], ["R3"]],
+        [((100, 110, 200, 140), "R1"), ((100, 150, 200, 180), "R2"), ((100, 240, 200, 275), "R3")],
+    )
     assert t["checks"]["structure"][0] == "fail"
     assert "h-dividers 1+1" in t["checks"]["structure"][1]

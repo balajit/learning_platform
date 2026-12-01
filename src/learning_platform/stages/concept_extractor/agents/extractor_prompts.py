@@ -104,6 +104,7 @@ YOUR AUDIT MANDATE:
 Return strictly the audited JSON matching the ExtractionPayload schema.
 """
 
+
 def build_extraction_user_prompt(text_nodes: list[dict[str, str]]) -> str:
     nodes_formatted = "\n---\n".join(
         [f"Node ID: {node['id']}\nContent: {node['text']}" for node in text_nodes]

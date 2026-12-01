@@ -74,49 +74,59 @@ def test_reference_index_covers_native_element_families() -> None:
         "word": RawWord(text="word", source_reference=reference("word", 1)),
         "image": RawImage(metadata_json="{}", source_reference=reference("image", 2)),
         "image_occurrence": RawImageOccurrence(
-            metadata_json="{}", source_reference=reference("image_occurrence", 3),
+            metadata_json="{}",
+            source_reference=reference("image_occurrence", 3),
         ),
         "image_resource": RawImageResource(
-            metadata_json="{}", source_reference=reference("image_resource", 4),
+            metadata_json="{}",
+            source_reference=reference("image_resource", 4),
         ),
         "drawing": RawDrawing(metadata_json="{}", source_reference=reference("drawing", 5)),
         "table": RawTable(
             row_count=1,
             column_count=1,
             detection_method="test",
-            cells=(RawTableCell(
-                row_index=0,
-                column_index=0,
-                status="extracted",
-                source_references=(reference("table_cell", 7),),
-            ),),
+            cells=(
+                RawTableCell(
+                    row_index=0,
+                    column_index=0,
+                    status="extracted",
+                    source_references=(reference("table_cell", 7),),
+                ),
+            ),
             source_reference=reference("table", 6),
         ),
         "link": RawNativeObject(
-            kind="link", metadata_json="{}", source_reference=reference("link", 8),
+            kind="link",
+            metadata_json="{}",
+            source_reference=reference("link", 8),
         ),
         "annotation": RawNativeObject(
-            kind="annotation", metadata_json="{}", source_reference=reference("annotation", 9),
+            kind="annotation",
+            metadata_json="{}",
+            source_reference=reference("annotation", 9),
         ),
         "widget": RawNativeObject(
-            kind="widget", metadata_json="{}", source_reference=reference("widget", 10),
+            kind="widget",
+            metadata_json="{}",
+            source_reference=reference("widget", 10),
         ),
     }
-    page = page.model_copy(update={
-        "words": (values["word"],),
-        "images": (values["image"],),
-        "image_occurrences": (values["image_occurrence"],),
-        "image_resources": (values["image_resource"],),
-        "drawings": (values["drawing"],),
-        "tables": (values["table"],),
-        "links": (values["link"],),
-        "annotations": (values["annotation"],),
-        "widgets": (values["widget"],),
-    })
+    page = page.model_copy(
+        update={
+            "words": (values["word"],),
+            "images": (values["image"],),
+            "image_occurrences": (values["image_occurrence"],),
+            "image_resources": (values["image_resource"],),
+            "drawings": (values["drawing"],),
+            "tables": (values["table"],),
+            "links": (values["link"],),
+            "annotations": (values["annotation"],),
+            "widgets": (values["widget"],),
+        }
+    )
 
-    index = DocumentExtraction(
-        document_id="doc-1", page_count=1, pages=(page,)
-    ).reference_index()
+    index = DocumentExtraction(document_id="doc-1", page_count=1, pages=(page,)).reference_index()
 
     assert all(value.source_reference.stable_id in index for value in values.values())
     assert "doc-1/page/1/table/6@page-1/cell/0.0" in index
@@ -126,12 +136,18 @@ def test_ocr_provenance_mutations_block_certification() -> None:
     page = _page()
     coordinates = page.geometry.normalized_coordinate_system
     resource_reference = SourceReference(
-        document_id="doc-1", page_number=1, element_type="image_resource",
-        native_position=(1,), extraction_id=page.extraction_id,
+        document_id="doc-1",
+        page_number=1,
+        element_type="image_resource",
+        native_position=(1,),
+        extraction_id=page.extraction_id,
     )
     occurrence_reference = SourceReference(
-        document_id="doc-1", page_number=1, element_type="image_occurrence",
-        native_position=(1,), extraction_id=page.extraction_id,
+        document_id="doc-1",
+        page_number=1,
+        element_type="image_occurrence",
+        native_position=(1,),
+        extraction_id=page.extraction_id,
     )
     resource = RawImageResource(
         metadata_json="{}",
@@ -166,11 +182,13 @@ def test_ocr_provenance_mutations_block_certification() -> None:
         render_scale=2.0,
         transformations=(transformation,),
     )
-    page = page.model_copy(update={
-        "image_resources": (resource,),
-        "image_occurrences": (occurrence,),
-        "ocr_regions": (outcome,),
-    })
+    page = page.model_copy(
+        update={
+            "image_resources": (resource,),
+            "image_occurrences": (occurrence,),
+            "ocr_regions": (outcome,),
+        }
+    )
     evidence = DocumentExtraction(document_id="doc-1", page_count=1, pages=(page,))
 
     for mutation in (
@@ -181,9 +199,11 @@ def test_ocr_provenance_mutations_block_certification() -> None:
         {"provider": "unknown"},
         {"render_scale": None},
     ):
-        mutated_page = page.model_copy(update={
-            "ocr_regions": (outcome.model_copy(update=mutation),),
-        })
+        mutated_page = page.model_copy(
+            update={
+                "ocr_regions": (outcome.model_copy(update=mutation),),
+            }
+        )
         mutated_evidence = evidence.model_copy(update={"pages": (mutated_page,)})
         report = verify_completeness(
             mutated_evidence,
@@ -195,10 +215,7 @@ def test_ocr_provenance_mutations_block_certification() -> None:
         )
 
         assert report.certification_status != CertificationStatus.CERTIFIED
-        assert any(
-            item["invariant"] == "ocr_provenance"
-            for item in report.findings
-        )
+        assert any(item["invariant"] == "ocr_provenance" for item in report.findings)
 
 
 def test_completeness_reports_missing_page_and_untraceable_node() -> None:
@@ -238,12 +255,14 @@ def test_document_facets_affect_certification_without_treating_absence_as_failur
         native_census_status="succeeded",
     )
 
-    absent_evidence = failed_evidence.model_copy(update={
-        "coverage": (
-            ExtractionCoverage(facet="metadata", status="absent"),
-            ExtractionCoverage(facet="pages", status="observed"),
-        ),
-    })
+    absent_evidence = failed_evidence.model_copy(
+        update={
+            "coverage": (
+                ExtractionCoverage(facet="metadata", status="absent"),
+                ExtractionCoverage(facet="pages", status="observed"),
+            ),
+        }
+    )
     absent_report = verify_completeness(
         absent_evidence,
         [PageLayout(page_no=1, width=100.0, height=100.0)],
@@ -263,18 +282,17 @@ def test_document_facets_affect_certification_without_treating_absence_as_failur
         for item in failed_report.accounting
     )
     assert absent_report.certification_status == CertificationStatus.CERTIFIED
-    assert not any(
-        item.get("invariant") == "document_coverage"
-        for item in absent_report.findings
-    )
+    assert not any(item.get("invariant") == "document_coverage" for item in absent_report.findings)
 
 
 def test_failed_document_capture_survives_binding_archive_reload_and_certification(
-    tmp_path, monkeypatch,
+    tmp_path,
+    monkeypatch,
 ) -> None:
-    import fitz
     from types import SimpleNamespace
     from uuid import uuid4
+
+    import fitz
 
     from learning_platform.pipeline.document.completeness import verify_completeness
     from learning_platform.pipeline.document.extraction import load_extraction_archive
@@ -295,7 +313,8 @@ def test_failed_document_capture_survives_binding_archive_reload_and_certificati
     )
     page = _page()
     binding, archive = _archive_binding(
-        str(pdf), uuid4(),
+        str(pdf),
+        uuid4(),
         [SimpleNamespace(page_no=1, nodes_json={"extraction": page.model_dump(mode="json")})],
         [PageLayout(page_no=1, width=100.0, height=100.0)],
     )
@@ -312,10 +331,7 @@ def test_failed_document_capture_survives_binding_archive_reload_and_certificati
         native_census_status="succeeded",
     )
 
-    assert any(
-        item.code == "DOCUMENT_CAPTURE_FAILED"
-        for item in reloaded.evidence.failures
-    )
+    assert any(item.code == "DOCUMENT_CAPTURE_FAILED" for item in reloaded.evidence.failures)
     assert report.certification_status == CertificationStatus.NOT_CERTIFIED
     assert any(
         item.get("facet") == "metadata" and item.get("scope") == "document"
@@ -377,13 +393,9 @@ def test_native_census_mismatch_blocks_certification() -> None:
     )
 
     assert report.certification_status != CertificationStatus.CERTIFIED
+    assert any(item["invariant"] == "native_census_reconciliation" for item in report.findings)
     assert any(
-        item["invariant"] == "native_census_reconciliation"
-        for item in report.findings
-    )
-    assert any(
-        item["disposition"] == "unexplained_mismatch"
-        for item in report.census_reconciliation
+        item["disposition"] == "unexplained_mismatch" for item in report.census_reconciliation
     )
 
 
@@ -414,15 +426,14 @@ def test_empty_native_census_without_page_accounting_blocks_certification() -> N
     )
 
     assert report.certification_status != CertificationStatus.CERTIFIED
-    assert any(
-        item["invariant"] == "native_census_reconciliation"
-        for item in report.findings
-    )
+    assert any(item["invariant"] == "native_census_reconciliation" for item in report.findings)
 
 
 def test_multi_page_census_missing_one_page_blocks_certification() -> None:
     evidence = DocumentExtraction(
-        document_id="doc-1", page_count=2, pages=(_page(1), _page(2)),
+        document_id="doc-1",
+        page_count=2,
+        pages=(_page(1), _page(2)),
     )
     report = verify_completeness(
         evidence,
@@ -454,8 +465,11 @@ def test_zero_page_document_can_certify_explicit_empty_census() -> None:
 def test_heuristic_text_recovery_is_not_certified_as_native() -> None:
     page = _page()
     span_reference = SourceReference(
-        document_id="doc-1", page_number=1, element_type="span",
-        native_position=(0,), extraction_id=page.extraction_id,
+        document_id="doc-1",
+        page_number=1,
+        element_type="span",
+        native_position=(0,),
+        extraction_id=page.extraction_id,
     )
     span = RawSpan(
         text="recovered",
@@ -470,19 +484,26 @@ def test_heuristic_text_recovery_is_not_certified_as_native() -> None:
     line = RawLine(
         spans=(span,),
         source_reference=SourceReference(
-            document_id="doc-1", page_number=1, element_type="line",
-            native_position=(0,), extraction_id=page.extraction_id,
+            document_id="doc-1",
+            page_number=1,
+            element_type="line",
+            native_position=(0,),
+            extraction_id=page.extraction_id,
         ),
     )
     block = RawTextBlock(
         lines=(line,),
         source_reference=SourceReference(
-            document_id="doc-1", page_number=1, element_type="text_block",
-            native_position=(0,), extraction_id=page.extraction_id,
+            document_id="doc-1",
+            page_number=1,
+            element_type="text_block",
+            native_position=(0,),
+            extraction_id=page.extraction_id,
         ),
     )
     evidence = DocumentExtraction(
-        document_id="doc-1", page_count=1,
+        document_id="doc-1",
+        page_count=1,
         pages=(page.model_copy(update={"text_blocks": (block,)}),),
     )
     node = DocumentNode(
@@ -506,40 +527,59 @@ def test_heuristic_text_recovery_is_not_certified_as_native() -> None:
 def test_required_table_and_image_item_failures_block_certification() -> None:
     page = _page()
     image_resource_reference = SourceReference(
-        document_id="doc-1", page_number=1, element_type="image_resource",
-        native_position=(0,), extraction_id=page.extraction_id,
+        document_id="doc-1",
+        page_number=1,
+        element_type="image_resource",
+        native_position=(0,),
+        extraction_id=page.extraction_id,
     )
     image_occurrence_reference = SourceReference(
-        document_id="doc-1", page_number=1, element_type="image_occurrence",
-        native_position=(0,), extraction_id=page.extraction_id,
+        document_id="doc-1",
+        page_number=1,
+        element_type="image_occurrence",
+        native_position=(0,),
+        extraction_id=page.extraction_id,
     )
     table_reference = SourceReference(
-        document_id="doc-1", page_number=1, element_type="table",
-        native_position=(0,), extraction_id=page.extraction_id,
+        document_id="doc-1",
+        page_number=1,
+        element_type="table",
+        native_position=(0,),
+        extraction_id=page.extraction_id,
     )
-    page = page.model_copy(update={
-        "image_resources": (RawImageResource(
-            metadata_json="{}",
-            source_reference=image_resource_reference,
-            extraction_failure="resource unavailable",
-        ),),
-        "image_occurrences": (RawImageOccurrence(
-            metadata_json="{}",
-            source_reference=image_occurrence_reference,
-            extraction_failure="placement unavailable",
-        ),),
-        "tables": (RawTable(
-            row_count=1,
-            column_count=1,
-            detection_method="test",
-            cells=(RawTableCell(
-                row_index=0,
-                column_index=0,
-                status="extraction_failed",
-            ),),
-            source_reference=table_reference,
-        ),),
-    })
+    page = page.model_copy(
+        update={
+            "image_resources": (
+                RawImageResource(
+                    metadata_json="{}",
+                    source_reference=image_resource_reference,
+                    extraction_failure="resource unavailable",
+                ),
+            ),
+            "image_occurrences": (
+                RawImageOccurrence(
+                    metadata_json="{}",
+                    source_reference=image_occurrence_reference,
+                    extraction_failure="placement unavailable",
+                ),
+            ),
+            "tables": (
+                RawTable(
+                    row_count=1,
+                    column_count=1,
+                    detection_method="test",
+                    cells=(
+                        RawTableCell(
+                            row_index=0,
+                            column_index=0,
+                            status="extraction_failed",
+                        ),
+                    ),
+                    source_reference=table_reference,
+                ),
+            ),
+        }
+    )
     evidence = DocumentExtraction(document_id="doc-1", page_count=1, pages=(page,))
     report = verify_completeness(
         evidence,
@@ -557,15 +597,19 @@ def test_required_table_and_image_item_failures_block_certification() -> None:
 
 def test_empty_ocr_result_is_unresolved_and_blocks_certification() -> None:
     page = _page()
-    page = page.model_copy(update={
-        "ocr_regions": (OcrRegionOutcome(
-            region_id="ocr-empty",
-            bbox=(1.0, 1.0, 20.0, 20.0),
-            coordinate_system=page.geometry.normalized_coordinate_system,
-            status="ocr_empty",
-            reconciliation="unresolved",
-        ),),
-    })
+    page = page.model_copy(
+        update={
+            "ocr_regions": (
+                OcrRegionOutcome(
+                    region_id="ocr-empty",
+                    bbox=(1.0, 1.0, 20.0, 20.0),
+                    coordinate_system=page.geometry.normalized_coordinate_system,
+                    status="ocr_empty",
+                    reconciliation="unresolved",
+                ),
+            ),
+        }
+    )
     evidence = DocumentExtraction(document_id="doc-1", page_count=1, pages=(page,))
     report = verify_completeness(
         evidence,
@@ -589,21 +633,33 @@ def test_completeness_can_be_complete_with_warnings_without_projection_failure()
         native_position=(0, 0, 0),
         extraction_id=page.extraction_id,
     )
-    page = page.model_copy(update={
-        "text_blocks": (RawTextBlock(
-            lines=(RawLine(
-                spans=(RawSpan(text="source", source_reference=reference),),
-                source_reference=SourceReference(
-                    document_id="doc-1", page_number=1, element_type="line",
-                    native_position=(0, 0), extraction_id=page.extraction_id,
+    page = page.model_copy(
+        update={
+            "text_blocks": (
+                RawTextBlock(
+                    lines=(
+                        RawLine(
+                            spans=(RawSpan(text="source", source_reference=reference),),
+                            source_reference=SourceReference(
+                                document_id="doc-1",
+                                page_number=1,
+                                element_type="line",
+                                native_position=(0, 0),
+                                extraction_id=page.extraction_id,
+                            ),
+                        ),
+                    ),
+                    source_reference=SourceReference(
+                        document_id="doc-1",
+                        page_number=1,
+                        element_type="text_block",
+                        native_position=(0,),
+                        extraction_id=page.extraction_id,
+                    ),
                 ),
-            ),),
-            source_reference=SourceReference(
-                document_id="doc-1", page_number=1, element_type="text_block",
-                native_position=(0,), extraction_id=page.extraction_id,
             ),
-        ),),
-    })
+        }
+    )
     evidence = DocumentExtraction(
         document_id="doc-1",
         page_count=2,
@@ -665,10 +721,7 @@ def test_completeness_does_not_treat_missing_native_census_as_zero() -> None:
     )
 
     assert report.extraction_status == CompletenessStatus.PARTIAL
-    assert any(
-        item["invariant"] == "native_census_availability"
-        for item in report.findings
-    )
+    assert any(item["invariant"] == "native_census_availability" for item in report.findings)
 
 
 def test_completeness_rejects_missing_archive_asset() -> None:
@@ -680,14 +733,18 @@ def test_completeness_rejects_missing_archive_asset() -> None:
         native_position=(7,),
         extraction_id=page.extraction_id,
     )
-    page = page.model_copy(update={
-        "image_resources": (RawImageResource(
-            image_format="png",
-            image_bytes_base64=base64.b64encode(b"image").decode("ascii"),
-            metadata_json="{}",
-            source_reference=image_reference,
-        ),),
-    })
+    page = page.model_copy(
+        update={
+            "image_resources": (
+                RawImageResource(
+                    image_format="png",
+                    image_bytes_base64=base64.b64encode(b"image").decode("ascii"),
+                    metadata_json="{}",
+                    source_reference=image_reference,
+                ),
+            ),
+        }
+    )
     evidence = DocumentExtraction(document_id="doc-1", page_count=1, pages=(page,))
     archive = build_extraction_archive(evidence)
 
@@ -713,14 +770,18 @@ def test_completeness_rejects_corrupt_archive_asset() -> None:
         native_position=(8,),
         extraction_id=page.extraction_id,
     )
-    page = page.model_copy(update={
-        "image_resources": (RawImageResource(
-            image_format="png",
-            image_bytes_base64=base64.b64encode(b"image").decode("ascii"),
-            metadata_json="{}",
-            source_reference=image_reference,
-        ),),
-    })
+    page = page.model_copy(
+        update={
+            "image_resources": (
+                RawImageResource(
+                    image_format="png",
+                    image_bytes_base64=base64.b64encode(b"image").decode("ascii"),
+                    metadata_json="{}",
+                    source_reference=image_reference,
+                ),
+            ),
+        }
+    )
     evidence = DocumentExtraction(document_id="doc-1", page_count=1, pages=(page,))
     archive = build_extraction_archive(evidence)
     corrupt_assets = [replace(archive.assets[0], payload=b"corrupt")]
@@ -747,14 +808,18 @@ def test_completeness_rejects_duplicate_archive_asset_records() -> None:
         native_position=(9,),
         extraction_id=page.extraction_id,
     )
-    page = page.model_copy(update={
-        "image_resources": (RawImageResource(
-            image_format="png",
-            image_bytes_base64=base64.b64encode(b"image").decode("ascii"),
-            metadata_json="{}",
-            source_reference=image_reference,
-        ),),
-    })
+    page = page.model_copy(
+        update={
+            "image_resources": (
+                RawImageResource(
+                    image_format="png",
+                    image_bytes_base64=base64.b64encode(b"image").decode("ascii"),
+                    metadata_json="{}",
+                    source_reference=image_reference,
+                ),
+            ),
+        }
+    )
     evidence = DocumentExtraction(document_id="doc-1", page_count=1, pages=(page,))
     archive = build_extraction_archive(evidence)
     duplicate_assets = [archive.assets[0], replace(archive.assets[0])]
@@ -781,14 +846,18 @@ def test_completeness_rejects_conflicting_archive_asset_records() -> None:
         native_position=(10,),
         extraction_id=page.extraction_id,
     )
-    page = page.model_copy(update={
-        "image_resources": (RawImageResource(
-            image_format="png",
-            image_bytes_base64=base64.b64encode(b"image").decode("ascii"),
-            metadata_json="{}",
-            source_reference=image_reference,
-        ),),
-    })
+    page = page.model_copy(
+        update={
+            "image_resources": (
+                RawImageResource(
+                    image_format="png",
+                    image_bytes_base64=base64.b64encode(b"image").decode("ascii"),
+                    metadata_json="{}",
+                    source_reference=image_reference,
+                ),
+            ),
+        }
+    )
     evidence = DocumentExtraction(document_id="doc-1", page_count=1, pages=(page,))
     archive = build_extraction_archive(evidence)
     conflicting_assets = [
@@ -810,32 +879,39 @@ def test_completeness_rejects_conflicting_archive_asset_records() -> None:
 
 
 def test_completeness_accounts_capture_and_ocr_failures() -> None:
-    page = _page().model_copy(update={
-        "failures": (
-            ExtractionFailure(
-                code="capture_failed",
-                stage="native_capture",
-                message="capture failed",
-                page_number=1,
+    page = _page().model_copy(
+        update={
+            "failures": (
+                ExtractionFailure(
+                    code="capture_failed",
+                    stage="native_capture",
+                    message="capture failed",
+                    page_number=1,
+                ),
+                ExtractionFailure(
+                    code="normalization_failed",
+                    stage="normalization",
+                    message="normalization failed",
+                    page_number=1,
+                ),
             ),
-            ExtractionFailure(
-                code="normalization_failed",
-                stage="normalization",
-                message="normalization failed",
-                page_number=1,
+            "ocr_regions": (
+                OcrRegionOutcome(
+                    region_id="ocr-1",
+                    bbox=(0.0, 0.0, 10.0, 10.0),
+                    coordinate_system=CoordinateSystem(
+                        name="test",
+                        origin="top-left",
+                        axis_y="down",
+                        unit="point",
+                    ),
+                    status="ocr_failed",
+                    reconciliation="unresolved",
+                    detail="provider failed",
+                ),
             ),
-        ),
-        "ocr_regions": (OcrRegionOutcome(
-            region_id="ocr-1",
-            bbox=(0.0, 0.0, 10.0, 10.0),
-            coordinate_system=CoordinateSystem(
-                name="test", origin="top-left", axis_y="down", unit="point",
-            ),
-            status="ocr_failed",
-            reconciliation="unresolved",
-            detail="provider failed",
-        ),),
-    })
+        }
+    )
     evidence = DocumentExtraction(document_id="doc-1", page_count=1, pages=(page,))
 
     report = verify_completeness(
@@ -856,21 +932,28 @@ def test_unresolved_ocr_coverage_survives_archive_reload_and_certification() -> 
 
     from learning_platform.pipeline.document.extraction import load_extraction_archive
 
-    page = _page().model_copy(update={
-        "ocr_regions": (OcrRegionOutcome(
-            region_id="ocr-partial",
-            bbox=(0.0, 0.0, 10.0, 10.0),
-            coordinate_system=CoordinateSystem(
-                name="test", origin="top-left", axis_y="down", unit="point",
+    page = _page().model_copy(
+        update={
+            "ocr_regions": (
+                OcrRegionOutcome(
+                    region_id="ocr-partial",
+                    bbox=(0.0, 0.0, 10.0, 10.0),
+                    coordinate_system=CoordinateSystem(
+                        name="test",
+                        origin="top-left",
+                        axis_y="down",
+                        unit="point",
+                    ),
+                    status="unresolved",
+                    reconciliation="unresolved",
+                    source_image_reference="image-1",
+                    native_coverage_area=100.0,
+                    native_coverage_ratio=1.0,
+                    detail="partial native coverage; OCR contract unavailable",
+                ),
             ),
-            status="unresolved",
-            reconciliation="unresolved",
-            source_image_reference="image-1",
-            native_coverage_area=100.0,
-            native_coverage_ratio=1.0,
-            detail="partial native coverage; OCR contract unavailable",
-        ),),
-    })
+        }
+    )
     evidence = DocumentExtraction(document_id="doc-1", page_count=1, pages=(page,))
     archive = build_extraction_archive(evidence)
 
@@ -901,20 +984,28 @@ def test_ambiguous_table_topology_remains_unresolved_in_completeness() -> None:
         page_no=1,
         width=100.0,
         height=100.0,
-        columns=[Column(blocks=[Block(
-            kind=BlockKind.TABLE,
-            bbox=(10.0, 10.0, 90.0, 50.0),
-            table_topology={
-                "status": "unresolved",
-                "outcome": "unresolved",
-                "observation_status": "ambiguous_native_match",
-                "findings": [{
-                    "code": "ambiguous-native-table-match",
-                    "message": "equal native candidates",
-                    "unresolved": True,
-                }],
-            },
-        )])],
+        columns=[
+            Column(
+                blocks=[
+                    Block(
+                        kind=BlockKind.TABLE,
+                        bbox=(10.0, 10.0, 90.0, 50.0),
+                        table_topology={
+                            "status": "unresolved",
+                            "outcome": "unresolved",
+                            "observation_status": "ambiguous_native_match",
+                            "findings": [
+                                {
+                                    "code": "ambiguous-native-table-match",
+                                    "message": "equal native candidates",
+                                    "unresolved": True,
+                                }
+                            ],
+                        },
+                    )
+                ]
+            )
+        ],
     )
 
     report = verify_completeness(
@@ -924,18 +1015,18 @@ def test_ambiguous_table_topology_remains_unresolved_in_completeness() -> None:
         archive=build_extraction_archive(evidence),
     )
 
-    assert any(
-        item.get("invariant") == "table_topology_validation"
-        for item in report.findings
-    )
+    assert any(item.get("invariant") == "table_topology_validation" for item in report.findings)
     assert any(item.get("table") == "page/1/table/0" for item in report.unresolved_elements)
     assert report.certification_status != CertificationStatus.CERTIFIED
 
 
-def test_unresolved_ocr_propagates_through_archive_binding_and_canonical_metadata(tmp_path) -> None:
-    import fitz
+def test_unresolved_ocr_propagates_through_archive_binding_and_canonical_metadata(
+    tmp_path,
+) -> None:
     from types import SimpleNamespace
     from uuid import UUID
+
+    import fitz
 
     from learning_platform.pipeline.document.structure import _archive_binding
 
@@ -945,26 +1036,37 @@ def test_unresolved_ocr_propagates_through_archive_binding_and_canonical_metadat
     document.save(pdf)
     document.close()
 
-    page = _page().model_copy(update={
-        "ocr_regions": (OcrRegionOutcome(
-            region_id="ocr-binding",
-            bbox=(10.0, 10.0, 90.0, 90.0),
-            coordinate_system=CoordinateSystem(
-                name="test", origin="top-left", axis_y="down", unit="point",
+    page = _page().model_copy(
+        update={
+            "ocr_regions": (
+                OcrRegionOutcome(
+                    region_id="ocr-binding",
+                    bbox=(10.0, 10.0, 90.0, 90.0),
+                    coordinate_system=CoordinateSystem(
+                        name="test",
+                        origin="top-left",
+                        axis_y="down",
+                        unit="point",
+                    ),
+                    status="unresolved",
+                    reconciliation="unresolved",
+                    source_image_reference="image-binding",
+                    detail="native coverage is incomplete",
+                ),
             ),
-            status="unresolved",
-            reconciliation="unresolved",
-            source_image_reference="image-binding",
-            detail="native coverage is incomplete",
-        ),),
-    })
-    rows = [SimpleNamespace(
-        page_no=1,
-        nodes_json={"extraction": page.model_dump(mode="json")},
-    )]
+        }
+    )
+    rows = [
+        SimpleNamespace(
+            page_no=1,
+            nodes_json={"extraction": page.model_dump(mode="json")},
+        )
+    ]
 
     binding, archive = _archive_binding(
-        str(pdf), UUID("00000000-0000-0000-0000-000000000001"), rows,
+        str(pdf),
+        UUID("00000000-0000-0000-0000-000000000001"),
+        rows,
         [PageLayout(page_no=1, width=100.0, height=100.0)],
     )
 
@@ -988,7 +1090,10 @@ def test_ocr_reconciliation_statuses_remain_disjoint_through_archive_reload() ->
             region_id=f"ocr-status-{index}",
             bbox=(float(index), 0.0, float(index + 1), 1.0),
             coordinate_system=CoordinateSystem(
-                name="test", origin="top-left", axis_y="down", unit="point",
+                name="test",
+                origin="top-left",
+                axis_y="down",
+                unit="point",
             ),
             status=status,
             reconciliation=reconciliation,
@@ -1002,19 +1107,27 @@ def test_ocr_reconciliation_statuses_remain_disjoint_through_archive_reload() ->
     reloaded = archive.evidence.pages[0].ocr_regions
 
     assert {item.reconciliation for item in reloaded} == {
-        "native_only", "ocr_only", "both_preserved", "duplicate_suppressed", "unresolved",
+        "native_only",
+        "ocr_only",
+        "both_preserved",
+        "duplicate_suppressed",
+        "unresolved",
     }
     assert len({item.region_id for item in reloaded}) == len(statuses)
 
 
 def test_completeness_accounts_failed_extraction_coverage() -> None:
-    page = _page().model_copy(update={
-        "coverage": (ExtractionCoverage(
-            facet="text",
-            status="failed",
-            detail="native text capture failed",
-        ),),
-    })
+    page = _page().model_copy(
+        update={
+            "coverage": (
+                ExtractionCoverage(
+                    facet="text",
+                    status="failed",
+                    detail="native text capture failed",
+                ),
+            ),
+        }
+    )
     evidence = DocumentExtraction(document_id="doc-1", page_count=1, pages=(page,))
 
     report = verify_completeness(
@@ -1026,8 +1139,9 @@ def test_completeness_accounts_failed_extraction_coverage() -> None:
 
     assert report.extraction_status == CompletenessStatus.PARTIAL
     assert any(item.get("facet") == "text" for item in report.failed_elements)
-    assert any(row["category"] == "text" and row["outcome"] == "failed"
-               for row in report.accounting)
+    assert any(
+        row["category"] == "text" and row["outcome"] == "failed" for row in report.accounting
+    )
 
 
 def test_archive_binding_rehydrates_serialized_page_evidence() -> None:
@@ -1081,9 +1195,7 @@ def test_archive_binding_fallback_persists_document_facet_failures() -> None:
     coverage = {item.facet: item for item in archive.evidence.coverage}
     assert set(DOCUMENT_FACETS) <= set(coverage)
     assert all(coverage[facet].status.value == "failed" for facet in DOCUMENT_FACETS)
-    assert [failure.code for failure in archive.evidence.failures] == [
-        "DOCUMENT_CAPTURE_FAILED"
-    ]
+    assert [failure.code for failure in archive.evidence.failures] == ["DOCUMENT_CAPTURE_FAILED"]
 
 
 def test_archive_binding_persists_source_backed_archive(tmp_path) -> None:
@@ -1163,8 +1275,7 @@ def test_completeness_accounts_unresolved_transformation_reference() -> None:
 
     assert report.provenance_coverage["unresolved_nodes"] == 1
     assert any(
-        row["category"] == "transformation"
-        and row["outcome"] == "unresolved"
+        row["category"] == "transformation" and row["outcome"] == "unresolved"
         for row in report.accounting
     )
 
@@ -1177,18 +1288,21 @@ def test_completeness_propagates_canonical_validation_failure() -> None:
         [PageLayout(page_no=1)],
         [],
         archive=build_extraction_archive(evidence),
-        node_validation_failures=[{
-            "code": "NODE_VALIDATION_FAILED",
-            "page": 1,
-            "node_id": "node-1",
-            "error": "invalid canonical node",
-        }],
+        node_validation_failures=[
+            {
+                "code": "NODE_VALIDATION_FAILED",
+                "page": 1,
+                "node_id": "node-1",
+                "error": "invalid canonical node",
+            }
+        ],
     )
 
     assert report.extraction_status == CompletenessStatus.PARTIAL
     assert any(item["invariant"] == "canonical_consistency" for item in report.findings)
-    assert any(row["category"] == "node" and row["outcome"] == "failed"
-               for row in report.accounting)
+    assert any(
+        row["category"] == "node" and row["outcome"] == "failed" for row in report.accounting
+    )
 
 
 def test_completeness_accounts_unresolved_topology_dispositions() -> None:
@@ -1196,17 +1310,21 @@ def test_completeness_accounts_unresolved_topology_dispositions() -> None:
 
     layout = PageLayout(
         page_no=1,
-        columns=[Column(
-            x0=0.0,
-            x1=100.0,
-            blocks=[Block(
-                kind=BlockKind.TABLE,
-                table_topology={
-                    "coordinate_dispositions": [(0, 0, "unresolved")],
-                    "physical_dispositions": [(0, 0, "unresolved")],
-                },
-            )],
-        )],
+        columns=[
+            Column(
+                x0=0.0,
+                x1=100.0,
+                blocks=[
+                    Block(
+                        kind=BlockKind.TABLE,
+                        table_topology={
+                            "coordinate_dispositions": [(0, 0, "unresolved")],
+                            "physical_dispositions": [(0, 0, "unresolved")],
+                        },
+                    )
+                ],
+            )
+        ],
     )
     evidence = DocumentExtraction(document_id="doc-1", page_count=1, pages=(_page(),))
 
@@ -1218,10 +1336,8 @@ def test_completeness_accounts_unresolved_topology_dispositions() -> None:
     )
 
     assert report.extraction_status == CompletenessStatus.PARTIAL
-    assert any(item["invariant"] == "table_coordinate_conservation"
-               for item in report.findings)
-    assert any(item["invariant"] == "table_physical_conservation"
-               for item in report.findings)
+    assert any(item["invariant"] == "table_coordinate_conservation" for item in report.findings)
+    assert any(item["invariant"] == "table_physical_conservation" for item in report.findings)
 
 
 def test_completeness_accounts_invalid_topology_without_dispositions() -> None:
@@ -1229,17 +1345,21 @@ def test_completeness_accounts_invalid_topology_without_dispositions() -> None:
 
     layout = PageLayout(
         page_no=1,
-        columns=[Column(
-            x0=0.0,
-            x1=100.0,
-            blocks=[Block(
-                kind=BlockKind.TABLE,
-                table_topology={
-                    "status": "unresolved",
-                    "findings": [{"code": "ambiguous_native_match"}],
-                },
-            )],
-        )],
+        columns=[
+            Column(
+                x0=0.0,
+                x1=100.0,
+                blocks=[
+                    Block(
+                        kind=BlockKind.TABLE,
+                        table_topology={
+                            "status": "unresolved",
+                            "findings": [{"code": "ambiguous_native_match"}],
+                        },
+                    )
+                ],
+            )
+        ],
     )
     evidence = DocumentExtraction(document_id="doc-1", page_count=1, pages=(_page(),))
 
@@ -1251,28 +1371,37 @@ def test_completeness_accounts_invalid_topology_without_dispositions() -> None:
     )
 
     assert report.extraction_status == CompletenessStatus.PARTIAL
-    assert any(item["invariant"] == "table_topology_validation"
-               for item in report.findings)
-    assert any(row["category"] == "table_topology" and row["outcome"] == "unresolved"
-               for row in report.accounting)
+    assert any(item["invariant"] == "table_topology_validation" for item in report.findings)
+    assert any(
+        row["category"] == "table_topology" and row["outcome"] == "unresolved"
+        for row in report.accounting
+    )
 
 
 def test_completeness_preserves_one_to_many_and_many_to_one_mappings() -> None:
     page = _page()
     first = SourceReference(
-        document_id="doc-1", page_number=1, element_type="word",
-        native_position=(0,), extraction_id=page.extraction_id,
+        document_id="doc-1",
+        page_number=1,
+        element_type="word",
+        native_position=(0,),
+        extraction_id=page.extraction_id,
     )
     second = SourceReference(
-        document_id="doc-1", page_number=1, element_type="word",
-        native_position=(1,), extraction_id=page.extraction_id,
+        document_id="doc-1",
+        page_number=1,
+        element_type="word",
+        native_position=(1,),
+        extraction_id=page.extraction_id,
     )
-    page = page.model_copy(update={
-        "words": (
-            RawWord(text="one", source_reference=first),
-            RawWord(text="two", source_reference=second),
-        ),
-    })
+    page = page.model_copy(
+        update={
+            "words": (
+                RawWord(text="one", source_reference=first),
+                RawWord(text="two", source_reference=second),
+            ),
+        }
+    )
     archive = build_extraction_archive(
         DocumentExtraction(document_id="doc-1", page_count=1, pages=(page,))
     )
@@ -1316,21 +1445,33 @@ def test_completeness_rejects_source_reference_on_wrong_page() -> None:
         native_position=(0, 0, 0),
         extraction_id=page.extraction_id,
     )
-    page = page.model_copy(update={
-        "text_blocks": (RawTextBlock(
-            lines=(RawLine(
-                spans=(RawSpan(text="source", source_reference=reference),),
-                source_reference=SourceReference(
-                    document_id="doc-1", page_number=1, element_type="line",
-                    native_position=(0, 0), extraction_id=page.extraction_id,
+    page = page.model_copy(
+        update={
+            "text_blocks": (
+                RawTextBlock(
+                    lines=(
+                        RawLine(
+                            spans=(RawSpan(text="source", source_reference=reference),),
+                            source_reference=SourceReference(
+                                document_id="doc-1",
+                                page_number=1,
+                                element_type="line",
+                                native_position=(0, 0),
+                                extraction_id=page.extraction_id,
+                            ),
+                        ),
+                    ),
+                    source_reference=SourceReference(
+                        document_id="doc-1",
+                        page_number=1,
+                        element_type="text_block",
+                        native_position=(0,),
+                        extraction_id=page.extraction_id,
+                    ),
                 ),
-            ),),
-            source_reference=SourceReference(
-                document_id="doc-1", page_number=1, element_type="text_block",
-                native_position=(0,), extraction_id=page.extraction_id,
             ),
-        ),),
-    })
+        }
+    )
     evidence = DocumentExtraction(
         document_id="doc-1",
         page_count=2,
@@ -1339,11 +1480,13 @@ def test_completeness_rejects_source_reference_on_wrong_page() -> None:
     report = verify_completeness(
         evidence,
         [PageLayout(page_no=1), PageLayout(page_no=2)],
-        [DocumentNode(
-            page=2,
-            source={"page": 2, "element_ref": reference.stable_id},
-            content=Paragraph(),
-        )],
+        [
+            DocumentNode(
+                page=2,
+                source={"page": 2, "element_ref": reference.stable_id},
+                content=Paragraph(),
+            )
+        ],
         archive=build_extraction_archive(evidence),
     )
 
@@ -1390,8 +1533,9 @@ def test_wrong_extraction_reference_is_not_traceability() -> None:
 
     report = verify_completeness(evidence, [PageLayout(page_no=1)], [node])
 
-    assert any("not present in archived evidence" in item["reason"]
-               for item in report.unresolved_elements)
+    assert any(
+        "not present in archived evidence" in item["reason"] for item in report.unresolved_elements
+    )
 
 
 def test_unknown_source_reference_type_is_not_traceability() -> None:
@@ -1404,8 +1548,9 @@ def test_unknown_source_reference_type_is_not_traceability() -> None:
 
     report = verify_completeness(evidence, [PageLayout(page_no=1)], [node])
 
-    assert any("not present in archived evidence" in item["reason"]
-               for item in report.unresolved_elements)
+    assert any(
+        "not present in archived evidence" in item["reason"] for item in report.unresolved_elements
+    )
 
 
 def test_wrong_document_reference_is_rejected() -> None:
@@ -1422,9 +1567,11 @@ def test_wrong_document_reference_is_rejected() -> None:
 
 
 def test_unsupported_coverage_is_accounted_without_being_a_failure() -> None:
-    page = _page().model_copy(update={
-        "coverage": (ExtractionCoverage(facet="widgets", status="unsupported"),),
-    })
+    page = _page().model_copy(
+        update={
+            "coverage": (ExtractionCoverage(facet="widgets", status="unsupported"),),
+        }
+    )
     evidence = DocumentExtraction(document_id="doc-1", page_count=1, pages=(page,))
 
     report = verify_completeness(evidence, [PageLayout(page_no=1)], [])

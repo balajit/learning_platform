@@ -6,14 +6,14 @@ EE (a2_p16 right rail) is a ruled 3x3 lattice whose body row holds
 grid stays 3x3, body cells keep newline-separated stacks, every
 input line lands exactly once.
 """
+
 import sys
 
 sys.path.insert(0, "src")
 sys.path.insert(0, "tests/unit")
 
-from a2_helpers import FIX  # noqa: E402
-
 import fitz  # noqa: E402
+from a2_helpers import FIX  # noqa: E402
 
 from learning_platform.pipeline.document.detect import detect_page  # noqa: E402
 from learning_platform.pipeline.document.models import BlockKind  # noqa: E402
@@ -68,8 +68,7 @@ def test_ee_ink_conserved_once():
                 total += 1
                 assert id(ln) not in seen
                 seen.add(id(ln))
-    assert total == sum(
-        len(c or []) for row in b.table_cell_lines for c in row)
+    assert total == sum(len(c or []) for row in b.table_cell_lines for c in row)
 
 
 def test_rect_levels_make_no_interior_cut_on_ee():
@@ -80,16 +79,15 @@ def test_rect_levels_make_no_interior_cut_on_ee():
     doc = fitz.open(str(FIX / "a2_p16.pdf"))
     try:
         page = doc[0]
-        regs = [r for r in find_table_regions(page)
-                if abs(r["bbox"][0] - 344.6) < 3.0]
+        regs = [r for r in find_table_regions(page) if abs(r["bbox"][0] - 344.6) < 3.0]
         assert regs
-        levels = [float(y) for y in
-                  _rect_row_levels(page, regs[0]["bbox"])]
+        levels = [float(y) for y in _rect_row_levels(page, regs[0]["bbox"])]
         rows = list(regs[0]["table"].rows or [])
         assert len(rows) == 3
         for y in levels:
             for r in rows[1:]:
-                assert not (float(r.bbox[1]) < y < float(r.bbox[3])), \
+                assert not (float(r.bbox[1]) < y < float(r.bbox[3])), (
                     f"level {y} would subdivide a content row"
+                )
     finally:
         doc.close()

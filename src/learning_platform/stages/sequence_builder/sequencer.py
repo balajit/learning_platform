@@ -18,9 +18,8 @@ The builder performs three key operations:
 from __future__ import annotations
 
 import logging
-from collections import Counter
-from collections import defaultdict, deque
-from typing import TYPE_CHECKING, Any
+from collections import Counter, defaultdict, deque
+from typing import Any
 from uuid import UUID
 
 from learning_platform.models.knowledge_graph import EdgeType, KnowledgeGraph, NodeType
@@ -32,9 +31,6 @@ from learning_platform.models.sequence import (
     Milestone,
     StudyPlan,
 )
-
-if TYPE_CHECKING:
-    pass
 
 _LOG = logging.getLogger(__name__)
 
@@ -194,9 +190,7 @@ class TopologicalSequenceBuilder:
             )
 
         # ── 2. Topological sort with difficulty balancing ───────────────────
-        ordered_ids = _balanced_topological_sort(
-            unit_ids, adj, in_degree, id_to_node, order_index
-        )
+        ordered_ids = _balanced_topological_sort(unit_ids, adj, in_degree, id_to_node, order_index)
 
         # A short result means the DEPENDS_ON/PREREQUISITE graph has a cycle
         # (or self-loop): those units would otherwise vanish silently while

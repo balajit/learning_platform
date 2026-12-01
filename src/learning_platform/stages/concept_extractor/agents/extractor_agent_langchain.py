@@ -2,9 +2,16 @@
 from langchain_anthropic import ChatAnthropic
 from langchain_core.prompts import ChatPromptTemplate
 
-from learning_platform.stages.concept_extractor.agents.base_extractor_agent import BaseConceptExtractorAgent
-from learning_platform.stages.concept_extractor.agents.extractor_prompts import SYSTEM_PROMPT, build_extraction_user_prompt
-from learning_platform.stages.concept_extractor.agents.extractor_schemas import ConceptExtractionResult
+from learning_platform.stages.concept_extractor.agents.base_extractor_agent import (
+    BaseConceptExtractorAgent,
+)
+from learning_platform.stages.concept_extractor.agents.extractor_prompts import (
+    SYSTEM_PROMPT,
+    build_extraction_user_prompt,
+)
+from learning_platform.stages.concept_extractor.agents.extractor_schemas import (
+    ConceptExtractionResult,
+)
 
 
 class LangChainConceptAgent(BaseConceptExtractorAgent):

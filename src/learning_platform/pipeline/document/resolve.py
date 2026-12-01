@@ -34,37 +34,20 @@ from learning_platform.pipeline.document.models import (
 )
 from learning_platform.pipeline.document.profile import (
     ART_OVERLAP_RATIO,
-    band_merge_gap,
-    center_tol,
-    centered_width,
-    cluster_x_prox,
-    cont_gap,
     DEDUPE_IOU_FRAC,
     DEDUPE_SEEN_CAP,
     DEGENERATE_MED_H_PT,
     DEGENERATE_PAGE_H_PT,
     DEGENERATE_PAGE_W_PT,
-    detect_merge_tol,
-    dom_size_floor,
     EQUATION_BAND_MIN_LINES,
-    fill_short,
     FIXPOINT_MAX_ITERS,
     FORMULA_LINE_MAX_LEN,
     FRAG_HEAD_MAX_LEN,
-    frag_host_gap,
-    frag_host_xgap,
-    frag_overlap,
-    frag_shift,
-    frag_small,
     FRAG_TEXT_MAX_LEN,
-    frag_xoverlap,
     FULL_WIDTH_FRACTION,
     FURNITURE_ART_H_RATIO,
-    grid_row_gutter,
-    head_pitch,
     HEAD_SINGLE_MAX_LEN,
     LABEL_DEEP_COVER_FRAC,
-    LABEL_DEEP_MIN_LEN,
     LABEL_INIT_BEST,
     LABEL_MAX_LEN_CHARS,
     LABEL_NEAR_MAX_LEN,
@@ -72,17 +55,43 @@ from learning_platform.pipeline.document.profile import (
     LABEL_NUMERIC_MAX_LEN,
     LABEL_SUBSUME_MAX_ADD,
     LABEL_TINY_MAX_LEN,
-    label_top_zone,
-    margin_band,
     MARGIN_BODY_QUARTILE,
     MARGIN_NOTE_MAX_LEN,
     MARGIN_NOTE_MIN_LEN,
+    MERGE_SAME_SIZE_DRIFT_FRAC,
+    RAIL_DENSE_MAX_LINES,
+    REJOIN_FONT_RATIO_MAX,
+    REJOIN_HEADING_MAX_LEN,
+    ROLE_CONF_HIGH,
+    TABLE_INSET_TOL_PT,
+    TABLE_LINE_COVER_FRAC,
+    TICK_LABEL_MAX_LEN,
+    TINY_SHARD_MAX_LEN,
+    TWIN_ROUND_NDIGITS,
+    WORD_REMAINDER_MAX_LEN,
+    band_merge_gap,
+    center_tol,
+    centered_width,
+    cluster_x_prox,
+    cont_gap,
+    detect_merge_tol,
+    dom_size_floor,
+    fill_short,
+    frag_host_gap,
+    frag_host_xgap,
+    frag_overlap,
+    frag_shift,
+    frag_small,
+    frag_xoverlap,
+    grid_row_gutter,
+    head_pitch,
+    label_top_zone,
+    margin_band,
     math_band_overlap,
     math_op_gap,
     math_row_band,
     math_stack_gap,
     math_stack_xoverlap,
-    MERGE_SAME_SIZE_DRIFT_FRAC,
     near_down,
     near_pad,
     orphan_gap,
@@ -90,21 +99,18 @@ from learning_platform.pipeline.document.profile import (
     pair_daylight,
     plot_min_side_x,
     plot_min_side_y,
-    RAIL_DENSE_MAX_LINES,
     rejoin_contain_back,
     rejoin_contain_fwd,
     rejoin_fig_bridge,
-    REJOIN_FONT_RATIO_MAX,
     rejoin_frag_gap,
     rejoin_gap_ceil,
     rejoin_gap_floor,
     rejoin_head_bump,
     rejoin_head_compat,
     rejoin_head_outdent,
-    REJOIN_HEADING_MAX_LEN,
     rejoin_heading_size,
-    rejoin_indent_bump,
     rejoin_indent,
+    rejoin_indent_bump,
     rejoin_list_left,
     rejoin_list_x,
     rejoin_margin,
@@ -115,20 +121,13 @@ from learning_platform.pipeline.document.profile import (
     rejoin_swap_share,
     rejoin_swap_tall,
     rejoin_wrap_gap_min,
-    ROLE_CONF_HIGH,
     sameline_gutter,
     seam_meet_gutter,
     seam_y_overlap,
     span_order_tol,
     stub_fig_slack,
-    TABLE_INSET_TOL_PT,
-    TABLE_LINE_COVER_FRAC,
-    TICK_LABEL_MAX_LEN,
-    TINY_SHARD_MAX_LEN,
     touches_gap,
-    TWIN_ROUND_NDIGITS,
     wide_line,
-    WORD_REMAINDER_MAX_LEN,
     wrap_xoverlap,
 )
 from learning_platform.pipeline.pagewise.scripts import _SENTENCE_RE, _looks_like_math
@@ -203,7 +202,6 @@ def _lattice_row_key(ln, bands: list) -> tuple[int, int] | None:
     return None
 
 
-
 def resolve_page(
     layout: PageLayout,
     page=None,
@@ -248,6 +246,7 @@ def resolve_page(
         from learning_platform.pipeline.document.tables import (
             find_frame_boxes,
         )
+
         _frames = find_frame_boxes(page) if page is not None else []
     except Exception:  # noqa: BLE001 — no frames, no splits
         _frames = []
@@ -271,10 +270,13 @@ def resolve_page(
     # once, shared by both math-assembly passes and the fold. Detector is
     # deterministic, so one call serves all three (no per-pass re-detect).
     from learning_platform.pipeline.document.tables import find_table_regions
+
     table_regions = (
         list(table_regions)
         if table_regions is not None
-        else find_table_regions(page) if page is not None else []
+        else find_table_regions(page)
+        if page is not None
+        else []
     )
     _merge_math_groups(layout, table_regions)
     _split_mixed_blocks(layout)
@@ -316,9 +318,7 @@ def resolve_page(
 
     native_tables = ()
     if extraction_context is not None:
-        native_tables = getattr(
-            getattr(extraction_context, "evidence", None), "tables", ()
-        ) or ()
+        native_tables = getattr(getattr(extraction_context, "evidence", None), "tables", ()) or ()
     attach_table_topologies(layout, native_tables=native_tables)
     return layout
 
@@ -336,8 +336,9 @@ def _assign_zones(layout: PageLayout) -> None:
     left-to-right — deterministic. Chrome (non-body section) takes
     no zone; emit only reads body blocks.
     """
-    _flow = [b for col in layout.columns for b in col.blocks
-             if getattr(b, "section", "body") == "body"]
+    _flow = [
+        b for col in layout.columns for b in col.blocks if getattr(b, "section", "body") == "body"
+    ]
     _groups: list[list] = []
     _anchored: list = []
     for _b in _flow:
@@ -375,8 +376,7 @@ def _assign_zones(layout: PageLayout) -> None:
 
     def _key(_g):
         try:
-            return (min(float(b.bbox[1]) for b in _g),
-                    min(float(b.bbox[0]) for b in _g))
+            return (min(float(b.bbox[1]) for b in _g), min(float(b.bbox[0]) for b in _g))
         except (TypeError, ValueError, IndexError):
             return (0.0, 0.0)
 
@@ -400,6 +400,7 @@ def _revalidate_line_markers(layout: PageLayout) -> None:
     as chrome (footnote stars ride the text path, unaffected). Leading
     markers keep their flag; nothing here ever sets one.
     """
+
     def _sweep(lines) -> None:
         for ln in lines or []:
             _first = True
@@ -454,8 +455,9 @@ REPAIR_FAMILIES: dict[str, list[str]] = {
 }
 
 
-def repair_blocks(layout: PageLayout, families: list[str],
-                  table_regions: list | None = None) -> list[str]:
+def repair_blocks(
+    layout: PageLayout, families: list[str], table_regions: list | None = None
+) -> list[str]:
     """Run scoped repair families on a layout; return executed pass names.
 
     Best-effort per pass — a repair crash degrades to flag-only, never
@@ -476,8 +478,7 @@ def repair_blocks(layout: PageLayout, families: list[str],
                 else:
                     fn(layout)
             except Exception:  # noqa: BLE001 — repair never blocks extraction
-                _LOG.debug("repair pass %s failed; keeping pre-repair state", name,
-                           exc_info=True)
+                _LOG.debug("repair pass %s failed; keeping pre-repair state", name, exc_info=True)
                 continue
             ran.append(name)
     return ran
@@ -509,8 +510,10 @@ def _join_cross_column_seams(layout: PageLayout) -> None:
             # Punct-only strays (a comma stranded by the split, math-flagged
             # or not) ride along: they split back off or drop downstream,
             # both tolerated — only content lines prove the block's role.
-            if any((ln.bullet != "none" or ln.is_display_math)
-                    and re.search(r"[A-Za-z0-9]", ln.text) for ln in block.lines):
+            if any(
+                (ln.bullet != "none" or ln.is_display_math) and re.search(r"[A-Za-z0-9]", ln.text)
+                for ln in block.lines
+            ):
                 continue
             sig = None
             for ln in block.lines:
@@ -530,8 +533,11 @@ def _join_cross_column_seams(layout: PageLayout) -> None:
                 for ob in ocol.blocks:
                     if ob.kind != BlockKind.PROSE or not ob.lines:
                         continue
-                    if any((ln.bullet != "none" or ln.is_display_math)
-                            and re.search(r"[A-Za-z0-9]", ln.text) for ln in ob.lines):
+                    if any(
+                        (ln.bullet != "none" or ln.is_display_math)
+                        and re.search(r"[A-Za-z0-9]", ln.text)
+                        for ln in ob.lines
+                    ):
                         continue
                     plast = ob.lines[-1]
                     if (plast.text.rstrip()[-1:] or "") in (".", "!", "?", ":", ";"):
@@ -586,10 +592,15 @@ def _join_inline_fragments(layout: PageLayout) -> None:
     """
     _head_re = re.compile(r"^\s*\(?[0-9A-Za-z]{1,3}[.)]\s+\S")
     for col in layout.columns:
-        cheights = sorted(ln.bbox[3] - ln.bbox[1] for b in col.blocks
-                          for ln in b.lines if ln.bbox[3] > ln.bbox[1])
-        cmed = page_med(cheights, getattr(layout, "doc_units", None),
-                      "unit_line", DEGENERATE_MED_H_PT)
+        cheights = sorted(
+            ln.bbox[3] - ln.bbox[1]
+            for b in col.blocks
+            for ln in b.lines
+            if ln.bbox[3] > ln.bbox[1]
+        )
+        cmed = page_med(
+            cheights, getattr(layout, "doc_units", None), "unit_line", DEGENERATE_MED_H_PT
+        )
 
         def _has_stacked_partner(frag) -> bool:
             """True when a math shard belongs to a stacked fraction.
@@ -608,12 +619,10 @@ def _join_inline_fragments(layout: PageLayout) -> None:
                         continue
                     if not (ln.is_display_math or frag.is_display_math):
                         continue
-                    narrow = min(frag.bbox[2] - frag.bbox[0],
-                                 ln.bbox[2] - ln.bbox[0])
+                    narrow = min(frag.bbox[2] - frag.bbox[0], ln.bbox[2] - ln.bbox[0])
                     if narrow <= 0:
                         continue
-                    x_ov = (min(frag.bbox[2], ln.bbox[2])
-                            - max(frag.bbox[0], ln.bbox[0]))
+                    x_ov = min(frag.bbox[2], ln.bbox[2]) - max(frag.bbox[0], ln.bbox[0])
                     if x_ov < frag_xoverlap(narrow):
                         continue
                     gap = ln.bbox[1] - frag.bbox[3]
@@ -673,12 +682,12 @@ def _join_inline_fragments(layout: PageLayout) -> None:
                                     continue
                                 if ln.is_display_math:
                                     continue
-                                h = min(frag.bbox[3] - frag.bbox[1],
-                                        ln.bbox[3] - ln.bbox[1])
+                                h = min(frag.bbox[3] - frag.bbox[1], ln.bbox[3] - ln.bbox[1])
                                 if h <= 0:
                                     continue
-                                y_ov = (min(frag.bbox[3], ln.bbox[3])
-                                        - max(frag.bbox[1], ln.bbox[1]))
+                                y_ov = min(frag.bbox[3], ln.bbox[3]) - max(
+                                    frag.bbox[1], ln.bbox[1]
+                                )
                                 if y_ov < seam_y_overlap(h):
                                     continue
                                 if frag.bbox[0] >= ln.bbox[0]:
@@ -687,19 +696,29 @@ def _join_inline_fragments(layout: PageLayout) -> None:
                                     gap = ln.bbox[0] - frag.bbox[2]
                                 _back = rejoin_contain_back(cmed)
                                 _fwd = rejoin_contain_fwd(cmed)
-                                contained = (frag.bbox[0] >= ln.bbox[0] - _back
-                                             and frag.bbox[2] <= ln.bbox[2] + _fwd)
-                                if not (contained or -rejoin_contain_back(cmed) <= gap
-                                        <= rejoin_frag_gap(cmed)):
+                                contained = (
+                                    frag.bbox[0] >= ln.bbox[0] - _back
+                                    and frag.bbox[2] <= ln.bbox[2] + _fwd
+                                )
+                                if not (
+                                    contained
+                                    or -rejoin_contain_back(cmed) <= gap <= rejoin_frag_gap(cmed)
+                                ):
                                     continue
                                 hmed = _line_med_size(ln)
                                 if not hmed:
                                     continue
                                 small = fmed <= frag_small(hmed)
-                                shifted = any(abs(s.baseline_shift) > frag_shift(hmed)
-                                              for s in frag.spans if s.size > 0)
-                                sym = (frag.is_display_math or len(ftext) <= 2
-                                       or bool(MATH_HINT_RE.search(ftext)))
+                                shifted = any(
+                                    abs(s.baseline_shift) > frag_shift(hmed)
+                                    for s in frag.spans
+                                    if s.size > 0
+                                )
+                                sym = (
+                                    frag.is_display_math
+                                    or len(ftext) <= 2
+                                    or bool(MATH_HINT_RE.search(ftext))
+                                )
                                 if not (small or shifted or sym):
                                     continue
                                 if best is None or abs(gap) < abs(best[0]):
@@ -720,15 +739,21 @@ def _join_inline_fragments(layout: PageLayout) -> None:
                         _gap = host_line.bbox[0] - frag.bbox[2]
                     if _gap > frag_host_xgap(fmed):
                         from learning_platform.pipeline.document.models import Span as _Span
-                        gx = ((frag.bbox[0] + host_line.bbox[2]) / 2
-                              if frag.bbox[0] >= host_line.bbox[0]
-                              else (host_line.bbox[0] + frag.bbox[2]) / 2)
+
+                        gx = (
+                            (frag.bbox[0] + host_line.bbox[2]) / 2
+                            if frag.bbox[0] >= host_line.bbox[0]
+                            else (host_line.bbox[0] + frag.bbox[2]) / 2
+                        )
                         _gap_span = _Span(
                             text=" ",
                             bbox=(gx, frag.bbox[1], gx, frag.bbox[3]),
-                            size=fmed, baseline_shift=0.0, font="",
+                            size=fmed,
+                            baseline_shift=0.0,
+                            font="",
                             provenance=frag.spans[0].provenance
-                            if frag.spans else host_line.spans[0].provenance,
+                            if frag.spans
+                            else host_line.spans[0].provenance,
                         )
                     else:
                         _gap_span = None
@@ -744,8 +769,7 @@ def _join_inline_fragments(layout: PageLayout) -> None:
                     for s in incoming:
                         k = len(host_line.spans)
                         _tol = span_order_tol(max(getattr(s, "size", 0) or 0.0, 1.0))
-                        while (k > 0
-                            and host_line.spans[k - 1].bbox[0] > s.bbox[0] + _tol):
+                        while k > 0 and host_line.spans[k - 1].bbox[0] > s.bbox[0] + _tol:
                             k -= 1
                         host_line.spans.insert(k, s)
                     host_line.bbox = (
@@ -780,11 +804,14 @@ def _strip_margin_notes(layout: PageLayout) -> None:
     """
     chrome: list = []
     for col in layout.columns:
-        _med = _median_line_height([ln for b in col.blocks for ln in b.lines],
-                                  getattr(layout, "doc_units", None))
+        _med = _median_line_height(
+            [ln for b in col.blocks for ln in b.lines], getattr(layout, "doc_units", None)
+        )
         _mu = _med if _med > 0 else DEGENERATE_MED_H_PT
         starts = sorted(
-            ln.bbox[0] for b in col.blocks for ln in b.lines
+            ln.bbox[0]
+            for b in col.blocks
+            for ln in b.lines
             if len(ln.text.strip()) >= MARGIN_NOTE_MIN_LEN
         )
         if not starts:
@@ -800,9 +827,9 @@ def _strip_margin_notes(layout: PageLayout) -> None:
         # judgment — just ordering safety before the merge runs.
         _dm_kc = set(
             int(getattr(ln, "keep_cluster", -1))
-            for b in col.blocks for ln in b.lines
-            if getattr(ln, "is_display_math", False)
-            and int(getattr(ln, "keep_cluster", -1)) >= 0
+            for b in col.blocks
+            for ln in b.lines
+            if getattr(ln, "is_display_math", False) and int(getattr(ln, "keep_cluster", -1)) >= 0
         )
         for b in col.blocks:
             if b.kind != BlockKind.PROSE:
@@ -812,14 +839,21 @@ def _strip_margin_notes(layout: PageLayout) -> None:
             keep = []
             for ln in b.lines:
                 t = ln.text.strip()
-                if (t and len(t) < MARGIN_NOTE_MAX_LEN and ln.bullet == "none"
-                        and not ln.is_display_math
-                        and ln.bbox[0] <= body_x0 - rejoin_margin(_mu)
-                        and ln.bbox[1] >= rejoin_margin_top(layout.height)):
+                if (
+                    t
+                    and len(t) < MARGIN_NOTE_MAX_LEN
+                    and ln.bullet == "none"
+                    and not ln.is_display_math
+                    and ln.bbox[0] <= body_x0 - rejoin_margin(_mu)
+                    and ln.bbox[1] >= rejoin_margin_top(layout.height)
+                ):
                     _kc = int(getattr(ln, "keep_cluster", -1))
-                    if (_kc >= 0 and _kc in _dm_kc
-                            and len(t) <= FRAG_TEXT_MAX_LEN
-                            and not _RELATION_RE.search(t)):
+                    if (
+                        _kc >= 0
+                        and _kc in _dm_kc
+                        and len(t) <= FRAG_TEXT_MAX_LEN
+                        and not _RELATION_RE.search(t)
+                    ):
                         keep.append(ln)  # equation shard: merge reclaims
                     else:
                         chrome.append(ln)
@@ -831,9 +865,15 @@ def _strip_margin_notes(layout: PageLayout) -> None:
         y0 = min(ln.bbox[1] for ln in chrome)
         x1 = max(ln.bbox[2] for ln in chrome)
         y1 = max(ln.bbox[3] for ln in chrome)
-        layout.chrome.append(Block(kind=BlockKind.PROSE, lines=list(chrome),
-                                   bbox=(x0, y0, x1, y1), section="rail",
-                                   role_confidence=1.0))
+        layout.chrome.append(
+            Block(
+                kind=BlockKind.PROSE,
+                lines=list(chrome),
+                bbox=(x0, y0, x1, y1),
+                section="rail",
+                role_confidence=1.0,
+            )
+        )
 
 
 def _join_same_line_splits(layout: PageLayout) -> None:
@@ -861,15 +901,20 @@ def _join_same_line_splits(layout: PageLayout) -> None:
             # fragment demotes to prose, a real equation re-splits by
             # math status — only markers never re-split, split claims
             # them as wraps).
-            if (prev is not None and block.lines
-                    and block.kind == BlockKind.PROSE
-                    and prev.kind == BlockKind.PROSE
-                    and not block.labels
-                    and all(ln.bullet == "none" for ln in prev.lines)):
+            if (
+                prev is not None
+                and block.lines
+                and block.kind == BlockKind.PROSE
+                and prev.kind == BlockKind.PROSE
+                and not block.labels
+                and all(ln.bullet == "none" for ln in prev.lines)
+            ):
                 b = block.lines[0]
-                if (b.bullet == "none" and not b.is_display_math
-                        and all(l.bullet == "none" and not l.is_display_math
-                                for l in block.lines)):
+                if (
+                    b.bullet == "none"
+                    and not b.is_display_math
+                    and all(l.bullet == "none" and not l.is_display_math for l in block.lines)
+                ):
                     best, best_ov = None, 0.0
                     for ln in prev.lines:
                         h = min(ln.bbox[3] - ln.bbox[1], b.bbox[3] - b.bbox[1])
@@ -912,19 +957,23 @@ def _split_straddling_blocks(layout: PageLayout) -> None:
     non-overlapping bands never qualify.
     """
     for col in layout.columns:
-        eq_bands = [(b.bbox[0], b.bbox[1], b.bbox[2], b.bbox[3])
-                    for b in col.blocks
-                    if b.kind == BlockKind.EQUATION_SET and b.lines]
+        eq_bands = [
+            (b.bbox[0], b.bbox[1], b.bbox[2], b.bbox[3])
+            for b in col.blocks
+            if b.kind == BlockKind.EQUATION_SET and b.lines
+        ]
         if not eq_bands:
             continue
         out: list = []
         for block in col.blocks:
-            if (block.kind not in (BlockKind.PROSE, BlockKind.BULLET_LIST)
-                or len(block.lines) < EQUATION_BAND_MIN_LINES):
+            if (
+                block.kind not in (BlockKind.PROSE, BlockKind.BULLET_LIST)
+                or len(block.lines) < EQUATION_BAND_MIN_LINES
+            ):
                 out.append(block)
                 continue
             cut = None
-            for (ex0, ey0, ex1, ey1) in eq_bands:
+            for ex0, ey0, ex1, ey1 in eq_bands:
                 above = [ln for ln in block.lines if ln.bbox[3] <= ey0]
                 below = [ln for ln in block.lines if ln.bbox[1] >= ey1]
                 if not above or not below:
@@ -943,15 +992,24 @@ def _split_straddling_blocks(layout: PageLayout) -> None:
                 out.append(block)
                 continue
             from learning_platform.pipeline.document.models import Block as _Block
+
             for run in (block.lines[:cut], block.lines[cut:]):
                 x0 = min(ln.bbox[0] for ln in run)
                 y0 = min(ln.bbox[1] for ln in run)
                 x1 = max(ln.bbox[2] for ln in run)
                 y1 = max(ln.bbox[3] for ln in run)
-                out.append(_Block(kind=block.kind, lines=list(run), bbox=(x0, y0, x1, y1),
-                                  grid_col=block.grid_col, grid_row0=block.grid_row0,
-                                  grid_row1=block.grid_row1, section=block.section,
-                                  role_confidence=block.role_confidence))
+                out.append(
+                    _Block(
+                        kind=block.kind,
+                        lines=list(run),
+                        bbox=(x0, y0, x1, y1),
+                        grid_col=block.grid_col,
+                        grid_row0=block.grid_row0,
+                        grid_row1=block.grid_row1,
+                        section=block.section,
+                        role_confidence=block.role_confidence,
+                    )
+                )
         col.blocks[:] = out
 
 
@@ -967,9 +1025,17 @@ def _split_mixed_blocks(layout: PageLayout) -> None:
     for col in layout.columns:
         out: list[Block] = []
         for block in col.blocks:
-            if (block.kind in (BlockKind.FIGURE, BlockKind.TABLE, BlockKind.HEADING,
-                                 BlockKind.MATRIXED_GROUP, BlockKind.LINED_FIELD_GROUP)
-                    or not block.lines):
+            if (
+                block.kind
+                in (
+                    BlockKind.FIGURE,
+                    BlockKind.TABLE,
+                    BlockKind.HEADING,
+                    BlockKind.MATRIXED_GROUP,
+                    BlockKind.LINED_FIELD_GROUP,
+                )
+                or not block.lines
+            ):
                 out.append(block)
                 continue
             med_h = _median_line_height(block.lines, getattr(layout, "doc_units", None))
@@ -979,12 +1045,8 @@ def _split_mixed_blocks(layout: PageLayout) -> None:
             max_x1 = max(ln.bbox[2] for ln in block.lines)
             for ln in block.lines[1:]:
                 gap = ln.bbox[1] - prev.bbox[3]
-                if ln.is_display_math != prev.is_display_math:
-                    runs.append([ln])
-                elif (
-                    ln.bullet != "none"
-                    and prev.bullet == "none"
-                    and gap > rejoin_gap_ceil(med_h)
+                if ln.is_display_math != prev.is_display_math or (
+                    ln.bullet != "none" and prev.bullet == "none" and gap > rejoin_gap_ceil(med_h)
                 ):
                     runs.append([ln])
                 elif prev.bullet != "none" and ln.bullet == "none" and not ln.is_display_math:
@@ -993,12 +1055,13 @@ def _split_mixed_blocks(layout: PageLayout) -> None:
                     indented = ln.bbox[0] > prev.bbox[0] + rejoin_indent_bump(med_h)
                     # ...but a short centered line after a section gap is a
                     # lead-in/caption ("Here are some examples:"), not a wrap.
-                    centered = (
-                        (ln.bbox[0] - min_x0) > rejoin_span_left(med_h)
-                        and (ln.bbox[2] - ln.bbox[0]) < centered_width(max_x1 - min_x0)
-                    )
-                    if gap <= cont_gap(med_h) and (starts_lower or indented) and not (
-                        centered and gap > rejoin_gap_ceil(med_h)
+                    centered = (ln.bbox[0] - min_x0) > rejoin_span_left(med_h) and (
+                        ln.bbox[2] - ln.bbox[0]
+                    ) < centered_width(max_x1 - min_x0)
+                    if (
+                        gap <= cont_gap(med_h)
+                        and (starts_lower or indented)
+                        and not (centered and gap > rejoin_gap_ceil(med_h))
                     ):
                         runs[-1].append(ln)
                     else:
@@ -1026,8 +1089,14 @@ def _split_mixed_blocks(layout: PageLayout) -> None:
                 y0 = min(ln.bbox[1] for ln in run)
                 x1 = max(ln.bbox[2] for ln in run)
                 y1 = max(ln.bbox[3] for ln in run)
-                out.append(Block(kind=kind, lines=list(run), bbox=(x0, y0, x1, y1),
-                                 role_confidence=block.role_confidence))
+                out.append(
+                    Block(
+                        kind=kind,
+                        lines=list(run),
+                        bbox=(x0, y0, x1, y1),
+                        role_confidence=block.role_confidence,
+                    )
+                )
         col.blocks[:] = out
 
 
@@ -1061,8 +1130,14 @@ def _enforce_list_heads(layout: PageLayout) -> None:
                 y0 = min(ln.bbox[1] for ln in head)
                 x1 = max(ln.bbox[2] for ln in head)
                 y1 = max(ln.bbox[3] for ln in head)
-                out.append(Block(kind=BlockKind.PROSE, lines=head, bbox=(x0, y0, x1, y1),
-                                 role_confidence=block.role_confidence))
+                out.append(
+                    Block(
+                        kind=BlockKind.PROSE,
+                        lines=head,
+                        bbox=(x0, y0, x1, y1),
+                        role_confidence=block.role_confidence,
+                    )
+                )
                 block.lines[:] = tail
                 x0 = min(ln.bbox[0] for ln in tail)
                 y0 = min(ln.bbox[1] for ln in tail)
@@ -1106,27 +1181,36 @@ def _merge_list_runs(layout: PageLayout) -> None:
     for col in layout.columns:
         if not col.blocks:
             continue
-        med_h = _median_line_height([ln for b in col.blocks for ln in b.lines],
-                              getattr(layout, "doc_units", None))
+        med_h = _median_line_height(
+            [ln for b in col.blocks for ln in b.lines], getattr(layout, "doc_units", None)
+        )
         out: list[Block] = []
         for block in col.blocks:
             prev = out[-1] if out else None
-            if (prev is not None and prev.kind == BlockKind.BULLET_LIST
-                    and block.kind == BlockKind.BULLET_LIST):
+            if (
+                prev is not None
+                and prev.kind == BlockKind.BULLET_LIST
+                and block.kind == BlockKind.BULLET_LIST
+            ):
                 gap = block.bbox[1] - prev.bbox[3]
                 sa, sb = _med_span_size(prev.lines), _med_span_size(block.lines)
-                same_size  = (not (sa
-                    and sb)
-                    or abs(sa - sb) / max(sa, sb) <= MERGE_SAME_SIZE_DRIFT_FRAC)
+                same_size = (
+                    not (sa and sb) or abs(sa - sb) / max(sa, sb) <= MERGE_SAME_SIZE_DRIFT_FRAC
+                )
                 if -rejoin_gap_floor(med_h) <= gap <= cont_gap(med_h) and same_size:
                     prev.lines.extend(block.lines)
-                    prev.bbox = (min(prev.bbox[0], block.bbox[0]),
-                                 min(prev.bbox[1], block.bbox[1]),
-                                 max(prev.bbox[2], block.bbox[2]),
-                                 max(prev.bbox[3], block.bbox[3]))
+                    prev.bbox = (
+                        min(prev.bbox[0], block.bbox[0]),
+                        min(prev.bbox[1], block.bbox[1]),
+                        max(prev.bbox[2], block.bbox[2]),
+                        max(prev.bbox[3], block.bbox[3]),
+                    )
                     continue
-            if (block.kind == BlockKind.BULLET_LIST and block.lines
-                    and (prev is None or prev.kind != BlockKind.BULLET_LIST)):
+            if (
+                block.kind == BlockKind.BULLET_LIST
+                and block.lines
+                and (prev is None or prev.kind != BlockKind.BULLET_LIST)
+            ):
                 anchor = None
                 for cand in reversed(out):
                     if cand.kind == BlockKind.BULLET_LIST:
@@ -1140,22 +1224,31 @@ def _merge_list_runs(layout: PageLayout) -> None:
                     if tail.bullet != "none":
                         gap = tail.bbox[1] - anchor.bbox[3]
                         sa, sb = _med_span_size(anchor.lines), _med_span_size(block.lines)
-                        same_size  = (not (sa
-                            and sb)
-                            or abs(sa - sb) / max(sa, sb) <= MERGE_SAME_SIZE_DRIFT_FRAC)
+                        same_size = (
+                            not (sa and sb)
+                            or abs(sa - sb) / max(sa, sb) <= MERGE_SAME_SIZE_DRIFT_FRAC
+                        )
                         prev_end = plast.text.rstrip()[-1:] if plast.text else ""
-                        if (-rejoin_gap_floor(med_h) <= gap <= cont_gap(med_h)
-                        and same_size
-                                and prev_end not in (".", "!", "?", ":", ";")):
+                        if (
+                            -rejoin_gap_floor(med_h) <= gap <= cont_gap(med_h)
+                            and same_size
+                            and prev_end not in (".", "!", "?", ":", ";")
+                        ):
                             anchor.lines.extend(block.lines)
-                            anchor.bbox = (min(anchor.bbox[0], block.bbox[0]),
-                                           min(anchor.bbox[1], block.bbox[1]),
-                                           max(anchor.bbox[2], block.bbox[2]),
-                                           max(anchor.bbox[3], block.bbox[3]))
+                            anchor.bbox = (
+                                min(anchor.bbox[0], block.bbox[0]),
+                                min(anchor.bbox[1], block.bbox[1]),
+                                max(anchor.bbox[2], block.bbox[2]),
+                                max(anchor.bbox[3], block.bbox[3]),
+                            )
                             continue
-            if (prev is not None and prev.kind == BlockKind.BULLET_LIST
-                    and block.kind == BlockKind.PROSE and block.lines
-                    and not prev.lines[-1].is_display_math):
+            if (
+                prev is not None
+                and prev.kind == BlockKind.BULLET_LIST
+                and block.kind == BlockKind.PROSE
+                and block.lines
+                and not prev.lines[-1].is_display_math
+            ):
                 take: list = []
                 for ln in block.lines:
                     if ln.bullet != "none" or ln.is_display_math:
@@ -1165,9 +1258,9 @@ def _merge_list_runs(layout: PageLayout) -> None:
                     tail = prev.lines[-1]
                     gap = take[0].bbox[1] - tail.bbox[3]
                     sa, sb = _med_span_size([tail]), _med_span_size(take)
-                    same_size  = (not (sa
-                        and sb)
-                        or abs(sa - sb) / max(sa, sb) <= MERGE_SAME_SIZE_DRIFT_FRAC)
+                    same_size = (
+                        not (sa and sb) or abs(sa - sb) / max(sa, sb) <= MERGE_SAME_SIZE_DRIFT_FRAC
+                    )
                     x_compat = abs(take[0].bbox[0] - tail.bbox[0]) <= rejoin_list_x(med_h)
                     # A wrap continuation keeps the item's indent (same or
                     # deeper x0) and continues the sentence: a term head at
@@ -1175,28 +1268,40 @@ def _merge_list_runs(layout: PageLayout) -> None:
                     # past the bullet column) is a new thought, never a
                     # wrap. Coordinates + font, never content words.
                     x_left_ok = take[0].bbox[0] >= tail.bbox[0] - rejoin_list_left(med_h)
-                    head_open = bool(
-                        _TERM_HEAD_RE.match(take[0].text.strip()))
-                    if (-rejoin_gap_floor(med_h) <= gap <= rejoin_gap_ceil(med_h)
-                            and same_size and x_compat
-                            and x_left_ok and not head_open):
+                    head_open = bool(_TERM_HEAD_RE.match(take[0].text.strip()))
+                    if (
+                        -rejoin_gap_floor(med_h) <= gap <= rejoin_gap_ceil(med_h)
+                        and same_size
+                        and x_compat
+                        and x_left_ok
+                        and not head_open
+                    ):
                         prev.lines.extend(take)
-                        prev.bbox = (min(prev.bbox[0], take[0].bbox[0]),
-                                     min(prev.bbox[1], take[0].bbox[1]),
-                                     max(prev.bbox[2], take[-1].bbox[2]),
-                                     max(prev.bbox[3], take[-1].bbox[3]))
-                        rest = block.lines[len(take):]
+                        prev.bbox = (
+                            min(prev.bbox[0], take[0].bbox[0]),
+                            min(prev.bbox[1], take[0].bbox[1]),
+                            max(prev.bbox[2], take[-1].bbox[2]),
+                            max(prev.bbox[3], take[-1].bbox[3]),
+                        )
+                        rest = block.lines[len(take) :]
                         if rest:
                             x0 = min(ln.bbox[0] for ln in rest)
                             y0 = min(ln.bbox[1] for ln in rest)
                             x1 = max(ln.bbox[2] for ln in rest)
                             y1 = max(ln.bbox[3] for ln in rest)
-                            kind = (BlockKind.BULLET_LIST
-                                    if any(ln.bullet != "none" for ln in rest)
-                                    else BlockKind.PROSE)
-                            out.append(Block(kind=kind, lines=rest,
-                                             bbox=(x0, y0, x1, y1),
-                                             role_confidence=block.role_confidence))
+                            kind = (
+                                BlockKind.BULLET_LIST
+                                if any(ln.bullet != "none" for ln in rest)
+                                else BlockKind.PROSE
+                            )
+                            out.append(
+                                Block(
+                                    kind=kind,
+                                    lines=rest,
+                                    bbox=(x0, y0, x1, y1),
+                                    role_confidence=block.role_confidence,
+                                )
+                            )
                         continue
             out.append(block)
         col.blocks[:] = out
@@ -1318,28 +1423,42 @@ def _split_ink_row_bullets(layout: PageLayout) -> None:
             if block.kind != BlockKind.BULLET_LIST or len(block.lines) < 2:
                 out.append(block)
                 continue
-            if not any(ln.bullet != "none"
-                       and int(getattr(ln, "grid_row", -1)) in ink_rows
-                       for ln in block.lines):
+            if not any(
+                ln.bullet != "none" and int(getattr(ln, "grid_row", -1)) in ink_rows
+                for ln in block.lines
+            ):
                 out.append(block)
                 continue
             cur: list = []
+
             def _flush() -> None:
                 if cur:
                     x0 = min(ln.bbox[0] for ln in cur)
                     y0 = min(ln.bbox[1] for ln in cur)
                     x1 = max(ln.bbox[2] for ln in cur)
                     y1 = max(ln.bbox[3] for ln in cur)
-                    out.append(Block(kind=BlockKind.BULLET_LIST, lines=list(cur),
-                                     bbox=(x0, y0, x1, y1),
-                                     section=block.section))
+                    out.append(
+                        Block(
+                            kind=BlockKind.BULLET_LIST,
+                            lines=list(cur),
+                            bbox=(x0, y0, x1, y1),
+                            section=block.section,
+                        )
+                    )
                     cur.clear()
+
             for ln in block.lines:
                 r = int(getattr(ln, "grid_row", -1))
                 if ln.bullet != "none" and r in ink_rows:
                     _flush()
-                    out.append(Block(kind=BlockKind.BULLET_LIST, lines=[ln],
-                                     bbox=tuple(ln.bbox), section=block.section))
+                    out.append(
+                        Block(
+                            kind=BlockKind.BULLET_LIST,
+                            lines=[ln],
+                            bbox=tuple(ln.bbox),
+                            section=block.section,
+                        )
+                    )
                 else:
                     cur.append(ln)
             _flush()
@@ -1361,6 +1480,7 @@ def _order_row_lines(layout: PageLayout) -> None:
     blocks never move (art placement belongs to the assembler).
     Fixpoint; only genuine inversions move.
     """
+
     def _needs_swap(a_box, b_box) -> bool:
         """True when b belongs before a: same visual band running
         x-backwards, or vertical centers clearly inverted (tall equation
@@ -1370,14 +1490,18 @@ def _order_row_lines(layout: PageLayout) -> None:
         if min(ha, hb) <= 0:
             return False
         _gu = layout.grid_med_h or DEGENERATE_MED_H_PT
-        _floor = (rejoin_swap_share(min(ha, hb))
-                  if min(ha, hb) > rejoin_swap_tall(_gu)
-                  else rejoin_swap_floor(_gu))
+        _floor = (
+            rejoin_swap_share(min(ha, hb))
+            if min(ha, hb) > rejoin_swap_tall(_gu)
+            else rejoin_swap_floor(_gu)
+        )
         if min(a_box[3], b_box[3]) - max(a_box[1], b_box[1]) >= max(
-                _floor, rejoin_swap_share(min(ha, hb))):
+            _floor, rejoin_swap_share(min(ha, hb))
+        ):
             return b_box[0] < a_box[0] - pair_daylight(min(ha, hb))
-        return ((b_box[1] + b_box[3]) / 2.0
-                < (a_box[1] + a_box[3]) / 2.0 - pair_daylight(min(ha, hb)))
+        return (b_box[1] + b_box[3]) / 2.0 < (a_box[1] + a_box[3]) / 2.0 - pair_daylight(
+            min(ha, hb)
+        )
 
     for col in layout.columns:
         for block in col.blocks:
@@ -1394,6 +1518,7 @@ def _order_row_lines(layout: PageLayout) -> None:
 
         def _bbox(b) -> tuple | None:
             from learning_platform.pipeline.document.models import BlockKind
+
             if not b.lines or b.kind in (BlockKind.FIGURE, BlockKind.TABLE):
                 return None
             xs0 = min(ln.bbox[0] for ln in b.lines)
@@ -1473,12 +1598,13 @@ def _reclaim_orphan_stubs(layout: PageLayout) -> None:
             # is art-adjacent ink, not a stranded sentence fragment.
             _sh = max(stub.bbox[3] - stub.bbox[1], 0.1)
             _hit = False
-            for _fb in [b.bbox for b in layout.blocks_in_order()
-                        if b.kind == BlockKind.FIGURE]:
-                if (stub.bbox[0] < _fb[2] + stub_fig_slack(_sh)
-                and stub.bbox[2] > _fb[0] - stub_fig_slack(_sh)
-                        and stub.bbox[1] < _fb[3] + stub_fig_slack(_sh)
-                        and stub.bbox[3] > _fb[1] - stub_fig_slack(_sh)):
+            for _fb in [b.bbox for b in layout.blocks_in_order() if b.kind == BlockKind.FIGURE]:
+                if (
+                    stub.bbox[0] < _fb[2] + stub_fig_slack(_sh)
+                    and stub.bbox[2] > _fb[0] - stub_fig_slack(_sh)
+                    and stub.bbox[1] < _fb[3] + stub_fig_slack(_sh)
+                    and stub.bbox[3] > _fb[1] - stub_fig_slack(_sh)
+                ):
                     _hit = True
                     break
             if _hit:
@@ -1499,17 +1625,22 @@ def _reclaim_orphan_stubs(layout: PageLayout) -> None:
                         y_ov = min(stub.bbox[3], ln.bbox[3]) - max(stub.bbox[1], ln.bbox[1])
                         h_min = min(stub.bbox[3] - stub.bbox[1], ln.bbox[3] - ln.bbox[1])
                         if h_min > 0 and y_ov > seam_y_overlap(h_min):
-                            gap = min(abs(stub.bbox[0] - ln.bbox[2]),
-                                      abs(ln.bbox[0] - stub.bbox[2]))
+                            gap = min(
+                                abs(stub.bbox[0] - ln.bbox[2]), abs(ln.bbox[0] - stub.bbox[2])
+                            )
                             if gap <= orphan_gap(h_min) and gap < best[2]:
                                 best = (ob, ln, gap)
-                        if (contained is None and head_ok
-                                and (ln.text.rstrip()[-1:] or "") not in (".", "!", "?", ":", ";")
-                                and (stub.bbox[0] >= ln.bbox[0] - rejoin_contain_back(h_min)
-                                     and stub.bbox[2] <= (ln.bbox[2]
-                                                              + rejoin_contain_fwd(h_min))
-                                     and stub.bbox[1] < ln.bbox[3]
-                                     and stub.bbox[3] > ln.bbox[1])):
+                        if (
+                            contained is None
+                            and head_ok
+                            and (ln.text.rstrip()[-1:] or "") not in (".", "!", "?", ":", ";")
+                            and (
+                                stub.bbox[0] >= ln.bbox[0] - rejoin_contain_back(h_min)
+                                and stub.bbox[2] <= (ln.bbox[2] + rejoin_contain_fwd(h_min))
+                                and stub.bbox[1] < ln.bbox[3]
+                                and stub.bbox[3] > ln.bbox[1]
+                            )
+                        ):
                             contained = ob
             target, _, _ = best
             if target is None:
@@ -1566,6 +1697,7 @@ def _split_at_frame_walls(layout: PageLayout, frames: list) -> None:
                     from learning_platform.pipeline.document.tables import (
                         frame_wall_splits as _walls,
                     )
+
                     walls = _walls(ln.bbox, frames, lh)
                 except Exception:  # noqa: BLE001 — keep whole line
                     walls = []
@@ -1586,14 +1718,16 @@ def _split_at_frame_walls(layout: PageLayout, frames: list) -> None:
                 for gi in sorted(groups):
                     g = groups[gi]
                     try:
-                        xs = [float(s.bbox[0]) for s in g] + [
-                            float(s.bbox[2]) for s in g]
-                        ys = [float(s.bbox[1]) for s in g] + [
-                            float(s.bbox[3]) for s in g]
-                        out.append(ln.model_copy(update={
-                            "spans": g,
-                            "bbox": (min(xs), min(ys), max(xs), max(ys)),
-                        }))
+                        xs = [float(s.bbox[0]) for s in g] + [float(s.bbox[2]) for s in g]
+                        ys = [float(s.bbox[1]) for s in g] + [float(s.bbox[3]) for s in g]
+                        out.append(
+                            ln.model_copy(
+                                update={
+                                    "spans": g,
+                                    "bbox": (min(xs), min(ys), max(xs), max(ys)),
+                                }
+                            )
+                        )
                     except Exception:  # noqa: BLE001 — keep survivors
                         out.extend(g and [ln] or [])
             block.lines[:] = out
@@ -1627,13 +1761,12 @@ def _split_head_lines(layout: PageLayout) -> None:
                 head = (
                     ln.bullet == "none"
                     and not ln.is_display_math
-                    and ln.bbox[0] <= prev.bbox[0] - rejoin_head_outdent(
-                        layout.grid_med_h or DEGENERATE_MED_H_PT)
+                    and ln.bbox[0]
+                    <= prev.bbox[0] - rejoin_head_outdent(layout.grid_med_h or DEGENERATE_MED_H_PT)
                     and (
                         bool(_TERM_HEAD_RE.match(ln.text.strip()))
                         or _leading_bold(ln)
-                        or (prev_size > 0
-                            and _line_med_size(ln) > rejoin_head_bump(prev_size))
+                        or (prev_size > 0 and _line_med_size(ln) > rejoin_head_bump(prev_size))
                     )
                 )
                 if head:
@@ -1644,9 +1777,12 @@ def _split_head_lines(layout: PageLayout) -> None:
                 out.append(block)
                 continue
             for run in runs:
-                if (len(run) == 1 and run[0].bullet == "none"
-                        and len(run[0].text.strip()) < REJOIN_HEADING_MAX_LEN
-                        and _all_bold(run[0])):
+                if (
+                    len(run) == 1
+                    and run[0].bullet == "none"
+                    and len(run[0].text.strip()) < REJOIN_HEADING_MAX_LEN
+                    and _all_bold(run[0])
+                ):
                     kind = BlockKind.HEADING
                 elif any(ln.bullet != "none" for ln in run):
                     kind = BlockKind.BULLET_LIST
@@ -1656,9 +1792,14 @@ def _split_head_lines(layout: PageLayout) -> None:
                 y0 = min(ln.bbox[1] for ln in run)
                 x1 = max(ln.bbox[2] for ln in run)
                 y1 = max(ln.bbox[3] for ln in run)
-                out.append(Block(kind=kind, lines=run,
-                                 bbox=(x0, y0, x1, y1),
-                                 role_confidence=block.role_confidence))
+                out.append(
+                    Block(
+                        kind=kind,
+                        lines=run,
+                        bbox=(x0, y0, x1, y1),
+                        role_confidence=block.role_confidence,
+                    )
+                )
         col.blocks[:] = out
 
 
@@ -1688,26 +1829,28 @@ def _rejoin_continuations(layout: PageLayout) -> None:
                 continue
             for ln in block.lines:
                 t = ln.text.strip()
-                if (ln.is_display_math and len(t) == 1
-                        and t in ",.;:'\"()[]"):
+                if ln.is_display_math and len(t) == 1 and t in ",.;:'\"()[]":
                     ln.is_display_math = False
     for col in layout.columns:
         heights = sorted(
-            ln.bbox[3] - ln.bbox[1] for b in col.blocks for ln in b.lines
+            ln.bbox[3] - ln.bbox[1]
+            for b in col.blocks
+            for ln in b.lines
             if ln.bbox[3] > ln.bbox[1]
         )
-        med_h = page_med(heights, getattr(layout, "doc_units", None),
-                       "unit_line", DEGENERATE_MED_H_PT)
+        med_h = page_med(
+            heights, getattr(layout, "doc_units", None), "unit_line", DEGENERATE_MED_H_PT
+        )
         band_w = max(col.x1 - col.x0, 1.0)
         merged: list[Block] = []
         just_merged: set[int] = set()  # blocks extended this pass: their
         # short last line is proven tail, not a distinct short thought.
         for block in col.blocks:
             if (
-                block.kind == BlockKind.PROSE and block.lines
+                block.kind == BlockKind.PROSE
+                and block.lines
                 and not block.labels
-                and all(ln.bullet == "none" and not ln.is_display_math
-                        for ln in block.lines)
+                and all(ln.bullet == "none" and not ln.is_display_math for ln in block.lines)
             ):
                 # Nearest clean PROSE block back, over transparent blocks.
                 skipped: list[Block] = []
@@ -1715,15 +1858,18 @@ def _rejoin_continuations(layout: PageLayout) -> None:
                 for cand in reversed(merged):
                     if cand.kind == BlockKind.PROSE:
                         if cand.lines and all(
-                            ln.bullet == "none" and not ln.is_display_math
-                                for ln in cand.lines):
+                            ln.bullet == "none" and not ln.is_display_math for ln in cand.lines
+                        ):
                             prev = cand
                         break
                     if cand.kind in (BlockKind.FIGURE, BlockKind.EQUATION_SET):
                         skipped.append(cand)
                         continue
-                    if (cand.kind == BlockKind.HEADING and len(cand.lines) == 1
-                            and len(cand.lines[0].text.strip()) < HEAD_SINGLE_MAX_LEN):
+                    if (
+                        cand.kind == BlockKind.HEADING
+                        and len(cand.lines) == 1
+                        and len(cand.lines[0].text.strip()) < HEAD_SINGLE_MAX_LEN
+                    ):
                         skipped.append(cand)
                         continue
                     break
@@ -1731,9 +1877,10 @@ def _rejoin_continuations(layout: PageLayout) -> None:
                     ok = True
                     for s in skipped:
                         _head_pad = rejoin_contain_fwd(med_h)
-                        if (s.kind == BlockKind.HEADING
-                                and not (s.bbox[2] <= prev.bbox[0] - _head_pad
-                                         or s.bbox[0] >= prev.bbox[2] + _head_pad)):
+                        if s.kind == BlockKind.HEADING and not (
+                            s.bbox[2] <= prev.bbox[0] - _head_pad
+                            or s.bbox[0] >= prev.bbox[2] + _head_pad
+                        ):
                             # A head inside the paragraph measure is a real
                             # head ('Example:'), never debris — no merge.
                             # Debris ('a' variable beside the text) sits
@@ -1773,8 +1920,11 @@ def _rejoin_continuations(layout: PageLayout) -> None:
                         # sentence, never a list item.
                         re.match(r"^\s*\(?[0-9A-Za-z]{1,3}[.)]\s+\S", ln.text.strip())
                     )
-                    span_ok = (prev.bbox[0] - rejoin_span_left(med_h) <= ln.bbox[0]
-                               <= prev.bbox[2] + rejoin_span_right(med_h))
+                    span_ok = (
+                        prev.bbox[0] - rejoin_span_left(med_h)
+                        <= ln.bbox[0]
+                        <= prev.bbox[2] + rejoin_span_right(med_h)
+                    )
                     indent_ok = abs(ln.bbox[0] - prev.bbox[0]) <= rejoin_indent(med_h) or (
                         abs(ln.bbox[0] - plast.bbox[0]) <= rejoin_indent(med_h)
                     )
@@ -1793,9 +1943,8 @@ def _rejoin_continuations(layout: PageLayout) -> None:
                     # stacked branch below is untouched.
                     band_w = max(col.x1 - col.x0, 1.0)
                     band_cx = (col.x0 + col.x1) / 2.0
-                    prev_short = ((plast.bbox[2] - plast.bbox[0])
-                                  < fill_short(band_w))
-                    tail_short = ((ln.bbox[2] - ln.bbox[0]) < fill_short(band_w))
+                    prev_short = (plast.bbox[2] - plast.bbox[0]) < fill_short(band_w)
+                    tail_short = (ln.bbox[2] - ln.bbox[0]) < fill_short(band_w)
 
                     def _voice(l: Line) -> tuple:
                         size, bold, font, best_len = 0.0, False, "", -1
@@ -1804,27 +1953,29 @@ def _rejoin_continuations(layout: PageLayout) -> None:
                                 best_len = len(s.text or "")
                                 size = float(s.size or 0.0)
                                 bold = bool(getattr(s, "is_bold", False)) or (
-                                    "bold" in str(getattr(s, "font", "") or "").lower())
+                                    "bold" in str(getattr(s, "font", "") or "").lower()
+                                )
                                 font = str(getattr(s, "font", "") or "")
                         return size, bold, font
 
                     _psz, _pbold, _pfont = _voice(plast)
                     _tsz, _tbold, _tfont = _voice(ln)
                     fonts_differ = (
-                        (_psz > 0 and _tsz > 0
-                         and max(_psz, _tsz) / max(min(_psz, _tsz), 0.1) > REJOIN_FONT_RATIO_MAX)
-                        or (_pbold != _tbold)
-                    )
-                    prev_centered = (prev_short and abs(
+                        _psz > 0
+                        and _tsz > 0
+                        and max(_psz, _tsz) / max(min(_psz, _tsz), 0.1) > REJOIN_FONT_RATIO_MAX
+                    ) or (_pbold != _tbold)
+                    prev_centered = prev_short and abs(
                         (plast.bbox[0] + plast.bbox[2]) / 2.0 - band_cx
-                    ) <= center_tol(band_w))
-                    tail_centered = (tail_short and abs(
+                    ) <= center_tol(band_w)
+                    tail_centered = tail_short and abs(
                         (ln.bbox[0] + ln.bbox[2]) / 2.0 - band_cx
-                    ) <= center_tol(band_w))
+                    ) <= center_tol(band_w)
                     distinct_veto = (
                         (prev_short and id(prev) not in just_merged)
                         or fonts_differ
-                        or prev_centered or tail_centered
+                        or prev_centered
+                        or tail_centered
                     )
                     if gap < 0.0:
                         # Same-band wrap around an embedded figure (symbols
@@ -1833,28 +1984,32 @@ def _rejoin_continuations(layout: PageLayout) -> None:
                         # so x-disjoint text still continues one sentence.
                         # Without a bridging figure, same-band x-disjoint
                         # text is side-by-side columns, never a wrap.
-                        narrow = min(ln.bbox[2] - ln.bbox[0],
-                                     plast.bbox[2] - plast.bbox[0])
-                        x_ov = (min(ln.bbox[2], plast.bbox[2])
-                                - max(ln.bbox[0], plast.bbox[0]))
-                        fig_spans = [(s.bbox[0], s.bbox[2]) for s in skipped
-                                     if s.kind == BlockKind.FIGURE]
+                        narrow = min(ln.bbox[2] - ln.bbox[0], plast.bbox[2] - plast.bbox[0])
+                        x_ov = min(ln.bbox[2], plast.bbox[2]) - max(ln.bbox[0], plast.bbox[0])
+                        fig_spans = [
+                            (s.bbox[0], s.bbox[2]) for s in skipped if s.kind == BlockKind.FIGURE
+                        ]
                         _bridge = rejoin_fig_bridge(med_h)
                         bridged = (
-                            skipped and fig_spans
+                            skipped
+                            and fig_spans
                             and all(s.kind == BlockKind.FIGURE for s in skipped)
                             and plast.bbox[2] >= min(f[0] for f in fig_spans) - _bridge
                             and ln.bbox[0] <= max(f[1] for f in fig_spans) + _bridge
                             and plast.bbox[2] < ln.bbox[0]
                         )
-                        band_wrap = (skipped and narrow > 0
-                                     and gap >= rejoin_wrap_gap_min(med_h)
-                                     and (x_ov >= wrap_xoverlap(narrow) or bridged))
+                        band_wrap = (
+                            skipped
+                            and narrow > 0
+                            and gap >= rejoin_wrap_gap_min(med_h)
+                            and (x_ov >= wrap_xoverlap(narrow) or bridged)
+                        )
                     else:
                         band_wrap = False
                     if (
                         ok
-                        and tail_start and (tail_start.islower() or tail_start.isdigit())
+                        and tail_start
+                        and (tail_start.islower() or tail_start.isdigit())
                         and not tail_is_head
                         and not tail_opens_head
                         and ((0.0 <= gap <= cont_gap(med_h)) or band_wrap)
@@ -1864,8 +2019,7 @@ def _rejoin_continuations(layout: PageLayout) -> None:
                         # left) + fullstop. A full-measure line ending
                         # in a period with a lowercase tail is
                         # abbreviation ink ("e.g."), not a stop.
-                        and not (prev_end in (".", "!", "?", ":", ";")
-                                 and prev_short)
+                        and not (prev_end in (".", "!", "?", ":", ";") and prev_short)
                         and not distinct_veto
                     ):
                         prev.lines.extend(block.lines)
@@ -1886,19 +2040,23 @@ def _rejoin_continuations(layout: PageLayout) -> None:
             # branch stays equation-only (a display equation after intro
             # text is its own node, never a wrap tail).
             prev_is_math = bool(
-                merged and (
-                merged[-1].kind == BlockKind.EQUATION_SET or (
-                    merged[-1].kind == BlockKind.PROSE and merged[-1].lines
-                    and all(l.is_display_math for l in merged[-1].lines)))
+                merged
+                and (
+                    merged[-1].kind == BlockKind.EQUATION_SET
+                    or (
+                        merged[-1].kind == BlockKind.PROSE
+                        and merged[-1].lines
+                        and all(l.is_display_math for l in merged[-1].lines)
+                    )
+                )
             )
             prev_is_clean_prose = bool(
-                merged and merged[-1].kind == BlockKind.PROSE and merged[-1].lines
-                and all(ln.bullet == "none" and not ln.is_display_math
-                        for ln in merged[-1].lines)
+                merged
+                and merged[-1].kind == BlockKind.PROSE
+                and merged[-1].lines
+                and all(ln.bullet == "none" and not ln.is_display_math for ln in merged[-1].lines)
             )
-            if (
-                merged and len(block.lines) >= 1 and not block.labels
-            ):
+            if merged and len(block.lines) >= 1 and not block.labels:
                 # Dangling equation tail ('+ 0.4444' under 'y = x') or a
                 # demoted subscript shard ('2', 'y' the relation gate
                 # dropped): the merge gate decides kind only at the end,
@@ -1914,20 +2072,26 @@ def _rejoin_continuations(layout: PageLayout) -> None:
                 # next equation, not a tail). Tails dangle an operator
                 # at the break or are tiny subscript debris.
                 op_start = bool(re.match(r"^[=+\-−×÷*/^]", ln.text.strip()))
-                op_end = bool(re.search(r"[=+\-−×÷*/∝<>≤≥≠]$",
-                                        prev.lines[-1].text.strip())) if prev.lines else False
+                op_end = (
+                    bool(re.search(r"[=+\-−×÷*/∝<>≤≥≠]$", prev.lines[-1].text.strip()))
+                    if prev.lines
+                    else False
+                )
                 tiny = len(ln.text.strip()) <= TINY_SHARD_MAX_LEN and ln.text.strip().isalnum()
                 math_led = ln.is_display_math and (op_start or op_end or tiny)
                 # Band-touch, not daylight gap: stacked sub/superscript
                 # debris lives INSIDE the equation's y-band (negative
                 # gap), dangling operators just below it. Either way the
                 # line touches the previous block's band with x-overlap.
-                touches = (ln.bbox[1] <= prev.bbox[3] + touches_gap(med_h)
-                           and ln.bbox[3] >= prev.bbox[1])
+                touches = (
+                    ln.bbox[1] <= prev.bbox[3] + touches_gap(med_h) and ln.bbox[3] >= prev.bbox[1]
+                )
                 if len(block.lines) == 1 and x_ov > 0 and touches and math_led and prev_is_math:
                     prev.lines.append(ln)
-                    x0 = min(prev.bbox[0], ln.bbox[0]); y0 = min(prev.bbox[1], ln.bbox[1])
-                    x1 = max(prev.bbox[2], ln.bbox[2]); y1 = max(prev.bbox[3], ln.bbox[3])
+                    x0 = min(prev.bbox[0], ln.bbox[0])
+                    y0 = min(prev.bbox[1], ln.bbox[1])
+                    x1 = max(prev.bbox[2], ln.bbox[2])
+                    y1 = max(prev.bbox[3], ln.bbox[3])
                     prev.bbox = (x0, y0, x1, y1)
                     continue
                 # Stacked-fraction tail block ('s' denominator + its wrap
@@ -1945,15 +2109,25 @@ def _rejoin_continuations(layout: PageLayout) -> None:
                 if not prev_is_math:
                     seen = 0
                     for cand in reversed(merged):
-                        if cand.kind in (BlockKind.TABLE, BlockKind.BULLET_LIST,
-                                         BlockKind.HEADING):
+                        if cand.kind in (
+                            BlockKind.TABLE,
+                            BlockKind.BULLET_LIST,
+                            BlockKind.HEADING,
+                        ):
                             break
-                        if (cand.kind == BlockKind.PROSE and cand.lines
-                                and all(l.bullet == "none" and not l.is_display_math
-                                        for l in cand.lines)):
+                        if (
+                            cand.kind == BlockKind.PROSE
+                            and cand.lines
+                            and all(
+                                l.bullet == "none" and not l.is_display_math for l in cand.lines
+                            )
+                        ):
                             for sl in cand.lines:
-                                if (sl.bbox[1] < ln.bbox[3] and sl.bbox[3] > ln.bbox[1]
-                                        and all(sl is not pl for _, pl in cands)):
+                                if (
+                                    sl.bbox[1] < ln.bbox[3]
+                                    and sl.bbox[3] > ln.bbox[1]
+                                    and all(sl is not pl for _, pl in cands)
+                                ):
                                     cands.append((cand, sl))
                         seen += 1
                         if seen > DEDUPE_SEEN_CAP:
@@ -1974,12 +2148,15 @@ def _rejoin_continuations(layout: PageLayout) -> None:
                         len(head) <= FRAG_HEAD_MAX_LEN
                         and ln.bbox[0] >= pl.bbox[0] - rejoin_contain_back(med_h)
                         and ln.bbox[2] <= pl.bbox[2] + rejoin_contain_fwd(med_h)
-                        and ln.bbox[1] < pl.bbox[3] and ln.bbox[3] > pl.bbox[1]
+                        and ln.bbox[1] < pl.bbox[3]
+                        and ln.bbox[3] > pl.bbox[1]
                     )
                     frag_head = (
                         len(head) <= FRAG_HEAD_MAX_LEN
                         and (not head or not head[0].isalpha() or head[0].islower())
-                        and not any(l.is_display_math and len(l.text.strip()) > 2 for l in block.lines)
+                        and not any(
+                            l.is_display_math and len(l.text.strip()) > 2 for l in block.lines
+                        )
                         and not any(l.bullet != "none" for l in block.lines)
                         and (_is_stacked_suffix(pl.bbox, ln.bbox, len(head)) or stacked_inside)
                         # Same authorial-intent rule as the wrap join: a
@@ -1988,8 +2165,10 @@ def _rejoin_continuations(layout: PageLayout) -> None:
                         # left). A full-measure line ending in a period
                         # with fragment ink inside its span is
                         # abbreviation ink ("e.g."), not a stop.
-                        and not ((pl.text.rstrip()[-1:] or "") in (".", "!", "?", ":", ";")
-                                 and (pl.bbox[2] - pl.bbox[0]) < fill_short(band_w))
+                        and not (
+                            (pl.text.rstrip()[-1:] or "") in (".", "!", "?", ":", ";")
+                            and (pl.bbox[2] - pl.bbox[0]) < fill_short(band_w)
+                        )
                     )
                     if frag_head:
                         cblock.lines.extend(block.lines)
@@ -2021,8 +2200,7 @@ def _coalesce_formula_blocks(layout: PageLayout) -> None:
     gate still decides equation vs labels; caption stacks ('5N' over
     art, bullet lists) never qualify.
     """
-    figs = [b.bbox for b in layout.blocks_in_order()
-            if b.kind == BlockKind.FIGURE]
+    figs = [b.bbox for b in layout.blocks_in_order() if b.kind == BlockKind.FIGURE]
     for block in layout.blocks_in_order():
         if block.kind != BlockKind.PROSE or len(block.lines) < 2:
             continue
@@ -2033,14 +2211,15 @@ def _coalesce_formula_blocks(layout: PageLayout) -> None:
         if any(_is_sentence(ln.text) for ln in block.lines):
             continue
         if not any(
-            ln.is_display_math or ln.symbol_ink
-            or MATH_HINT_RE.search(ln.text) or _looks_like_math(ln.text.strip())
+            ln.is_display_math
+            or ln.symbol_ink
+            or MATH_HINT_RE.search(ln.text)
+            or _looks_like_math(ln.text.strip())
             for ln in block.lines
         ):
             continue
         if any(
-            any(_overlap(ln.bbox, fb) > ART_OVERLAP_RATIO for fb in figs)
-            for ln in block.lines
+            any(_overlap(ln.bbox, fb) > ART_OVERLAP_RATIO for fb in figs) for ln in block.lines
         ):
             continue
         for ln in block.lines:
@@ -2069,12 +2248,14 @@ def _coalesce_same_y_row_shards_grid(layout):
             _looks_like_math,
             _overlap,
         )
+
         if _is_sentence(ln.text):
             continue
         if any(_overlap(ln.bbox, fb) > ART_OVERLAP_RATIO for fb in figs):
             continue
         shards.append((b, ln))
     from collections import defaultdict
+
     by_grid = defaultdict(list)
     for b, ln in shards:
         by_grid[int(getattr(ln, "grid_row", -1))].append((b, ln))
@@ -2086,13 +2267,24 @@ def _coalesce_same_y_row_shards_grid(layout):
             continue
         if not any("=" in (ln.text or "") for _, ln in group):
             continue
-        if sum(1 for _, ln in group if ln.symbol_ink or MATH_HINT_RE.search(ln.text or "") or _looks_like_math(ln.text.strip()) or "=" in (ln.text or "")) < 2:
+        if (
+            sum(
+                1
+                for _, ln in group
+                if ln.symbol_ink
+                or MATH_HINT_RE.search(ln.text or "")
+                or _looks_like_math(ln.text.strip())
+                or "=" in (ln.text or "")
+            )
+            < 2
+        ):
             continue
         if sum(1 for _, ln in group if _has_operands_both_sides(ln.text or "")) >= 2:
             continue
         for ob, oln in group:
             oln.is_display_math = True
             oln.symbol_ink = True
+
 
 def _strip_display_head(ln) -> tuple | None:
     """Split leading prose + trailing coda off a display-math line.
@@ -2142,7 +2334,7 @@ def _strip_display_head(ln) -> tuple | None:
         j -= 1
     if i == 0 or j < i:
         return None
-    head, run, tail = spans[:i], spans[i:j + 1], spans[j + 1:]
+    head, run, tail = spans[:i], spans[i : j + 1], spans[j + 1 :]
     head_text = "".join(s.text for s in head)
     if len(re.findall(r"[A-Za-z]{2,}", head_text)) < 2:
         return None
@@ -2150,8 +2342,7 @@ def _strip_display_head(ln) -> tuple | None:
         return None
     tail_text = "".join(s.text for s in tail)
     if tail_text.strip() and (
-        _RELATION_RE.search(tail_text)
-        or len(re.findall(r"[A-Za-z]{2,}", tail_text)) > 2
+        _RELATION_RE.search(tail_text) or len(re.findall(r"[A-Za-z]{2,}", tail_text)) > 2
     ):
         return None
     run_text = "".join(s.text for s in run)
@@ -2169,13 +2360,17 @@ def _strip_display_head(ln) -> tuple | None:
         if not ss:
             return None
         xs = [s.bbox[0] for s in ss] + [s.bbox[2] for s in ss]
-        return _Line(spans=list(ss), bbox=(min(xs), y0, max(xs), y1),
-                     bullet="none", is_display_math=bool(math),
-                     symbol_ink=ln.symbol_ink,
-                     reading_index=ln.reading_index,
-                     stream_index=ln.stream_index,
-                     grid_col=int(getattr(ln, "grid_col", -1)),
-                     grid_row=int(getattr(ln, "grid_row", -1)))
+        return _Line(
+            spans=list(ss),
+            bbox=(min(xs), y0, max(xs), y1),
+            bullet="none",
+            is_display_math=bool(math),
+            symbol_ink=ln.symbol_ink,
+            reading_index=ln.reading_index,
+            stream_index=ln.stream_index,
+            grid_col=int(getattr(ln, "grid_col", -1)),
+            grid_row=int(getattr(ln, "grid_row", -1)),
+        )
 
     return _mk(head, False), _mk(run, True), _mk(tail, False)
 
@@ -2220,9 +2415,13 @@ def _reclaim_row_fragments(layout: PageLayout) -> None:
                 best = None
                 for ocol in layout.columns:
                     for ob in ocol.blocks:
-                        if ob.kind in (BlockKind.FIGURE, BlockKind.TABLE,
-                                      BlockKind.HEADING, BlockKind.MATRIXED_GROUP,
-                                      BlockKind.LINED_FIELD_GROUP):
+                        if ob.kind in (
+                            BlockKind.FIGURE,
+                            BlockKind.TABLE,
+                            BlockKind.HEADING,
+                            BlockKind.MATRIXED_GROUP,
+                            BlockKind.LINED_FIELD_GROUP,
+                        ):
                             continue
                         for ln in ob.lines:
                             if ln is frag or not ln.is_display_math:
@@ -2234,19 +2433,19 @@ def _reclaim_row_fragments(layout: PageLayout) -> None:
                             if _gc1 >= 0 and _gc2 >= 0 and _gc1 != _gc2:
                                 continue
                             _h = max(ln.bbox[3] - ln.bbox[1], 0.1)
-                            _yov = (min(frag.bbox[3], ln.bbox[3])
-                                    - max(frag.bbox[1], ln.bbox[1]))
+                            _yov = min(frag.bbox[3], ln.bbox[3]) - max(frag.bbox[1], ln.bbox[1])
                             if _yov <= frag_overlap(min(_fh, _h)):
                                 continue
-                            _ov = (min(frag.bbox[2], ln.bbox[2])
-                                   - max(frag.bbox[0], ln.bbox[0]))
+                            _ov = min(frag.bbox[2], ln.bbox[2]) - max(frag.bbox[0], ln.bbox[0])
                             _fw = max(frag.bbox[2] - frag.bbox[0], 0.1)
                             if _ov >= frag_overlap(_fw):
                                 _score = 0.0
                             else:
-                                _gap = (ln.bbox[0] - frag.bbox[2]
-                                        if frag.bbox[0] >= ln.bbox[0]
-                                        else frag.bbox[0] - ln.bbox[2])
+                                _gap = (
+                                    ln.bbox[0] - frag.bbox[2]
+                                    if frag.bbox[0] >= ln.bbox[0]
+                                    else frag.bbox[0] - ln.bbox[2]
+                                )
                                 if _gap < 0 or _gap > frag_overlap(max(_fh, _h)):
                                     continue
                                 _score = _gap
@@ -2283,9 +2482,11 @@ def _reclaim_row_fragments(layout: PageLayout) -> None:
                         if _iw <= 0 or _ih <= 0:
                             continue
                         _ha = max(_hx1 - _hx0, 0.0) * max(_hy1 - _hy0, 0.0)
-                        if (_sa > 0
+                        if (
+                            _sa > 0
                             and _ha > 0
-                            and (_iw * _ih) >= LABEL_DEEP_COVER_FRAC * min(_sa, _ha)):
+                            and (_iw * _ih) >= LABEL_DEEP_COVER_FRAC * min(_sa, _ha)
+                        ):
                             _dup = True
                             break
                     if not _dup:
@@ -2297,27 +2498,31 @@ def _reclaim_row_fragments(layout: PageLayout) -> None:
                 if len(_rtext.strip()) > WORD_REMAINDER_MAX_LEN or _RELATION_RE.search(_rtext):
                     continue
                 _hmed = _line_med_size(host_line)
-                if any(re.fullmatch(r"[A-Za-z]{3,}", (s.text or "").strip() or " ")
-                        and (s.size or 0) > frag_small(_hmed or 0.0)
-                        for s in _keep if (s.text or "").strip()):
+                if any(
+                    re.fullmatch(r"[A-Za-z]{3,}", (s.text or "").strip() or " ")
+                    and (s.size or 0) > frag_small(_hmed or 0.0)
+                    for s in _keep
+                    if (s.text or "").strip()
+                ):
                     continue  # word remainders never move
                 for s in _keep:
                     k = len(host_line.spans)
                     _tol = span_order_tol(max(getattr(s, "size", 0) or 0.0, 1.0))
-                    while (k > 0 and host_line.spans[k - 1].bbox[0]
-                           > s.bbox[0] + _tol):
+                    while k > 0 and host_line.spans[k - 1].bbox[0] > s.bbox[0] + _tol:
                         k -= 1
                     host_line.spans.insert(k, s)
                 host_line.bbox = (
                     min(host_line.bbox[0], frag.bbox[0]),
                     min(host_line.bbox[1], frag.bbox[1]),
                     max(host_line.bbox[2], frag.bbox[2]),
-                    max(host_line.bbox[3], frag.bbox[3]))
+                    max(host_line.bbox[3], frag.bbox[3]),
+                )
                 host_block.bbox = (
                     min(host_block.bbox[0], block.bbox[0]),
                     min(host_block.bbox[1], block.bbox[1]),
                     max(host_block.bbox[2], block.bbox[2]),
-                    max(host_block.bbox[3], block.bbox[3]))
+                    max(host_block.bbox[3], block.bbox[3]),
+                )
                 block.lines.remove(frag)
 
 
@@ -2334,11 +2539,17 @@ def _split_math_anchors(layout: PageLayout) -> None:
     False alarms (anchor with no math ink around it) dissolve.
     """
     import re as _re
+
     _anchor = _re.compile(r"[=≠≤≥≈∝+\-−×÷*/→]")
     for col in layout.columns:
         for block in col.blocks:
-            if block.kind in (BlockKind.FIGURE, BlockKind.TABLE, BlockKind.HEADING,
-                                BlockKind.MATRIXED_GROUP, BlockKind.LINED_FIELD_GROUP):
+            if block.kind in (
+                BlockKind.FIGURE,
+                BlockKind.TABLE,
+                BlockKind.HEADING,
+                BlockKind.MATRIXED_GROUP,
+                BlockKind.LINED_FIELD_GROUP,
+            ):
                 continue
             new_lines: list = []
             for ln in list(block.lines):
@@ -2420,11 +2631,16 @@ def _split_math_anchors(layout: PageLayout) -> None:
                         if _core(hi + 1):
                             hi += 1
                             continue
-                        if len(bare) == 1 and bare.isalpha() and hi + 2 < len(spans) and _core(hi + 2):
+                        if (
+                            len(bare) == 1
+                            and bare.isalpha()
+                            and hi + 2 < len(spans)
+                            and _core(hi + 2)
+                        ):
                             hi += 1
                             continue
                         break
-                    run = spans[lo:hi + 1]
+                    run = spans[lo : hi + 1]
                     run_text = "".join(s.text for s in run)
                     if not _RELATION_RE.search(run_text):
                         continue
@@ -2438,26 +2654,32 @@ def _split_math_anchors(layout: PageLayout) -> None:
                     # ('p=mv is linear ...', 'Ug=mgh, is useful ...') stay
                     # inline — splitting them shatters narration into
                     # display equations plus fragments.
-                    tail = spans[hi + 1:]
+                    tail = spans[hi + 1 :]
                     if tail and _re.search(r"[A-Za-z0-9]", "".join(s.text for s in tail)):
                         continue
                     # Split: head | math run | tail.
                     from learning_platform.pipeline.document.models import Line as _Line
+
                     y0, y1 = ln.bbox[1], ln.bbox[3]
+
                     def _mk(ss, math: bool):
                         if not ss:
                             return None
                         xs = [s.bbox[0] for s in ss] + [s.bbox[2] for s in ss]
-                        nl = _Line(spans=list(ss), bbox=(min(xs), y0, max(xs), y1),
-                                  bullet="none" if math else ln.bullet,
-                                  is_display_math=bool(math),
-                                  symbol_ink=ln.symbol_ink,
-                                  reading_index=ln.reading_index,
-                                  stream_index=ln.stream_index,
-                                  grid_col=int(getattr(ln, "grid_col", -1)),
-                                  grid_row=int(getattr(ln, "grid_row", -1)))
+                        nl = _Line(
+                            spans=list(ss),
+                            bbox=(min(xs), y0, max(xs), y1),
+                            bullet="none" if math else ln.bullet,
+                            is_display_math=bool(math),
+                            symbol_ink=ln.symbol_ink,
+                            reading_index=ln.reading_index,
+                            stream_index=ln.stream_index,
+                            grid_col=int(getattr(ln, "grid_col", -1)),
+                            grid_row=int(getattr(ln, "grid_row", -1)),
+                        )
                         return nl
-                    head, tail = spans[:lo], spans[hi + 1:]
+
+                    head, tail = spans[:lo], spans[hi + 1 :]
                     # Head keeps prose only when it holds words; stray
                     # markers/operators ride with the math.
                     if head and not _re.search(r"[A-Za-z0-9]", "".join(s.text for s in head)):
@@ -2476,8 +2698,7 @@ def _split_math_anchors(layout: PageLayout) -> None:
                     elif tail:
                         tail_text = "".join(s.text for s in tail)
                         if tail_text.strip() and all(
-                            ch in ")]}.,;:!?\"'’‘" or not ch.strip()
-                            for ch in tail_text
+                            ch in ")]}.,;:!?\"'’‘" or not ch.strip() for ch in tail_text
                         ):
                             # Closer-only coda ('.)', ',') splits off as its
                             # own prose line so the equation latex stays
@@ -2531,9 +2752,18 @@ def _merge_math_groups(layout: PageLayout, table_regions: list | None = None) ->
         except (TypeError, ValueError):
             continue
     row_bands = _table_row_bands(table_regions)
-    cand_blocks = [b for b in layout.blocks_in_order()
-                   if b.kind not in (BlockKind.FIGURE, BlockKind.TABLE, BlockKind.HEADING,
-                                        BlockKind.MATRIXED_GROUP, BlockKind.LINED_FIELD_GROUP)]
+    cand_blocks = [
+        b
+        for b in layout.blocks_in_order()
+        if b.kind
+        not in (
+            BlockKind.FIGURE,
+            BlockKind.TABLE,
+            BlockKind.HEADING,
+            BlockKind.MATRIXED_GROUP,
+            BlockKind.LINED_FIELD_GROUP,
+        )
+    ]
     items: list = []  # (block, line)
     for b in cand_blocks:
         for ln in b.lines:
@@ -2543,8 +2773,7 @@ def _merge_math_groups(layout: PageLayout, table_regions: list | None = None) ->
                 items.append((b, ln))
     if not items:
         return
-    med_h = _median_line_height([ln for _, ln in items],
-                            getattr(layout, "doc_units", None))
+    med_h = _median_line_height([ln for _, ln in items], getattr(layout, "doc_units", None))
     # Keep-cluster admission (defense when flags fail): relation-less prose
     # fragments carrying a segment keep-cluster id rejoin their equation
     # ('2mv2' under 'K=' when the payload line missed every math gate).
@@ -2562,8 +2791,9 @@ def _merge_math_groups(layout: PageLayout, table_regions: list | None = None) ->
     for _b in cand_blocks:
         for _ln in _b.lines:
             if _RELATION_RE.search(_ln.text or ""):
-                _row_rel[(int(getattr(_ln, "grid_col", -1)),
-                          int(getattr(_ln, "grid_row", -1)))] = True
+                _row_rel[
+                    (int(getattr(_ln, "grid_col", -1)), int(getattr(_ln, "grid_row", -1)))
+                ] = True
     for b in cand_blocks:
         for ln in b.lines:
             if ln.bullet != "none" or ln.is_display_math:
@@ -2575,11 +2805,13 @@ def _merge_math_groups(layout: PageLayout, table_regions: list | None = None) ->
                 continue
             if not _is_equation_fragment(ln):
                 continue
-            if not any(int(getattr(mln, "keep_cluster", -1)) == kc
-                       and max(mln.bbox[0] - ln.bbox[2],
-                               ln.bbox[0] - mln.bbox[2]) <= cluster_x_prox(med_h)
-                       and _grid_union_ok(mln, ln, _row_rel)
-                       for _, mln in math_items):
+            if not any(
+                int(getattr(mln, "keep_cluster", -1)) == kc
+                and max(mln.bbox[0] - ln.bbox[2], ln.bbox[0] - mln.bbox[2])
+                <= cluster_x_prox(med_h)
+                and _grid_union_ok(mln, ln, _row_rel)
+                for _, mln in math_items
+            ):
                 continue
             items.append((b, ln))
             frag_ids.add(id(ln))
@@ -2624,8 +2856,8 @@ def _merge_math_groups(layout: PageLayout, table_regions: list | None = None) ->
         if 0.0 <= gap <= math_stack_gap(med_h):
             return True
         if gap <= math_op_gap(med_h) and (
-                _OPERATOR_EDGE_RE.search(_strip_text(a))
-                or _OPERATOR_START_RE.search(_strip_text(b))):
+            _OPERATOR_EDGE_RE.search(_strip_text(a)) or _OPERATOR_START_RE.search(_strip_text(b))
+        ):
             return True
         return False
 
@@ -2651,9 +2883,7 @@ def _merge_math_groups(layout: PageLayout, table_regions: list | None = None) ->
             # grid placement + relative gaps, math ink only); legacy
             # band/stacked re-derivation covers unclustered lines only.
             ka, kc = int(getattr(a, "keep_cluster", -1)), int(getattr(c, "keep_cluster", -1))
-            if ka >= 0 and ka == kc:
-                union(i, j)
-            elif band(a, c) or stacked(bi is bj, lo, hi):
+            if ka >= 0 and ka == kc or band(a, c) or stacked(bi is bj, lo, hi):
                 union(i, j)
     groups: dict = {}
     for i in range(len(items)):
@@ -2693,11 +2923,14 @@ def _merge_math_groups(layout: PageLayout, table_regions: list | None = None) ->
                 # split point, however complete it looks alone. Split only
                 # when both sides are complete equations AND the new row
                 # opens with an operand (genuinely stacked statements).
-                rest_opens_op = bool(_LEADING_OP_RE.match(
-                    _strip_text(cur).lstrip()))
-                if (_RELATION_RE.search(acc_text) and _has_operands_both_sides(acc_text)
-                        and _RELATION_RE.search(rest_text) and _has_operands_both_sides(rest_text)
-                        and not rest_opens_op):
+                rest_opens_op = bool(_LEADING_OP_RE.match(_strip_text(cur).lstrip()))
+                if (
+                    _RELATION_RE.search(acc_text)
+                    and _has_operands_both_sides(acc_text)
+                    and _RELATION_RE.search(rest_text)
+                    and _has_operands_both_sides(rest_text)
+                    and not rest_opens_op
+                ):
                     runs.append([i])
                     acc = [i]
                     continue
@@ -2711,8 +2944,7 @@ def _merge_math_groups(layout: PageLayout, table_regions: list | None = None) ->
             # punctuation ('ave.') must not sentence-kill the run the way
             # a narrating sentence ('no y-intercept (b = 0).') kills its own
             # single-line run. Frags still ride into the equation.
-            core = "\n".join(ln.text for _, ln in run_lines
-                             if id(ln) not in frag_ids)
+            core = "\n".join(ln.text for _, ln in run_lines if id(ln) not in frag_ids)
             judge = _judge_text(core if core.strip() else joined)
             # Visual-order second opinion: extraction can strand a row's
             # head after its tail ('v_ave.' lands right of '= vo + v'),
@@ -2723,16 +2955,24 @@ def _merge_math_groups(layout: PageLayout, table_regions: list | None = None) ->
             # exactly as before — strictly additive, never a demotion.
             _xcore = "\n".join(
                 "".join(s.text for s in sorted(ln.spans, key=lambda s: s.bbox[0]))
-                for _, ln in run_lines if id(ln) not in frag_ids)
+                for _, ln in run_lines
+                if id(ln) not in frag_ids
+            )
             if not _xcore.strip():
                 _xcore = "\n".join(
                     "".join(s.text for s in sorted(ln.spans, key=lambda s: s.bbox[0]))
-                    for _, ln in run_lines)
+                    for _, ln in run_lines
+                )
             xjudge = _judge_text(_xcore)
-            if ((_RELATION_RE.search(judge) and _has_operands_both_sides(judge)
-                    and not _is_sentence(judge))
-                    or (_RELATION_RE.search(xjudge) and _has_operands_both_sides(xjudge)
-                        and not _is_sentence(xjudge))):
+            if (
+                _RELATION_RE.search(judge)
+                and _has_operands_both_sides(judge)
+                and not _is_sentence(judge)
+            ) or (
+                _RELATION_RE.search(xjudge)
+                and _has_operands_both_sides(xjudge)
+                and not _is_sentence(xjudge)
+            ):
                 first_b, first_ln = run_lines[0]
                 # Positional interleave: shard lines overlap the host in
                 # x, so line-append order strands subscripts at the tail.
@@ -2782,21 +3022,29 @@ def _merge_math_groups(layout: PageLayout, table_regions: list | None = None) ->
                         break
                     _si = len(spans) - 1
                     _has_matched = any(
-                        (_si, _ci) in _matched
-                        for _ci, _ch in enumerate(t) if _ch in ")]}")
+                        (_si, _ci) in _matched for _ci, _ch in enumerate(t) if _ch in ")]}"
+                    )
                     if _has_matched:
                         break  # matched closer: math, not coda
                     coda.insert(0, spans.pop())
                 if spans:
                     xs = [s.bbox[0] for s in spans] + [s.bbox[2] for s in spans]
                     x0, x1 = min(xs), max(xs)
-                nl = Line(spans=spans, bbox=(x0, y0, x1, y1),
-                          bullet="none", is_display_math=True,
-                          grid_col=int(getattr(first_ln, "grid_col", -1)),
-                          grid_row=int(getattr(first_ln, "grid_row", -1)),
-                          bars=sorted({tuple(float(v) for v in b)
-                                       for _, ln in run_lines
-                                       for b in getattr(ln, "bars", []) or []}))
+                nl = Line(
+                    spans=spans,
+                    bbox=(x0, y0, x1, y1),
+                    bullet="none",
+                    is_display_math=True,
+                    grid_col=int(getattr(first_ln, "grid_col", -1)),
+                    grid_row=int(getattr(first_ln, "grid_row", -1)),
+                    bars=sorted(
+                        {
+                            tuple(float(v) for v in b)
+                            for _, ln in run_lines
+                            for b in getattr(ln, "bars", []) or []
+                        }
+                    ),
+                )
                 if any(id(ln) in frag_ids for _, ln in run_lines):
                     nl.reorder_reason = "grid_fallback"
                 first_b.lines[first_b.lines.index(first_ln)] = nl
@@ -2807,30 +3055,38 @@ def _merge_math_groups(layout: PageLayout, table_regions: list | None = None) ->
                     # (kind finalizes on all-lines-math) and swallow the
                     # equation into a paragraph node.
                     from learning_platform.pipeline.document.models import Block as _Block
+
                     cxs = [s.bbox[0] for s in coda] + [s.bbox[2] for s in coda]
                     tail_ln = Line(
-                        spans=coda, bbox=(min(cxs), y0, max(cxs), y1),
-                        bullet="none", is_display_math=False,
+                        spans=coda,
+                        bbox=(min(cxs), y0, max(cxs), y1),
+                        bullet="none",
+                        is_display_math=False,
                         symbol_ink=first_ln.symbol_ink,
                         reading_index=first_ln.reading_index,
                         stream_index=first_ln.stream_index,
                         grid_col=int(getattr(first_ln, "grid_col", -1)),
-                        grid_row=int(getattr(first_ln, "grid_row", -1)))
+                        grid_row=int(getattr(first_ln, "grid_row", -1)),
+                    )
                     tail_block = _Block(
-                        kind=BlockKind.PROSE, lines=[tail_ln],
+                        kind=BlockKind.PROSE,
+                        lines=[tail_ln],
                         bbox=tuple(tail_ln.bbox),
-                        grid_col=tail_ln.grid_col, grid_row0=tail_ln.grid_row,
+                        grid_col=tail_ln.grid_col,
+                        grid_row0=tail_ln.grid_row,
                         grid_row1=tail_ln.grid_row,
-                        role_confidence=first_b.role_confidence)
+                        role_confidence=first_b.role_confidence,
+                    )
                     for _col in layout.columns:
                         if first_b in _col.blocks:
-                            _col.blocks.insert(
-                                _col.blocks.index(first_b) + 1, tail_block)
+                            _col.blocks.insert(_col.blocks.index(first_b) + 1, tail_block)
                             break
                     touched.add(id(first_b))
                 first_b.bbox = (
-                    min(first_b.bbox[0], x0), min(first_b.bbox[1], y0),
-                    max(first_b.bbox[2], x1), max(first_b.bbox[3], y1),
+                    min(first_b.bbox[0], x0),
+                    min(first_b.bbox[1], y0),
+                    max(first_b.bbox[2], x1),
+                    max(first_b.bbox[3], y1),
                 )
                 touched.add(id(first_b))
                 for ob, oln in run_lines[1:]:
@@ -2843,12 +3099,12 @@ def _merge_math_groups(layout: PageLayout, table_regions: list | None = None) ->
     for b in layout.blocks_in_order():
         if id(b) not in touched:
             continue
-        if b.kind == BlockKind.EQUATION_SET and not all(
-            ln.is_display_math for ln in b.lines
-        ):
-            b.kind = BlockKind.BULLET_LIST if any(
-                ln.bullet != "none" for ln in b.lines
-            ) else BlockKind.PROSE
+        if b.kind == BlockKind.EQUATION_SET and not all(ln.is_display_math for ln in b.lines):
+            b.kind = (
+                BlockKind.BULLET_LIST
+                if any(ln.bullet != "none" for ln in b.lines)
+                else BlockKind.PROSE
+            )
 
 
 def _segregate_chrome(layout: PageLayout) -> None:
@@ -2865,7 +3121,8 @@ def _segregate_chrome(layout: PageLayout) -> None:
     census = getattr(layout, "census", None)
     roles = (census.band_roles if census is not None else []) or []
     rail_ranges = [
-        (col.x0, col.x1) for i, col in enumerate(layout.columns)
+        (col.x0, col.x1)
+        for i, col in enumerate(layout.columns)
         if i < len(roles) and roles[i] == "rail"
     ]
     # Rail density gate: margin furniture is sparse (a handful of stub
@@ -2876,8 +3133,12 @@ def _segregate_chrome(layout: PageLayout) -> None:
     rail_ok = []
     _rail_tol = detect_merge_tol(layout.width or DEGENERATE_PAGE_W_PT)
     for x0, x1 in rail_ranges:
-        n = sum(1 for b in layout.blocks_in_order() for ln in b.lines
-                if x0 - _rail_tol <= ln.bbox[0] <= x1 + _rail_tol)
+        n = sum(
+            1
+            for b in layout.blocks_in_order()
+            for ln in b.lines
+            if x0 - _rail_tol <= ln.bbox[0] <= x1 + _rail_tol
+        )
         rail_ok.append(n <= RAIL_DENSE_MAX_LINES)
 
     def section_of(ln) -> str | None:
@@ -2887,7 +3148,13 @@ def _segregate_chrome(layout: PageLayout) -> None:
             # Title rescue still applies: a bold/oversize title is not repeating header
             try:
                 _sizes = [s.size for s in ln.spans if s.text.strip() and s.size > 0]
-                _med = sorted(s.size for b in layout.blocks_in_order() for l in b.lines for s in l.spans if s.size > 0)
+                _med = sorted(
+                    s.size
+                    for b in layout.blocks_in_order()
+                    for l in b.lines
+                    for s in l.spans
+                    if s.size > 0
+                )
                 _med = _med[len(_med) // 2] if _med else 0.0
                 _all_bold = bool(_sizes) and all(s.is_bold for s in ln.spans if s.text.strip())
                 _big = bool(_med) and max(_sizes) > rejoin_heading_size(_med)
@@ -2906,7 +3173,13 @@ def _segregate_chrome(layout: PageLayout) -> None:
         # oversize relative to the page's own median. Never stash those.
         try:
             _sizes = [s.size for s in ln.spans if s.text.strip() and s.size > 0]
-            _med = sorted(s.size for b in layout.blocks_in_order() for l in b.lines for s in l.spans if s.size > 0)
+            _med = sorted(
+                s.size
+                for b in layout.blocks_in_order()
+                for l in b.lines
+                for s in l.spans
+                if s.size > 0
+            )
             _med = _med[len(_med) // 2] if _med else 0.0
             _all_bold = bool(_sizes) and all(s.is_bold for s in ln.spans if s.text.strip())
             _big = bool(_med) and max(_sizes) > rejoin_heading_size(_med)
@@ -2927,11 +3200,14 @@ def _segregate_chrome(layout: PageLayout) -> None:
         # headings/math/bullets/long lines already excluded above.
         if y1 > _ph - margin_band(_ph) and len(t) < MARGIN_NOTE_MAX_LEN:
             try:
-                _sizes = [s.size for s in ln.spans
-                          if s.text.strip() and s.size > 0]
-                _med = sorted(s.size for b in layout.blocks_in_order()
-                              for l in b.lines for s in l.spans
-                              if s.size > 0)
+                _sizes = [s.size for s in ln.spans if s.text.strip() and s.size > 0]
+                _med = sorted(
+                    s.size
+                    for b in layout.blocks_in_order()
+                    for l in b.lines
+                    for s in l.spans
+                    if s.size > 0
+                )
                 _med = _med[len(_med) // 2] if _med else 0.0
                 if _sizes and _med and max(_sizes) < _med:
                     return "footer"
@@ -2945,18 +3221,23 @@ def _segregate_chrome(layout: PageLayout) -> None:
         # are content columns (density gate above), never furniture.
         if rail_ranges:
             _tol = detect_merge_tol(layout.width or DEGENERATE_PAGE_W_PT)
-            if (len(t) < MARGIN_NOTE_MAX_LEN
-            and any(ok
-            and x0 - _tol <= ln.bbox[0] <= x1 + _tol
-                                    for ok, (x0, x1) in zip(rail_ok, rail_ranges))):
+            if len(t) < MARGIN_NOTE_MAX_LEN and any(
+                ok and x0 - _tol <= ln.bbox[0] <= x1 + _tol
+                for ok, (x0, x1) in zip(rail_ok, rail_ranges)
+            ):
                 return "rail"
         return None
 
     chrome: dict[str, list] = {"header": [], "footer": [], "rail": []}
     for b in layout.blocks_in_order():
-        if b.kind in (BlockKind.FIGURE, BlockKind.TABLE, BlockKind.HEADING,
-                      BlockKind.BULLET_LIST, BlockKind.MATRIXED_GROUP,
-                      BlockKind.LINED_FIELD_GROUP):
+        if b.kind in (
+            BlockKind.FIGURE,
+            BlockKind.TABLE,
+            BlockKind.HEADING,
+            BlockKind.BULLET_LIST,
+            BlockKind.MATRIXED_GROUP,
+            BlockKind.LINED_FIELD_GROUP,
+        ):
             continue
         keep = []
         for ln in b.lines:
@@ -2974,9 +3255,15 @@ def _segregate_chrome(layout: PageLayout) -> None:
         y0 = min(ln.bbox[1] for ln in lines)
         x1 = max(ln.bbox[2] for ln in lines)
         y1 = max(ln.bbox[3] for ln in lines)
-        layout.chrome.append(Block(kind=BlockKind.PROSE, lines=list(lines),
-                                   bbox=(x0, y0, x1, y1), section=sec,
-                                   role_confidence=1.0))
+        layout.chrome.append(
+            Block(
+                kind=BlockKind.PROSE,
+                lines=list(lines),
+                bbox=(x0, y0, x1, y1),
+                section=sec,
+                role_confidence=1.0,
+            )
+        )
 
 
 def _segregate_art_chrome(layout: PageLayout) -> None:
@@ -3002,8 +3289,12 @@ def _segregate_art_chrome(layout: PageLayout) -> None:
         return
     try:
         _med = sorted(
-            s.size for b in layout.blocks_in_order() for l in b.lines
-            for s in l.spans if (s.text or "").strip() and s.size > 0)
+            s.size
+            for b in layout.blocks_in_order()
+            for l in b.lines
+            for s in l.spans
+            if (s.text or "").strip() and s.size > 0
+        )
         _med = _med[len(_med) // 2] if _med else 0.0
     except Exception:  # noqa: BLE001 — no sizes, no art chrome
         return
@@ -3017,8 +3308,12 @@ def _segregate_art_chrome(layout: PageLayout) -> None:
     for col in layout.columns:
         keep = []
         for b in col.blocks:
-            if (b.kind != BlockKind.FIGURE or b.section != "body"
-                    or (b.caption or "").strip() or (b.labels or [])):
+            if (
+                b.kind != BlockKind.FIGURE
+                or b.section != "body"
+                or (b.caption or "").strip()
+                or (b.labels or [])
+            ):
                 keep.append(b)
                 continue
             try:
@@ -3032,8 +3327,7 @@ def _segregate_art_chrome(layout: PageLayout) -> None:
             if not (in_foot or in_head):
                 keep.append(b)
                 continue
-            if (_h <= FURNITURE_ART_H_RATIO * _med
-                    or (_w > 0 and _fw >= FULL_WIDTH_FRACTION * _w)):
+            if _h <= FURNITURE_ART_H_RATIO * _med or (_w > 0 and _fw >= FULL_WIDTH_FRACTION * _w):
                 b.section = "footer" if in_foot else "header"
                 layout.chrome.append(b)
             else:
@@ -3059,8 +3353,7 @@ def _center_in_box(bb, box) -> bool:
     try:
         _cx = (float(bb[0]) + float(bb[2])) / 2.0
         _cy = (float(bb[1]) + float(bb[3])) / 2.0
-        return (float(box[0]) <= _cx <= float(box[2])
-                and float(box[1]) <= _cy <= float(box[3]))
+        return float(box[0]) <= _cx <= float(box[2]) and float(box[1]) <= _cy <= float(box[3])
     except (TypeError, ValueError, IndexError):
         return False
 
@@ -3114,11 +3407,15 @@ def _fold_table_text(layout: PageLayout, page=None, table_regions=None) -> None:
     Resolved regions may be threaded in (one detection per page); otherwise
     re-detected here.
     """
-    from learning_platform.pipeline.document.tables import assign_cells, find_table_regions, spanning_rows, tall_cell_spans
+    from learning_platform.pipeline.document.tables import (
+        assign_cells,
+        find_table_regions,
+        spanning_rows,
+        tall_cell_spans,
+    )
 
     tables = [
-        b for b in layout.blocks_in_order()
-        if b.kind == BlockKind.TABLE and b.table_rows > 0
+        b for b in layout.blocks_in_order() if b.kind == BlockKind.TABLE and b.table_rows > 0
     ]
     if not tables or page is None:
         return
@@ -3130,15 +3427,25 @@ def _fold_table_text(layout: PageLayout, page=None, table_regions=None) -> None:
             ix0, iy0 = max(t.bbox[0], rb[0]), max(t.bbox[1], rb[1])
             ix1, iy1 = min(t.bbox[2], rb[2]), min(t.bbox[3], rb[3])
             inter = max(ix1 - ix0, 0.0) * max(iy1 - iy0, 0.0)
-            ua = (t.bbox[2] - t.bbox[0]) * (t.bbox[3] - t.bbox[1]) + \
-                 (rb[2] - rb[0]) * (rb[3] - rb[1]) - inter
+            ua = (
+                (t.bbox[2] - t.bbox[0]) * (t.bbox[3] - t.bbox[1])
+                + (rb[2] - rb[0]) * (rb[3] - rb[1])
+                - inter
+            )
             if ua > 0 and inter / ua > DEDUPE_IOU_FRAC:
                 reg = r
                 break
         if reg is None:
             continue
         _flow_lines = [
-            ln for b in layout.blocks_in_order() if b.kind not in (BlockKind.TABLE, BlockKind.LINED_FIELD_GROUP, getattr(BlockKind, "MATRIXED_GROUP", "matrixed-group"))
+            ln
+            for b in layout.blocks_in_order()
+            if b.kind
+            not in (
+                BlockKind.TABLE,
+                BlockKind.LINED_FIELD_GROUP,
+                getattr(BlockKind, "MATRIXED_GROUP", "matrixed-group"),
+            )
             for ln in b.lines or []
         ]  # LINED_FIELD_GROUP has no re lattice — never fold into TABLE; TABLE is re lattice only
         # Fold admission (compare-driven): a line belongs to the table
@@ -3156,24 +3463,25 @@ def _fold_table_text(layout: PageLayout, page=None, table_regions=None) -> None:
         # fenced ink, recorded as overflow, never lost.
         _fold_box = tuple(float(v) for v in t.bbox)
         while True:
+
             def _grow_out(_ln) -> bool:
                 try:
                     _bb = tuple(float(v) for v in _ln.bbox)
-                except (TypeError, ValueError, IndexError,
-                        AttributeError):
+                except (TypeError, ValueError, IndexError, AttributeError):
                     return True  # unscored: the grower skips it safely
                 return not _center_in_box(_bb, _fold_box)
+
             try:
-                _grow_cands = [ln for ln in _flow_lines
-                               if _grow_out(ln)]
+                _grow_cands = [ln for ln in _flow_lines if _grow_out(ln)]
             except (TypeError, AttributeError):
                 _grow_cands = list(_flow_lines)
-            _grown = _expand_box_for_withheld(
-                _fold_box, _grow_cands, TABLE_LINE_COVER_FRAC)
+            _grown = _expand_box_for_withheld(_fold_box, _grow_cands, TABLE_LINE_COVER_FRAC)
             try:
-                _same = (len(_grown) == 4 and len(_fold_box) == 4
-                         and all(abs(float(a) - float(b)) <= 0.0
-                                 for a, b in zip(_grown, _fold_box)))
+                _same = (
+                    len(_grown) == 4
+                    and len(_fold_box) == 4
+                    and all(abs(float(a) - float(b)) <= 0.0 for a, b in zip(_grown, _fold_box))
+                )
             except (TypeError, ValueError):
                 _same = True
             _fold_box = tuple(float(v) for v in _grown)
@@ -3184,6 +3492,7 @@ def _fold_table_text(layout: PageLayout, page=None, table_regions=None) -> None:
                 t.bbox = _fold_box
             except Exception:  # noqa: BLE001 — extent stays as detected
                 pass
+
         def _admit(_ln) -> bool:
             try:
                 _bb = tuple(float(v) for v in _ln.bbox)
@@ -3194,8 +3503,7 @@ def _fold_table_text(layout: PageLayout, page=None, table_regions=None) -> None:
             if _center_in_box(_bb, _fold_box):
                 return True
             try:
-                return _overlap(_bb, tuple(float(v) for v in _fold_box)) \
-                    > TABLE_LINE_COVER_FRAC
+                return _overlap(_bb, tuple(float(v) for v in _fold_box)) > TABLE_LINE_COVER_FRAC
             except Exception:  # noqa: BLE001 — unscored line stays out
                 return False
 
@@ -3220,8 +3528,7 @@ def _fold_table_text(layout: PageLayout, page=None, table_regions=None) -> None:
         # divider across the column spans down (record-only; the grid,
         # the fenced lines, and the ledger census stand unchanged).
         try:
-            t.table_cell_rowspans = tall_cell_spans(
-                reg.get("table"), grid, line_grid, page)
+            t.table_cell_rowspans = tall_cell_spans(reg.get("table"), grid, line_grid, page)
         except Exception:  # noqa: BLE001 — no spans, lattice stands
             t.table_cell_rowspans = []
         # Fenced lines ride the block: per-cell Line lists (same shape as
@@ -3241,8 +3548,7 @@ def _fold_table_text(layout: PageLayout, page=None, table_regions=None) -> None:
                 for value in _header_values
             )
             _header_complete = (
-                sum(bool(value) for value in _header_values) >= 2
-                and not _indexed_data
+                sum(bool(value) for value in _header_values) >= 2 and not _indexed_data
             )
             if _title_only and _header_complete and len(line_grid) == len(grid):
                 line_grid[1] = [[] for _ in line_grid[1]]
@@ -3254,22 +3560,20 @@ def _fold_table_text(layout: PageLayout, page=None, table_regions=None) -> None:
             from learning_platform.pipeline.document.table_builder import (
                 audit_ink as _audit_ink,
             )
+
             _fold_groups: dict = {}
             _fold_boxes: dict = {}
             _fold_universe: list = []
-            _reg_rows = list((reg.get("table").rows or [])
-                             if reg.get("table") is not None else [])
+            _reg_rows = list((reg.get("table").rows or []) if reg.get("table") is not None else [])
             for _bi, _brow in enumerate(line_grid or []):
                 try:
                     _row_cells = list(_reg_rows[_bi].cells or [])
                 except (TypeError, IndexError, AttributeError):
                     _row_cells = []
                 try:
-                    _row_box = tuple(
-                        float(v) for v in _reg_rows[_bi].bbox)
+                    _row_box = tuple(float(v) for v in _reg_rows[_bi].bbox)
                     _row_box = _row_box if len(_row_box) == 4 else None
-                except (TypeError, ValueError, IndexError,
-                        AttributeError):
+                except (TypeError, ValueError, IndexError, AttributeError):
                     _row_box = None
                 for _ci, _cl in enumerate(_brow or []):
                     _addr = (_bi, _ci)
@@ -3286,7 +3590,7 @@ def _fold_table_text(layout: PageLayout, page=None, table_regions=None) -> None:
                         _cbox = None
                     if _cbox is not None:
                         _fold_boxes[_addr] = _cbox
-            for _sp in (t.table_cell_spans or []):
+            for _sp in t.table_cell_spans or []:
                 try:
                     _sr = int(_sp[0])
                 except (TypeError, ValueError, IndexError):
@@ -3305,14 +3609,12 @@ def _fold_table_text(layout: PageLayout, page=None, table_regions=None) -> None:
                     for _ln in _flow_lines:
                         try:
                             _bbw = tuple(float(v) for v in _ln.bbox)
-                        except (TypeError, ValueError, IndexError,
-                                AttributeError):
+                        except (TypeError, ValueError, IndexError, AttributeError):
                             continue
                         if len(_bbw) != 4:
                             continue
                         try:
-                            _c = _overlap(
-                                _bbw, tuple(float(v) for v in _fold_box))
+                            _c = _overlap(_bbw, tuple(float(v) for v in _fold_box))
                         except Exception:  # noqa: BLE001 — unscored
                             continue
                         if _center_in_box(_bbw, _fold_box):
@@ -3323,15 +3625,15 @@ def _fold_table_text(layout: PageLayout, page=None, table_regions=None) -> None:
                             except (TypeError, AttributeError):
                                 _wt = ""
                             _withheld.append(
-                                {"text": _wt, "bbox": list(_bbw),
-                                 "cover": round(_c, 4)})
+                                {"text": _wt, "bbox": list(_bbw), "cover": round(_c, 4)}
+                            )
                             if len(_withheld) >= 25:
                                 break
                 except Exception:  # noqa: BLE001 — withheld is best-effort
                     _withheld = []
                 _fold_rep = _audit_ink(
-                    dict(_fold_before), _fold_groups,
-                    boxes=_fold_boxes, universe=_fold_universe)
+                    dict(_fold_before), _fold_groups, boxes=_fold_boxes, universe=_fold_universe
+                )
                 _fold_rep["withheld"] = _withheld
                 # Image census with ownership: each intersecting image
                 # is homed to the cell whose box holds its center (same
@@ -3344,13 +3646,16 @@ def _fold_table_text(layout: PageLayout, page=None, table_regions=None) -> None:
                         for _im in page.get_images(full=True):
                             try:
                                 _ib = page.get_image_bbox(_im)
-                                _ix = (float(_ib.x0), float(_ib.y0),
-                                       float(_ib.x1), float(_ib.y1))
+                                _ix = (float(_ib.x0), float(_ib.y0), float(_ib.x1), float(_ib.y1))
                             except Exception:  # noqa: BLE001 — no bbox
                                 continue
                             _fb = tuple(float(v) for v in _fold_box)
-                            if not (_ix[2] < _fb[0] or _ix[0] > _fb[2]
-                                    or _ix[3] < _fb[1] or _ix[1] > _fb[3]):
+                            if not (
+                                _ix[2] < _fb[0]
+                                or _ix[0] > _fb[2]
+                                or _ix[3] < _fb[1]
+                                or _ix[1] > _fb[3]
+                            ):
                                 _img_boxes.append(_ix)
                                 if len(_img_boxes) >= 10:
                                     break
@@ -3362,8 +3667,7 @@ def _fold_table_text(layout: PageLayout, page=None, table_regions=None) -> None:
                         _cx = (_ix[0] + _ix[2]) / 2.0
                         _cy = (_ix[1] + _ix[3]) / 2.0
                         for _a, _bx in _fold_boxes.items():
-                            if _bx[0] <= _cx <= _bx[2] \
-                                    and _bx[1] <= _cy <= _bx[3]:
+                            if _bx[0] <= _cx <= _bx[2] and _bx[1] <= _cy <= _bx[3]:
                                 _owner = _a
                                 break
                         if _owner is not None:
@@ -3377,8 +3681,8 @@ def _fold_table_text(layout: PageLayout, page=None, table_regions=None) -> None:
                     except (TypeError, ValueError):
                         _owner, _adj = None, []
                     _fold_rep["images"].append(
-                        {"bbox": [round(v, 1) for v in _ix],
-                         "at": _owner, "adjacent": _adj})
+                        {"bbox": [round(v, 1) for v in _ix], "at": _owner, "adjacent": _adj}
+                    )
                 # Residue strokes: glyph-scale vector ink near fenced
                 # text (own line-height scale, never points). Ticks and
                 # ruling are long; radicals, vincula, and check-marks
@@ -3390,10 +3694,8 @@ def _fold_table_text(layout: PageLayout, page=None, table_regions=None) -> None:
                         for _ls in _fold_groups.values():
                             for _ln in _ls or []:
                                 try:
-                                    _bb = tuple(float(v)
-                                                for v in _ln.bbox)
-                                except (TypeError, ValueError,
-                                        IndexError, AttributeError):
+                                    _bb = tuple(float(v) for v in _ln.bbox)
+                                except (TypeError, ValueError, IndexError, AttributeError):
                                     continue
                                 if len(_bb) == 4 and _bb[3] > _bb[1]:
                                     _hs.append(_bb[3] - _bb[1])
@@ -3403,8 +3705,7 @@ def _fold_table_text(layout: PageLayout, page=None, table_regions=None) -> None:
                             _fb = tuple(float(v) for v in _fold_box)
                             for _dr in page.get_drawings() or []:
                                 try:
-                                    _items = list(_dr.get("items", [])
-                                                  or [])
+                                    _items = list(_dr.get("items", []) or [])
                                 except (TypeError, AttributeError):
                                     continue
                                 for _it in _items:
@@ -3415,77 +3716,60 @@ def _fold_table_text(layout: PageLayout, page=None, table_regions=None) -> None:
                                         if _it[0] == "l":
                                             _p0, _p1 = _it[1], _it[2]
                                             _sb = (
-                                                min(float(_p0.x),
-                                                    float(_p1.x)),
-                                                min(float(_p0.y),
-                                                    float(_p1.y)),
-                                                max(float(_p0.x),
-                                                    float(_p1.x)),
-                                                max(float(_p0.y),
-                                                    float(_p1.y)))
+                                                min(float(_p0.x), float(_p1.x)),
+                                                min(float(_p0.y), float(_p1.y)),
+                                                max(float(_p0.x), float(_p1.x)),
+                                                max(float(_p0.y), float(_p1.y)),
+                                            )
                                         elif _it[0] in ("c", "qu"):
                                             _pts = [
-                                                p for p in _it[1]
-                                                if hasattr(p, "x")
-                                                and hasattr(p, "y")]
-                                            _xs = [float(p.x)
-                                                   for p in _pts]
-                                            _ys = [float(p.y)
-                                                   for p in _pts]
+                                                p
+                                                for p in _it[1]
+                                                if hasattr(p, "x") and hasattr(p, "y")
+                                            ]
+                                            _xs = [float(p.x) for p in _pts]
+                                            _ys = [float(p.y) for p in _pts]
                                             if _xs and _ys:
-                                                _sb = (min(_xs),
-                                                       min(_ys),
-                                                       max(_xs),
-                                                       max(_ys))
-                                    except (TypeError, ValueError,
-                                            AttributeError):
+                                                _sb = (min(_xs), min(_ys), max(_xs), max(_ys))
+                                    except (TypeError, ValueError, AttributeError):
                                         continue
                                     if _sb is None:
                                         continue
-                                    if not ((_sb[2] - _sb[0]) < _med
-                                            and (_sb[3] - _sb[1])
-                                            < _med):
+                                    if not ((_sb[2] - _sb[0]) < _med and (_sb[3] - _sb[1]) < _med):
                                         continue
-                                    if (_sb[2] < _fb[0]
-                                            or _sb[0] > _fb[2]
-                                            or _sb[3] < _fb[1]
-                                            or _sb[1] > _fb[3]):
+                                    if (
+                                        _sb[2] < _fb[0]
+                                        or _sb[0] > _fb[2]
+                                        or _sb[3] < _fb[1]
+                                        or _sb[1] > _fb[3]
+                                    ):
                                         continue
                                     _near_addrs: list = []
                                     _near_texts: list = []
                                     for _ga, _ls in _fold_groups.items():
                                         for _ln in _ls or []:
                                             try:
-                                                _lb = tuple(
-                                                    float(v) for v in
-                                                    _ln.bbox)
-                                            except (TypeError,
-                                                    ValueError,
-                                                    IndexError,
-                                                    AttributeError):
+                                                _lb = tuple(float(v) for v in _ln.bbox)
+                                            except (
+                                                TypeError,
+                                                ValueError,
+                                                IndexError,
+                                                AttributeError,
+                                            ):
                                                 continue
                                             if len(_lb) != 4:
                                                 continue
-                                            _gap_x = max(
-                                                _lb[0] - _sb[2],
-                                                _sb[0] - _lb[2], 0.0)
-                                            _gap_y = max(
-                                                _lb[1] - _sb[3],
-                                                _sb[1] - _lb[3], 0.0)
-                                            if (_gap_x <= _med
-                                                    and _gap_y
-                                                    <= _med):
-                                                if _ga not in \
-                                                        _near_addrs:
-                                                    _near_addrs.append(
-                                                        _ga)
+                                            _gap_x = max(_lb[0] - _sb[2], _sb[0] - _lb[2], 0.0)
+                                            _gap_y = max(_lb[1] - _sb[3], _sb[1] - _lb[3], 0.0)
+                                            if _gap_x <= _med and _gap_y <= _med:
+                                                if _ga not in _near_addrs:
+                                                    _near_addrs.append(_ga)
                                                 if len(_near_texts) < 2:
                                                     try:
                                                         _near_texts.append(
-                                                            str(_ln.text
-                                                                or "")[:24])
-                                                    except (TypeError,
-                                                            AttributeError):
+                                                            str(_ln.text or "")[:24]
+                                                        )
+                                                    except (TypeError, AttributeError):
                                                         continue
                                             if len(_near_addrs) >= 3:
                                                 break
@@ -3493,12 +3777,13 @@ def _fold_table_text(layout: PageLayout, page=None, table_regions=None) -> None:
                                             break
                                     if _near_addrs:
                                         _fold_rep["residue"].append(
-                                            {"bbox": [round(v, 1)
-                                                      for v in _sb],
-                                             "of": _near_addrs,
-                                             "line": _near_texts})
-                                        if len(_fold_rep["residue"]) \
-                                                >= 40:
+                                            {
+                                                "bbox": [round(v, 1) for v in _sb],
+                                                "of": _near_addrs,
+                                                "line": _near_texts,
+                                            }
+                                        )
+                                        if len(_fold_rep["residue"]) >= 40:
                                             break
                                 if len(_fold_rep["residue"]) >= 40:
                                     break
@@ -3517,21 +3802,17 @@ def _fold_table_text(layout: PageLayout, page=None, table_regions=None) -> None:
                         _mxs = [float(v) for v in (_ml.get("xs", []) or [])]
                         if len(_mxs) < 2 or _ma not in _fold_groups:
                             continue
-                        _mlns = [ln for ln in (_fold_groups.get(_ma, [])
-                                               or [])]
+                        _mlns = [ln for ln in (_fold_groups.get(_ma, []) or [])]
                         _my0, _my1 = None, None
                         for _ln in _mlns:
                             try:
                                 _lb = tuple(float(v) for v in _ln.bbox)
-                            except (TypeError, ValueError, IndexError,
-                                    AttributeError):
+                            except (TypeError, ValueError, IndexError, AttributeError):
                                 continue
                             if len(_lb) != 4:
                                 continue
-                            _my0 = _lb[1] if _my0 is None \
-                                else min(_my0, _lb[1])
-                            _my1 = _lb[3] if _my1 is None \
-                                else max(_my1, _lb[3])
+                            _my0 = _lb[1] if _my0 is None else min(_my0, _lb[1])
+                            _my1 = _lb[3] if _my1 is None else max(_my1, _lb[3])
                         if _my0 is None or not (_my1 > _my0):
                             continue
                         _divs: list = []
@@ -3553,36 +3834,40 @@ def _fold_table_text(layout: PageLayout, page=None, table_regions=None) -> None:
                                     _vx1 = float(_p1.x)
                                     _vy0 = float(_p0.y)
                                     _vy1 = float(_p1.y)
-                                except (TypeError, ValueError,
-                                        AttributeError):
+                                except (TypeError, ValueError, AttributeError):
                                     continue
                                 if abs(_vx1 - _vx0) > max(
-                                        float(_dr.get("width", 0.0)
-                                              or 0.0), 1.0):
+                                    float(_dr.get("width", 0.0) or 0.0), 1.0
+                                ):
                                     continue  # not vertical
                                 _vx = (_vx0 + _vx1) / 2.0
                                 _inside = False
-                                for _xa, _xb in zip(sorted(_mxs),
-                                                    sorted(_mxs)[1:]):
+                                for _xa, _xb in zip(sorted(_mxs), sorted(_mxs)[1:]):
                                     if _xa < _vx < _xb:
                                         _inside = True
                                         break
                                 if not _inside:
                                     continue
-                                if min(_vy0, _vy1) <= _my0 and \
-                                        max(_vy0, _vy1) >= _my1:
+                                if min(_vy0, _vy1) <= _my0 and max(_vy0, _vy1) >= _my1:
                                     _divs.append(
-                                        [round(_vx, 1),
-                                         round(min(_vy0, _vy1), 1),
-                                         round(max(_vy0, _vy1), 1)])
+                                        [
+                                            round(_vx, 1),
+                                            round(min(_vy0, _vy1), 1),
+                                            round(max(_vy0, _vy1), 1),
+                                        ]
+                                    )
                                     if len(_divs) >= 8:
                                         break
                             if len(_divs) >= 8:
                                 break
                         _fold_rep["divided_lanes"].append(
-                            {"at": _ma, "lanes": _ml.get("lanes"),
-                             "divided": bool(_divs),
-                             "dividers": _divs})
+                            {
+                                "at": _ma,
+                                "lanes": _ml.get("lanes"),
+                                "divided": bool(_divs),
+                                "dividers": _divs,
+                            }
+                        )
                 except Exception:  # noqa: BLE001 — evidence best-effort
                     pass
                 # Lattice column inference: subdivide multi-lane cells
@@ -3597,6 +3882,7 @@ def _fold_table_text(layout: PageLayout, page=None, table_regions=None) -> None:
                     from learning_platform.pipeline.document.table_builder import (
                         subdivide_lattice_cell as _subdivide,
                     )
+
                     for _ml in _fold_rep.get("multi_lane", []):
                         _ma = _ml.get("at")
                         if _ma not in _fold_groups:
@@ -3608,30 +3894,31 @@ def _fold_table_text(layout: PageLayout, page=None, table_regions=None) -> None:
                         _cbox = _fold_boxes.get(_ma)
                         if _cbox is None:
                             continue
-                        _clns = [ln for ln in
-                                 (_fold_groups.get(_ma, []) or [])]
+                        _clns = [ln for ln in (_fold_groups.get(_ma, []) or [])]
                         if len(_clns) < 2:
                             continue
                         _cimgs = []
                         for _im in _fold_rep.get("images", []):
                             try:
-                                _ib = tuple(float(v)
-                                            for v in _im.get("bbox", []))
+                                _ib = tuple(float(v) for v in _im.get("bbox", []))
                             except (TypeError, ValueError):
                                 continue
                             if len(_ib) != 4:
                                 continue
-                            if not (_ib[2] < _cbox[0]
-                                    or _ib[0] > _cbox[2]
-                                    or _ib[3] < _cbox[1]
-                                    or _ib[1] > _cbox[3]):
+                            if not (
+                                _ib[2] < _cbox[0]
+                                or _ib[0] > _cbox[2]
+                                or _ib[3] < _cbox[1]
+                                or _ib[1] > _cbox[3]
+                            ):
                                 _cimgs.append(_ib)
                         try:
-                            _op = _subdivide(list(_clns),
-                                             tuple(float(v)
-                                                   for v in _cbox),
-                                             page=page,
-                                             image_boxes=_cimgs)
+                            _op = _subdivide(
+                                list(_clns),
+                                tuple(float(v) for v in _cbox),
+                                page=page,
+                                image_boxes=_cimgs,
+                            )
                         except Exception:  # noqa: BLE001 — no split
                             _op = None
                         if not _op:
@@ -3648,8 +3935,7 @@ def _fold_table_text(layout: PageLayout, page=None, table_regions=None) -> None:
                         for _si, _sb in enumerate(_op.get("boxes", [])):
                             _key = (_ri, _ci, int(_si))
                             try:
-                                _lns = list(_op.get("items", {})
-                                            .get(_si, []))
+                                _lns = list(_op.get("items", {}).get(_si, []))
                             except (TypeError, AttributeError):
                                 _lns = []
                             try:
@@ -3658,8 +3944,7 @@ def _fold_table_text(layout: PageLayout, page=None, table_regions=None) -> None:
                                 continue
                             if len(_sbox) != 4:
                                 continue
-                            _subs[_key] = {"box": _sbox,
-                                           "lines": _lns}
+                            _subs[_key] = {"box": _sbox, "lines": _lns}
                             _sboxes[_key] = _sbox
                             _addrs.append(_key)
                         if not _addrs:
@@ -3670,38 +3955,29 @@ def _fold_table_text(layout: PageLayout, page=None, table_regions=None) -> None:
                         try:
                             for _im in _fold_rep.get("images", []):
                                 try:
-                                    if tuple(_im.get("at", ())) != \
-                                            (_ri, _ci):
+                                    if tuple(_im.get("at", ())) != (_ri, _ci):
                                         continue
-                                    _bb = [float(v) for v in
-                                           _im.get("bbox", [])]
-                                except (TypeError, ValueError,
-                                        AttributeError):
+                                    _bb = [float(v) for v in _im.get("bbox", [])]
+                                except (TypeError, ValueError, AttributeError):
                                     continue
                                 if len(_bb) != 4:
                                     continue
                                 _cx = (_bb[0] + _bb[2]) / 2.0
                                 _cy = (_bb[1] + _bb[3]) / 2.0
                                 for _sk, _sb in _sboxes.items():
-                                    if _sb[0] <= _cx <= _sb[2] \
-                                            and _sb[1] <= _cy \
-                                            <= _sb[3]:
+                                    if _sb[0] <= _cx <= _sb[2] and _sb[1] <= _cy <= _sb[3]:
                                         _im["at"] = _sk
                                         break
                             for _rs in _fold_rep.get("residue", []):
                                 try:
-                                    _of = [tuple(o)
-                                           for o in (_rs.get("of", [])
-                                                     or [])]
+                                    _of = [tuple(o) for o in (_rs.get("of", []) or [])]
                                 except (TypeError, AttributeError):
                                     continue
                                 if (_ri, _ci) not in _of:
                                     continue
                                 try:
-                                    _rb = [float(v) for v in
-                                           _rs.get("bbox", [])]
-                                except (TypeError, ValueError,
-                                        AttributeError):
+                                    _rb = [float(v) for v in _rs.get("bbox", [])]
+                                except (TypeError, ValueError, AttributeError):
                                     continue
                                 if len(_rb) != 4:
                                     continue
@@ -3709,21 +3985,20 @@ def _fold_table_text(layout: PageLayout, page=None, table_regions=None) -> None:
                                 _cy = (_rb[1] + _rb[3]) / 2.0
                                 _new_of = []
                                 for _sk, _sb in _sboxes.items():
-                                    if _sb[0] <= _cx <= _sb[2] \
-                                            and _sb[1] <= _cy \
-                                            <= _sb[3]:
+                                    if _sb[0] <= _cx <= _sb[2] and _sb[1] <= _cy <= _sb[3]:
                                         _new_of.append(_sk)
                                 if _new_of:
                                     _rs["of"] = _new_of
                         except Exception:  # noqa: BLE001 — keep parent
                             pass
                         _fold_rep["subdivided"].append(
-                            {"at": list(_ma)
-                             if isinstance(_ma, (tuple, list))
-                             else _ma,
-                             "boundaries": _op.get("boundaries", []),
-                             "evidence": _op.get("evidence", {}),
-                             "subs": _addrs})
+                            {
+                                "at": list(_ma) if isinstance(_ma, (tuple, list)) else _ma,
+                                "boundaries": _op.get("boundaries", []),
+                                "evidence": _op.get("evidence", {}),
+                                "subs": _addrs,
+                            }
+                        )
                 except Exception:  # noqa: BLE001 — inference never blocks
                     pass
                 t.table_audit = {"fold": _fold_rep}
@@ -3753,6 +4028,7 @@ def _fold_table_text(layout: PageLayout, page=None, table_regions=None) -> None:
             from learning_platform.pipeline.document.scripts import (
                 mark_line_scripts as _remark,
             )
+
             for _row in line_grid:
                 for _lns in _row:
                     for _ln in _lns:
@@ -3825,9 +4101,7 @@ def _remark_grid_cells(layout: PageLayout) -> None:
 
 
 def _attach_labels(layout: PageLayout) -> None:
-    figures = [
-        b for b in layout.blocks_in_order() if b.kind == BlockKind.FIGURE
-    ]
+    figures = [b for b in layout.blocks_in_order() if b.kind == BlockKind.FIGURE]
     if not figures:
         return
     fig_boxes = [f.bbox for f in figures]
@@ -3850,9 +4124,13 @@ def _attach_labels(layout: PageLayout) -> None:
     consumed: set[int] = set()
     for col in layout.columns:
         for block in col.blocks:
-            if block.kind in (BlockKind.FIGURE, BlockKind.TABLE,
-                              BlockKind.EQUATION_SET, BlockKind.MATRIXED_GROUP,
-                              BlockKind.LINED_FIELD_GROUP):
+            if block.kind in (
+                BlockKind.FIGURE,
+                BlockKind.TABLE,
+                BlockKind.EQUATION_SET,
+                BlockKind.MATRIXED_GROUP,
+                BlockKind.LINED_FIELD_GROUP,
+            ):
                 continue
             keep = []
             for idx, line in enumerate(block.lines):
@@ -3865,9 +4143,7 @@ def _attach_labels(layout: PageLayout) -> None:
                 # OCR-recovered void text is content by construction, never a
                 # label. Attaching it would rebuild the pill-farm anti-pattern
                 # (43 labels on one figure) that typed labels replaced.
-                if line.spans and all(
-                    s.provenance.detector == Detector.OCR for s in line.spans
-                ):
+                if line.spans and all(s.provenance.detector == Detector.OCR for s in line.spans):
                     keep.append(line)
                     continue
                 text = line.text.strip()
@@ -3876,7 +4152,9 @@ def _attach_labels(layout: PageLayout) -> None:
                 if nt in table_texts:
                     keep.append(line)
                     continue
-                if re.fullmatch(r"[\d\.\s,]+", text) and any(tok in table_texts for tok in re.findall(r"[\d\.]+", text)):
+                if re.fullmatch(r"[\d\.\s,]+", text) and any(
+                    tok in table_texts for tok in re.findall(r"[\d\.]+", text)
+                ):
                     keep.append(line)
                     continue
                 overlaps = [(_overlap(line.bbox, fb) if fb else 0.0) for fb in fig_boxes]
@@ -3889,16 +4167,20 @@ def _attach_labels(layout: PageLayout) -> None:
                 _near_idx = -1
                 if _cap:
                     for i, fb in enumerate(fig_boxes):
-                        if (line.bbox[0] >= fb[0] - _pad
-                                and line.bbox[1] >= fb[1] - _pad
-                                and line.bbox[2] <= fb[2] + _pad
-                                and line.bbox[3] <= fb[3] + _pad):
+                        if (
+                            line.bbox[0] >= fb[0] - _pad
+                            and line.bbox[1] >= fb[1] - _pad
+                            and line.bbox[2] <= fb[2] + _pad
+                            and line.bbox[3] <= fb[3] + _pad
+                        ):
                             _near_idx = i
                             break
                 if _cap and (best > 0 or _near_idx >= 0):
-                    owner = (int(max(range(len(figures)),
-                                     key=lambda i: overlaps[i]))
-                             if best > 0 and overlaps else _near_idx)
+                    owner = (
+                        int(max(range(len(figures)), key=lambda i: overlaps[i]))
+                        if best > 0 and overlaps
+                        else _near_idx
+                    )
                     figures[owner].labels.append(
                         FigureLabel(
                             text=text,
@@ -3911,10 +4193,11 @@ def _attach_labels(layout: PageLayout) -> None:
                 if (
                     text
                     and len(text) < LABEL_MAX_LEN_CHARS
-                    and (not _SENTENCE_RE.search(text)
-                         and not _looks_like_math(text))
+                    and (not _SENTENCE_RE.search(text) and not _looks_like_math(text))
                 ):
-                    owner = int(max(range(len(figures)), key=lambda i: overlaps[i])) if overlaps else 0
+                    owner = (
+                        int(max(range(len(figures)), key=lambda i: overlaps[i])) if overlaps else 0
+                    )
                     if best <= LABEL_NEAR_MIN_COVER and len(text) < LABEL_NEAR_MAX_LEN:
                         for i, fb in enumerate(fig_boxes):
                             if (
@@ -3927,9 +4210,10 @@ def _attach_labels(layout: PageLayout) -> None:
                                 break
                     if best > LABEL_NEAR_MIN_COVER:
                         # Drop tick-like labels that duplicate table/equation for LLM — keep only non-redundant figure ink
-                        if (nt in table_texts
-                            or (re.fullmatch(r"[\d\.\s,]+", text)
-                            and len(text.strip()) < TICK_LABEL_MAX_LEN)):
+                        if nt in table_texts or (
+                            re.fullmatch(r"[\d\.\s,]+", text)
+                            and len(text.strip()) < TICK_LABEL_MAX_LEN
+                        ):
                             keep.append(line)
                             continue
                         figures[owner].labels.append(
@@ -3947,10 +4231,11 @@ def _attach_labels(layout: PageLayout) -> None:
     try:
         for fig in figures:
             # Large plot figures (e.g., p3 360×210, p4 360×210) — ticks/axis labels are textual representation of the graph, already in TABLE/EQUATION via grid
-            w = fig.bbox[2]-fig.bbox[0] if len(fig.bbox)==4 else 0
-            h = fig.bbox[3]-fig.bbox[1] if len(fig.bbox)==4 else 0
-            is_plot = (w > plot_min_side_x(layout.width or DEGENERATE_PAGE_W_PT)
-                       and h > plot_min_side_y(layout.height or DEGENERATE_PAGE_H_PT))
+            w = fig.bbox[2] - fig.bbox[0] if len(fig.bbox) == 4 else 0
+            h = fig.bbox[3] - fig.bbox[1] if len(fig.bbox) == 4 else 0
+            is_plot = w > plot_min_side_x(
+                layout.width or DEGENERATE_PAGE_W_PT
+            ) and h > plot_min_side_y(layout.height or DEGENERATE_PAGE_H_PT)
             if is_plot:
                 # Keep legend/caption/part labels; drop only tick-like
                 # fragments and table-duplicate text (graph content already
@@ -3968,8 +4253,9 @@ def _attach_labels(layout: PageLayout) -> None:
                     # — 'in'/'ft' are 2 chars) yet carry real ink (p40).
                     # Drop only tick-scale fragments; longer lines stay as
                     # labels (redundant at worst, never lost).
-                    if (not words or re.fullmatch(r"[\d\.\s,]+", t)) \
-                            and len(t) <= TICK_LABEL_MAX_LEN:
+                    if (not words or re.fullmatch(r"[\d\.\s,]+", t)) and len(
+                        t
+                    ) <= TICK_LABEL_MAX_LEN:
                         continue
                     nt = re.sub(r"[^a-z0-9]+", " ", t.lower()).strip()
                     # Dedup is safe only when table/equation text covers the
@@ -4005,23 +4291,49 @@ def _attach_labels(layout: PageLayout) -> None:
                     continue
                 kept.append(lb)
             fig.labels = kept
-            if fig.labels and all(re.fullmatch(r"[\d\.\s,]+|[A-Za-z\s\(\)]+", lb.text.strip()) for lb in fig.labels):
-                if not any(len(re.findall(r"[A-Za-z]{3,}", lb.text)) >= 2 and _has_verb(lb.text) for lb in fig.labels):
+            if fig.labels and all(
+                re.fullmatch(r"[\d\.\s,]+|[A-Za-z\s\(\)]+", lb.text.strip()) for lb in fig.labels
+            ):
+                if not any(
+                    len(re.findall(r"[A-Za-z]{3,}", lb.text)) >= 2 and _has_verb(lb.text)
+                    for lb in fig.labels
+                ):
                     # Keep genuine word labels ('Axle'); drop only tick-like
                     # fragments. Wiping everything loses the line from flow
                     # (already consumed above) — data loss, not dedup.
-                    fig.labels = [lb for lb in fig.labels
-                                  if re.findall(r"[A-Za-z]{3,}", lb.text.strip())]
+                    fig.labels = [
+                        lb for lb in fig.labels if re.findall(r"[A-Za-z]{3,}", lb.text.strip())
+                    ]
     except Exception:
         pass
 
 
-_AUX_VERBS = frozenset({
-    "is", "are", "was", "were", "be", "been", "being",
-    "has", "have", "had", "do", "does", "did",
-    "will", "would", "can", "could", "shall", "should",
-    "may", "might", "must",
-})
+_AUX_VERBS = frozenset(
+    {
+        "is",
+        "are",
+        "was",
+        "were",
+        "be",
+        "been",
+        "being",
+        "has",
+        "have",
+        "had",
+        "do",
+        "does",
+        "did",
+        "will",
+        "would",
+        "can",
+        "could",
+        "shall",
+        "should",
+        "may",
+        "might",
+        "must",
+    }
+)
 
 
 def _has_verb(text: str) -> bool:
@@ -4065,9 +4377,14 @@ def _dedupe_label_flow(layout: PageLayout) -> None:
     labeled_boxes = [f.bbox for f in figs if f.labels]
     _pad = near_pad(layout.grid_med_h or DEGENERATE_MED_H_PT)
     for b in layout.blocks_in_order():
-        if b.kind in (BlockKind.FIGURE, BlockKind.TABLE, BlockKind.HEADING,
-                      BlockKind.EQUATION_SET, BlockKind.MATRIXED_GROUP,
-                      BlockKind.LINED_FIELD_GROUP):
+        if b.kind in (
+            BlockKind.FIGURE,
+            BlockKind.TABLE,
+            BlockKind.HEADING,
+            BlockKind.EQUATION_SET,
+            BlockKind.MATRIXED_GROUP,
+            BlockKind.LINED_FIELD_GROUP,
+        ):
             continue
         keep = []
         for ln in b.lines:
@@ -4085,8 +4402,10 @@ def _dedupe_label_flow(layout: PageLayout) -> None:
             if len(text) <= LABEL_MAX_LEN_CHARS and not sentence_like:
                 norm = _label_norm(text)
                 squashed = re.sub(r"\s+", "", norm)
-                if labels and squashed and any(
-                    squashed in re.sub(r"\s+", "", lb) for lb in labels
+                if (
+                    labels
+                    and squashed
+                    and any(squashed in re.sub(r"\s+", "", lb) for lb in labels)
                 ):
                     continue
                 # Caption plus a few trailing words ('direction: "to the'
@@ -4100,23 +4419,29 @@ def _dedupe_label_flow(layout: PageLayout) -> None:
                 # unit, the flow line carries the value. Only a label with
                 # content words (a lowercase run) absorbs flow this way;
                 # exact duplicates are still caught above.
-                if labels and squashed and any(
-                    squashed.startswith(re.sub(r"\s+", "", lb))
-                    and len(squashed) - len(re.sub(r"\s+", "", lb)) <= LABEL_SUBSUME_MAX_ADD
-                    and re.search(r"[a-z]", raw)
-                    for lb, raw in zip(labels, raw_labels)
+                if (
+                    labels
+                    and squashed
+                    and any(
+                        squashed.startswith(re.sub(r"\s+", "", lb))
+                        and len(squashed) - len(re.sub(r"\s+", "", lb)) <= LABEL_SUBSUME_MAX_ADD
+                        and re.search(r"[a-z]", raw)
+                        for lb, raw in zip(labels, raw_labels)
+                    )
                 ):
                     continue
-                if (len(text) <= LABEL_TINY_MAX_LEN and labeled_boxes
-                        and _near_labeled(ln.bbox, labeled_boxes, _pad)):
+                if (
+                    len(text) <= LABEL_TINY_MAX_LEN
+                    and labeled_boxes
+                    and _near_labeled(ln.bbox, labeled_boxes, _pad)
+                ):
                     # Math shards ('FT') are equation flow, not diagram ink:
                     # the attach pass claims them for neither labels nor
                     # prose, and neither does this rule. Word fragments
                     # ('Long' of a split 'Long Radio Waves') stay visible
                     # as flow shards — dropping them loses text the figure
                     # does not carry; only wordless ticks drop here.
-                    if (not _looks_like_math(text)
-                            and not re.findall(r"[A-Za-z]{3,}", text)):
+                    if not _looks_like_math(text) and not re.findall(r"[A-Za-z]{3,}", text):
                         continue
             keep.append(ln)
         b.lines[:] = keep
@@ -4125,8 +4450,10 @@ def _dedupe_label_flow(layout: PageLayout) -> None:
 def _near_any(box: tuple, boxes: list, pad: float) -> bool:
     for fb in boxes:
         if (
-            box[0] >= fb[0] - pad and box[1] >= fb[1] - pad
-            and box[2] <= fb[2] + pad and box[3] <= fb[3] + pad
+            box[0] >= fb[0] - pad
+            and box[1] >= fb[1] - pad
+            and box[2] <= fb[2] + pad
+            and box[3] <= fb[3] + pad
         ):
             return True
         ix0, iy0 = max(box[0], fb[0]), max(box[1], fb[1])
@@ -4138,11 +4465,19 @@ def _near_any(box: tuple, boxes: list, pad: float) -> bool:
         # stack BELOW their art (the p2 'direction:' shard sits 18pt
         # under its figure against a 15pt pad): the downward gap gets
         # 2x pad, every other direction keeps pad.
-        if (box[0] - fb[2] <= pad and fb[0] - box[2] <= pad
-                and box[1] - fb[3] <= pad and fb[1] - box[3] <= pad):
+        if (
+            box[0] - fb[2] <= pad
+            and fb[0] - box[2] <= pad
+            and box[1] - fb[3] <= pad
+            and fb[1] - box[3] <= pad
+        ):
             return True
-        if (box[0] - fb[2] <= pad and fb[0] - box[2] <= pad
-                and 0.0 <= box[1] - fb[3] <= near_down(pad) and fb[1] <= box[3]):
+        if (
+            box[0] - fb[2] <= pad
+            and fb[0] - box[2] <= pad
+            and 0.0 <= box[1] - fb[3] <= near_down(pad)
+            and fb[1] <= box[3]
+        ):
             return True
     return False
 
@@ -4150,8 +4485,10 @@ def _near_any(box: tuple, boxes: list, pad: float) -> bool:
 def _near_labeled(box: tuple, labeled_boxes: list, pad: float) -> bool:
     for fb in labeled_boxes:
         if (
-            box[0] >= fb[0] - pad and box[1] >= fb[1] - pad
-            and box[2] <= fb[2] + pad and box[3] <= fb[3] + pad
+            box[0] >= fb[0] - pad
+            and box[1] >= fb[1] - pad
+            and box[2] <= fb[2] + pad
+            and box[3] <= fb[3] + pad
         ):
             return True
         ix0, iy0 = max(box[0], fb[0]), max(box[1], fb[1])
@@ -4163,8 +4500,13 @@ def _near_labeled(box: tuple, labeled_boxes: list, pad: float) -> bool:
 
 def _finalize_roles(layout: PageLayout) -> None:
     for block in layout.blocks_in_order():
-        if block.kind in (BlockKind.FIGURE, BlockKind.TABLE, BlockKind.HEADING,
-                                BlockKind.MATRIXED_GROUP, BlockKind.LINED_FIELD_GROUP):
+        if block.kind in (
+            BlockKind.FIGURE,
+            BlockKind.TABLE,
+            BlockKind.HEADING,
+            BlockKind.MATRIXED_GROUP,
+            BlockKind.LINED_FIELD_GROUP,
+        ):
             continue
         if block.lines and all(ln.is_display_math for ln in block.lines):
             block.kind = BlockKind.EQUATION_SET
@@ -4188,11 +4530,14 @@ def _merge_heading_runs(layout: PageLayout) -> None:
     """
     for col in layout.columns:
         heights = sorted(
-            ln.bbox[3] - ln.bbox[1] for b in col.blocks for ln in b.lines
+            ln.bbox[3] - ln.bbox[1]
+            for b in col.blocks
+            for ln in b.lines
             if ln.bbox[3] > ln.bbox[1]
         )
-        med_h = page_med(heights, getattr(layout, "doc_units", None),
-                       "unit_line", DEGENERATE_MED_H_PT)
+        med_h = page_med(
+            heights, getattr(layout, "doc_units", None), "unit_line", DEGENERATE_MED_H_PT
+        )
         merged: list[Block] = []
         for block in col.blocks:
             if (
@@ -4260,6 +4605,14 @@ def _promote_toc_headings(layout: PageLayout, toc_titles) -> int:
 def _drop_empty_blocks(layout: PageLayout) -> None:
     for col in layout.columns:
         col.blocks[:] = [
-            b for b in col.blocks
-            if b.lines or b.kind in (BlockKind.FIGURE, BlockKind.TABLE, BlockKind.LINED_FIELD_GROUP, getattr(BlockKind, "MATRIXED_GROUP", "matrixed-group"))
+            b
+            for b in col.blocks
+            if b.lines
+            or b.kind
+            in (
+                BlockKind.FIGURE,
+                BlockKind.TABLE,
+                BlockKind.LINED_FIELD_GROUP,
+                getattr(BlockKind, "MATRIXED_GROUP", "matrixed-group"),
+            )
         ]  # LINED_FIELD_GROUP persists even when line-less (grid-derived)

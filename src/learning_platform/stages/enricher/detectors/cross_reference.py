@@ -6,7 +6,6 @@ import re
 
 from learning_platform.models.annotation import CrossReferenceAnnotation
 from learning_platform.models.document import CanonicalDocument, Paragraph
-
 from learning_platform.stages.enricher.detectors._helpers import find_pattern, plain_text
 
 _CROSS_REF_PATTERN = re.compile(

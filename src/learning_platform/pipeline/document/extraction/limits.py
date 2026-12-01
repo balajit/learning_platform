@@ -56,14 +56,19 @@ class ExtractionLimits:
     def table_reconstruction_limits(self) -> TableReconstructionLimits:
         defaults = TableReconstructionLimits()
         return TableReconstructionLimits(
-            max_candidates=(self.max_table_candidates
-                            if self.max_table_candidates is not None
-                            else defaults.max_candidates),
-            max_rows=(self.max_table_rows
-                      if self.max_table_rows is not None else defaults.max_rows),
-            max_columns=(self.max_table_columns
-                         if self.max_table_columns is not None
-                         else defaults.max_columns),
+            max_candidates=(
+                self.max_table_candidates
+                if self.max_table_candidates is not None
+                else defaults.max_candidates
+            ),
+            max_rows=(
+                self.max_table_rows if self.max_table_rows is not None else defaults.max_rows
+            ),
+            max_columns=(
+                self.max_table_columns
+                if self.max_table_columns is not None
+                else defaults.max_columns
+            ),
             max_occupancy_cells=(
                 self.max_table_occupancy_cells
                 if self.max_table_occupancy_cells is not None

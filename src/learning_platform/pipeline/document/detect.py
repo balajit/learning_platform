@@ -14,8 +14,8 @@ from __future__ import annotations
 
 import hashlib
 import json
-import math
 import logging
+import math
 import re
 from typing import Protocol
 
@@ -85,8 +85,7 @@ from learning_platform.pipeline.document.profile import (
 
 _LOG = logging.getLogger(__name__)
 
-MATH_HINT_RE = re.compile(
-    r"[Δ∇√∫∑∏∞∂θμρλπ×÷≠≤≥±→←∈∀∃_=^≡]")
+MATH_HINT_RE = re.compile(r"[Δ∇√∫∑∏∞∂θμρλπ×÷≠≤≥±→←∈∀∃_=^≡]")
 
 # A line carrying no sentence: pure number/operator soup ('8', '= 53.1',
 # '+0.27 10−6') or a lone trig function ('tan'). Such lines are equation
@@ -116,7 +115,9 @@ def english_line_filter(text: str) -> bool:
 class OcrProvider(Protocol):
     """OCR an image region. Docling-backed by default; replaceable."""
 
-    def ocr_region(self, image_bytes: bytes) -> list[tuple[str, tuple[float, float, float, float]]]:
+    def ocr_region(
+        self, image_bytes: bytes
+    ) -> list[tuple[str, tuple[float, float, float, float]]]:
         """Return (text, bbox-in-region-coords) lines. Empty means nothing found."""
         ...
 
@@ -165,10 +166,12 @@ class DrawingGridProvider:
         for box in sorted(rects, key=lambda b: (b[1], b[0])):
             placed = False
             for m in merged:
-                if not (box[2] < m[0] - detect_merge_tol(_pw)
+                if not (
+                    box[2] < m[0] - detect_merge_tol(_pw)
                     or box[0] > m[2] + detect_merge_tol(_pw)
                     or box[3] < m[1] - detect_merge_tol(_ph)
-                    or box[1] > m[3] + detect_merge_tol(_ph)):
+                    or box[1] > m[3] + detect_merge_tol(_ph)
+                ):
                     m[0], m[1] = min(m[0], box[0]), min(m[1], box[1])
                     m[2], m[3] = max(m[2], box[2]), max(m[3], box[3])
                     placed = True
@@ -226,14 +229,18 @@ def detect_page(
         ("flag_subscript_shards", _flag_subscript_shards),
     ):
         _before = sum(
-            1 for b in layout.blocks_in_order() for ln in b.lines
+            1
+            for b in layout.blocks_in_order()
+            for ln in b.lines
             if getattr(ln, "is_display_math", False)
         )
         _fn(layout)
         try:
             _arec(_name, "calls")
             _after = sum(
-                1 for b in layout.blocks_in_order() for ln in b.lines
+                1
+                for b in layout.blocks_in_order()
+                for ln in b.lines
                 if getattr(ln, "is_display_math", False)
             )
             _arec(_name, "math_delta", _after - _before)
@@ -247,7 +254,8 @@ def detect_page(
     else:
         captured_page = next(
             (
-                item for item in getattr(extraction, "pages", ()) or ()
+                item
+                for item in getattr(extraction, "pages", ()) or ()
                 if int(getattr(item, "page_number", 0) or 0) == page_number
             ),
             None,
@@ -256,9 +264,7 @@ def detect_page(
     if extraction is not None:
         image_resources = tuple(getattr(extraction, "image_resources", ()) or ())
         if captured_page is not None:
-            image_resources += tuple(
-                getattr(captured_page, "image_resources", ()) or ()
-            )
+            image_resources += tuple(getattr(captured_page, "image_resources", ()) or ())
     _ocr_textless_pages(
         layout,
         page,
@@ -295,8 +301,8 @@ def _mark_math_lines(layout: PageLayout) -> None:
             # It never promotes a line — is_display_math alone routes.
             try:
                 line.has_math = bool(
-                    line.symbol_ink
-                    or any(_span_math_claim(s) for s in line.spans))
+                    line.symbol_ink or any(_span_math_claim(s) for s in line.spans)
+                )
             except Exception:  # noqa: BLE001 — flag best-effort
                 pass
             text = line.text
@@ -309,8 +315,10 @@ def _mark_math_lines(layout: PageLayout) -> None:
             # future narrow routing; the display flag stays the merge
             # ticket until the corpus battery gates the v2 handoff.
             # Bullets already skipped above; em-dash lead-ins stay prose.
-            if (re.match(r"^[=+\-×÷*/^]", text.strip())
-                and len(text.strip()) < DEBRIS_OPERATOR_MAX_LEN):
+            if (
+                re.match(r"^[=+\-×÷*/^]", text.strip())
+                and len(text.strip()) < DEBRIS_OPERATOR_MAX_LEN
+            ):
                 line.is_display_math = True
                 for s in line.spans:
                     if s.provenance.detector == Detector.PYMUPDF:
@@ -333,13 +341,18 @@ def _mark_math_lines(layout: PageLayout) -> None:
             # legend glyph), not formula typography — counting it promoted
             # callouts like 'in lbs.' to display equations.
             shifted = sum(
-                1 for s in content
-                if s.size <= math_nonbody(dom)
-                and abs(s.baseline_shift) > math_shift(dom)
+                1
+                for s in content
+                if s.size <= math_nonbody(dom) and abs(s.baseline_shift) > math_shift(dom)
             )
             symbol_font = any(is_symbol_font(s.font) for s in line.spans if s.font)
-            if (MATH_HINT_RE.search(text) or shifted > 0 or len(sizes) > 2
-                    or symbol_font or line.symbol_ink):
+            if (
+                MATH_HINT_RE.search(text)
+                or shifted > 0
+                or len(sizes) > 2
+                or symbol_font
+                or line.symbol_ink
+            ):
                 line.is_display_math = True
                 for s in line.spans:
                     if s.provenance.detector == Detector.PYMUPDF:
@@ -356,10 +369,11 @@ def _mark_math_lines(layout: PageLayout) -> None:
                 # fail the mark gate; relations/operators ('=', '/') fail
                 # the alnum gate. Relative geometry only (marks + classes).
                 rest = [s for s in line.spans if s.text.strip()]
-                if (rest and any(getattr(s, "script_role", "none") in ("sub", "super")
-                                 for s in rest)
-                        and all(all(ch.isalnum() for ch in s.text if not ch.isspace())
-                                for s in rest)):
+                if (
+                    rest
+                    and any(getattr(s, "script_role", "none") in ("sub", "super") for s in rest)
+                    and all(all(ch.isalnum() for ch in s.text if not ch.isspace()) for s in rest)
+                ):
                     line.is_display_math = True
                     for s in line.spans:
                         if s.provenance.detector == Detector.PYMUPDF:
@@ -386,9 +400,11 @@ def _is_math_debris(text: str) -> bool:
     if _TRIG_RE.match(t):
         return True
     words = [w for w in re.sub(r"[0-9]", " ", t).split() if re.fullmatch(r"[A-Za-z]{3,}", w)]
-    return (len(words) < SENTENCE_MIN_WORDS
+    return (
+        len(words) < SENTENCE_MIN_WORDS
         and bool(re.search(r"\d", t))
-        and bool(_MEASURE_OP_RE.search(t)))
+        and bool(_MEASURE_OP_RE.search(t))
+    )
 
 
 def _flag_math_debris(layout: PageLayout) -> None:
@@ -402,7 +418,12 @@ def _flag_math_debris(layout: PageLayout) -> None:
     >120-char lines never reach debris candidacy.
     """
     for block in layout.blocks_in_order():
-        if block.kind in (BlockKind.FIGURE, BlockKind.TABLE, BlockKind.HEADING, BlockKind.MATRIXED_GROUP):
+        if block.kind in (
+            BlockKind.FIGURE,
+            BlockKind.TABLE,
+            BlockKind.HEADING,
+            BlockKind.MATRIXED_GROUP,
+        ):
             continue
         for line in block.lines:
             if line.is_display_math or line.bullet != "none" or not line.spans:
@@ -430,15 +451,22 @@ def _flag_lone_symbol_shards(layout: PageLayout) -> None:
     than a subscript shard). Single pass over the frozen math flags, so
     no cascade.
     """
-    blocks = [b for b in layout.blocks_in_order()
-              if b.kind not in (BlockKind.FIGURE, BlockKind.TABLE, BlockKind.HEADING, BlockKind.MATRIXED_GROUP)]
+    blocks = [
+        b
+        for b in layout.blocks_in_order()
+        if b.kind
+        not in (BlockKind.FIGURE, BlockKind.TABLE, BlockKind.HEADING, BlockKind.MATRIXED_GROUP)
+    ]
     has_math = [any(ln.is_display_math for ln in b.lines) for b in blocks]
     for bi, block in enumerate(blocks):
         # Neighbor context: a shattered subscript often sits in its own
         # single-line block (b10 'x' between math blocks b9/b11), so the
         # block itself may hold no math. Adjacent blocks count.
-        nearby = has_math[bi] or (bi > 0 and has_math[bi - 1]) or (
-            bi + 1 < len(blocks) and has_math[bi + 1])
+        nearby = (
+            has_math[bi]
+            or (bi > 0 and has_math[bi - 1])
+            or (bi + 1 < len(blocks) and has_math[bi + 1])
+        )
         if not nearby:
             continue
         for line in block.lines:
@@ -464,16 +492,24 @@ def _flag_subscript_shards(layout: PageLayout) -> None:
     fractions. Figure-overlapping glyphs stay labels (diagram callouts
     live on art). Detected once, after stacked pairing had its chance.
     """
-    figs = [b.bbox for b in layout.blocks_in_order()
-            if b.kind == BlockKind.FIGURE]
-    math_lines = [ln for b in layout.blocks_in_order()
-                  if b.kind not in (BlockKind.FIGURE, BlockKind.TABLE, BlockKind.HEADING, BlockKind.MATRIXED_GROUP)
-                  for ln in b.lines
-                  if ln.is_display_math and ln.bullet == "none"]
+    figs = [b.bbox for b in layout.blocks_in_order() if b.kind == BlockKind.FIGURE]
+    math_lines = [
+        ln
+        for b in layout.blocks_in_order()
+        if b.kind
+        not in (BlockKind.FIGURE, BlockKind.TABLE, BlockKind.HEADING, BlockKind.MATRIXED_GROUP)
+        for ln in b.lines
+        if ln.is_display_math and ln.bullet == "none"
+    ]
     if not math_lines:
         return
     for b in layout.blocks_in_order():
-        if b.kind in (BlockKind.FIGURE, BlockKind.TABLE, BlockKind.HEADING, BlockKind.MATRIXED_GROUP):
+        if b.kind in (
+            BlockKind.FIGURE,
+            BlockKind.TABLE,
+            BlockKind.HEADING,
+            BlockKind.MATRIXED_GROUP,
+        ):
             continue
         for ln in b.lines:
             if ln.is_display_math or ln.bullet != "none":
@@ -493,14 +529,10 @@ def _flag_subscript_shards(layout: PageLayout) -> None:
                 h = min(ln.bbox[3] - ln.bbox[1], ml.bbox[3] - ml.bbox[1])
                 if h <= 0:
                     continue
-                if (
-                    min(ln.bbox[3], ml.bbox[3]) - max(ln.bbox[1], ml.bbox[1])
-                    <= math_shard_band(h)
-                ):
+                if min(ln.bbox[3], ml.bbox[3]) - max(ln.bbox[1], ml.bbox[1]) <= math_shard_band(h):
                     continue  # must share the equation band
                 gap = ln.bbox[0] - ml.bbox[2]
-                if (ln.bbox[0] >= ml.bbox[0]
-                    and ln.bbox[2] <= ml.bbox[2] + subscript_x_max(h)):
+                if ln.bbox[0] >= ml.bbox[0] and ln.bbox[2] <= ml.bbox[2] + subscript_x_max(h):
                     gap = 0.0  # inside or at the edge counts as touching
                 if gap < subscript_x_min(h) or gap > subscript_x_max(h):
                     continue
@@ -546,8 +578,7 @@ def _in_same_ruled_table(a, b, table_boxes) -> bool:
             _x0, _y0, _x1, _y1 = (float(v) for v in _tb)
         except (TypeError, ValueError):
             continue
-        if (_x0 < _acx < _x1 and _y0 < _acy < _y1
-                and _x0 < _bcx < _x1 and _y0 < _bcy < _y1):
+        if _x0 < _acx < _x1 and _y0 < _acy < _y1 and _x0 < _bcx < _x1 and _y0 < _bcy < _y1:
             return True
     return False
 
@@ -563,35 +594,45 @@ def _mark_stacked_fractions(layout: PageLayout) -> None:
     gap, short, non-sentence, digit/operator-bearing, clear of figure art
     (diagram labels like stacked '5N' callouts are labels, not division).
     """
-    figs = [b.bbox for b in layout.blocks_in_order()
-            if b.kind == BlockKind.FIGURE]
+    figs = [b.bbox for b in layout.blocks_in_order() if b.kind == BlockKind.FIGURE]
     # Ruled-table boxes (real grids only: multi-column, never row-only
     # singles): rows inside one are established by its ruling, never by
     # stacking text across them — unless a vinculum binds the pair
     # (bars still prove division anywhere).
-    _rtabs = [b.bbox for b in layout.blocks_in_order()
-              if b.kind == BlockKind.TABLE
-              and getattr(b, "rowonly_group", None) is None
-              and int(getattr(b, "table_cols", 0) or 0) > 1]
+    _rtabs = [
+        b.bbox
+        for b in layout.blocks_in_order()
+        if b.kind == BlockKind.TABLE
+        and getattr(b, "rowonly_group", None) is None
+        and int(getattr(b, "table_cols", 0) or 0) > 1
+    ]
     # Row-relation map over the whole page: two relation-bearing rows
     # never stack as fraction halves (seen through relation-free slivers).
     _row_rel: dict = {}
     for _b in layout.blocks_in_order():
         for _ln in _b.lines:
             if re.search(r"[=\u2260\u2264\u2265\u2248\u221d\u2192<>]", _ln.text or ""):
-                _row_rel[(int(getattr(_ln, "grid_col", -1)),
-                          int(getattr(_ln, "grid_row", -1)))] = True
+                _row_rel[
+                    (int(getattr(_ln, "grid_col", -1)), int(getattr(_ln, "grid_row", -1)))
+                ] = True
     for block in layout.blocks_in_order():
-        if block.kind in (BlockKind.FIGURE, BlockKind.TABLE, BlockKind.HEADING, BlockKind.MATRIXED_GROUP):
+        if block.kind in (
+            BlockKind.FIGURE,
+            BlockKind.TABLE,
+            BlockKind.HEADING,
+            BlockKind.MATRIXED_GROUP,
+        ):
             continue
         if len(block.lines) < 2:
             continue
         heights = sorted(ln.bbox[3] - ln.bbox[1] for ln in block.lines if ln.bbox[3] > ln.bbox[1])
-        med_h = page_med(heights, getattr(layout, "doc_units", None),
-                       "unit_line", DEGENERATE_MED_H_PT)
+        med_h = page_med(
+            heights, getattr(layout, "doc_units", None), "unit_line", DEGENERATE_MED_H_PT
+        )
         sizes = sorted(_size_of(ln) for ln in block.lines if _size_of(ln) > 0)
-        med_size = page_med(sizes, getattr(layout, "doc_units", None),
-                          "unit_glyph", DEGENERATE_MED_SIZE_PT)
+        med_size = page_med(
+            sizes, getattr(layout, "doc_units", None), "unit_glyph", DEGENERATE_MED_SIZE_PT
+        )
         merged: list = [block.lines[0]]
         for ln in block.lines[1:]:
             prev = merged[-1]
@@ -602,20 +643,26 @@ def _mark_stacked_fractions(layout: PageLayout) -> None:
             # inside one is row content, never a fraction — unless a
             # vinculum binds the pair (bars still prove division).
             if _in_same_ruled_table(prev, ln, _rtabs) and not (
-                    getattr(prev, "bars", None) or getattr(ln, "bars", None)):
+                getattr(prev, "bars", None) or getattr(ln, "bars", None)
+            ):
                 merged.append(ln)
                 continue
             if _stacked_pair(prev, ln, med_h, figs, med_size, _row_rel):
                 from learning_platform.pipeline.document.models import Span as _Span
 
-                slash = _Span(text="/", bbox=ln.bbox,
-                              size=_size_of(prev),
-                                grid_row=int(getattr(prev, "grid_row", -1)),
-                                grid_col=int(getattr(prev, "grid_col", -1)))
+                slash = _Span(
+                    text="/",
+                    bbox=ln.bbox,
+                    size=_size_of(prev),
+                    grid_row=int(getattr(prev, "grid_row", -1)),
+                    grid_col=int(getattr(prev, "grid_col", -1)),
+                )
                 prev.spans.extend([slash, *ln.spans])
                 _absorb_fraction_base(merged, prev)
-                x0 = min(prev.bbox[0], ln.bbox[0]); y0 = min(prev.bbox[1], ln.bbox[1])
-                x1 = max(prev.bbox[2], ln.bbox[2]); y1 = max(prev.bbox[3], ln.bbox[3])
+                x0 = min(prev.bbox[0], ln.bbox[0])
+                y0 = min(prev.bbox[1], ln.bbox[1])
+                x1 = max(prev.bbox[2], ln.bbox[2])
+                y1 = max(prev.bbox[3], ln.bbox[3])
                 prev.bbox = (x0, y0, x1, y1)
                 prev.is_display_math = True
                 prev.symbol_ink = True
@@ -640,11 +687,10 @@ def _mark_stacked_fractions(layout: PageLayout) -> None:
     # the pair geometry itself is the column proof. Each line joins at
     # most one pair; emptied blocks drop downstream with the other clears.
     order = layout.blocks_in_order()
-    cheights = sorted(ln.bbox[3] - ln.bbox[1]
-                      for b in order for ln in b.lines
-                      if ln.bbox[3] > ln.bbox[1])
-    cmed = page_med(cheights, getattr(layout, "doc_units", None),
-                      "unit_line", DEGENERATE_MED_H_PT)
+    cheights = sorted(
+        ln.bbox[3] - ln.bbox[1] for b in order for ln in b.lines if ln.bbox[3] > ln.bbox[1]
+    )
+    cmed = page_med(cheights, getattr(layout, "doc_units", None), "unit_line", DEGENERATE_MED_H_PT)
     # Span-level numerators: segment may fuse an equation row into one
     # line ('d = v t + 1 a t2'), stranding the numerator as an inline
     # SUPER span while the denominator extracts below as its own SUB
@@ -653,30 +699,39 @@ def _mark_stacked_fractions(layout: PageLayout) -> None:
     # SUB single-glyph line shares the row and x0 with a SUPER span —
     # marks and grid decide, never sizes. No line is split or reordered.
     from learning_platform.pipeline.document.models import Span as _Span
+
     # Page-wide medians for the span-level pass: the per-block med_h /
     # med_size above leak from whatever block ran last (unbound when no
     # block qualifies — p1561 crash). Recompute page-wide here.
-    _psizes = sorted(_size_of(ln) for b in order for ln in b.lines
-                     if _size_of(ln) > 0)
-    _psize = page_med(_psizes, getattr(layout, "doc_units", None),
-                      "unit_glyph", DEGENERATE_MED_SIZE_PT)
+    _psizes = sorted(_size_of(ln) for b in order for ln in b.lines if _size_of(ln) > 0)
+    _psize = page_med(
+        _psizes, getattr(layout, "doc_units", None), "unit_glyph", DEGENERATE_MED_SIZE_PT
+    )
     for b in order:
-        if b.kind in (BlockKind.FIGURE, BlockKind.TABLE, BlockKind.HEADING, BlockKind.MATRIXED_GROUP):
+        if b.kind in (
+            BlockKind.FIGURE,
+            BlockKind.TABLE,
+            BlockKind.HEADING,
+            BlockKind.MATRIXED_GROUP,
+        ):
             continue
         for ln in list(b.lines):
             if len(ln.text.strip()) > STACKED_MAX_LEN:
                 continue
             dspans = [s for s in ln.spans if s.text.strip()]
-            if not dspans or not all(
-                getattr(s, "script_role", "none") == "sub" for s in dspans
-            ):
+            if not dspans or not all(getattr(s, "script_role", "none") == "sub" for s in dspans):
                 continue
             dx0 = ln.bbox[0]
             drow = int(getattr(ln, "grid_row", -1))
             if drow < 0:
                 continue
             for ob in order:
-                if ob.kind in (BlockKind.FIGURE, BlockKind.TABLE, BlockKind.HEADING, BlockKind.MATRIXED_GROUP):
+                if ob.kind in (
+                    BlockKind.FIGURE,
+                    BlockKind.TABLE,
+                    BlockKind.HEADING,
+                    BlockKind.MATRIXED_GROUP,
+                ):
                     continue
                 for oln in list(ob.lines):
                     if oln is ln:
@@ -685,19 +740,25 @@ def _mark_stacked_fractions(layout: PageLayout) -> None:
                     if orow < 0 or abs(orow - drow) > 1:
                         continue  # adjacent rows: a hanging denominator
                     # overlaps the next band; the marks carry the relation
-                    if int(getattr(oln, "grid_col", -1)) >= 0 and int(getattr(ln, "grid_col", -1)) >= 0 \
-                            and int(getattr(oln, "grid_col", -1)) != int(getattr(ln, "grid_col", -1)):
+                    if (
+                        int(getattr(oln, "grid_col", -1)) >= 0
+                        and int(getattr(ln, "grid_col", -1)) >= 0
+                        and int(getattr(oln, "grid_col", -1)) != int(getattr(ln, "grid_col", -1))
+                    ):
                         continue  # grid bounds: same column only
-                    if any(getattr(_s, "is_marker", False) for _s in oln.spans) \
-                            or any(getattr(_s, "is_marker", False) for _s in ln.spans):
+                    if any(getattr(_s, "is_marker", False) for _s in oln.spans) or any(
+                        getattr(_s, "is_marker", False) for _s in ln.spans
+                    ):
                         continue  # markers never join fraction ink
                     for si, s in enumerate(list(oln.spans)):
                         if not s.text.strip() or getattr(s, "script_role", "none") != "super":
                             continue
                         if abs(s.bbox[0] - dx0) > stack_num_x_tol(_psize):
                             continue
-                        if not (s.bbox[1] <= ln.bbox[1] + stack_touch_tol(cmed)
-                                and s.bbox[3] >= ln.bbox[1] - stack_above_tol(cmed)):
+                        if not (
+                            s.bbox[1] <= ln.bbox[1] + stack_touch_tol(cmed)
+                            and s.bbox[3] >= ln.bbox[1] - stack_above_tol(cmed)
+                        ):
                             continue  # numerator sits above, touching the denominator
                         # Fraction-shaped only: single glyphs on both sides,
                         # with a digit in the pair or an equation host ('='
@@ -705,8 +766,11 @@ def _mark_stacked_fractions(layout: PageLayout) -> None:
                         # subscript ('m' over 's2') is never division.
                         if len(s.text.strip()) != 1 or len(ln.text.strip()) != 1:
                             continue
-                        if not (re.search(r"[0-9]", s.text + ln.text)
-                                or "=" in oln.text or oln.is_display_math):
+                        if not (
+                            re.search(r"[0-9]", s.text + ln.text)
+                            or "=" in oln.text
+                            or oln.is_display_math
+                        ):
                             continue
                         # A stack glued to a base letter is that letter's
                         # script cluster (v_o^2), never a standalone
@@ -715,18 +779,29 @@ def _mark_stacked_fractions(layout: PageLayout) -> None:
                             continue
                         if any(_overlap(ln.bbox, fb) > FIGURE_OVERLAP_FRAC for fb in figs):
                             continue
-                        slash = _Span(text="/", bbox=ln.bbox, size=s.size,
-                                        grid_row=int(getattr(oln, "grid_row", -1)),
-                                        grid_col=int(getattr(oln, "grid_col", -1)))
-                        oln.spans[si + 1:si + 1] = [slash, *ln.spans]
-                        x0 = min(oln.bbox[0], ln.bbox[0]); y0 = min(oln.bbox[1], ln.bbox[1])
-                        x1 = max(oln.bbox[2], ln.bbox[2]); y1 = max(oln.bbox[3], ln.bbox[3])
+                        slash = _Span(
+                            text="/",
+                            bbox=ln.bbox,
+                            size=s.size,
+                            grid_row=int(getattr(oln, "grid_row", -1)),
+                            grid_col=int(getattr(oln, "grid_col", -1)),
+                        )
+                        oln.spans[si + 1 : si + 1] = [slash, *ln.spans]
+                        x0 = min(oln.bbox[0], ln.bbox[0])
+                        y0 = min(oln.bbox[1], ln.bbox[1])
+                        x1 = max(oln.bbox[2], ln.bbox[2])
+                        y1 = max(oln.bbox[3], ln.bbox[3])
                         oln.bbox = (x0, y0, x1, y1)
                         oln.is_display_math = True
                         oln.symbol_ink = True
                         try:
-                            _bb = {tuple(float(v) for v in b) for b in (getattr(oln, "bars", []) or [])}
-                            _bb.update(tuple(float(v) for v in b) for b in (getattr(ln, "bars", []) or []))
+                            _bb = {
+                                tuple(float(v) for v in b)
+                                for b in (getattr(oln, "bars", []) or [])
+                            }
+                            _bb.update(
+                                tuple(float(v) for v in b) for b in (getattr(ln, "bars", []) or [])
+                            )
                             oln.bars = sorted(_bb)
                         except Exception:  # noqa: BLE001 — bars never block detection
                             pass
@@ -735,14 +810,19 @@ def _mark_stacked_fractions(layout: PageLayout) -> None:
                     else:
                         continue
                     break
-    csizes = sorted(_size_of(ln) for b in order for ln in b.lines
-                    if _size_of(ln) > 0)
-    cmed_size = page_med(csizes, getattr(layout, "doc_units", None),
-                          "unit_glyph", DEGENERATE_MED_SIZE_PT)
+    csizes = sorted(_size_of(ln) for b in order for ln in b.lines if _size_of(ln) > 0)
+    cmed_size = page_med(
+        csizes, getattr(layout, "doc_units", None), "unit_glyph", DEGENERATE_MED_SIZE_PT
+    )
     cands: list = []
     shorts: list = []
     for b in order:
-        if b.kind in (BlockKind.FIGURE, BlockKind.TABLE, BlockKind.HEADING, BlockKind.MATRIXED_GROUP):
+        if b.kind in (
+            BlockKind.FIGURE,
+            BlockKind.TABLE,
+            BlockKind.HEADING,
+            BlockKind.MATRIXED_GROUP,
+        ):
             continue
         for ln in b.lines:
             if not ln.text.strip():
@@ -774,7 +854,8 @@ def _mark_stacked_fractions(layout: PageLayout) -> None:
                 continue
             # Same ruled-table guard as the in-block pass above.
             if _in_same_ruled_table(ln, oln, _rtabs) and not (
-                    getattr(ln, "bars", None) or getattr(oln, "bars", None)):
+                getattr(ln, "bars", None) or getattr(oln, "bars", None)
+            ):
                 continue
             if _stacked_pair(ln, oln, cmed, figs, cmed_size, _row_rel):
                 best = (ob, oln)
@@ -784,12 +865,18 @@ def _mark_stacked_fractions(layout: PageLayout) -> None:
         ob, oln = best
         from learning_platform.pipeline.document.models import Span as _Span
 
-        slash = _Span(text="/", bbox=oln.bbox, size=_size_of(ln),
-                        grid_row=int(getattr(ln, "grid_row", -1)),
-                        grid_col=int(getattr(ln, "grid_col", -1)))
+        slash = _Span(
+            text="/",
+            bbox=oln.bbox,
+            size=_size_of(ln),
+            grid_row=int(getattr(ln, "grid_row", -1)),
+            grid_col=int(getattr(ln, "grid_col", -1)),
+        )
         ln.spans.extend([slash, *oln.spans])
-        x0 = min(ln.bbox[0], oln.bbox[0]); y0 = min(ln.bbox[1], oln.bbox[1])
-        x1 = max(ln.bbox[2], oln.bbox[2]); y1 = max(ln.bbox[3], oln.bbox[3])
+        x0 = min(ln.bbox[0], oln.bbox[0])
+        y0 = min(ln.bbox[1], oln.bbox[1])
+        x1 = max(ln.bbox[2], oln.bbox[2])
+        y1 = max(ln.bbox[3], oln.bbox[3])
         ln.bbox = (x0, y0, x1, y1)
         ln.is_display_math = True
         ln.symbol_ink = True
@@ -800,8 +887,10 @@ def _mark_stacked_fractions(layout: PageLayout) -> None:
         except Exception:  # noqa: BLE001 — bars never block detection
             pass
         b.bbox = (
-            min(b.bbox[0], ob.bbox[0]), min(b.bbox[1], ob.bbox[1]),
-            max(b.bbox[2], ob.bbox[2]), max(b.bbox[3], ob.bbox[3]),
+            min(b.bbox[0], ob.bbox[0]),
+            min(b.bbox[1], ob.bbox[1]),
+            max(b.bbox[2], ob.bbox[2]),
+            max(b.bbox[3], ob.bbox[3]),
         )
         ob.lines.remove(oln)
         consumed.add(id(ln))
@@ -829,15 +918,19 @@ def _absorb_fraction_base(merged: list, frac) -> None:
     gap = frac.bbox[0] - base.bbox[2]
     y_ov = min(base.bbox[3], frac.bbox[3]) - max(base.bbox[1], frac.bbox[1])
     h_min = min(base.bbox[3] - base.bbox[1], frac.bbox[3] - frac.bbox[1])
-    if not (h_min > 0
-            and -rejoin_contain_back(h_min) <= gap <= rejoin_contain_fwd(h_min)
-            and y_ov > absorb_overlap(h_min)):
+    if not (
+        h_min > 0
+        and -rejoin_contain_back(h_min) <= gap <= rejoin_contain_fwd(h_min)
+        and y_ov > absorb_overlap(h_min)
+    ):
         return
     from learning_platform.pipeline.document.models import Span as _Span
 
     frac.spans[0:0] = [*base.spans, _Span(text=" ", bbox=base.bbox, size=_size_of(base))]
-    x0 = min(base.bbox[0], frac.bbox[0]); y0 = min(base.bbox[1], frac.bbox[1])
-    x1 = max(base.bbox[2], frac.bbox[2]); y1 = max(base.bbox[3], frac.bbox[3])
+    x0 = min(base.bbox[0], frac.bbox[0])
+    y0 = min(base.bbox[1], frac.bbox[1])
+    x1 = max(base.bbox[2], frac.bbox[2])
+    y1 = max(base.bbox[3], frac.bbox[3])
     frac.bbox = (x0, y0, x1, y1)
     try:
         _bb = {tuple(float(v) for v in b) for b in (getattr(frac, "bars", []) or [])}
@@ -878,10 +971,7 @@ def _pass0_fraction_stack(a, b) -> bool:
         narrow = min(a.bbox[2] - a.bbox[0], b.bbox[2] - b.bbox[0])
         if narrow <= 0:
             return False
-        if (
-            min(a.bbox[2], b.bbox[2]) - max(a.bbox[0], b.bbox[0])
-            < stacked_pair_xoverlap(narrow)
-        ):
+        if min(a.bbox[2], b.bbox[2]) - max(a.bbox[0], b.bbox[0]) < stacked_pair_xoverlap(narrow):
             return False
         if a.bbox[1] > b.bbox[1]:
             return False
@@ -909,7 +999,12 @@ def _subscript_cluster(order, denom, stack_x0: float) -> bool:
     if y1 <= y0:
         return False
     for ob in order:
-        if ob.kind in (BlockKind.FIGURE, BlockKind.TABLE, BlockKind.HEADING, BlockKind.MATRIXED_GROUP):
+        if ob.kind in (
+            BlockKind.FIGURE,
+            BlockKind.TABLE,
+            BlockKind.HEADING,
+            BlockKind.MATRIXED_GROUP,
+        ):
             continue
         for oln in ob.lines:
             for q in oln.spans:
@@ -923,17 +1018,15 @@ def _subscript_cluster(order, denom, stack_x0: float) -> bool:
                 qh = q.bbox[3] - q.bbox[1]
                 if qh <= 0 or stack_x0 - q.bbox[2] > ghost_arrow_gap(qh):
                     continue
-                if (
-                    min(q.bbox[3], y1) - max(q.bbox[1], y0)
-                    <= arrow_x_overlap(min(qh, y1 - y0))
-                ):
+                if min(q.bbox[3], y1) - max(q.bbox[1], y0) <= arrow_x_overlap(min(qh, y1 - y0)):
                     continue
                 return True
     return False
 
 
-def _stacked_pair(a, b, med_h: float, figs: list, med_size: float = 0.0,
-                  row_rel: dict | None = None) -> bool:
+def _stacked_pair(
+    a, b, med_h: float, figs: list, med_size: float = 0.0, row_rel: dict | None = None
+) -> bool:
     """Stacked fraction halves: SUPER-over-SUB at the same x0 with touch.
 
     Geometry first (Pass-0 marks when present, legacy gap/x-overlap
@@ -974,7 +1067,11 @@ def _stacked_pair(a, b, med_h: float, figs: list, med_size: float = 0.0,
     # supplied) carries that; otherwise each line speaks for itself.
     # Lifted only for a dangling-operator bridge.
     _rel = re.search(r"[=→<>≤≥]", tb)
-    if _rel and re.search(r"[A-Za-z0-9]", tb[:_rel.start()]) and re.search(r"[A-Za-z0-9]", tb[_rel.end():]):
+    if (
+        _rel
+        and re.search(r"[A-Za-z0-9]", tb[: _rel.start()])
+        and re.search(r"[A-Za-z0-9]", tb[_rel.end() :])
+    ):
         return False
     _OP_EDGE = re.compile(r"[+\-\u2212\u00d7\u00f7*/\u221d]\s*$")
     _OP_START = re.compile(r"^\s*[+\-\u2212\u00d7\u00f7*/\u221d]")
@@ -1007,9 +1104,7 @@ def _stacked_pair(a, b, med_h: float, figs: list, med_size: float = 0.0,
         # super/subscripts owned by inline assembly, never division.
         sa, sb = _line_med_size_nonnempty(a), _line_med_size_nonnempty(b)
         fullsize = (
-            med_size > 0
-            and sa >= stacked_fullsize(med_size)
-            and sb >= stacked_fullsize(med_size)
+            med_size > 0 and sa >= stacked_fullsize(med_size) and sb >= stacked_fullsize(med_size)
         )
         _suffix = is_stacked_suffix(a.bbox, b.bbox, len(tb))
         if _suffix and fullsize:
@@ -1047,10 +1142,13 @@ def _stacked_pair(a, b, med_h: float, figs: list, med_size: float = 0.0,
         _cb = (b.bbox[0] + b.bbox[2]) / 2.0
         _ah = a.bbox[3] - a.bbox[1]
         _bh = b.bbox[3] - b.bbox[1]
-        if (not _suffix and gap < 0.0
-                and min(a.bbox[3], b.bbox[3]) - max(a.bbox[1], b.bbox[1])
-                > rowrel_yoverlap(min(_ah, _bh))
-                and abs(_ca - _cb) > stacked_pair_xoverlap(narrow)):
+        if (
+            not _suffix
+            and gap < 0.0
+            and min(a.bbox[3], b.bbox[3]) - max(a.bbox[1], b.bbox[1])
+            > rowrel_yoverlap(min(_ah, _bh))
+            and abs(_ca - _cb) > stacked_pair_xoverlap(narrow)
+        ):
             return False
     # A stacked single glyph ('s' under sentence-ending '...10m') is a
     # fraction denominator, not a caption — even when its partner is a
@@ -1066,12 +1164,18 @@ def _stacked_pair(a, b, med_h: float, figs: list, med_size: float = 0.0,
     tight_suffix = (
         min(len(ta), len(tb)) <= STACKED_TIGHT_LEN_MAX
         and x_ov >= stacked_pair_xoverlap(narrow)
-        and gap <= 0.0 and b.bbox[0] <= a.bbox[2] + rejoin_suffix_x(narrow)
+        and gap <= 0.0
+        and b.bbox[0] <= a.bbox[2] + rejoin_suffix_x(narrow)
         and (y_ovl <= y_tol or _suffix)
     )
     if tight_suffix:
         pass
-    elif len(ta) > STACKED_SUFFIX_LEN or len(tb) > STACKED_SUFFIX_LEN or _is_prose_with_inline_math(ta) or _is_prose_with_inline_math(tb):
+    elif (
+        len(ta) > STACKED_SUFFIX_LEN
+        or len(tb) > STACKED_SUFFIX_LEN
+        or _is_prose_with_inline_math(ta)
+        or _is_prose_with_inline_math(tb)
+    ):
         return False
     else:
         # Fraction pieces: digits/operators, or tiny alpha stacks
@@ -1080,8 +1184,11 @@ def _stacked_pair(a, b, med_h: float, figs: list, med_size: float = 0.0,
         # words, never division.
         combo = ta + tb
         if not re.search(r"[\d+\-×÷*/^()]", combo):
-            if not (len(ta) <= STACKED_ALPHA_LEN_MAX and len(tb) <= STACKED_ALPHA_LEN_MAX
-                    and re.fullmatch(r"[A-Za-z]+", combo)):
+            if not (
+                len(ta) <= STACKED_ALPHA_LEN_MAX
+                and len(tb) <= STACKED_ALPHA_LEN_MAX
+                and re.fullmatch(r"[A-Za-z]+", combo)
+            ):
                 return False
     for fb in figs:
         if (
@@ -1100,9 +1207,7 @@ def _union_area(rects: list[tuple[float, float, float, float]]) -> float:
         if right <= left:
             continue
         intervals = sorted(
-            (y0, y1)
-            for x0, y0, x1, y1 in rects
-            if x0 < right and x1 > left and y1 > y0
+            (y0, y1) for x0, y0, x1, y1 in rects if x0 < right and x1 > left and y1 > y0
         )
         if intervals:
             merged: list[tuple[float, float]] = []
@@ -1143,16 +1248,15 @@ def _ocr_textless_pages(
     from learning_platform.pipeline.document.models import Detector as _Det
 
     if any(b.lines for b in layout.blocks_in_order()):
-        text_boxes = [
-            ln.bbox for b in layout.blocks_in_order() for ln in b.lines
-        ]
+        text_boxes = [ln.bbox for b in layout.blocks_in_order() for ln in b.lines]
     else:
         text_boxes = []
     all_figures = [b for b in layout.blocks_in_order() if b.kind == BlockKind.FIGURE]
     figures = [
         b
         for b in all_figures
-        if (b.bbox[2] - b.bbox[0]) * (b.bbox[3] - b.bbox[1]) > (
+        if (b.bbox[2] - b.bbox[0]) * (b.bbox[3] - b.bbox[1])
+        > (
             FIGURE_PANEL_MIN_AREA_FRAC
             * (layout.width or DEGENERATE_PAGE_W_PT)
             * (layout.height or DEGENERATE_PAGE_H_PT)
@@ -1170,8 +1274,7 @@ def _ocr_textless_pages(
     ]
     # Only voids: a figure overlapping native text needs no OCR.
     voids = [
-        b for b in figures
-        if not any(_overlap(ln_box, b.bbox) > 0.0 for ln_box in text_boxes)
+        b for b in figures if not any(_overlap(ln_box, b.bbox) > 0.0 for ln_box in text_boxes)
     ]
     eligible_voids = list(voids)
     configured_ocr = getattr(limits, "max_ocr_regions", None) if limits is not None else None
@@ -1189,13 +1292,15 @@ def _ocr_textless_pages(
             )
             for figure in voids
         )
-        layout.resource_failures.append({
-            "code": "RESOURCE_LIMIT_EXCEEDED",
-            "stage": "ocr_admission",
-            "message": detail,
-            "page_number": getattr(page, "number", 0) + 1,
-            "recoverable": False,
-        })
+        layout.resource_failures.append(
+            {
+                "code": "RESOURCE_LIMIT_EXCEEDED",
+                "stage": "ocr_admission",
+                "message": detail,
+                "page_number": getattr(page, "number", 0) + 1,
+                "recoverable": False,
+            }
+        )
         voids = []
     native_figures = [figure for figure in figures if figure not in eligible_voids]
     for figure in native_figures:
@@ -1206,13 +1311,15 @@ def _ocr_textless_pages(
             or figure_box[2] <= figure_box[0]
             or figure_box[3] <= figure_box[1]
         ):
-            outcomes.append(_ocr_outcome(
-                figure,
-                "unresolved",
-                "unresolved",
-                native_text="",
-                detail="invalid image-region geometry; native coverage is unavailable",
-            ))
+            outcomes.append(
+                _ocr_outcome(
+                    figure,
+                    "unresolved",
+                    "unresolved",
+                    native_text="",
+                    detail="invalid image-region geometry; native coverage is unavailable",
+                )
+            )
             continue
         native_text = " ".join(
             line.text
@@ -1240,18 +1347,20 @@ def _ocr_textless_pages(
         # native text semantically accounts for all relevant image content;
         # without a separately qualified content-completeness contract, even
         # geometrically complete native coverage remains unresolved.
-        outcomes.append(_ocr_outcome(
-            figure,
-            "unresolved",
-            "unresolved",
-            native_text=native_text,
-            native_coverage_area=covered_area,
-            native_coverage_ratio=(covered_area / figure_area if figure_area > 0 else None),
-            detail=(
-                "native geometry coverage is diagnostic; semantic content "
-                "completeness is unavailable"
-            ),
-        ))
+        outcomes.append(
+            _ocr_outcome(
+                figure,
+                "unresolved",
+                "unresolved",
+                native_text=native_text,
+                native_coverage_area=covered_area,
+                native_coverage_ratio=(covered_area / figure_area if figure_area > 0 else None),
+                detail=(
+                    "native geometry coverage is diagnostic; semantic content "
+                    "completeness is unavailable"
+                ),
+            )
+        )
     if not voids:
         layout.ocr_region_outcomes.extend(outcomes)
         return
@@ -1307,19 +1416,23 @@ def _ocr_textless_pages(
                 break
         if admission_failure is not None:
             detail = json.dumps(admission_failure, sort_keys=True)
-            outcomes.append({
-                **base_outcome,
-                "status": "unresolved",
-                "reconciliation": "unresolved",
-                "detail": detail,
-            })
-            layout.resource_failures.append({
-                "code": "RESOURCE_LIMIT_EXCEEDED",
-                "stage": "ocr_admission",
-                "message": detail,
-                "page_number": getattr(page, "number", 0) + 1,
-                "recoverable": False,
-            })
+            outcomes.append(
+                {
+                    **base_outcome,
+                    "status": "unresolved",
+                    "reconciliation": "unresolved",
+                    "detail": detail,
+                }
+            )
+            layout.resource_failures.append(
+                {
+                    "code": "RESOURCE_LIMIT_EXCEEDED",
+                    "stage": "ocr_admission",
+                    "message": detail,
+                    "page_number": getattr(page, "number", 0) + 1,
+                    "recoverable": False,
+                }
+            )
             continue
         try:
             pix = page.get_pixmap(
@@ -1333,36 +1446,40 @@ def _ocr_textless_pages(
             outcomes.append({**base_outcome, "status": "ocr_failed", "detail": type(exc).__name__})
             continue
         if not found:
-            outcomes.append({
-                **base_outcome,
-                "status": "ocr_empty",
-                "reconciliation": "unresolved",
-                "detail": "OCR provider returned no recognized text",
-            })
+            outcomes.append(
+                {
+                    **base_outcome,
+                    "status": "ocr_empty",
+                    "reconciliation": "unresolved",
+                    "detail": "OCR provider returned no recognized text",
+                }
+            )
             continue
         ocr_text = " ".join(text for text, _box, _confidence in found)
         confidence_values = [score for _text, _box, score in found if score is not None]
         low_confidence_count = sum(
-            1 for _text, _box, score in found
-            if score is not None and score < OCR_MIN_SCORE_FRAC
+            1 for _text, _box, score in found if score is not None and score < OCR_MIN_SCORE_FRAC
         )
-        outcomes.append({
-            **base_outcome,
-            "status": "ocr_completed",
-            "reconciliation": "ocr_only",
-            "ocr_text": ocr_text,
-            "confidence": (
-                sum(confidence_values) / len(confidence_values)
-                if confidence_values else None
-            ),
-            "low_confidence_count": low_confidence_count,
-        })
+        outcomes.append(
+            {
+                **base_outcome,
+                "status": "ocr_completed",
+                "reconciliation": "ocr_only",
+                "ocr_text": ocr_text,
+                "confidence": (
+                    sum(confidence_values) / len(confidence_values) if confidence_values else None
+                ),
+                "low_confidence_count": low_confidence_count,
+            }
+        )
         lines: list[Line] = []
         labels: list[tuple[str, tuple]] = []
         for text, (x0, y0, x1, y1), confidence in found:
             box = (
-                fig.bbox[0] + x0 / scale, fig.bbox[1] + y0 / scale,
-                fig.bbox[0] + x1 / scale, fig.bbox[1] + y1 / scale,
+                fig.bbox[0] + x0 / scale,
+                fig.bbox[1] + y0 / scale,
+                fig.bbox[0] + x1 / scale,
+                fig.bbox[1] + y1 / scale,
             )
             # OCR lines earn prose: sentence-like text flows; diagram
             # fragments (panel numbers, point labels, symbol soup) are figure
@@ -1370,15 +1487,16 @@ def _ocr_textless_pages(
             # labels — small blast radius — instead of corrupting sentences.
             if _is_prose_with_inline_math(text):
                 span = Span(
-                    text=text, bbox=box, size=DEGENERATE_MED_SIZE_PT,
+                    text=text,
+                    bbox=box,
+                    size=DEGENERATE_MED_SIZE_PT,
                     mapping_status="ocr_derived",
                     provenance=SpanProvenance(
                         source_reference=f"ocr/{base_outcome['region_id']}",
                         detector=_Det.OCR,
                         confidence=confidence if confidence is not None else DET_CONF_HIGH,
                         transformation_ids=[
-                            item["transformation_id"]
-                            for item in base_outcome["transformations"]
+                            item["transformation_id"] for item in base_outcome["transformations"]
                         ],
                     ),
                     transformations=[
@@ -1408,7 +1526,8 @@ def _ocr_textless_pages(
         xs = [ln.bbox[0] for ln in lines] + [ln.bbox[2] for ln in lines]
         ys = [ln.bbox[1] for ln in lines] + [ln.bbox[3] for ln in lines]
         block = Block(
-            kind=_Kind.PROSE, lines=lines,
+            kind=_Kind.PROSE,
+            lines=lines,
             bbox=(min(xs), min(ys), max(xs), max(ys)),
             role_confidence=DET_CONF_MID,
         )
@@ -1419,7 +1538,9 @@ def _ocr_textless_pages(
     layout.ocr_region_outcomes.extend(outcomes)
 
 
-def _ocr_lines(ocr: OcrProvider, png: bytes) -> list[tuple[str, tuple[float, float, float, float], float | None]]:
+def _ocr_lines(
+    ocr: OcrProvider, png: bytes
+) -> list[tuple[str, tuple[float, float, float, float], float | None]]:
     method = getattr(ocr, "ocr_region_with_confidence", None)
     if method is not None:
         return list(method(png))
@@ -1472,14 +1593,19 @@ def _figure_image_identity(
         }
     occurrence = candidates[0][1]
     occurrence_reference = getattr(
-        getattr(occurrence, "source_reference", None), "stable_id", None,
+        getattr(occurrence, "source_reference", None),
+        "stable_id",
+        None,
     )
     resource_reference = getattr(
-        getattr(occurrence, "resource_reference", None), "stable_id", None,
+        getattr(occurrence, "resource_reference", None),
+        "stable_id",
+        None,
     )
     resource = next(
         (
-            item for item in image_resources or ()
+            item
+            for item in image_resources or ()
             if getattr(getattr(item, "source_reference", None), "stable_id", None)
             == resource_reference
         ),
@@ -1535,19 +1661,19 @@ def _ocr_outcome(
         "native_coverage_area": native_coverage_area,
         "native_coverage_ratio": native_coverage_ratio,
         "render_scale": render_scale,
-        "transformations": [{
-            "transformation_id": hashlib.sha256(
-                f"ocr:{region_id}".encode()
-            ).hexdigest(),
-            "source_reference": None,
-            "transformation_type": "ocr_reconciliation",
-            "original_value": "",
-            "resulting_value": "",
-            "reason": "OCR is a separate representation of image-region content",
-            "algorithm": "ocr_provider",
-            "algorithm_version": "1",
-            "confidence": None,
-        }],
+        "transformations": [
+            {
+                "transformation_id": hashlib.sha256(f"ocr:{region_id}".encode()).hexdigest(),
+                "source_reference": None,
+                "transformation_type": "ocr_reconciliation",
+                "original_value": "",
+                "resulting_value": "",
+                "reason": "OCR is a separate representation of image-region content",
+                "algorithm": "ocr_provider",
+                "algorithm_version": "1",
+                "confidence": None,
+            }
+        ],
         "detail": detail,
     }
 

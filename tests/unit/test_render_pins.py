@@ -3,6 +3,7 @@
 Single renderer: each pin is one deterministic tree run. See README
 for the contract (behavior lock, NOT ground truth).
 """
+
 import json
 from collections import Counter
 from pathlib import Path
@@ -33,8 +34,11 @@ def _run(name):
     finally:
         doc.close()
     kinds = dict(Counter(n.get("content", {}).get("type") for n in nodes))
-    lx = [n["content"].get("latex", "") for n in nodes
-          if n.get("content", {}).get("type") == "equation"]
+    lx = [
+        n["content"].get("latex", "")
+        for n in nodes
+        if n.get("content", {}).get("type") == "equation"
+    ]
     return kinds, len(nodes), lx, list(lay.tree_misses)
 
 
@@ -42,8 +46,7 @@ def test_render_pins_cover_all_fixtures():
     pdfs = sorted(p.stem for p in PDFS.glob("*.pdf"))
     pins = sorted(p.stem for p in PINS.glob("*.json"))
     assert pins, "render pins missing — run extract_page.py per fixture"
-    assert pins == pdfs, \
-        f"pin coverage gap: {[p for p in pdfs if p not in pins]}"
+    assert pins == pdfs, f"pin coverage gap: {[p for p in pdfs if p not in pins]}"
 
 
 def test_render_pins_match():

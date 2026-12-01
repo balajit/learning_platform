@@ -42,7 +42,7 @@ class LLMGatewayProbe:
             await asyncio.wait_for(self._probe(llm, provider), timeout=timeout)
             _LOG.debug("LLMGatewayProbe: gateway available (provider=%s)", provider)
             return True
-        except asyncio.TimeoutError:
+        except TimeoutError:
             _LOG.warning("LLMGatewayProbe: timeout after %.1fs (provider=%s)", timeout, provider)
             return False
         except Exception as exc:

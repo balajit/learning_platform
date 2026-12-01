@@ -6,7 +6,6 @@ import re
 
 from learning_platform.models.annotation import ExampleAnnotation
 from learning_platform.models.document import CanonicalDocument, Heading, Note, Paragraph
-
 from learning_platform.stages.enricher.detectors._helpers import plain_text
 
 _POSITIVE_PATTERN = re.compile(

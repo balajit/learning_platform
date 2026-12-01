@@ -3,15 +3,16 @@
 Fixtures in fixtures/pdfs (vendored single pages, see README).
 No test in this file may reach outside the repo.
 """
+
 import json
 from pathlib import Path
 
 import fitz
 
+from learning_platform.pipeline.document import segment as segment_mod
 from learning_platform.pipeline.document.detect import detect_page
 from learning_platform.pipeline.document.emit import emit_nodes
 from learning_platform.pipeline.document.resolve import resolve_page
-from learning_platform.pipeline.document import segment as segment_mod
 
 FIX = Path(__file__).parent / "fixtures" / "pdfs"
 

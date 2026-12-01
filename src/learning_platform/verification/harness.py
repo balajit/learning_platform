@@ -11,8 +11,9 @@ from learning_platform.verification.checks import CHECKS, DEFAULT_THRESHOLDS
 from learning_platform.verification.ground_truth import extract_page_view
 
 
-def run_page(abs_path: str, page_no: int, nodes: list[dict], pipeline: str,
-             thresholds: dict | None = None) -> dict:
+def run_page(
+    abs_path: str, page_no: int, nodes: list[dict], pipeline: str, thresholds: dict | None = None
+) -> dict:
     th = dict(DEFAULT_THRESHOLDS)
     if thresholds:
         th.update(thresholds)
@@ -26,25 +27,49 @@ def run_page(abs_path: str, page_no: int, nodes: list[dict], pipeline: str,
     for name, fn in CHECKS.items():
         try:
             r = fn(nodes, page_no, view, th)
-            checks[name] = {"status": r.status, "score": round(r.score, 4),
-                            "evidence": r.evidence, "action": r.action,
-                            "node_ids": list(r.node_ids),
-                            "region_ids": list(r.region_ids),
-                            "items": [dict(it) for it in r.items]}
+            checks[name] = {
+                "status": r.status,
+                "score": round(r.score, 4),
+                "evidence": r.evidence,
+                "action": r.action,
+                "node_ids": list(r.node_ids),
+                "region_ids": list(r.region_ids),
+                "items": [dict(it) for it in r.items],
+            }
         except Exception as exc:  # noqa: BLE001 — a check must never kill the harness
-            checks[name] = {"status": "fail", "score": 0.0,
-                            "evidence": [f"check crashed: {exc!r}"], "action": "flagged"}
+            checks[name] = {
+                "status": "fail",
+                "score": 0.0,
+                "evidence": [f"check crashed: {exc!r}"],
+                "action": "flagged",
+            }
     verdict = "pass" if all(c["status"] == "pass" for c in checks.values()) else "fail"
-    return {"document": Path(abs_path).name, "pipeline": pipeline, "page": page_no,
-            "checks": checks, "page_verdict": verdict}
+    return {
+        "document": Path(abs_path).name,
+        "pipeline": pipeline,
+        "page": page_no,
+        "checks": checks,
+        "page_verdict": verdict,
+    }
 
 
-def run_document(abs_path: str, pages_nodes: dict[int, list[dict]], pipeline: str,
-                out_dir: str | Path, thresholds: dict | None = None) -> dict:
+def run_document(
+    abs_path: str,
+    pages_nodes: dict[int, list[dict]],
+    pipeline: str,
+    out_dir: str | Path,
+    thresholds: dict | None = None,
+) -> dict:
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
-    whole = {"document": Path(abs_path).name, "pipeline": pipeline, "pages": {},
-             "pages_passed": 0, "pages_total": 0, "verdict": "fail"}
+    whole = {
+        "document": Path(abs_path).name,
+        "pipeline": pipeline,
+        "pages": {},
+        "pages_passed": 0,
+        "pages_total": 0,
+        "verdict": "fail",
+    }
     for page_no in sorted(pages_nodes):
         card = run_page(abs_path, page_no, pages_nodes[page_no], pipeline, thresholds)
         (out / f"page_{page_no:02d}.json").write_text(json.dumps(card, indent=2))

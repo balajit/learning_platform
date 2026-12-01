@@ -150,9 +150,7 @@ def _permeability_spans():
                     if any("T m" in t for t in texts) and any(
                         (t or "").strip() == "A" for t in texts
                     ):
-                        spans = [
-                            s for s in (ln.spans or []) if (s.text or "").strip()
-                        ]
+                        spans = [s for s in (ln.spans or []) if (s.text or "").strip()]
                         if spans:
                             return spans, list(getattr(ln, "bars", []) or [])
     raise AssertionError("permeability cell spans missing")
@@ -169,8 +167,7 @@ def _permeability_bar(spans, bars):
     cands = [
         b
         for b in bars
-        if lo < float(b[1]) < hi
-        and min(float(b[2]), 393.5) - max(float(b[0]), 385.9) > 0
+        if lo < float(b[1]) < hi and min(float(b[2]), 393.5) - max(float(b[0]), 385.9) > 0
     ]
     if len(cands) != 1:
         raise AssertionError("permeability vinculum ambiguous")
@@ -220,12 +217,9 @@ def _fused_unit_spans():
                 continue
             texts = [(s.text or "") for s in (ln.spans or [])]
             if any("kgm" in t for t in texts) and any(
-                (t or "").strip() in ("·", "∙", "⋅", "•", "\uf0d7")
-                for t in texts
+                (t or "").strip() in ("·", "∙", "⋅", "•", "\uf0d7") for t in texts
             ):
-                spans = [
-                    s for s in (ln.spans or []) if (s.text or "").strip()
-                ]
+                spans = [s for s in (ln.spans or []) if (s.text or "").strip()]
                 if spans:
                     return spans
     raise AssertionError("fused kgm spans missing")
@@ -266,9 +260,7 @@ def _molk_spans():
         cl = getattr(b, "table_cell_lines", [])
         spans, bars = [], []
         for ln in cl[15][2]:
-            spans.extend(
-                [s for s in (ln.spans or []) if (s.text or "").strip()]
-            )
+            spans.extend([s for s in (ln.spans or []) if (s.text or "").strip()])
             bars.extend(list(getattr(ln, "bars", []) or []))
         if any("molK" in (s.text or "") for s in spans):
             return spans, bars
@@ -397,7 +389,7 @@ def _e_field_pool():
         if b.kind != BlockKind.MATRIXED_GROUP:
             continue
         mg = b.matrixed_group
-        if not getattr(mg, 'inferred', False):
+        if not getattr(mg, "inferred", False):
             continue
         xb = [tuple(bb) for bb in mg.x_bands]
         spans = []
@@ -410,9 +402,7 @@ def _e_field_pool():
                 continue
             if ci != 3:
                 continue
-            spans.extend(
-                [s for s in (ln.spans or []) if (s.text or "").strip()]
-            )
+            spans.extend([s for s in (ln.spans or []) if (s.text or "").strip()])
         if spans:
             return spans
     raise AssertionError("e-field pool spans missing")
@@ -460,15 +450,13 @@ def test_cell_admits_disjoint_stacks():
         if b.kind != BlockKind.MATRIXED_GROUP:
             continue
         mg = b.matrixed_group
-        if not getattr(mg, 'inferred', False):
+        if not getattr(mg, "inferred", False):
             continue
         cells = getattr(mg, "cells", []) or []
         x_bands = [tuple(bb) for bb in (getattr(mg, "x_bands", []) or [])]
         grid_rows = list(getattr(mg, "grid_rows", []) or [])
         row_bands = [tuple(bb) for bb in (getattr(mg, "row_bands", []) or [])]
-        out = _typed_table_rows(
-            lay, b, cells, x_bands, grid_rows, row_bands
-        )
+        out = _typed_table_rows(lay, b, cells, x_bands, grid_rows, row_bands)
         rows, _u = out if isinstance(out, tuple) else (out, [])
         ri = grid_rows.index(37)
         md = rows[ri]["cells"][3].get("metadata", {})
@@ -554,10 +542,7 @@ def test_page_line_renders_dot_product_equation():
     the assembler side is pinned green by the shared seating
     tests."""
     spans, bars = _dot_product_spans()
-    assert any(
-        (s.text or "").strip() in ("·", "∙", "⋅", "•", "\uf0d7")
-        for s in spans
-    )
+    assert any((s.text or "").strip() in ("·", "∙", "⋅", "•", "\uf0d7") for s in spans)
     xs = [float(s.bbox[0]) for s in spans] + [float(s.bbox[2]) for s in spans]
     ys = [float(s.bbox[1]) for s in spans] + [float(s.bbox[3]) for s in spans]
     line = SimpleNamespace(
@@ -584,7 +569,7 @@ def _trailing_space_script_spans():
         if b.kind != BlockKind.MATRIXED_GROUP:
             continue
         mg = b.matrixed_group
-        if not getattr(mg, 'inferred', False):
+        if not getattr(mg, "inferred", False):
             continue
         xb = mg.x_bands[4]
         for ln in b.lines or []:
@@ -637,7 +622,7 @@ def _capacitance_denominator_spans():
         if b.kind != BlockKind.MATRIXED_GROUP:
             continue
         mg = b.matrixed_group
-        if not getattr(mg, 'inferred', False):
+        if not getattr(mg, "inferred", False):
             continue
         xb = mg.x_bands[4]
         spans = []
@@ -646,9 +631,7 @@ def _capacitance_denominator_spans():
                 continue
             if float(ln.bbox[0]) < xb[0] or float(ln.bbox[0]) >= xb[1]:
                 continue
-            spans.extend(
-                [s for s in (ln.spans or []) if (s.text or "").strip()]
-            )
+            spans.extend([s for s in (ln.spans or []) if (s.text or "").strip()])
         if spans:
             return spans
     raise AssertionError("capacitance pool spans missing")
@@ -831,9 +814,9 @@ def _prose_head_spans():
     spans, typed equation-set. Same ink the page path holds."""
     import fitz
 
+    from learning_platform.pipeline.document import segment as _seg
     from learning_platform.pipeline.document.detect import detect_page
     from learning_platform.pipeline.document.resolve import resolve_page
-    from learning_platform.pipeline.document import segment as _seg
 
     _seg.clear_furniture_cache()
     doc = fitz.open("tests/unit/fixtures/pdfs/ap_p0069.pdf")
@@ -895,16 +878,13 @@ def test_assign_span_words_rejects_foreign_word_box():
     try:
         got = _assign(
             ["s", " "],
-            [["s", 409.3102722167969, 239.92596435546875,
-              411.31280517578125, 245.07925415039062]],
-            [(482.3, 188.8, 485.3, 193.9),
-             (483.8, 439.9, 488.5, 446.7)],
+            [["s", 409.3102722167969, 239.92596435546875, 411.31280517578125, 245.07925415039062]],
+            [(482.3, 188.8, 485.3, 193.9), (483.8, 439.9, 488.5, 446.7)],
         )
     except TypeError:
         got = _assign(
             ["s", " "],
-            [["s", 409.3102722167969, 239.92596435546875,
-              411.31280517578125, 245.07925415039062]],
+            [["s", 409.3102722167969, 239.92596435546875, 411.31280517578125, 245.07925415039062]],
         )
     assert got == [[], []], got
 
@@ -952,12 +932,12 @@ def _heading_prose_head_layout(kind_name: str):
     )
 
     spans = _prose_head_spans()
-    ln = Line(spans=list(spans), bbox=(0.0, 100.0, 300.0, 112.0),
-              math_track=True)
+    ln = Line(spans=list(spans), bbox=(0.0, 100.0, 300.0, 112.0), math_track=True)
     kind = BlockKind.HEADING if kind_name == "heading" else BlockKind.PROSE
     b = Block(kind=kind, lines=[ln], bbox=(0.0, 100.0, 300.0, 112.0))
-    lay = PageLayout(page_no=0, width=612.0, height=792.0,
-                     columns=[Column(x0=0.0, x1=612.0, blocks=[b])])
+    lay = PageLayout(
+        page_no=0, width=612.0, height=792.0, columns=[Column(x0=0.0, x1=612.0, blocks=[b])]
+    )
     return lay, spans
 
 
@@ -976,11 +956,11 @@ def test_heading_branch_splits_prose_head():
     kinds = [n["content"]["type"] for n in nodes]
     assert kinds == ["paragraph"], kinds
     runs = (nodes[0]["content"].get("text", {}) or {}).get("runs", [])
-    math = [r for r in runs
-            if isinstance(r, dict) and (r.get("metadata") or {}).get("math")]
+    math = [r for r in runs if isinstance(r, dict) and (r.get("metadata") or {}).get("math")]
     assert math, "merged paragraph carries no inline math run"
     assert any((r.get("metadata") or {}).get("latex") for r in math), (
-        "math run carries no tree latex")
+        "math run carries no tree latex"
+    )
     out = " ".join(str(n["content"]) for n in nodes)
     for s in spans:
         t = (s.text or "").strip()
@@ -1001,8 +981,7 @@ def test_else_branch_splits_prose_head():
     kinds = [n["content"]["type"] for n in nodes]
     assert kinds == ["paragraph"], kinds
     runs = (nodes[0]["content"].get("text", {}) or {}).get("runs", [])
-    math = [r for r in runs
-            if isinstance(r, dict) and (r.get("metadata") or {}).get("math")]
+    math = [r for r in runs if isinstance(r, dict) and (r.get("metadata") or {}).get("math")]
     assert math, "merged paragraph carries no inline math run"
     out = " ".join(str(n["content"]) for n in nodes)
     for s in spans:

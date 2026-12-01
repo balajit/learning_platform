@@ -24,14 +24,18 @@ async def _fetch_pages(process_id: str) -> dict[int, list[dict]]:
     from sqlalchemy.ext.asyncio import create_async_engine
     from sqlalchemy.pool import NullPool
 
-    url = ("postgresql+asyncpg://postgres_user:secure_password_here"
-           "@localhost:5433/learning_platform_testing")
+    url = (
+        "postgresql+asyncpg://postgres_user:secure_password_here"
+        "@localhost:5433/learning_platform_testing"
+    )
     eng = create_async_engine(url, poolclass=NullPool, connect_args={"timeout": 30})
     try:
         async with eng.connect() as c:
             r = await c.execute(
-                text("SELECT page_no, nodes_json FROM lp_document_pages "
-                     "WHERE process_id=:p ORDER BY page_no"),
+                text(
+                    "SELECT page_no, nodes_json FROM lp_document_pages "
+                    "WHERE process_id=:p ORDER BY page_no"
+                ),
                 {"p": UUID(process_id)},
             )
             return {row[0]: (row[1] or []) for row in r.all()}
@@ -51,8 +55,9 @@ def main(argv: list[str]) -> int:
     print(f"pages: {len(pages)}")
     whole = run_document(abs_path, pages, pipeline, out_dir)
     Path(out_dir, "baseline.json").write_text(json.dumps(whole, indent=2))
-    print(f"verdict: {whole['verdict']} "
-          f"({whole['pages_passed']}/{whole['pages_total']} pages pass)")
+    print(
+        f"verdict: {whole['verdict']} ({whole['pages_passed']}/{whole['pages_total']} pages pass)"
+    )
     return 0
 
 

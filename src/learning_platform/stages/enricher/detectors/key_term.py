@@ -2,17 +2,19 @@
 
 from __future__ import annotations
 
-from collections import defaultdict
 import re
+from collections import defaultdict
 
 from keybert import KeyBERT
+
 from learning_platform.models.annotation import KeyTermAnnotation
 from learning_platform.models.document import (
-    CanonicalDocument, Heading, Paragraph, ListBlock, TextItem, NodeType)
-
+    CanonicalDocument,
+    Heading,
+    NodeType,
+    Paragraph,
+)
 from learning_platform.stages.enricher.detectors._helpers import plain_text
-
-
 
 _BOLD_PATTERN = re.compile(r"\*\*(.+?)\b\*\*")
 _DEFINITION_SITE_PATTERN = re.compile(
@@ -76,8 +78,9 @@ class KeyTermDetector:
 # Import your Canonical Document Pydantic models here
 # from canonical_model import CanonicalDocument, NodeType, Heading, Paragraph, ListBlock, TextItem
 
+
 def extract_keywords_from_canonical_doc(
-        doc: CanonicalDocument, top_n_keywords: int = 8
+    doc: CanonicalDocument, top_n_keywords: int = 8
 ) -> dict[int, dict[str, list[tuple[str, float]]]]:
     """
     Extracts keywords for each section on each page of a CanonicalDocument.
@@ -135,7 +138,7 @@ def extract_keywords_from_canonical_doc(
                 full_section_text,
                 keyphrase_ngram_range=(1, 2),
                 stop_words="english",
-                top_n=top_n_keywords
+                top_n=top_n_keywords,
             )
 
             results[page_no][heading] = keywords

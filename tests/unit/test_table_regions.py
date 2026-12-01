@@ -150,9 +150,7 @@ def _fake_region():
 def _aline(text, x0, y0, x1, y1):
     from learning_platform.pipeline.document.models import Line, Span
 
-    return Line(
-        spans=[Span(text=text, bbox=(x0, y0, x1, y1), size=12.0)],
-        bbox=(x0, y0, x1, y1))
+    return Line(spans=[Span(text=text, bbox=(x0, y0, x1, y1), size=12.0)], bbox=(x0, y0, x1, y1))
 
 
 def test_assign_cells_never_merges_across_walls() -> None:
@@ -191,8 +189,12 @@ def test_provider_prefers_lattice_falls_back_to_drawing(tmp_path) -> None:
 
     rulings = [("rect", (100, 100, 400, 150))]
     rulings += [("line", ((200, 100), (200, 150))), ("line", ((300, 100), (300, 150)))]
-    doc = _page_with_grid(tmp_path, "prov.pdf", rulings,
-                          [(110.0, 130.0, "h0"), (210.0, 130.0, "h1"), (310.0, 130.0, "h2")])
+    doc = _page_with_grid(
+        tmp_path,
+        "prov.pdf",
+        rulings,
+        [(110.0, 130.0, "h0"), (210.0, 130.0, "h1"), (310.0, 130.0, "h2")],
+    )
     try:
         grids = FindTablesProvider().grids(doc[0])
     finally:
@@ -221,8 +223,12 @@ def test_provider_prefers_lattice_falls_back_to_drawing(tmp_path) -> None:
 def test_table_candidate_observations_preserve_acceptance_evidence(tmp_path) -> None:
     rulings = [("rect", (100, 100, 400, 150))]
     rulings += [("line", ((200, 100), (200, 150))), ("line", ((300, 100), (300, 150)))]
-    doc = _page_with_grid(tmp_path, "observed.pdf", rulings,
-                          [(110.0, 130.0, "h0"), (210.0, 130.0, "h1"), (310.0, 130.0, "h2")])
+    doc = _page_with_grid(
+        tmp_path,
+        "observed.pdf",
+        rulings,
+        [(110.0, 130.0, "h0"), (210.0, 130.0, "h1"), (310.0, 130.0, "h2")],
+    )
     try:
         regions, observations = tables_mod.inspect_table_regions(doc[0])
     finally:
@@ -239,16 +245,17 @@ def test_segment_layout_retains_table_candidate_observations(tmp_path) -> None:
 
     rulings = [("rect", (100, 100, 400, 150))]
     rulings += [("line", ((200, 100), (200, 150))), ("line", ((300, 100), (300, 150)))]
-    doc = _page_with_grid(tmp_path, "layout-observed.pdf", rulings,
-                          [(110.0, 130.0, "h0"), (210.0, 130.0, "h1"), (310.0, 130.0, "h2")])
+    doc = _page_with_grid(
+        tmp_path,
+        "layout-observed.pdf",
+        rulings,
+        [(110.0, 130.0, "h0"), (210.0, 130.0, "h1"), (310.0, 130.0, "h2")],
+    )
     try:
         layout = segment_page(doc[0])
     finally:
         doc.close()
-    accepted = [
-        item for item in layout.table_candidate_observations
-        if item.status == "accepted"
-    ]
+    accepted = [item for item in layout.table_candidate_observations if item.status == "accepted"]
     assert accepted
     assert accepted[0].strategy == "native-lines-strict"
     assert accepted[0].geometry_status == "provider"
@@ -277,7 +284,11 @@ def test_ambiguous_frame_candidate_is_retained_as_diagnostic(tmp_path) -> None:
     # The classifier exposes the same evidence without making it a topology
     # region; this is the downstream-resolution contract.
     diagnostic = tables_mod._candidate_diagnostic(
-        (52.0, 70.0, 525.0, 703.0), 3, 2, 612.0, 792.0,
+        (52.0, 70.0, 525.0, 703.0),
+        3,
+        2,
+        612.0,
+        792.0,
         [text for text, *_ in native_lines],
         ["page-span", "row-count"],
     )
@@ -300,7 +311,8 @@ def test_alignment_proposal_retains_rows_cells_and_confidence() -> None:
         ("d", (200.0, 80.0, 260.0, 92.0)),
     ]
     _, observations = tables_mod.inspect_table_regions(
-        page, native_line_boxes=lines,
+        page,
+        native_line_boxes=lines,
     )
     proposal = next(item for item in observations if item["strategy"] == "text-alignment")
     assert proposal["rows"] == 2
@@ -316,13 +328,17 @@ def test_borderless_alignment_with_independent_evidence_is_accepted() -> None:
         rect=SimpleNamespace(width=400.0, height=400.0),
         find_tables=lambda **_: SimpleNamespace(tables=[]),
         get_text=lambda *_: {
-            "blocks": [{
-                "type": 0,
-                "lines": [{"bbox": (40.0, 40.0, 100.0, 52.0), "spans": [{"text": "a"}]},
-                           {"bbox": (200.0, 40.0, 260.0, 52.0), "spans": [{"text": "b"}]},
-                           {"bbox": (40.0, 80.0, 100.0, 92.0), "spans": [{"text": "c"}]},
-                           {"bbox": (200.0, 80.0, 260.0, 92.0), "spans": [{"text": "d"}]}],
-            }],
+            "blocks": [
+                {
+                    "type": 0,
+                    "lines": [
+                        {"bbox": (40.0, 40.0, 100.0, 52.0), "spans": [{"text": "a"}]},
+                        {"bbox": (200.0, 40.0, 260.0, 52.0), "spans": [{"text": "b"}]},
+                        {"bbox": (40.0, 80.0, 100.0, 92.0), "spans": [{"text": "c"}]},
+                        {"bbox": (200.0, 80.0, 260.0, 92.0), "spans": [{"text": "d"}]},
+                    ],
+                }
+            ],
         },
     )
     regions, observations = tables_mod.inspect_table_regions(page)
@@ -353,8 +369,7 @@ def test_provider_text_strategy_is_proposal_only() -> None:
     regions, observations = tables_mod.inspect_table_regions(FinderPage())
     assert regions == []
     assert any(
-        item["strategy"] == "text" and item["status"] == "proposed"
-        for item in observations
+        item["strategy"] == "text" and item["status"] == "proposed" for item in observations
     )
 
 
@@ -375,7 +390,8 @@ def test_table_discovery_budget_is_measured_per_strategy() -> None:
             return {"blocks": []}
 
     regions, observations = tables_mod.inspect_table_regions(
-        FinderPage(), owner_identity="budget-document",
+        FinderPage(),
+        owner_identity="budget-document",
     )
 
     assert regions == []
@@ -413,8 +429,9 @@ def test_public_table_helper_delegates_once_to_the_inspection_owner(monkeypatch)
 
 
 def test_observation_owner_and_strategy_candidate_identity_are_distinct() -> None:
-    from learning_platform.pipeline.document.table_topology import candidate_from_observation
     from types import SimpleNamespace
+
+    from learning_platform.pipeline.document.table_topology import candidate_from_observation
 
     def page(number: int):
         return SimpleNamespace(
@@ -431,16 +448,20 @@ def test_observation_owner_and_strategy_candidate_identity_are_distinct() -> Non
         item["observation_owner_id"] for item in second
     }
 
-    strict = candidate_from_observation({
-        "strategy": "native-lines-strict",
-        "status": "accepted",
-        "bbox": (10.0, 10.0, 100.0, 100.0),
-    })
-    text = candidate_from_observation({
-        "strategy": "text",
-        "status": "proposed",
-        "bbox": (10.0, 10.0, 100.0, 100.0),
-    })
+    strict = candidate_from_observation(
+        {
+            "strategy": "native-lines-strict",
+            "status": "accepted",
+            "bbox": (10.0, 10.0, 100.0, 100.0),
+        }
+    )
+    text = candidate_from_observation(
+        {
+            "strategy": "text",
+            "status": "proposed",
+            "bbox": (10.0, 10.0, 100.0, 100.0),
+        }
+    )
     assert strict.candidate_id != text.candidate_id
 
 
@@ -455,39 +476,49 @@ def test_observation_owner_includes_configuration_and_provider_failures_are_coun
             raise RuntimeError("provider unavailable")
 
         def get_text(self, *_args):
-            return {"blocks": [{
-                "type": 0,
-                "lines": [{
-                    "bbox": (12.0, 22.0, 20.0, 30.0),
-                    "spans": [{"text": "a"}],
-                }, {
-                    "bbox": (52.0, 22.0, 60.0, 30.0),
-                    "spans": [{"text": "b"}],
-                }, {
-                    "bbox": (12.0, 52.0, 20.0, 60.0),
-                    "spans": [{"text": "c"}],
-                }, {
-                    "bbox": (52.0, 52.0, 60.0, 60.0),
-                    "spans": [{"text": "d"}],
-                }],
-            }]}
+            return {
+                "blocks": [
+                    {
+                        "type": 0,
+                        "lines": [
+                            {
+                                "bbox": (12.0, 22.0, 20.0, 30.0),
+                                "spans": [{"text": "a"}],
+                            },
+                            {
+                                "bbox": (52.0, 22.0, 60.0, 30.0),
+                                "spans": [{"text": "b"}],
+                            },
+                            {
+                                "bbox": (12.0, 52.0, 20.0, 60.0),
+                                "spans": [{"text": "c"}],
+                            },
+                            {
+                                "bbox": (52.0, 52.0, 60.0, 60.0),
+                                "spans": [{"text": "d"}],
+                            },
+                        ],
+                    }
+                ]
+            }
 
     _, default_observations = tables_mod.inspect_table_regions(
-        FinderPage(), owner_identity="source-a", configuration_fingerprint="cfg-a",
+        FinderPage(),
+        owner_identity="source-a",
+        configuration_fingerprint="cfg-a",
     )
     _, changed_observations = tables_mod.inspect_table_regions(
-        FinderPage(), owner_identity="source-a", configuration_fingerprint="cfg-b",
+        FinderPage(),
+        owner_identity="source-a",
+        configuration_fingerprint="cfg-b",
     )
 
     assert default_observations and changed_observations
-    assert {
-        item["observation_owner_id"] for item in default_observations
-    } != {
+    assert {item["observation_owner_id"] for item in default_observations} != {
         item["observation_owner_id"] for item in changed_observations
     }
     assert any(
-        item["status"] == "error"
-        and item["reason"].startswith("provider-error:")
+        item["status"] == "error" and item["reason"].startswith("provider-error:")
         for item in default_observations
     )
     assert not any(item["status"] == "accepted" for item in default_observations)
@@ -501,8 +532,10 @@ def test_native_candidate_preserves_boundary_evidence_and_source_method() -> Non
         col_count = 2
         bbox = (10.0, 20.0, 90.0, 80.0)
         cells = [
-            (10.0, 20.0, 50.0, 50.0), (50.0, 20.0, 90.0, 50.0),
-            (10.0, 50.0, 50.0, 80.0), (50.0, 50.0, 90.0, 80.0),
+            (10.0, 20.0, 50.0, 50.0),
+            (50.0, 20.0, 90.0, 50.0),
+            (10.0, 50.0, 50.0, 80.0),
+            (50.0, 50.0, 90.0, 80.0),
         ]
 
     class FinderPage:
@@ -515,18 +548,23 @@ def test_native_candidate_preserves_boundary_evidence_and_source_method() -> Non
             return SimpleNamespace(tables=[])
 
         def get_text(self, *_args):
-            return {"blocks": [{
-                "type": 0,
-                "lines": [
-                    {"bbox": (12.0, 22.0, 20.0, 30.0), "spans": [{"text": "a"}]},
-                    {"bbox": (52.0, 22.0, 60.0, 30.0), "spans": [{"text": "b"}]},
-                    {"bbox": (12.0, 52.0, 20.0, 60.0), "spans": [{"text": "c"}]},
-                    {"bbox": (52.0, 52.0, 60.0, 60.0), "spans": [{"text": "d"}]},
-                ],
-            }]}
+            return {
+                "blocks": [
+                    {
+                        "type": 0,
+                        "lines": [
+                            {"bbox": (12.0, 22.0, 20.0, 30.0), "spans": [{"text": "a"}]},
+                            {"bbox": (52.0, 22.0, 60.0, 30.0), "spans": [{"text": "b"}]},
+                            {"bbox": (12.0, 52.0, 20.0, 60.0), "spans": [{"text": "c"}]},
+                            {"bbox": (52.0, 52.0, 60.0, 60.0), "spans": [{"text": "d"}]},
+                        ],
+                    }
+                ]
+            }
 
     regions, observations = tables_mod.inspect_table_regions(
-        FinderPage(), owner_identity="source-a",
+        FinderPage(),
+        owner_identity="source-a",
     )
     candidate = next(item for item in observations if item["status"] == "accepted")
     assert regions[0]["boundary_evidence"]

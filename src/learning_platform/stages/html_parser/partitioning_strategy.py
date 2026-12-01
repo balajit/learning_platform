@@ -1,8 +1,9 @@
 from dataclasses import dataclass
-from typing import Dict, Any
 from enum import Enum
-from typing import Optional
-from pydantic import BaseModel, Field
+from typing import Any
+
+from pydantic import BaseModel
+
 
 # Using your PartitioningStrategy enum
 class PartitioningStrategy(str, Enum):
@@ -11,10 +12,12 @@ class PartitioningStrategy(str, Enum):
     FLAT_SINGLE_BOOK = "flat_single"
     HYBRID_SMART = "hybrid_smart"
 
+
 class PartitionConfig(BaseModel):
     strategy: PartitioningStrategy = PartitioningStrategy.HYBRID_SMART
-    max_nodes_per_book: int = 500     # Threshold for slicing oversized books
-    min_pages_for_multi_book: int = 3 # If total pages < N, collapse to FLAT_SINGLE_BOOK
+    max_nodes_per_book: int = 500  # Threshold for slicing oversized books
+    min_pages_for_multi_book: int = 3  # If total pages < N, collapse to FLAT_SINGLE_BOOK
+
 
 @dataclass
 class StrategySelectionResult:
@@ -31,17 +34,18 @@ class AutoStrategySelector:
     Analyzes the universal navigation tree topology and automatically determines
     the optimal Book partitioning strategy.
     """
+
     def __init__(
-            self,
-            flat_threshold: int = 5,       # Under 5 total pages -> Single Book
-            max_books_cap: int = 25,        # If BY_GROUP yields >25 books -> Fallback to BY_UNIT
-            min_pages_per_group: float = 2.0 # If groups average <2 pages -> Fallback to BY_UNIT
+        self,
+        flat_threshold: int = 5,  # Under 5 total pages -> Single Book
+        max_books_cap: int = 25,  # If BY_GROUP yields >25 books -> Fallback to BY_UNIT
+        min_pages_per_group: float = 2.0,  # If groups average <2 pages -> Fallback to BY_UNIT
     ):
         self.flat_threshold = flat_threshold
         self.max_books_cap = max_books_cap
         self.min_pages_per_group = min_pages_per_group
 
-    def select_strategy(self, tree: Dict[str, Any]) -> StrategySelectionResult:
+    def select_strategy(self, tree: dict[str, Any]) -> StrategySelectionResult:
         units = tree.get("units", [])
         unit_count = len(units)
 
@@ -49,10 +53,7 @@ class AutoStrategySelector:
         groups_flat = [g for u in units for g in u.get("groups", [])]
         group_count = len(groups_flat)
 
-        total_pages = sum(
-            len(group.get("pages", []))
-            for group in groups_flat
-        )
+        total_pages = sum(len(group.get("pages", [])) for group in groups_flat)
 
         avg_pages_per_group = total_pages / group_count if group_count > 0 else 0.0
 
@@ -68,7 +69,7 @@ class AutoStrategySelector:
                 total_pages=total_pages,
                 unit_count=unit_count,
                 group_count=group_count,
-                avg_pages_per_group=avg_pages_per_group
+                avg_pages_per_group=avg_pages_per_group,
             )
 
         # Rule 2: Fragmentation Check (Too many sparse groups)
@@ -79,7 +80,7 @@ class AutoStrategySelector:
                 total_pages=total_pages,
                 unit_count=unit_count,
                 group_count=group_count,
-                avg_pages_per_group=avg_pages_per_group
+                avg_pages_per_group=avg_pages_per_group,
             )
 
         # Rule 3: Broad Multi-Tab Documentation (e.g. Stripe/AWS style)
@@ -90,7 +91,7 @@ class AutoStrategySelector:
                 total_pages=total_pages,
                 unit_count=unit_count,
                 group_count=group_count,
-                avg_pages_per_group=avg_pages_per_group
+                avg_pages_per_group=avg_pages_per_group,
             )
 
         # Rule 4: Shallow Trees or Default Strategy
@@ -101,7 +102,7 @@ class AutoStrategySelector:
                 total_pages=total_pages,
                 unit_count=unit_count,
                 group_count=group_count,
-                avg_pages_per_group=avg_pages_per_group
+                avg_pages_per_group=avg_pages_per_group,
             )
 
         # Fallback Default
@@ -111,5 +112,5 @@ class AutoStrategySelector:
             total_pages=total_pages,
             unit_count=unit_count,
             group_count=group_count,
-            avg_pages_per_group=avg_pages_per_group
+            avg_pages_per_group=avg_pages_per_group,
         )

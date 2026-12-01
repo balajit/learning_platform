@@ -122,8 +122,8 @@ def _detect_table_and_formula(page: object, signal: PageSignal, drawings: list) 
                 # Cautious: single Greek/math char amid prose is common;
                 # require a digit or operator nearby to call it formula.
                 if math_char and any(c.isdigit() or c in "=+−-^_" for c in text):
-                        signal.likely_formula = True
-                        return
+                    signal.likely_formula = True
+                    return
     # Column-alignment fallback for borderless tables: ≥4 text columns
     # starting at (nearly) the same x across ≥3 lines.
     if not signal.likely_table:
@@ -213,12 +213,14 @@ def _plan_from_outline(outline: list[OutlineEntry], page_count: int) -> list[Uni
         if end < start:
             end = start
         plans.append(
-            UnitPlan(kind="chapter", title=entry.title or f"Chapter {i + 1}",
-                     page_start=start, page_end=end)
+            UnitPlan(
+                kind="chapter",
+                title=entry.title or f"Chapter {i + 1}",
+                page_start=start,
+                page_end=end,
+            )
         )
-    return plans or [
-        UnitPlan(kind="single", title="Document", page_start=1, page_end=page_count)
-    ]
+    return plans or [UnitPlan(kind="single", title="Document", page_start=1, page_end=page_count)]
 
 
 def _tile(plans: list[UnitPlan], page_count: int) -> list[UnitPlan]:
@@ -237,25 +239,19 @@ def _tile(plans: list[UnitPlan], page_count: int) -> list[UnitPlan]:
             start = cursor
         if end < start:
             continue
-        tiled.append(
-            UnitPlan(kind=plan.kind, title=plan.title, page_start=start, page_end=end)
-        )
+        tiled.append(UnitPlan(kind=plan.kind, title=plan.title, page_start=start, page_end=end))
         cursor = end + 1
     if cursor <= page_count:
         tiled.append(
             UnitPlan(kind="unit", title="Untitled", page_start=cursor, page_end=page_count)
         )
-    return tiled or [
-        UnitPlan(kind="single", title="Document", page_start=1, page_end=page_count)
-    ]
+    return tiled or [UnitPlan(kind="single", title="Document", page_start=1, page_end=page_count)]
 
 
 _NUMBERED = _re.compile(r"^\s*(unit|chapter|lesson|section)\s+(\d+)", _re.IGNORECASE)
 
 
-def _numbered_heading_plan(
-    signals: list[PageSignal], page_count: int
-) -> list[UnitPlan]:
+def _numbered_heading_plan(signals: list[PageSignal], page_count: int) -> list[UnitPlan]:
     hits: list[tuple[str, str, int]] = []  # (kind, title, page_no)
     for signal in signals:
         for text, _size, _bold, page_no in signal.headings:
@@ -273,8 +269,9 @@ def _numbered_heading_plan(
     plans = []
     for i, (kind, title, page_no) in enumerate(deduped):
         end = (deduped[i + 1][2] - 1) if i + 1 < len(deduped) else page_count
-        plans.append(UnitPlan(kind=kind, title=title, page_start=page_no,
-                              page_end=max(page_no, end)))
+        plans.append(
+            UnitPlan(kind=kind, title=title, page_start=page_no, page_end=max(page_no, end))
+        )
     return plans
 
 
@@ -294,13 +291,10 @@ def _empirical_plan(signals: list[PageSignal], page_count: int) -> list[UnitPlan
     for i in range(len(bounds) - 1):
         if bounds[i + 1] - bounds[i] < 2 and i + 1 < len(bounds) - 1:
             continue
-        title = next(
-            (t for _, p, t in scored if p == bounds[i]), f"Part {i + 1}"
-        )
+        title = next((t for _, p, t in scored if p == bounds[i]), f"Part {i + 1}")
         plans.append(
-            UnitPlan(kind="unit", title=title[:120], page_start=bounds[i],
-                     page_end=bounds[i + 1] - 1)
+            UnitPlan(
+                kind="unit", title=title[:120], page_start=bounds[i], page_end=bounds[i + 1] - 1
+            )
         )
-    return plans or [
-        UnitPlan(kind="single", title="Document", page_start=1, page_end=page_count)
-    ]
+    return plans or [UnitPlan(kind="single", title="Document", page_start=1, page_end=page_count)]

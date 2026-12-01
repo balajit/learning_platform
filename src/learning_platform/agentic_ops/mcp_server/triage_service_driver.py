@@ -47,10 +47,10 @@ async def main():
             print("\n📬 --- Extraction Payload Summary ---")
             print(json.dumps(complete_dataset, indent=2, default=str))
 
-        except Exception as e:
+        except Exception:
             import traceback
 
-            print(f"\n💥 Async processing execution error:")
+            print("\n💥 Async processing execution error:")
             traceback.print_exc()
 
     # Clean engine shutdown teardown boundary lifecycle cleanup

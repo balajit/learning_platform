@@ -106,14 +106,14 @@ class KeywordsAgent:
 
         Skips if already completed for this run. Raises on LLM failure.
         """
+        from learning_platform.infrastructure.persistence.models.agent_pipeline_outputs import (
+            KeywordRow,
+        )
         from learning_platform.infrastructure.persistence.repositories.agent_lesson_completions import (
             AgentLessonCompletionRepository,
         )
         from learning_platform.infrastructure.persistence.repositories.agent_pipeline_outputs import (
             AgentPipelineOutputRepository,
-        )
-        from learning_platform.infrastructure.persistence.models.agent_pipeline_outputs import (
-            KeywordRow,
         )
 
         completion_repo = AgentLessonCompletionRepository(session)

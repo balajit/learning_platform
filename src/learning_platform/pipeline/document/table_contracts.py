@@ -147,6 +147,7 @@ def inventory_from_document_extraction(evidence: object) -> tuple[DocumentSource
     below so aggregate and derived evidence cannot become terminal atoms.
     """
     atoms: dict[str, DocumentSourceAtom] = {}
+
     def visit(value: object, page_number: int, category: str) -> None:
         reference = getattr(value, "source_reference", None)
         stable = getattr(reference, "stable_id", "")
@@ -154,9 +155,7 @@ def inventory_from_document_extraction(evidence: object) -> tuple[DocumentSource
             atoms[stable] = DocumentSourceAtom(stable, page_number, category)
         fields = getattr(type(value), "model_fields", None)
         field_names = (
-            tuple(fields)
-            if fields
-            else tuple(vars(value)) if hasattr(value, "__dict__") else ()
+            tuple(fields) if fields else tuple(vars(value)) if hasattr(value, "__dict__") else ()
         )
         for field_name in field_names:
             if field_name in {"source_reference", "span_reference", "resource_reference"}:
@@ -215,50 +214,79 @@ def validate_document_flow(
     findings: list[ContractFinding] = []
     expected = {item.source_atom_id for item in inventory}
     if len(expected) != len(inventory):
-        findings.append(ContractFinding(
-            "duplicate_source_atom_inventory",
-            "authoritative source inventory contains duplicate atom identity",
-        ))
+        findings.append(
+            ContractFinding(
+                "duplicate_source_atom_inventory",
+                "authoritative source inventory contains duplicate atom identity",
+            )
+        )
     grouped: dict[str, list[FlowAssignment]] = {}
     assignment_ids: set[str] = set()
     for item in assignments:
         grouped.setdefault(item.source_atom_id, []).append(item)
         if item.assignment_id in assignment_ids:
-            findings.append(ContractFinding(
-                "duplicate_assignment_id", "flow assignment ID is duplicated",
-                item.source_atom_id, item.scope_id,
-            ))
+            findings.append(
+                ContractFinding(
+                    "duplicate_assignment_id",
+                    "flow assignment ID is duplicated",
+                    item.source_atom_id,
+                    item.scope_id,
+                )
+            )
         assignment_ids.add(item.assignment_id)
         if item.document_id != document_id:
-            findings.append(ContractFinding(
-                "flow_document_mismatch", "flow assignment belongs to another document",
-                item.source_atom_id, item.scope_id,
-            ))
+            findings.append(
+                ContractFinding(
+                    "flow_document_mismatch",
+                    "flow assignment belongs to another document",
+                    item.source_atom_id,
+                    item.scope_id,
+                )
+            )
         if item.scope_id != "document":
-            findings.append(ContractFinding(
-                "flow_scope_mismatch", "flow assignment is outside document scope",
-                item.source_atom_id, item.scope_id,
-            ))
+            findings.append(
+                ContractFinding(
+                    "flow_scope_mismatch",
+                    "flow assignment is outside document scope",
+                    item.source_atom_id,
+                    item.scope_id,
+                )
+            )
         if target_ids is not None and item.target_id not in target_ids:
-            findings.append(ContractFinding(
-                "flow_target_not_found", "flow assignment target does not exist",
-                item.source_atom_id, item.scope_id,
-            ))
+            findings.append(
+                ContractFinding(
+                    "flow_target_not_found",
+                    "flow assignment target does not exist",
+                    item.source_atom_id,
+                    item.scope_id,
+                )
+            )
     for atom in sorted(expected):
         rows = grouped.get(atom, [])
         if len(rows) == 0:
-            findings.append(ContractFinding(
-                "source_atom_unaccounted", "source atom has no final disposition", atom,
-            ))
+            findings.append(
+                ContractFinding(
+                    "source_atom_unaccounted",
+                    "source atom has no final disposition",
+                    atom,
+                )
+            )
         elif len(rows) > 1:
-            findings.append(ContractFinding(
-                "source_atom_multiple_dispositions",
-                "source atom has multiple final dispositions", atom,
-            ))
+            findings.append(
+                ContractFinding(
+                    "source_atom_multiple_dispositions",
+                    "source atom has multiple final dispositions",
+                    atom,
+                )
+            )
     for atom in sorted(set(grouped) - expected):
-        findings.append(ContractFinding(
-            "source_atom_not_in_inventory", "assignment references unknown source atom", atom,
-        ))
+        findings.append(
+            ContractFinding(
+                "source_atom_not_in_inventory",
+                "assignment references unknown source atom",
+                atom,
+            )
+        )
     return DocumentFlowValidation(
         valid=not findings,
         findings=tuple(findings),
@@ -282,10 +310,13 @@ def validate_contracts(
     logical_ids: set[str] = set()
     for mapping in mappings:
         if mapping.scope_id not in scope_ids or mapping.table_id != scope.table_id:
-            findings.append(ContractFinding(
-                "mapping_scope_mismatch", "mapping is outside the ownership scope",
-                scope_id=mapping.scope_id,
-            ))
+            findings.append(
+                ContractFinding(
+                    "mapping_scope_mismatch",
+                    "mapping is outside the ownership scope",
+                    scope_id=mapping.scope_id,
+                )
+            )
         if mapping.mapping_id in mapping_ids:
             findings.append(ContractFinding("duplicate_mapping_id", "mapping ID is duplicated"))
         mapping_ids.add(mapping.mapping_id)
@@ -294,70 +325,100 @@ def validate_contracts(
     coverage_ids: set[str] = set()
     for item in coverage:
         if item.scope_id not in scope_ids or item.table_id != scope.table_id:
-            findings.append(ContractFinding(
-                "coverage_scope_mismatch", "coverage is outside the ownership scope",
-                scope_id=item.scope_id,
-            ))
+            findings.append(
+                ContractFinding(
+                    "coverage_scope_mismatch",
+                    "coverage is outside the ownership scope",
+                    scope_id=item.scope_id,
+                )
+            )
         if item.coverage_id in coverage_ids:
             findings.append(ContractFinding("duplicate_coverage_id", "coverage ID is duplicated"))
         coverage_ids.add(item.coverage_id)
         if item.logical_cell_id not in logical_ids:
-            findings.append(ContractFinding(
-                "coverage_unknown_logical_cell", "coverage references an unknown logical cell",
-                scope_id=item.scope_id,
-            ))
+            findings.append(
+                ContractFinding(
+                    "coverage_unknown_logical_cell",
+                    "coverage references an unknown logical cell",
+                    scope_id=item.scope_id,
+                )
+            )
         if (
             item.physical_observation_id is not None
             and item.physical_observation_id not in physical_ids
         ):
-            findings.append(ContractFinding(
-                "coverage_unknown_physical_observation",
-                "coverage references an unknown physical observation",
-                scope_id=item.scope_id,
-            ))
+            findings.append(
+                ContractFinding(
+                    "coverage_unknown_physical_observation",
+                    "coverage references an unknown physical observation",
+                    scope_id=item.scope_id,
+                )
+            )
     by_atom: dict[str, list[FlowAssignment]] = {}
     for item in flow:
         if item.document_id != scope.document_id or item.scope_id not in scope_ids:
-            findings.append(ContractFinding(
-                "flow_scope_mismatch", "flow assignment is outside the document scope",
-                item.source_atom_id, item.scope_id,
-            ))
+            findings.append(
+                ContractFinding(
+                    "flow_scope_mismatch",
+                    "flow assignment is outside the document scope",
+                    item.source_atom_id,
+                    item.scope_id,
+                )
+            )
         by_atom.setdefault(item.source_atom_id, []).append(item)
     for atom, assignments in by_atom.items():
         if len(assignments) != 1:
-            findings.append(ContractFinding(
-                "flow_cardinality_violation",
-                "source atom must have exactly one flow assignment",
-                atom,
-            ))
+            findings.append(
+                ContractFinding(
+                    "flow_cardinality_violation",
+                    "source atom must have exactly one flow assignment",
+                    atom,
+                )
+            )
     ownership_by_id = {item.assignment_id: item for item in ownership}
     for item in ownership:
         if item.scope_id not in scope_ids:
-            findings.append(ContractFinding(
-                "ownership_scope_mismatch", "ownership assignment is outside the scope",
-                item.source_atom_id, item.scope_id,
-            ))
+            findings.append(
+                ContractFinding(
+                    "ownership_scope_mismatch",
+                    "ownership assignment is outside the scope",
+                    item.source_atom_id,
+                    item.scope_id,
+                )
+            )
         if item.prior_assignment_id is not None:
             parent = ownership_by_id.get(item.prior_assignment_id)
             if parent is None:
-                findings.append(ContractFinding(
-                    "missing_prior_assignment", "ownership lineage parent is missing",
-                    item.source_atom_id, item.scope_id,
-                ))
+                findings.append(
+                    ContractFinding(
+                        "missing_prior_assignment",
+                        "ownership lineage parent is missing",
+                        item.source_atom_id,
+                        item.scope_id,
+                    )
+                )
             elif parent.source_atom_id != item.source_atom_id or parent.scope_id != item.scope_id:
-                findings.append(ContractFinding(
-                    "invalid_prior_assignment", "ownership lineage crosses source or scope",
-                    item.source_atom_id, item.scope_id,
-                ))
+                findings.append(
+                    ContractFinding(
+                        "invalid_prior_assignment",
+                        "ownership lineage crosses source or scope",
+                        item.source_atom_id,
+                        item.scope_id,
+                    )
+                )
     for item in ownership:
         seen: set[str] = set()
         current = item
         while current.prior_assignment_id is not None:
             if current.assignment_id in seen:
-                findings.append(ContractFinding(
-                    "ownership_lineage_cycle", "ownership lineage contains a cycle",
-                    item.source_atom_id, item.scope_id,
-                ))
+                findings.append(
+                    ContractFinding(
+                        "ownership_lineage_cycle",
+                        "ownership lineage contains a cycle",
+                        item.source_atom_id,
+                        item.scope_id,
+                    )
+                )
                 break
             seen.add(current.assignment_id)
             parent = ownership_by_id.get(current.prior_assignment_id)

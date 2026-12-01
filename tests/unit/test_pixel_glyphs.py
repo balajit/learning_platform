@@ -21,8 +21,7 @@ def _draw_page(rects, *, size=200):
     doc = fitz.open()
     pg = doc.new_page(width=size, height=size)
     for r in rects:
-        pg.draw_rect(fitz.Rect(*r), color=(0, 0, 0), fill=(0, 0, 0),
-                     width=0.5)
+        pg.draw_rect(fitz.Rect(*r), color=(0, 0, 0), fill=(0, 0, 0), width=0.5)
     return doc, pg
 
 
@@ -36,8 +35,8 @@ def test_measures_drawn_blob():
     doc, pg = _draw_page([(95, 55, 105, 65)])
     try:
         box = PixelGlyphRecovery(pg).measure_glyph(
-            (70, 30, 130, 70), "arrow",
-            anchor=_anchor(), above=70.0)
+            (70, 30, 130, 70), "arrow", anchor=_anchor(), above=70.0
+        )
         assert box is not None
         for got, want in zip(box, (95, 55, 105, 65)):
             assert abs(got - want) <= 0.6, box
@@ -49,9 +48,12 @@ def test_two_blobs_abstain():
     """Generated pixels: two detached blobs = ambiguity, no glyph."""
     doc, pg = _draw_page([(80, 55, 86, 65), (104, 55, 110, 65)])
     try:
-        assert PixelGlyphRecovery(pg).measure_glyph(
-            (70, 30, 130, 70), "arrow",
-            anchor=_anchor(), above=70.0) is None
+        assert (
+            PixelGlyphRecovery(pg).measure_glyph(
+                (70, 30, 130, 70), "arrow", anchor=_anchor(), above=70.0
+            )
+            is None
+        )
     finally:
         doc.close()
 
@@ -61,9 +63,12 @@ def test_edge_clipped_ink_abstains():
     neighbor ink, not a glyph."""
     doc, pg = _draw_page([(70, 55, 80, 65)])
     try:
-        assert PixelGlyphRecovery(pg).measure_glyph(
-            (70, 30, 130, 70), "arrow",
-            anchor=_anchor(), above=70.0) is None
+        assert (
+            PixelGlyphRecovery(pg).measure_glyph(
+                (70, 30, 130, 70), "arrow", anchor=_anchor(), above=70.0
+            )
+            is None
+        )
     finally:
         doc.close()
 
@@ -73,9 +78,12 @@ def test_off_center_blob_abstains():
     this glyph."""
     doc, pg = _draw_page([(115, 55, 125, 65)])
     try:
-        assert PixelGlyphRecovery(pg).measure_glyph(
-            (70, 30, 130, 70), "arrow",
-            anchor=_anchor(), above=70.0) is None
+        assert (
+            PixelGlyphRecovery(pg).measure_glyph(
+                (70, 30, 130, 70), "arrow", anchor=_anchor(), above=70.0
+            )
+            is None
+        )
     finally:
         doc.close()
 
@@ -86,19 +94,15 @@ def test_unknown_hint_measures_nothing():
     doc, pg = _draw_page([(95, 55, 105, 65)])
     try:
         rec = PixelGlyphRecovery(pg)
-        assert rec.measure_glyph(
-            (70, 30, 130, 70), "middot",
-            anchor=_anchor(), above=70.0) is None
-        assert rec.measure_glyph(
-            (70, 30, 130, 70), "arrow", anchor=None,
-            above=70.0) is None
+        assert rec.measure_glyph((70, 30, 130, 70), "middot", anchor=_anchor(), above=70.0) is None
+        assert rec.measure_glyph((70, 30, 130, 70), "arrow", anchor=None, above=70.0) is None
     finally:
         doc.close()
 
 
 def _equation_line_spans(*, pre_fold=False):
-    from tests.unit.a2_helpers import _layout
     from learning_platform.pipeline.document.models import BlockKind, Span
+    from tests.unit.a2_helpers import _layout
 
     lay, _ = _layout("t_dot_product")
     for b in lay.blocks_in_order():
@@ -115,10 +119,16 @@ def _equation_line_spans(*, pre_fold=False):
                     out = []
                     for s in spans:
                         if (s.text or "") == "B⃗":
-                            out.append(Span(text="B", bbox=s.bbox,
-                                            size=s.size, font=s.font,
-                                            script_role="none",
-                                            provenance=s.provenance))
+                            out.append(
+                                Span(
+                                    text="B",
+                                    bbox=s.bbox,
+                                    size=s.size,
+                                    font=s.font,
+                                    script_role="none",
+                                    provenance=s.provenance,
+                                )
+                            )
                         elif not (s.text or "").strip():
                             continue
                         else:
@@ -131,8 +141,7 @@ def _equation_line_spans(*, pre_fold=False):
 def _page_obj():
     import pathlib
 
-    fix = (pathlib.Path(__file__).parent
-           / "fixtures" / "pdfs" / "t_dot_product.pdf")
+    fix = pathlib.Path(__file__).parent / "fixtures" / "pdfs" / "t_dot_product.pdf"
     doc = fitz.open(str(fix))
     return doc, doc[0]
 
@@ -175,8 +184,15 @@ def test_policy_leaves_arrowless_lines_alone():
 
     doc, pg = _page_obj()
     try:
-        spans = [Span(text="hello world", bbox=(0.0, 0.0, 60.0, 10.0),
-                      size=10.0, font="Calibri", script_role="none")]
+        spans = [
+            Span(
+                text="hello world",
+                bbox=(0.0, 0.0, 60.0, 10.0),
+                size=10.0,
+                font="Calibri",
+                script_role="none",
+            )
+        ]
         line = SimpleNamespace(spans=list(spans))
         assert _recover_arrows_from_pixels(pg, [line]) == 0
         assert len(line.spans) == 1

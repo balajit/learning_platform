@@ -5,6 +5,7 @@ collapse with 2+-space line boundaries preserved, print digit
 grouping stripped (1 000 -> 1000), U+2212 and U+2014 print dashes folded
 to ASCII minus.
 """
+
 import re
 from pathlib import Path
 
@@ -29,12 +30,10 @@ def _norm_pins(want, grouping=True):
     if isinstance(out.get("title"), str):
         out["title"] = _norm_cell(out["title"], grouping=grouping)
     if isinstance(out.get("headers"), list):
-        out["headers"] = [_norm_cell(x, grouping=grouping)
-                          for x in out["headers"]]
+        out["headers"] = [_norm_cell(x, grouping=grouping) for x in out["headers"]]
     for _k in ("rows", "bands"):
         if isinstance(out.get(_k), list):
-            out[_k] = [[_norm_cell(c, grouping=grouping) for c in r]
-                       for r in out[_k]]
+            out[_k] = [[_norm_cell(c, grouping=grouping) for c in r] for r in out[_k]]
     return out
 
 

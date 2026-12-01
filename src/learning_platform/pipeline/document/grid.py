@@ -9,6 +9,7 @@ rest of the pipeline can use instead of per-case gates:
 No text, font, size, or symbol flags are read here. Text is only read
 *after* the grid answers "where", to label cells.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -61,9 +62,9 @@ def _y_overlap(a: Box, b: Box) -> float:
     return min(a[3], b[3]) - max(a[1], b[1])
 
 
-def column_bands(boxes: list[Box], width: float,
-                 gap: float | None = None,
-                 *, local: bool = False) -> list[list[float]]:
+def column_bands(
+    boxes: list[Box], width: float, gap: float | None = None, *, local: bool = False
+) -> list[list[float]]:
     """Cluster line left-edges into column bands. Pure x geometry.
 
     `gap` overrides the page-relative split tolerance with an explicit
@@ -77,12 +78,12 @@ def column_bands(boxes: list[Box], width: float,
         if gap is not None:
             _gap = float(gap)
         elif local:
-            ordered = sorted(
-                (float(b[0]), float(b[2])) for b in boxes if b[2] > b[0]
-            )
-            gaps = [x0 - previous_x1 for (_, previous_x1), (x0, _) in
-                    zip(ordered, ordered[1:], strict=False)
-                    if x0 > previous_x1]
+            ordered = sorted((float(b[0]), float(b[2])) for b in boxes if b[2] > b[0])
+            gaps = [
+                x0 - previous_x1
+                for (_, previous_x1), (x0, _) in zip(ordered, ordered[1:], strict=False)
+                if x0 > previous_x1
+            ]
             widths = [float(b[2] - b[0]) for b in boxes if b[2] > b[0]]
             _gap = grid_local_gap(widths, gaps, fallback=COL_GAP_TOL(width))
         else:
@@ -210,8 +211,9 @@ def refresh_layout_grid(layout) -> None:
             refresh_block_grid(b)
 
 
-def build_page_grid(boxes: list[Box], width: float,
-                    gap: float | None = None, *, local: bool = False) -> PageGrid:
+def build_page_grid(
+    boxes: list[Box], width: float, gap: float | None = None, *, local: bool = False
+) -> PageGrid:
     boxes = [(float(b[0]), float(b[1]), float(b[2]), float(b[3])) for b in boxes]
     bands = column_bands(boxes, width, gap=gap, local=local)
     rows = row_bands(boxes)
@@ -222,8 +224,15 @@ def build_page_grid(boxes: list[Box], width: float,
     for ri, r in enumerate(rows):
         for i in r:
             row_id[i] = ri
-    return PageGrid(boxes=boxes, col_bands=bands, rows=rows,
-                    col_id=col_id, row_id=row_id, med_h=med_h, width=width)
+    return PageGrid(
+        boxes=boxes,
+        col_bands=bands,
+        rows=rows,
+        col_id=col_id,
+        row_id=row_id,
+        med_h=med_h,
+        width=width,
+    )
 
 
 def _box(ln) -> Box:
@@ -259,8 +268,7 @@ def wrap_candidate(prev, ln, med_h: float, width: float) -> bool:
     # The grid contributes column + row-step, not a looser pitch.
     if not ROW_VGAP_MIN_TOL(med_h) <= gap <= ROW_VGAP_MAX_TOL(med_h):
         return False
-    return (ba[0] - ROW_ADJ_LEFT_TOL(width) <= bb[0]
-            <= ba[2] + ROW_ADJ_RIGHT_TOL(width))
+    return ba[0] - ROW_ADJ_LEFT_TOL(width) <= bb[0] <= ba[2] + ROW_ADJ_RIGHT_TOL(width)
 
 
 def stacked_pair(a, b, med_h: float) -> bool:
@@ -271,9 +279,7 @@ def stacked_pair(a, b, med_h: float) -> bool:
     ba, bb = _box(lo), _box(hi)
     if abs(int(getattr(hi, "grid_row", -1)) - int(getattr(lo, "grid_row", -1))) > 2:
         return False
-    if not (-STACK_TOUCH_FACTOR(med_h)
-            <= bb[1] - ba[3]
-            <= STACK_GAP_TOL(med_h)):
+    if not (-STACK_TOUCH_FACTOR(med_h) <= bb[1] - ba[3] <= STACK_GAP_TOL(med_h)):
         return False
     narrow = min(ba[2] - ba[0], bb[2] - bb[0])
     if narrow <= 0:

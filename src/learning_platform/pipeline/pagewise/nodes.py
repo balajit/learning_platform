@@ -64,6 +64,4 @@ def pages_from_rows(rows: list) -> list:
             except Exception:  # noqa: BLE001 — skip corrupt node dicts
                 continue
         by_page.setdefault(prow.page_no, []).extend(nodes)
-    return [
-        PageContext(page_number=pno, nodes=nodes) for pno, nodes in sorted(by_page.items())
-    ]
+    return [PageContext(page_number=pno, nodes=nodes) for pno, nodes in sorted(by_page.items())]

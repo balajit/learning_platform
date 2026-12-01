@@ -83,7 +83,8 @@ async def test_persist_and_hydrate_roundtrip(session_factory, tmp_path) -> None:
         assert len(image_map) == 1
 
         nodes = [
-            DocumentNode.model_validate(e) for e in row.nodes_json  # type: ignore[union-attr]
+            DocumentNode.model_validate(e)
+            for e in row.nodes_json  # type: ignore[union-attr]
         ]
         assert nodes[0].content.image_base64 is None
         hydrated = await hydrate_figures(session, doc_id, nodes)

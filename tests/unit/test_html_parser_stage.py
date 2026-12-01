@@ -20,7 +20,6 @@ from learning_platform.stages.html_parser.scraper import (
 )
 from learning_platform.stages.html_parser.stage import UrlPdfScraperStage
 
-
 # ── url_to_filename ──────────────────────────────────────────────────────────
 
 
@@ -128,7 +127,7 @@ def test_check_url_reachable_returns_quietly_on_http_ok(
         def __init__(self, *args: Any, **kwargs: Any) -> None:
             self._responses: list[_FakeResponse] = []
 
-        async def __aenter__(self) -> "_FakeClient":
+        async def __aenter__(self) -> _FakeClient:
             return self
 
         async def __aexit__(self, *args: Any) -> None:
@@ -148,7 +147,7 @@ def test_check_url_reachable_wraps_request_errors(
         def __init__(self, *args: Any, **kwargs: Any) -> None:
             self._responses: list[_FakeResponse] = []
 
-        async def __aenter__(self) -> "_FakeClient":
+        async def __aenter__(self) -> _FakeClient:
             return self
 
         async def __aexit__(self, *args: Any) -> None:

@@ -35,7 +35,6 @@ from learning_platform.models.concept import (
 )
 from learning_platform.models.document import CanonicalDocument
 from learning_platform.models.learning_unit import LearningUnit
-
 from learning_platform.stages.concept_extractor.strategy import ConceptExtractionStrategy
 
 if TYPE_CHECKING:
@@ -464,11 +463,7 @@ class ConceptExtractor:
                 # Use canonical (sorted) ordering for dedup so this rule
                 # interoperates with the co-occurrence rule above; the
                 # stored direction stays d → v (definition contextualises).
-                s, t = (
-                    (str(d.id), str(v.id))
-                    if str(d.id) < str(v.id)
-                    else (str(v.id), str(d.id))
-                )
+                s, t = (str(d.id), str(v.id)) if str(d.id) < str(v.id) else (str(v.id), str(d.id))
                 edge_key = (s, t, RelationType.RELATES_TO)
                 if edge_key in seen_edges:
                     continue
@@ -547,9 +542,7 @@ class ConceptExtractor:
                 # *named* in the later concept's evidence (not merely
                 # co-occurring — that is RELATES_TO's job).
                 earlier, later = (b, a) if first_b < first_a else (a, b)
-                patterns = [
-                    rf"\b{re.escape(term.lower())}\b" for term in _names(earlier)
-                ]
+                patterns = [rf"\b{re.escape(term.lower())}\b" for term in _names(earlier)]
                 evidence = " ".join(
                     lowered_text.get(str(nid), "") for nid in later.source_node_ids
                 )

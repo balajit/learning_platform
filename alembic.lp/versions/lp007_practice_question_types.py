@@ -6,20 +6,30 @@ Revises: lp006
 
 from __future__ import annotations
 
-from typing import Sequence, Union
+from typing import TYPE_CHECKING
 
 import sqlalchemy as sa
 from alembic import op
 
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
 revision: str = "lp007"
-down_revision: Union[str, Sequence[str], None] = "lp006"
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision: str | Sequence[str] | None = "lp006"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
     with op.batch_alter_table("lp_practice_questions", schema=None) as batch_op:
-        batch_op.add_column(sa.Column("question_type", sa.String(length=32), nullable=False, server_default="multiple_choice"))
+        batch_op.add_column(
+            sa.Column(
+                "question_type",
+                sa.String(length=32),
+                nullable=False,
+                server_default="multiple_choice",
+            )
+        )
         batch_op.add_column(sa.Column("blanks", sa.Text(), nullable=True))
         batch_op.add_column(sa.Column("reference_answer", sa.Text(), nullable=True))
         batch_op.add_column(sa.Column("expected_word_range", sa.Text(), nullable=True))

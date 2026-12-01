@@ -479,9 +479,7 @@ class TestDocumentProcess:
                 )
 
                 repo = DocumentProcessRepository(session)
-                row = await repo.find_active_by_abs_path(
-                    str((upload_dir / "test.pdf").resolve())
-                )
+                row = await repo.find_active_by_abs_path(str((upload_dir / "test.pdf").resolve()))
                 assert row is not None
                 assert row.run_mode == "default"
                 assert row.status == "pending"
@@ -713,9 +711,7 @@ class TestDocumentEnrich:
         assert resp.json()["message"] == "Document already processed (cached result)"
 
     @pytest.mark.asyncio
-    async def test_enrich_enqueues_pipeline_when_not_cached(
-        self, tmp_path: Path
-    ) -> None:
+    async def test_enrich_enqueues_pipeline_when_not_cached(self, tmp_path: Path) -> None:
         doc_id = uuid4()
         upload_dir = tmp_path / "uploads" / str(doc_id)
         upload_dir.mkdir(parents=True)

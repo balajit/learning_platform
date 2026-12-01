@@ -7,6 +7,7 @@ from uuid import uuid4
 from learning_platform.models.document import (
     BoundingBox,
     CanonicalDocument,
+    CanTableCell,
     DocumentMetadata,
     DocumentNode,
     Equation,
@@ -19,7 +20,6 @@ from learning_platform.models.document import (
     Paragraph,
     StyledText,
     TableBlock,
-    CanTableCell,
     TableRow,
     TextRun,
 )

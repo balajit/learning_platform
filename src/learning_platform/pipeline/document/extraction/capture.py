@@ -105,9 +105,7 @@ def _page_geometry(page: object, warnings: list[str]) -> PageGeometry:
     def _read_box(name: str) -> BoundingBox | None:
         try:
             coordinate_system = (
-                _PDF_COORDINATES
-                if name in {"mediabox", "cropbox"}
-                else _MUPDF_COORDINATES
+                _PDF_COORDINATES if name in {"mediabox", "cropbox"} else _MUPDF_COORDINATES
             )
             return _geometry_box(getattr(page, name), coordinate_system)
         except Exception as exc:  # noqa: BLE001 — optional page boxes vary by provider
@@ -194,10 +192,7 @@ def _bbox(value: object) -> BBox | None:
             return None
     if all(hasattr(value, name) for name in ("x0", "y0", "x1", "y1")):
         try:
-            return tuple(
-                float(getattr(value, name))
-                for name in ("x0", "y0", "x1", "y1")
-            )  # type: ignore[return-value]
+            return tuple(float(getattr(value, name)) for name in ("x0", "y0", "x1", "y1"))  # type: ignore[return-value]
         except (TypeError, ValueError):
             return None
     return None
@@ -282,25 +277,29 @@ def _text_representation(
         else:
             normalization_type = "unicode_normalization"
             normalization_reason = "canonical Unicode compatibility normalization"
-        transformations.append(_transformation(
-            source_reference,
-            normalization_type,
-            raw_text,
-            normalized,
-            normalization_reason,
-            "unicodedata.normalize",
-            "NFKC",
-        ))
+        transformations.append(
+            _transformation(
+                source_reference,
+                normalization_type,
+                raw_text,
+                normalized,
+                normalization_reason,
+                "unicodedata.normalize",
+                "NFKC",
+            )
+        )
     if "\ufffd" in raw_text:
-        transformations.append(_transformation(
-            source_reference,
-            "invalid_glyph_handling",
-            raw_text,
-            normalized,
-            "provider replacement characters indicate unavailable source glyph bytes",
-            "capture_invalid_glyph",
-            "1",
-        ))
+        transformations.append(
+            _transformation(
+                source_reference,
+                "invalid_glyph_handling",
+                raw_text,
+                normalized,
+                "provider replacement characters indicate unavailable source glyph bytes",
+                "capture_invalid_glyph",
+                "1",
+            )
+        )
     decoded, had_private = clean_span_text(normalized, font)
     if decoded != normalized:
         transformation_type = (
@@ -308,35 +307,37 @@ def _text_representation(
             if "symbol" in str(font or "").lower()
             else "private_use_handling"
         )
-        transformations.append(_transformation(
-            source_reference,
-            transformation_type,
-            normalized,
-            decoded,
-            "preserve known font mapping; do not guess unknown glyphs",
-            "clean_span_text",
-            "1",
-            1.0 if "symbol" in str(font or "").lower() else None,
-        ))
+        transformations.append(
+            _transformation(
+                source_reference,
+                transformation_type,
+                normalized,
+                decoded,
+                "preserve known font mapping; do not guess unknown glyphs",
+                "clean_span_text",
+                "1",
+                1.0 if "symbol" in str(font or "").lower() else None,
+            )
+        )
     pi_decoded, had_pi = decode_pi_slots(decoded, font)
     if had_pi:
-        transformations.append(_transformation(
-            source_reference,
-            "font_specific_decoding",
-            decoded,
-            pi_decoded,
-            "map raster-convicted MathematicalPi slots and remove unknown slots",
-            "decode_pi_slots",
-            "1",
-            1.0,
-        ))
+        transformations.append(
+            _transformation(
+                source_reference,
+                "font_specific_decoding",
+                decoded,
+                pi_decoded,
+                "map raster-convicted MathematicalPi slots and remove unknown slots",
+                "decode_pi_slots",
+                "1",
+                1.0,
+            )
+        )
     mapping_status = "direct_unicode"
     limitation = None
     if had_pi or had_private:
         mapping_status = (
-            "known_font_mapping"
-            if "symbol" in str(font or "").lower() or had_pi
-            else "unresolved"
+            "known_font_mapping" if "symbol" in str(font or "").lower() or had_pi else "unresolved"
         )
         if mapping_status == "unresolved":
             limitation = (
@@ -362,7 +363,8 @@ def derive_text_representation(
     representation = _text_representation(
         raw_text,
         font,
-        source_reference or SourceReference(
+        source_reference
+        or SourceReference(
             document_id="unavailable",
             page_number=0,
             element_type="text",
@@ -372,22 +374,26 @@ def derive_text_representation(
     if source_reference is not None:
         return representation
     if not representation.transformations:
-        return representation.model_copy(update={
+        return representation.model_copy(
+            update={
+                "limitation": (
+                    "native extraction context unavailable; no stable source reference "
+                    "was captured"
+                )
+            }
+        )
+    return representation.model_copy(
+        update={
+            "transformations": tuple(
+                item.model_copy(update={"source_reference": None})
+                for item in representation.transformations
+            ),
             "limitation": (
-                "native extraction context unavailable; no stable source reference "
-                "was captured"
-            )
-        })
-    return representation.model_copy(update={
-        "transformations": tuple(
-            item.model_copy(update={"source_reference": None})
-            for item in representation.transformations
-        ),
-        "limitation": (
-            representation.limitation
-            or "native extraction context unavailable; source reference was not captured"
-        ),
-    })
+                representation.limitation
+                or "native extraction context unavailable; source reference was not captured"
+            ),
+        }
+    )
 
 
 def _word_span_reference(
@@ -418,9 +424,7 @@ def _word_span_reference(
         if span_box is None:
             continue
         sx0, sy0, sx1, sy1 = span_box
-        overlap = max(0.0, min(wx1, sx1) - max(wx0, sx0)) * max(
-            0.0, min(wy1, sy1) - max(wy0, sy0)
-        )
+        overlap = max(0.0, min(wx1, sx1) - max(wx0, sx0)) * max(0.0, min(wy1, sy1) - max(wy0, sy0))
         if overlap <= 0.0:
             continue
         span_text = str(span.get("text") or "")
@@ -446,8 +450,9 @@ def _word_span_reference(
     )
 
 
-def _reference(document_id: str, page_number: int, element_type: str,
-               extraction_id: str, *position: int) -> SourceReference:
+def _reference(
+    document_id: str, page_number: int, element_type: str, extraction_id: str, *position: int
+) -> SourceReference:
     return SourceReference(
         document_id=document_id,
         page_number=page_number,
@@ -462,10 +467,12 @@ def _safe_text_blocks(raw_blocks: list[dict[str, Any]]) -> list[dict[str, Any]]:
     output: list[dict[str, Any]] = []
     for block in raw_blocks:
         if block.get("type", 0) != 0:
-            output.append({
-                "type": block.get("type"),
-                "bbox": _json_safe(block.get("bbox")),
-            })
+            output.append(
+                {
+                    "type": block.get("type"),
+                    "bbox": _json_safe(block.get("bbox")),
+                }
+            )
             continue
         output.append(_json_safe(block))  # type: ignore[arg-type]
     return output
@@ -481,23 +488,40 @@ def _native_records(
 ) -> tuple[tuple[RawNativeObject, ...], ExtractionCoverage]:
     method = getattr(page, method_name, None)
     if method is None:
-        return (), ExtractionCoverage(facet=kind, status=CoverageStatus.UNSUPPORTED,
-                                      detail=f"Page.{method_name} is unavailable")
+        return (), ExtractionCoverage(
+            facet=kind,
+            status=CoverageStatus.UNSUPPORTED,
+            detail=f"Page.{method_name} is unavailable",
+        )
     try:
         records = list(method() or [])
     except Exception as exc:  # noqa: BLE001 — capture records are best effort
         warnings.append(f"{kind} capture failed: {exc!r}")
-        return (), ExtractionCoverage(facet=kind, status=CoverageStatus.FAILED,
-                                      detail=type(exc).__name__)
+        return (), ExtractionCoverage(
+            facet=kind, status=CoverageStatus.FAILED, detail=type(exc).__name__
+        )
     output: list[RawNativeObject] = []
     for index, record in enumerate(records):
         if isinstance(record, Mapping):
             payload: object = record
         else:
             names = (
-                "type", "xref", "rect", "info", "vertices", "colors", "opacity",
-                "flags", "field_name", "field_value", "field_type", "field_flags",
-                "text_font", "text_fontsize", "choice_values", "is_signed",
+                "type",
+                "xref",
+                "rect",
+                "info",
+                "vertices",
+                "colors",
+                "opacity",
+                "flags",
+                "field_name",
+                "field_value",
+                "field_type",
+                "field_flags",
+                "text_font",
+                "text_fontsize",
+                "choice_values",
+                "is_signed",
             )
             payload = {
                 name: _json_safe(getattr(record, name, None))
@@ -511,12 +535,14 @@ def _native_records(
             if isinstance(record, Mapping)
             else getattr(record, "rect", None)
         )
-        output.append(RawNativeObject(
-            kind=kind,
-            bbox=_bbox(bbox_value),
-            metadata_json=_canonical(payload),
-            source_reference=_reference(document_id, page_number, kind, "pending", index),
-        ))
+        output.append(
+            RawNativeObject(
+                kind=kind,
+                bbox=_bbox(bbox_value),
+                metadata_json=_canonical(payload),
+                source_reference=_reference(document_id, page_number, kind, "pending", index),
+            )
+        )
     status = CoverageStatus.OBSERVED if records else CoverageStatus.ABSENT
     return tuple(output), ExtractionCoverage(facet=kind, status=status)
 
@@ -545,53 +571,74 @@ def _image_records(
             raise AttributeError("Page.get_images is unavailable")
         rows = list(get_images(full=True) or [])
     except AttributeError:
-        coverage.append(ExtractionCoverage(
-            facet="images", status=CoverageStatus.UNSUPPORTED,
-            detail="Page.get_images is unavailable",
-        ))
+        coverage.append(
+            ExtractionCoverage(
+                facet="images",
+                status=CoverageStatus.UNSUPPORTED,
+                detail="Page.get_images is unavailable",
+            )
+        )
         return legacy, list(resources.values()), occurrences, tuple(coverage)
     except Exception as exc:  # noqa: BLE001
         warnings.append(f"images capture failed: {exc!r}")
-        coverage.append(ExtractionCoverage(
-            facet="images", status=CoverageStatus.FAILED, detail=type(exc).__name__,
-        ))
+        coverage.append(
+            ExtractionCoverage(
+                facet="images",
+                status=CoverageStatus.FAILED,
+                detail=type(exc).__name__,
+            )
+        )
         return legacy, list(resources.values()), occurrences, tuple(coverage)
 
     unique_keys = {
-        (list(row)[0] if isinstance(row, Sequence) and list(row)
-         and isinstance(list(row)[0], int) else -(index + 1))
+        (
+            list(row)[0]
+            if isinstance(row, Sequence) and list(row) and isinstance(list(row)[0], int)
+            else -(index + 1)
+        )
         for index, row in enumerate(rows)
     }
     if limits is not None and limits.max_images is not None:
         if len(unique_keys) > limits.max_images:
             refusal = limit_failure("max_images", limits.max_images, len(unique_keys))
-            setattr(page, "_image_resource_failure", refusal)
-            coverage.append(ExtractionCoverage(
-                facet="images", status=CoverageStatus.FAILED,
-                detail="image resource admission limit exceeded",
-            ))
+            page._image_resource_failure = refusal
+            coverage.append(
+                ExtractionCoverage(
+                    facet="images",
+                    status=CoverageStatus.FAILED,
+                    detail="image resource admission limit exceeded",
+                )
+            )
             return legacy, list(resources.values()), occurrences, tuple(coverage)
 
     info_rows: list[object] = []
     get_info = getattr(page, "get_image_info", None)
     if get_info is None:
-        coverage.append(ExtractionCoverage(
-            facet="image_info", status=CoverageStatus.UNSUPPORTED,
-            detail="Page.get_image_info is unavailable",
-        ))
+        coverage.append(
+            ExtractionCoverage(
+                facet="image_info",
+                status=CoverageStatus.UNSUPPORTED,
+                detail="Page.get_image_info is unavailable",
+            )
+        )
     else:
         try:
             info_rows = list(get_info(xrefs=True) or [])
-            coverage.append(ExtractionCoverage(
-                facet="image_info",
-                status=CoverageStatus.OBSERVED if info_rows else CoverageStatus.ABSENT,
-            ))
+            coverage.append(
+                ExtractionCoverage(
+                    facet="image_info",
+                    status=CoverageStatus.OBSERVED if info_rows else CoverageStatus.ABSENT,
+                )
+            )
         except Exception as exc:  # noqa: BLE001
             warnings.append(f"image info capture failed: {exc!r}")
-            coverage.append(ExtractionCoverage(
-                facet="image_info", status=CoverageStatus.FAILED,
-                detail=type(exc).__name__,
-            ))
+            coverage.append(
+                ExtractionCoverage(
+                    facet="image_info",
+                    status=CoverageStatus.FAILED,
+                    detail=type(exc).__name__,
+                )
+            )
 
     parent = getattr(page, "parent", None)
     extract_image = getattr(parent, "extract_image", None)
@@ -633,11 +680,14 @@ def _image_records(
                         and limits.max_image_bytes is not None
                         and observed_bytes + len(data) > limits.max_image_bytes
                     ):
-                        failure = json.dumps(limit_failure(
-                            "max_image_bytes",
-                            limits.max_image_bytes,
-                            observed_bytes + len(data),
-                        ), sort_keys=True)
+                        failure = json.dumps(
+                            limit_failure(
+                                "max_image_bytes",
+                                limits.max_image_bytes,
+                                observed_bytes + len(data),
+                            ),
+                            sort_keys=True,
+                        )
                     else:
                         image_bytes = base64.b64encode(data).decode("ascii")
                         image_sha256 = hashlib.sha256(data).hexdigest()
@@ -647,8 +697,7 @@ def _image_records(
                 if isinstance(extracted, Mapping):
                     image_format = str(extracted.get("ext")) if extracted.get("ext") else None
                     colorspace = (
-                        str(extracted.get("colorspace"))
-                        if extracted.get("colorspace") else None
+                        str(extracted.get("colorspace")) if extracted.get("colorspace") else None
                     )
                     alpha = bool(extracted.get("smask")) if "smask" in extracted else None
             except Exception as exc:  # noqa: BLE001
@@ -658,37 +707,46 @@ def _image_records(
         if failure is not None and xref is not None:
             resource_failures[xref] = failure
         resource_info = dict(info) if isinstance(info, Mapping) else {}
-        legacy.append(RawImage(
-            xref=xref,
-            smask=smask,
-            width=width,
-            height=height,
-            rects=(),
-            metadata_json=_canonical(row),
-            source_reference=_reference(document_id, page_number, "image", extraction_id, index),
-        ))
+        legacy.append(
+            RawImage(
+                xref=xref,
+                smask=smask,
+                width=width,
+                height=height,
+                rects=(),
+                metadata_json=_canonical(row),
+                source_reference=_reference(
+                    document_id, page_number, "image", extraction_id, index
+                ),
+            )
+        )
         resources[resource_key] = RawImageResource(
             xref=xref,
             smask=smask,
             width=(
                 int(resource_info["width"])
-                if isinstance(resource_info.get("width"), int) else width
+                if isinstance(resource_info.get("width"), int)
+                else width
             ),
             height=(
                 int(resource_info["height"])
-                if isinstance(resource_info.get("height"), int) else height
+                if isinstance(resource_info.get("height"), int)
+                else height
             ),
             image_format=image_format,
             colorspace=(
-                str(resource_info["cs-name"])
-                if resource_info.get("cs-name") else colorspace
+                str(resource_info["cs-name"]) if resource_info.get("cs-name") else colorspace
             ),
             alpha=(bool(resource_info["has-mask"]) if "has-mask" in resource_info else alpha),
             image_sha256=image_sha256,
             image_bytes_base64=image_bytes,
             metadata_json=_canonical(resource_info),
             source_reference=_reference(
-                document_id, page_number, "image_resource", extraction_id, index,
+                document_id,
+                page_number,
+                "image_resource",
+                extraction_id,
+                index,
             ),
             extraction_failure=failure,
         )
@@ -702,8 +760,10 @@ def _image_records(
     for index, row in enumerate(occurrence_rows):
         info = row if isinstance(row, Mapping) else {}
         values = list(row) if isinstance(row, Sequence) else []
-        xref = info.get("xref") if isinstance(info.get("xref"), int) else (
-            values[0] if values and isinstance(values[0], int) else None
+        xref = (
+            info.get("xref")
+            if isinstance(info.get("xref"), int)
+            else (values[0] if values and isinstance(values[0], int) else None)
         )
         rect_values: list[BBox | None] = []
         if info_rows:
@@ -727,48 +787,62 @@ def _image_records(
         for occurrence_index, rect in enumerate(rect_values):
             occurrence_info = dict(info)
             matrix = occurrence_info.pop("transform", None)
-            occurrences.append(RawImageOccurrence(
-                xref=xref,
-                bbox=rect,
-                matrix_json=_canonical(matrix) if matrix is not None else None,
-                metadata_json=_canonical(occurrence_info),
-                resource_reference=(
-                    resource_references.get(xref) if xref is not None else None
-                ),
-                source_reference=_reference(
-                    document_id, page_number, "image_occurrence", extraction_id,
-                    index, occurrence_index,
-                ),
-                extraction_failure=(
-                    resource_failures.get(xref) if xref is not None else None
-                ) or placement_failure or (
-                    "image_resource_unavailable"
-                    if xref not in resource_references
-                    else "image_placement_unavailable"
-                    if rect is None
-                    else None
-                ),
-            ))
-    coverage.append(ExtractionCoverage(
-        facet="image_extraction",
-        status=CoverageStatus.FAILED if extraction_failed else (
-            CoverageStatus.OBSERVED if resources else CoverageStatus.ABSENT
-        ),
-        detail="one or more image resources failed" if extraction_failed else None,
-    ))
-    coverage.append(ExtractionCoverage(
-        facet="image_occurrences",
-        status=CoverageStatus.OBSERVED if occurrences else CoverageStatus.ABSENT,
-    ))
-    coverage.append(ExtractionCoverage(
-        facet="image_placement",
-        status=(
-            CoverageStatus.FAILED if placement_failure else
-            CoverageStatus.OBSERVED if occurrences else
-            CoverageStatus.ABSENT
-        ),
-        detail=placement_failure,
-    ))
+            occurrences.append(
+                RawImageOccurrence(
+                    xref=xref,
+                    bbox=rect,
+                    matrix_json=_canonical(matrix) if matrix is not None else None,
+                    metadata_json=_canonical(occurrence_info),
+                    resource_reference=(
+                        resource_references.get(xref) if xref is not None else None
+                    ),
+                    source_reference=_reference(
+                        document_id,
+                        page_number,
+                        "image_occurrence",
+                        extraction_id,
+                        index,
+                        occurrence_index,
+                    ),
+                    extraction_failure=(resource_failures.get(xref) if xref is not None else None)
+                    or placement_failure
+                    or (
+                        "image_resource_unavailable"
+                        if xref not in resource_references
+                        else "image_placement_unavailable"
+                        if rect is None
+                        else None
+                    ),
+                )
+            )
+    coverage.append(
+        ExtractionCoverage(
+            facet="image_extraction",
+            status=CoverageStatus.FAILED
+            if extraction_failed
+            else (CoverageStatus.OBSERVED if resources else CoverageStatus.ABSENT),
+            detail="one or more image resources failed" if extraction_failed else None,
+        )
+    )
+    coverage.append(
+        ExtractionCoverage(
+            facet="image_occurrences",
+            status=CoverageStatus.OBSERVED if occurrences else CoverageStatus.ABSENT,
+        )
+    )
+    coverage.append(
+        ExtractionCoverage(
+            facet="image_placement",
+            status=(
+                CoverageStatus.FAILED
+                if placement_failure
+                else CoverageStatus.OBSERVED
+                if occurrences
+                else CoverageStatus.ABSENT
+            ),
+            detail=placement_failure,
+        )
+    )
     return legacy, list(resources.values()), occurrences, tuple(coverage)
 
 
@@ -781,18 +855,16 @@ def _drawing_spatial_partitions(
     if limit is None or limit <= 0 or len(drawings) <= limit:
         return ()
     ordered = sorted(
-        (
-            drawing for drawing in drawings
-            if drawing.bbox is not None
-        ),
+        (drawing for drawing in drawings if drawing.bbox is not None),
         key=lambda drawing: (
-            float(drawing.bbox[1]), float(drawing.bbox[0]),
+            float(drawing.bbox[1]),
+            float(drawing.bbox[0]),
             drawing.source_reference.stable_id,
         ),
     )
     partitions: list[PageSpatialPartition] = []
     for ordinal, start in enumerate(range(0, len(ordered), limit)):
-        group = ordered[start:start + limit]
+        group = ordered[start : start + limit]
         if not group:
             continue
         bbox = (
@@ -801,22 +873,26 @@ def _drawing_spatial_partitions(
             max(float(item.bbox[2]) for item in group),
             max(float(item.bbox[3]) for item in group),
         )
-        references = tuple(
-            item.source_reference.stable_id for item in group
+        references = tuple(item.source_reference.stable_id for item in group)
+        partition_id = hashlib.sha256(
+            _canonical(
+                {
+                    "page": page_number,
+                    "ordinal": ordinal,
+                    "bbox": bbox,
+                    "source_references": references,
+                }
+            ).encode("utf-8")
+        ).hexdigest()
+        partitions.append(
+            PageSpatialPartition(
+                partition_id=partition_id,
+                page_number=page_number,
+                ordinal=ordinal,
+                bbox=bbox,
+                source_references=references,
+            )
         )
-        partition_id = hashlib.sha256(_canonical({
-            "page": page_number,
-            "ordinal": ordinal,
-            "bbox": bbox,
-            "source_references": references,
-        }).encode("utf-8")).hexdigest()
-        partitions.append(PageSpatialPartition(
-            partition_id=partition_id,
-            page_number=page_number,
-            ordinal=ordinal,
-            bbox=bbox,
-            source_references=references,
-        ))
     return tuple(partitions)
 
 
@@ -835,7 +911,8 @@ def _table_records(
     try:
         if not hasattr(page, "find_tables"):
             return [], ExtractionCoverage(
-                facet="tables", status=CoverageStatus.UNSUPPORTED,
+                facet="tables",
+                status=CoverageStatus.UNSUPPORTED,
                 detail="Page.find_tables is unavailable",
             )
 
@@ -846,15 +923,13 @@ def _table_records(
                 page,
                 raise_errors=True,
                 owner_identity=owner_identity,
-                max_candidates=(
-                    limits.max_table_candidates if limits is not None else None
-                ),
+                max_candidates=(limits.max_table_candidates if limits is not None else None),
             )
         else:
             regions = list(regions_override)
             observations = list(observations_override)
-        setattr(page, "_table_regions_cache", list(regions))
-        setattr(page, "_table_observations_cache", list(observations))
+        page._table_regions_cache = list(regions)
+        page._table_observations_cache = list(observations)
         provider_refusal = next(
             (
                 diagnostic
@@ -866,26 +941,27 @@ def _table_records(
             None,
         )
         if provider_refusal is not None:
-            setattr(page, "_table_resource_failure", provider_refusal)
+            page._table_resource_failure = provider_refusal
             return [], ExtractionCoverage(
-                facet="tables", status=CoverageStatus.FAILED,
+                facet="tables",
+                status=CoverageStatus.FAILED,
                 detail="table candidate admission limit exceeded",
             )
         if limits is not None and limits.max_table_candidates is not None:
             if len(regions) > limits.max_table_candidates:
-                setattr(page, "_table_resource_failure", limit_failure(
-                    "max_table_candidates",
-                    limits.max_table_candidates,
-                    len(regions),
-                ))
+                page._table_resource_failure = limit_failure(
+                    "max_table_candidates", limits.max_table_candidates, len(regions)
+                )
                 return [], ExtractionCoverage(
-                    facet="tables", status=CoverageStatus.FAILED,
+                    facet="tables",
+                    status=CoverageStatus.FAILED,
                     detail="table candidate admission limit exceeded",
                 )
     except Exception as exc:  # noqa: BLE001
         warnings.append(f"table capture failed: {exc!r}")
-        return [], ExtractionCoverage(facet="tables", status=CoverageStatus.FAILED,
-                                      detail=type(exc).__name__)
+        return [], ExtractionCoverage(
+            facet="tables", status=CoverageStatus.FAILED, detail=type(exc).__name__
+        )
     tables: list[RawTable] = []
     for table_index, region in enumerate(regions):
         table = region.get("table")
@@ -950,34 +1026,46 @@ def _table_records(
                                     min(cell_box[3], span_box[3]) - max(cell_box[1], span_box[1]),
                                 )
                                 if overlap > 0.0:
-                                    source_references.append(_reference(
-                                        document_id, page_number, "span", extraction_id,
-                                        block_index, line_index, span_index,
-                                    ))
-                cells.append(RawTableCell(
-                    row_index=row_index,
-                    column_index=column_index,
-                    bbox=cell_box,
-                    raw_text=raw_text,
-                    extracted_text=raw_text,
-                    status=status,
-                    merged=None,
-                    merge_origin=None,
-                    source_references=tuple(source_references),
-                ))
-        tables.append(RawTable(
-            bbox=_bbox(region.get("bbox")),
-            row_count=row_count,
-            column_count=column_count,
-            detection_method="custom_lattice_find_tables_lines_strict",
-            confidence=None,
-            cells=tuple(cells),
-            extraction_warnings=tuple(table_warnings),
-            metadata_json=_canonical({"region": region.get("bbox")}),
-            source_reference=table_ref,
-        ))
+                                    source_references.append(
+                                        _reference(
+                                            document_id,
+                                            page_number,
+                                            "span",
+                                            extraction_id,
+                                            block_index,
+                                            line_index,
+                                            span_index,
+                                        )
+                                    )
+                cells.append(
+                    RawTableCell(
+                        row_index=row_index,
+                        column_index=column_index,
+                        bbox=cell_box,
+                        raw_text=raw_text,
+                        extracted_text=raw_text,
+                        status=status,
+                        merged=None,
+                        merge_origin=None,
+                        source_references=tuple(source_references),
+                    )
+                )
+        tables.append(
+            RawTable(
+                bbox=_bbox(region.get("bbox")),
+                row_count=row_count,
+                column_count=column_count,
+                detection_method="custom_lattice_find_tables_lines_strict",
+                confidence=None,
+                cells=tuple(cells),
+                extraction_warnings=tuple(table_warnings),
+                metadata_json=_canonical({"region": region.get("bbox")}),
+                source_reference=table_ref,
+            )
+        )
     return tables, ExtractionCoverage(
-        facet="tables", status=CoverageStatus.OBSERVED if tables else CoverageStatus.ABSENT,
+        facet="tables",
+        status=CoverageStatus.OBSERVED if tables else CoverageStatus.ABSENT,
     )
 
 
@@ -1008,7 +1096,9 @@ def capture_page(
         provider_version = (
             str(version[0])
             if isinstance(version, (tuple, list)) and version
-            else str(version) if version else None
+            else str(version)
+            if version
+            else None
         )
         engine_version = str(getattr(pymupdf, "mupdf_version", "")) or None
     except Exception:  # noqa: BLE001 — provider identity remains explicit unknown
@@ -1027,8 +1117,9 @@ def capture_page(
         raw_coverage = ExtractionCoverage(facet="rawdict", status=CoverageStatus.OBSERVED)
     except Exception as exc:  # noqa: BLE001 — preserve failed facet explicitly
         raw_blocks = []
-        raw_coverage = ExtractionCoverage(facet="rawdict", status=CoverageStatus.FAILED,
-                                          detail=type(exc).__name__)
+        raw_coverage = ExtractionCoverage(
+            facet="rawdict", status=CoverageStatus.FAILED, detail=type(exc).__name__
+        )
         warnings.append(f"rawdict capture failed: {exc!r}")
     try:
         dict_data = page.get_text("dict") or {}
@@ -1036,20 +1127,26 @@ def capture_page(
         dict_coverage = ExtractionCoverage(facet="dict", status=CoverageStatus.OBSERVED)
     except Exception as exc:  # noqa: BLE001
         dict_blocks = []
-        dict_coverage = ExtractionCoverage(facet="dict", status=CoverageStatus.FAILED,
-                                           detail=type(exc).__name__)
+        dict_coverage = ExtractionCoverage(
+            facet="dict", status=CoverageStatus.FAILED, detail=type(exc).__name__
+        )
         warnings.append(f"dict capture failed: {exc!r}")
     try:
         word_rows = list(page.get_text("words") or [])
         words_coverage = ExtractionCoverage(facet="words", status=CoverageStatus.OBSERVED)
     except Exception as exc:  # noqa: BLE001
         word_rows = []
-        words_coverage = ExtractionCoverage(facet="words", status=CoverageStatus.FAILED,
-                                            detail=type(exc).__name__)
+        words_coverage = ExtractionCoverage(
+            facet="words", status=CoverageStatus.FAILED, detail=type(exc).__name__
+        )
         warnings.append(f"words capture failed: {exc!r}")
 
     image_rows, image_resources, image_occurrences, image_coverages = _image_records(
-        page, document_id, page_number, "pending", warnings,
+        page,
+        document_id,
+        page_number,
+        "pending",
+        warnings,
         limits,
     )
     image_records = [json.loads(item.metadata_json) for item in image_rows]
@@ -1062,19 +1159,30 @@ def capture_page(
         )
     except Exception as exc:  # noqa: BLE001
         drawing_rows = []
-        drawing_coverage = ExtractionCoverage(facet="drawings", status=CoverageStatus.FAILED,
-                                              detail=type(exc).__name__)
+        drawing_coverage = ExtractionCoverage(
+            facet="drawings", status=CoverageStatus.FAILED, detail=type(exc).__name__
+        )
         warnings.append(f"drawings capture failed: {exc!r}")
 
-    links, link_coverage = _native_records(page, "get_links", "link", document_id,
-                                           page_number, warnings)
-    annotations, annotation_coverage = _native_records(page, "annots", "annotation", document_id,
-                                                        page_number, warnings)
-    widgets, widget_coverage = _native_records(page, "widgets", "widget", document_id,
-                                                page_number, warnings)
+    links, link_coverage = _native_records(
+        page, "get_links", "link", document_id, page_number, warnings
+    )
+    annotations, annotation_coverage = _native_records(
+        page, "annots", "annotation", document_id, page_number, warnings
+    )
+    widgets, widget_coverage = _native_records(
+        page, "widgets", "widget", document_id, page_number, warnings
+    )
     tables, table_coverage = _table_records(
-        page, document_id, page_number, "pending", warnings, raw_blocks, limits,
-        table_regions_override, table_observations_override,
+        page,
+        document_id,
+        page_number,
+        "pending",
+        warnings,
+        raw_blocks,
+        limits,
+        table_regions_override,
+        table_observations_override,
         table_observation_owner,
     )
 
@@ -1142,122 +1250,173 @@ def capture_page(
                 chars: list[RawCharacter] = []
                 for char_index, raw_char in enumerate(raw_span.get("chars", []) or []):
                     character_reference = _reference(
-                        document_id, page_number, "character", extraction_id,
-                        block_index, line_index, span_index, char_index,
+                        document_id,
+                        page_number,
+                        "character",
+                        extraction_id,
+                        block_index,
+                        line_index,
+                        span_index,
+                        char_index,
                     )
                     character_representation = (
                         _text_representation(
                             raw_char["c"], raw_span.get("font"), character_reference
                         )
-                        if isinstance(raw_char.get("c"), str) else None
+                        if isinstance(raw_char.get("c"), str)
+                        else None
                     )
-                    chars.append(RawCharacter(
-                        text=raw_char.get("c") if isinstance(raw_char.get("c"), str) else None,
-                        raw_text=raw_char.get("c") if isinstance(raw_char.get("c"), str) else None,
-                        normalized_text=(
-                            character_representation.normalized_text
-                            if character_representation else None
-                        ),
-                        display_text=(
-                            character_representation.display_text
-                            if character_representation else None
-                        ),
-                        bbox=_bbox(raw_char.get("bbox")),
-                        origin=_point(raw_char.get("origin")),
-                        synthetic=raw_char.get("synthetic")
-                        if isinstance(raw_char.get("synthetic"), bool) else None,
-                        source_reference=character_reference,
-                        text_representation=character_representation,
-                    ))
+                    chars.append(
+                        RawCharacter(
+                            text=raw_char.get("c") if isinstance(raw_char.get("c"), str) else None,
+                            raw_text=raw_char.get("c")
+                            if isinstance(raw_char.get("c"), str)
+                            else None,
+                            normalized_text=(
+                                character_representation.normalized_text
+                                if character_representation
+                                else None
+                            ),
+                            display_text=(
+                                character_representation.display_text
+                                if character_representation
+                                else None
+                            ),
+                            bbox=_bbox(raw_char.get("bbox")),
+                            origin=_point(raw_char.get("origin")),
+                            synthetic=raw_char.get("synthetic")
+                            if isinstance(raw_char.get("synthetic"), bool)
+                            else None,
+                            source_reference=character_reference,
+                            text_representation=character_representation,
+                        )
+                    )
                 span_representation = (
                     _text_representation(
                         str(dict_span.get("text")),
                         raw_span.get("font") if isinstance(raw_span.get("font"), str) else None,
-                        _reference(document_id, page_number, "span", extraction_id,
-                                   block_index, line_index, span_index),
+                        _reference(
+                            document_id,
+                            page_number,
+                            "span",
+                            extraction_id,
+                            block_index,
+                            line_index,
+                            span_index,
+                        ),
                     )
                     if isinstance(dict_span.get("text"), str)
                     else None
                 )
-                spans.append(RawSpan(
-                    text=dict_span.get("text") if isinstance(dict_span.get("text"), str) else None,
-                    raw_text=(
-                        dict_span.get("text")
+                spans.append(
+                    RawSpan(
+                        text=dict_span.get("text")
                         if isinstance(dict_span.get("text"), str)
-                        else None
+                        else None,
+                        raw_text=(
+                            dict_span.get("text")
+                            if isinstance(dict_span.get("text"), str)
+                            else None
+                        ),
+                        normalized_text=(
+                            span_representation.normalized_text if span_representation else None
+                        ),
+                        display_text=(
+                            span_representation.display_text if span_representation else None
+                        ),
+                        font=raw_span.get("font")
+                        if isinstance(raw_span.get("font"), str)
+                        else None,
+                        size=(
+                            float(raw_span["size"])
+                            if isinstance(raw_span.get("size"), (int, float))
+                            else None
+                        ),
+                        bbox=_bbox(raw_span.get("bbox")),
+                        origin=_point(raw_span.get("origin")),
+                        writing_direction=_point(raw_line.get("dir")),
+                        flags=(
+                            int(raw_span["flags"])
+                            if isinstance(raw_span.get("flags"), int)
+                            else None
+                        ),
+                        color=(
+                            int(raw_span["color"])
+                            if isinstance(raw_span.get("color"), int)
+                            else None
+                        ),
+                        char_flags=(
+                            int(raw_span["char_flags"])
+                            if isinstance(raw_span.get("char_flags"), int)
+                            else None
+                        ),
+                        alpha=(
+                            int(raw_span["alpha"])
+                            if isinstance(raw_span.get("alpha"), int)
+                            else None
+                        ),
+                        ascender=(
+                            float(raw_span["ascender"])
+                            if isinstance(raw_span.get("ascender"), (int, float))
+                            else None
+                        ),
+                        descender=(
+                            float(raw_span["descender"])
+                            if isinstance(raw_span.get("descender"), (int, float))
+                            else None
+                        ),
+                        rendering_metadata_json=_canonical(
+                            {
+                                key: raw_span[key]
+                                for key in (
+                                    "flags",
+                                    "color",
+                                    "char_flags",
+                                    "alpha",
+                                    "ascender",
+                                    "descender",
+                                )
+                                if key in raw_span
+                            }
+                        ),
+                        characters=tuple(chars),
+                        source_reference=_reference(
+                            document_id,
+                            page_number,
+                            "span",
+                            extraction_id,
+                            block_index,
+                            line_index,
+                            span_index,
+                        ),
+                        text_representation=span_representation,
+                    )
+                )
+            lines.append(
+                RawLine(
+                    bbox=_bbox(raw_line.get("bbox")),
+                    writing_mode=(
+                        raw_line.get("wmode") if isinstance(raw_line.get("wmode"), int) else None
                     ),
-                    normalized_text=(
-                        span_representation.normalized_text
-                        if span_representation else None
-                    ),
-                    display_text=(
-                        span_representation.display_text
-                        if span_representation else None
-                    ),
-                    font=raw_span.get("font") if isinstance(raw_span.get("font"), str) else None,
-                    size=(
-                        float(raw_span["size"])
-                        if isinstance(raw_span.get("size"), (int, float))
-                        else None
-                    ),
-                    bbox=_bbox(raw_span.get("bbox")),
-                    origin=_point(raw_span.get("origin")),
                     writing_direction=_point(raw_line.get("dir")),
-                    flags=(
-                        int(raw_span["flags"])
-                        if isinstance(raw_span.get("flags"), int) else None
+                    spans=tuple(spans),
+                    source_reference=_reference(
+                        document_id, page_number, "line", extraction_id, block_index, line_index
                     ),
-                    color=(
-                        int(raw_span["color"])
-                        if isinstance(raw_span.get("color"), int) else None
-                    ),
-                    char_flags=(
-                        int(raw_span["char_flags"])
-                        if isinstance(raw_span.get("char_flags"), int) else None
-                    ),
-                    alpha=(
-                        int(raw_span["alpha"])
-                        if isinstance(raw_span.get("alpha"), int) else None
-                    ),
-                    ascender=(
-                        float(raw_span["ascender"])
-                        if isinstance(raw_span.get("ascender"), (int, float)) else None
-                    ),
-                    descender=(
-                        float(raw_span["descender"])
-                        if isinstance(raw_span.get("descender"), (int, float)) else None
-                    ),
-                    rendering_metadata_json=_canonical({
-                        key: raw_span[key]
-                        for key in (
-                            "flags", "color", "char_flags", "alpha", "ascender", "descender",
-                        )
-                        if key in raw_span
-                    }),
-                    characters=tuple(chars),
-                    source_reference=_reference(document_id, page_number, "span", extraction_id,
-                                                block_index, line_index, span_index),
-                    text_representation=span_representation,
-                ))
-            lines.append(RawLine(
-                bbox=_bbox(raw_line.get("bbox")),
-                writing_mode=(
-                    raw_line.get("wmode")
-                    if isinstance(raw_line.get("wmode"), int)
-                    else None
+                )
+            )
+        text_blocks.append(
+            RawTextBlock(
+                bbox=_bbox(raw_block.get("bbox")),
+                block_type=raw_block.get("type")
+                if isinstance(raw_block.get("type"), int)
+                else None,
+                lines=tuple(lines),
+                source_reference=_reference(
+                    document_id, page_number, "text_block", extraction_id, block_index
                 ),
-                writing_direction=_point(raw_line.get("dir")),
-                spans=tuple(spans),
-                source_reference=_reference(document_id, page_number, "line", extraction_id,
-                                            block_index, line_index),
-            ))
-        text_blocks.append(RawTextBlock(
-            bbox=_bbox(raw_block.get("bbox")),
-            block_type=raw_block.get("type") if isinstance(raw_block.get("type"), int) else None,
-            lines=tuple(lines),
-            source_reference=_reference(document_id, page_number, "text_block", extraction_id,
-                                        block_index),
-        ))
+            )
+        )
 
     words: list[RawWord] = []
     for row_index, row in enumerate(word_rows):
@@ -1267,69 +1426,75 @@ def capture_page(
         word_line_index: int | None = (
             int(row[6]) if len(row) > 6 and isinstance(row[6], int) else None
         )
-        word_index: int = (
-            int(row[7]) if len(row) > 7 and isinstance(row[7], int) else row_index
-        )
+        word_index: int = int(row[7]) if len(row) > 7 and isinstance(row[7], int) else row_index
         position = (
             (word_block_index, word_line_index, word_index)
             if word_block_index is not None and word_line_index is not None
             else (row_index,)
         )
-        word_reference = _reference(
-            document_id, page_number, "word", extraction_id, *position
-        )
+        word_reference = _reference(document_id, page_number, "word", extraction_id, *position)
         word_representation = (
             _text_representation(row[4], None, word_reference)
-            if len(row) > 4 and isinstance(row[4], str) else None
+            if len(row) > 4 and isinstance(row[4], str)
+            else None
         )
-        words.append(RawWord(
-            text=row[4] if len(row) > 4 and isinstance(row[4], str) else None,
-            raw_text=row[4] if len(row) > 4 and isinstance(row[4], str) else None,
-            normalized_text=(word_representation.normalized_text if word_representation else None),
-            display_text=(word_representation.display_text if word_representation else None),
-            bbox=_bbox(row[:4]) if len(row) >= 4 else None,
-            block_index=word_block_index,
-            line_index=word_line_index,
-            word_index=word_index,
-            span_reference=_word_span_reference(
-                raw_blocks, row, document_id, page_number, extraction_id
-            ),
-            source_reference=word_reference,
-            text_representation=word_representation,
-        ))
+        words.append(
+            RawWord(
+                text=row[4] if len(row) > 4 and isinstance(row[4], str) else None,
+                raw_text=row[4] if len(row) > 4 and isinstance(row[4], str) else None,
+                normalized_text=(
+                    word_representation.normalized_text if word_representation else None
+                ),
+                display_text=(word_representation.display_text if word_representation else None),
+                bbox=_bbox(row[:4]) if len(row) >= 4 else None,
+                block_index=word_block_index,
+                line_index=word_line_index,
+                word_index=word_index,
+                span_reference=_word_span_reference(
+                    raw_blocks, row, document_id, page_number, extraction_id
+                ),
+                source_reference=word_reference,
+                text_representation=word_representation,
+            )
+        )
 
     image_models = [
-        item.model_copy(update={
-            "source_reference": item.source_reference.model_copy(
-                update={"extraction_id": extraction_id},
-            ),
-            "rects": tuple(
-                occurrence.bbox for occurrence in image_occurrences
-                if occurrence.xref == item.xref and occurrence.bbox is not None
-            ),
-        })
+        item.model_copy(
+            update={
+                "source_reference": item.source_reference.model_copy(
+                    update={"extraction_id": extraction_id},
+                ),
+                "rects": tuple(
+                    occurrence.bbox
+                    for occurrence in image_occurrences
+                    if occurrence.xref == item.xref and occurrence.bbox is not None
+                ),
+            }
+        )
         for item in image_rows
     ]
     image_resource_models = [
-        item.model_copy(update={
-            "source_reference": item.source_reference.model_copy(
-                update={"extraction_id": extraction_id},
-            ),
-        })
+        item.model_copy(
+            update={
+                "source_reference": item.source_reference.model_copy(
+                    update={"extraction_id": extraction_id},
+                ),
+            }
+        )
         for item in image_resources
     ]
     resource_references_by_xref = {
-        item.xref: item.source_reference
-        for item in image_resource_models
-        if item.xref is not None
+        item.xref: item.source_reference for item in image_resource_models if item.xref is not None
     }
     image_occurrence_models = [
-        item.model_copy(update={
-            "source_reference": item.source_reference.model_copy(
-                update={"extraction_id": extraction_id},
-            ),
-            "resource_reference": resource_references_by_xref.get(item.xref),
-        })
+        item.model_copy(
+            update={
+                "source_reference": item.source_reference.model_copy(
+                    update={"extraction_id": extraction_id},
+                ),
+                "resource_reference": resource_references_by_xref.get(item.xref),
+            }
+        )
         for item in image_occurrences
     ]
 
@@ -1337,8 +1502,7 @@ def capture_page(
         RawDrawing(
             bbox=_bbox(row.get("rect")) if isinstance(row, Mapping) else None,
             drawing_type=(
-                str(row.get("type"))
-                if isinstance(row, Mapping) and row.get("type") else None
+                str(row.get("type")) if isinstance(row, Mapping) and row.get("type") else None
             ),
             color_json=_canonical(row.get("color")) if isinstance(row, Mapping) else None,
             fill_json=_canonical(row.get("fill")) if isinstance(row, Mapping) else None,
@@ -1375,20 +1539,24 @@ def capture_page(
     )
 
     table_models = [
-        item.model_copy(update={
-            "source_reference": item.source_reference.model_copy(
-                update={"extraction_id": extraction_id},
-            ),
-            "cells": tuple(
-                cell.model_copy(update={
-                    "source_references": tuple(
-                        reference.model_copy(update={"extraction_id": extraction_id})
-                        for reference in cell.source_references
-                    ),
-                })
-                for cell in item.cells
-            ),
-        })
+        item.model_copy(
+            update={
+                "source_reference": item.source_reference.model_copy(
+                    update={"extraction_id": extraction_id},
+                ),
+                "cells": tuple(
+                    cell.model_copy(
+                        update={
+                            "source_references": tuple(
+                                reference.model_copy(update={"extraction_id": extraction_id})
+                                for reference in cell.source_references
+                            ),
+                        }
+                    )
+                    for cell in item.cells
+                ),
+            }
+        )
         for item in tables
     ]
 
@@ -1401,9 +1569,15 @@ def capture_page(
         for span in line.spans
     )
     all_coverages = (
-        raw_coverage, dict_coverage, words_coverage, *image_coverages,
-        drawing_coverage, link_coverage, annotation_coverage,
-        widget_coverage, table_coverage,
+        raw_coverage,
+        dict_coverage,
+        words_coverage,
+        *image_coverages,
+        drawing_coverage,
+        link_coverage,
+        annotation_coverage,
+        widget_coverage,
+        table_coverage,
     )
     failure_code_by_facet = {
         "rawdict": "TEXT_EXTRACTION_FAILED",
@@ -1424,13 +1598,9 @@ def capture_page(
         if coverage.status == CoverageStatus.FAILED
     )
     unsupported_count = sum(
-        coverage.status == CoverageStatus.UNSUPPORTED
-        for coverage in all_coverages
+        coverage.status == CoverageStatus.UNSUPPORTED for coverage in all_coverages
     )
-    failed_count = sum(
-        coverage.status == CoverageStatus.FAILED
-        for coverage in all_coverages
-    )
+    failed_count = sum(coverage.status == CoverageStatus.FAILED for coverage in all_coverages)
     inventory = ElementInventory(
         text_blocks=text_block_count,
         text_spans=span_count,
@@ -1445,10 +1615,9 @@ def capture_page(
         annotations=len(annotations),
         widgets=len(widgets),
         unsupported_elements=unsupported_count,
-        failed_elements=failed_count + sum(
-            cell.status == "extraction_failed"
-            for table in table_models
-            for cell in table.cells
+        failed_elements=failed_count
+        + sum(
+            cell.status == "extraction_failed" for table in table_models for cell in table.cells
         ),
         unsupported_facets=unsupported_count,
         failed_facets=failed_count,
@@ -1456,21 +1625,25 @@ def capture_page(
 
     limit_failures: list[ExtractionFailure] = []
     if isinstance(getattr(page, "_table_resource_failure", None), dict):
-        limit_failures.append(ExtractionFailure(
-            code="RESOURCE_LIMIT_EXCEEDED",
-            stage="table_admission",
-            message=json.dumps(page._table_resource_failure, sort_keys=True),
-            page_number=page_number,
-            recoverable=False,
-        ))
+        limit_failures.append(
+            ExtractionFailure(
+                code="RESOURCE_LIMIT_EXCEEDED",
+                stage="table_admission",
+                message=json.dumps(page._table_resource_failure, sort_keys=True),
+                page_number=page_number,
+                recoverable=False,
+            )
+        )
     if isinstance(getattr(page, "_image_resource_failure", None), dict):
-        limit_failures.append(ExtractionFailure(
-            code="RESOURCE_LIMIT_EXCEEDED",
-            stage="image_admission",
-            message=json.dumps(page._image_resource_failure, sort_keys=True),
-            page_number=page_number,
-            recoverable=False,
-        ))
+        limit_failures.append(
+            ExtractionFailure(
+                code="RESOURCE_LIMIT_EXCEEDED",
+                stage="image_admission",
+                message=json.dumps(page._image_resource_failure, sort_keys=True),
+                page_number=page_number,
+                recoverable=False,
+            )
+        )
     for resource in image_resource_models:
         if not resource.extraction_failure:
             continue
@@ -1479,13 +1652,15 @@ def capture_page(
         except (TypeError, json.JSONDecodeError):
             continue
         if payload.get("code") == "RESOURCE_LIMIT_EXCEEDED":
-            limit_failures.append(ExtractionFailure(
-                code="RESOURCE_LIMIT_EXCEEDED",
-                stage="image_admission",
-                message=json.dumps(payload, sort_keys=True),
-                page_number=page_number,
-                recoverable=False,
-            ))
+            limit_failures.append(
+                ExtractionFailure(
+                    code="RESOURCE_LIMIT_EXCEEDED",
+                    stage="image_admission",
+                    message=json.dumps(payload, sort_keys=True),
+                    page_number=page_number,
+                    recoverable=False,
+                )
+            )
     observed_limits = {
         "max_text_characters": sum(
             len(char.text or "")
@@ -1506,22 +1681,26 @@ def capture_page(
     for name, observed in observed_limits.items():
         configured = getattr(limits, name, None) if limits is not None else None
         if configured is not None and observed > configured:
-            limit_failures.append(ExtractionFailure(
-                code="RESOURCE_LIMIT_EXCEEDED",
-                stage="capture",
-                message=json.dumps(limit_failure(name, configured, observed), sort_keys=True),
-                page_number=page_number,
-                recoverable=False,
-            ))
+            limit_failures.append(
+                ExtractionFailure(
+                    code="RESOURCE_LIMIT_EXCEEDED",
+                    stage="capture",
+                    message=json.dumps(limit_failure(name, configured, observed), sort_keys=True),
+                    page_number=page_number,
+                    recoverable=False,
+                )
+            )
     failures = failures + tuple(limit_failures)
 
     def _rebind(records: tuple[RawNativeObject, ...]) -> tuple[RawNativeObject, ...]:
         return tuple(
-            item.model_copy(update={
-                "source_reference": item.source_reference.model_copy(
-                    update={"extraction_id": extraction_id}
-                )
-            })
+            item.model_copy(
+                update={
+                    "source_reference": item.source_reference.model_copy(
+                        update={"extraction_id": extraction_id}
+                    )
+                }
+            )
             for item in records
         )
 
@@ -1555,8 +1734,11 @@ def capture_page(
         coverage=(
             ExtractionCoverage(
                 facet="page_geometry",
-                status=(CoverageStatus.OBSERVED if geometry.width > 0 and geometry.height > 0
-                        else CoverageStatus.FAILED),
+                status=(
+                    CoverageStatus.OBSERVED
+                    if geometry.width > 0 and geometry.height > 0
+                    else CoverageStatus.FAILED
+                ),
             ),
             *all_coverages,
         ),
@@ -1589,9 +1771,7 @@ def _document_facet(
 ) -> tuple[str, ExtractionCoverage]:
     try:
         value = (
-            getattr(document, attribute, None)
-            if method is None
-            else getattr(document, method)()
+            getattr(document, attribute, None) if method is None else getattr(document, method)()
         )
         return _canonical(value), ExtractionCoverage(
             facet=facet,
@@ -1630,7 +1810,9 @@ def capture_document(
         provider_version = (
             str(version[0])
             if isinstance(version, (tuple, list)) and version
-            else str(version) if version else None
+            else str(version)
+            if version
+            else None
         )
         engine_version = str(getattr(pymupdf, "mupdf_version", "")) or None
     except Exception:  # noqa: BLE001
@@ -1645,19 +1827,39 @@ def capture_document(
         warnings.append(f"page count capture failed: {exc!r}")
 
     metadata_json, metadata_coverage = _document_facet(
-        document, "metadata", None, "metadata", warnings,
+        document,
+        "metadata",
+        None,
+        "metadata",
+        warnings,
     )
     toc_json, toc_coverage = _document_facet(
-        document, "get_toc", "get_toc", "table_of_contents", warnings,
+        document,
+        "get_toc",
+        "get_toc",
+        "table_of_contents",
+        warnings,
     )
     embedded_files_json, embedded_coverage = _document_facet(
-        document, "embfile_names", "embfile_names", "embedded_files", warnings,
+        document,
+        "embfile_names",
+        "embfile_names",
+        "embedded_files",
+        warnings,
     )
     named_destinations_json, destinations_coverage = _document_facet(
-        document, "resolve_names", "resolve_names", "named_destinations", warnings,
+        document,
+        "resolve_names",
+        "resolve_names",
+        "named_destinations",
+        warnings,
     )
     optional_content_json, optional_content_coverage = _document_facet(
-        document, "get_ocgs", "get_ocgs", "optional_content", warnings,
+        document,
+        "get_ocgs",
+        "get_ocgs",
+        "optional_content",
+        warnings,
     )
     try:
         security = {
@@ -1669,13 +1871,16 @@ def capture_document(
     except AttributeError:
         security_json = "{}"
         security_coverage = ExtractionCoverage(
-            facet="security", status=CoverageStatus.UNSUPPORTED,
+            facet="security",
+            status=CoverageStatus.UNSUPPORTED,
         )
     except Exception as exc:  # noqa: BLE001
         security_json = "{}"
         warnings.append(f"security capture failed: {exc!r}")
         security_coverage = ExtractionCoverage(
-            facet="security", status=CoverageStatus.FAILED, detail=type(exc).__name__,
+            facet="security",
+            status=CoverageStatus.FAILED,
+            detail=type(exc).__name__,
         )
 
     captured_pages: tuple[PageExtraction, ...] = ()
@@ -1688,9 +1893,13 @@ def capture_document(
         and requested_pages is not None
         and len(requested_pages) > limits.max_pages
     ):
-        page_failures.append(limit_failure(
-            "max_pages", limits.max_pages, len(requested_pages),
-        ))
+        page_failures.append(
+            limit_failure(
+                "max_pages",
+                limits.max_pages,
+                len(requested_pages),
+            )
+        )
         requested_pages = []
     if requested_pages is None:
         try:
@@ -1705,40 +1914,51 @@ def capture_document(
         for index, page in enumerate(requested_pages):
             raw_page_number = getattr(page, "number", None)
             if not isinstance(raw_page_number, int) or isinstance(raw_page_number, bool):
-                page_failures.append({
-                    "page_number": None,
-                    "source_page_identity": "missing",
-                    "reason": "explicit page has no source page number",
-                })
+                page_failures.append(
+                    {
+                        "page_number": None,
+                        "source_page_identity": "missing",
+                        "reason": "explicit page has no source page number",
+                    }
+                )
                 continue
             source_page_number = raw_page_number + 1
             if source_page_number < 1:
-                page_failures.append({
-                    "page_number": source_page_number,
-                    "source_page_identity": "invalid",
-                    "reason": "source page number must be positive",
-                })
+                page_failures.append(
+                    {
+                        "page_number": source_page_number,
+                        "source_page_identity": "invalid",
+                        "reason": "source page number must be positive",
+                    }
+                )
                 continue
             if source_page_number in source_pages:
-                page_failures.append({
-                    "page_number": source_page_number,
-                    "source_page_identity": "duplicate",
-                    "reason": "duplicate source page identity in explicit subset",
-                })
+                page_failures.append(
+                    {
+                        "page_number": source_page_number,
+                        "source_page_identity": "duplicate",
+                        "reason": "duplicate source page identity in explicit subset",
+                    }
+                )
                 continue
             source_pages.add(source_page_number)
             try:
                 page_records.append(
                     capture_page(
-                        cast("_Page", page), document_id, source_page_number, limits=limits,
+                        cast("_Page", page),
+                        document_id,
+                        source_page_number,
+                        limits=limits,
                     ).evidence,
                 )
             except Exception as exc:  # noqa: BLE001
                 warnings.append(f"page {source_page_number} capture failed: {exc!r}")
-                page_failures.append({
-                    "page_number": source_page_number,
-                    "reason": type(exc).__name__,
-                })
+                page_failures.append(
+                    {
+                        "page_number": source_page_number,
+                        "reason": type(exc).__name__,
+                    }
+                )
         captured_pages = tuple(page_records)
         page_coverage = ExtractionCoverage(
             facet="pages",
@@ -1753,7 +1973,8 @@ def capture_document(
             ),
             detail=(
                 f"{len(captured_pages)} of {page_count} pages captured"
-                if len(captured_pages) != page_count else None
+                if len(captured_pages) != page_count
+                else None
             ),
         )
 
@@ -1761,11 +1982,15 @@ def capture_document(
     for page in captured_pages:
         for resource in page.image_resources:
             key = (
-                "xref",
-                resource.xref,
-            ) if resource.xref is not None else (
-                "reference",
-                resource.source_reference.stable_id,
+                (
+                    "xref",
+                    resource.xref,
+                )
+                if resource.xref is not None
+                else (
+                    "reference",
+                    resource.source_reference.stable_id,
+                )
             )
             unique_resources.setdefault(key, resource)
 

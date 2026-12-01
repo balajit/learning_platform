@@ -9,13 +9,12 @@ canonical ``DocumentNode`` model.
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import io
 import json
 import logging
 import uuid
 from pathlib import Path
-from typing import Any, Optional, List
+from typing import Any
 from urllib.parse import urljoin, urlparse
 
 from docling.datamodel.backend_options import HTMLBackendOptions
@@ -25,54 +24,50 @@ from docling.document_converter import DocumentConverter, HTMLFormatOption
 from docling_core.types.doc import (
     CodeItem,
     GroupItem,
+    PictureItem,
     TableItem,
     TextItem,
-    PictureItem, TableCell,
 )
-
-from playwright_stealth import Stealth
 from playwright.async_api import Error as PlaywrightError
 from playwright.async_api import Page, async_playwright
 from playwright.async_api import TimeoutError as PlaywrightTimeoutError
+from playwright_stealth import Stealth
 
-from learning_platform.models.document import DocumentEnvelope, HorizontalAlignment, VerticalAlignment, CellStyle
 # Import your Canonical Document Schema
 from learning_platform.models.document import (
     CanonicalDocument,
+    CanTableCell,
+    CellStyle,
     CodeBlock,
+    DocumentEnvelope,
     DocumentMetadata,
     DocumentNode,
+    Figure,
+    FontInfo,
     Heading,
     HeadingLevel,
+    HorizontalAlignment,
+    InlineStyle,
+    ListBlock,
+    ListItem,
+    ListStyle,
+    Note,
+    NoteType,
     Paragraph,
     SourceLocation,
     StyledText,
     TableBlock,
-    CanTableCell,
-    TableRow,
     TableOfContents,
     TableOfContentsEntry,
     TableOfContentsType,
+    TableRow,
     TextRun,
-    InlineStyle,
-    FontInfo,
-    NoteType,
-    Note,
-    ContentBlock,
-    ListItem,
-    ListStyle,
-    ListBlock,
-    Figure,
-    Link,
+    VerticalAlignment,
 )
 from learning_platform.stages.html_parser import ScraperConfig
 from learning_platform.stages.html_parser.document_partition import DocumentTreePartitioner
 from learning_platform.stages.html_parser.extractor import PageExtractor
 from learning_platform.stages.html_parser.partitioning_strategy import PartitionConfig
-import logging
-from urllib.parse import urlparse
-from playwright.async_api import Page, async_playwright, TimeoutError as PlaywrightTimeoutError
-from camoufox.async_api import AsyncCamoufox
 
 _LOG = logging.getLogger(__name__)
 
@@ -107,6 +102,7 @@ _DOCLING_CONVERTER = DocumentConverter(
 # ENGINE FALLBACK EXTRACTED HELPER
 # =====================================================================
 
+
 async def is_cloudflare_blocked(page: Page) -> bool:
     """Checks page title and visible body text for Cloudflare block indicators."""
     try:
@@ -134,7 +130,6 @@ async def is_cloudflare_blocked(page: Page) -> bool:
         return False
 
 
-
 async def fetch_page_html_with_fallback(url: str, timeout_ms: int = 30000) -> str:
     """Attempts page fetch via standard Chromium; falls back to Camoufox if Cloudflare blocked."""
 
@@ -153,7 +148,7 @@ async def fetch_page_html_with_fallback(url: str, timeout_ms: int = 30000) -> st
         try:
             page = await browser.new_page()
             response = await page.goto(url, wait_until="networkidle", timeout=timeout_ms)
-            
+
             content = await page.content()
 
             # Check for Cloudflare status OR block text in body content
@@ -163,7 +158,6 @@ async def fetch_page_html_with_fallback(url: str, timeout_ms: int = 30000) -> st
 
             if not is_blocked:
                 return await _prepare_and_clean_dom(page)
-
 
             _LOG.warning("Cloudflare block (200 OK) detected on %s. Triggering Camoufox...", url)
 
@@ -212,7 +206,6 @@ async def fetch_page_html_with_fallback(url: str, timeout_ms: int = 30000) -> st
                 await browser.close()
 
 
-
 # --- Helpers ---
 def _debug_dumps_enabled() -> bool:
     """Opt-in AST/HTML debug dumps (``LP_DEBUG_DUMPS=1``).
@@ -231,14 +224,16 @@ def _dump_docling_ast(doc: Any, slug: str) -> None:
     for idx, (item, level) in enumerate(doc.iterate_items()):
         item_text = getattr(item, "text", "") or ""
         item_label = getattr(item, "label", type(item).__name__)
-        ast_dump.append({
-            "index": idx,
-            "level": level,
-            "type": type(item).__name__,
-            "label": str(item_label),
-            "text_preview": item_text[:100] if isinstance(item_text, str) else "",
-            "has_parent": hasattr(item, "parent") and item.parent is not None,
-        })
+        ast_dump.append(
+            {
+                "index": idx,
+                "level": level,
+                "type": type(item).__name__,
+                "label": str(item_label),
+                "text_preview": item_text[:100] if isinstance(item_text, str) else "",
+                "has_parent": hasattr(item, "parent") and item.parent is not None,
+            }
+        )
 
     debug_dir = Path("debug_output")
     debug_dir.mkdir(exist_ok=True)
@@ -254,7 +249,9 @@ def _source_doc_id(source: str) -> uuid.UUID:
     return uuid.UUID(stable_doc_id(source)[:32])
 
 
-def create_toc_node(entries: list[TableOfContentsEntry], parent_id: uuid.UUID | None = None) -> DocumentNode:
+def create_toc_node(
+    entries: list[TableOfContentsEntry], parent_id: uuid.UUID | None = None
+) -> DocumentNode:
     """Helper to build a canonical TableOfContents node."""
     return DocumentNode(
         id=uuid.uuid4(),
@@ -266,6 +263,7 @@ def create_toc_node(entries: list[TableOfContentsEntry], parent_id: uuid.UUID | 
         ),
         seq=0,
     )
+
 
 def _write_tree_cache(tree: dict[str, Any]) -> None:
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
@@ -297,6 +295,7 @@ def _is_same_origin(url: str, base_url: str) -> bool:
 # =====================================================================
 # PHASE 1: UNIVERSAL TREE DISCOVERY
 # =====================================================================
+
 
 async def discover_universal_structure(page: Page, start_url: str) -> dict[str, Any]:
     """Extract top header navigation tabs and sidebar hierarchy."""
@@ -457,6 +456,7 @@ async def discover_universal_structure(page: Page, start_url: str) -> dict[str, 
     await asyncio.to_thread(_write_tree_cache, tree)
     return tree
 
+
 # =====================================================================
 # INLINE TEXT & ANNOTATION PARSER HELPERS
 # =====================================================================
@@ -472,16 +472,19 @@ def print_deep_docling_node(idx: int, item: Any, level: int = 0) -> None:
     text = getattr(item, "text", "") or ""
     if "[[CALLOUT_START" in text or "[[CALLOUT_END]]" in text:
         print("-" * 60)
-        print(f"CALLOUT Item [{idx:03d}] | Type: {type(item).__name__} | Ref: {getattr(item, 'self_ref', None)}")
+        print(
+            f"CALLOUT Item [{idx:03d}] | Type: {type(item).__name__} | Ref: {getattr(item, 'self_ref', None)}"
+        )
         print(f"CALLOUT Parent Ref: {getattr(item, 'parent', None)}")
         print(f"CALLOUT Text Content: {repr(text)}")
         print("-" * 60)
 
-
     # 1. Resolve Parent Reference
     parent = getattr(item, "parent", None)
     if parent:
-        parent_target = getattr(parent, "cref", None) or getattr(parent, "$ref", None) or str(parent)
+        parent_target = (
+            getattr(parent, "cref", None) or getattr(parent, "$ref", None) or str(parent)
+        )
         print(f"{indent}Parent: {type(parent).__name__} -> Target: {parent_target}")
     else:
         print(f"{indent}Parent: None")
@@ -504,6 +507,7 @@ def print_deep_docling_node(idx: int, item: Any, level: int = 0) -> None:
     if hasattr(item, "data") and item.data:
         grid = getattr(item.data, "grid", None) or getattr(item.data, "table_cells", [])
         print(f"{indent}Table Grid Shape: {len(grid)} rows")
+
 
 # def print_docling_node_debug(item: Any, level: int = 0) -> None:
 #     """Prints exhaustive debug info for any Docling AST node."""
@@ -543,8 +547,14 @@ def _build_styled_text(docling_item: Any) -> StyledText:
         return StyledText(runs=[])
 
     # Extract direct style attributes (e.g. from table cells or enriched elements)
-    item_color = getattr(docling_item, "color", "") or getattr(docling_item, "text_color", "") or ""
-    item_bg_color = getattr(docling_item, "bg_color", "") or getattr(docling_item, "background_color", "") or ""
+    item_color = (
+        getattr(docling_item, "color", "") or getattr(docling_item, "text_color", "") or ""
+    )
+    item_bg_color = (
+        getattr(docling_item, "bg_color", "")
+        or getattr(docling_item, "background_color", "")
+        or ""
+    )
 
     docling_annotations = getattr(docling_item, "annotations", []) or []
     if not docling_annotations:
@@ -561,14 +571,16 @@ def _build_styled_text(docling_item: Any) -> StyledText:
         ann_text = getattr(ann, "text", text_str)
 
         color = getattr(ann, "color", "") or getattr(ann, "text_color", "") or item_color
-        bg_color = getattr(ann, "bg_color", "") or getattr(ann, "background_color", "") or item_bg_color
+        bg_color = (
+            getattr(ann, "bg_color", "") or getattr(ann, "background_color", "") or item_bg_color
+        )
 
         font_info = FontInfo(
             is_bold=ann_type in ["bold", "strong"],
             is_italic=ann_type in ["italic", "em"],
             is_underline=ann_type in ["underline"],
             color=getattr(ann, "color", "") or "",
-            background_color=bg_color
+            background_color=bg_color,
         )
 
         if ann_type in ["code", "monospace"]:
@@ -578,7 +590,11 @@ def _build_styled_text(docling_item: Any) -> StyledText:
             font=font_info,
         )
 
-        link_target = getattr(ann, "url", "") or getattr(ann, "href", "") if ann_type in ["link", "url"] else ""
+        link_target = (
+            getattr(ann, "url", "") or getattr(ann, "href", "")
+            if ann_type in ["link", "url"]
+            else ""
+        )
 
         runs.append(TextRun(text=ann_text, style=style, link_target=link_target))
 
@@ -587,11 +603,11 @@ def _build_styled_text(docling_item: Any) -> StyledText:
 
 import re
 
-
 # Unified Regex to catch both [[LINK:...]] and [[CODE::...]] tags
 # Match [[STYLE:flags::text]] or [[LINK:url::text]] or [[CODE::text]]
-MARKER_REGEX = re.compile(r'\[\[(STYLE|LINK|CODE):*(.*?)\]\]')
+MARKER_REGEX = re.compile(r"\[\[(STYLE|LINK|CODE):*(.*?)\]\]")
 URL_REGEX = re.compile(r'https?://[^\s>"]+')
+
 
 def parse_marked_text(raw_text: str) -> StyledText:
     """Parses text containing inline markers into structured TextRuns with full combined FontInfo."""
@@ -638,7 +654,7 @@ def parse_marked_text(raw_text: str) -> StyledText:
                 url, text = payload.split("::", 1)
             else:
                 url, text = "", payload
-            clean_text = re.sub(r'[\uE000-\uF8FF]', '', text).strip()
+            clean_text = re.sub(r"[\uE000-\uF8FF]", "", text).strip()
             runs.append(
                 TextRun(
                     text=clean_text or text,
@@ -664,7 +680,6 @@ def parse_marked_text(raw_text: str) -> StyledText:
     return StyledText(runs=runs if runs else [TextRun(text=raw_text)])
 
 
-
 def _extract_composite_text_from_node(item: Any, doc: Any) -> tuple[StyledText, set[int]]:
     """Recursively walks Docling children/groups to collect all text runs
 
@@ -684,20 +699,31 @@ def _extract_composite_text_from_node(item: Any, doc: Any) -> tuple[StyledText, 
                 if combined_runs and combined_runs[-1].text and run.text:
                     last_char = combined_runs[-1].text[-1]
                     first_char = run.text[0]
-                    if not last_char.isspace() and not first_char.isspace() and first_char not in ".,;:!?')":
+                    if (
+                        not last_char.isspace()
+                        and not first_char.isspace()
+                        and first_char not in ".,;:!?')"
+                    ):
                         run.text = " " + run.text
                 combined_runs.append(run)
 
         # 2. Recursively traverse child refs
         children = getattr(target_item, "children", []) or []
         for child_ref in children:
-            ref_str = getattr(child_ref, "cref", None) or getattr(child_ref, "$ref", None) or str(child_ref)
-            child_item = doc.find_item_by_ref(ref_str) if hasattr(doc, "find_item_by_ref") else None
+            ref_str = (
+                getattr(child_ref, "cref", None)
+                or getattr(child_ref, "$ref", None)
+                or str(child_ref)
+            )
+            child_item = (
+                doc.find_item_by_ref(ref_str) if hasattr(doc, "find_item_by_ref") else None
+            )
             if child_item:
                 _walk(child_item)
 
     _walk(item)
     return StyledText(runs=combined_runs), visited_item_ids
+
 
 # =====================================================================
 # DOCLING AST TO CANONICAL NODE MAPPER
@@ -770,7 +796,9 @@ def _build_figure_content(item: Any, doc: Any) -> Figure:
     return figure
 
 
-def convert_docling_to_nodes(html_content: str, url: str, slug: str = "debug") -> list[DocumentNode]:
+def convert_docling_to_nodes(
+    html_content: str, url: str, slug: str = "debug"
+) -> list[DocumentNode]:
     """Parses rendered HTML string using Docling and maps AST hierarchy to DocumentNodes."""
 
     result = _DOCLING_CONVERTER.convert_string(content=html_content, format=InputFormat.HTML)
@@ -779,11 +807,8 @@ def convert_docling_to_nodes(html_content: str, url: str, slug: str = "debug") -
     if _debug_dumps_enabled():
         _dump_docling_ast(doc, slug)
 
-
-
-    #for idx, (item, level )in enumerate(doc.iterate_items()):
-        #print_deep_docling_node(idx, item, level)
-
+    # for idx, (item, level )in enumerate(doc.iterate_items()):
+    # print_deep_docling_node(idx, item, level)
 
     page_root = DocumentNode(
         id=uuid.uuid4(),
@@ -815,18 +840,23 @@ def convert_docling_to_nodes(html_content: str, url: str, slug: str = "debug") -
     # 1. Collect all node $refs that belong to any table structure
     table_owned_refs: set[str] = set()
 
-
     for item, _level in doc.iterate_items():
         if isinstance(item, TableItem):
             if hasattr(item, "self_ref"):
                 table_owned_refs.add(str(item.self_ref))
             for child_ref in getattr(item, "children", []):
-                target = getattr(child_ref, "cref", None) or getattr(child_ref, "$ref", None) or str(child_ref)
+                target = (
+                    getattr(child_ref, "cref", None)
+                    or getattr(child_ref, "$ref", None)
+                    or str(child_ref)
+                )
                 if target:
                     table_owned_refs.add(str(target))
 
     # Helper to resolve or create a ListBlock node
-    def _get_or_create_list(parent_id_ref: uuid.UUID, style_type: ListStyle, group_id: int | None = None) -> DocumentNode:
+    def _get_or_create_list(
+        parent_id_ref: uuid.UUID, style_type: ListStyle, group_id: int | None = None
+    ) -> DocumentNode:
         nonlocal seq_counter, current_list_node, current_list_group_id
 
         if current_list_node is not None and current_list_node.parent_id == parent_id_ref:
@@ -855,7 +885,6 @@ def convert_docling_to_nodes(html_content: str, url: str, slug: str = "debug") -
     accumulated_callout_runs: list[TextRun] = []
     callout_start_ref = ""
 
-
     for item, _level in doc.iterate_items():
         item_id = id(item)
 
@@ -863,24 +892,27 @@ def convert_docling_to_nodes(html_content: str, url: str, slug: str = "debug") -
         if item_id in processed_ast_refs:
             continue
 
-
-
         self_ref_str = str(getattr(item, "self_ref", ""))
 
         parent_ref = getattr(item, "parent", None)
-        parent_target_str = str(getattr(parent_ref, "cref", "") or getattr(parent_ref, "$ref", "") or "")
+        parent_target_str = str(
+            getattr(parent_ref, "cref", "") or getattr(parent_ref, "$ref", "") or ""
+        )
 
         # Skip elements inside tables
         if self_ref_str in table_owned_refs or parent_target_str in table_owned_refs:
             for child_ref in getattr(item, "children", []):
-                target = getattr(child_ref, "cref", None) or getattr(child_ref, "$ref", None) or str(child_ref)
+                target = (
+                    getattr(child_ref, "cref", None)
+                    or getattr(child_ref, "$ref", None)
+                    or str(child_ref)
+                )
                 if target:
                     table_owned_refs.add(str(target))
             if isinstance(item, TextItem):
                 continue
 
         item_id = id(item)
-
 
         # Resolve parent ID
         parent_id = page_root.id
@@ -902,9 +934,7 @@ def convert_docling_to_nodes(html_content: str, url: str, slug: str = "debug") -
             current_list_node = None
             current_list_group_id = None
 
-            active_callout_kind = (
-                NoteType.WARNING if "WARNING" in raw_text else NoteType.INFO
-            )
+            active_callout_kind = NoteType.WARNING if "WARNING" in raw_text else NoteType.INFO
             accumulated_callout_runs = []
             callout_start_ref = str(getattr(item, "self_ref", "callout_note"))
 
@@ -957,10 +987,10 @@ def convert_docling_to_nodes(html_content: str, url: str, slug: str = "debug") -
                     last_txt = accumulated_callout_runs[-1].text
                     first_txt = styled_txt.runs[0].text
                     if (
-                            last_txt
-                            and first_txt
-                            and not last_txt[-1].isspace()
-                            and not first_txt[0].isspace()
+                        last_txt
+                        and first_txt
+                        and not last_txt[-1].isspace()
+                        and not first_txt[0].isspace()
                     ):
                         styled_txt.runs[0].text = " " + first_txt
 
@@ -971,7 +1001,6 @@ def convert_docling_to_nodes(html_content: str, url: str, slug: str = "debug") -
 
         # --- A. Structural Containers (GroupItems) ---
         if isinstance(item, GroupItem):
-
             raw_label = getattr(item, "label", "") or getattr(item, "name", "") or ""
             group_label = str(raw_label).lower()
 
@@ -981,7 +1010,13 @@ def convert_docling_to_nodes(html_content: str, url: str, slug: str = "debug") -
             current_list_group_id = None
 
             # 1. Admonitions / Callouts
-            is_callout = any(k in group_label for k in ["note", "warning", "tip", "callout", "admonition", "aside", "info"]) or getattr(item, "role", "") == "note"
+            is_callout = (
+                any(
+                    k in group_label
+                    for k in ["note", "warning", "tip", "callout", "admonition", "aside", "info"]
+                )
+                or getattr(item, "role", "") == "note"
+            )
             if is_callout:
                 note_kind = NoteType.WARNING if "warning" in group_label else NoteType.INFO
 
@@ -1069,8 +1104,6 @@ def convert_docling_to_nodes(html_content: str, url: str, slug: str = "debug") -
 
         # --- E. Code Blocks ---
         elif isinstance(item, CodeItem) or getattr(item, "label", "") == "code":
-
-
             # CRITICAL 1: Break paragraph accumulation immediately
             active_paragraph_node = None
             current_list_node = None
@@ -1084,9 +1117,19 @@ def convert_docling_to_nodes(html_content: str, url: str, slug: str = "debug") -
             code_parent_id = parent_id
             if parent_item_id in docling_to_node_id:
                 # Check if parent is heading/section_header
-                parent_item_obj = doc.find_item_by_ref(parent_target_str) if hasattr(doc, "find_item_by_ref") else None
-                if parent_item_obj and getattr(parent_item_obj, "label", "") in ["section_header", "title", "subtitle"]:
-                    code_parent_id = page_root.id  # Attach at document root level instead of inside heading node
+                parent_item_obj = (
+                    doc.find_item_by_ref(parent_target_str)
+                    if hasattr(doc, "find_item_by_ref")
+                    else None
+                )
+                if parent_item_obj and getattr(parent_item_obj, "label", "") in [
+                    "section_header",
+                    "title",
+                    "subtitle",
+                ]:
+                    code_parent_id = (
+                        page_root.id
+                    )  # Attach at document root level instead of inside heading node
 
             code_node = DocumentNode(
                 id=uuid.uuid4(),
@@ -1101,7 +1144,6 @@ def convert_docling_to_nodes(html_content: str, url: str, slug: str = "debug") -
             continue
         # --- D. Text Items & List Items ---
         elif isinstance(item, TextItem):
-
             item_type = type(item).__name__
             item_label = str(getattr(item, "label", "")).lower()
             is_explicit_list_item = item_type == "ListItem" or item_label == "list_item"
@@ -1109,7 +1151,9 @@ def convert_docling_to_nodes(html_content: str, url: str, slug: str = "debug") -
             # --- D1: Explicit ListItem AST Node ---
             if is_explicit_list_item:
                 active_paragraph_node = None
-                target_list_node = _get_or_create_list(parent_id, ListStyle.BULLET, group_id=parent_item_id)
+                target_list_node = _get_or_create_list(
+                    parent_id, ListStyle.BULLET, group_id=parent_item_id
+                )
 
                 styled_txt = _build_styled_text(item)
 
@@ -1134,7 +1178,12 @@ def convert_docling_to_nodes(html_content: str, url: str, slug: str = "debug") -
                     if target_list_item.text.runs:
                         last_txt = target_list_item.text.runs[-1].text
                         first_txt = styled_txt.runs[0].text
-                        if last_txt and first_txt and not last_txt[-1].isspace() and not first_txt[0].isspace():
+                        if (
+                            last_txt
+                            and first_txt
+                            and not last_txt[-1].isspace()
+                            and not first_txt[0].isspace()
+                        ):
                             styled_txt.runs[0].text = " " + first_txt
                     target_list_item.text.runs.extend(styled_txt.runs)
                 continue
@@ -1149,12 +1198,22 @@ def convert_docling_to_nodes(html_content: str, url: str, slug: str = "debug") -
 
             styled_txt = _build_styled_text(item)
 
-            if active_paragraph_node and active_paragraph_node.parent_id == parent_id and isinstance(active_paragraph_node.content, Paragraph):
+            if (
+                active_paragraph_node
+                and active_paragraph_node.parent_id == parent_id
+                and isinstance(active_paragraph_node.content, Paragraph)
+            ):
                 existing_p = active_paragraph_node.content
                 if existing_p.text.runs and styled_txt.runs:
                     last_text = existing_p.text.runs[-1].text
                     first_text = styled_txt.runs[0].text
-                    if last_text and first_text and not last_text[-1].isspace() and not first_text[0].isspace() and first_text[0] not in ".,;:!?')":
+                    if (
+                        last_text
+                        and first_text
+                        and not last_text[-1].isspace()
+                        and not first_text[0].isspace()
+                        and first_text[0] not in ".,;:!?')"
+                    ):
                         styled_txt.runs[0].text = " " + first_text
                 existing_p.text.runs.extend(styled_txt.runs)
                 docling_to_node_id[item_id] = active_paragraph_node.id
@@ -1173,8 +1232,6 @@ def convert_docling_to_nodes(html_content: str, url: str, slug: str = "debug") -
             active_paragraph_node = new_p_node
             continue
 
-
-
         # --- F. Tables ---
         elif isinstance(item, TableItem):
             active_paragraph_node = None
@@ -1191,15 +1248,14 @@ def convert_docling_to_nodes(html_content: str, url: str, slug: str = "debug") -
                     num_cols = getattr(item.data, "num_cols", 1) or 1
                     flat_cells = item.data.table_cells
                     cells_matrix = [
-                        flat_cells[i : i + num_cols]
-                        for i in range(0, len(flat_cells), num_cols)
+                        flat_cells[i : i + num_cols] for i in range(0, len(flat_cells), num_cols)
                     ]
                 else:
                     cells_matrix = []
 
                 for row_idx, row_cells in enumerate(cells_matrix):
                     canonical_cells: list[CanTableCell] = []
-                    is_header_row = (row_idx == 0)
+                    is_header_row = row_idx == 0
 
                     for cell in row_cells:
                         is_cell_header = (
@@ -1231,7 +1287,8 @@ def convert_docling_to_nodes(html_content: str, url: str, slug: str = "debug") -
 
                         cell_style = CellStyle(
                             font=font_info,
-                            background_color=getattr(cell, "background_color", "") or getattr(cell, "bg_color", ""),
+                            background_color=getattr(cell, "background_color", "")
+                            or getattr(cell, "bg_color", ""),
                             border_color=getattr(cell, "border_color", ""),
                             border_width=float(getattr(cell, "border_width", 0.0) or 0.0),
                             padding=float(getattr(cell, "padding", 0.0) or 0.0),
@@ -1268,7 +1325,9 @@ def convert_docling_to_nodes(html_content: str, url: str, slug: str = "debug") -
                         rows.append(TableRow(cells=canonical_cells, is_header=is_header_row))
 
             fallback_col_count = len(rows[0].cells) if rows else 0
-            calculated_cols = getattr(item.data, "num_cols", None) if hasattr(item, "data") else None
+            calculated_cols = (
+                getattr(item.data, "num_cols", None) if hasattr(item, "data") else None
+            )
 
             new_node = DocumentNode(
                 id=uuid.uuid4(),
@@ -1290,6 +1349,7 @@ def convert_docling_to_nodes(html_content: str, url: str, slug: str = "debug") -
             continue
 
     return all_nodes
+
 
 async def select_preferred_language_tab(page: Page, preferences: list[str]) -> None:
     """Interacts with tab selectors on the page and selects the highest-priority language available."""
@@ -1481,7 +1541,6 @@ async def scrape_page_to_nodes(url: str) -> list[DocumentNode]:
     """Navigates, cleans DOM in-browser, and passes canonical HTML to Docling."""
     _LOG.info("Scraping canonical nodes from: %s", url)
 
-
     cleaned_html = await fetch_page_html_with_fallback(url)
 
     if _debug_dumps_enabled():
@@ -1501,10 +1560,11 @@ async def scrape_page_to_nodes(url: str) -> list[DocumentNode]:
 # MAIN PIPELINE
 # =====================================================================
 
+
 async def scrape_url_to_canonical_document(
     url: str,
     walk_child_pages: bool = False,
-    partition_config: Optional[PartitionConfig] = None,
+    partition_config: PartitionConfig | None = None,
 ) -> DocumentEnvelope:
     partition_config = partition_config or PartitionConfig()
     partitioner = DocumentTreePartitioner(partition_config)
@@ -1516,7 +1576,11 @@ async def scrape_url_to_canonical_document(
         if nodes:
             page_root = nodes[0]
             single_toc = create_toc_node(
-                entries=[TableOfContentsEntry(label=site_title, page_number=1, node_id=page_root.id, indent_level=0)],
+                entries=[
+                    TableOfContentsEntry(
+                        label=site_title, page_number=1, node_id=page_root.id, indent_level=0
+                    )
+                ],
                 parent_id=page_root.id,
             )
             nodes.insert(1, single_toc)
@@ -1551,7 +1615,7 @@ async def scrape_url_to_canonical_document(
     failed_urls: list[str] = []
     scraped_pages = 0
 
-    async def scrape_single_item(item_url: str) -> List[DocumentNode]:
+    async def scrape_single_item(item_url: str) -> list[DocumentNode]:
         async with semaphore:
             try:
                 return await scrape_page_to_nodes(item_url)
@@ -1562,8 +1626,7 @@ async def scrape_url_to_canonical_document(
                 failed_urls.append(item_url)
                 return []
 
-
-    canonical_documents: List[CanonicalDocument] = []
+    canonical_documents: list[CanonicalDocument] = []
 
     for spec in partition_specs:
         book_root_id = uuid.uuid4()
@@ -1578,8 +1641,8 @@ async def scrape_url_to_canonical_document(
             page=1,
         )
 
-        book_nodes: List[DocumentNode] = [book_root]
-        group_toc_entries: List[TableOfContentsEntry] = []
+        book_nodes: list[DocumentNode] = [book_root]
+        group_toc_entries: list[TableOfContentsEntry] = []
 
         # Determine the primary source URL for this specific book
         # Falls back to root entry URL if spec.pages happens to be empty
@@ -1619,7 +1682,11 @@ async def scrape_url_to_canonical_document(
         # Post-Processing: Node Threshold Slice Guard
         # If a spec produced too many nodes (e.g., > 500), chunk into sub-documents
         if len(book_nodes) > partition_config.max_nodes_per_book:
-            _LOG.info("Book '%s' exceeded max node threshold (%d nodes). Splitting...", spec.title, len(book_nodes))
+            _LOG.info(
+                "Book '%s' exceeded max node threshold (%d nodes). Splitting...",
+                spec.title,
+                len(book_nodes),
+            )
             # Optionally split here or tag metadata for downstream processing
 
         doc = CanonicalDocument(
@@ -1648,8 +1715,7 @@ async def scrape_url_to_canonical_document(
         from learning_platform.stages.html_parser.errors import HtmlScrapingError
 
         raise HtmlScrapingError(
-            f"All {attempted} page(s) failed to scrape for {url}; "
-            f"failed URLs: {failed_urls[:10]}",
+            f"All {attempted} page(s) failed to scrape for {url}; failed URLs: {failed_urls[:10]}",
             status_code=502,
         )
     if failed_urls:

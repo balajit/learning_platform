@@ -6,6 +6,7 @@ visual table as title-block (21 body rows: empty shell + 20 data)
 plus a header-only block; the human truth is one 20-row table.
 Empty code rows are skipped, never compared.
 """
+
 import json
 
 from tests.unit.a2_helpers import FIX, _layout, _norm_cell, _norm_pins
@@ -16,16 +17,17 @@ def _project_table_b():
     tabs = [n for n in nodes if n.get("content", {}).get("type") == "table"]
     assert len(tabs) == 2
     from learning_platform.models.document import DocumentNode
+
     for t in tabs:
         DocumentNode.model_validate(t)
     body = tabs[0]["content"]["rows"]
     rows = []
     for band in body:
         # grouping=False: print spacing preserved (see _norm_cell).
-        cells = [_norm_cell("".join(x.get("text", "")
-                                    for x in cc.get("content", [])),
-                            grouping=False)
-                 for cc in band["cells"]]
+        cells = [
+            _norm_cell("".join(x.get("text", "") for x in cc.get("content", [])), grouping=False)
+            for cc in band["cells"]
+        ]
         if any(cells):
             rows.append(cells)
     return {"headers": tabs[1]["content"]["headers"], "rows": rows}
@@ -38,8 +40,9 @@ def test_table_b_matches_transcription() -> None:
     # canonical rows rather than being consumed by header promotion.
     assert got["rows"]
     assert got["rows"][0][:2] == ["Description", "Symbol"]
-    expected_rows = _norm_pins({"headers": want["headers"], "rows": want["rows"]},
-                               grouping=False)["rows"]
+    expected_rows = _norm_pins({"headers": want["headers"], "rows": want["rows"]}, grouping=False)[
+        "rows"
+    ]
     actual_rows = got["rows"][1:]
     assert len(actual_rows) == len(expected_rows)
     for expected, actual in zip(expected_rows, actual_rows):

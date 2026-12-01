@@ -8,6 +8,7 @@ span-preserving subdivisions, withheld/image/residue claims that
 hold. A dirty-but-truthful ledger passes: consistency, never content
 judgments. New-behavior pins only — existing tests/fixtures untouched.
 """
+
 import sys
 
 sys.path.insert(0, "src")
@@ -30,20 +31,33 @@ def _base():
     l10 = _mk("east", 10, 30, 40, 40, stream=2)
     vt = {
         "bbox": (0, 0, 100, 50),
-        "cell_lines": [[ [l00], [l01] ], [ [l10], [] ]],
+        "cell_lines": [[[l00], [l01]], [[l10], []]],
         "subcells": {},
-        "audit": {"fold": {
-            "n_in": 3, "n_leaves": 3, "clean": True,
-            "cell_counts": {"(0, 0)": 1, "(0, 1)": 1,
-                            "(1, 0)": 1, "(1, 1)": 0},
-            "empty": [{"at": [1, 1]}],
-            "unowned": [], "duplicates": [], "foreign": [],
-            "scattered": [], "moved": [], "span_missing": [],
-            "overflows": [], "unboxed": [], "withheld": [],
-            "images": [], "residue": [], "multi_lane": [],
-            "order_drift": [], "vertical_runs": [],
-            "divided_lanes": [], "subdivided": [],
-        }},
+        "audit": {
+            "fold": {
+                "n_in": 3,
+                "n_leaves": 3,
+                "clean": True,
+                "cell_counts": {"(0, 0)": 1, "(0, 1)": 1, "(1, 0)": 1, "(1, 1)": 0},
+                "empty": [{"at": [1, 1]}],
+                "unowned": [],
+                "duplicates": [],
+                "foreign": [],
+                "scattered": [],
+                "moved": [],
+                "span_missing": [],
+                "overflows": [],
+                "unboxed": [],
+                "withheld": [],
+                "images": [],
+                "residue": [],
+                "multi_lane": [],
+                "order_drift": [],
+                "vertical_runs": [],
+                "divided_lanes": [],
+                "subdivided": [],
+            }
+        },
     }
     t = {"bbox": (0, 0, 100, 50)}
     return t, vt, (l00, l01, l10)
@@ -71,8 +85,7 @@ def test_missing_empty_fails():
 
 def test_unowned_naming_fenced_ink_fails():
     t, vt, (l00, _, _) = _base()
-    vt["audit"]["fold"]["unowned"] = [
-        {"text": "north", "bbox": list(l00.bbox)}]
+    vt["audit"]["fold"]["unowned"] = [{"text": "north", "bbox": list(l00.bbox)}]
     vt["audit"]["fold"]["clean"] = False
     v, ev = verify_ledger_table(t, vt, None)
     assert v == "fail" and "unowned" in ev
@@ -101,22 +114,32 @@ def test_subdivision_span_loss_fails():
     vt = {
         "bbox": (0, 0, 100, 50),
         "cell_lines": [[[l00], [l01]], [[l10], []]],
-        "subcells": {(1, 0, 0): {"box": [10, 30, 25, 40],
-                                 "lines": [sub_frag]}},
-        "audit": {"fold": {
-            "n_in": 3, "n_leaves": 3, "clean": True,
-            "cell_counts": {"(0, 0)": 1, "(0, 1)": 1,
-                            "(1, 0)": 1, "(1, 1)": 0},
-            "empty": [{"at": [1, 1]}],
-            "unowned": [], "duplicates": [], "foreign": [],
-            "scattered": [], "moved": [], "span_missing": [],
-            "overflows": [], "unboxed": [], "withheld": [],
-            "images": [], "residue": [], "multi_lane": [],
-            "order_drift": [], "vertical_runs": [],
-            "divided_lanes": [],
-            "subdivided": [{"at": [1, 0], "subs": [[1, 0, 0]],
-                            "boundaries": []}],
-        }},
+        "subcells": {(1, 0, 0): {"box": [10, 30, 25, 40], "lines": [sub_frag]}},
+        "audit": {
+            "fold": {
+                "n_in": 3,
+                "n_leaves": 3,
+                "clean": True,
+                "cell_counts": {"(0, 0)": 1, "(0, 1)": 1, "(1, 0)": 1, "(1, 1)": 0},
+                "empty": [{"at": [1, 1]}],
+                "unowned": [],
+                "duplicates": [],
+                "foreign": [],
+                "scattered": [],
+                "moved": [],
+                "span_missing": [],
+                "overflows": [],
+                "unboxed": [],
+                "withheld": [],
+                "images": [],
+                "residue": [],
+                "multi_lane": [],
+                "order_drift": [],
+                "vertical_runs": [],
+                "divided_lanes": [],
+                "subdivided": [{"at": [1, 0], "subs": [[1, 0, 0]], "boundaries": []}],
+            }
+        },
     }
     v, ev = verify_ledger_table({"bbox": (0, 0, 100, 50)}, vt, None)
     assert v == "fail" and "ink" in ev

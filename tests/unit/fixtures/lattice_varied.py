@@ -25,14 +25,14 @@ in the test by claiming one row more than the ruling supports.
 FRAME = (100.0, 100.0, 300.0, 380.0)
 
 RULES = [
-    ("full", (100.0, 149.0, 300.0, 151.0)),   # R0 | R1
-    ("full", (100.0, 179.0, 300.0, 181.0)),   # R1 | R2
-    ("full", (100.0, 209.0, 300.0, 211.0)),   # R2 | R3
-    ("full", (100.0, 239.0, 300.0, 241.0)),   # R3 | R4
-    ("full", (100.0, 269.0, 300.0, 271.0)),   # R4 | R5
-    ("tick", (100.0, 299.0, 130.0, 301.0)),   # R5 | R6 left stub
-    ("tick", (270.0, 299.0, 300.0, 301.0)),   # R5 | R6 right stub
-    ("full", (100.0, 329.0, 300.0, 331.0)),   # R6 | R7
+    ("full", (100.0, 149.0, 300.0, 151.0)),  # R0 | R1
+    ("full", (100.0, 179.0, 300.0, 181.0)),  # R1 | R2
+    ("full", (100.0, 209.0, 300.0, 211.0)),  # R2 | R3
+    ("full", (100.0, 239.0, 300.0, 241.0)),  # R3 | R4
+    ("full", (100.0, 269.0, 300.0, 271.0)),  # R4 | R5
+    ("tick", (100.0, 299.0, 130.0, 301.0)),  # R5 | R6 left stub
+    ("tick", (270.0, 299.0, 300.0, 301.0)),  # R5 | R6 right stub
+    ("full", (100.0, 329.0, 300.0, 331.0)),  # R6 | R7
     ("frame", (100.0, 379.0, 300.0, 381.0)),  # R7 | R8 coinciding
 ]
 
@@ -60,14 +60,19 @@ DIVIDER_LEVELS = [150.0, 180.0, 210.0, 240.0, 270.0, 330.0]
 
 
 def self_check():
-    assert DIVIDER_LEVELS == sorted(DIVIDER_LEVELS)
+    assert sorted(DIVIDER_LEVELS) == DIVIDER_LEVELS
     assert all(FRAME[1] < d < FRAME[3] for d in DIVIDER_LEVELS)
     nlines = sum(len(r[2]) for r in ROWS)
-    return {"rows": len(ROWS), "rule_rects": len(RULES),
-            "dividers": len(DIVIDER_LEVELS), "cell_texts": nlines,
-            "frame_excluded": True}
+    return {
+        "rows": len(ROWS),
+        "rule_rects": len(RULES),
+        "dividers": len(DIVIDER_LEVELS),
+        "cell_texts": nlines,
+        "frame_excluded": True,
+    }
 
 
 if __name__ == "__main__":
     import json
+
     print(json.dumps(self_check(), indent=1))

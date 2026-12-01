@@ -18,6 +18,7 @@ Marks land per-span (Span.script_role/dy/r). Attachment (which base
 letter a script belongs to) stays positional at use sites: nearest
 on-baseline ink leftward in the same row.
 """
+
 from __future__ import annotations
 
 import dataclasses
@@ -28,10 +29,10 @@ from learning_platform.pipeline.document.profile import (
     DEGENERATE_MED_SIZE_PT,
     SCRIPT_BEST_GAP_FRAC,
     SCRIPT_TAIL_MAX_LEN,
-    stacked_gap_below,
-    stacked_x_overlap,
     TWIN_ROUND_NDIGITS,
     script_noise_floor,
+    stacked_gap_below,
+    stacked_x_overlap,
 )
 
 
@@ -103,15 +104,12 @@ def derive_regime(spans: list) -> ScriptRegime:
     sizes = [float(getattr(s, "size", 0) or 0) for s in spans]
     body, small_top = _row_size_split(sizes)
     dom = body or Counter(sizes).most_common(1)[0][0] or DEGENERATE_MED_SIZE_PT
-    cand = [_origin_y(s) for s in spans
-            if float(getattr(s, "size", 0) or 0) == dom]
+    cand = [_origin_y(s) for s in spans if float(getattr(s, "size", 0) or 0) == dom]
     base = statistics.median(cand) if cand else 0.0
-    return ScriptRegime(dom=dom, base=base, small_top=small_top,
-                        noise=script_noise_floor(dom))
+    return ScriptRegime(dom=dom, base=base, small_top=small_top, noise=script_noise_floor(dom))
 
 
-def apply_regime(spans: list, *, dom: float, small: float,
-                 base: float, noise: float) -> bool:
+def apply_regime(spans: list, *, dom: float, small: float, base: float, noise: float) -> bool:
     """Per-span verdicts against an explicit regime. The one decision
     function every caller shares; callers choose the population (line,
     regrouped line, cell) and derive its regime. Same gates, same
@@ -135,19 +133,21 @@ def apply_regime(spans: list, *, dom: float, small: float,
                 # it (C* not C^{*}). Full-size '*' never reached the
                 # gate anyway — this changes raised marks only.
                 role = "none"
-            elif (bare and sz <= small and small < dom
-                    and len(nospace) <= SCRIPT_TAIL_MAX_LEN
-                    and abs(base - oy) > noise):
+            elif (
+                bare
+                and sz <= small
+                and small < dom
+                and len(nospace) <= SCRIPT_TAIL_MAX_LEN
+                and abs(base - oy) > noise
+            ):
                 role = "super" if oy < base else "sub"
             else:
                 role = "none"
             if getattr(s, "script_role", "none") != role:
                 s.script_role = role
                 changed = True
-            s.script_dy = round((base - oy) / dom if dom else 0.0,
-                                TWIN_ROUND_NDIGITS)
-            s.script_r = round((sz / dom) if dom else 1.0,
-                               TWIN_ROUND_NDIGITS)
+            s.script_dy = round((base - oy) / dom if dom else 0.0, TWIN_ROUND_NDIGITS)
+            s.script_r = round((sz / dom) if dom else 1.0, TWIN_ROUND_NDIGITS)
             if role != "none":
                 # Declared Span field: setattr cannot fail, no guard.
                 s.baseline_shift = float(base - oy)
@@ -184,18 +184,15 @@ def mark_line_scripts(ln) -> bool:
     lsmall, ldom = _lreg.small_top, _lreg.dom
     if not (lsmall < ldom):
         return False
-    lcand = [_origin_y(s) for s in lspans
-             if float(getattr(s, "size", 0) or 0) == ldom]
+    lcand = [_origin_y(s) for s in lspans if float(getattr(s, "size", 0) or 0) == ldom]
     if not lcand:
         return False
     base = statistics.median(lcand)
     noise = _lreg.noise
-    return apply_regime(lspans, dom=ldom, small=lsmall, base=base,
-                        noise=noise)
+    return apply_regime(lspans, dom=ldom, small=lsmall, base=base, noise=noise)
 
 
-def inherit_script_runs(spans: list, *, dom: float, base: float,
-                        noise: float) -> bool:
+def inherit_script_runs(spans: list, *, dom: float, base: float, noise: float) -> bool:
     """Run inheritance: an unmarked alnum span adjacent to a same-band
     same-size marked super/sub span shares its role. Scripts print in
     runs (-1, x^2); extraction shards split them across lines, and a
@@ -217,8 +214,7 @@ def inherit_script_runs(spans: list, *, dom: float, base: float,
     changed = False
     for _ in range(len(live)):
         moved = False
-        order = sorted(live, key=lambda s: (float(s.bbox[0]),
-                                            float(s.bbox[1])))
+        order = sorted(live, key=lambda s: (float(s.bbox[0]), float(s.bbox[1])))
         for i, s in enumerate(order):
             try:
                 _st = str(getattr(s, "text", "") or "").strip()
@@ -276,13 +272,11 @@ def mark_cell_population(spans: list) -> bool:
     live = [s for s in spans or [] if (getattr(s, "text", "") or "").strip()]
     if len(live) < 2:
         return False
-    pop = [s for s in live
-           if str(getattr(s, "text", "") or "").strip().isalnum()]
+    pop = [s for s in live if str(getattr(s, "text", "") or "").strip().isalnum()]
     if not pop:
         pop = live
     reg = derive_regime(pop)
-    return inherit_script_runs(live, dom=reg.dom, base=reg.base,
-                               noise=reg.noise)
+    return inherit_script_runs(live, dom=reg.dom, base=reg.base, noise=reg.noise)
 
 
 def mark_row_scripts(lines: list) -> dict[int, dict]:
@@ -298,8 +292,7 @@ def mark_row_scripts(lines: list) -> dict[int, dict]:
         if not spans:
             continue
         _reg = derive_regime(spans)
-        dom, base, small_top, noise = (
-            _reg.dom, _reg.base, _reg.small_top, _reg.noise)
+        dom, base, small_top, noise = (_reg.dom, _reg.base, _reg.small_top, _reg.noise)
         evidence[row] = {"dom": dom, "base": base}
         for ln in lns:
             lspans = list(getattr(ln, "spans", []) or [])
@@ -314,17 +307,14 @@ def mark_row_scripts(lines: list) -> dict[int, dict]:
             # gate fails either way, so behavior there is unchanged).
             _lreg = derive_regime(lspans)
             ldom = _lreg.dom or dom
-            lcand = [_origin_y(s) for s in lspans
-                     if float(getattr(s, "size", 0) or 0)
-                     == ldom]
+            lcand = [_origin_y(s) for s in lspans if float(getattr(s, "size", 0) or 0) == ldom]
             if _lreg.small_top < ldom and lcand:
                 use_dom = ldom
                 use_base = statistics.median(lcand)
                 use_small = _lreg.small_top
                 use_noise = _lreg.noise
             else:
-                use_dom, use_base, use_small, use_noise = \
-                    dom, base, small_top, noise
+                use_dom, use_base, use_small, use_noise = dom, base, small_top, noise
             for s in lspans:
                 role, dy, r = "none", 0.0, 1.0
                 try:
@@ -341,9 +331,13 @@ def mark_row_scripts(lines: list) -> dict[int, dict]:
                         # Footnote mark (1.4) — see mark_line_scripts:
                         # raised '*'/'†'/'‡' never takes a script role.
                         role = "none"
-                    elif (bare and sz <= use_small and use_small < use_dom
-                            and len(nospace) <= SCRIPT_TAIL_MAX_LEN
- and abs(use_base - oy) > use_noise):
+                    elif (
+                        bare
+                        and sz <= use_small
+                        and use_small < use_dom
+                        and len(nospace) <= SCRIPT_TAIL_MAX_LEN
+                        and abs(use_base - oy) > use_noise
+                    ):
                         # Small-class span displaced past the perception
                         # floor marks by side alone. Ship measured geometry
                         # through the existing channel.
@@ -375,8 +369,9 @@ def mark_row_scripts(lines: list) -> dict[int, dict]:
                     continue
                 _aw = max(_a.bbox[2] - _a.bbox[0], 0.1)
                 _bw = max(_b.bbox[2] - _b.bbox[0], 0.1)
-                if (min(_a.bbox[2], _b.bbox[2]) - max(_a.bbox[0], _b.bbox[0])
-                        < stacked_x_overlap(min(_aw, _bw))):
+                if min(_a.bbox[2], _b.bbox[2]) - max(_a.bbox[0], _b.bbox[0]) < stacked_x_overlap(
+                    min(_aw, _bw)
+                ):
                     continue
                 _ah = max(_a.bbox[3] - _a.bbox[1], 0.1)
                 if _b.bbox[1] - _a.bbox[3] > stacked_gap_below(_ah):
@@ -384,10 +379,8 @@ def mark_row_scripts(lines: list) -> dict[int, dict]:
                 # Ownership (1.2): nearest full-size alnum span whose
                 # x-range contains the pair's x-center. Same search
                 # shape as the tree's base lookup, local to this pass.
-                _pcx = (_a.bbox[0] + _a.bbox[2]
-                        + _b.bbox[0] + _b.bbox[2]) / 4.0
-                _mid = (_a.bbox[1] + _a.bbox[3]
-                        + _b.bbox[1] + _b.bbox[3]) / 4.0
+                _pcx = (_a.bbox[0] + _a.bbox[2] + _b.bbox[0] + _b.bbox[2]) / 4.0
+                _mid = (_a.bbox[1] + _a.bbox[3] + _b.bbox[1] + _b.bbox[3]) / 4.0
                 _own = None
                 _own_d = 0.0
                 for _s in spans:
@@ -408,8 +401,7 @@ def mark_row_scripts(lines: list) -> dict[int, dict]:
                     try:
                         _bx0 = float(_s.bbox[0])
                         _bx1 = float(_s.bbox[2])
-                        _bcy = (float(_s.bbox[1])
-                                + float(_s.bbox[3])) / 2.0
+                        _bcy = (float(_s.bbox[1]) + float(_s.bbox[3])) / 2.0
                     except Exception:
                         continue
                     if not (_bx0 <= _pcx <= _bx1):
@@ -437,13 +429,12 @@ def mark_row_scripts(lines: list) -> dict[int, dict]:
                     _lbase, _lclaw = None, 0.0
                     for _ln in lns:
                         try:
-                            _lo = [_origin_y(_s)
-                                   for _s in (getattr(_ln, 'spans', None)
-                                              or [])
-                                   if (getattr(_s, 'text', None) or '')
-                                   .strip()
-                                   and round(float(getattr(_s, 'size', 0)
-                                                   or 0), 1) > small_top]
+                            _lo = [
+                                _origin_y(_s)
+                                for _s in (getattr(_ln, "spans", None) or [])
+                                if (getattr(_s, "text", None) or "").strip()
+                                and round(float(getattr(_s, "size", 0) or 0), 1) > small_top
+                            ]
                         except Exception:
                             continue
                         if not _lo:
@@ -452,8 +443,7 @@ def mark_row_scripts(lines: list) -> dict[int, dict]:
                         _ld = abs(_lb - (_oya + _oyb) / 2.0)
                         if _lbase is None or _ld < _lclaw:
                             _lbase, _lclaw = _lb, _ld
-                    if (_lbase is not None
-                            and _oya < _lbase and _oyb > _lbase):
+                    if _lbase is not None and _oya < _lbase and _oyb > _lbase:
                         pass  # fraction: fall through to demote
                     elif _oya < base and _oyb > base:
                         pass  # row baseline threads it: demote
@@ -461,16 +451,13 @@ def mark_row_scripts(lines: list) -> dict[int, dict]:
                         continue
                 else:
                     try:
-                        _ocy = (float(_own.bbox[1])
-                                + float(_own.bbox[3])) / 2.0
-                        _lcy = (float(_b.bbox[1])
-                                + float(_b.bbox[3])) / 2.0
+                        _ocy = (float(_own.bbox[1]) + float(_own.bbox[3])) / 2.0
+                        _lcy = (float(_b.bbox[1]) + float(_b.bbox[3])) / 2.0
                     except Exception:
                         continue
                     if _lcy < _ocy:
                         continue  # lower rides above base: tower, keep
                 _b.script_role = "sub"
                 if dom:
-                    _b.script_dy = round((_origin_y(_a) - _origin_y(_b)) / dom,
-                                         TWIN_ROUND_NDIGITS)
+                    _b.script_dy = round((_origin_y(_a) - _origin_y(_b)) / dom, TWIN_ROUND_NDIGITS)
     return evidence

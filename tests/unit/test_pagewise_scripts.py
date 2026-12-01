@@ -20,14 +20,16 @@ def test_recover_superscript() -> None:
 
 
 def test_recover_subscript_and_charge() -> None:
-    line = {"spans": [
-        _span("Na", 12.0, 100.0, 0.0),
-        _span("+", 8.0, 96.0, 15.0),
-        _span(" + ", 12.0, 100.0, 23.0),
-        _span("H", 12.0, 100.0, 39.0),
-        _span("2", 8.0, 103.0, 46.0),
-        _span("O", 12.0, 100.0, 51.0),
-    ]}
+    line = {
+        "spans": [
+            _span("Na", 12.0, 100.0, 0.0),
+            _span("+", 8.0, 96.0, 15.0),
+            _span(" + ", 12.0, 100.0, 23.0),
+            _span("H", 12.0, 100.0, 39.0),
+            _span("2", 8.0, 103.0, 46.0),
+            _span("O", 12.0, 100.0, 51.0),
+        ]
+    }
     assert recover_line_text(line) == "Na⁺ + H₂O"
 
 
@@ -58,13 +60,31 @@ def test_recover_cluster_scripts_across_nodes() -> None:
 
     class FakePage:
         def get_text(self, _kind):
-            return {"blocks": [{"lines": [{
-                "bbox": [180, 348, 200, 363],
-                "spans": [
-                    {"text": "1s", "size": 11.0, "font": "F", "bbox": [183, 352, 194, 362]},
-                    {"text": "2", "size": 7.0, "font": "F", "bbox": [194.5, 349, 199, 356]},
-                ],
-            }]}]}
+            return {
+                "blocks": [
+                    {
+                        "lines": [
+                            {
+                                "bbox": [180, 348, 200, 363],
+                                "spans": [
+                                    {
+                                        "text": "1s",
+                                        "size": 11.0,
+                                        "font": "F",
+                                        "bbox": [183, 352, 194, 362],
+                                    },
+                                    {
+                                        "text": "2",
+                                        "size": 7.0,
+                                        "font": "F",
+                                        "bbox": [194.5, 349, 199, 356],
+                                    },
+                                ],
+                            }
+                        ]
+                    }
+                ]
+            }
 
     recover_cluster_scripts(FakePage(), [n1, n2])
     t1 = n1["content"]["text"]["runs"][0]["text"]
@@ -133,12 +153,14 @@ def test_chemistry_boundary_glued_glyphs() -> None:
         }
 
     # Glued glyphs (zero gaps, as the PDF typesets them).
-    line = {"spans": [
-        sp("1s", 11, 0, 100),
-        sp("2", 7.7, 12.1, 96),
-        sp("2s", 11, 16.5, 100),
-        sp("2", 7.7, 28.6, 96),
-    ]}
+    line = {
+        "spans": [
+            sp("1s", 11, 0, 100),
+            sp("2", 7.7, 12.1, 96),
+            sp("2s", 11, 16.5, 100),
+            sp("2", 7.7, 28.6, 96),
+        ]
+    }
     assert recover_line_text(line) == "1s² 2s²"
 
 
@@ -147,15 +169,37 @@ def test_safety_check_tolerates_curly_quotes() -> None:
 
     class FakePage:
         def get_text(self, _kind):
-            return {"blocks": [{"lines": [{
-                "bbox": [0, 90, 200, 103],
-                "spans": [
-                    {"text": "Let\u2019s examine ", "size": 11.0, "font": "F",
-                     "bbox": [0, 90, 80, 103]},
-                    {"text": "1s", "size": 11.0, "font": "F", "bbox": [82, 90, 95, 103]},
-                    {"text": "2", "size": 7.7, "font": "F", "bbox": [95, 87, 100, 100]},
-                ],
-            }]}]}
+            return {
+                "blocks": [
+                    {
+                        "lines": [
+                            {
+                                "bbox": [0, 90, 200, 103],
+                                "spans": [
+                                    {
+                                        "text": "Let\u2019s examine ",
+                                        "size": 11.0,
+                                        "font": "F",
+                                        "bbox": [0, 90, 80, 103],
+                                    },
+                                    {
+                                        "text": "1s",
+                                        "size": 11.0,
+                                        "font": "F",
+                                        "bbox": [82, 90, 95, 103],
+                                    },
+                                    {
+                                        "text": "2",
+                                        "size": 7.7,
+                                        "font": "F",
+                                        "bbox": [95, 87, 100, 100],
+                                    },
+                                ],
+                            }
+                        ]
+                    }
+                ]
+            }
 
     out = recover_node_text(FakePage(), (0, 85, 200, 105), "Let's examine 1s 2")
     assert out == "Let\u2019s examine 1s²"
@@ -184,9 +228,7 @@ def test_order_columns_two_column_page() -> None:
         text_node("Title", (50, 50, 500, 80)),
     ]
     out = order_columns(nodes)
-    texts = [
-        n["content"]["text"]["runs"][0]["text"] for n in out
-    ]
+    texts = [n["content"]["text"]["runs"][0]["text"] for n in out]
     assert texts == ["Title", "L1", "L2", "R1", "R2"]
 
 
@@ -303,21 +345,42 @@ def test_sanitize_equations_drops_crumbs_and_collapses_fillers() -> None:
 def test_baseline_aligned_small_digits_become_subscript() -> None:
     # Textbook subscripts are often set small on the baseline ("P1"),
     # not dropped below it.  Digits qualify; small-caps letters do not.
-    assert recover_line_text({"spans": [
-        _span("Flow Rate (m", 12.0, 100.0, 0.0),
-        _span("3", 7.9, 96.0, 79.5),
-        _span("/s)", 12.0, 100.0, 84.0),
-    ]}) == "Flow Rate (m³/s)"
-    assert recover_line_text({"spans": [
-        _span("P", 12.0, 100.0, 0.0),
-        _span("1", 7.9, 100.0, 8.0),
-        _span(" = P", 12.0, 100.0, 14.0),
-    ]}) == "P₁ = P"
+    assert (
+        recover_line_text(
+            {
+                "spans": [
+                    _span("Flow Rate (m", 12.0, 100.0, 0.0),
+                    _span("3", 7.9, 96.0, 79.5),
+                    _span("/s)", 12.0, 100.0, 84.0),
+                ]
+            }
+        )
+        == "Flow Rate (m³/s)"
+    )
+    assert (
+        recover_line_text(
+            {
+                "spans": [
+                    _span("P", 12.0, 100.0, 0.0),
+                    _span("1", 7.9, 100.0, 8.0),
+                    _span(" = P", 12.0, 100.0, 14.0),
+                ]
+            }
+        )
+        == "P₁ = P"
+    )
     # Small-caps word continuation keeps its letters ("M ass", not "Mₐₛₛ").
-    assert recover_line_text({"spans": [
-        _span("same M", 12.0, 100.0, 0.0),
-        _span("ass", 7.9, 100.0, 39.8),
-    ]}) == "same Mass"
+    assert (
+        recover_line_text(
+            {
+                "spans": [
+                    _span("same M", 12.0, 100.0, 0.0),
+                    _span("ass", 7.9, 100.0, 39.8),
+                ]
+            }
+        )
+        == "same Mass"
+    )
 
 
 def test_nospace_match_tolerates_bullets_and_phantom_spaces() -> None:
@@ -391,9 +454,7 @@ def test_coalesce_label_fragments() -> None:
     ]
     out = coalesce_label_fragments(nodes)
     texts = [
-        n["content"]["text"]["runs"][0]["text"]
-        for n in out
-        if n["content"]["type"] == "text_item"
+        n["content"]["text"]["runs"][0]["text"] for n in out if n["content"]["type"] == "text_item"
     ]
     assert "Second y For projectile" in texts
     assert "P₁" in texts and "P₂" in texts
@@ -408,16 +469,28 @@ def test_recover_list_items_assigns_lines() -> None:
 
     class FakePage:
         def get_text(self, _kind):
-            return {"blocks": [{"lines": [
-                {"bbox": [10, 88, 300, 102],
-                 "spans": [span("the case that ", 12.0, 100.0, 10.0),
-                           span("P", 12.0, 100.0, 95.0),
-                           span("1", 7.9, 100.0, 103.0),
-                           span(" = P", 12.0, 100.0, 109.0),
-                           span("2", 7.9, 100.0, 136.0)]},
-                {"bbox": [10, 130, 300, 144],
-                 "spans": [span("unrelated crumb 77", 12.0, 142.0, 10.0)]},
-            ]}]}
+            return {
+                "blocks": [
+                    {
+                        "lines": [
+                            {
+                                "bbox": [10, 88, 300, 102],
+                                "spans": [
+                                    span("the case that ", 12.0, 100.0, 10.0),
+                                    span("P", 12.0, 100.0, 95.0),
+                                    span("1", 7.9, 100.0, 103.0),
+                                    span(" = P", 12.0, 100.0, 109.0),
+                                    span("2", 7.9, 100.0, 136.0),
+                                ],
+                            },
+                            {
+                                "bbox": [10, 130, 300, 144],
+                                "spans": [span("unrelated crumb 77", 12.0, 142.0, 10.0)],
+                            },
+                        ]
+                    }
+                ]
+            }
 
     items = ["the case that P1 = P2"]
     out = recover_list_items(FakePage(), (0, 80, 400, 200), items)
@@ -444,11 +517,15 @@ def test_mark_struck_nodes() -> None:
         def get_drawings(self):
             return [
                 # Diagonal cancel slash across the struck equation.
-                {"items": [("l", fitz.Point(110, 102), fitz.Point(290, 118))],
-                 "rect": fitz.Rect(110, 102, 290, 118)},
+                {
+                    "items": [("l", fitz.Point(110, 102), fitz.Point(290, 118))],
+                    "rect": fitz.Rect(110, 102, 290, 118),
+                },
                 # Short horizontal fraction bar inside the clean equation.
-                {"items": [("l", fitz.Point(150, 209), fitz.Point(170, 209))],
-                 "rect": fitz.Rect(150, 208, 170, 210)},
+                {
+                    "items": [("l", fitz.Point(150, 209), fitz.Point(170, 209))],
+                    "rect": fitz.Rect(150, 208, 170, 210),
+                },
             ]
 
     assert mark_struck_nodes(FakePage(), [struck, clean]) == 1
@@ -460,9 +537,18 @@ def test_remap_math_code_blocks() -> None:
     from learning_platform.pipeline.pagewise.scripts import remap_math_code_blocks
 
     nodes = [
-        {"content": {"type": "code_block", "code": "slope ="}, "bbox": {"x": 0, "y": 0, "width": 50, "height": 10}},
-        {"content": {"type": "code_block", "code": "y = (slope)x + b"}, "bbox": {"x": 0, "y": 20, "width": 50, "height": 10}},
-        {"content": {"type": "code_block", "code": "def solve():"}, "bbox": {"x": 0, "y": 40, "width": 50, "height": 10}},
+        {
+            "content": {"type": "code_block", "code": "slope ="},
+            "bbox": {"x": 0, "y": 0, "width": 50, "height": 10},
+        },
+        {
+            "content": {"type": "code_block", "code": "y = (slope)x + b"},
+            "bbox": {"x": 0, "y": 20, "width": 50, "height": 10},
+        },
+        {
+            "content": {"type": "code_block", "code": "def solve():"},
+            "bbox": {"x": 0, "y": 40, "width": 50, "height": 10},
+        },
     ]
     out = remap_math_code_blocks(nodes)
     assert out[0]["content"]["type"] == "equation"
@@ -474,11 +560,17 @@ def test_drop_cross_type_math_duplicates() -> None:
     from learning_platform.pipeline.pagewise.scripts import drop_cross_type_math_duplicates
 
     def txt(t):
-        return {"content": {"type": "text_item", "text": {"runs": [{"text": t}]}}, "bbox": {"x": 0, "y": 0, "width": 40, "height": 10}}
+        return {
+            "content": {"type": "text_item", "text": {"runs": [{"text": t}]}},
+            "bbox": {"x": 0, "y": 0, "width": 40, "height": 10},
+        }
 
     nodes = [
         txt("5Mg"),
-        {"content": {"type": "equation", "latex": "5Mg"}, "bbox": {"x": 0, "y": 20, "width": 40, "height": 10}},
+        {
+            "content": {"type": "equation", "latex": "5Mg"},
+            "bbox": {"x": 0, "y": 20, "width": 40, "height": 10},
+        },
         txt("genuine prose sentence here"),
     ]
     out = drop_cross_type_math_duplicates(nodes)
@@ -489,7 +581,10 @@ def test_coalesce_math_fragments_same_line() -> None:
     from learning_platform.pipeline.pagewise.scripts import coalesce_math_fragments
 
     def frag(t, x):
-        return {"content": {"type": "text_item", "text": {"runs": [{"text": t}]}}, "bbox": {"x": x, "y": 100, "width": 20, "height": 10}}
+        return {
+            "content": {"type": "text_item", "text": {"runs": [{"text": t}]}},
+            "bbox": {"x": x, "y": 100, "width": 20, "height": 10},
+        }
 
     nodes = [frag("FT", 10), frag("=", 35), frag("5Mg", 60)]
     out = coalesce_math_fragments(nodes)
@@ -502,7 +597,10 @@ def test_coalesce_math_fragments_distinct_lines_kept() -> None:
     from learning_platform.pipeline.pagewise.scripts import coalesce_math_fragments
 
     def frag(t, x, y):
-        return {"content": {"type": "text_item", "text": {"runs": [{"text": t}]}}, "bbox": {"x": x, "y": y, "width": 30, "height": 10}}
+        return {
+            "content": {"type": "text_item", "text": {"runs": [{"text": t}]}},
+            "bbox": {"x": x, "y": y, "width": 30, "height": 10},
+        }
 
     nodes = [frag("slope =", 10, 100), frag("M =", 10, 200)]
     out = coalesce_math_fragments(nodes)
@@ -524,9 +622,19 @@ def test_assign_block_groups() -> None:
     from learning_platform.pipeline.pagewise.scripts import assign_block_groups
 
     def nd(t, y, h=12):
-        return {"content": {"type": t}, "bbox": {"x": 10, "y": y, "width": 100, "height": h}, "metadata": {}}
+        return {
+            "content": {"type": t},
+            "bbox": {"x": 10, "y": y, "width": 100, "height": h},
+            "metadata": {},
+        }
 
-    nodes = [nd("figure", 0, 100), nd("paragraph", 110), nd("equation", 130), nd("heading", 500), nd("paragraph", 520)]
+    nodes = [
+        nd("figure", 0, 100),
+        nd("paragraph", 110),
+        nd("equation", 130),
+        nd("heading", 500),
+        nd("paragraph", 520),
+    ]
     out = assign_block_groups(nodes)
     g0 = out[0]["metadata"]["block_group"]
     assert out[1]["metadata"]["block_group"] == g0
@@ -540,7 +648,11 @@ def test_assign_block_groups() -> None:
 def test_demote_near_figure_callout() -> None:
     from learning_platform.pipeline.pagewise.scripts import demote_figure_labels
 
-    fig = {"content": {"type": "figure"}, "bbox": {"x": 0, "y": 0, "width": 100, "height": 100}, "metadata": {}}
+    fig = {
+        "content": {"type": "figure"},
+        "bbox": {"x": 0, "y": 0, "width": 100, "height": 100},
+        "metadata": {},
+    }
     label = {
         "content": {"type": "text_item", "text": {"runs": [{"text": "Spring Scale"}]}},
         "bbox": {"x": 90, "y": 40, "width": 20, "height": 10},
@@ -574,9 +686,21 @@ def test_promote_lone_math_fragments() -> None:
     from learning_platform.pipeline.pagewise.scripts import promote_lone_math_fragments
 
     def txt(t):
-        return {"content": {"type": "text_item", "text": {"runs": [{"text": t}]}}, "bbox": {"x": 0, "y": 0, "width": 40, "height": 10}}
+        return {
+            "content": {"type": "text_item", "text": {"runs": [{"text": t}]}},
+            "bbox": {"x": 0, "y": 0, "width": 40, "height": 10},
+        }
 
-    out = promote_lone_math_fragments([txt("slope ="), txt("= 7.9N"), txt("6sin0"), txt("FT"), txt("M"), txt("genuine prose here and more words to make a sentence")])
+    out = promote_lone_math_fragments(
+        [
+            txt("slope ="),
+            txt("= 7.9N"),
+            txt("6sin0"),
+            txt("FT"),
+            txt("M"),
+            txt("genuine prose here and more words to make a sentence"),
+        ]
+    )
     assert out[0]["content"]["type"] == "equation"
     assert out[1]["content"]["type"] == "equation"
     assert out[2]["content"]["type"] == "equation"

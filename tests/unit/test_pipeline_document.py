@@ -47,13 +47,15 @@ def test_segment_groups_lines_and_bullets() -> None:
     from learning_platform.pipeline.document.models import BlockKind
     from learning_platform.pipeline.document.segment import segment_page
 
-    doc, page = _doc_with([
-        ("Unit 1: Kinematics", 18),
-        ("- Position-Time Graphs", 12),
-        ("- Velocity-Time Graphs", 12),
-        ("GAP", 60),
-        ("Free fall happens fast.", 12),
-    ])
+    doc, page = _doc_with(
+        [
+            ("Unit 1: Kinematics", 18),
+            ("- Position-Time Graphs", 12),
+            ("- Velocity-Time Graphs", 12),
+            ("GAP", 60),
+            ("Free fall happens fast.", 12),
+        ]
+    )
     try:
         layout = segment_page(page)
     finally:
@@ -83,13 +85,15 @@ def test_segment_sub_bullets_leveled() -> None:
 
 
 def test_segment_full_width_title_reads_first() -> None:
-    from learning_platform.pipeline.document.segment import segment_page
-
     import fitz
+
+    from learning_platform.pipeline.document.segment import segment_page
 
     doc = fitz.open()
     page = doc.new_page(width=612, height=792)
-    page.insert_text((72.0, 72.0), "A Very Long Title Spanning The Whole Page Width Indeed", fontsize=18)
+    page.insert_text(
+        (72.0, 72.0), "A Very Long Title Spanning The Whole Page Width Indeed", fontsize=18
+    )
     page.insert_text((72.0, 200.0), "left col body", fontsize=12)
     page.insert_text((350.0, 200.0), "right col body", fontsize=12)
     try:
@@ -125,9 +129,19 @@ def test_same_file_maps_to_one_document() -> None:
                 repo = BookRepository(session)
                 doc_id = document_id_for_path("/x/doc.pdf")
                 other_id = document_id_for_path("/x/other.pdf")
-                await repo.save_book(CanonicalBook(id=__import__("uuid").uuid4(), document_id=doc_id, title="first"))
-                await repo.save_book(CanonicalBook(id=__import__("uuid").uuid4(), document_id=doc_id, title="second"))
-                await repo.save_book(CanonicalBook(id=__import__("uuid").uuid4(), document_id=other_id, title="other"))
+                await repo.save_book(
+                    CanonicalBook(id=__import__("uuid").uuid4(), document_id=doc_id, title="first")
+                )
+                await repo.save_book(
+                    CanonicalBook(
+                        id=__import__("uuid").uuid4(), document_id=doc_id, title="second"
+                    )
+                )
+                await repo.save_book(
+                    CanonicalBook(
+                        id=__import__("uuid").uuid4(), document_id=other_id, title="other"
+                    )
+                )
                 await session.commit()
                 got = await repo.find_by_document(doc_id)
                 assert got is not None and got.title == "second"
@@ -168,10 +182,14 @@ def test_runner_segments_and_marks_stubs_degraded(tmp_path) -> None:
             factory = async_sessionmaker(eng, expire_on_commit=False)
             pid = uuid.uuid4()
             async with factory() as session:
-                session.add(DocumentProcessRow(
-                    id=pid, source="doc.pdf", abs_path=pdf,
-                    run_mode="default",
-                ))
+                session.add(
+                    DocumentProcessRow(
+                        id=pid,
+                        source="doc.pdf",
+                        abs_path=pdf,
+                        run_mode="default",
+                    )
+                )
                 await session.commit()
             summary = await run_pipeline(pid, pdf, factory)
             assert summary["units_total"] >= 1
@@ -182,6 +200,7 @@ def test_runner_segments_and_marks_stubs_degraded(tmp_path) -> None:
                 DocumentPageRepository,
                 DocumentUnitRepository,
             )
+
             async with factory() as session:
                 units = await DocumentUnitRepository(session).find_by_process(pid)
                 assert len(units) >= 1
@@ -214,11 +233,7 @@ def test_runner_segments_and_marks_stubs_degraded(tmp_path) -> None:
                 assert canonical.metadata.extraction.archive_id
                 assert canonical.metadata.extraction.source_sha256
                 assert canonical.metadata.extraction.completeness.captured_pages == 1
-                assert any(
-                    node.source.element_ref
-                    for node in canonical.nodes
-                    if node.page == 1
-                )
+                assert any(node.source.element_ref for node in canonical.nodes if node.page == 1)
         finally:
             await eng.dispose()
 
@@ -253,31 +268,36 @@ def test_runner_ocr_region_limit_below_exact_and_over(tmp_path, monkeypatch) -> 
 
     def fake_detect(layout, _page, **_kwargs):
         seen_ocr.append(_kwargs.get("ocr"))
-        layout.ocr_region_outcomes = [{
-            "region_id": "ocr-limit-region",
-            "bbox": [1.0, 1.0, 20.0, 20.0],
-            "coordinate_system": {
-                "name": "mupdf-top-left-y-down-unrotated",
-                "origin": "top-left",
-                "axis_y": "down",
-                "unit": "point",
-            },
-            "status": "ocr_completed",
-            "reconciliation": "ocr_only",
-        }]
+        layout.ocr_region_outcomes = [
+            {
+                "region_id": "ocr-limit-region",
+                "bbox": [1.0, 1.0, 20.0, 20.0],
+                "coordinate_system": {
+                    "name": "mupdf-top-left-y-down-unrotated",
+                    "origin": "top-left",
+                    "axis_y": "down",
+                    "unit": "point",
+                },
+                "status": "ocr_completed",
+                "reconciliation": "ocr_only",
+            }
+        ]
         limits = _kwargs.get("limits")
         if limits is not None and limits.max_ocr_regions == 0:
-            layout.resource_failures = [{
-                "code": "RESOURCE_LIMIT_EXCEEDED",
-                "stage": "ocr_admission",
-                "message": '{"configured": 0, "limit": "max_ocr_regions", "observed": 1}',
-                "page_number": 1,
-                "recoverable": False,
-            }]
+            layout.resource_failures = [
+                {
+                    "code": "RESOURCE_LIMIT_EXCEEDED",
+                    "stage": "ocr_admission",
+                    "message": '{"configured": 0, "limit": "max_ocr_regions", "observed": 1}',
+                    "page_number": 1,
+                    "recoverable": False,
+                }
+            ]
         return layout
 
     monkeypatch.setattr(
-        "learning_platform.pipeline.document.detect.detect_page", fake_detect,
+        "learning_platform.pipeline.document.detect.detect_page",
+        fake_detect,
     )
 
     async def run_with_limit(limit: int) -> dict:
@@ -288,13 +308,19 @@ def test_runner_ocr_region_limit_below_exact_and_over(tmp_path, monkeypatch) -> 
             factory = async_sessionmaker(engine, expire_on_commit=False)
             process_id = uuid.uuid4()
             async with factory() as session:
-                session.add(DocumentProcessRow(
-                    id=process_id, source="ocr-limit.pdf", abs_path=pdf,
-                    run_mode="default",
-                ))
+                session.add(
+                    DocumentProcessRow(
+                        id=process_id,
+                        source="ocr-limit.pdf",
+                        abs_path=pdf,
+                        run_mode="default",
+                    )
+                )
                 await session.commit()
             await run_pipeline(
-                process_id, pdf, factory,
+                process_id,
+                pdf,
+                factory,
                 limits=ExtractionLimits(max_ocr_regions=limit),
             )
             async with factory() as session:
@@ -311,17 +337,12 @@ def test_runner_ocr_region_limit_below_exact_and_over(tmp_path, monkeypatch) -> 
     assert len(exact["ocr_regions"]) == 1
     assert len(over["ocr_regions"]) == 1
     assert not any(
-        failure["code"] == "RESOURCE_LIMIT_EXCEEDED"
-        and failure["message"]
+        failure["code"] == "RESOURCE_LIMIT_EXCEEDED" and failure["message"]
         for failure in below["failures"]
     )
-    assert not any(
-        failure["code"] == "RESOURCE_LIMIT_EXCEEDED"
-        for failure in exact["failures"]
-    )
+    assert not any(failure["code"] == "RESOURCE_LIMIT_EXCEEDED" for failure in exact["failures"])
     failures = [
-        failure for failure in over["failures"]
-        if failure["code"] == "RESOURCE_LIMIT_EXCEEDED"
+        failure for failure in over["failures"] if failure["code"] == "RESOURCE_LIMIT_EXCEEDED"
     ]
     assert len(failures) == 1
     assert '"configured": 0' in failures[0]["message"]
@@ -334,7 +355,6 @@ def test_detect_marks_math_and_confirms_grids() -> None:
     import fitz
 
     from learning_platform.pipeline.document import detect as det_mod
-    from learning_platform.pipeline.document.models import BlockKind
     from learning_platform.pipeline.document.segment import segment_page
 
     doc = fitz.open()
@@ -349,7 +369,12 @@ def test_detect_marks_math_and_confirms_grids() -> None:
         doc.close()
     math_lines = [ln for b in out.blocks_in_order() for ln in b.lines if ln.is_display_math]
     assert any("v = x" in ln.text for ln in math_lines)
-    assert all(not ln.is_display_math for b in out.blocks_in_order() for ln in b.lines if "plain body" in ln.text)
+    assert all(
+        not ln.is_display_math
+        for b in out.blocks_in_order()
+        for ln in b.lines
+        if "plain body" in ln.text
+    )
 
 
 def test_resolve_attaches_labels_keeps_math() -> None:
@@ -536,10 +561,12 @@ def test_ocr_recovers_textless_page() -> None:
         extraction = capture_page(page, "ocr-provenance", 1)
         layout = segment_page(page, extraction_context=extraction)
         assert not any(b.lines for b in layout.blocks_in_order())
-        stub = _StubOcr([
-            ("Scanned Lecture Notes", (80, 80, 400, 110)),
-            ("Second line here", (80, 140, 350, 170)),
-        ])
+        stub = _StubOcr(
+            [
+                ("Scanned Lecture Notes", (80, 80, 400, 110)),
+                ("Second line here", (80, 140, 350, 170)),
+            ]
+        )
         out = detect_page(layout, page, ocr=stub, extraction_context=extraction)
     finally:
         doc.close()
@@ -549,7 +576,9 @@ def test_ocr_recovers_textless_page() -> None:
     assert any("Second line here" in t for t in texts)
     kinds = [b.kind for b in out.blocks_in_order() if b.lines]
     assert kinds and all(k == BlockKind.PROSE for k in kinds)
-    dets = {s.provenance.detector for b in out.blocks_in_order() for ln in b.lines for s in ln.spans}
+    dets = {
+        s.provenance.detector for b in out.blocks_in_order() for ln in b.lines for s in ln.spans
+    }
     assert dets == {Detector.OCR}
     assert out.ocr_region_outcomes
     outcome = out.ocr_region_outcomes[0]
@@ -568,12 +597,10 @@ def test_ocr_recovers_textless_page() -> None:
     ]
     assert ocr_spans
     assert all(
-        span.provenance.source_reference == f"ocr/{outcome['region_id']}"
-        for span in ocr_spans
+        span.provenance.source_reference == f"ocr/{outcome['region_id']}" for span in ocr_spans
     )
     assert all(
-        outcome["transformations"][0]["transformation_id"]
-        in span.provenance.transformation_ids
+        outcome["transformations"][0]["transformation_id"] in span.provenance.transformation_ids
         for span in ocr_spans
     )
 
@@ -581,8 +608,8 @@ def test_ocr_recovers_textless_page() -> None:
 def test_ocr_two_image_page_resolves_distinct_occurrences_and_resources() -> None:
     import fitz
 
-    from learning_platform.pipeline.document.extraction import capture_page
     from learning_platform.pipeline.document.detect import detect_page
+    from learning_platform.pipeline.document.extraction import capture_page
     from learning_platform.pipeline.document.segment import segment_page
 
     def image_png(text: str) -> bytes:
@@ -611,10 +638,7 @@ def test_ocr_two_image_page_resolves_distinct_occurrences_and_resources() -> Non
     finally:
         document.close()
 
-    completed = [
-        item for item in out.ocr_region_outcomes
-        if item["status"] == "ocr_completed"
-    ]
+    completed = [item for item in out.ocr_region_outcomes if item["status"] == "ocr_completed"]
     assert len(completed) == 2
     assert len({item["source_image_reference"] for item in completed}) == 2
     assert len({item["source_image_resource_reference"] for item in completed}) == 2
@@ -634,12 +658,14 @@ def test_ocr_occurrence_matcher_preserves_repeated_resource_and_refuses_ambiguit
         document.close()
     occurrence = extraction.evidence.image_occurrences[0]
     resource = extraction.evidence.image_resources[0]
-    second_occurrence = occurrence.model_copy(update={
-        "bbox": (300.0, 40.0, 500.0, 200.0),
-        "source_reference": occurrence.source_reference.model_copy(
-            update={"native_position": (0, 1)},
-        ),
-    })
+    second_occurrence = occurrence.model_copy(
+        update={
+            "bbox": (300.0, 40.0, 500.0, 200.0),
+            "source_reference": occurrence.source_reference.model_copy(
+                update={"native_position": (0, 1)},
+            ),
+        }
+    )
     occurrences = (occurrence, second_occurrence)
     first_identity = _figure_image_identity(
         page,
@@ -654,17 +680,23 @@ def test_ocr_occurrence_matcher_preserves_repeated_resource_and_refuses_ambiguit
         image_resources=(resource,),
     )
     assert first_identity["source_image_reference"] != second_identity["source_image_reference"]
-    assert first_identity["source_image_resource_reference"] == (
-        second_identity["source_image_resource_reference"]
+    assert (
+        first_identity["source_image_resource_reference"]
+        == (second_identity["source_image_resource_reference"])
     )
     assert first_identity["source_image_sha256"] == second_identity["source_image_sha256"]
 
     ambiguous = _figure_image_identity(
         page,
         SimpleNamespace(bbox=occurrence.bbox),
-        image_occurrences=(occurrence, occurrence.model_copy(update={
-            "source_reference": second_occurrence.source_reference,
-        })),
+        image_occurrences=(
+            occurrence,
+            occurrence.model_copy(
+                update={
+                    "source_reference": second_occurrence.source_reference,
+                }
+            ),
+        ),
         image_resources=(resource,),
     )
     assert ambiguous["source_image_reference"] is None
@@ -689,18 +721,19 @@ def test_ocr_region_identity_disambiguates_duplicate_bounding_boxes() -> None:
     )
 
     assert first["region_id"] != second["region_id"]
-    assert first["transformations"][0]["transformation_id"] != (
-        second["transformations"][0]["transformation_id"]
+    assert (
+        first["transformations"][0]["transformation_id"]
+        != (second["transformations"][0]["transformation_id"])
     )
 
 
 def test_ocr_provider_and_policy_metadata_survive_archive_reload(tmp_path) -> None:
     from learning_platform.pipeline.document.extraction import (
+        DocumentExtraction,
         OcrRegionOutcome,
         build_extraction_archive,
         capture_page,
         load_extraction_archive,
-        DocumentExtraction,
     )
 
     document, page = _textless_page_with_image(["Metadata round trip"])
@@ -728,11 +761,13 @@ def test_ocr_provider_and_policy_metadata_survive_archive_reload(tmp_path) -> No
     )
     evidence = extraction.evidence.model_copy(update={"ocr_regions": (outcome,)})
     archive_path = tmp_path / "ocr-metadata-archive"
-    build_extraction_archive(DocumentExtraction(
-        document_id="ocr-metadata",
-        page_count=1,
-        pages=(evidence,),
-    )).write(archive_path)
+    build_extraction_archive(
+        DocumentExtraction(
+            document_id="ocr-metadata",
+            page_count=1,
+            pages=(evidence,),
+        )
+    ).write(archive_path)
     reloaded = load_extraction_archive(archive_path).evidence.pages[0].ocr_regions[0]
 
     assert reloaded.provider == "MetadataProvider"
@@ -741,18 +776,22 @@ def test_ocr_provider_and_policy_metadata_survive_archive_reload(tmp_path) -> No
     assert reloaded.confidence_policy == "retain-with-confidence"
     assert reloaded.render_scale == 2.0
 
-    drifted = outcome.model_copy(update={
-        "provider": "MetadataProviderV2",
-        "provider_version": "model-8",
-        "confidence": 0.12,
-        "confidence_policy": "retain-with-confidence-v2",
-    })
+    drifted = outcome.model_copy(
+        update={
+            "provider": "MetadataProviderV2",
+            "provider_version": "model-8",
+            "confidence": 0.12,
+            "confidence_policy": "retain-with-confidence-v2",
+        }
+    )
     drifted_path = tmp_path / "ocr-metadata-drift-archive"
-    build_extraction_archive(DocumentExtraction(
-        document_id="ocr-metadata",
-        page_count=1,
-        pages=(evidence.model_copy(update={"ocr_regions": (drifted,)}),),
-    )).write(drifted_path)
+    build_extraction_archive(
+        DocumentExtraction(
+            document_id="ocr-metadata",
+            page_count=1,
+            pages=(evidence.model_copy(update={"ocr_regions": (drifted,)}),),
+        )
+    ).write(drifted_path)
     drifted_reload = load_extraction_archive(drifted_path).evidence.pages[0].ocr_regions[0]
     assert drifted_reload.provider == "MetadataProviderV2"
     assert drifted_reload.provider_version == "model-8"
@@ -825,9 +864,11 @@ def test_ocr_pixel_and_decoded_byte_limits_refuse_before_pixmap() -> None:
     try:
         layout = segment_page(page)
         figure = next(block for block in layout.blocks_in_order() if block.kind.value == "figure")
-        pixels = math.ceil(figure.bbox[2] - figure.bbox[0]) * math.ceil(
-            figure.bbox[3] - figure.bbox[1]
-        ) * 4
+        pixels = (
+            math.ceil(figure.bbox[2] - figure.bbox[0])
+            * math.ceil(figure.bbox[3] - figure.bbox[1])
+            * 4
+        )
         spy = _StubOcr([("should not run", (0, 0, 20, 10))])
         with patch.object(page, "get_pixmap", wraps=page.get_pixmap) as renderer:
             out = detect_page(
@@ -895,7 +936,14 @@ def test_partial_native_coverage_never_promotes_to_native_only() -> None:
     import fitz
 
     from learning_platform.pipeline.document.detect import _ocr_textless_pages
-    from learning_platform.pipeline.document.models import Block, BlockKind, Column, Line, PageLayout, Span
+    from learning_platform.pipeline.document.models import (
+        Block,
+        BlockKind,
+        Column,
+        Line,
+        PageLayout,
+        Span,
+    )
 
     doc = fitz.open()
     page = doc.new_page(width=200, height=200)
@@ -903,17 +951,23 @@ def test_partial_native_coverage_never_promotes_to_native_only() -> None:
         page_no=1,
         width=200.0,
         height=200.0,
-        columns=[Column(blocks=[
-            Block(kind=BlockKind.FIGURE, bbox=(20.0, 20.0, 180.0, 180.0)),
-            Block(
-                kind=BlockKind.PROSE,
-                bbox=(20.0, 20.0, 172.0, 180.0),
-                lines=[Line(
-                    spans=[Span(text="native", bbox=(20.0, 20.0, 172.0, 180.0))],
-                    bbox=(20.0, 20.0, 172.0, 180.0),
-                )],
-            ),
-        ])],
+        columns=[
+            Column(
+                blocks=[
+                    Block(kind=BlockKind.FIGURE, bbox=(20.0, 20.0, 180.0, 180.0)),
+                    Block(
+                        kind=BlockKind.PROSE,
+                        bbox=(20.0, 20.0, 172.0, 180.0),
+                        lines=[
+                            Line(
+                                spans=[Span(text="native", bbox=(20.0, 20.0, 172.0, 180.0))],
+                                bbox=(20.0, 20.0, 172.0, 180.0),
+                            )
+                        ],
+                    ),
+                ]
+            )
+        ],
     )
     try:
         _ocr_textless_pages(layout, page, _StubOcr([]))
@@ -922,8 +976,8 @@ def test_partial_native_coverage_never_promotes_to_native_only() -> None:
 
     assert layout.ocr_region_outcomes
     assert layout.ocr_region_outcomes[0]["reconciliation"] == "unresolved"
-    assert "semantic content completeness is unavailable" in (
-        layout.ocr_region_outcomes[0]["detail"]
+    assert (
+        "semantic content completeness is unavailable" in (layout.ocr_region_outcomes[0]["detail"])
     )
 
 
@@ -954,10 +1008,14 @@ def test_complete_and_invalid_native_coverage_follow_decision_table() -> None:
             page_no=1,
             width=200.0,
             height=200.0,
-            columns=[Column(blocks=[
-                Block(kind=BlockKind.FIGURE, bbox=figure_bbox),
-                Block(kind=BlockKind.PROSE, bbox=figure_bbox, lines=lines),
-            ])],
+            columns=[
+                Column(
+                    blocks=[
+                        Block(kind=BlockKind.FIGURE, bbox=figure_bbox),
+                        Block(kind=BlockKind.PROSE, bbox=figure_bbox, lines=lines),
+                    ]
+                )
+            ],
         )
         try:
             _ocr_textless_pages(layout, page, _StubOcr([]))
@@ -1073,8 +1131,12 @@ def test_long_bold_line_is_heading() -> None:
 
     doc = fitz.open()
     page = doc.new_page(width=612, height=792)
-    page.insert_text((72.0, 72.0), "Slopes, y-Intercepts, Areas under a Line and Equations Mean Something Here",
-                     fontsize=12, fontname="hebo")
+    page.insert_text(
+        (72.0, 72.0),
+        "Slopes, y-Intercepts, Areas under a Line and Equations Mean Something Here",
+        fontsize=12,
+        fontname="hebo",
+    )
     page.insert_text((72.0, 110.0), "Body sentence one follows the title here.", fontsize=12)
     try:
         layout = resolve_page(segment_page(page))
@@ -1087,11 +1149,11 @@ def test_long_bold_line_is_heading() -> None:
 def test_ocr_provider_applies_injected_filter() -> None:
     from types import SimpleNamespace
 
+    import numpy as np
+
     import learning_platform.pipeline.document.ocr_provider as prov_mod
     from learning_platform.pipeline.document.detect import english_line_filter
     from learning_platform.pipeline.document.ocr_provider import TorchRapidOcrProvider
-
-    import numpy as np
 
     fake = SimpleNamespace(
         boxes=np.array([[[0, 0], [10, 0], [10, 10], [0, 10]]]),
@@ -1121,16 +1183,18 @@ def test_ocr_provider_applies_injected_filter() -> None:
 def test_ocr_provider_retains_low_confidence_observations() -> None:
     from types import SimpleNamespace
 
+    import numpy as np
+
     import learning_platform.pipeline.document.ocr_provider as prov_mod
     from learning_platform.pipeline.document.ocr_provider import TorchRapidOcrProvider
 
-    import numpy as np
-
     fake = SimpleNamespace(
-        boxes=np.array([
-            [[0, 0], [10, 0], [10, 10], [0, 10]],
-            [[12, 0], [22, 0], [22, 10], [12, 10]],
-        ]),
+        boxes=np.array(
+            [
+                [[0, 0], [10, 0], [10, 10], [0, 10]],
+                [[12, 0], [22, 0], [22, 10], [12, 10]],
+            ]
+        ),
         txts=("uncertain", "clear"),
         scores=(0.1, 0.99),
     )
@@ -1182,10 +1246,10 @@ def test_ocr_outcome_records_confidence_policy_for_low_score() -> None:
 def test_ocr_outcome_round_trips_through_page_evidence_and_archive(tmp_path) -> None:
     from learning_platform.pipeline.document.detect import detect_page
     from learning_platform.pipeline.document.extraction import (
+        DocumentExtraction,
         build_extraction_archive,
         capture_page,
         load_extraction_archive,
-        DocumentExtraction,
     )
     from learning_platform.pipeline.document.segment import segment_page
 
@@ -1207,14 +1271,18 @@ def test_ocr_outcome_round_trips_through_page_evidence_and_archive(tmp_path) -> 
             ).OcrRegionOutcome.model_validate(item)
             for item in layout.ocr_region_outcomes
         )
-        extraction = extraction.model_copy(update={
-            "evidence": extraction.evidence.model_copy(update={"ocr_regions": outcomes}),
-        })
-        archive = build_extraction_archive(DocumentExtraction(
-            document_id="ocr-round-trip",
-            page_count=1,
-            pages=(extraction.evidence,),
-        ))
+        extraction = extraction.model_copy(
+            update={
+                "evidence": extraction.evidence.model_copy(update={"ocr_regions": outcomes}),
+            }
+        )
+        archive = build_extraction_archive(
+            DocumentExtraction(
+                document_id="ocr-round-trip",
+                page_count=1,
+                pages=(extraction.evidence,),
+            )
+        )
         archive.write(archive_path)
         reloaded = load_extraction_archive(archive_path)
     finally:
@@ -1260,14 +1328,16 @@ def test_runner_worker_persists_injected_ocr_outcome(tmp_path) -> None:
 
     repo = _PageRepo()
     unit = SimpleNamespace(page_start=1, page_end=1, id=uuid4())
-    layouts = asyncio.run(_process_unit_pages(
-        SimpleNamespace(),
-        repo,
-        uuid4(),
-        unit,
-        str(pdf),
-        ocr=_ConfidenceOcrForRoundTrip(),
-    ))
+    layouts = asyncio.run(
+        _process_unit_pages(
+            SimpleNamespace(),
+            repo,
+            uuid4(),
+            unit,
+            str(pdf),
+            ocr=_ConfidenceOcrForRoundTrip(),
+        )
+    )
 
     assert layouts
     assert repo.payload is not None
@@ -1278,12 +1348,14 @@ def test_runner_worker_persists_injected_ocr_outcome(tmp_path) -> None:
 
 
 def test_table_discovery_budget_covers_capture_runner_repair_and_reuse(
-    tmp_path, monkeypatch,
+    tmp_path,
+    monkeypatch,
 ) -> None:
     import asyncio
-    import fitz
     from types import SimpleNamespace
     from uuid import uuid4
+
+    import fitz
 
     from learning_platform.pipeline.document import tables as tables_module
     from learning_platform.pipeline.document.extraction import capture_page
@@ -1315,8 +1387,11 @@ def test_table_discovery_budget_covers_capture_runner_repair_and_reuse(
         calls.clear()
 
         capture_page(
-            source[0], "budget", 1,
-            table_regions_override=[], table_observations_override=[],
+            source[0],
+            "budget",
+            1,
+            table_regions_override=[],
+            table_observations_override=[],
         )
         assert calls == []
 
@@ -1332,11 +1407,16 @@ def test_table_discovery_budget_covers_capture_runner_repair_and_reuse(
             self.payload = kwargs["nodes_json"]
 
     repo = _PageRepo()
-    asyncio.run(_process_unit_pages(
-        SimpleNamespace(), repo, uuid4(),
-        SimpleNamespace(page_start=1, page_end=1, id=uuid4()),
-        str(pdf), ocr=_ConfidenceOcrForRoundTrip(),
-    ))
+    asyncio.run(
+        _process_unit_pages(
+            SimpleNamespace(),
+            repo,
+            uuid4(),
+            SimpleNamespace(page_start=1, page_end=1, id=uuid4()),
+            str(pdf),
+            ocr=_ConfidenceOcrForRoundTrip(),
+        )
+    )
     assert len(calls) == 1
 
 
@@ -1345,8 +1425,8 @@ def test_worker_output_traverses_archive_binding_reload_and_completeness(tmp_pat
     from types import SimpleNamespace
     from uuid import uuid4
 
-    from learning_platform.pipeline.document.extraction import load_extraction_archive
     from learning_platform.pipeline.document.completeness import verify_completeness
+    from learning_platform.pipeline.document.extraction import load_extraction_archive
     from learning_platform.pipeline.document.runner import _process_unit_pages
     from learning_platform.pipeline.document.structure import _archive_binding
 
@@ -1364,14 +1444,21 @@ def test_worker_output_traverses_archive_binding_reload_and_completeness(tmp_pat
 
     repo = _PageRepo()
     unit = SimpleNamespace(page_start=1, page_end=1, id=uuid4())
-    layouts = asyncio.run(_process_unit_pages(
-        SimpleNamespace(), repo, uuid4(), unit, str(pdf),
-        ocr=_ConfidenceOcrForRoundTrip(),
-    ))
+    layouts = asyncio.run(
+        _process_unit_pages(
+            SimpleNamespace(),
+            repo,
+            uuid4(),
+            unit,
+            str(pdf),
+            ocr=_ConfidenceOcrForRoundTrip(),
+        )
+    )
     assert repo.payload is not None
 
     binding, archive = _archive_binding(
-        str(pdf), uuid4(),
+        str(pdf),
+        uuid4(),
         [SimpleNamespace(page_no=1, nodes_json=repo.payload)],
         layouts,
     )
@@ -1425,22 +1512,33 @@ def test_worker_archive_path_preserves_provider_failure_as_non_certified(tmp_pat
             self.payload = kwargs["nodes_json"]
 
     repo = _PageRepo()
-    layouts = asyncio.run(_process_unit_pages(
-        SimpleNamespace(), repo, uuid4(),
-        SimpleNamespace(page_start=1, page_end=1, id=uuid4()),
-        str(pdf), ocr=_FailingOcr(),
-    ))
+    layouts = asyncio.run(
+        _process_unit_pages(
+            SimpleNamespace(),
+            repo,
+            uuid4(),
+            SimpleNamespace(page_start=1, page_end=1, id=uuid4()),
+            str(pdf),
+            ocr=_FailingOcr(),
+        )
+    )
     binding, archive = _archive_binding(
-        str(pdf), uuid4(),
-        [SimpleNamespace(page_no=1, nodes_json=repo.payload)], layouts,
+        str(pdf),
+        uuid4(),
+        [SimpleNamespace(page_no=1, nodes_json=repo.payload)],
+        layouts,
     )
     assert binding is not None and archive is not None
     reloaded = load_extraction_archive(
         __import__("pathlib").Path(f"{pdf}.extraction-archive-{archive.archive_id}"),
     )
     report = verify_completeness(
-        reloaded.evidence, layouts, [], archive=reloaded,
-        native_census={1: {}}, native_census_status="succeeded",
+        reloaded.evidence,
+        layouts,
+        [],
+        archive=reloaded,
+        native_census={1: {}},
+        native_census_status="succeeded",
     )
     assert reloaded.evidence.pages[0].ocr_regions[0].status == "ocr_failed"
     assert report.certification_status.value == "not_certified"
@@ -1481,13 +1579,14 @@ def test_table_lattice_emits_table_node() -> None:
 
 
 def test_real_pdf_table_candidate_lineage_reaches_canonical_emission(
-    tmp_path, monkeypatch,
+    tmp_path,
+    monkeypatch,
 ) -> None:
     import fitz
 
+    from learning_platform.pipeline.document import tables as tables_module
     from learning_platform.pipeline.document.emit import emit_nodes
     from learning_platform.pipeline.document.runner import extract_page_layout
-    from learning_platform.pipeline.document import tables as tables_module
 
     pdf = tmp_path / "lineage.pdf"
     document = fitz.open()
@@ -1518,8 +1617,7 @@ def test_real_pdf_table_candidate_lineage_reaches_canonical_emission(
         document.close()
 
     observations = [
-        item for item in layout.table_candidate_observations
-        if item.status == "accepted"
+        item for item in layout.table_candidate_observations if item.status == "accepted"
     ]
     tables = [node for node in nodes if node["content"]["type"] == "table"]
     assert observations
@@ -1537,8 +1635,7 @@ def test_real_pdf_table_candidate_lineage_reaches_canonical_emission(
         for reference in cell.get("source_references", [])
     )
     assert any(
-        node["content"]["metadata"]["table_topology"].get("candidate_id")
-        == item.candidate_id
+        node["content"]["metadata"]["table_topology"].get("candidate_id") == item.candidate_id
         for node in tables
         for item in observations
     )
@@ -1605,8 +1702,13 @@ def test_display_head_stays_prose_outside_equation() -> None:
     from learning_platform.pipeline.document.resolve import _split_math_anchors
 
     def _span(text, x0, size=11.0, font="Calibri", italic=False):
-        return Span(text=text, bbox=(x0, 100.0, x0 + len(text) * 6.0, 112.0),
-                    size=size, font=font, is_italic=italic)
+        return Span(
+            text=text,
+            bbox=(x0, 100.0, x0 + len(text) * 6.0, 112.0),
+            size=size,
+            font=font,
+            is_italic=italic,
+        )
 
     spans = [
         _span("equation to be in ", 72.0),
@@ -1628,13 +1730,15 @@ def test_display_head_stays_prose_outside_equation() -> None:
         layout = segment_page(page)
     finally:
         doc.close()
-    line = next(ln for b in layout.blocks_in_order() for ln in b.lines
-                if "equation to be in" in ln.text)
+    line = next(
+        ln for b in layout.blocks_in_order() for ln in b.lines if "equation to be in" in ln.text
+    )
     line.spans[:] = spans
     line.is_display_math = True
     _split_math_anchors(layout)
-    got = [(ln.text.strip(), ln.is_display_math)
-           for b in layout.blocks_in_order() for ln in b.lines]
+    got = [
+        (ln.text.strip(), ln.is_display_math) for b in layout.blocks_in_order() for ln in b.lines
+    ]
     prose = [t for t, m in got if not m]
     math = [t for t, m in got if m]
     assert any("equation to be in" in t for t in prose)
@@ -1676,8 +1780,13 @@ def test_diagonal_strike_marks_cancellation() -> None:
             if draw:
                 page.draw_line((cx - 6.0, y0 - 3.0), (cx + 6.0, y1 + 3.0))
             lay = segment_page(page)
-            return [getattr(s, "cancelled", False) for b in lay.blocks_in_order()
-                    for ln in b.lines for s in ln.spans if (s.text or "").strip()]
+            return [
+                getattr(s, "cancelled", False)
+                for b in lay.blocks_in_order()
+                for ln in b.lines
+                for s in ln.spans
+                if (s.text or "").strip()
+            ]
         finally:
             doc.close()
 
@@ -1690,12 +1799,18 @@ def test_cancelled_span_latex_wraps_cancel() -> None:
     from learning_platform.pipeline.document.models import Line, Span
 
     def _sp(text, cancelled=False, x=0.0):
-        return Span(text=text, bbox=(x, 100.0, x + 10.0, 112.0), size=12.0,
-                    font="Calibri", cancelled=cancelled)
+        return Span(
+            text=text,
+            bbox=(x, 100.0, x + 10.0, 112.0),
+            size=12.0,
+            font="Calibri",
+            cancelled=cancelled,
+        )
 
-    ln = Line(spans=[_sp("t", True, 0.0), _sp("+"), _sp("t", True, 20.0),
-                     _sp("="), _sp("2"), _sp("t")],
-              bbox=(0.0, 100.0, 70.0, 112.0))
+    ln = Line(
+        spans=[_sp("t", True, 0.0), _sp("+"), _sp("t", True, 20.0), _sp("="), _sp("2"), _sp("t")],
+        bbox=(0.0, 100.0, 70.0, 112.0),
+    )
     assert "\\cancel{t}" in _equation_latex(ln)
 
 
@@ -1708,8 +1823,7 @@ def test_stacked_unit_fraction_uses_operator_free_halves() -> None:
     from learning_platform.pipeline.document.models import Line, Span
 
     def _sp(text, x0, y0, x1, y1, size=6.3, role="none", font="Calibri"):
-        return Span(text=text, bbox=(x0, y0, x1, y1), size=size, font=font,
-                    script_role=role)
+        return Span(text=text, bbox=(x0, y0, x1, y1), size=size, font=font, script_role=role)
 
     # Stacked unit fraction beside a full-size base, as extracted: the
     # base vetoes the marked pair (script-cluster reading), so the
@@ -1717,16 +1831,19 @@ def test_stacked_unit_fraction_uses_operator_free_halves() -> None:
     # sitting between them at the same small size must never qualify as
     # a fraction half. Full-size context keeps the row median at body
     # size (never the script size).
-    ln = Line(spans=[
-        _sp("v", 0.0, 100.0, 6.0, 112.0, size=10.8),
-        _sp(" ", 6.0, 100.0, 9.0, 112.0, size=10.8),
-        _sp("=", 9.0, 100.0, 15.0, 112.0, size=10.8),
-        _sp(" ", 15.0, 100.0, 18.0, 112.0, size=10.8),
-        _sp("5", 18.0, 100.0, 26.0, 112.0, size=10.8),
-        _sp("m", 27.4, 100.0, 32.4, 106.0, role="super"),
-        _sp("/", 28.9, 107.0, 31.4, 113.0),
-        _sp("s", 28.9, 107.0, 31.4, 113.0, role="sub"),
-    ], bbox=(0.0, 100.0, 70.0, 119.0))
+    ln = Line(
+        spans=[
+            _sp("v", 0.0, 100.0, 6.0, 112.0, size=10.8),
+            _sp(" ", 6.0, 100.0, 9.0, 112.0, size=10.8),
+            _sp("=", 9.0, 100.0, 15.0, 112.0, size=10.8),
+            _sp(" ", 15.0, 100.0, 18.0, 112.0, size=10.8),
+            _sp("5", 18.0, 100.0, 26.0, 112.0, size=10.8),
+            _sp("m", 27.4, 100.0, 32.4, 106.0, role="super"),
+            _sp("/", 28.9, 107.0, 31.4, 113.0),
+            _sp("s", 28.9, 107.0, 31.4, 113.0, role="sub"),
+        ],
+        bbox=(0.0, 100.0, 70.0, 119.0),
+    )
     latex = _equation_latex(ln)
     assert "\\frac{m}{s}" in latex
     assert "5_{s}" not in latex
@@ -1741,25 +1858,46 @@ def test_paren_group_locks_as_one_unit() -> None:
     from learning_platform.pipeline.document.emit import _equation_latex
     from learning_platform.pipeline.document.models import Line, Span
 
-    def _sp(text, x0, y0=100.0, x1=None, y1=112.0, size=10.8, role="none",
-            cancelled=False, font="Calibri"):
-        return Span(text=text, bbox=(x0, y0, x0 + (x1 or 8.0), y1),
-                    size=size, font=font, script_role=role,
-                    cancelled=cancelled)
+    def _sp(
+        text,
+        x0,
+        y0=100.0,
+        x1=None,
+        y1=112.0,
+        size=10.8,
+        role="none",
+        cancelled=False,
+        font="Calibri",
+    ):
+        return Span(
+            text=text,
+            bbox=(x0, y0, x0 + (x1 or 8.0), y1),
+            size=size,
+            font=font,
+            script_role=role,
+            cancelled=cancelled,
+        )
 
     for spans in (
         [_sp("x", 0.0), _sp("(t)", 12.0), _sp("+", 26.0), _sp("t", 32.0)],
-        [_sp("x", 0.0), _sp("(", 12.0), _sp("t", 15.0), _sp(")", 20.0),
-         _sp("+", 26.0), _sp("t", 32.0)],
+        [
+            _sp("x", 0.0),
+            _sp("(", 12.0),
+            _sp("t", 15.0),
+            _sp(")", 20.0),
+            _sp("+", 26.0),
+            _sp("t", 32.0),
+        ],
     ):
         latex = _equation_latex(Line(spans=list(spans), bbox=(0.0, 100.0, 50.0, 112.0)))
         assert "(t)" in latex
         assert latex.count("t") >= 2  # group t and bare t both survive
 
     # A struck inner t cancels inside its locked group, pairs implied.
-    ln = Line(spans=[_sp("x", 0.0), _sp("(", 12.0),
-                     _sp("t", 15.0, cancelled=True), _sp(")", 20.0)],
-              bbox=(0.0, 100.0, 50.0, 112.0))
+    ln = Line(
+        spans=[_sp("x", 0.0), _sp("(", 12.0), _sp("t", 15.0, cancelled=True), _sp(")", 20.0)],
+        bbox=(0.0, 100.0, 50.0, 112.0),
+    )
     assert "(\\cancel{t})" in _equation_latex(ln)
 
     # Nested groups render once, innermost first.
@@ -1774,11 +1912,18 @@ def test_paren_group_joins_slash_side_whole() -> None:
     from learning_platform.pipeline.document.models import Line, Span
 
     def _sp(text, x0, y0=100.0, x1=None, y1=112.0, size=10.8, role="none"):
-        return Span(text=text, bbox=(x0, y0, x0 + (x1 or 8.0), y1),
-                    size=size, font="Calibri", script_role=role)
+        return Span(
+            text=text,
+            bbox=(x0, y0, x0 + (x1 or 8.0), y1),
+            size=size,
+            font="Calibri",
+            script_role=role,
+        )
 
-    ln = Line(spans=[_sp("10", 0.0, y0=94.0, y1=106.0), _sp("/", 14.0),
-                     _sp("(2)", 20.0)], bbox=(0.0, 94.0, 40.0, 112.0))
+    ln = Line(
+        spans=[_sp("10", 0.0, y0=94.0, y1=106.0), _sp("/", 14.0), _sp("(2)", 20.0)],
+        bbox=(0.0, 94.0, 40.0, 112.0),
+    )
     assert _equation_latex(ln) == "\\frac{10}{(2)}"
 
 
@@ -1788,12 +1933,23 @@ def test_trailing_script_binds_to_group() -> None:
     from learning_platform.pipeline.document.models import Line, Span
 
     def _sp(text, x0, y0=100.0, x1=None, y1=112.0, size=10.8, role="none"):
-        return Span(text=text, bbox=(x0, y0, x0 + (x1 or 8.0), y1),
-                    size=size, font="Calibri", script_role=role)
+        return Span(
+            text=text,
+            bbox=(x0, y0, x0 + (x1 or 8.0), y1),
+            size=size,
+            font="Calibri",
+            script_role=role,
+        )
 
-    ln = Line(spans=[_sp("M", 0.0), _sp("g", 6.0), _sp("(OH)", 11.0),
-                     _sp("2", 20.0, y0=106.0, y1=118.0, size=7.0, role="sub")],
-              bbox=(0.0, 100.0, 60.0, 118.0))
+    ln = Line(
+        spans=[
+            _sp("M", 0.0),
+            _sp("g", 6.0),
+            _sp("(OH)", 11.0),
+            _sp("2", 20.0, y0=106.0, y1=118.0, size=7.0, role="sub"),
+        ],
+        bbox=(0.0, 100.0, 60.0, 118.0),
+    )
     assert "(OH)_{2}" in _equation_latex(ln)
 
 
@@ -1803,9 +1959,17 @@ def test_prose_glued_paren_stays_literal() -> None:
     from learning_platform.pipeline.document.emit import _equation_latex
     from learning_platform.pipeline.document.models import Line, Span
 
-    ln = Line(spans=[Span(text=".  (Remember that ", bbox=(0.0, 100.0, 60.0, 112.0),
-                          size=10.8, font="Calibri")],
-              bbox=(0.0, 100.0, 60.0, 112.0))
+    ln = Line(
+        spans=[
+            Span(
+                text=".  (Remember that ",
+                bbox=(0.0, 100.0, 60.0, 112.0),
+                size=10.8,
+                font="Calibri",
+            )
+        ],
+        bbox=(0.0, 100.0, 60.0, 112.0),
+    )
     latex = _equation_latex(ln)
     assert "(Remember that" in latex
     assert "Rememberthat" not in latex
@@ -1819,8 +1983,7 @@ def test_bar_side_admits_padded_base_and_keeps_subscript() -> None:
     from learning_platform.pipeline.document.models import Line, Span
 
     def _sp(text, x0, y0, x1, y1, size=10.0, role="none", font="Calibri"):
-        return Span(text=text, bbox=(x0, y0, x1, y1), size=size, font=font,
-                    script_role=role)
+        return Span(text=text, bbox=(x0, y0, x1, y1), size=size, font=font, script_role=role)
 
     ln = Line(
         spans=[
@@ -1844,8 +2007,7 @@ def test_same_box_slash_debris_consumed() -> None:
     from learning_platform.pipeline.document.models import Line, Span
 
     def _sp(text, x0, y0, x1, y1, size=10.0, role="none", font="Calibri"):
-        return Span(text=text, bbox=(x0, y0, x1, y1), size=size, font=font,
-                    script_role=role)
+        return Span(text=text, bbox=(x0, y0, x1, y1), size=size, font=font, script_role=role)
 
     ln = Line(
         spans=[
@@ -1877,20 +2039,33 @@ def test_compound_unit_hyphen_stays_joined() -> None:
     from learning_platform.pipeline.document.models import Line, Span
 
     def _sp(text, x0, y0=100.0, x1=None, y1=112.0, size=10.0, role="none"):
-        return Span(text=text, bbox=(x0, y0, x0 + (x1 if x1 is not None else 7.0), y1),
-                    size=size, font="Calibri", script_role=role)
+        return Span(
+            text=text,
+            bbox=(x0, y0, x0 + (x1 if x1 is not None else 7.0), y1),
+            size=size,
+            font="Calibri",
+            script_role=role,
+        )
 
-    ln = Line(spans=[_sp("N", 0.0, x1=6.0), _sp("-", 6.5, x1=3.0),
-                     _sp("m", 10.0, x1=6.0),
-                     _sp("/", 20.0), _sp("sec", 27.0, x1=18.0)],
-              bbox=(0.0, 100.0, 60.0, 112.0))
+    ln = Line(
+        spans=[
+            _sp("N", 0.0, x1=6.0),
+            _sp("-", 6.5, x1=3.0),
+            _sp("m", 10.0, x1=6.0),
+            _sp("/", 20.0),
+            _sp("sec", 27.0, x1=18.0),
+        ],
+        bbox=(0.0, 100.0, 60.0, 112.0),
+    )
     latex = _equation_latex(ln)
     assert "N-m" in latex and "N - m" not in latex
 
     # Stacked under a bar, the joined unit forms the side whole.
     ln = Line(
         spans=[
-            _sp("N", 0.0), _sp("-", 7.5), _sp("m", 12.5),
+            _sp("N", 0.0),
+            _sp("-", 7.5),
+            _sp("m", 12.5),
             _sp("sec", 5.0, y0=118.0, y1=130.0),
         ],
         bbox=(0.0, 100.0, 40.0, 130.0),
@@ -1899,9 +2074,10 @@ def test_compound_unit_hyphen_stays_joined() -> None:
     assert _equation_latex(ln) == "\\frac{N-m}{\\sec}"
 
     # Spaced minuses never fuse: subtraction stays subtraction.
-    ln = Line(spans=[_sp("a", 0.0), _sp("-", 12.0), _sp("b", 24.0),
-                     _sp("=", 36.0), _sp("c", 48.0)],
-              bbox=(0.0, 100.0, 60.0, 112.0))
+    ln = Line(
+        spans=[_sp("a", 0.0), _sp("-", 12.0), _sp("b", 24.0), _sp("=", 36.0), _sp("c", 48.0)],
+        bbox=(0.0, 100.0, 60.0, 112.0),
+    )
     assert _equation_latex(ln) == "a - b = c"
 
 
@@ -1912,8 +2088,7 @@ def test_bar_side_leaves_subscript_to_base() -> None:
     from learning_platform.pipeline.document.models import Line, Span
 
     def _sp(text, x0, y0, x1, y1, size=10.0, role="none", font="Calibri"):
-        return Span(text=text, bbox=(x0, y0, x1, y1), size=size, font=font,
-                    script_role=role)
+        return Span(text=text, bbox=(x0, y0, x1, y1), size=size, font=font, script_role=role)
 
     ln = Line(
         spans=[
@@ -1977,8 +2152,7 @@ def test_emit_list_preserves_sublevels() -> None:
         nodes = emit_nodes(layout)
     finally:
         doc.close()
-    items = [it for n in nodes if n["content"]["type"] == "list"
-             for it in n["content"]["items"]]
+    items = [it for n in nodes if n["content"]["type"] == "list" for it in n["content"]["items"]]
     by_text = {it["text"]["runs"][0]["text"]: it["metadata"].get("level") for it in items}
     assert by_text.get("parent one") == 0
     assert by_text.get("child a") == 1
@@ -2062,16 +2236,29 @@ def test_attach_book_saves_document_before_book() -> None:
         Span,
     )
     from learning_platform.pipeline.document.structure import attach_book
+
     layout = PageLayout(
         page_no=1,
         width=612.0,
         height=792.0,
-        columns=[Column(x0=0.0, x1=612.0, blocks=[
-            Block(kind=BlockKind.PROSE, bbox=(72.0, 72.0, 300.0, 90.0), lines=[
-                Line(spans=[Span(text="Hello world", bbox=(72.0, 72.0, 200.0, 86.0))],
-                     bbox=(72.0, 72.0, 200.0, 86.0)),
-            ]),
-        ])],
+        columns=[
+            Column(
+                x0=0.0,
+                x1=612.0,
+                blocks=[
+                    Block(
+                        kind=BlockKind.PROSE,
+                        bbox=(72.0, 72.0, 300.0, 90.0),
+                        lines=[
+                            Line(
+                                spans=[Span(text="Hello world", bbox=(72.0, 72.0, 200.0, 86.0))],
+                                bbox=(72.0, 72.0, 200.0, 86.0),
+                            ),
+                        ],
+                    ),
+                ],
+            )
+        ],
     )
     calls: list[str] = []
     saved_documents: list[object] = []
@@ -2103,9 +2290,7 @@ def test_attach_book_saves_document_before_book() -> None:
         doc_repo_cls.return_value.save_document = fake_save_document
         book_repo_cls.return_value.save_book = fake_save_book
         session = SimpleNamespace(commit=AsyncMock())
-        result = asyncio.run(
-            attach_book(session, uuid4(), uuid4(), [layout], "/tmp/x.pdf")
-        )
+        result = asyncio.run(attach_book(session, uuid4(), uuid4(), [layout], "/tmp/x.pdf"))
 
     assert result == 1
     assert calls.index("save_document") < calls.index("save_book")
@@ -2167,6 +2352,7 @@ def test_attach_book_certifies_repository_page_evidence(tmp_path) -> None:
     from unittest.mock import AsyncMock, patch
     from uuid import uuid4
 
+    from learning_platform.pipeline.document.completeness import verify_completeness
     from learning_platform.pipeline.document.extraction import (
         CoordinateSystem,
         PageExtraction,
@@ -2181,10 +2367,12 @@ def test_attach_book_certifies_repository_page_evidence(tmp_path) -> None:
         Span,
     )
     from learning_platform.pipeline.document.structure import attach_book
-    from learning_platform.pipeline.document.completeness import verify_completeness
 
     coordinates = CoordinateSystem(
-        name="test", origin="top-left", axis_y="down", unit="point",
+        name="test",
+        origin="top-left",
+        axis_y="down",
+        unit="point",
     )
     page = PageExtraction(
         document_id="doc-1",
@@ -2214,18 +2402,24 @@ def test_attach_book_certifies_repository_page_evidence(tmp_path) -> None:
         page_no=1,
         width=100.0,
         height=100.0,
-        columns=[Column(
-            x0=0.0,
-            x1=100.0,
-            blocks=[Block(
-                kind=BlockKind.PROSE,
-                bbox=(10.0, 10.0, 80.0, 25.0),
-                lines=[Line(
-                    spans=[Span(text="source", bbox=(10.0, 10.0, 50.0, 22.0))],
-                    bbox=(10.0, 10.0, 50.0, 22.0),
-                )],
-            )],
-        )],
+        columns=[
+            Column(
+                x0=0.0,
+                x1=100.0,
+                blocks=[
+                    Block(
+                        kind=BlockKind.PROSE,
+                        bbox=(10.0, 10.0, 80.0, 25.0),
+                        lines=[
+                            Line(
+                                spans=[Span(text="source", bbox=(10.0, 10.0, 50.0, 22.0))],
+                                bbox=(10.0, 10.0, 50.0, 22.0),
+                            )
+                        ],
+                    )
+                ],
+            )
+        ],
     )
     saved_documents: list[object] = []
 
@@ -2263,17 +2457,16 @@ def test_attach_book_certifies_repository_page_evidence(tmp_path) -> None:
         book_repo_cls.return_value.save_book = fake_save_book
         page_repo_cls.return_value.find_by_process = AsyncMock(return_value=[page_row])
         session = SimpleNamespace(commit=AsyncMock())
-        result = asyncio.run(
-            attach_book(session, uuid4(), uuid4(), [layout], str(source_path))
-        )
+        result = asyncio.run(attach_book(session, uuid4(), uuid4(), [layout], str(source_path)))
 
     assert result == 1
     assert saved_documents[0].metadata.extraction.page_count == 1
     assert saved_documents[0].metadata.extraction.completeness_report_id
     assert saved_documents[0].metadata.extraction.certification_status == "unavailable"
-    assert saved_documents[0].metadata.extraction.completeness_report[
-        "certification_status"
-    ] == "unavailable"
+    assert (
+        saved_documents[0].metadata.extraction.completeness_report["certification_status"]
+        == "unavailable"
+    )
     call_kwargs = completeness_mock.call_args.kwargs
     # This fixture intentionally contains no captured text-run evidence; the
     # production seam must still pass the authoritative (possibly empty)
@@ -2284,12 +2477,14 @@ def test_attach_book_certifies_repository_page_evidence(tmp_path) -> None:
 
 # ── D1 PUA hygiene: private-use codepoints never served raw ──
 
-def _line_with(text: str, font: str = "Calibri", size: float = 11.0,
-               x0: float = 144.0, y0: float = 100.0) -> "object":
+
+def _line_with(
+    text: str, font: str = "Calibri", size: float = 11.0, x0: float = 144.0, y0: float = 100.0
+) -> object:
     from learning_platform.pipeline.document.models import Line, Span
+
     return Line(
-        spans=[Span(text=text, bbox=(x0, y0, x0 + 100.0, y0 + 12.0),
-                    size=size, font=font)],
+        spans=[Span(text=text, bbox=(x0, y0, x0 + 100.0, y0 + 12.0), size=size, font=font)],
         bbox=(x0, y0, x0 + 100.0, y0 + 12.0),
     )
 
@@ -2314,9 +2509,9 @@ def test_pua_hygiene_symbol_decodes_text_drops() -> None:
 def test_segment_never_emits_raw_pua() -> None:
     import fitz
 
+    from learning_platform.pipeline.document.emit import emit_nodes
     from learning_platform.pipeline.document.resolve import resolve_page
     from learning_platform.pipeline.document.segment import segment_page
-    from learning_platform.pipeline.document.emit import emit_nodes
 
     doc = fitz.open()
     page = doc.new_page(width=612, height=792)
@@ -2342,6 +2537,7 @@ def test_classify_bullet_never_marks_pua() -> None:
 
 
 # ── D2 font-aware bullets + indent subordination ──
+
 
 def test_indent_subordination_same_glyph() -> None:
     from learning_platform.pipeline.document.segment import _fix_indent_subordination
@@ -2369,9 +2565,13 @@ def test_fully_indented_list_keeps_levels() -> None:
 
 # ── D3 list-item discipline: heads never become item 0 ──
 
+
 def test_enforce_list_heads_splits_prose_head() -> None:
     from learning_platform.pipeline.document.models import (
-        Block, BlockKind, Column, PageLayout,
+        Block,
+        BlockKind,
+        Column,
+        PageLayout,
     )
     from learning_platform.pipeline.document.resolve import _enforce_list_heads
 
@@ -2380,10 +2580,12 @@ def test_enforce_list_heads_splits_prose_head() -> None:
     b1.bullet = "bullet"
     b2 = _line_with("- second bullet")
     b2.bullet = "bullet"
-    block = Block(kind=BlockKind.BULLET_LIST, lines=[head, b1, b2],
-                  bbox=(144.0, 100.0, 500.0, 140.0))
-    layout = PageLayout(page_no=1, width=612.0, height=792.0,
-                        columns=[Column(x0=0.0, x1=612.0, blocks=[block])])
+    block = Block(
+        kind=BlockKind.BULLET_LIST, lines=[head, b1, b2], bbox=(144.0, 100.0, 500.0, 140.0)
+    )
+    layout = PageLayout(
+        page_no=1, width=612.0, height=792.0, columns=[Column(x0=0.0, x1=612.0, blocks=[block])]
+    )
     _enforce_list_heads(layout)
     kinds = [b.kind for b in layout.columns[0].blocks]
     assert kinds == [BlockKind.PROSE, BlockKind.BULLET_LIST]
@@ -2392,21 +2594,27 @@ def test_enforce_list_heads_splits_prose_head() -> None:
 
 def test_bulletless_list_becomes_prose() -> None:
     from learning_platform.pipeline.document.models import (
-        Block, BlockKind, Column, PageLayout,
+        Block,
+        BlockKind,
+        Column,
+        PageLayout,
     )
     from learning_platform.pipeline.document.resolve import _enforce_list_heads
 
-    block = Block(kind=BlockKind.BULLET_LIST,
-                  lines=[_line_with("plain paragraph one"),
-                         _line_with("plain paragraph two")],
-                  bbox=(144.0, 100.0, 500.0, 130.0))
-    layout = PageLayout(page_no=1, width=612.0, height=792.0,
-                        columns=[Column(x0=0.0, x1=612.0, blocks=[block])])
+    block = Block(
+        kind=BlockKind.BULLET_LIST,
+        lines=[_line_with("plain paragraph one"), _line_with("plain paragraph two")],
+        bbox=(144.0, 100.0, 500.0, 130.0),
+    )
+    layout = PageLayout(
+        page_no=1, width=612.0, height=792.0, columns=[Column(x0=0.0, x1=612.0, blocks=[block])]
+    )
     _enforce_list_heads(layout)
     assert layout.columns[0].blocks[0].kind == BlockKind.PROSE
 
 
 # ── D4 break/merge evidence ──
+
 
 def test_stub_lines_break_blocks() -> None:
     # ORDER-DEPENDENT (6.3, pre-existing, accepted red): builds a synthetic
@@ -2421,7 +2629,6 @@ def test_stub_lines_break_blocks() -> None:
     # ever warranted, is keying the cache by document, not silencing this.
     import fitz
 
-    from learning_platform.pipeline.document.models import BlockKind
     from learning_platform.pipeline.document.segment import segment_page
 
     doc = fitz.open()
@@ -2433,14 +2640,12 @@ def test_stub_lines_break_blocks() -> None:
         layout = segment_page(page)
     finally:
         doc.close()
-    texts = [[ln.text.strip() for ln in b.lines]
-             for b in layout.blocks_in_order() if b.lines]
+    texts = [[ln.text.strip() for ln in b.lines] for b in layout.blocks_in_order() if b.lines]
     details = [t for grp in texts for t in grp if t == "Details"]
     body = [t for grp in texts for t in grp if t.startswith("Body paragraph")]
     assert details and body
     # Stub and body must not share a block despite same x0/size.
-    assert not any("Details" in grp and any("Body paragraph" in t for t in grp)
-                   for grp in texts)
+    assert not any("Details" in grp and any("Body paragraph" in t for t in grp) for grp in texts)
 
 
 def test_heading_merge_requires_evidence() -> None:
@@ -2487,6 +2692,7 @@ def test_identical_headings_dedupe() -> None:
 
 # ── D5 math integrity ──
 
+
 def test_bogus_equations_demoted() -> None:
     from learning_platform.pipeline.document.resolve import _has_operands_both_sides
 
@@ -2512,15 +2718,15 @@ def test_operator_led_line_flagged_math() -> None:
         layout = detect_page(segment_page(page), page)
     finally:
         doc.close()
-    flagged = [ln.text.strip() for b in layout.blocks_in_order() for ln in b.lines
-               if ln.is_display_math]
+    flagged = [
+        ln.text.strip() for b in layout.blocks_in_order() for ln in b.lines if ln.is_display_math
+    ]
     assert any("+ 0.4444" in t for t in flagged)
     assert not any("plain body" in t for t in flagged)
 
 
 def test_stacked_fraction_pair_merges() -> None:
     from learning_platform.pipeline.document import detect as D
-    from learning_platform.pipeline.document.models import Block, BlockKind
 
     top = _line_with("m", size=7.3, x0=274.0, y0=372.0)
     top.bbox = (274.0, 372.0, 280.0, 379.0)
@@ -2537,32 +2743,42 @@ def test_stacked_fraction_pair_merges() -> None:
 
 # ── D6 label/flow exclusivity ──
 
+
 def test_label_flow_exclusivity_consumes_dupes() -> None:
     from learning_platform.pipeline.document.models import (
-        Block, BlockKind, Column, FigureLabel, PageLayout,
+        Block,
+        BlockKind,
+        Column,
+        FigureLabel,
+        PageLayout,
     )
     from learning_platform.pipeline.document.resolve import _dedupe_label_flow
 
-    fig = Block(kind=BlockKind.FIGURE, bbox=(190.0, 415.0, 280.0, 484.0),
-                labels=[FigureLabel(text="direction: “to the",
-                                     bbox=(197.0, 447.0, 277.0, 458.0),
-                                     overlap=1.0)])
+    fig = Block(
+        kind=BlockKind.FIGURE,
+        bbox=(190.0, 415.0, 280.0, 484.0),
+        labels=[
+            FigureLabel(text="direction: “to the", bbox=(197.0, 447.0, 277.0, 458.0), overlap=1.0)
+        ],
+    )
     dup = _line_with("direction: “to the left”,", x0=289.0, y0=447.0)
     dup.bbox = (289.0, 447.0, 393.0, 458.0)
-    body = _line_with("The negative of a vector has the same magnitude",
-                      x0=144.0, y0=489.0)
+    body = _line_with("The negative of a vector has the same magnitude", x0=144.0, y0=489.0)
     body.bbox = (144.0, 489.0, 489.0, 500.0)
-    flow = Block(kind=BlockKind.PROSE, lines=[dup, body],
-                 bbox=(144.0, 447.0, 489.0, 500.0))
-    layout = PageLayout(page_no=2, width=612.0, height=792.0,
-                        columns=[Column(x0=0.0, x1=612.0,
-                                        blocks=[fig, flow])])
+    flow = Block(kind=BlockKind.PROSE, lines=[dup, body], bbox=(144.0, 447.0, 489.0, 500.0))
+    layout = PageLayout(
+        page_no=2,
+        width=612.0,
+        height=792.0,
+        columns=[Column(x0=0.0, x1=612.0, blocks=[fig, flow])],
+    )
     _dedupe_label_flow(layout)
     remaining = [ln.text.strip() for ln in flow.lines]
     assert remaining == ["The negative of a vector has the same magnitude"]
 
 
 # ── D7 rail detection ──
+
 
 def test_rail_band_dropped() -> None:
     import fitz
@@ -2588,33 +2804,41 @@ def test_rail_band_dropped() -> None:
 
 # ── D9 fidelity checks fire on structural damage ──
 
-def _page_view_with(blocks: "list[list[tuple[str, tuple]]]"):
+
+def _page_view_with(blocks: list[list[tuple[str, tuple]]]):
     """Synthetic PageView: blocks = [[(kind, bbox), ...], ...]."""
     from learning_platform.verification.ground_truth import PageView, Region
 
     view = PageView(page_no=1, width=612.0, height=792.0)
     for bi, lines in enumerate(blocks):
         for kind, bbox, text in lines:
-            view.regions.append(Region(kind=kind, bbox=bbox, text=text,
-                                       extra={"block": bi}))
+            view.regions.append(Region(kind=kind, bbox=bbox, text=text, extra={"block": bi}))
     return view
 
 
 def _para_node(text: str, bbox: tuple) -> dict:
-    return {"content": {"type": "paragraph", "text": {"runs": [{"text": text}]}},
-            "page": 1, "bbox": {"x": bbox[0], "y": bbox[1],
-                                 "width": bbox[2] - bbox[0],
-                                 "height": bbox[3] - bbox[1]},
-            "metadata": {}}
+    return {
+        "content": {"type": "paragraph", "text": {"runs": [{"text": text}]}},
+        "page": 1,
+        "bbox": {
+            "x": bbox[0],
+            "y": bbox[1],
+            "width": bbox[2] - bbox[0],
+            "height": bbox[3] - bbox[1],
+        },
+        "metadata": {},
+    }
 
 
 def test_check_fusion_fires_on_merged_paragraphs() -> None:
     from learning_platform.verification import checks as C
 
-    view = _page_view_with([
-        [("prose-line", (144.0, 100.0, 500.0, 113.0), "first paragraph here today")],
-        [("prose-line", (144.0, 200.0, 500.0, 213.0), "second paragraph here today")],
-    ])
+    view = _page_view_with(
+        [
+            [("prose-line", (144.0, 100.0, 500.0, 113.0), "first paragraph here today")],
+            [("prose-line", (144.0, 200.0, 500.0, 213.0), "second paragraph here today")],
+        ]
+    )
     fused = _para_node("first paragraph second paragraph", (144.0, 100.0, 500.0, 213.0))
     r = C.check_fusion([fused], 1, view, dict(C.DEFAULT_THRESHOLDS))
     assert r.status == "fail"
@@ -2627,11 +2851,23 @@ def test_check_fusion_fires_on_merged_paragraphs() -> None:
 def test_check_shatter_fires_on_scattered_block() -> None:
     from learning_platform.verification import checks as C
 
-    view = _page_view_with([
-        [("prose-line", (144.0, 100.0, 500.0, 113.0), "alpha beta gamma delta epsilon zeta eta theta"),
-         ("prose-line", (144.0, 114.0, 500.0, 127.0), "iota kappa lambda mu nu xi omicron pi"),
-         ("prose-line", (144.0, 128.0, 500.0, 141.0), "rho sigma tau upsilon phi chi psi")],
-    ])
+    view = _page_view_with(
+        [
+            [
+                (
+                    "prose-line",
+                    (144.0, 100.0, 500.0, 113.0),
+                    "alpha beta gamma delta epsilon zeta eta theta",
+                ),
+                (
+                    "prose-line",
+                    (144.0, 114.0, 500.0, 127.0),
+                    "iota kappa lambda mu nu xi omicron pi",
+                ),
+                ("prose-line", (144.0, 128.0, 500.0, 141.0), "rho sigma tau upsilon phi chi psi"),
+            ],
+        ]
+    )
     nodes = [
         _para_node("alpha beta gamma delta epsilon zeta eta theta", (144.0, 100.0, 500.0, 113.0)),
         _para_node("iota kappa lambda mu nu xi omicron pi", (144.0, 114.0, 500.0, 127.0)),
@@ -2639,8 +2875,10 @@ def test_check_shatter_fires_on_scattered_block() -> None:
     ]
     r = C.check_shatter(nodes, 1, view, dict(C.DEFAULT_THRESHOLDS))
     assert r.status == "fail"
-    whole = _para_node("alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi psi",
-                        (144.0, 100.0, 500.0, 141.0))
+    whole = _para_node(
+        "alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi psi",
+        (144.0, 100.0, 500.0, 141.0),
+    )
     r = C.check_shatter([whole], 1, view, dict(C.DEFAULT_THRESHOLDS))
     assert r.status == "pass"
 
@@ -2650,13 +2888,23 @@ def test_check_list_legitimacy_flags_prose_list() -> None:
     from learning_platform.verification.ground_truth import PageView, Region
 
     view = PageView(page_no=1, width=612.0, height=792.0)
-    view.regions.append(Region(kind="prose-line", bbox=(144.0, 100.0, 500.0, 113.0),
-                               text="A plain paragraph with no bullets at all",
-                               extra={"block": 0}))
-    bad_list = {"content": {"type": "list", "items": [
-        {"text": {"runs": [{"text": "A plain paragraph with no bullets at all"}]}}]},
-        "page": 1, "bbox": {"x": 144.0, "y": 100.0, "width": 356.0, "height": 13.0},
-        "metadata": {}}
+    view.regions.append(
+        Region(
+            kind="prose-line",
+            bbox=(144.0, 100.0, 500.0, 113.0),
+            text="A plain paragraph with no bullets at all",
+            extra={"block": 0},
+        )
+    )
+    bad_list = {
+        "content": {
+            "type": "list",
+            "items": [{"text": {"runs": [{"text": "A plain paragraph with no bullets at all"}]}}],
+        },
+        "page": 1,
+        "bbox": {"x": 144.0, "y": 100.0, "width": 356.0, "height": 13.0},
+        "metadata": {},
+    }
     r = C.check_list_legitimacy([bad_list], 1, view, dict(C.DEFAULT_THRESHOLDS))
     assert r.status == "fail"
 
@@ -2666,14 +2914,23 @@ def test_check_cross_type_flags_label_flow_dup() -> None:
     from learning_platform.verification.ground_truth import PageView
 
     view = PageView(page_no=1, width=612.0, height=792.0)
-    fig = {"content": {"type": "figure", "metadata": {"figure_labels": ["magnitude 10"]}},
-           "page": 1, "bbox": {"x": 190.0, "y": 400.0, "width": 90.0, "height": 70.0},
-           "metadata": {"figure_labels": ["magnitude 10"]}}
+    fig = {
+        "content": {"type": "figure", "metadata": {"figure_labels": ["magnitude 10"]}},
+        "page": 1,
+        "bbox": {"x": 190.0, "y": 400.0, "width": 90.0, "height": 70.0},
+        "metadata": {"figure_labels": ["magnitude 10"]},
+    }
     # Note: figure_labels live in content.metadata per _node_text; mirror that.
-    fig = {"content": {"type": "figure", "caption_text": "",
-                       "metadata": {"figure_labels": ["magnitude 10"]}},
-           "page": 1, "bbox": {"x": 190.0, "y": 400.0, "width": 90.0, "height": 70.0},
-           "metadata": {}}
+    fig = {
+        "content": {
+            "type": "figure",
+            "caption_text": "",
+            "metadata": {"figure_labels": ["magnitude 10"]},
+        },
+        "page": 1,
+        "bbox": {"x": 190.0, "y": 400.0, "width": 90.0, "height": 70.0},
+        "metadata": {},
+    }
     dup = _para_node("magnitude 10", (190.0, 405.0, 280.0, 418.0))
     r = C.check_cross_type_duplicates([fig, dup], 1, view, dict(C.DEFAULT_THRESHOLDS))
     assert r.status == "fail"
@@ -2731,10 +2988,14 @@ def _span(text, x0, y0, x1, y1, size=12.0, shift=0.0, math=False):
     from learning_platform.pipeline.document.models import Detector, Span, SpanProvenance
 
     return Span(
-        text=text, bbox=(x0, y0, x1, y1), size=size, baseline_shift=shift,
+        text=text,
+        bbox=(x0, y0, x1, y1),
+        size=size,
+        baseline_shift=shift,
         font="vecmath" if math else "body",
         provenance=SpanProvenance(
-            detector=Detector.MATH if math else Detector.PYMUPDF, confidence=0.7,
+            detector=Detector.MATH if math else Detector.PYMUPDF,
+            confidence=0.7,
         ),
     )
 
@@ -2742,22 +3003,28 @@ def _span(text, x0, y0, x1, y1, size=12.0, shift=0.0, math=False):
 def _line(spans, bullet="none", math=False):
     from learning_platform.pipeline.document.models import Line
 
-    x0 = min(s.bbox[0] for s in spans); y0 = min(s.bbox[1] for s in spans)
-    x1 = max(s.bbox[2] for s in spans); y1 = max(s.bbox[3] for s in spans)
-    return Line(spans=list(spans), bbox=(x0, y0, x1, y1),
-                bullet=bullet, is_display_math=math)
+    x0 = min(s.bbox[0] for s in spans)
+    y0 = min(s.bbox[1] for s in spans)
+    x1 = max(s.bbox[2] for s in spans)
+    y1 = max(s.bbox[3] for s in spans)
+    return Line(spans=list(spans), bbox=(x0, y0, x1, y1), bullet=bullet, is_display_math=math)
 
 
 def _layout_with(block_lines):
-    from learning_platform.pipeline.document.models import Block, BlockKind, Column, PageLayout
+    from learning_platform.pipeline.document.models import Block, Column, PageLayout
 
     blocks = []
     for kind, lines in block_lines:
-        box = [min(l.bbox[0] for l in lines), min(l.bbox[1] for l in lines),
-               max(l.bbox[2] for l in lines), max(l.bbox[3] for l in lines)]
+        box = [
+            min(l.bbox[0] for l in lines),
+            min(l.bbox[1] for l in lines),
+            max(l.bbox[2] for l in lines),
+            max(l.bbox[3] for l in lines),
+        ]
         blocks.append(Block(kind=kind, lines=list(lines), bbox=tuple(box)))
-    return PageLayout(page_no=1, width=612.0, height=792.0,
-                      columns=[Column(x0=0.0, x1=612.0, blocks=blocks)])
+    return PageLayout(
+        page_no=1, width=612.0, height=792.0, columns=[Column(x0=0.0, x1=612.0, blocks=blocks)]
+    )
 
 
 def test_inline_fragments_join_sentence() -> None:
@@ -2768,9 +3035,9 @@ def test_inline_fragments_join_sentence() -> None:
     host = _line([_span("implies that F", 144.0, 590.0, 330.0, 602.0)])
     sub = _line([_span("b", 331.0, 596.0, 336.0, 602.0, size=8.0, shift=-4.0)])
     word = _line([_span("notes", 144.0, 620.0, 180.0, 632.0)])
-    layout = _layout_with([(BlockKind.PROSE, [host]),
-                           (BlockKind.PROSE, [sub]),
-                           (BlockKind.PROSE, [word])])
+    layout = _layout_with(
+        [(BlockKind.PROSE, [host]), (BlockKind.PROSE, [sub]), (BlockKind.PROSE, [word])]
+    )
     _join_inline_fragments(layout)
     body = [b for b in layout.columns[0].blocks if b.lines]
     assert len(body) == 2  # host+sub fused, plain word untouched
@@ -2786,8 +3053,7 @@ def test_inline_fragments_ignore_bullets() -> None:
 
     marker = _line([_span("• v", 108.0, 381.0, 140.0, 393.0)], bullet="bullet")
     flow = _line([_span("final velocities", 150.0, 381.0, 260.0, 393.0)])
-    layout = _layout_with([(BlockKind.PROSE, [marker]),
-                           (BlockKind.PROSE, [flow])])
+    layout = _layout_with([(BlockKind.PROSE, [marker]), (BlockKind.PROSE, [flow])])
     _join_inline_fragments(layout)
     assert sum(len(b.lines) for b in layout.columns[0].blocks) == 2
 
@@ -2797,8 +3063,12 @@ def test_paragraph_emit_carries_span_runs() -> None:
     from learning_platform.pipeline.document.emit import _block_runs, emit_nodes
     from learning_platform.pipeline.document.models import BlockKind
 
-    host = _line([_span("implies that F", 144.0, 590.0, 330.0, 602.0),
-                  _span("b", 331.0, 596.0, 336.0, 602.0, size=8.0, shift=-4.0, math=True)])
+    host = _line(
+        [
+            _span("implies that F", 144.0, 590.0, 330.0, 602.0),
+            _span("b", 331.0, 596.0, 336.0, 602.0, size=8.0, shift=-4.0, math=True),
+        ]
+    )
     layout = _layout_with([(BlockKind.PROSE, [host])])
     runs = _block_runs(layout.columns[0].blocks[0])
     assert len(runs) == 2  # body run + styled sub run, not one flat string
@@ -2845,8 +3115,9 @@ def test_resolve_splits_term_heads_and_rejoins_code_wraps() -> None:
     tier = [b for b in blocks if any("Tier 2 Vocabulary" in ln.text for ln in b.lines)]
     assert len(tier) == 1 and tier[0].kind == BlockKind.PROSE
     lists = [b for b in blocks if b.kind == BlockKind.BULLET_LIST]
-    assert all("Tier 2" not in ln.text and "Mastery" not in ln.text
-               for b in lists for ln in b.lines)
+    assert all(
+        "Tier 2" not in ln.text and "Mastery" not in ln.text for b in lists for ln in b.lines
+    )
 
 
 def test_span_color_is_display_only() -> None:
@@ -2874,7 +3145,9 @@ def test_span_color_is_display_only() -> None:
     assert "#FF0000" in colors and "#000000" in colors
     # Emit carries color into run styles without splitting/coalescing changes.
     runs = emit_mod._block_runs(layout.columns[0].blocks[0])
-    styled = [r for r in runs if isinstance(r, dict) and r.get("style", {}).get("font", {}).get("color")]
+    styled = [
+        r for r in runs if isinstance(r, dict) and r.get("style", {}).get("font", {}).get("color")
+    ]
     assert any(r["style"]["font"]["color"] == "#FF0000" for r in styled)
 
 
@@ -2882,10 +3155,7 @@ def _math_line_for_emit(specs):
     """Build a Line of Pass-0-marked spans from (text, bbox, size, role)."""
     from learning_platform.pipeline.document.models import Line, Span
 
-    spans = [
-        Span(text=t, bbox=b, size=s, script_role=r)
-        for t, b, s, r in specs
-    ]
+    spans = [Span(text=t, bbox=b, size=s, script_role=r) for t, b, s, r in specs]
     xs0 = min(s.bbox[0] for s in spans)
     ys0 = min(s.bbox[1] for s in spans)
     xs1 = max(s.bbox[2] for s in spans)
@@ -2909,11 +3179,13 @@ def test_emit_script_cluster_not_fraction_on_math_alpha_base() -> None:
     base = "\U0001d48e\U0001d497"  # math-alpha 'mv', as extracted live
     assert all(ch.isalnum() for ch in base)
     assert not re.search(r"[A-Za-z0-9]", base)  # ASCII class is blind to it
-    ln = _math_line_for_emit([
-        (base, (193.27, 216.8, 211.51, 228.81), 12.0, "none"),
-        ("f", (211.54, 222.49, 216.27, 230.89), 8.4, "sub"),
-        ("2", (211.54, 214.81, 216.56, 223.21), 8.4, "super"),
-    ])
+    ln = _math_line_for_emit(
+        [
+            (base, (193.27, 216.8, 211.51, 228.81), 12.0, "none"),
+            ("f", (211.54, 222.49, 216.27, 230.89), 8.4, "sub"),
+            ("2", (211.54, 214.81, 216.56, 223.21), 8.4, "super"),
+        ]
+    )
     latex = emit_mod._equation_latex(ln)
     assert "\\frac" not in latex
     assert "_{" in latex and "}^{" in latex
@@ -2928,11 +3200,13 @@ def test_emit_genuine_stacked_half_stays_fraction() -> None:
     """
     from learning_platform.pipeline.document import emit as emit_mod
 
-    ln = _math_line_for_emit([
-        ("K=", (306.1, 166.4, 327.6, 178.4), 12.0, "none"),
-        ("1", (330.9, 162.2, 335.9, 170.6), 8.4, "super"),
-        ("2", (330.9, 175.2, 335.9, 183.6), 8.4, "sub"),
-    ])
+    ln = _math_line_for_emit(
+        [
+            ("K=", (306.1, 166.4, 327.6, 178.4), 12.0, "none"),
+            ("1", (330.9, 162.2, 335.9, 170.6), 8.4, "super"),
+            ("2", (330.9, 175.2, 335.9, 183.6), 8.4, "sub"),
+        ]
+    )
     latex = emit_mod._equation_latex(ln)
     assert "\\frac{1}{2}" in latex
 
@@ -2948,8 +3222,7 @@ def _spans_page_with_rule(text_lines, rule_ys, width=612.0, height=792.0):
         page.insert_text((72.0, y), text, fontsize=size)
         y += 30.0
     for ry in rule_ys:
-        page.draw_line(fitz.Point(70.0, ry), fitz.Point(300.0, ry),
-                       color=(0, 0, 0), width=0.8)
+        page.draw_line(fitz.Point(70.0, ry), fitz.Point(300.0, ry), color=(0, 0, 0), width=0.8)
     return doc, page
 
 
@@ -2963,8 +3236,9 @@ def test_segment_marks_drawn_underline() -> None:
         layout = segment_page(page)
     finally:
         doc.close()
-    flagged = [s for b in layout.blocks_in_order() for ln in b.lines
-               for s in ln.spans if s.text.strip()]
+    flagged = [
+        s for b in layout.blocks_in_order() for ln in b.lines for s in ln.spans if s.text.strip()
+    ]
     assert flagged, "no spans extracted"
     assert any(s.is_underline for s in flagged), "underline rule not attributed"
     assert not any(s.is_strikethrough for s in flagged)
@@ -2980,8 +3254,9 @@ def test_segment_marks_drawn_strikethrough() -> None:
         layout = segment_page(page)
     finally:
         doc.close()
-    flagged = [s for b in layout.blocks_in_order() for ln in b.lines
-               for s in ln.spans if s.text.strip()]
+    flagged = [
+        s for b in layout.blocks_in_order() for ln in b.lines for s in ln.spans if s.text.strip()
+    ]
     assert flagged, "no spans extracted"
     assert any(s.is_strikethrough for s in flagged), "strike rule not attributed"
     assert not any(s.is_underline for s in flagged)
@@ -2992,10 +3267,8 @@ def test_segment_fraction_bar_is_not_decoration() -> None:
     from learning_platform.pipeline.document.models import Line, Span
     from learning_platform.pipeline.document.segment import _is_fraction_bar
 
-    sup = Span(text="1", bbox=(100.0, 100.0, 106.0, 108.0), size=8.0,
-               script_role="super")
-    sub = Span(text="2", bbox=(100.0, 110.0, 106.0, 118.0), size=8.0,
-               script_role="sub")
+    sup = Span(text="1", bbox=(100.0, 100.0, 106.0, 108.0), size=8.0, script_role="super")
+    sub = Span(text="2", bbox=(100.0, 110.0, 106.0, 118.0), size=8.0, script_role="sub")
     top = Line(spans=[sup], bbox=(100.0, 100.0, 106.0, 108.0))
     bot = Line(spans=[sub], bbox=(100.0, 110.0, 106.0, 118.0))
     assert _is_fraction_bar((98.0, 109.0, 108.0, 0.8), [top, bot])
@@ -3007,19 +3280,28 @@ def test_emit_carries_underline_strike_to_runs() -> None:
     from learning_platform.pipeline.document.models import Block, Line, Span
 
     def _ln(text, **kw):
-        return Line(spans=[Span(text=text, bbox=(0, 0, 50, 12), size=12.0,
-                                **kw)],
-                    bbox=(0, 0, 50, 12))
+        return Line(
+            spans=[Span(text=text, bbox=(0, 0, 50, 12), size=12.0, **kw)], bbox=(0, 0, 50, 12)
+        )
 
-    block = Block(lines=[
-        _ln("plain "),
-        _ln("under", is_underline=True),
-        _ln(" struck", is_strikethrough=True),
-    ], bbox=(0, 0, 50, 40))
-    fonts = [r.get("style", {}).get("font", {}) for r in emit_mod._block_runs(block)
-             if r.get("text", "").strip()]
-    by_text = {r.get("text", "").strip(): r.get("style", {}).get("font", {})
-               for r in emit_mod._block_runs(block) if r.get("text", "").strip()}
+    block = Block(
+        lines=[
+            _ln("plain "),
+            _ln("under", is_underline=True),
+            _ln(" struck", is_strikethrough=True),
+        ],
+        bbox=(0, 0, 50, 40),
+    )
+    fonts = [
+        r.get("style", {}).get("font", {})
+        for r in emit_mod._block_runs(block)
+        if r.get("text", "").strip()
+    ]
+    by_text = {
+        r.get("text", "").strip(): r.get("style", {}).get("font", {})
+        for r in emit_mod._block_runs(block)
+        if r.get("text", "").strip()
+    }
     assert by_text["plain"].get("is_underline") is False
     assert by_text["plain"].get("is_strikethrough") is False
     assert by_text["under"].get("is_underline") is True
@@ -3034,30 +3316,55 @@ def _k_row_pair():
     Math head line 'K=' + super '1'; prose payload line '2mv2' with
     Pass-0 sub/super marks. Same grid row, x-touching.
     """
-    from learning_platform.pipeline.document.models import Block, BlockKind, Column, Line, PageLayout, Span
+    from learning_platform.pipeline.document.models import (
+        Block,
+        BlockKind,
+        Column,
+        Line,
+        PageLayout,
+        Span,
+    )
 
     head = Line(
-        spans=[Span(text="K=", bbox=(306.1, 166.4, 330.0, 178.0), size=12.0),
-               Span(text="1", bbox=(330.9, 162.2, 336.0, 170.6), size=8.4,
-                    script_role="super")],
-        bbox=(306.1, 162.2, 336.0, 178.0), bullet="none",
-        is_display_math=True, grid_col=3, grid_row=8, keep_cluster=7)
+        spans=[
+            Span(text="K=", bbox=(306.1, 166.4, 330.0, 178.0), size=12.0),
+            Span(text="1", bbox=(330.9, 162.2, 336.0, 170.6), size=8.4, script_role="super"),
+        ],
+        bbox=(306.1, 162.2, 336.0, 178.0),
+        bullet="none",
+        is_display_math=True,
+        grid_col=3,
+        grid_row=8,
+        keep_cluster=7,
+    )
     frag = Line(
-        spans=[Span(text="2", bbox=(330.9, 175.2, 336.0, 183.6), size=8.4,
-                    script_role="sub"),
-               Span(text="mv", bbox=(338.1, 166.4, 356.0, 178.0), size=12.0),
-               Span(text="2", bbox=(356.3, 164.9, 361.0, 173.3), size=8.4,
-                    script_role="super")],
-        bbox=(330.9, 164.9, 361.0, 183.6), bullet="none",
-        is_display_math=False, grid_col=3, grid_row=8, keep_cluster=7)
+        spans=[
+            Span(text="2", bbox=(330.9, 175.2, 336.0, 183.6), size=8.4, script_role="sub"),
+            Span(text="mv", bbox=(338.1, 166.4, 356.0, 178.0), size=12.0),
+            Span(text="2", bbox=(356.3, 164.9, 361.0, 173.3), size=8.4, script_role="super"),
+        ],
+        bbox=(330.9, 164.9, 361.0, 183.6),
+        bullet="none",
+        is_display_math=False,
+        grid_col=3,
+        grid_row=8,
+        keep_cluster=7,
+    )
     layout = PageLayout(
-        page_no=11, width=612.0, height=792.0,
-        columns=[Column(x0=0.0, x1=612.0, blocks=[
-            Block(kind=BlockKind.PROSE, lines=[head],
-                  bbox=(306.1, 162.2, 336.0, 178.0)),
-            Block(kind=BlockKind.PROSE, lines=[frag],
-                  bbox=(330.9, 164.9, 361.0, 183.6)),
-        ])])
+        page_no=11,
+        width=612.0,
+        height=792.0,
+        columns=[
+            Column(
+                x0=0.0,
+                x1=612.0,
+                blocks=[
+                    Block(kind=BlockKind.PROSE, lines=[head], bbox=(306.1, 162.2, 336.0, 178.0)),
+                    Block(kind=BlockKind.PROSE, lines=[frag], bbox=(330.9, 164.9, 361.0, 183.6)),
+                ],
+            )
+        ],
+    )
     return layout, head, frag
 
 
@@ -3077,14 +3384,24 @@ def test_detect_flags_script_only_payload_line() -> None:
 
 def test_detect_script_flag_rejects_non_payloads() -> None:
     """Footnote '*', article 'a', and relation-bearing lines stay prose."""
-    from learning_platform.pipeline.document.models import Block, BlockKind, Column, Line, PageLayout, Span
     from learning_platform.pipeline.document import detect as detect_mod
+    from learning_platform.pipeline.document.models import (
+        Block,
+        BlockKind,
+        Column,
+        Line,
+        PageLayout,
+        Span,
+    )
 
     def _layout(spans):
         ln = Line(spans=spans, bbox=(0.0, 0.0, 50.0, 12.0), bullet="none")
-        return PageLayout(page_no=1, width=612.0, height=792.0,
-                          columns=[Column(x0=0.0, x1=612.0, blocks=[
-                              Block(kind=BlockKind.PROSE, lines=[ln])])]), ln
+        return PageLayout(
+            page_no=1,
+            width=612.0,
+            height=792.0,
+            columns=[Column(x0=0.0, x1=612.0, blocks=[Block(kind=BlockKind.PROSE, lines=[ln])])],
+        ), ln
 
     ly, ln = _layout([Span(text="mv", bbox=(0, 0, 20, 12), size=12.0)])
     detect_mod._mark_math_lines(ly)
@@ -3095,9 +3412,12 @@ def test_detect_script_flag_rejects_non_payloads() -> None:
     # A slash-bearing line with a marked script reaches only this rule
     # ('='-led lines are claimed earlier by the dangling-operator rule)
     # and must stay prose: operators fail the alnum gate.
-    ly, ln = _layout([Span(text="8/6", bbox=(0, 0, 24, 12), size=12.0),
-                      Span(text="x", bbox=(24, 0, 29, 8), size=8.0,
-                           script_role="super")])
+    ly, ln = _layout(
+        [
+            Span(text="8/6", bbox=(0, 0, 24, 12), size=12.0),
+            Span(text="x", bbox=(24, 0, 29, 8), size=8.0, script_role="super"),
+        ]
+    )
     detect_mod._mark_math_lines(ly)
     assert ln.is_display_math is False
 
@@ -3118,22 +3438,42 @@ def test_resolve_keep_cluster_unites_payload_with_head() -> None:
 def test_resolve_keep_cluster_vetoes_complete_equations() -> None:
     """A relation-bearing same-row line (Pavg=W/Δt vs Pavg=Fv) never merges:
     the fallback is for fragments, not competing equations."""
-    from learning_platform.pipeline.document.models import Block, BlockKind, Column, Line, PageLayout, Span
     from learning_platform.pipeline.document import resolve as resolve_mod
+    from learning_platform.pipeline.document.models import (
+        Block,
+        BlockKind,
+        Column,
+        Line,
+        PageLayout,
+        Span,
+    )
 
     def _ln(text, x0, math, row=22):
-        return Line(spans=[Span(text=text, bbox=(x0, 410.0, x0 + 60.0, 422.0),
-                                size=12.0)],
-                    bbox=(x0, 410.0, x0 + 60.0, 422.0), bullet="none",
-                    is_display_math=math, grid_col=3, grid_row=row,
-                    keep_cluster=3)
+        return Line(
+            spans=[Span(text=text, bbox=(x0, 410.0, x0 + 60.0, 422.0), size=12.0)],
+            bbox=(x0, 410.0, x0 + 60.0, 422.0),
+            bullet="none",
+            is_display_math=math,
+            grid_col=3,
+            grid_row=row,
+            keep_cluster=3,
+        )
 
     layout = PageLayout(
-        page_no=11, width=612.0, height=792.0,
-        columns=[Column(x0=0.0, x1=612.0, blocks=[
-            Block(kind=BlockKind.PROSE, lines=[_ln("Pavg=W/Δt", 373.0, False)]),
-            Block(kind=BlockKind.PROSE, lines=[_ln("Pavg= Fv", 373.0, True)]),
-        ])])
+        page_no=11,
+        width=612.0,
+        height=792.0,
+        columns=[
+            Column(
+                x0=0.0,
+                x1=612.0,
+                blocks=[
+                    Block(kind=BlockKind.PROSE, lines=[_ln("Pavg=W/Δt", 373.0, False)]),
+                    Block(kind=BlockKind.PROSE, lines=[_ln("Pavg= Fv", 373.0, True)]),
+                ],
+            )
+        ],
+    )
     resolve_mod._merge_math_groups(layout)
     lines = [ln for b in layout.blocks_in_order() for ln in b.lines]
     assert len(lines) == 2
@@ -3147,10 +3487,12 @@ def test_emit_fused_relation_span_splits_for_owner_check() -> None:
     """
     from learning_platform.pipeline.document import emit as emit_mod
 
-    ln = _math_line_for_emit([
-        ("K=", (306.1, 166.4, 330.0, 178.0), 12.0, "none"),
-        ("1", (330.9, 162.2, 336.0, 170.6), 8.4, "super"),
-    ])
+    ln = _math_line_for_emit(
+        [
+            ("K=", (306.1, 166.4, 330.0, 178.0), 12.0, "none"),
+            ("1", (330.9, 162.2, 336.0, 170.6), 8.4, "super"),
+        ]
+    )
     latex = emit_mod._equation_latex(ln)
     assert "^{" not in latex
     assert "K" in latex and "1" in latex
@@ -3162,27 +3504,31 @@ def test_emit_united_k_row_fractionates() -> None:
     and the trailing super owns 'mv'."""
     from learning_platform.pipeline.document import emit as emit_mod
 
-    ln = _math_line_for_emit([
-        ("K=", (306.1, 166.4, 330.0, 178.0), 12.0, "none"),
-        ("1", (330.9, 162.2, 336.0, 170.6), 8.4, "super"),
-        ("2", (330.9, 175.2, 336.0, 183.6), 8.4, "sub"),
-        ("mv", (338.1, 166.4, 356.0, 178.0), 12.0, "none"),
-        ("2", (356.3, 164.9, 361.0, 173.3), 8.4, "super"),
-    ])
+    ln = _math_line_for_emit(
+        [
+            ("K=", (306.1, 166.4, 330.0, 178.0), 12.0, "none"),
+            ("1", (330.9, 162.2, 336.0, 170.6), 8.4, "super"),
+            ("2", (330.9, 175.2, 336.0, 183.6), 8.4, "sub"),
+            ("mv", (338.1, 166.4, 356.0, 178.0), 12.0, "none"),
+            ("2", (356.3, 164.9, 361.0, 173.3), 8.4, "super"),
+        ]
+    )
     latex = emit_mod._equation_latex(ln)
     assert "\\frac" in latex
     assert "mv^{" in latex
     assert "K=^{" not in latex.replace(" ", "")
 
 
-def _cluster_line(text, x0, y0, x1, y1, size=12.0, role="none",
-                  bullet="none", row=8, col=3):
+def _cluster_line(text, x0, y0, x1, y1, size=12.0, role="none", bullet="none", row=8, col=3):
     from learning_platform.pipeline.document.models import Line, Span
+
     return Line(
-        spans=[Span(text=text, bbox=(x0, y0, x1, y1), size=size,
-                    script_role=role)],
-        bbox=(x0, y0, x1, y1), bullet=bullet,
-        grid_col=col, grid_row=row)
+        spans=[Span(text=text, bbox=(x0, y0, x1, y1), size=size, script_role=role)],
+        bbox=(x0, y0, x1, y1),
+        bullet=bullet,
+        grid_col=col,
+        grid_row=row,
+    )
 
 
 def test_keep_clusters_bind_math_row_by_relative_position() -> None:
@@ -3191,10 +3537,10 @@ def test_keep_clusters_bind_math_row_by_relative_position() -> None:
     from learning_platform.pipeline.document.segment import _keep_cluster_ids
 
     head = _cluster_line("K=", 306.1, 166.4, 330.0, 178.0)
-    frag = _cluster_line("2", 330.9, 175.2, 336.0, 183.6, size=8.4,
-                         role="sub")
-    label = _cluster_line("o Energy of moving object", 108.1, 165.7, 260.0,
-                          177.7, bullet="sub", row=8, col=0)
+    frag = _cluster_line("2", 330.9, 175.2, 336.0, 183.6, size=8.4, role="sub")
+    label = _cluster_line(
+        "o Energy of moving object", 108.1, 165.7, 260.0, 177.7, bullet="sub", row=8, col=0
+    )
     ids = _keep_cluster_ids([head, frag, label], 12.0)
     assert ids[0] == ids[1] >= 0
     assert ids[2] == -1
@@ -3206,8 +3552,7 @@ def test_keep_clusters_ignore_pure_prose() -> None:
     from learning_platform.pipeline.document.segment import _keep_cluster_ids
 
     a = _cluster_line("When a force is exerted,", 126.1, 88.0, 300.0, 100.0)
-    b = _cluster_line("making an object move,", 126.1, 102.0, 300.0, 114.0,
-                      row=9)
+    b = _cluster_line("making an object move,", 126.1, 102.0, 300.0, 114.0, row=9)
     ids = _keep_cluster_ids([a, b], 12.0)
     assert ids == [-1, -1]
 
@@ -3217,13 +3562,10 @@ def test_keep_clusters_stacked_script_rows() -> None:
     (fraction halves); daylight-separated rows do not."""
     from learning_platform.pipeline.document.segment import _keep_cluster_ids
 
-    num = _cluster_line("1", 200.0, 100.0, 208.0, 108.0, size=8.4,
-                        role="super", row=5)
-    den = _cluster_line("2", 200.0, 109.0, 208.0, 117.0, size=8.4,
-                        role="sub", row=6)
+    num = _cluster_line("1", 200.0, 100.0, 208.0, 108.0, size=8.4, role="super", row=5)
+    den = _cluster_line("2", 200.0, 109.0, 208.0, 117.0, size=8.4, role="sub", row=6)
     assert _keep_cluster_ids([num, den], 12.0) == [0, 0]
-    far = _cluster_line("2", 200.0, 140.0, 208.0, 148.0, size=8.4,
-                        role="sub", row=9)
+    far = _cluster_line("2", 200.0, 140.0, 208.0, 148.0, size=8.4, role="sub", row=9)
     ids = _keep_cluster_ids([num, far], 12.0)
     assert ids == [-1, -1]
 
@@ -3234,12 +3576,14 @@ def test_emit_unmarked_stacked_pair_fractionates() -> None:
     must not own them as scripts."""
     from learning_platform.pipeline.document import emit as emit_mod
 
-    ln = _math_line_for_emit([
-        ("+", (142.6, 130.4, 150.0, 142.4), 12.0, "none"),
-        ("1", (154.1, 126.2, 162.0, 134.6), 8.4, "none"),
-        ("2", (154.1, 139.2, 162.0, 147.6), 8.4, "none"),
-        ("ρv", (161.4, 130.4, 180.0, 142.4), 12.0, "none"),
-    ])
+    ln = _math_line_for_emit(
+        [
+            ("+", (142.6, 130.4, 150.0, 142.4), 12.0, "none"),
+            ("1", (154.1, 126.2, 162.0, 134.6), 8.4, "none"),
+            ("2", (154.1, 139.2, 162.0, 147.6), 8.4, "none"),
+            ("ρv", (161.4, 130.4, 180.0, 142.4), 12.0, "none"),
+        ]
+    )
     latex = emit_mod._equation_latex(ln)
     assert "\\frac" in latex
     assert "+_{" not in latex.replace(" ", "")
@@ -3250,11 +3594,13 @@ def test_emit_side_by_side_shards_never_fractionate() -> None:
     x-overlap: Pass 0b leaves them literal."""
     from learning_platform.pipeline.document import emit as emit_mod
 
-    ln = _math_line_for_emit([
-        ("v", (100.0, 130.4, 108.0, 142.4), 12.0, "none"),
-        ("o", (108.5, 136.0, 113.0, 144.0), 8.4, "none"),
-        ("x", (114.0, 136.0, 119.0, 144.0), 8.4, "none"),
-    ])
+    ln = _math_line_for_emit(
+        [
+            ("v", (100.0, 130.4, 108.0, 142.4), 12.0, "none"),
+            ("o", (108.5, 136.0, 113.0, 144.0), 8.4, "none"),
+            ("x", (114.0, 136.0, 119.0, 144.0), 8.4, "none"),
+        ]
+    )
     latex = emit_mod._equation_latex(ln)
     assert "\\frac" not in latex
 
@@ -3262,24 +3608,55 @@ def test_emit_side_by_side_shards_never_fractionate() -> None:
 def test_resolve_fragment_vetoes_wordy_narration() -> None:
     """A narration line ('as area under the curve...') sharing the row and
     cluster with math ink is never admitted as a fragment."""
-    from learning_platform.pipeline.document.models import Block, BlockKind, Column, Line, PageLayout, Span
     from learning_platform.pipeline.document import resolve as resolve_mod
+    from learning_platform.pipeline.document.models import (
+        Block,
+        BlockKind,
+        Column,
+        Line,
+        PageLayout,
+        Span,
+    )
 
     ink = Line(
         spans=[Span(text="Δx=", bbox=(300.0, 100.0, 340.0, 112.0), size=12.0)],
-        bbox=(300.0, 100.0, 340.0, 112.0), bullet="none",
-        is_display_math=True, grid_col=3, grid_row=8, keep_cluster=9)
+        bbox=(300.0, 100.0, 340.0, 112.0),
+        bullet="none",
+        is_display_math=True,
+        grid_col=3,
+        grid_row=8,
+        keep_cluster=9,
+    )
     prose = Line(
-        spans=[Span(text="as area under the curve (between the curve and the axis)",
-                    bbox=(108.0, 100.0, 290.0, 112.0), size=12.0)],
-        bbox=(108.0, 100.0, 290.0, 112.0), bullet="none",
-        is_display_math=False, grid_col=0, grid_row=8, keep_cluster=9)
+        spans=[
+            Span(
+                text="as area under the curve (between the curve and the axis)",
+                bbox=(108.0, 100.0, 290.0, 112.0),
+                size=12.0,
+            )
+        ],
+        bbox=(108.0, 100.0, 290.0, 112.0),
+        bullet="none",
+        is_display_math=False,
+        grid_col=0,
+        grid_row=8,
+        keep_cluster=9,
+    )
     layout = PageLayout(
-        page_no=6, width=612.0, height=792.0,
-        columns=[Column(x0=0.0, x1=612.0, blocks=[
-            Block(kind=BlockKind.PROSE, lines=[prose]),
-            Block(kind=BlockKind.PROSE, lines=[ink]),
-        ])])
+        page_no=6,
+        width=612.0,
+        height=792.0,
+        columns=[
+            Column(
+                x0=0.0,
+                x1=612.0,
+                blocks=[
+                    Block(kind=BlockKind.PROSE, lines=[prose]),
+                    Block(kind=BlockKind.PROSE, lines=[ink]),
+                ],
+            )
+        ],
+    )
     resolve_mod._merge_math_groups(layout)
     lines = [ln for b in layout.blocks_in_order() for ln in b.lines]
     assert len(lines) == 2
@@ -3287,12 +3664,10 @@ def test_resolve_fragment_vetoes_wordy_narration() -> None:
 
 
 def _bxnode(typ, x0, y0, x1, y1, grp, row=None):
-    from learning_platform.pipeline.document import emit as emit_mod
     n = {
         "content": {"type": typ},
         "bbox": {"x": x0, "y": y0, "width": x1 - x0, "height": y1 - y0},
-        "metadata": {"block_group": grp, "block_group_anchor": True,
-                     "block_group_role": "anchor"},
+        "metadata": {"block_group": grp, "block_group_anchor": True, "block_group_role": "anchor"},
     }
     if row:
         n["metadata"]["layout_row"] = row
@@ -3368,49 +3743,74 @@ def test_figure_ignores_far_and_misaligned() -> None:
 
 def _bxline(text, x0, y0, x1, y1, bullet="none", math=False, row=0, size=12.0):
     from learning_platform.pipeline.document.models import Line, Span
+
     return Line(
         spans=[Span(text=text, bbox=(x0, y0, x1, y1), size=size)],
-        bbox=(x0, y0, x1, y1), bullet=bullet,
-        is_display_math=math, grid_col=0, grid_row=row)
+        bbox=(x0, y0, x1, y1),
+        bullet=bullet,
+        is_display_math=math,
+        grid_col=0,
+        grid_row=row,
+    )
 
 
 def test_split_ink_row_bullets_unbundles_equation_row() -> None:
     """Bulleted lines sharing a row with math ink become singleton blocks;
     pure-prose rows stay bundled."""
-    from learning_platform.pipeline.document.models import Block, BlockKind, Column, PageLayout
     from learning_platform.pipeline.document import resolve as resolve_mod
+    from learning_platform.pipeline.document.models import Block, BlockKind, Column, PageLayout
 
     ink = _bxline("W=", 306.0, 216.0, 340.0, 228.0, math=True, row=11)
     b10 = _bxline("o Derived", 108.0, 198.0, 250.0, 210.0, bullet="sub", row=10)
     b11a = _bxline("o ThisRel", 108.0, 216.0, 250.0, 228.0, bullet="sub", row=11)
     b11b = _bxline("o IfW<0", 333.0, 213.0, 470.0, 225.0, bullet="sub", row=11)
     lay = PageLayout(
-        page_no=11, width=612.0, height=792.0,
-        columns=[Column(x0=0.0, x1=612.0, blocks=[
-            Block(kind=BlockKind.PROSE, lines=[ink]),
-            Block(kind=BlockKind.BULLET_LIST, lines=[b10, b11a, b11b]),
-        ])])
+        page_no=11,
+        width=612.0,
+        height=792.0,
+        columns=[
+            Column(
+                x0=0.0,
+                x1=612.0,
+                blocks=[
+                    Block(kind=BlockKind.PROSE, lines=[ink]),
+                    Block(kind=BlockKind.BULLET_LIST, lines=[b10, b11a, b11b]),
+                ],
+            )
+        ],
+    )
     resolve_mod._split_ink_row_bullets(lay)
     lists = [b for b in lay.blocks_in_order() if b.kind == BlockKind.BULLET_LIST]
     sizes = sorted(len(b.lines) for b in lists)
     assert sizes == [1, 1, 1], sizes
-    assert [ln.text for b in lists for ln in b.lines] == [
-        "o Derived", "o ThisRel", "o IfW<0"]
+    assert [ln.text for b in lists for ln in b.lines] == ["o Derived", "o ThisRel", "o IfW<0"]
 
 
 def test_split_ink_row_bullets_ignores_prose() -> None:
     """No math ink anywhere: list blocks pass through untouched."""
-    from learning_platform.pipeline.document.models import Block, BlockKind, Column, PageLayout
     from learning_platform.pipeline.document import resolve as resolve_mod
+    from learning_platform.pipeline.document.models import Block, BlockKind, Column, PageLayout
 
     lay = PageLayout(
-        page_no=1, width=612.0, height=792.0,
-        columns=[Column(x0=0.0, x1=612.0, blocks=[
-            Block(kind=BlockKind.BULLET_LIST, lines=[
-                _bxline("o one", 108.0, 100.0, 250.0, 112.0, bullet="sub", row=3),
-                _bxline("o two", 108.0, 114.0, 250.0, 126.0, bullet="sub", row=4),
-            ]),
-        ])])
+        page_no=1,
+        width=612.0,
+        height=792.0,
+        columns=[
+            Column(
+                x0=0.0,
+                x1=612.0,
+                blocks=[
+                    Block(
+                        kind=BlockKind.BULLET_LIST,
+                        lines=[
+                            _bxline("o one", 108.0, 100.0, 250.0, 112.0, bullet="sub", row=3),
+                            _bxline("o two", 108.0, 114.0, 250.0, 126.0, bullet="sub", row=4),
+                        ],
+                    ),
+                ],
+            )
+        ],
+    )
     resolve_mod._split_ink_row_bullets(lay)
     lists = [b for b in lay.blocks_in_order() if b.kind == BlockKind.BULLET_LIST]
     assert len(lists) == 1 and len(lists[0].lines) == 2
@@ -3418,17 +3818,26 @@ def test_split_ink_row_bullets_ignores_prose() -> None:
 
 def test_order_row_lines_fixes_x_inversion() -> None:
     """Same-row x-inverted neighbors swap; cross-row order never moves."""
-    from learning_platform.pipeline.document.models import Block, BlockKind, Column, PageLayout
     from learning_platform.pipeline.document import resolve as resolve_mod
+    from learning_platform.pipeline.document.models import Block, BlockKind, Column, PageLayout
 
     top = _bxline("o IfW>0", 333.0, 198.0, 470.0, 210.0, bullet="sub", row=10)
     right = _bxline("o IfW<0", 333.0, 213.0, 470.0, 225.0, bullet="sub", row=11)
     left = _bxline("o ThisRel", 108.0, 216.0, 250.0, 228.0, bullet="sub", row=11)
     lay = PageLayout(
-        page_no=11, width=612.0, height=792.0,
-        columns=[Column(x0=0.0, x1=612.0, blocks=[
-            Block(kind=BlockKind.BULLET_LIST, lines=[top, right, left]),
-        ])])
+        page_no=11,
+        width=612.0,
+        height=792.0,
+        columns=[
+            Column(
+                x0=0.0,
+                x1=612.0,
+                blocks=[
+                    Block(kind=BlockKind.BULLET_LIST, lines=[top, right, left]),
+                ],
+            )
+        ],
+    )
     resolve_mod._order_row_lines(lay)
     got = [ln.text for b in lay.blocks_in_order() for ln in b.lines]
     assert got == ["o IfW>0", "o ThisRel", "o IfW<0"], got
@@ -3438,8 +3847,7 @@ def _rownode(typ, x0, y0, x1, y1, grp):
     return {
         "content": {"type": typ},
         "bbox": {"x": x0, "y": y0, "width": x1 - x0, "height": y1 - y0},
-        "metadata": {"block_group": grp, "block_group_anchor": True,
-                     "block_group_role": "anchor"},
+        "metadata": {"block_group": grp, "block_group_anchor": True, "block_group_role": "anchor"},
     }
 
 
@@ -3481,8 +3889,8 @@ def test_row_peers_overlap_vetoes_hold() -> None:
 def test_order_row_lines_gathers_blocks() -> None:
     """Coordinate order: same-band mates x-order, clear vertical inversions
     fix by centers, prose flow otherwise untouched."""
-    from learning_platform.pipeline.document.models import Block, BlockKind, Column, PageLayout
     from learning_platform.pipeline.document import resolve as resolve_mod
+    from learning_platform.pipeline.document.models import Block, BlockKind, Column, PageLayout
 
     ink = _bxline("K=", 306.0, 166.0, 340.0, 178.0, math=True, row=8)
     right = _bxline("o IfW<0", 333.0, 213.0, 470.0, 225.0, bullet="sub", row=11)
@@ -3490,35 +3898,58 @@ def test_order_row_lines_gathers_blocks() -> None:
     left = _bxline("o ThisRel", 108.0, 216.0, 250.0, 228.0, bullet="sub", row=11)
     prose = _bxline("plain old sentence here", 108.0, 300.0, 400.0, 312.0, row=20)
     lay = PageLayout(
-        page_no=11, width=612.0, height=792.0,
-        columns=[Column(x0=0.0, x1=612.0, blocks=[
-            Block(kind=BlockKind.PROSE, lines=[prose]),
-            Block(kind=BlockKind.BULLET_LIST, lines=[right]),
-            Block(kind=BlockKind.EQUATION_SET, lines=[mid]),
-            Block(kind=BlockKind.BULLET_LIST, lines=[left]),
-            Block(kind=BlockKind.EQUATION_SET, lines=[ink]),
-        ])])
+        page_no=11,
+        width=612.0,
+        height=792.0,
+        columns=[
+            Column(
+                x0=0.0,
+                x1=612.0,
+                blocks=[
+                    Block(kind=BlockKind.PROSE, lines=[prose]),
+                    Block(kind=BlockKind.BULLET_LIST, lines=[right]),
+                    Block(kind=BlockKind.EQUATION_SET, lines=[mid]),
+                    Block(kind=BlockKind.BULLET_LIST, lines=[left]),
+                    Block(kind=BlockKind.EQUATION_SET, lines=[ink]),
+                ],
+            )
+        ],
+    )
     resolve_mod._order_row_lines(lay)
     got = [(b.kind.value, b.lines[0].text) for b in lay.columns[0].blocks]
     assert [t for _, t in got] == [
-        "K=", "o ThisRel", "W=", "o IfW<0", "plain old sentence here"], got
+        "K=",
+        "o ThisRel",
+        "W=",
+        "o IfW<0",
+        "plain old sentence here",
+    ], got
 
 
 def test_order_row_lines_respects_visual_bands() -> None:
     """Same grid row but stacked bands never x-sort: a coarse grid row
     spanning two visual rows keeps top-to-bottom order (ThisRel below W
     must not jump above it)."""
-    from learning_platform.pipeline.document.models import Block, BlockKind, Column, PageLayout
     from learning_platform.pipeline.document import resolve as resolve_mod
+    from learning_platform.pipeline.document.models import Block, BlockKind, Column, PageLayout
 
     wrow = _bxline("W=", 126.0, 212.6, 200.0, 234.0, math=True, row=11)
     below = _bxline("o ThisRel", 108.0, 232.8, 250.0, 246.7, bullet="sub", row=11)
     lay = PageLayout(
-        page_no=11, width=612.0, height=792.0,
-        columns=[Column(x0=0.0, x1=612.0, blocks=[
-            Block(kind=BlockKind.EQUATION_SET, lines=[wrow]),
-            Block(kind=BlockKind.BULLET_LIST, lines=[below]),
-        ])])
+        page_no=11,
+        width=612.0,
+        height=792.0,
+        columns=[
+            Column(
+                x0=0.0,
+                x1=612.0,
+                blocks=[
+                    Block(kind=BlockKind.EQUATION_SET, lines=[wrow]),
+                    Block(kind=BlockKind.BULLET_LIST, lines=[below]),
+                ],
+            )
+        ],
+    )
     resolve_mod._order_row_lines(lay)
     got = [ln.text for b in lay.columns[0].blocks for ln in b.lines]
     assert got == ["W=", "o ThisRel"], got
@@ -3592,9 +4023,11 @@ def test_horizontal_rules_accept_filled_hairlines() -> None:
     from learning_platform.pipeline.document import segment as seg_mod
 
     rect = SimpleNamespace(x0=471.5, y0=648.2, x1=495.5, y1=648.9)
-    page = SimpleNamespace(get_drawings=lambda: [
-        {"width": None, "items": [("re", rect)]},
-    ])
+    page = SimpleNamespace(
+        get_drawings=lambda: [
+            {"width": None, "items": [("re", rect)]},
+        ]
+    )
     rules = seg_mod._horizontal_rules(page)
     assert len(rules) == 1
     x0, y, x1, _th = rules[0]
@@ -3615,8 +4048,10 @@ def test_fraction_bar_fullsize_counts() -> None:
         return Line(spans=spans, bbox=(xs0, ys0, xs1, ys1))
 
     bar = (471.5, 648.6, 495.5, 0.72)
-    both = [_ln([Span(text="mv", bbox=(471.5, 633.6, 489.8, 645.6), size=12.0)]),
-            _ln([Span(text="r", bbox=(480.2, 650.6, 486.6, 662.6), size=12.0)])]
+    both = [
+        _ln([Span(text="mv", bbox=(471.5, 633.6, 489.8, 645.6), size=12.0)]),
+        _ln([Span(text="r", bbox=(480.2, 650.6, 486.6, 662.6), size=12.0)]),
+    ]
     assert seg_mod._is_fraction_bar(bar, both) is True
     above_only = [_ln([Span(text="mv", bbox=(471.5, 633.6, 489.8, 645.6), size=12.0)])]
     assert seg_mod._is_fraction_bar(bar, above_only) is False
@@ -3627,10 +4062,12 @@ def test_emit_bar_splits_band_merged_row() -> None:
     (Review p14): bar x-range scopes the join, scripts stay whole."""
     from learning_platform.pipeline.document import emit as emit_mod
 
-    ln = _math_line_for_emit([
-        ("mv", (471.5, 633.6, 489.8, 645.6), 12.0, "none"),
-        ("r", (480.2, 650.6, 486.6, 662.6), 12.0, "none"),
-    ])
+    ln = _math_line_for_emit(
+        [
+            ("mv", (471.5, 633.6, 489.8, 645.6), 12.0, "none"),
+            ("r", (480.2, 650.6, 486.6, 662.6), 12.0, "none"),
+        ]
+    )
     ln.bars = [(471.5, 648.6, 495.5, 0.72)]
     latex = emit_mod._equation_latex(ln)
     assert "\\frac{mv}{r}" in latex
@@ -3640,9 +4077,11 @@ def test_emit_bar_needs_both_sides() -> None:
     """A bar with ink only above changes nothing (underline guard)."""
     from learning_platform.pipeline.document import emit as emit_mod
 
-    ln = _math_line_for_emit([
-        ("mv", (471.5, 633.6, 489.8, 645.6), 12.0, "none"),
-    ])
+    ln = _math_line_for_emit(
+        [
+            ("mv", (471.5, 633.6, 489.8, 645.6), 12.0, "none"),
+        ]
+    )
     ln.bars = [(471.5, 648.6, 495.5, 0.72)]
     latex = emit_mod._equation_latex(ln)
     assert "\\frac" not in latex
@@ -3681,8 +4120,7 @@ def test_emit_bar_unit_stack_measured_boxes() -> None:
         ("2", (324.0, 99.7, 325.9, 103.5), 3.79, "super"),
     ]
     ln = _math_line_for_emit(specs)
-    ln.bars = [(321.379150390625, 98.5069465637207, 327.241943359375,
-                7.62939453125e-06)]
+    ln.bars = [(321.379150390625, 98.5069465637207, 327.241943359375, 7.62939453125e-06)]
     latex = emit_mod._equation_latex(ln)
     assert "\\frac{m}{s^{2}}" in latex, latex
     assert "^{m}" not in latex, latex
@@ -3773,9 +4211,15 @@ def test_revalidate_line_markers_clears_stale_flags() -> None:
 
     lead = SimpleNamespace(spans=[_span("•", True), _span("item", False)])
     joined = SimpleNamespace(spans=[_span("v", False), _span("o", True)])
-    lay = SimpleNamespace(columns=[SimpleNamespace(blocks=[
-        SimpleNamespace(lines=[lead, joined], table_cell_lines=None),
-    ])])
+    lay = SimpleNamespace(
+        columns=[
+            SimpleNamespace(
+                blocks=[
+                    SimpleNamespace(lines=[lead, joined], table_cell_lines=None),
+                ]
+            )
+        ]
+    )
     _revalidate_line_markers(lay)
     assert lead.spans[0].is_marker is True
     assert joined.spans[1].is_marker is False
@@ -3826,13 +4270,15 @@ def test_emit_radical_scope_from_overbar() -> None:
     x-touching run (fraction units whole), relations end it."""
     from learning_platform.pipeline.document import emit as emit_mod
 
-    ln = _math_line_for_emit([
-        ("v", (480.9, 680.6, 489.0, 693.8), 12.0, "none"),
-        ("=", (492.0, 680.6, 500.0, 693.8), 12.0, "none"),
-        ("√G", (505.0, 680.6, 519.0, 693.8), 12.0, "none"),
-        ("M", (522.9, 672.7, 537.0, 684.7), 12.0, "none"),
-        ("r", (525.1, 689.7, 532.5, 701.7), 12.0, "none"),
-    ])
+    ln = _math_line_for_emit(
+        [
+            ("v", (480.9, 680.6, 489.0, 693.8), 12.0, "none"),
+            ("=", (492.0, 680.6, 500.0, 693.8), 12.0, "none"),
+            ("√G", (505.0, 680.6, 519.0, 693.8), 12.0, "none"),
+            ("M", (522.9, 672.7, 537.0, 684.7), 12.0, "none"),
+            ("r", (525.1, 689.7, 532.5, 701.7), 12.0, "none"),
+        ]
+    )
     # M/r stacked pair with a drawn bar between (Pass 0 marks absent).
     ln.bars = [(522.9, 687.7, 534.0, 0.72), (512.9, 666.3, 534.0, 0.72)]
     latex = emit_mod._equation_latex(ln)
@@ -3846,11 +4292,13 @@ def test_emit_bare_sqrt_without_overbar_untouched() -> None:
     """Inline '√2gh' with no drawn overbar stays literal (tree gate)."""
     from learning_platform.pipeline.document import emit as emit_mod
 
-    ln = _math_line_for_emit([
-        ("v", (100.0, 100.0, 108.0, 112.0), 12.0, "none"),
-        ("=", (111.0, 100.0, 119.0, 112.0), 12.0, "none"),
-        ("√2gh", (122.0, 100.0, 150.0, 112.0), 12.0, "none"),
-    ])
+    ln = _math_line_for_emit(
+        [
+            ("v", (100.0, 100.0, 108.0, 112.0), 12.0, "none"),
+            ("=", (111.0, 100.0, 119.0, 112.0), 12.0, "none"),
+            ("√2gh", (122.0, 100.0, 150.0, 112.0), 12.0, "none"),
+        ]
+    )
     ln.bars = []
     latex = emit_mod._equation_latex(ln)
     assert "\\sqrt{" not in latex
@@ -3861,11 +4309,13 @@ def test_single_renderer_assembles_simple_relation() -> None:
     """One renderer: a bare relation assembles through the tree."""
     from learning_platform.pipeline.document import emit as emit_mod
 
-    ln = _math_line_for_emit([
-        ("v", (0.0, 100.0, 8.0, 112.0), 10.8, "none"),
-        ("=", (11.0, 100.0, 17.0, 112.0), 10.8, "none"),
-        ("t", (20.0, 100.0, 26.0, 112.0), 10.8, "none"),
-    ])
+    ln = _math_line_for_emit(
+        [
+            ("v", (0.0, 100.0, 8.0, 112.0), 10.8, "none"),
+            ("=", (11.0, 100.0, 17.0, 112.0), 10.8, "none"),
+            ("t", (20.0, 100.0, 26.0, 112.0), 10.8, "none"),
+        ]
+    )
     assert emit_mod._equation_latex(ln) == "v = t"
 
 
@@ -3873,16 +4323,18 @@ def test_tree_assembles_stacked_unit_fraction() -> None:
     """Stacked unit ink assembles via the PEMDAS tree."""
     from learning_platform.pipeline.document import emit as emit_mod
 
-    ln = _math_line_for_emit([
-        ("v", (0.0, 100.0, 6.0, 112.0), 10.8, "none"),
-        (" ", (6.0, 100.0, 9.0, 112.0), 10.8, "none"),
-        ("=", (9.0, 100.0, 15.0, 112.0), 10.8, "none"),
-        (" ", (15.0, 100.0, 18.0, 112.0), 10.8, "none"),
-        ("5", (18.0, 100.0, 26.0, 112.0), 10.8, "none"),
-        ("m", (27.4, 100.0, 32.4, 106.0), 6.3, "super"),
-        ("/", (28.9, 107.0, 31.4, 113.0), 6.3, "none"),
-        ("s", (28.9, 107.0, 31.4, 113.0), 6.3, "sub"),
-    ])
+    ln = _math_line_for_emit(
+        [
+            ("v", (0.0, 100.0, 6.0, 112.0), 10.8, "none"),
+            (" ", (6.0, 100.0, 9.0, 112.0), 10.8, "none"),
+            ("=", (9.0, 100.0, 15.0, 112.0), 10.8, "none"),
+            (" ", (15.0, 100.0, 18.0, 112.0), 10.8, "none"),
+            ("5", (18.0, 100.0, 26.0, 112.0), 10.8, "none"),
+            ("m", (27.4, 100.0, 32.4, 106.0), 6.3, "super"),
+            ("/", (28.9, 107.0, 31.4, 113.0), 6.3, "none"),
+            ("s", (28.9, 107.0, 31.4, 113.0), 6.3, "sub"),
+        ]
+    )
     assert "\\frac{m}{s}" in emit_mod._equation_latex(ln)
 
 
@@ -3906,13 +4358,22 @@ def test_paragraph_lines_carry_placement() -> None:
         PageLayout,
         Span,
     )
+
     block = Block(
         kind=BlockKind.PROSE,
         lines=[
-            Line(spans=[Span(text="left", bbox=(72.0, 101.0, 200.0, 112.0), size=9.0)],
-                 bbox=(72.0, 101.0, 200.0, 112.0), grid_col=0, grid_row=1),
-            Line(spans=[Span(text="right", bbox=(306.0, 101.0, 434.0, 112.0), size=9.0)],
-                 bbox=(306.0, 101.0, 434.0, 112.0), grid_col=1, grid_row=1),
+            Line(
+                spans=[Span(text="left", bbox=(72.0, 101.0, 200.0, 112.0), size=9.0)],
+                bbox=(72.0, 101.0, 200.0, 112.0),
+                grid_col=0,
+                grid_row=1,
+            ),
+            Line(
+                spans=[Span(text="right", bbox=(306.0, 101.0, 434.0, 112.0), size=9.0)],
+                bbox=(306.0, 101.0, 434.0, 112.0),
+                grid_col=1,
+                grid_row=1,
+            ),
         ],
         bbox=(72.0, 101.0, 434.0, 112.0),
     )
@@ -3958,8 +4419,9 @@ def test_repeating_masthead_kept_once() -> None:
     try:
         layouts = [segment_page(doc[i]) for i in range(2)]
         finalize_furniture(layouts)
-        flows = [[ln.text.strip() for b in lay.blocks_in_order() for ln in b.lines]
-                 for lay in layouts]
+        flows = [
+            [ln.text.strip() for b in lay.blocks_in_order() for ln in b.lines] for lay in layouts
+        ]
     finally:
         clear_furniture_cache()
         doc.close()
@@ -3978,13 +4440,15 @@ def test_body_repeats_never_furniture() -> None:
     )
 
     clear_furniture_cache()
-    doc = _two_page_doc("Chapter One", "First body copy here.", "Second body copy here.",
-                        title_y=400.0)
+    doc = _two_page_doc(
+        "Chapter One", "First body copy here.", "Second body copy here.", title_y=400.0
+    )
     try:
         layouts = [segment_page(doc[i]) for i in range(2)]
         finalize_furniture(layouts)
-        flows = [[ln.text.strip() for b in lay.blocks_in_order() for ln in b.lines]
-                 for lay in layouts]
+        flows = [
+            [ln.text.strip() for b in lay.blocks_in_order() for ln in b.lines] for lay in layouts
+        ]
     finally:
         clear_furniture_cache()
         doc.close()
@@ -4075,25 +4539,38 @@ def test_section_label_survives_top_band() -> None:
 
 def _dspan(text, size=11.0, font="Calibri", role="none", shift=0.0):
     from learning_platform.pipeline.document.models import Span
-    return Span(text=text, bbox=(0.0, 100.0, float(len(text)) * 6.0, 112.0),
-                size=size, font=font, script_role=role, baseline_shift=shift)
+
+    return Span(
+        text=text,
+        bbox=(0.0, 100.0, float(len(text)) * 6.0, 112.0),
+        size=size,
+        font=font,
+        script_role=role,
+        baseline_shift=shift,
+    )
 
 
 def test_display_line_relation_with_operands() -> None:
     from learning_platform.pipeline.document.markers import is_display_math_line
+
     spans = [_dspan("v = "), _dspan("2ad", size=11.0)]
     assert is_display_math_line(spans) is True
 
 
 def test_display_line_prose_with_inline_math_stays_prose() -> None:
     from learning_platform.pipeline.document.markers import is_display_math_line
-    spans = [_dspan("where "), _dspan("λn", size=7.0),
-             _dspan(" is the electron's de Broglie wavelength")]
+
+    spans = [
+        _dspan("where "),
+        _dspan("λn", size=7.0),
+        _dspan(" is the electron's de Broglie wavelength"),
+    ]
     assert is_display_math_line(spans) is False
 
 
 def test_display_line_bar_bound_worded_prose_stays_prose() -> None:
     from learning_platform.pipeline.document.markers import is_display_math_line
+
     # p0036: a box-border rule binding a quantity-bearing sentence is
     # not display math — the bars path carries the same word test as
     # the relation/majority paths. Bar-bound math without word runs
@@ -4101,17 +4578,26 @@ def test_display_line_bar_bound_worded_prose_stays_prose() -> None:
     spans = [_dspan("notes on")]
     assert is_display_math_line(spans, bars=[(0.0, 90.0, 10.0, 1.0)]) is False
     assert is_display_math_line(spans) is False
-    assert is_display_math_line([_dspan("F", size=11.0, shift=1.0),
-                                 _dspan("∥", size=6.0, role="sub")],
-                                bars=[(0.0, 90.0, 10.0, 1.0)]) is True
+    assert (
+        is_display_math_line(
+            [_dspan("F", size=11.0, shift=1.0), _dspan("∥", size=6.0, role="sub")],
+            bars=[(0.0, 90.0, 10.0, 1.0)],
+        )
+        is True
+    )
 
 
 def test_display_line_short_atoms_no_relation() -> None:
     from learning_platform.pipeline.document.markers import is_display_math_line
+
     # As assigned by Pass 0 on real pages: F carries a baseline shift,
     # ∥ carries a sub script role (p126 claims).
-    assert is_display_math_line([_dspan("F", size=11.0, shift=1.0),
-                                 _dspan("∥", size=6.0, role="sub")]) is True
+    assert (
+        is_display_math_line(
+            [_dspan("F", size=11.0, shift=1.0), _dspan("∥", size=6.0, role="sub")]
+        )
+        is True
+    )
     assert is_display_math_line([]) is False
 
 
@@ -4125,6 +4611,7 @@ def test_long_relation_and_unicode_math_atoms_are_tracked() -> None:
 
 def test_page_med_prefers_page_then_doc_then_phantom() -> None:
     from learning_platform.pipeline.document.profile import page_med
+
     assert page_med([9.0, 10.0, 11.0], {"unit_line": 12.0}, "unit_line", 99.0) == 10.0
     assert page_med([], {"unit_line": 12.0}, "unit_line", 99.0) == 12.0
     assert page_med([], {}, "unit_line", 99.0) == 99.0
@@ -4143,8 +4630,10 @@ def test_typography_calibration_preserves_source_precision() -> None:
 
 def test_segment_page_accepts_doc_units() -> None:
     import fitz
+
     from learning_platform.pipeline.document.extraction import capture_page
     from learning_platform.pipeline.document.segment import segment_page
+
     doc = fitz.open()
     page = doc.new_page(width=612, height=792)
     page.insert_text((72.0, 100.0), "hello world", fontsize=11)
@@ -4154,7 +4643,9 @@ def test_segment_page_accepts_doc_units() -> None:
         assert layout.geometry_status == "provider"
         assert layout.geometry_source == "page-provider"
         assert {item["kind"] for item in layout.calibration_observations} == {
-            "gap", "font-size", "indent"
+            "gap",
+            "font-size",
+            "indent",
         }
         extraction = capture_page(page, "test-document", 1)
         captured_layout = segment_page(page, extraction_context=extraction)
@@ -4171,6 +4662,7 @@ def test_segment_page_accepts_doc_units() -> None:
 
 def _synth_doc(path, pages):
     import fitz
+
     doc = fitz.open()
     for size, nlines in pages:
         page = doc.new_page(width=612, height=792)
@@ -4182,6 +4674,7 @@ def _synth_doc(path, pages):
 
 def test_measure_document_units_medians(tmp_path) -> None:
     from learning_platform.pipeline.document.runner import measure_document_units
+
     pdf = str(tmp_path / "u.pdf")
     _synth_doc(pdf, [(12.0, 5), (10.0, 5), (12.0, 5)])
     out = measure_document_units(pdf, 1, 3)
@@ -4228,11 +4721,15 @@ def test_tree_splits_fused_middle_dots() -> None:
 
 def test_measure_document_units_sparse_or_missing() -> None:
     import fitz
+
     from learning_platform.pipeline.document.runner import measure_document_units
+
     assert measure_document_units("/nonexistent/x.pdf", 1, 5) == {}
     doc = fitz.open()
     doc.new_page(width=612, height=792)
-    import tempfile, os
+    import os
+    import tempfile
+
     with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as f:
         blank = f.name
     doc.save(blank)
@@ -4261,9 +4758,15 @@ def _rule_probe_page(draw_items):
             return fitz.Rect(0, 0, 612, 792)
 
         def get_drawings(self):
-            return [{"items": self._items, "width": 0.5,
-                     "color": (0, 0, 0), "fill": None,
-                     "rect": fitz.Rect(0, 0, 612, 792)}]
+            return [
+                {
+                    "items": self._items,
+                    "width": 0.5,
+                    "color": (0, 0, 0),
+                    "fill": None,
+                    "rect": fitz.Rect(0, 0, 612, 792),
+                }
+            ]
 
     return _Page, _Pt
 

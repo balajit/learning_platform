@@ -8,6 +8,7 @@ from uuid import uuid4
 from learning_platform.models.document import (
     BlockStyle,
     BoundingBox,
+    CanTableCell,
     CodeBlock,
     DocumentNode,
     Equation,
@@ -27,7 +28,6 @@ from learning_platform.models.document import (
     SourceLocation,
     StyledText,
     TableBlock,
-    CanTableCell,
     TableRow,
     TextItem,
     TextRun,
@@ -165,7 +165,10 @@ def _looks_like_math_code(text: str | None) -> bool:
     t = text.strip()
     if len(t) > 200:
         return False
-    if re.search(r"(?m)^\s*(def |import |from |return |class |function |const |let |var |#include|//|->|```)", t):
+    if re.search(
+        r"(?m)^\s*(def |import |from |return |class |function |const |let |var |#include|//|->|```)",
+        t,
+    ):
         return False
     if re.search(r"[{};\"]", t):
         return False
@@ -265,6 +268,7 @@ def _map_content_node(node: BridgeNode) -> DocumentNode:
         )
 
     return _map_missing_node(node)
+
 
 def _map_key_value_node(node: BridgeNode) -> DocumentNode | None:
     """Map a Docling ``key_value_area`` group to a 2-column TableBlock.
@@ -394,7 +398,9 @@ def _map_key_value_node(node: BridgeNode) -> DocumentNode | None:
         table_rows.append(TableRow(cells=cells, is_header=False, metadata={}))
     return DocumentNode(
         id=uuid4(),
-        content=TableBlock(rows=table_rows, headers=[], row_count=len(table_rows), column_count=column_count),
+        content=TableBlock(
+            rows=table_rows, headers=[], row_count=len(table_rows), column_count=column_count
+        ),
         metadata={
             "role": "AI-kv_table",
             "label": node.label or "key_value_area",
@@ -424,8 +430,7 @@ def _map_missing_node(node: BridgeNode):
 
     # 1. Log a warning with detailed context for developer visibility
     _LOG.warning(
-        "Unmapped Docling item encountered during mapping. "
-        "Type: %s, Label: %s, Node ID: %s",
+        "Unmapped Docling item encountered during mapping. Type: %s, Label: %s, Node ID: %s",
         item_type,
         item_label,
         getattr(node, "id", "N/A"),
@@ -437,13 +442,10 @@ def _map_missing_node(node: BridgeNode):
     # 3. Return a clean standard Paragraph node without debug noise
     return DocumentNode(
         id=uuid4(),
-        content=Paragraph(
-            text=StyledText(
-                runs=[TextRun(text=str(raw_text))] if raw_text else []
-            )
-        ),
+        content=Paragraph(text=StyledText(runs=[TextRun(text=str(raw_text))] if raw_text else [])),
         metadata=getattr(node, "metadata", None),
     )
+
 
 def _make_heading_node(node: BridgeNode, level: HeadingLevel) -> DocumentNode:
     text = node.text
@@ -502,7 +504,11 @@ def _make_list_item_node(node: BridgeNode) -> DocumentNode:
             items=[
                 ListItem(
                     text=StyledText(
-                        runs=[TextRun(text=_strip_nested_marker(node.text), style=_inline_style(node))]
+                        runs=[
+                            TextRun(
+                                text=_strip_nested_marker(node.text), style=_inline_style(node)
+                            )
+                        ]
                     ),
                     checked=_list_item_checked(node.text),
                 )

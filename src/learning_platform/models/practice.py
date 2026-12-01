@@ -117,9 +117,7 @@ class PracticeQuestion(BaseModel):
     expected_word_range: tuple[int, int] | None = Field(
         default=None, description="e.g. (30, 40) for short_answer"
     )
-    expected_word_count: int | None = Field(
-        default=None, description="e.g. 150 for essay"
-    )
+    expected_word_count: int | None = Field(default=None, description="e.g. 150 for essay")
     rubric: list[RubricCriterion] = Field(default_factory=list)
 
     # Generic metadata (hints, Bloom level, etc.)
@@ -144,7 +142,7 @@ class PracticeQuestion(BaseModel):
             # ensure blank_ids are 0..n-1 contiguous
             ids = sorted(b.blank_id for b in self.blanks)
             if ids != list(range(len(self.blanks))):
-                raise ValueError(f"blank_ids must be 0..{len(self.blanks)-1}, got {ids}")
+                raise ValueError(f"blank_ids must be 0..{len(self.blanks) - 1}, got {ids}")
         elif qt == PracticeQuestionType.SHORT_ANSWER:
             if not self.reference_answer.strip():
                 raise ValueError("short_answer requires reference_answer")
@@ -360,10 +358,14 @@ def practice_question_to_row_dict(q: PracticeQuestion) -> dict[str, Any]:
         "question_type": q.question_type.value,
         "question": q.question,
         "choices": json.dumps(q.choices) if q.choices else None,
-        "correct_index": q.correct_index if q.question_type == PracticeQuestionType.MULTIPLE_CHOICE else None,
+        "correct_index": q.correct_index
+        if q.question_type == PracticeQuestionType.MULTIPLE_CHOICE
+        else None,
         "blanks": json.dumps([b.model_dump() for b in q.blanks]) if q.blanks else None,
         "reference_answer": q.reference_answer or None,
-        "expected_word_range": json.dumps(list(q.expected_word_range)) if q.expected_word_range else None,
+        "expected_word_range": json.dumps(list(q.expected_word_range))
+        if q.expected_word_range
+        else None,
         "expected_word_count": q.expected_word_count,
         "rubric": json.dumps([r.model_dump() for r in q.rubric]) if q.rubric else None,
         "explanation": q.explanation,

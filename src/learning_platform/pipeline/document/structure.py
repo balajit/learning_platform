@@ -88,23 +88,27 @@ def _effective_extraction_configuration(
 
     configured_limits = asdict(limits) if limits is not None else asdict(ExtractionLimits())
     resolved_limits = (limits or ExtractionLimits()).table_reconstruction_limits().as_dict()
-    table_strategies = sorted({
-        str(observation.strategy)
-        for layout in layouts
-        for observation in getattr(layout, "table_candidate_observations", ())
-        if getattr(observation, "strategy", None)
-    })
-    ocr_policies = sorted({
-        (
-            outcome.provider,
-            outcome.provider_version,
-            outcome.confidence_threshold,
-            outcome.confidence_policy,
-            outcome.render_scale,
-        )
-        for page in evidence.pages
-        for outcome in page.ocr_regions
-    })
+    table_strategies = sorted(
+        {
+            str(observation.strategy)
+            for layout in layouts
+            for observation in getattr(layout, "table_candidate_observations", ())
+            if getattr(observation, "strategy", None)
+        }
+    )
+    ocr_policies = sorted(
+        {
+            (
+                outcome.provider,
+                outcome.provider_version,
+                outcome.confidence_threshold,
+                outcome.confidence_policy,
+                outcome.render_scale,
+            )
+            for page in evidence.pages
+            for outcome in page.ocr_regions
+        }
+    )
     return {
         "schema": "effective-extraction-configuration.v1",
         "runner": "document.v3",
@@ -146,31 +150,37 @@ def _archive_binding(
         envelope = getattr(row, "nodes_json", None)
         extraction_payload = envelope.get("extraction") if isinstance(envelope, dict) else None
         if not isinstance(extraction_payload, dict):
-            page_bindings.append(ExtractionPageBinding(
-                page_number=int(getattr(row, "page_no", 0)),
-                status="unavailable",
-            ))
+            page_bindings.append(
+                ExtractionPageBinding(
+                    page_number=int(getattr(row, "page_no", 0)),
+                    status="unavailable",
+                )
+            )
             continue
         try:
             from learning_platform.pipeline.document.extraction import PageExtraction
 
             page = PageExtraction.model_validate(extraction_payload)
         except Exception:  # noqa: BLE001 — incomplete page rows remain explicit
-            page_bindings.append(ExtractionPageBinding(
-                page_number=int(getattr(row, "page_no", 0)),
-                status="failed",
-            ))
+            page_bindings.append(
+                ExtractionPageBinding(
+                    page_number=int(getattr(row, "page_no", 0)),
+                    status="failed",
+                )
+            )
             continue
         source_count, transformation_count = _json_reference_counts(extraction_payload)
         evidence_pages.append(page)
-        page_bindings.append(ExtractionPageBinding(
-            page_number=page.page_number,
-            extraction_id=page.extraction_id,
-            geometry=page.geometry.model_dump(mode="json"),
-            source_reference_count=source_count,
-            transformation_count=transformation_count,
-            status="captured",
-        ))
+        page_bindings.append(
+            ExtractionPageBinding(
+                page_number=page.page_number,
+                extraction_id=page.extraction_id,
+                geometry=page.geometry.model_dump(mode="json"),
+                source_reference_count=source_count,
+                transformation_count=transformation_count,
+                status="captured",
+            )
+        )
 
     page_count = max(
         len(page_rows),
@@ -201,17 +211,25 @@ def _archive_binding(
         except Exception:  # noqa: BLE001 — document facets remain explicit below
             _LOG.exception("document-level capture failed for %s", source_path)
     if document_capture is not None:
-        evidence = document_capture.model_copy(update={
-            "pages": tuple(evidence_pages),
-            "coverage": (*document_capture.coverage, ExtractionCoverage(
-                facet="persisted_pages",
-                status=(
-                    "observed" if len(evidence_pages) == page_count else
-                    "partial" if evidence_pages else "failed"
+        evidence = document_capture.model_copy(
+            update={
+                "pages": tuple(evidence_pages),
+                "coverage": (
+                    *document_capture.coverage,
+                    ExtractionCoverage(
+                        facet="persisted_pages",
+                        status=(
+                            "observed"
+                            if len(evidence_pages) == page_count
+                            else "partial"
+                            if evidence_pages
+                            else "failed"
+                        ),
+                        detail=f"{len(evidence_pages)} of {page_count} pages captured",
+                    ),
                 ),
-                detail=f"{len(evidence_pages)} of {page_count} pages captured",
-            )),
-        })
+            }
+        )
     else:
         capture_failure = ExtractionFailure(
             code="DOCUMENT_CAPTURE_FAILED",
@@ -227,16 +245,22 @@ def _archive_binding(
             provider_version=(evidence_pages[0].provider_version if evidence_pages else None),
             engine_version=(evidence_pages[0].engine_version if evidence_pages else None),
             coverage=(
-                *(ExtractionCoverage(
-                    facet=facet,
-                    status="failed",
-                    detail="document-level capture failed",
-                ) for facet in DOCUMENT_FACETS),
+                *(
+                    ExtractionCoverage(
+                        facet=facet,
+                        status="failed",
+                        detail="document-level capture failed",
+                    )
+                    for facet in DOCUMENT_FACETS
+                ),
                 ExtractionCoverage(
                     facet="pages",
                     status=(
-                        "observed" if len(evidence_pages) == page_count else
-                        "partial" if evidence_pages else "failed"
+                        "observed"
+                        if len(evidence_pages) == page_count
+                        else "partial"
+                        if evidence_pages
+                        else "failed"
                     ),
                     detail=f"{len(evidence_pages)} of {page_count} pages captured",
                 ),
@@ -245,31 +269,39 @@ def _archive_binding(
         )
     ocr_by_page = {page.page_number: page.ocr_regions for page in evidence_pages}
     if ocr_by_page:
-        evidence = evidence.model_copy(update={
-            "pages": tuple(
-                page.model_copy(update={"ocr_regions": ocr_by_page.get(page.page_number, ())})
-                for page in evidence.pages
-            ),
-        })
-    ocr_providers = sorted({
-        outcome.provider
-        for page in evidence.pages
-        for outcome in page.ocr_regions
-        if outcome.provider
-    })
-    ocr_versions = sorted({
-        outcome.provider_version
-        for page in evidence.pages
-        for outcome in page.ocr_regions
-        if outcome.provider_version
-    })
+        evidence = evidence.model_copy(
+            update={
+                "pages": tuple(
+                    page.model_copy(update={"ocr_regions": ocr_by_page.get(page.page_number, ())})
+                    for page in evidence.pages
+                ),
+            }
+        )
+    ocr_providers = sorted(
+        {
+            outcome.provider
+            for page in evidence.pages
+            for outcome in page.ocr_regions
+            if outcome.provider
+        }
+    )
+    ocr_versions = sorted(
+        {
+            outcome.provider_version
+            for page in evidence.pages
+            for outcome in page.ocr_regions
+            if outcome.provider_version
+        }
+    )
     archive = build_extraction_archive(
         evidence,
         source_sha256=source_sha256,
         source_size=source_size,
         source_filename=Path(source_path).name,
         extraction_configuration=_effective_extraction_configuration(
-            evidence, layouts, limits,
+            evidence,
+            layouts,
+            limits,
         ),
         normalization_version="document-v3",
         ocr_provider=ocr_providers[0] if ocr_providers else None,
@@ -291,7 +323,8 @@ def _archive_binding(
         status=(
             "complete"
             if page_count and len(evidence_pages) == page_count and not failed_verifications
-            else "failed" if failed_pages == page_count and page_count
+            else "failed"
+            if failed_pages == page_count and page_count
             else "partial"
         ),
         expected_pages=page_count,
@@ -361,15 +394,10 @@ def _terminal_text_atoms_by_reference(
 
     for page in evidence.pages:
         page_spans = tuple(
-            span
-            for block in page.text_blocks
-            for line in block.lines
-            for span in line.spans
+            span for block in page.text_blocks for line in block.lines for span in line.spans
         )
         page_terminal_ids = tuple(
-            item_id
-            for item_id in (reference_id(span) for span in page_spans)
-            if item_id
+            item_id for item_id in (reference_id(span) for span in page_spans) if item_id
         )
 
         def add(value: object, terminal_ids: tuple[str, ...]) -> None:
@@ -379,20 +407,14 @@ def _terminal_text_atoms_by_reference(
 
         add(page, page_terminal_ids)
         for block in page.text_blocks:
-            block_spans = tuple(
-                span for line in block.lines for span in line.spans
-            )
+            block_spans = tuple(span for line in block.lines for span in line.spans)
             block_terminal_ids = tuple(
-                item_id
-                for item_id in (reference_id(span) for span in block_spans)
-                if item_id
+                item_id for item_id in (reference_id(span) for span in block_spans) if item_id
             )
             add(block, block_terminal_ids)
             for line in block.lines:
                 line_terminal_ids = tuple(
-                    item_id
-                    for item_id in (reference_id(span) for span in line.spans)
-                    if item_id
+                    item_id for item_id in (reference_id(span) for span in line.spans) if item_id
                 )
                 add(line, line_terminal_ids)
                 for span in line.spans:
@@ -430,8 +452,7 @@ def _production_document_flow(evidence: DocumentExtraction, nodes: list[object])
         metadata = content.get("metadata", {}) if isinstance(content, dict) else {}
         topology = metadata.get("table_topology", {}) if isinstance(metadata, dict) else {}
         outcome = (
-            str(topology.get("outcome", "accepted"))
-            if isinstance(topology, dict) else "accepted"
+            str(topology.get("outcome", "accepted")) if isinstance(topology, dict) else "accepted"
         )
         representation = (
             FlowRepresentation.CANONICAL_TABLE
@@ -444,7 +465,8 @@ def _production_document_flow(evidence: DocumentExtraction, nodes: list[object])
         )
         target = (
             str(payload.get("id", "document-flow"))
-            if isinstance(payload, dict) else "document-flow"
+            if isinstance(payload, dict)
+            else "document-flow"
         )
         for reference in refs:
             mapped_references = terminal_mapping.get(reference, (reference,))
@@ -459,20 +481,32 @@ def _production_document_flow(evidence: DocumentExtraction, nodes: list[object])
     for atom in inventory:
         owners = by_reference.get(atom.source_atom_id, [])
         for owner_index, (target, representation) in enumerate(owners):
-            assignments.append(FlowAssignment(
-                f"flow-{sequence:08d}-{owner_index}", evidence.document_id,
-                atom.source_atom_id, "document", representation, target,
-            ))
+            assignments.append(
+                FlowAssignment(
+                    f"flow-{sequence:08d}-{owner_index}",
+                    evidence.document_id,
+                    atom.source_atom_id,
+                    "document",
+                    representation,
+                    target,
+                )
+            )
             sequence += 1
 
     # Preserve foreign references as assignments so the authoritative flow
     # validator reports them instead of silently dropping them.
     for source_atom_id in sorted(set(by_reference) - inventory_ids):
         for owner_index, (target, representation) in enumerate(by_reference[source_atom_id]):
-            assignments.append(FlowAssignment(
-                f"flow-foreign-{sequence:08d}-{owner_index}", evidence.document_id,
-                source_atom_id, "document", representation, target,
-            ))
+            assignments.append(
+                FlowAssignment(
+                    f"flow-foreign-{sequence:08d}-{owner_index}",
+                    evidence.document_id,
+                    source_atom_id,
+                    "document",
+                    representation,
+                    target,
+                )
+            )
             sequence += 1
     return inventory, tuple(assignments)
 
@@ -496,13 +530,15 @@ def build_pages_and_units(
             nodes.append(DocumentNode.model_validate(entry))
         except Exception as exc:  # noqa: BLE001 — preserve invalid emit evidence
             if validation_failures is not None:
-                validation_failures.append({
-                    "code": "NODE_VALIDATION_FAILED",
-                    "page": entry.get("page", 0),
-                    "node_id": entry.get("id"),
-                    "record": entry,
-                    "error": str(exc),
-                })
+                validation_failures.append(
+                    {
+                        "code": "NODE_VALIDATION_FAILED",
+                        "page": entry.get("page", 0),
+                        "node_id": entry.get("id"),
+                        "record": entry,
+                        "error": str(exc),
+                    }
+                )
             _LOG.debug("dropping unvalidatable node", exc_info=True)
     if not nodes:
         return None
@@ -570,7 +606,11 @@ async def attach_book(
     except AttributeError:
         page_rows = []
     extraction_binding, _archive = _archive_binding(
-        abs_path, document_id, page_rows, layouts, limits,
+        abs_path,
+        document_id,
+        page_rows,
+        layouts,
+        limits,
     )
     completeness_report = None
     native_census: dict[int, dict] | None = None
@@ -583,8 +623,7 @@ async def attach_book(
 
             with pymupdf.open(abs_path) as source_document:
                 native_census = {
-                    index + 1: _native_census(page)
-                    for index, page in enumerate(source_document)
+                    index + 1: _native_census(page) for index, page in enumerate(source_document)
                 }
                 native_census_status = "succeeded"
         except Exception:  # noqa: BLE001 — completeness remains explicit below
@@ -610,7 +649,8 @@ async def attach_book(
                 pages=tuple(page_evidence),
             )
         source_atom_inventory, document_flow = _production_document_flow(
-            completeness_evidence, nodes,
+            completeness_evidence,
+            nodes,
         )
         completeness_report = verify_completeness(
             completeness_evidence,
@@ -624,29 +664,33 @@ async def attach_book(
             source_atom_inventory=source_atom_inventory,
             document_flow=document_flow,
         )
-        extraction_binding = extraction_binding.model_copy(update={
-            "completeness_report_id": completeness_report.report_id,
-            "completeness_report": {
+        extraction_binding = extraction_binding.model_copy(
+            update={
+                "completeness_report_id": completeness_report.report_id,
+                "completeness_report": {
+                    "extraction_status": completeness_report.extraction_status.value,
+                    "projection_status": completeness_report.projection_status.value,
+                    "certification_status": completeness_report.certification_status.value,
+                    "census_status": completeness_report.census_status,
+                    "native_inventory": completeness_report.native_inventory,
+                    "archived_inventory": completeness_report.archived_inventory,
+                    "normalized_inventory": completeness_report.normalized_inventory,
+                    "semantic_inventory": completeness_report.semantic_inventory,
+                    "ocr_coverage": completeness_report.ocr_coverage,
+                    "provenance_coverage": completeness_report.provenance_coverage,
+                    "asset_integrity": completeness_report.asset_integrity,
+                    "finding_count": len(completeness_report.findings),
+                },
                 "extraction_status": completeness_report.extraction_status.value,
-                "projection_status": completeness_report.projection_status.value,
                 "certification_status": completeness_report.certification_status.value,
-                "census_status": completeness_report.census_status,
-                "native_inventory": completeness_report.native_inventory,
-                "archived_inventory": completeness_report.archived_inventory,
-                "normalized_inventory": completeness_report.normalized_inventory,
-                "semantic_inventory": completeness_report.semantic_inventory,
-                "ocr_coverage": completeness_report.ocr_coverage,
-                "provenance_coverage": completeness_report.provenance_coverage,
-                "asset_integrity": completeness_report.asset_integrity,
-                "finding_count": len(completeness_report.findings),
-            },
-            "extraction_status": completeness_report.extraction_status.value,
-            "certification_status": completeness_report.certification_status.value,
-            "completeness": extraction_binding.completeness.model_copy(update={
-                "certification_status": completeness_report.certification_status.value,
-                "census_status": completeness_report.census_status,
-            }),
-        })
+                "completeness": extraction_binding.completeness.model_copy(
+                    update={
+                        "certification_status": completeness_report.certification_status.value,
+                        "census_status": completeness_report.census_status,
+                    }
+                ),
+            }
+        )
 
     # Stable ids: every builder that processes these layouts (book attach
     # here, in-memory plans, reprocessing) must derive identical unit ids
@@ -657,8 +701,9 @@ async def attach_book(
     # hold layout envelopes, so hydrate via lightweight row stand-ins
     # carrying the emitted nodes.
     try:
-        await persist_figure_images(session, document_id, abs_path,
-                                    [SimpleNamespace(nodes_json=node_dicts)])
+        await persist_figure_images(
+            session, document_id, abs_path, [SimpleNamespace(nodes_json=node_dicts)]
+        )
     except Exception:  # noqa: BLE001 — figures enhance, never block attach
         _LOG.exception("pipeline figure persist failed; attaching without images")
 

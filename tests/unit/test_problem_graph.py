@@ -11,14 +11,24 @@ from learning_platform.pipeline.document.problem_graph import (
 
 
 def test_problem_steps_preserve_order_and_observed_bindings() -> None:
-    solution = build_problem_solution([
-        ProblemStep("answer", 2, "final_answer", source_references=("line/3",),
-                    equation_references=("eq/2",), variable_bindings=(("v", "10"),),
-                    unit_bindings=(("v", "m/s"),)),
-        ProblemStep("prompt", 0, "prompt", source_references=("line/1",)),
-        ProblemStep("work", 1, "equation", source_references=("line/2",),
-                    equation_references=("eq/1",)),
-    ], [ProblemRelationship("work", "answer", "derives", source_references=("line/3",))])
+    solution = build_problem_solution(
+        [
+            ProblemStep(
+                "answer",
+                2,
+                "final_answer",
+                source_references=("line/3",),
+                equation_references=("eq/2",),
+                variable_bindings=(("v", "10"),),
+                unit_bindings=(("v", "m/s"),),
+            ),
+            ProblemStep("prompt", 0, "prompt", source_references=("line/1",)),
+            ProblemStep(
+                "work", 1, "equation", source_references=("line/2",), equation_references=("eq/1",)
+            ),
+        ],
+        [ProblemRelationship("work", "answer", "derives", source_references=("line/3",))],
+    )
 
     assert [step.step_id for step in solution.steps] == ["prompt", "work", "answer"]
     assert solution.steps[2].unit_bindings == (("v", "m/s"),)
@@ -26,15 +36,23 @@ def test_problem_steps_preserve_order_and_observed_bindings() -> None:
 
 
 def test_partial_and_multiple_paths_remain_explicit() -> None:
-    solution = build_problem_solution([
-        ProblemStep("s1", 0, "equation", source_references=("line/1",)),
-        ProblemStep("s2", 1, "unresolved", status="unresolved",
-                    diagnostics=("missing-intermediate-step",)),
-        ProblemStep("s3", 1, "equation", source_references=("line/3",)),
-    ], [
-        ProblemRelationship("s1", "s2", "path-a"),
-        ProblemRelationship("s1", "s3", "path-b"),
-    ])
+    solution = build_problem_solution(
+        [
+            ProblemStep("s1", 0, "equation", source_references=("line/1",)),
+            ProblemStep(
+                "s2",
+                1,
+                "unresolved",
+                status="unresolved",
+                diagnostics=("missing-intermediate-step",),
+            ),
+            ProblemStep("s3", 1, "equation", source_references=("line/3",)),
+        ],
+        [
+            ProblemRelationship("s1", "s2", "path-a"),
+            ProblemRelationship("s1", "s3", "path-b"),
+        ],
+    )
 
     assert len(solution.relationships) == 2
     assert solution.steps[1].status == "unresolved"
@@ -53,10 +71,11 @@ def test_missing_relationship_reference_is_unresolved_without_invention() -> Non
 
 
 def test_unresolved_step_prevents_observed_solution_status() -> None:
-    solution = build_problem_solution([
-        ProblemStep("s1", 0, "unresolved", status="unresolved",
-                    source_references=("line/1",)),
-    ])
+    solution = build_problem_solution(
+        [
+            ProblemStep("s1", 0, "unresolved", status="unresolved", source_references=("line/1",)),
+        ]
+    )
 
     assert solution.status == "partial"
 

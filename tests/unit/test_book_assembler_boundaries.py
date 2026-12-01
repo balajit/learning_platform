@@ -112,8 +112,11 @@ def test_incoherent_or_ambiguous_units_fall_back_with_diagnostics() -> None:
 
     assert "AMBIGUOUS_UNIT_BOUNDARY" in codes
     assert "UNRESOLVED_UNIT_BOUNDARY" in codes
-    assert all(lesson.metadata["mapping_method"] in {"order_fallback", "unresolved"}
-               for chapter in book.chapters for lesson in chapter.lessons)
+    assert all(
+        lesson.metadata["mapping_method"] in {"order_fallback", "unresolved"}
+        for chapter in book.chapters
+        for lesson in chapter.lessons
+    )
 
 
 def test_incidental_single_node_overlap_is_diagnostic_not_a_confident_match() -> None:
@@ -149,8 +152,7 @@ def test_no_reliable_units_use_deterministic_order_fallback_and_null_mapping() -
         "order_fallback",
     ]
     assert any(
-        item["code"] == "ORDER_BASED_FALLBACK"
-        for item in book.metadata["mapping_diagnostics"]
+        item["code"] == "ORDER_BASED_FALLBACK" for item in book.metadata["mapping_diagnostics"]
     )
 
 

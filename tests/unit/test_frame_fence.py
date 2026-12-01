@@ -5,6 +5,7 @@ by touch-union (deterministic, no sizes); no merged row, equation,
 or table node may span two frames. Fused native lines split at frame
 walls before assembly.
 """
+
 from pathlib import Path
 
 import fitz
@@ -38,6 +39,7 @@ def _run(name):
 
 def _frames(name):
     from learning_platform.pipeline.document.tables import find_frame_boxes
+
     doc = fitz.open(str(FIX / (name + ".pdf")))
     try:
         return [f["bbox"] for f in find_frame_boxes(doc[0])]
@@ -48,9 +50,12 @@ def _frames(name):
 def _nbox(n):
     try:
         bb = n.get("bbox") or {}
-        return (float(bb.get("x", 0.0)), float(bb.get("y", 0.0)),
-                float(bb.get("x", 0.0)) + float(bb.get("width", 0.0)),
-                float(bb.get("y", 0.0)) + float(bb.get("height", 0.0)))
+        return (
+            float(bb.get("x", 0.0)),
+            float(bb.get("y", 0.0)),
+            float(bb.get("x", 0.0)) + float(bb.get("width", 0.0)),
+            float(bb.get("y", 0.0)) + float(bb.get("height", 0.0)),
+        )
     except (TypeError, ValueError, AttributeError):
         return None
 
@@ -83,7 +88,7 @@ def test_fused_header_splits_at_frame_wall():
     bad = []
     for b in lay.blocks_in_order():
         for ln in b.lines or []:
-            t = (ln.text or "")
+            t = ln.text or ""
             if "Nuclide" in t and "Notation" in t:
                 bad.append(t[:60])
     assert not bad, f"fused header survives: {bad}"
@@ -106,7 +111,8 @@ def test_no_node_spans_two_frames():
                 continue
             assert not _spans_two(nb, frames), (
                 f"{name}: {t} spans two frames: "
-                f"{str(n.get('content', {}).get('latex', '') or '')[:60]}")
+                f"{str(n.get('content', {}).get('latex', '') or '')[:60]}"
+            )
 
 
 def _table_cells(n):
@@ -117,8 +123,11 @@ def _table_cells(n):
         row = []
         for c in cells:
             if isinstance(c, dict):
-                parts = [str(x.get("text", "")) for x in
-                         (c.get("content", []) or []) if isinstance(x, dict)]
+                parts = [
+                    str(x.get("text", ""))
+                    for x in (c.get("content", []) or [])
+                    if isinstance(x, dict)
+                ]
                 row.append(" ".join(parts).strip() or str(c.get("text", "")))
             else:
                 row.append(str(c))
@@ -132,19 +141,22 @@ def test_two_column_ruled_table_identifies():
     grid + spanning rules), never gated by column count. Row pairs
     share grid_row across grid_cols (electron <-> 0.00055 amu)."""
     import sys
+
     sys.path.insert(0, str(ROOT / "pdfs" / "scripts"))
-    from textutil import node_full_text
     lay, nodes = _run("a2_p16")
-    ff = [n for n in nodes
-          if n.get("content", {}).get("type") == "table"
-          and (n.get("bbox") or {}).get("y", 0) > 215
-          and (n.get("bbox") or {}).get("y", 0) < 310
-          and (n.get("bbox") or {}).get("x", 0) < 340]
+    ff = [
+        n
+        for n in nodes
+        if n.get("content", {}).get("type") == "table"
+        and (n.get("bbox") or {}).get("y", 0) > 215
+        and (n.get("bbox") or {}).get("y", 0) < 310
+        and (n.get("bbox") or {}).get("x", 0) < 340
+    ]
     assert len(ff) == 1, f"FF shattered into {len(ff)} tables"
     cells = _table_cells(ff[0])
     flat = " ".join(" ".join(r) for r in cells)
     assert "mass of a proton" in flat and "1.00728 amu" in flat
-    pairs = [r for r in cells
-             if any("proton" in c for c in r)]
+    pairs = [r for r in cells if any("proton" in c for c in r)]
     assert pairs and any("1.00728 amu" in c for c in pairs[0]), (
-        "proton row not paired with its value cell")
+        "proton row not paired with its value cell"
+    )

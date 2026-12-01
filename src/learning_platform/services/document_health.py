@@ -23,7 +23,9 @@ async def refresh_document_health(
     """
     # Use Python-side counts to stay portable (avoid json_object vs json_build_object dialect split)
     # Use hex for SQLite UUID binding (stored as 32-char hex without dashes)
-    _doc_hex = document_id.hex if hasattr(document_id, "hex") else str(document_id).replace("-", "")
+    _doc_hex = (
+        document_id.hex if hasattr(document_id, "hex") else str(document_id).replace("-", "")
+    )
     book_cnt = (
         await session.execute(
             text("SELECT count(*) FROM lp_books WHERE document_id = :doc_id"),

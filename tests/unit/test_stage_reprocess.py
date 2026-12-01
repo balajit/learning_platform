@@ -231,9 +231,8 @@ async def test_create_entry_round_trips_target_stages(session: AsyncSession) -> 
 async def test_request_validation_rejects_bad_stages(
     session: AsyncSession, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from learning_platform.service import LearningPlatformService
-
     import learning_platform.service as service_mod
+    from learning_platform.service import LearningPlatformService
 
     calls: list[str] = []
     loop = _stub_loop(calls)
@@ -252,9 +251,8 @@ async def test_request_validation_rejects_bad_stages(
 async def test_request_stage_reprocess_creates_entry(
     session: AsyncSession, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from learning_platform.service import LearningPlatformService
-
     import learning_platform.service as service_mod
+    from learning_platform.service import LearningPlatformService
 
     calls: list[str] = []
     loop = _stub_loop(calls)
@@ -354,8 +352,15 @@ async def test_subset_rerun_replaces_only_requested_tables(
     )
     await KnowledgeGraphRepository(session).save_graph(KnowledgeGraph(nodes=[], edges=[]), doc_id)
     await StudyPlanRepository(session).save_plan(
-        StudyPlan(title="P", description="d", lessons=[], milestones=[], checkpoints=[],
-                  total_estimated_minutes=0, total_lessons=0),
+        StudyPlan(
+            title="P",
+            description="d",
+            lessons=[],
+            milestones=[],
+            checkpoints=[],
+            total_estimated_minutes=0,
+            total_lessons=0,
+        ),
         doc_id,
     )
 
@@ -431,9 +436,7 @@ async def test_subset_rerun_replaces_only_requested_tables(
 
     from learning_platform.services.document_persister import DocumentPersister
 
-    await DocumentPersister().persist_stage_tables(
-        session, state, doc_id, ["concept_extractor"]
-    )
+    await DocumentPersister().persist_stage_tables(session, state, doc_id, ["concept_extractor"])
     concepts = await ConceptRepository(session).find_by_document(doc_id)
     assert [c.name for c in concepts.concepts] == ["new-concept"]
     # Untouched tables keep their rows.

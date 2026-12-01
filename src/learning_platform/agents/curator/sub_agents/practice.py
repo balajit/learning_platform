@@ -213,7 +213,11 @@ def _validate_question(entry: dict[str, Any], lesson_id: UUID) -> PracticeQuesti
         )
 
     if qtype in (PracticeQuestionType.SHORT_ANSWER, PracticeQuestionType.ESSAY):
-        ref = str(entry.get("reference_answer", "") or entry.get("sample_answer", "") or entry.get("answer", "")).strip()
+        ref = str(
+            entry.get("reference_answer", "")
+            or entry.get("sample_answer", "")
+            or entry.get("answer", "")
+        ).strip()
         if not ref:
             return None
         rubric_raw = entry.get("rubric", [])
@@ -222,7 +226,11 @@ def _validate_question(entry: dict[str, Any], lesson_id: UUID) -> PracticeQuesti
             for r in rubric_raw:
                 if isinstance(r, dict) and r.get("criterion"):
                     try:
-                        rubric.append(RubricCriterion(**{k: v for k, v in r.items() if k in RubricCriterion.model_fields}))
+                        rubric.append(
+                            RubricCriterion(
+                                **{k: v for k, v in r.items() if k in RubricCriterion.model_fields}
+                            )
+                        )
                     except Exception:
                         continue
         if qtype == PracticeQuestionType.SHORT_ANSWER:
@@ -273,14 +281,14 @@ class PracticeAgent:
         key_concepts: list[str] | None = None,
     ) -> list[PracticeQuestion]:
         """Generate practice questions for a lesson. Raises on LLM failure."""
+        from learning_platform.infrastructure.persistence.models.agent_pipeline_outputs import (
+            PracticeQuestionRow,
+        )
         from learning_platform.infrastructure.persistence.repositories.agent_lesson_completions import (
             AgentLessonCompletionRepository,
         )
         from learning_platform.infrastructure.persistence.repositories.agent_pipeline_outputs import (
             AgentPipelineOutputRepository,
-        )
-        from learning_platform.infrastructure.persistence.models.agent_pipeline_outputs import (
-            PracticeQuestionRow,
         )
 
         completion_repo = AgentLessonCompletionRepository(session)

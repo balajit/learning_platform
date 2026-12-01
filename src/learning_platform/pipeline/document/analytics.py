@@ -6,6 +6,7 @@ in-memory; dump() returns a JSON-able summary. Disabled by default
 unless enabled (env LEARNING_PLATFORM_ANALYTICS=1 or enable() call)
 so normal runs pay ~zero cost.
 """
+
 from __future__ import annotations
 
 import functools
@@ -40,8 +41,10 @@ def track(name: str):
             if _enabled:
                 _calls[name] += 1
             return fn(*args, **kwargs)
+
         wrapper._analytics_name = name
         return wrapper
+
     return deco
 
 

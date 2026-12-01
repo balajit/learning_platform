@@ -10,17 +10,18 @@ Create Date: 2026-08-18
 
 """
 
-from typing import Sequence, Union
+from collections.abc import Sequence
 
 import sqlalchemy as sa
 from alembic import op
+
 from learning_platform.infrastructure.persistence.models.base import JsonType  # noqa: TID251
 
 # revision identifiers, used by Alembic.
 revision: str = "lp001"
-down_revision: Union[str, Sequence[str], None] = None
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision: str | Sequence[str] | None = None
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:

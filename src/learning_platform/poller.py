@@ -175,6 +175,7 @@ class FilePoller:
         from learning_platform.infrastructure.persistence.repositories.document_process import (
             DocumentProcessRepository,
         )
+
         recovered_count = 0
         reconciled_count = 0
         async with self._session_factory() as session:
@@ -575,11 +576,15 @@ class BookProcessPoller:
                     await doc_repo.mark_completed(row)
                     reconciled += 1
                 elif book_row.status == "failed":
-                    await doc_repo.mark_failed(row, book_row.error_message or "BookPipeline failed")
+                    await doc_repo.mark_failed(
+                        row, book_row.error_message or "BookPipeline failed"
+                    )
                     reconciled += 1
             if reconciled:
                 await session.commit()
-                _LOG.info("BookProcessPoller reconciled %d stuck document_process rows", reconciled)
+                _LOG.info(
+                    "BookProcessPoller reconciled %d stuck document_process rows", reconciled
+                )
 
     async def _try_process(self, row: object) -> None:
         """Run BookPipeline on a single ``BookProcessRow``."""
@@ -646,7 +651,9 @@ class BookProcessPoller:
                                 if _rw is not None:
                                     from pathlib import Path as _Path
 
-                                    src_label = _Path(_rw.abs_path).name if _rw.abs_path else _rw.source
+                                    src_label = (
+                                        _Path(_rw.abs_path).name if _rw.abs_path else _rw.source
+                                    )
                                     _src_full = _rw.abs_path
                                     _src_type = getattr(_rw, "source_type", None)
                         except Exception:

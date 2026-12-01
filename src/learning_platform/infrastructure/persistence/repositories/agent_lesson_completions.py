@@ -33,7 +33,9 @@ class AgentLessonCompletionRepository:
         rows = (await self._session.execute(stmt)).scalars().all()
         return set(rows)
 
-    async def has_completed(self, agent_process_id: UUID, lesson_id: UUID, agent_type: str) -> bool:
+    async def has_completed(
+        self, agent_process_id: UUID, lesson_id: UUID, agent_type: str
+    ) -> bool:
         """Return True if this sub-agent already has a completion marker for this lesson."""
         stmt = select(AgentLessonCompletionRow.id).where(
             AgentLessonCompletionRow.agent_process_id == agent_process_id,

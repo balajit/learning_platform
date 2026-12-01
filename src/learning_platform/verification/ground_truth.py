@@ -12,12 +12,12 @@ import re
 from dataclasses import dataclass, field
 
 from learning_platform.pipeline.document.markers import (
-    BULLET_RE,
     PUA_RE,
     SUB_BULLET_RE,
     clean_span_text,
     is_bullet_line,
 )
+
 MATH_HINT_RE = re.compile(r"[Δ∇√∫∑∏∞∂θμρλπ×÷≠≤≥±→←↔∈∀∃_=^]")
 # A marker with no text ('•' alone, '5.' alone): split from its item by
 # extraction. Never bare 'o' (subscript-debris ambiguity, see above).
@@ -139,7 +139,8 @@ def extract_page_view(abs_path: str, page_no: int):
                 # Whitespace-only spans are ignored: a trailing space set in a
                 # different size (titles) is layout, not formula typography.
                 content_sizes = {
-                    round(float(s.get("size", 0) or 0), 1) for s in spans
+                    round(float(s.get("size", 0) or 0), 1)
+                    for s in spans
                     if str(s.get("text", "")).strip()
                 }
                 mixed_sizes = (
@@ -154,16 +155,19 @@ def extract_page_view(abs_path: str, page_no: int):
                 stripped = text.lstrip()
                 starts_pua = bool(stripped[:1]) and "\ue000" <= stripped[0] <= "\uf8ff"
                 legit_bullet = is_bullet_line(text)
-                if MATH_HINT_RE.search(text) or has_script_geometry or mixed_sizes or len(sizes) > 2:
+                if (
+                    MATH_HINT_RE.search(text)
+                    or has_script_geometry
+                    or mixed_sizes
+                    or len(sizes) > 2
+                ):
                     kind = "math-run"
                     # A math-run line keeps its bullet level when both apply.
                     if legit_bullet:
                         kind = "bullet-line"
                 else:
                     fonts = [(s.get("font") or "").lower() for s in spans]
-                    symbol_font = any(
-                        any(sym in f for sym in _SYMBOL_FONTS) for f in fonts
-                    )
+                    symbol_font = any(any(sym in f for sym in _SYMBOL_FONTS) for f in fonts)
                     if symbol_font:
                         # Symbol-font glyphs decode as PUA: formula ink.
                         kind = "math-run"
@@ -176,8 +180,15 @@ def extract_page_view(abs_path: str, page_no: int):
                         # (A PUA '.'/'o' bullet substitute is structure the
                         # pipeline deliberately drops — symmetric judgment.)
                         kind = "prose-line"
-                view.regions.append(Region(kind=kind, bbox=bbox, text=text, level=level,
-                                           extra={"block": bi, "size": size}))
+                view.regions.append(
+                    Region(
+                        kind=kind,
+                        bbox=bbox,
+                        text=text,
+                        level=level,
+                        extra={"block": bi, "size": size},
+                    )
+                )
                 view.native_text += text + "\n"
 
         # Lone markers read as prose here (a '•' with no text is not a
@@ -198,8 +209,11 @@ def extract_page_view(abs_path: str, page_no: int):
         # formula, not an item (11a p2). Math-run followers adopt too
         # ('• E=mc²' is a bulleted equation): equation-owned bullets are
         # excused in check_lists and the equations check owns the math.
-        body_all = sorted(r.extra.get("size", 0) for r in view.regions
-                          if r.kind == "prose-line" and r.extra.get("size", 0) > 0)
+        body_all = sorted(
+            r.extra.get("size", 0)
+            for r in view.regions
+            if r.kind == "prose-line" and r.extra.get("size", 0) > 0
+        )
         body_med = body_all[len(body_all) // 2] if body_all else 0.0
 
         def _body_size(r) -> bool:
@@ -213,20 +227,29 @@ def extract_page_view(abs_path: str, page_no: int):
                 skip_next = False
                 continue
             nxt = view.regions[i + 1] if i + 1 < len(view.regions) else None
-            if (nxt is not None and r.kind == "prose-line"
-                    and nxt.kind in ("prose-line", "math-run")
-                    and r.extra.get("block") == nxt.extra.get("block")
-                    and _LONE_MARKER_RE.match(r.text)
-                    and _body_size(r) and _body_size(nxt)
-                    # A lone operator ('=' ) is diagram debris, not an
-                    # item's text, and a symbol pair ('A B') is formula
-                    # shatter: the follower must carry a word. Real items
-                    # are words ('Waves: ...'); symbols ('• 42' as a full
-                    # item) are vanishingly rare and stay flagged.
-                    and re.search(r"[A-Za-z]", nxt.text)
-                    and re.search(r"[A-Za-z]{3,}", nxt.text)):
-                nxt = Region(kind="bullet-line", bbox=nxt.bbox, text=nxt.text,
-                             level=nxt.level, extra=dict(nxt.extra))
+            if (
+                nxt is not None
+                and r.kind == "prose-line"
+                and nxt.kind in ("prose-line", "math-run")
+                and r.extra.get("block") == nxt.extra.get("block")
+                and _LONE_MARKER_RE.match(r.text)
+                and _body_size(r)
+                and _body_size(nxt)
+                # A lone operator ('=' ) is diagram debris, not an
+                # item's text, and a symbol pair ('A B') is formula
+                # shatter: the follower must carry a word. Real items
+                # are words ('Waves: ...'); symbols ('• 42' as a full
+                # item) are vanishingly rare and stay flagged.
+                and re.search(r"[A-Za-z]", nxt.text)
+                and re.search(r"[A-Za-z]{3,}", nxt.text)
+            ):
+                nxt = Region(
+                    kind="bullet-line",
+                    bbox=nxt.bbox,
+                    text=nxt.text,
+                    level=nxt.level,
+                    extra=dict(nxt.extra),
+                )
                 adopted.append(nxt)
                 skip_next = True
             else:

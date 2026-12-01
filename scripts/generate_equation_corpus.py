@@ -60,17 +60,24 @@ def generate(fixture_root: Path) -> list[dict[str, object]]:
             value = " ".join(line.split())
             if not value or not _MATH_SIGNAL.search(value):
                 continue
-            records.append({
-                "source_id": str(source["source_id"]),
-                "fixture": fixture,
-                "page_number": int(source["page_number"]),
-                "line_number": line_number,
-                "kind": _kind(value),
-                "text": value,
-            })
-    return sorted(records, key=lambda item: (
-        str(item["source_id"]), int(item["line_number"]), str(item["text"]),
-    ))
+            records.append(
+                {
+                    "source_id": str(source["source_id"]),
+                    "fixture": fixture,
+                    "page_number": int(source["page_number"]),
+                    "line_number": line_number,
+                    "kind": _kind(value),
+                    "text": value,
+                }
+            )
+    return sorted(
+        records,
+        key=lambda item: (
+            str(item["source_id"]),
+            int(item["line_number"]),
+            str(item["text"]),
+        ),
+    )
 
 
 def main() -> None:

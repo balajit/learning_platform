@@ -98,14 +98,14 @@ class FlashcardsAgent:
         key_concepts: list[str] | None = None,
     ) -> list[AgentFlashcard]:
         """Generate flashcards for a lesson. Raises on LLM failure."""
+        from learning_platform.infrastructure.persistence.models.agent_pipeline_outputs import (
+            AgentFlashcardRow,
+        )
         from learning_platform.infrastructure.persistence.repositories.agent_lesson_completions import (
             AgentLessonCompletionRepository,
         )
         from learning_platform.infrastructure.persistence.repositories.agent_pipeline_outputs import (
             AgentPipelineOutputRepository,
-        )
-        from learning_platform.infrastructure.persistence.models.agent_pipeline_outputs import (
-            AgentFlashcardRow,
         )
 
         completion_repo = AgentLessonCompletionRepository(session)

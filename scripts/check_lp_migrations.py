@@ -59,8 +59,7 @@ def validate_chain(directory: Path, expected_head: str | None = None) -> str:
     for revision in revisions:
         if revision.down_revision is not None and revision.down_revision not in by_id:
             raise ValueError(
-                f"Revision {revision.revision} references missing parent "
-                f"{revision.down_revision}"
+                f"Revision {revision.revision} references missing parent {revision.down_revision}"
             )
 
     parents = {revision.down_revision for revision in revisions if revision.down_revision}

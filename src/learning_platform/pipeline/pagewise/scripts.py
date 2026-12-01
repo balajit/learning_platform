@@ -41,10 +41,18 @@ _DEMARK_MAP = str.maketrans({**_SUPER_BACK, **_SUB_BACK})
 _SENTENCE_RE = re.compile(r"[a-z]{3,}\s+[a-z]{3,}")
 
 
-_CMP_MAP = str.maketrans({
-    "\u2018": "'", "\u2019": "'", "\u201c": '"', "\u201d": '"',
-    "\u2013": "-", "\u2014": "-", "\u2026": "...", "\u00a0": " ",
-})
+_CMP_MAP = str.maketrans(
+    {
+        "\u2018": "'",
+        "\u2019": "'",
+        "\u201c": '"',
+        "\u201d": '"',
+        "\u2013": "-",
+        "\u2014": "-",
+        "\u2026": "...",
+        "\u00a0": " ",
+    }
+)
 
 
 def _collapse(value: str) -> str:
@@ -110,11 +118,7 @@ def recover_line_text(line: dict) -> str | None:
                 )
                 if not script_join and gap > 0.05 * line_size:
                     parts.append(" ")
-                elif (
-                    prev_kind is not None
-                    and kind is None
-                    and text[:1].isdigit()
-                ):
+                elif prev_kind is not None and kind is None and text[:1].isdigit():
                     # Chemistry token boundary: a script terminates its
                     # group and orbital groups open with the shell digit
                     # ("1s²|2s²", never "H₂|O").  Glyphs are glued in the
@@ -249,9 +253,7 @@ def _join_lines(parts: list[str | None]) -> str:
     return " ".join(out)
 
 
-def _region_char_stream(
-    page: object, bbox_points: tuple
-) -> list[tuple[str, str | None, dict]]:
+def _region_char_stream(page: object, bbox_points: tuple) -> list[tuple[str, str | None, dict]]:
     """Flattened (char, script-kind, span) stream for a region, in order."""
     x0, y0, x1, y1 = bbox_points
     pad = 2.0
@@ -282,9 +284,7 @@ def _region_char_stream(
     return stream
 
 
-def _find_subsequence(
-    haystack: str, needle: str, start: int
-) -> tuple[int, int] | None:
+def _find_subsequence(haystack: str, needle: str, start: int) -> tuple[int, int] | None:
     idx = haystack.find(needle, start)
     if idx < 0:
         return None
@@ -439,9 +439,7 @@ def recover_list_items(page: object, box: tuple, item_texts: list[str]) -> list[
             lb = line.get("bbox") or [0, 0, 0, 0]
             if lb[2] < x0 - pad or lb[0] > x1 + pad or lb[3] < y0 - pad or lb[1] > y1 + pad:
                 continue
-            text = "".join(
-                str(s.get("text", "")) for s in line.get("spans", [])
-            )
+            text = "".join(str(s.get("text", "")) for s in line.get("spans", []))
             if text.strip():
                 lines.append((tuple(lb), text))
     lines.sort(key=lambda ln: (ln[0][1], ln[0][0]))
@@ -567,7 +565,9 @@ def mark_struck_nodes(page: object, nodes: list[dict]) -> int:
                 # Horizontal: only full-width mid-band rules (Word-style
                 # strikethrough).  Fraction bars and cell rules are short
                 # or edge-placed.
-                if (min(sx1, x1) - max(sx0, x0)) > 0.7 * width and y0 + height * 0.4 < (sy0 + sy1) / 2 < y0 + height * 0.6:
+                if (min(sx1, x1) - max(sx0, x0)) > 0.7 * width and y0 + height * 0.4 < (
+                    sy0 + sy1
+                ) / 2 < y0 + height * 0.6:
                     struck = True
                     break
             elif (sx1 - sx0) > 0.25 * width:
@@ -599,9 +599,7 @@ def assign_block_groups(nodes: list[dict]) -> list[dict]:
     if not nodes:
         return nodes
     boxes = [_node_box(n) if isinstance(n, dict) else None for n in nodes]
-    heights = sorted(
-        (b[3] - b[1] for b in boxes if b is not None and b[3] > b[1])
-    )
+    heights = sorted(b[3] - b[1] for b in boxes if b is not None and b[3] > b[1])
     med_h = heights[len(heights) // 2] if heights else 12.0
     med_h = med_h or 12.0
     gap_tol = 2.5 * med_h
@@ -685,7 +683,9 @@ def _recover_content_text(page: object, box: tuple, content: dict) -> None:
             return
         for item, new_text in zip(items, recovered, strict=False):
             if new_text == "".join(
-                r.get("text", "") for r in (item.get("text") or {}).get("runs", []) if isinstance(r, dict)
+                r.get("text", "")
+                for r in (item.get("text") or {}).get("runs", [])
+                if isinstance(r, dict)
             ):
                 continue
             _set_node_text({"content": item}, new_text)
@@ -743,8 +743,7 @@ def _recover_table_block(page: object, box: tuple, content: dict) -> None:
     if headers:
         hmarked = recover_table_cells(page, box, [str(h) for h in headers])
         content["headers"] = [
-            new if new is not None else old
-            for old, new in zip(headers, hmarked, strict=False)
+            new if new is not None else old for old, new in zip(headers, hmarked, strict=False)
         ]
 
 
@@ -786,7 +785,10 @@ def recover_cluster_scripts(page: object, nodes: list[dict]) -> None:
         if not isinstance(node, dict):
             continue
         if node.get("content", {}).get("type") not in (
-            "paragraph", "text_item", "text", "heading",
+            "paragraph",
+            "text_item",
+            "text",
+            "heading",
         ):
             continue
         box = _node_box(node)
@@ -855,9 +857,7 @@ def _recover_group(page: object, group: list[dict], med_h: float) -> None:
 
 def _redistribute_text(nodes: list[dict], joined: str, marked: str) -> None:
     """Write *marked* back across nodes proportionally to collapsed length."""
-    collapsed_lengths = [
-        len(_collapse(_node_plain_text(n.get("content", {})))) for n in nodes
-    ]
+    collapsed_lengths = [len(_collapse(_node_plain_text(n.get("content", {})))) for n in nodes]
     total = sum(collapsed_lengths)
     if total <= 0:
         return
@@ -948,11 +948,15 @@ def drop_exact_duplicates(nodes: list[dict]) -> list[dict]:
         ctype = content.get("type")
         box = _node_box(node)
         geo = (
-            round(box[0], 1),
-            round(box[1], 1),
-            round(box[2], 1),
-            round(box[3], 1),
-        ) if box else None
+            (
+                round(box[0], 1),
+                round(box[1], 1),
+                round(box[2], 1),
+                round(box[3], 1),
+            )
+            if box
+            else None
+        )
         if ctype in ("text_item", "paragraph", "text", "heading", "list", "table"):
             text = _collapse(_dedup_text(content))
             # Byte-identical repeats (same text + same box) are always
@@ -1076,9 +1080,7 @@ def _is_math_fragment(node: dict) -> bool:
     ctype = content.get("type")
     if ctype == "equation":
         return True
-    if ctype in ("code", "code_block") and _looks_like_math_code_text(
-        _node_code_text(content)
-    ):
+    if ctype in ("code", "code_block") and _looks_like_math_code_text(_node_code_text(content)):
         return True
     if ctype in ("text_item", "paragraph", "text"):
         import re
@@ -1180,7 +1182,7 @@ def coalesce_math_fragments(nodes: list[dict]) -> list[dict]:
         # Docling emits same-line shards out of x-order ("5Mg" before
         # "Fr="); sort by left edge so the joined equation reads correctly.
         last = run[-1]
-        run = sorted(run, key=lambda k: ((_node_box(nodes[k]) or (0, 0, 0, 0))[0]))
+        run = sorted(run, key=lambda k: (_node_box(nodes[k]) or (0, 0, 0, 0))[0])
         parts: list[str] = []
         for k in run:
             c = nodes[k].get("content", {})
@@ -1302,9 +1304,7 @@ def _is_pure_symbol(text: str) -> bool:
     """
     import re
 
-    return bool(
-        re.fullmatch(r"[A-Za-zα-ωΑ-ΩνρΔθλμπσφω_][₁₂₃₄₅₆₇₈₉₀¹²³0-9]?", text.strip())
-    )
+    return bool(re.fullmatch(r"[A-Za-zα-ωΑ-ΩνρΔθλμπσφω_][₁₂₃₄₅₆₇₈₉₀¹²³0-9]?", text.strip()))
 
 
 def coalesce_label_fragments(nodes: list[dict]) -> list[dict]:
@@ -1337,9 +1337,7 @@ def coalesce_label_fragments(nodes: list[dict]) -> list[dict]:
     if len(idx) < 2:
         return nodes
     figures = [
-        n
-        for n in nodes
-        if isinstance(n, dict) and n.get("content", {}).get("type") == "figure"
+        n for n in nodes if isinstance(n, dict) and n.get("content", {}).get("type") == "figure"
     ]
     fig_boxes = [_node_box(f) for f in figures]
 
@@ -1357,7 +1355,13 @@ def coalesce_label_fragments(nodes: list[dict]) -> list[dict]:
     def text_of(n: dict) -> str:
         return _node_plain_text(n.get("content", {})).strip()
 
-    order = sorted(idx, key=lambda i: ((_node_box(nodes[i]) or (0, 0, 0, 0))[1], (_node_box(nodes[i]) or (0, 0, 0, 0))[0]))
+    order = sorted(
+        idx,
+        key=lambda i: (
+            (_node_box(nodes[i]) or (0, 0, 0, 0))[1],
+            (_node_box(nodes[i]) or (0, 0, 0, 0))[0],
+        ),
+    )
     groups: list[list[int]] = []
     for i in order:
         placed = False
@@ -1429,9 +1433,7 @@ def demote_picture_children(nodes: list[dict]) -> list[dict]:
     Math shards never demote — derivation steps belong to the flow.
     """
     figures = [
-        n
-        for n in nodes
-        if isinstance(n, dict) and n.get("content", {}).get("type") == "figure"
+        n for n in nodes if isinstance(n, dict) and n.get("content", {}).get("type") == "figure"
     ]
     if not figures:
         return nodes
@@ -1441,9 +1443,8 @@ def demote_picture_children(nodes: list[dict]) -> list[dict]:
         parent = ""
         if isinstance(node, dict):
             parent = str((node.get("metadata", {}) or {}).get("docling_parent_ref", ""))
-        if (
-            content.get("type") in ("text_item", "paragraph", "text")
-            and parent.startswith("#/pictures/")
+        if content.get("type") in ("text_item", "paragraph", "text") and parent.startswith(
+            "#/pictures/"
         ):
             text = _node_plain_text(content)
             if len(text) < 40 and not _looks_like_math(text):
@@ -1573,9 +1574,7 @@ def _looks_like_math(text: str) -> bool:
 def demote_figure_labels(nodes: list[dict]) -> list[dict]:
     """Move short fragments overlapping figures onto the figure as labels."""
     figures = [
-        n
-        for n in nodes
-        if isinstance(n, dict) and n.get("content", {}).get("type") == "figure"
+        n for n in nodes if isinstance(n, dict) and n.get("content", {}).get("type") == "figure"
     ]
     if not figures:
         return nodes

@@ -34,7 +34,9 @@ def run_pipeline_pages(
     try:
         for pno in page_nos:
             layout, _history = extract_page_layout(
-                doc[pno - 1], abs_path, limits=limits,
+                doc[pno - 1],
+                abs_path,
+                limits=limits,
             )
             out[pno] = emit_nodes(layout)
     finally:
@@ -42,8 +44,9 @@ def run_pipeline_pages(
     return out
 
 
-def compare_against_baseline(abs_path: str, pages_nodes: dict[int, list[dict]],
-                             fixture_dir: str | Path) -> dict:
+def compare_against_baseline(
+    abs_path: str, pages_nodes: dict[int, list[dict]], fixture_dir: str | Path
+) -> dict:
     """Score pipeline pages and diff vs the banked baseline. Returns the verdict."""
     from learning_platform.verification.checks import DEFAULT_THRESHOLDS
 
@@ -63,19 +66,18 @@ def compare_against_baseline(abs_path: str, pages_nodes: dict[int, list[dict]],
         if promoted:
             report["promote"].append(pno)
         report["pages"][str(pno)] = {
-            "baseline": baseline_status, "pipeline": status,
-            "promoted": promoted, "regressed": regressed,
+            "baseline": baseline_status,
+            "pipeline": status,
+            "promoted": promoted,
+            "regressed": regressed,
             "failing_checks": {
-                n: c["evidence"][:2] for n, c in card["checks"].items()
-                if c["status"] != "pass"
+                n: c["evidence"][:2] for n, c in card["checks"].items() if c["status"] != "pass"
             },
         }
     # Whole-document gate: every page passes on the pipeline, and no page
     # the baseline passed regressed. Pages the baseline already passed
     # (e.g. the title page) count via no-regression, not via promotion.
-    all_pass = all(
-        r["pipeline"] == "pass" for r in report["pages"].values()
-    )
+    all_pass = all(r["pipeline"] == "pass" for r in report["pages"].values())
     report["verdict"] = "pass" if (all_pass and not report["regressions"]) else "fail"
     (fixture / "dual_emit_report.json").write_text(json.dumps(report, indent=2))
     return report

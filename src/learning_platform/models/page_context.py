@@ -9,7 +9,6 @@ enabling richer context for concept extraction and learning unit creation.
 from __future__ import annotations
 
 import logging
-from collections import Counter, defaultdict
 from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING

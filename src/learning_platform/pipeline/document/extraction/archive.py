@@ -206,23 +206,29 @@ def build_extraction_archive(
         if existing is not None and existing.payload != payload:
             raise ValueError(f"conflicting payloads for image digest {digest}")
         assets.setdefault(digest, ArchiveAsset(reference=reference, payload=payload))
-        return resource.model_copy(update={
-            "image_sha256": digest,
-            "image_bytes_base64": None,
-            "asset_reference": reference,
-        })
+        return resource.model_copy(
+            update={
+                "image_sha256": digest,
+                "image_bytes_base64": None,
+                "asset_reference": reference,
+            }
+        )
 
     document_resources = tuple(externalize(item) for item in evidence.image_resources)
     pages = tuple(
-        page.model_copy(update={
-            "image_resources": tuple(externalize(item) for item in page.image_resources),
-        })
+        page.model_copy(
+            update={
+                "image_resources": tuple(externalize(item) for item in page.image_resources),
+            }
+        )
         for page in evidence.pages
     )
-    archived_evidence = evidence.model_copy(update={
-        "image_resources": document_resources,
-        "pages": pages,
-    })
+    archived_evidence = evidence.model_copy(
+        update={
+            "image_resources": document_resources,
+            "pages": pages,
+        }
+    )
     page_outcomes_by_number = {
         page.page_number: PageOutcome(
             page_number=page.page_number,
@@ -307,9 +313,7 @@ def _validate_asset_path(root: Path, path: Path) -> None:
 
 def _image_resources(evidence: DocumentExtraction) -> tuple[RawImageResource, ...]:
     return evidence.image_resources + tuple(
-        resource
-        for page in evidence.pages
-        for resource in page.image_resources
+        resource for page in evidence.pages for resource in page.image_resources
     )
 
 

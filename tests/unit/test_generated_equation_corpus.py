@@ -37,7 +37,8 @@ def test_generated_corpus_has_local_provenance_and_distinct_equation_kinds() -> 
         "vector",
     }
     assert all(
-        set(record) == {
+        set(record)
+        == {
             "source_id",
             "fixture",
             "page_number",
@@ -71,6 +72,7 @@ def test_generated_corpus_is_reproducible_from_committed_pages() -> None:
     regenerated = generate(SOURCE_MANIFEST.parent)
     assert regenerated == records
     encoded = json.dumps(records, ensure_ascii=False, sort_keys=True, indent=2) + "\n"
-    assert hashlib.sha256(encoded.encode("utf-8")).hexdigest() == (
-        json.loads(MANIFEST.read_text(encoding="utf-8"))["sha256"]
+    assert (
+        hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+        == (json.loads(MANIFEST.read_text(encoding="utf-8"))["sha256"])
     )

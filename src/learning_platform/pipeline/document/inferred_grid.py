@@ -83,8 +83,9 @@ def merge_runs(items: list[tuple[float, float, object]]) -> list[tuple[float, fl
 
 def row_gaps(runs: list[tuple[float, float, list]]) -> list[tuple[float, float]]:
     """Daylight intervals between consecutive runs: (gap_x0, gap_x1)."""
-    return [(runs[i][1], runs[i + 1][0])
-            for i in range(len(runs) - 1) if runs[i + 1][0] > runs[i][1]]
+    return [
+        (runs[i][1], runs[i + 1][0]) for i in range(len(runs) - 1) if runs[i + 1][0] > runs[i][1]
+    ]
 
 
 def gap_mids_filtered(
@@ -106,10 +107,12 @@ def gap_mids_filtered(
             ((float(x0 + x1) / 2.0, float(x0), float(x1)) for x0, x1, _ in items),
             key=lambda item: item[0],
         )
-        center_indexes.append((
-            [center for center, _x0, _x1 in indexed],
-            indexed,
-        ))
+        center_indexes.append(
+            (
+                [center for center, _x0, _x1 in indexed],
+                indexed,
+            )
+        )
     out: list[list[float]] = []
     for ri, glist in enumerate(gaps):
         kept: list[float] = []
@@ -208,10 +211,17 @@ def infer_slots(
     estimated_gaps = sum(len(row_gaps(runs)) for runs in runs_per_row)
     estimated_comparisons = estimated_gaps * max(total_boxes - 1, 0)
     if estimated_comparisons > max_comparisons:
-        return {"slots": [], "assign": [], "spans": [], "resource_failure": _unsafe(
-            "max_pairwise_comparisons", max_comparisons,
-            estimated_comparisons, "gap_filter",
-        )}
+        return {
+            "slots": [],
+            "assign": [],
+            "spans": [],
+            "resource_failure": _unsafe(
+                "max_pairwise_comparisons",
+                max_comparisons,
+                estimated_comparisons,
+                "gap_filter",
+            ),
+        }
     rule_sigs: list[list[float]] = []
     for ri in range(len(row_boxes)):
         if row_rule_xs and ri < len(row_rule_xs):
@@ -253,11 +263,9 @@ def infer_slots(
                 sig.extend(float(x) for x in row_rule_xs[ri])
             signals.append(sig)
         nonempty = sum(1 for items in row_boxes if items)
-        mids = sorted(consensus_boundaries(signals, tol,
-                                           quorum_base=nonempty))
+        mids = sorted(consensus_boundaries(signals, tol, quorum_base=nonempty))
     edges = [float(x_lo)] + mids + [float(x_hi)]
-    slots = [(edges[i], edges[i + 1]) for i in range(len(edges) - 1)
-             if edges[i + 1] > edges[i]]
+    slots = [(edges[i], edges[i + 1]) for i in range(len(edges) - 1) if edges[i + 1] > edges[i]]
     assign: list[list[list]] = [[[] for _ in slots] for _ in row_boxes]
     spans: list[tuple[int, int, int]] = []
     for ri, items in enumerate(row_boxes):
@@ -265,8 +273,7 @@ def infer_slots(
             x0, x1 = float(x0), float(x1)
             if x1 < x0:
                 x0, x1 = x1, x0
-            lo = next((si for si, (a, b) in enumerate(slots)
-                       if x0 < b and x1 > a), None)
+            lo = next((si for si, (a, b) in enumerate(slots) if x0 < b and x1 > a), None)
             if lo is None:
                 continue  # outside the table span: caller decides
             hi = lo
@@ -286,14 +293,21 @@ def infer_slots(
     iterations = 0
     while True:
         if iterations >= max_iterations:
-            return {"slots": [], "assign": [], "spans": [], "resource_failure": _unsafe(
-                "max_iterations", max_iterations, iterations, "subdivision",
-            )}
+            return {
+                "slots": [],
+                "assign": [],
+                "spans": [],
+                "resource_failure": _unsafe(
+                    "max_iterations",
+                    max_iterations,
+                    iterations,
+                    "subdivision",
+                ),
+            }
         iterations += 1
         split_done = False
         for si in range(len(slots)):
-            if _try_sub_split(row_boxes, slots, assign, spans, si, tol,
-                              row_rule_xs):
+            if _try_sub_split(row_boxes, slots, assign, spans, si, tol, row_rule_xs):
                 split_done = True
                 break  # indices shifted: restart the scan
         if not split_done:
@@ -301,16 +315,17 @@ def infer_slots(
     return {"slots": slots, "assign": assign, "spans": spans}
 
 
-def _try_sub_split(row_boxes, slots, assign, spans, si, tol,
-                   row_rule_xs) -> bool:
+def _try_sub_split(row_boxes, slots, assign, spans, si, tol, row_rule_xs) -> bool:
     """Split slot si when resident rows recurrently subdivide it."""
     xa, xb = slots[si]
     resident: list[int] = []
     splittable: list[int] = []
     for ri, items in enumerate(row_boxes):
-        inside = [(x0, x1, p) for x0, x1, p in items
-                  if _overlap(x0, x1, xa, xb) > 0.5 * max(x1 - x0, 0.0)
-                  and x1 > x0]
+        inside = [
+            (x0, x1, p)
+            for x0, x1, p in items
+            if _overlap(x0, x1, xa, xb) > 0.5 * max(x1 - x0, 0.0) and x1 > x0
+        ]
         if inside:
             resident.append(ri)
             if len(inside) >= 2:
@@ -321,18 +336,25 @@ def _try_sub_split(row_boxes, slots, assign, spans, si, tol,
     res_boxes: list = []
     for ri in splittable:
         inside = sorted(
-            [(x0, x1) for x0, x1, _ in row_boxes[ri]
-             if _overlap(x0, x1, xa, xb) > 0.5 * max(x1 - x0, 0.0)],
-            key=lambda t: t[0])
+            [
+                (x0, x1)
+                for x0, x1, _ in row_boxes[ri]
+                if _overlap(x0, x1, xa, xb) > 0.5 * max(x1 - x0, 0.0)
+            ],
+            key=lambda t: t[0],
+        )
         res_runs.append(merge_runs([(x0, x1, None) for x0, x1 in inside]))
-        res_boxes.append([(x0, x1, p) for x0, x1, p in row_boxes[ri]
-                          if _overlap(x0, x1, xa, xb)
-                          > 0.5 * max(x1 - x0, 0.0)])
+        res_boxes.append(
+            [
+                (x0, x1, p)
+                for x0, x1, p in row_boxes[ri]
+                if _overlap(x0, x1, xa, xb) > 0.5 * max(x1 - x0, 0.0)
+            ]
+        )
     signals = gap_mids_filtered(res_runs, res_boxes)
     for k, ri in enumerate(splittable):
         if row_rule_xs and ri < len(row_rule_xs):
-            signals[k].extend(float(x) for x in row_rule_xs[ri]
-                              if xa < float(x) < xb)
+            signals[k].extend(float(x) for x in row_rule_xs[ri] if xa < float(x) < xb)
     bounds = consensus_boundaries(signals, tol, quorum_base=len(resident))
     inner = [m for m in bounds if xa + tol < m < xb - tol]
     if not inner:
@@ -340,33 +362,37 @@ def _try_sub_split(row_boxes, slots, assign, spans, si, tol,
     # Split at every interior consensus boundary, left to right.
     cuts = sorted(inner)
     pieces = [xa] + cuts + [xb]
-    new_slots = [(pieces[i], pieces[i + 1]) for i in range(len(pieces) - 1)
-                 if pieces[i + 1] > pieces[i]]
+    new_slots = [
+        (pieces[i], pieces[i + 1]) for i in range(len(pieces) - 1) if pieces[i + 1] > pieces[i]
+    ]
     if len(new_slots) < 2:
         return False
-    slots[si:si + 1] = new_slots
+    slots[si : si + 1] = new_slots
     grown = len(new_slots) - 1
     for ri in range(len(assign)):
         payloads = assign[ri][si]
-        assign[ri][si:si + 1] = [[] for _ in new_slots]
+        assign[ri][si : si + 1] = [[] for _ in new_slots]
         for p in payloads:
             x0, x1 = _payload_box(row_boxes[ri], p)
             cx = (x0 + x1) / 2.0
-            di = next((k for k in range(len(new_slots) - 1, -1, -1)
-                       if cx >= new_slots[k][0]), 0)
+            di = next((k for k in range(len(new_slots) - 1, -1, -1) if cx >= new_slots[k][0]), 0)
             assign[ri][si + di].append(p)
     # Old records touching the split slot are stale (payloads were
     # re-seated by center): drop them, shift the rest, re-detect.
-    spans[:] = [(r, s + grown if s > si else s, w)
-                for r, s, w in spans if s + w <= si or s > si]
+    spans[:] = [(r, s + grown if s > si else s, w) for r, s, w in spans if s + w <= si or s > si]
     for ri in range(len(assign)):
         seen: set[tuple[int, int]] = set()
         for di in range(len(new_slots)):
             for p in assign[ri][si + di]:
                 x0, x1 = _payload_box(row_boxes[ri], p)
-                lo = next((k for k in range(len(new_slots))
-                           if x0 < new_slots[k][1] and x1 > new_slots[k][0]),
-                          None)
+                lo = next(
+                    (
+                        k
+                        for k in range(len(new_slots))
+                        if x0 < new_slots[k][1] and x1 > new_slots[k][0]
+                    ),
+                    None,
+                )
                 if lo is None:
                     continue
                 hi = lo
@@ -376,8 +402,7 @@ def _try_sub_split(row_boxes, slots, assign, spans, si, tol,
                         hi = k
                     else:
                         break
-                if hi > lo and (si + lo) not in [s for r, s, _ in spans
-                                                 if r == ri]:
+                if hi > lo and (si + lo) not in [s for r, s, _ in spans if r == ri]:
                     spans.append((ri, si + lo, hi - lo + 1))
                     seen.add((ri, si + lo))
     return True
@@ -410,8 +435,7 @@ def slot_index(x0: float, slots: list) -> int | None:
     if not slots:
         return None
     try:
-        return min(range(len(slots)),
-                   key=lambda i: abs(float(slots[i][0]) - _x))
+        return min(range(len(slots)), key=lambda i: abs(float(slots[i][0]) - _x))
     except (TypeError, ValueError, IndexError):
         return None
 

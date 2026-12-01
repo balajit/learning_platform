@@ -233,9 +233,7 @@ class DocumentPersister:
             shelf_repo = BookRepository(session)
             await shelf_repo.propagate_shelf_links(doc_id, seen_ids)
         except Exception as exc:  # noqa: BLE001 — shelf propagation is auxiliary
-            _LOG.warning(
-                "Failed to propagate book_shelf links for primary %s: %s", doc_id, exc
-            )
+            _LOG.warning("Failed to propagate book_shelf links for primary %s: %s", doc_id, exc)
 
         # Enqueue a book job for every persisted document (primary + partitions).
         try:

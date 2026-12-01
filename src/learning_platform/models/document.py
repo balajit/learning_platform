@@ -298,6 +298,7 @@ class BlockStyle(BaseModel):
     padding: float = 0.0
     metadata: dict[str, Any] = Field(default_factory=dict)
 
+
 class CellStyle(BaseModel):
     """Visual and layout properties specific to a table cell."""
 
@@ -993,7 +994,7 @@ class CanonicalDocument(BaseModel):
         for child in node.children:
             self._collect_nodes(child, accumulator)
 
-#old method for reference
+    # old method for reference
 
     # def children_of(self, node_id: UUID) -> list[DocumentNode]:
     #     """Return the children of a given node, or an empty list."""
@@ -1001,8 +1002,6 @@ class CanonicalDocument(BaseModel):
     #     if node is None:
     #         return []
     #     return [self.get_node(child.id) for child in node.children if child.id in self.node_map]
-
-
 
     def to_string(self) -> str:
         """Return a string representation of the document, including all nodes."""

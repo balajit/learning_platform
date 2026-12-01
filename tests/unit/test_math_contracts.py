@@ -40,11 +40,13 @@ def test_symbol_registry_is_shared_by_category_and_defensively_copied() -> None:
 
 
 def test_reconstruction_result_serializes_versioned_expression_metadata() -> None:
-    result = reconstruct_equation((
-        MathToken(text="x", bbox=(0.0, 0.0, 8.0, 10.0), source_references=("span/x",)),
-        MathToken(text="=", bbox=(9.0, 0.0, 15.0, 10.0), source_references=("span/eq",)),
-        MathToken(text="1", bbox=(16.0, 0.0, 22.0, 10.0), source_references=("span/one",)),
-    ))
+    result = reconstruct_equation(
+        (
+            MathToken(text="x", bbox=(0.0, 0.0, 8.0, 10.0), source_references=("span/x",)),
+            MathToken(text="=", bbox=(9.0, 0.0, 15.0, 10.0), source_references=("span/eq",)),
+            MathToken(text="1", bbox=(16.0, 0.0, 22.0, 10.0), source_references=("span/one",)),
+        )
+    )
 
     payload = result.to_dict()
     assert result.status == MathReconstructionStatus.RECONSTRUCTED.value
@@ -59,8 +61,9 @@ def test_reconstruction_result_serializes_versioned_expression_metadata() -> Non
     dispositions = result.token_dispositions
     assert len(dispositions) == len(result.tokens) == 3
     assert {item["token_index"] for item in dispositions} == {0, 1, 2}
-    assert all(item["disposition"] in {"represented", "excluded", "unresolved"}
-               for item in dispositions)
+    assert all(
+        item["disposition"] in {"represented", "excluded", "unresolved"} for item in dispositions
+    )
 
 
 def test_unresolved_reconstruction_never_reports_rendered_success() -> None:
@@ -74,10 +77,13 @@ def test_unresolved_reconstruction_never_reports_rendered_success() -> None:
 
 
 def test_unknown_symbol_is_preserved_as_explicit_unsupported_evidence() -> None:
-    result = reconstruct_equation((
-        MathToken(text="x", bbox=(0.0, 0.0, 8.0, 10.0)),
-        MathToken(text="⧖", bbox=(9.0, 0.0, 15.0, 10.0)),
-    ), fallback_text="x⧖")
+    result = reconstruct_equation(
+        (
+            MathToken(text="x", bbox=(0.0, 0.0, 8.0, 10.0)),
+            MathToken(text="⧖", bbox=(9.0, 0.0, 15.0, 10.0)),
+        ),
+        fallback_text="x⧖",
+    )
 
     assert result.status == MathReconstructionStatus.UNSUPPORTED.value
     assert result.rendering_status == "unavailable"
@@ -98,18 +104,23 @@ def test_non_success_rendering_status_cannot_claim_rendered_output() -> None:
 
 
 def test_tokenizer_uses_registered_multicodepoint_boundary() -> None:
-    tokens = tokenize([{
-        "text": "x->y",
-        "bbox": (0.0, 0.0, 30.0, 10.0),
-        "size": 10.0,
-    }])
+    tokens = tokenize(
+        [
+            {
+                "text": "x->y",
+                "bbox": (0.0, 0.0, 30.0, 10.0),
+                "size": 10.0,
+            }
+        ]
+    )
 
     assert [token.text for token in tokens] == ["x", "->", "y"]
 
 
 def test_marker_admission_uses_registered_multicodepoint_relation() -> None:
-    spans = [SimpleNamespace(text="x->y", font="", size=10.0, baseline_shift=0.0,
-                             script_role="none")]
+    spans = [
+        SimpleNamespace(text="x->y", font="", size=10.0, baseline_shift=0.0, script_role="none")
+    ]
 
     assert is_display_math_line(spans) is True
 
@@ -117,11 +128,13 @@ def test_marker_admission_uses_registered_multicodepoint_relation() -> None:
 def test_expression_evidence_survives_layout_serialization_round_trip() -> None:
     from learning_platform.pipeline.document.models import Line
 
-    result = reconstruct_equation((
-        MathToken(text="x", bbox=(0.0, 0.0, 8.0, 10.0)),
-        MathToken(text="=", bbox=(9.0, 0.0, 15.0, 10.0)),
-        MathToken(text="1", bbox=(16.0, 0.0, 22.0, 10.0)),
-    ))
+    result = reconstruct_equation(
+        (
+            MathToken(text="x", bbox=(0.0, 0.0, 8.0, 10.0)),
+            MathToken(text="=", bbox=(9.0, 0.0, 15.0, 10.0)),
+            MathToken(text="1", bbox=(16.0, 0.0, 22.0, 10.0)),
+        )
+    )
     line = Line(math_reconstruction=result.to_dict())
     reloaded = Line.model_validate(line.model_dump(mode="json"))
 
@@ -138,12 +151,14 @@ def test_existing_equation_and_book_consumers_remain_compatible() -> None:
         is_block=True,
         metadata={"math_reconstruction": {"status": "reconstructed"}},
     )
-    item = EquationItem.model_validate({
-        "type": "equation",
-        "latex": equation.latex,
-        "label": equation.label,
-        "metadata": equation.metadata,
-    })
+    item = EquationItem.model_validate(
+        {
+            "type": "equation",
+            "latex": equation.latex,
+            "label": equation.label,
+            "metadata": equation.metadata,
+        }
+    )
 
     assert item.latex == r"x = 1"
     assert item.label == "eq. 1"
@@ -204,8 +219,12 @@ def test_math_render_input_limit_is_reported_as_non_success() -> None:
 def test_renderer_allowlist_and_mathml_projection_fail_closed() -> None:
     assert validate_latex_projection(r"\input{secrets}")["status"] == "invalid"
     assert validate_latex_projection(r"x = \frac{1}{2}")["status"] == "valid"
-    assert project_mathml(MathNode(kind="frac", kids=[MathNode(kind="unknown"),
-                                                       MathNode(kind="atom", text="2")])) is None
+    assert (
+        project_mathml(
+            MathNode(kind="frac", kids=[MathNode(kind="unknown"), MathNode(kind="atom", text="2")])
+        )
+        is None
+    )
 
 
 def test_latex_environment_syntax_is_validated_before_pairing() -> None:
@@ -223,9 +242,12 @@ def test_latex_environment_syntax_is_validated_before_pairing() -> None:
 
 
 def test_latex_environment_pairing_and_nesting_are_ordered() -> None:
-    assert validate_latex_projection(
-        r"\begin{aligned}\begin{matrix}x\end{matrix}\end{aligned}"
-    )["status"] == "valid"
+    assert (
+        validate_latex_projection(r"\begin{aligned}\begin{matrix}x\end{matrix}\end{aligned}")[
+            "status"
+        ]
+        == "valid"
+    )
     for source in (
         r"\begin{matrix}x",
         r"\end{matrix}x",

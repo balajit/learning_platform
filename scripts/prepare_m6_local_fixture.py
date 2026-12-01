@@ -17,9 +17,7 @@ from pathlib import Path
 
 import pymupdf
 
-_MATH_SIGNAL = re.compile(
-    r"(?:=|→|⇌|<->|->|≤|≥|\b(?:sin|cos|tan)\b|\d\s*[A-Za-z])"
-)
+_MATH_SIGNAL = re.compile(r"(?:=|→|⇌|<->|->|≤|≥|\b(?:sin|cos|tan)\b|\d\s*[A-Za-z])")
 
 
 def _is_pdf(path: Path) -> bool:
@@ -40,7 +38,8 @@ def _equation_page(document: pymupdf.Document) -> int:
 def prepare(source_root: Path, output_root: Path) -> dict[str, object]:
     output_root.mkdir(parents=True, exist_ok=True)
     sources = sorted(
-        path for path in source_root.rglob("*")
+        path
+        for path in source_root.rglob("*")
         if path.is_file() and path.name != ".DS_Store" and _is_pdf(path)
     )
     records: list[dict[str, object]] = []
@@ -53,12 +52,14 @@ def prepare(source_root: Path, output_root: Path) -> dict[str, object]:
             selected.insert_pdf(document, from_page=page_number, to_page=page_number)
             selected.save(output_path)
             selected.close()
-        records.append({
-            "source_id": f"m6-source-{index:04d}",
-            "fixture": output_name,
-            "page_number": page_number + 1,
-            "status": "processed",
-        })
+        records.append(
+            {
+                "source_id": f"m6-source-{index:04d}",
+                "fixture": output_name,
+                "page_number": page_number + 1,
+                "status": "processed",
+            }
+        )
     manifest = {
         "schema_version": "m6-local-source-v1",
         "source_count": len(records),

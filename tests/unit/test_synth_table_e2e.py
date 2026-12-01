@@ -30,8 +30,6 @@ sys.path.insert(0, "pdfs/scripts")
 import fitz  # noqa: E402
 import pytest  # noqa: E402
 
-import lattice_varied as L  # noqa: E402
-import matrixed_cell_battery as B  # noqa: E402
 from learning_platform.pipeline.document.detect import (  # noqa: E402
     detect_page,
 )
@@ -70,8 +68,7 @@ def _run(name):
         native = []
         for _b in page.get_text("dict").get("blocks", []):
             for _ln in _b.get("lines", []):
-                _t = "".join(_s.get("text", "")
-                             for _s in _ln.get("spans", []))
+                _t = "".join(_s.get("text", "") for _s in _ln.get("spans", []))
                 _t = " ".join(_t.split())
                 if _t:
                     native.append(_t)
@@ -104,8 +101,7 @@ def test_lattice_e2e_single_table_conserves():
     _conserves("synth_lattice_three_col", texts, native)
     table_text = texts[0]
     assert "Annual Report" in table_text
-    for probe in ("a1", "b1", "c1", "a7", "b7", "c7",
-                  "tall entry", "E = mc 2"):
+    for probe in ("a1", "b1", "c1", "a7", "b7", "c7", "tall entry", "E = mc 2"):
         assert probe in table_text, probe
 
 

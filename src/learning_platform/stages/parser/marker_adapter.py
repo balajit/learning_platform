@@ -43,8 +43,7 @@ class MarkerAdapter:
             content; fail-loud is the only safe behavior until wired.
         """
         raise NotImplementedError(
-            "MarkerAdapter.parse is not implemented. "
-            f"Refusing to fabricate content for {source}."
+            f"MarkerAdapter.parse is not implemented. Refusing to fabricate content for {source}."
         )
 
     def supports(self, source: str) -> bool:

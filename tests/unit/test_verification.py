@@ -41,8 +41,10 @@ def test_recall_pass(tmp_path) -> None:
 
     pdf = str(tmp_path / "t.pdf")
     _pdf_with_text(pdf, ["The quick brown fox jumps.", "Second line here."])
-    nodes = [_node("paragraph", "The quick brown fox jumps."),
-             _node("paragraph", "Second line here.")]
+    nodes = [
+        _node("paragraph", "The quick brown fox jumps."),
+        _node("paragraph", "Second line here."),
+    ]
     card = run_page(pdf, 1, nodes, "pipeline")
     assert card["checks"]["recall"]["status"] == "pass"
     assert card["checks"]["attribution"]["status"] == "pass"
@@ -74,10 +76,12 @@ def test_equation_drift_flagged(tmp_path) -> None:
     pdf = str(tmp_path / "t.pdf")
     _pdf_with_text(pdf, ["Velocity v = delta x over delta t."])
     nodes = [
-        _node("paragraph", "Velocity v = delta x over delta t.",
-              box={"x": 72, "y": 72, "width": 400, "height": 12}),
-        _node("equation", "v = x/t",
-              box={"x": 72, "y": 700, "width": 100, "height": 12}),
+        _node(
+            "paragraph",
+            "Velocity v = delta x over delta t.",
+            box={"x": 72, "y": 72, "width": 400, "height": 12},
+        ),
+        _node("equation", "v = x/t", box={"x": 72, "y": 700, "width": 100, "height": 12}),
     ]
     card = run_page(pdf, 1, nodes, "pipeline")
     assert card["checks"]["equations"]["status"] in ("degraded", "fail")
@@ -89,7 +93,8 @@ def test_label_hygiene_violations(tmp_path) -> None:
     pdf = str(tmp_path / "t.pdf")
     _pdf_with_text(pdf, ["A diagram here."])
     labels = [f"label{i}" for i in range(20)] + [
-        "This is a full sentence that should never be a figure label at all"]
+        "This is a full sentence that should never be a figure label at all"
+    ]
     nodes = [_node("figure", "", meta={"figure_labels": labels})]
     card = run_page(pdf, 1, nodes, "pipeline")
     assert card["checks"]["figures_tables_labels"]["status"] == "degraded"
@@ -100,8 +105,7 @@ def test_duplicates_flagged(tmp_path) -> None:
 
     pdf = str(tmp_path / "t.pdf")
     _pdf_with_text(pdf, ["Same line twice."])
-    nodes = [_node("paragraph", "Same line twice."),
-             _node("paragraph", "Same line twice.")]
+    nodes = [_node("paragraph", "Same line twice."), _node("paragraph", "Same line twice.")]
     card = run_page(pdf, 1, nodes, "pipeline")
     assert card["checks"]["duplicates"]["status"] == "degraded"
 
@@ -114,11 +118,13 @@ def test_document_fidelity_report_separates_semantic_and_visual_status(tmp_path)
     nodes = {
         1: [
             _node(
-                "paragraph", "Alpha beta gamma.",
+                "paragraph",
+                "Alpha beta gamma.",
                 box={"x": 72, "y": 60, "width": 180, "height": 12},
             ),
             _node(
-                "paragraph", "Delta epsilon zeta.",
+                "paragraph",
+                "Delta epsilon zeta.",
                 box={"x": 72, "y": 80, "width": 180, "height": 12},
             ),
         ],

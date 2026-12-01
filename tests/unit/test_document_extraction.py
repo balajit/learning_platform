@@ -31,39 +31,58 @@ class _Page:
             return {
                 "width": 300.0,
                 "height": 400.0,
-                "blocks": [{
-                    "type": 0,
-                    "bbox": (10.0, 20.0, 50.0, 32.0),
-                    "lines": [{
+                "blocks": [
+                    {
+                        "type": 0,
                         "bbox": (10.0, 20.0, 50.0, 32.0),
-                        "wmode": 0,
-                        "dir": (1.0, 0.0),
-                        "spans": [{
-                            "font": "TestFont",
-                            "size": 12.0,
-                            "bbox": (10.0, 20.0, 50.0, 32.0),
-                            "origin": (10.0, 30.0),
-                            "chars": [
-                                {"c": "A", "bbox": (10.0, 20.0, 18.0, 32.0),
-                                 "origin": (10.0, 30.0)},
-                                {"bbox": (18.0, 20.0, 26.0, 32.0)},
-                            ],
-                        }],
-                    }],
-                }],
+                        "lines": [
+                            {
+                                "bbox": (10.0, 20.0, 50.0, 32.0),
+                                "wmode": 0,
+                                "dir": (1.0, 0.0),
+                                "spans": [
+                                    {
+                                        "font": "TestFont",
+                                        "size": 12.0,
+                                        "bbox": (10.0, 20.0, 50.0, 32.0),
+                                        "origin": (10.0, 30.0),
+                                        "chars": [
+                                            {
+                                                "c": "A",
+                                                "bbox": (10.0, 20.0, 18.0, 32.0),
+                                                "origin": (10.0, 30.0),
+                                            },
+                                            {"bbox": (18.0, 20.0, 26.0, 32.0)},
+                                        ],
+                                    }
+                                ],
+                            }
+                        ],
+                    }
+                ],
             }
         if kind == "dict":
             return {
-                "blocks": [{
-                    "type": 0,
-                    "bbox": (10.0, 20.0, 50.0, 32.0),
-                    "lines": [{
+                "blocks": [
+                    {
+                        "type": 0,
                         "bbox": (10.0, 20.0, 50.0, 32.0),
-                        "spans": [{"text": "Source fidelity", "font": "TestFont", "size": 12.0,
-                                   "bbox": (10.0, 20.0, 50.0, 32.0),
-                                   "origin": (10.0, 30.0)}],
-                    }],
-                }],
+                        "lines": [
+                            {
+                                "bbox": (10.0, 20.0, 50.0, 32.0),
+                                "spans": [
+                                    {
+                                        "text": "Source fidelity",
+                                        "font": "TestFont",
+                                        "size": 12.0,
+                                        "bbox": (10.0, 20.0, 50.0, 32.0),
+                                        "origin": (10.0, 30.0),
+                                    }
+                                ],
+                            }
+                        ],
+                    }
+                ],
             }
         if kind == "words":
             return [(10.0, 20.0, 50.0, 32.0, "A", 0, 0, 0)]
@@ -258,8 +277,7 @@ def test_text_transformations_are_deterministic_and_round_trip() -> None:
     first = derive_text_representation("ﬁ", "TestFont")
     second = derive_text_representation("ﬁ", "TestFont")
     assert (
-        first.transformations[0].transformation_id
-        == second.transformations[0].transformation_id
+        first.transformations[0].transformation_id == second.transformations[0].transformation_id
     )
     assert first.display_text == "fi"
     assert TextRepresentation.model_validate(json.loads(first.model_dump_json())) == first
@@ -277,15 +295,13 @@ def test_filtered_text_blocks_keep_original_native_block_index() -> None:
     raw = page.get_text
     page.get_text = lambda kind: (
         {"blocks": [{"type": 1, "bbox": (0, 0, 1, 1)}, *raw(kind)["blocks"]]}
-        if kind in ("rawdict", "dict") else raw(kind)
+        if kind in ("rawdict", "dict")
+        else raw(kind)
     )
     context = capture_page(page, "document-1", 3)
     layout = segment_page(page, doc_id="document-1", extraction_context=context)
     spans = [
-        span
-        for block in layout.blocks_in_order()
-        for line in block.lines
-        for span in line.spans
+        span for block in layout.blocks_in_order() for line in block.lines for span in line.spans
     ]
     span = next(span for span in spans if span.raw_text == "Source fidelity")
     assert span.provenance.block_index == 1
@@ -316,9 +332,14 @@ def test_native_inventory_distinguishes_image_resource_and_occurrences() -> None
     assert evidence.inventory is not None
     assert evidence.inventory.images == 1
     assert evidence.inventory.image_occurrences == 2
-    assert evidence.evidence_digest() == capture_page(
-        page, "document-1", 1,
-    ).evidence.evidence_digest()
+    assert (
+        evidence.evidence_digest()
+        == capture_page(
+            page,
+            "document-1",
+            1,
+        ).evidence.evidence_digest()
+    )
 
 
 def test_document_inventory_captures_document_facets() -> None:
@@ -336,7 +357,11 @@ def test_document_inventory_captures_document_facets() -> None:
     assert '"title":"Inventory test"' in evidence.metadata_json
     assert evidence.pages[0].page_number == 1
     assert {item.facet for item in evidence.coverage} >= {
-        "metadata", "table_of_contents", "embedded_files", "security", "pages",
+        "metadata",
+        "table_of_contents",
+        "embedded_files",
+        "security",
+        "pages",
     }
 
 
@@ -384,9 +409,11 @@ def test_explicit_page_parts_preserve_original_source_page_identity(tmp_path) ->
     ]
 
     page_numbers = [page.page_number for part in parts for page in part.pages]
-    aggregate = parts[0].model_copy(update={
-        "pages": tuple(page for part in parts for page in part.pages),
-    })
+    aggregate = parts[0].model_copy(
+        update={
+            "pages": tuple(page for part in parts for page in part.pages),
+        }
+    )
     archive = build_extraction_archive(aggregate)
     archive_path = tmp_path / "partitioned-archive"
     archive.write(archive_path)
@@ -418,7 +445,9 @@ def test_explicit_page_subset_rejects_missing_and_duplicate_source_identity() ->
     missing = SimpleNamespace(number=None)
     missing_result = capture_document(document, "document-1", pages=[missing])
     duplicate_result = capture_document(
-        document, "document-1", pages=[document[0], document[0]],
+        document,
+        "document-1",
+        pages=[document[0], document[0]],
     )
 
     assert missing_result.pages == ()
@@ -435,8 +464,13 @@ def test_drawing_and_native_objects_retain_source_payloads() -> None:
     document = pymupdf.open()
     page = document.new_page(width=200, height=200)
     page.draw_rect(pymupdf.Rect(10, 10, 80, 60), color=(1, 0, 0), fill=(0, 1, 0), width=2)
-    page.insert_link({"kind": pymupdf.LINK_URI, "from": pymupdf.Rect(10, 70, 80, 90),
-                      "uri": "https://example.invalid/resource"})
+    page.insert_link(
+        {
+            "kind": pymupdf.LINK_URI,
+            "from": pymupdf.Rect(10, 70, 80, 90),
+            "uri": "https://example.invalid/resource",
+        }
+    )
     page.add_text_annot((20, 100), "review note")
     widget = pymupdf.Widget()
     widget.field_name = "answer"
@@ -511,9 +545,9 @@ def test_extraction_archive_externalizes_image_assets_and_is_deterministic(tmp_p
     output = first.write(tmp_path / "archive")
     assert (output / "manifest.json").is_file()
     assert (output / "evidence.json").is_file()
-    assert (
-        output / first.assets[0].reference.relative_path
-    ).read_bytes() == first.assets[0].payload
+    assert (output / first.assets[0].reference.relative_path).read_bytes() == first.assets[
+        0
+    ].payload
     loaded = load_extraction_archive(output)
     assert loaded.manifest_json() == first.manifest_json()
     assert loaded.evidence_json() == first.evidence_json()

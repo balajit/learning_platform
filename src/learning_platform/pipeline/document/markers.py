@@ -49,16 +49,58 @@ SYMBOL_FONTS = ("symbol", "zapfdingbats", "wingdings", "webdings")
 # Digits and ASCII punctuation map to themselves; bytes >= 0x80 are
 # unmappable diagram fragments (dropped, math flag kept).
 _SYMBOL_GREEK = {
-    0x41: "Α", 0x42: "Β", 0x43: "Χ", 0x44: "Δ", 0x45: "Ε", 0x46: "Φ",
-    0x47: "Γ", 0x48: "Η", 0x49: "Ι", 0x4A: "ϑ", 0x4B: "Κ", 0x4C: "Λ",
-    0x4D: "Μ", 0x4E: "Ν", 0x4F: "Ο", 0x50: "Π", 0x51: "Θ", 0x52: "Ρ",
-    0x53: "Σ", 0x54: "Τ", 0x55: "Υ", 0x56: "ς", 0x57: "Ω", 0x58: "Ξ",
-    0x59: "Ψ", 0x5A: "Ζ",
-    0x61: "α", 0x62: "β", 0x63: "χ", 0x64: "δ", 0x65: "ε", 0x66: "φ",
-    0x67: "γ", 0x68: "η", 0x69: "ι", 0x6A: "ϕ", 0x6B: "κ", 0x6C: "λ",
-    0x6D: "μ", 0x6E: "ν", 0x6F: "ο", 0x70: "π", 0x71: "θ", 0x72: "ρ",
-    0x73: "σ", 0x74: "τ", 0x75: "υ", 0x76: "ϖ", 0x77: "ω", 0x78: "ξ",
-    0x79: "ψ", 0x7A: "ζ",
+    0x41: "Α",
+    0x42: "Β",
+    0x43: "Χ",
+    0x44: "Δ",
+    0x45: "Ε",
+    0x46: "Φ",
+    0x47: "Γ",
+    0x48: "Η",
+    0x49: "Ι",
+    0x4A: "ϑ",
+    0x4B: "Κ",
+    0x4C: "Λ",
+    0x4D: "Μ",
+    0x4E: "Ν",
+    0x4F: "Ο",
+    0x50: "Π",
+    0x51: "Θ",
+    0x52: "Ρ",
+    0x53: "Σ",
+    0x54: "Τ",
+    0x55: "Υ",
+    0x56: "ς",
+    0x57: "Ω",
+    0x58: "Ξ",
+    0x59: "Ψ",
+    0x5A: "Ζ",
+    0x61: "α",
+    0x62: "β",
+    0x63: "χ",
+    0x64: "δ",
+    0x65: "ε",
+    0x66: "φ",
+    0x67: "γ",
+    0x68: "η",
+    0x69: "ι",
+    0x6A: "ϕ",
+    0x6B: "κ",
+    0x6C: "λ",
+    0x6D: "μ",
+    0x6E: "ν",
+    0x6F: "ο",
+    0x70: "π",
+    0x71: "θ",
+    0x72: "ρ",
+    0x73: "σ",
+    0x74: "τ",
+    0x75: "υ",
+    0x76: "ϖ",
+    0x77: "ω",
+    0x78: "ξ",
+    0x79: "ψ",
+    0x7A: "ζ",
 }
 
 # Symbol-font PUA slots verified on A2 p02 by print position (never by
@@ -192,6 +234,7 @@ def clean_span_text(text: str, font: str | None) -> tuple[str, bool]:
     # itself is never servable.
     return PUA_RE.sub("", text), True
 
+
 # Circled digits ①-⑳ (U+2460-U+2473): enumerated worksheet steps
 # ('⑥ Remember the unit!'). Never a value — always a step marker.
 # Without this, circled steps read as stubs and glue into synthetic groups.
@@ -257,7 +300,7 @@ def _relation_sides(text: str):
     for relation in sorted(DISPLAY_REL_OPS, key=len, reverse=True):
         start = 0
         while (index := text.find(relation, start)) >= 0:
-            yield text[:index], text[index + len(relation):]
+            yield text[:index], text[index + len(relation) :]
             start = index + len(relation)
 
 
@@ -275,10 +318,10 @@ def has_equation_mark(spans, bars=()) -> bool:
     text = "".join(str(getattr(s, "text", "") or "") for s in (spans or []))
     for left, right in _relation_sides(text):
         left, right = left.strip(), right.strip()
-        if (left and right and any(c.isalnum() for c in left)
-                and any(c.isalnum() for c in right)):
+        if left and right and any(c.isalnum() for c in left) and any(c.isalnum() for c in right):
             return True
     return False
+
 
 # Lowercase runs of this length are prose words, never math atoms
 # ('ave' passes at 3; 'where' fails). Threshold in profile.
@@ -313,9 +356,7 @@ def _math_text_signal(text: str) -> bool:
     if any(unicodedata.category(char) == "Sm" for char in stripped):
         return True
     for left, right in _relation_sides(stripped):
-        if any(char.isalnum() for char in left) and any(
-            char.isalnum() for char in right
-        ):
+        if any(char.isalnum() for char in left) and any(char.isalnum() for char in right):
             return True
     return False
 
@@ -335,27 +376,26 @@ def is_display_math_line(spans, bars=()) -> bool:
         return False
     text = "".join(str(getattr(s, "text", "") or "") for s in spans)
     if bars:
-        return not re.search(
-            f"[a-z]{{{DISPLAY_WORD_RUN_MIN_LEN},}}", text)
+        return not re.search(f"[a-z]{{{DISPLAY_WORD_RUN_MIN_LEN},}}", text)
     for left, right in _relation_sides(text):
         left, right = left.strip(), right.strip()
-        if (left and right and any(c.isalnum() for c in left)
-                and any(c.isalnum() for c in right)):
+        if left and right and any(c.isalnum() for c in left) and any(c.isalnum() for c in right):
             # A relation wrapped in prose is a sentence about math,
             # not display math ('steps involved in converting
             # 1.0 m/s = ...' fused prose into KaTeX — p43). The word
             # test gates the relation path exactly as it gates the
             # majority path below.
-            return not re.search(
-                f"[a-z]{{{DISPLAY_WORD_RUN_MIN_LEN},}}", text)
-    claimed = sum(len((getattr(s, "text", "") or "").strip())
-                  for s in spans if _span_math_claim(s))
+            return not re.search(f"[a-z]{{{DISPLAY_WORD_RUN_MIN_LEN},}}", text)
+    claimed = sum(
+        len((getattr(s, "text", "") or "").strip()) for s in spans if _span_math_claim(s)
+    )
     total = sum(len((getattr(s, "text", "") or "").strip()) for s in spans)
     if total <= 0 or claimed / total < DISPLAY_SHARE_MIN_FRAC:
         return False
     return not re.search(
         "[a-z]{%d,}" % DISPLAY_WORD_RUN_MIN_LEN,  # noqa: UP031 — dynamic count
-        text)
+        text,
+    )
 
 
 def is_glyph_image(info) -> bool:

@@ -48,7 +48,6 @@ def test_score_importance_nonzero_for_evidence() -> None:
 
 
 def test_cooccurrence_requires_two_shared_nodes() -> None:
-    from learning_platform.models.document import CanonicalDocument
 
     shared_one = uuid.uuid4()
     a = _concept("Alpha", ConceptCategory.CONCEPT, 0)
@@ -56,9 +55,7 @@ def test_cooccurrence_requires_two_shared_nodes() -> None:
     b = _concept("Beta", ConceptCategory.CONCEPT, 0)
     b.source_node_ids = [shared_one, uuid.uuid4()]
 
-    doc = CanonicalDocument(
-        source="t", title="t", metadata=DocumentMetadata(title="t"), nodes=[]
-    )
+    doc = CanonicalDocument(source="t", title="t", metadata=DocumentMetadata(title="t"), nodes=[])
     rels = ConceptExtractor._detect_relationships([a, b], doc)
     assert rels == []
 

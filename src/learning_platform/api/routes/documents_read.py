@@ -238,9 +238,7 @@ async def view_study_plan(
             detail=f"No study plan found for document {doc_id}",
         )
 
-    ordered_lessons = sorted(
-        plan.lessons, key=lambda lesson: (lesson.order, str(lesson.id))
-    )
+    ordered_lessons = sorted(plan.lessons, key=lambda lesson: (lesson.order, str(lesson.id)))
 
     return StudyPlanResponse(
         doc_id=doc_id,

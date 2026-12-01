@@ -787,20 +787,16 @@ class DoclingPyMuPDFMerger:
             # segments), so furniture injection reparents tree members rather
             # than orphaned pre-split shells that would duplicate text.
             if is_page_header and expanded_node.page_no > 0:
-                self._page_headers.setdefault(expanded_node.page_no, []).append(
-                    expanded_node
-                )
+                self._page_headers.setdefault(expanded_node.page_no, []).append(expanded_node)
             elif is_page_footer and expanded_node.page_no > 0:
-                self._page_footers.setdefault(expanded_node.page_no, []).append(
-                    expanded_node
-                )
+                self._page_footers.setdefault(expanded_node.page_no, []).append(expanded_node)
 
             # Detect figure captions (label CAPTION)
             if is_caption and expanded_node.page_no > 0:
                 # Store caption for later association with nearby figure
-                self._figure_captions[
-                    expanded_node.self_ref or f"caption_{expanded_node.id}"
-                ] = expanded_node
+                self._figure_captions[expanded_node.self_ref or f"caption_{expanded_node.id}"] = (
+                    expanded_node
+                )
 
         # Extract PIL image for picture/figure/image nodes
         if node.label.upper() in {"PICTURE", "IMAGE", "FIGURE"}:
@@ -1046,11 +1042,7 @@ class DoclingPyMuPDFMerger:
         if not valid:
             return
 
-        evidence = [
-            n
-            for n in valid
-            if (n.norm_right - n.norm_left) <= self._FULL_WIDTH_FRACTION
-        ]
+        evidence = [n for n in valid if (n.norm_right - n.norm_left) <= self._FULL_WIDTH_FRACTION]
         if not evidence:
             return
 
@@ -1081,8 +1073,11 @@ class DoclingPyMuPDFMerger:
             except Exception as exc:  # noqa: BLE001
                 image_obj = getattr(doc_item, "image", None)
                 if image_obj is None:
-                    _LOG.warning("Dropped image for item %s: get_image failed: %s",
-                                 getattr(doc_item, "self_ref", "?"), exc)
+                    _LOG.warning(
+                        "Dropped image for item %s: get_image failed: %s",
+                        getattr(doc_item, "self_ref", "?"),
+                        exc,
+                    )
         else:
             image_obj = getattr(doc_item, "image", None)
 
@@ -1136,8 +1131,7 @@ class DoclingPyMuPDFMerger:
                         pix = pdf_page.get_pixmap(clip=rect)
                         pil_image = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
                     except Exception as exc:  # noqa: BLE001 - skip undecodable raster
-                        _LOG.warning("Skipping undecodable raster on page %s: %s",
-                                     page_no, exc)
+                        _LOG.warning("Skipping undecodable raster on page %s: %s", page_no, exc)
                         continue
                     pil_image.format = "PNG"
 
@@ -1343,9 +1337,7 @@ class DoclingPyMuPDFMerger:
     _FALLBACK_MIN_FILL = 0.30
     _FALLBACK_MIN_CELLS = 12
 
-    def _recover_borderless_tables(
-        self, all_nodes: list[BridgeNode], root: BridgeNode
-    ) -> None:
+    def _recover_borderless_tables(self, all_nodes: list[BridgeNode], root: BridgeNode) -> None:
         """Fold grid-like body text into tables on pages without tables."""
         if self.fitz_doc is None:
             return
@@ -1367,9 +1359,7 @@ class DoclingPyMuPDFMerger:
                 by_page.setdefault(node.page_no, []).append(node)
 
         for page_no, candidates in sorted(by_page.items()):
-            for grid_idx, (grid, _) in enumerate(
-                self._cluster_text_grid(candidates) or []
-            ):
+            for grid_idx, (grid, _) in enumerate(self._cluster_text_grid(candidates) or []):
                 self._emit_fallback_table(all_nodes, root, page_no, grid, grid_idx)
 
     @staticmethod
@@ -1390,9 +1380,7 @@ class DoclingPyMuPDFMerger:
         # start (not its growing bottom edge) prevents chain-merging, and
         # overlapping number/symbol rows stay separate bands.
         ordered = sorted(nodes, key=lambda n: (n.norm_top, n.norm_left))
-        heights = sorted(
-            max(n.norm_bottom - n.norm_top, 1e-6) for n in ordered
-        )
+        heights = sorted(max(n.norm_bottom - n.norm_top, 1e-6) for n in ordered)
         median_h = heights[len(heights) // 2]
         tol = max(0.6 * median_h, 4.0 / 792.0)
         bands: list[list[BridgeNode]] = []
@@ -1456,9 +1444,7 @@ class DoclingPyMuPDFMerger:
         centers: list[float] = []
         for row in block:
             for cell in row:
-                centers.append(
-                    sum((n.norm_left + n.norm_right) / 2 for n in cell) / len(cell)
-                )
+                centers.append(sum((n.norm_left + n.norm_right) / 2 for n in cell) / len(cell))
         col_of_center: dict[int, int] = {}
         columns: list[float] = []
         for idx in sorted(range(len(centers)), key=lambda i: centers[i]):
@@ -1480,9 +1466,7 @@ class DoclingPyMuPDFMerger:
             return None
         if filled / (n_rows * n_cols) < DoclingPyMuPDFMerger._FALLBACK_MIN_FILL:
             return None
-        grid: list[list[list[BridgeNode]]] = [
-            [[] for _ in range(n_cols)] for _ in range(n_rows)
-        ]
+        grid: list[list[list[BridgeNode]]] = [[[] for _ in range(n_cols)] for _ in range(n_rows)]
         flat_idx = 0
         for r_idx, row in enumerate(block):
             for cell in row:
@@ -1553,8 +1537,7 @@ class DoclingPyMuPDFMerger:
                 if not cell_nodes:
                     continue
                 cell_text = " ".join(
-                    n.text.strip()
-                    for n in sorted(cell_nodes, key=lambda n: n.norm_left)
+                    n.text.strip() for n in sorted(cell_nodes, key=lambda n: n.norm_left)
                 )
                 c_top = min(n.norm_top for n in cell_nodes)
                 c_left = min(n.norm_left for n in cell_nodes)

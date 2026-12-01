@@ -27,9 +27,7 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 
 
-def _extract_concepts(
-    document: object, units: list[LearningUnit]
-) -> object:
+def _extract_concepts(document: object, units: list[LearningUnit]) -> object:
     """Run local-only concept extraction (annotation + rule-based + spaCy).
 
     The LLM strategy is never enabled here. If spaCy (model or package)
@@ -93,9 +91,7 @@ def build_plan(
     stabilize_unit_ids(units, doc_id)
     teachable = teachable_units(units)
     if not [u for u in teachable if u.unit_type in (UnitType.LESSON, UnitType.TOPIC)]:
-        raise ValueError(
-            "No teachable units (lesson/topic) found; cannot build a study plan"
-        )
+        raise ValueError("No teachable units (lesson/topic) found; cannot build a study plan")
 
     document = CanonicalDocument(source=title, title=title, nodes=nodes)
     concept_map = concepts if concepts is not None else _extract_concepts(document, teachable)

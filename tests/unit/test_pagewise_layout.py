@@ -61,9 +61,7 @@ def test_detect_columns_uses_lists_and_headings() -> None:
         return {
             "content": {
                 "type": "list",
-                "items": [
-                    {"text": {"runs": [{"text": t}]}} for t in items
-                ],
+                "items": [{"text": {"runs": [{"text": t}]}} for t in items],
             },
             "bbox": {
                 "x": box[0],
@@ -129,8 +127,11 @@ def test_two_column_page_becomes_table() -> None:
 
 def test_ruled_note_box_detected() -> None:
     rule = {
-        "rect": type("R", (), {"x0": 400.0, "y0": 500.0, "x1": 401.0, "y1": 640.0,
-                               "width": 1.0, "height": 140.0})(),
+        "rect": type(
+            "R",
+            (),
+            {"x0": 400.0, "y0": 500.0, "x1": 401.0, "y1": 640.0, "width": 1.0, "height": 140.0},
+        )(),
         "items": [],
         "fill": None,
         "color": None,
@@ -146,8 +147,11 @@ def test_ruled_note_box_detected() -> None:
     assert len(notes) == 1
     assert "release energy" in notes[0]["content"]["text"]["runs"][0]["text"]
     # Boxed text removed from flow, body kept.
-    assert any("Body prose" in n["content"]["text"]["runs"][0]["text"] for n in out
-               if n["content"]["type"] == "text_item")
+    assert any(
+        "Body prose" in n["content"]["text"]["runs"][0]["text"]
+        for n in out
+        if n["content"]["type"] == "text_item"
+    )
 
 
 def test_order_columns_keeps_reading_order() -> None:
@@ -178,8 +182,11 @@ def test_note_rebuilt_from_figure_labels() -> None:
         }
 
     rule = {
-        "rect": type("R", (), {"x0": 400.0, "y0": 500.0, "x1": 401.0, "y1": 640.0,
-                               "width": 1.0, "height": 140.0})(),
+        "rect": type(
+            "R",
+            (),
+            {"x0": 400.0, "y0": 500.0, "x1": 401.0, "y1": 640.0, "width": 1.0, "height": 140.0},
+        )(),
         "items": [("l", [400.0, 500.0, 401.0, 640.0])],
         "fill": None,
         "color": (0.0, 0.4, 0.7),
@@ -221,8 +228,11 @@ def test_labels_note_filters_diagram_junk() -> None:
         }
 
     rule = {
-        "rect": type("R", (), {"x0": 400.0, "y0": 500.0, "x1": 401.0, "y1": 640.0,
-                               "width": 1.0, "height": 140.0})(),
+        "rect": type(
+            "R",
+            (),
+            {"x0": 400.0, "y0": 500.0, "x1": 401.0, "y1": 640.0, "width": 1.0, "height": 140.0},
+        )(),
         "items": [("l", [400.0, 500.0, 401.0, 640.0])],
         "fill": None,
         "color": (0.0, 0.4, 0.7),
@@ -330,7 +340,12 @@ def test_math_dominated_columns_rejected() -> None:
             "page": 1,
         }
 
-    nodes = [txt("slope =", 10, 100), txt("Meterstick", 200, 100), txt("Axle", 10, 120), txt("slope =", 200, 120)]
+    nodes = [
+        txt("slope =", 10, 100),
+        txt("Meterstick", 200, 100),
+        txt("Axle", 10, 120),
+        txt("slope =", 200, 120),
+    ]
     out = _build_column_table(nodes, [(0, 100), (150, 300)], 612.0)
     assert out is None
 

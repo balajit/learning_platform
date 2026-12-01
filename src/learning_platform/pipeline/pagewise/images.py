@@ -114,9 +114,7 @@ async def persist_figure_images(
     return count
 
 
-async def hydrate_figures(
-    session: object, document_id: UUID, nodes: list
-) -> int:
+async def hydrate_figures(session: object, document_id: UUID, nodes: list) -> int:
     """Restore image bytes onto figure nodes before assembly."""
     from learning_platform.infrastructure.persistence.repositories.document_image import (
         DocumentImageRepository,

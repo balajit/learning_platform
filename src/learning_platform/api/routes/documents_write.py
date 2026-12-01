@@ -15,13 +15,6 @@ from learning_platform.api.deps import (
     get_session,
     get_settings_dependency,
 )
-from learning_platform.api.schemas import DocumentProcessResponse, ErrorResponse
-from learning_platform.cache import pipeline_cache
-from learning_platform.config import Settings
-from learning_platform.security import InvalidPathError, sanitize_filename
-
-from learning_platform.infrastructure.persistence.models.book import BookShelfRow
-
 from learning_platform.api.routes.documents_common import (
     authorize_persisted_document_owner,
     authorize_upload_owner,
@@ -31,6 +24,11 @@ from learning_platform.api.routes.documents_common import (
     user_subject,
     write_upload_owner_sub,
 )
+from learning_platform.api.schemas import DocumentProcessResponse, ErrorResponse
+from learning_platform.cache import pipeline_cache
+from learning_platform.config import Settings
+from learning_platform.infrastructure.persistence.models.book import BookShelfRow
+from learning_platform.security import InvalidPathError, sanitize_filename
 
 router = APIRouter()
 
@@ -134,9 +132,7 @@ class ProcessAcceptedResponse(BaseModel):
     message: str = "Document queued for processing"
 
 
-async def _enqueue_agents_only(
-    session: AsyncSession, doc_id: UUID, source: str
-) -> UUID:
+async def _enqueue_agents_only(session: AsyncSession, doc_id: UUID, source: str) -> UUID:
     """Enqueue just the agent pipeline for an already-attached book.
 
     Rejects when no book exists yet (404) or a document run is still

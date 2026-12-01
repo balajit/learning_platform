@@ -53,14 +53,16 @@ def _layout_with_capture(path: Path):
 def test_sparse_title_like_row_is_preserved_in_flow_not_deleted_from_table():
     evidence, layout = _layout_with_capture(FIXTURES / "t_quantities.pdf")
     matrixed = [
-        block for block in layout.blocks_in_order()
+        block
+        for block in layout.blocks_in_order()
         if getattr(block, "matrixed_group", None) is not None
     ]
     assert len(matrixed) == 1
     group = matrixed[0].matrixed_group
     assert all("Table C." not in str(value) for row in group.cells for value in row)
     flow_text = " ".join(
-        line.text for block in layout.blocks_in_order()
+        line.text
+        for block in layout.blocks_in_order()
         if block is not matrixed[0]
         for line in block.lines
     )
@@ -84,22 +86,31 @@ def test_production_flow_exposes_duplicate_and_foreign_owners():
     duplicate_nodes = [
         {
             "id": "node-a",
-            "content": {"type": "paragraph", "metadata": {
-                "extraction_source_references": [source_id],
-            }},
+            "content": {
+                "type": "paragraph",
+                "metadata": {
+                    "extraction_source_references": [source_id],
+                },
+            },
         },
         {
             "id": "node-b",
-            "content": {"type": "paragraph", "metadata": {
-                "extraction_source_references": [source_id],
-            }},
+            "content": {
+                "type": "paragraph",
+                "metadata": {
+                    "extraction_source_references": [source_id],
+                },
+            },
         },
     ]
     derived_inventory, duplicate_flow = _production_document_flow(
-        document, duplicate_nodes,
+        document,
+        duplicate_nodes,
     )
     duplicate_report = validate_document_flow(
-        document.document_id, derived_inventory, duplicate_flow,
+        document.document_id,
+        derived_inventory,
+        duplicate_flow,
     )
     assert not duplicate_report.valid
     assert any(
@@ -107,20 +118,26 @@ def test_production_flow_exposes_duplicate_and_foreign_owners():
         for finding in duplicate_report.findings
     )
 
-    foreign_node = [{
-        "id": "foreign",
-        "content": {"type": "paragraph", "metadata": {
-            "extraction_source_references": ["foreign/source/line"],
-        }},
-    }]
+    foreign_node = [
+        {
+            "id": "foreign",
+            "content": {
+                "type": "paragraph",
+                "metadata": {
+                    "extraction_source_references": ["foreign/source/line"],
+                },
+            },
+        }
+    ]
     _, foreign_flow = _production_document_flow(document, foreign_node)
     foreign_report = validate_document_flow(
-        document.document_id, derived_inventory, foreign_flow,
+        document.document_id,
+        derived_inventory,
+        foreign_flow,
     )
     assert not foreign_report.valid
     assert any(
-        finding.code == "source_atom_not_in_inventory"
-        for finding in foreign_report.findings
+        finding.code == "source_atom_not_in_inventory" for finding in foreign_report.findings
     )
 
 
@@ -151,20 +168,23 @@ def test_production_flow_maps_parent_text_references_to_terminal_runs():
         for line in block.lines
         for span in line.spans
     }
-    nodes = [{
-        "id": "parent-owned-node",
-        "content": {"type": "paragraph", "metadata": {
-            "extraction_source_references": reference_matrix,
-        }},
-    }]
+    nodes = [
+        {
+            "id": "parent-owned-node",
+            "content": {
+                "type": "paragraph",
+                "metadata": {
+                    "extraction_source_references": reference_matrix,
+                },
+            },
+        }
+    ]
 
     inventory, flow = _production_document_flow(document, nodes)
     report = validate_document_flow(document.document_id, inventory, flow)
 
     assert report.valid
-    assert {
-        item.source_atom_id for item in flow
-    } == terminal_ids
+    assert {item.source_atom_id for item in flow} == terminal_ids
 
 
 def test_source_deletion_between_capture_and_emission_fails_certification_after_reload(tmp_path):
@@ -183,31 +203,37 @@ def test_source_deletion_between_capture_and_emission_fails_certification_after_
     archive_path = tmp_path / "source-deletion-archive"
     build_extraction_archive(document).write(archive_path)
     reloaded_document = load_extraction_archive(archive_path).evidence
-    nodes = [{
-        "id": "captured-node",
-        "content": {"type": "paragraph", "metadata": {
-            "extraction_source_references": list(original_terminal_ids),
-        }},
-    }]
+    nodes = [
+        {
+            "id": "captured-node",
+            "content": {
+                "type": "paragraph",
+                "metadata": {
+                    "extraction_source_references": list(original_terminal_ids),
+                },
+            },
+        }
+    ]
     first_block = reloaded_document.pages[0].text_blocks[0]
     first_line = first_block.lines[0]
     mutated_line = first_line.model_copy(update={"spans": first_line.spans[1:]})
-    mutated_block = first_block.model_copy(update={
-        "lines": (mutated_line, *first_block.lines[1:]),
-    })
-    mutated_evidence = reloaded_document.pages[0].model_copy(update={
-        "text_blocks": (mutated_block, *evidence.text_blocks[1:]),
-    })
+    mutated_block = first_block.model_copy(
+        update={
+            "lines": (mutated_line, *first_block.lines[1:]),
+        }
+    )
+    mutated_evidence = reloaded_document.pages[0].model_copy(
+        update={
+            "text_blocks": (mutated_block, *evidence.text_blocks[1:]),
+        }
+    )
     mutated_document = reloaded_document.model_copy(update={"pages": (mutated_evidence,)})
 
     inventory, flow = _production_document_flow(mutated_document, nodes)
     report = validate_document_flow(mutated_document.document_id, inventory, flow)
 
     assert not report.valid
-    assert any(
-        finding.code == "source_atom_not_in_inventory"
-        for finding in report.findings
-    )
+    assert any(finding.code == "source_atom_not_in_inventory" for finding in report.findings)
     completeness = verify_completeness(
         mutated_document,
         [],
@@ -219,10 +245,7 @@ def test_source_deletion_between_capture_and_emission_fails_certification_after_
         document_flow=flow,
     )
     assert completeness.certification_status.value != "certified"
-    assert any(
-        item["invariant"] == "document_source_atom_flow"
-        for item in completeness.findings
-    )
+    assert any(item["invariant"] == "document_source_atom_flow" for item in completeness.findings)
 
 
 def test_empty_node_projection_is_exactly_once_after_archive_reload(tmp_path):
@@ -239,7 +262,4 @@ def test_empty_node_projection_is_exactly_once_after_archive_reload(tmp_path):
     inventory, flow = _production_document_flow(reloaded.evidence, [])
     report = validate_document_flow(reloaded.evidence.document_id, inventory, flow)
     assert not report.valid
-    assert all(
-        finding.code == "source_atom_unaccounted"
-        for finding in report.findings
-    )
+    assert all(finding.code == "source_atom_unaccounted" for finding in report.findings)

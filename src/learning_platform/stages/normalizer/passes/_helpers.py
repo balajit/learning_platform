@@ -14,6 +14,8 @@ from learning_platform.models.document import (
     Paragraph,
     StyledText,
     TextRun,
+)
+from learning_platform.models.document import (
     plain_text as plain_text,
 )
 

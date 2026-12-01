@@ -6,12 +6,12 @@
   words. Same fold both sides; Greek/vectors/PUA sit outside the
   keep-set on purpose (ignored both sides, never false-positive).
 """
+
 import sys
 from collections import Counter
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent
-                    / "pdfs" / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "pdfs" / "scripts"))
 
 from audit_text import syms
 

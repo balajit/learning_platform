@@ -37,9 +37,7 @@ def build_unit_document(unit: object, page_rows: list[object]) -> object:
             nodes.append(
                 DocumentNode(
                     content=Paragraph(
-                        text=StyledText(
-                            runs=[TextRun(text=str(entry["text"]))]
-                        ),
+                        text=StyledText(runs=[TextRun(text=str(entry["text"]))]),
                         metadata={
                             "font": str(entry.get("font", "")),
                             "size": float(entry.get("size", 0) or 0),
@@ -157,7 +155,10 @@ async def enrich_unit(
     except Exception as exc:  # noqa: BLE001 — per-unit failure, siblings continue
         _LOG.exception("enrich failed for unit %s", unit.id)  # type: ignore[union-attr]
         await statuses.set_status(
-            unit.id, STAGE_ENRICH, STAGE_FAILED, error_message=str(exc)  # type: ignore[union-attr]
+            unit.id,
+            STAGE_ENRICH,
+            STAGE_FAILED,
+            error_message=str(exc),  # type: ignore[union-attr]
         )
         await session.commit()  # type: ignore[union-attr]
         return 0

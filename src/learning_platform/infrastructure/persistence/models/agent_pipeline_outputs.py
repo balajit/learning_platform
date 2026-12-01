@@ -6,8 +6,8 @@ a dedicated ``lp_`` prefixed table.
 
 from __future__ import annotations
 
-from datetime import datetime
 import uuid
+from datetime import datetime
 
 from sqlalchemy import DateTime, Integer, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column
@@ -73,7 +73,9 @@ class PracticeQuestionRow(Base):
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     document_id: Mapped[uuid.UUID] = mapped_column(nullable=False, index=True)
     lesson_id: Mapped[uuid.UUID] = mapped_column(nullable=False, index=True)
-    question_type: Mapped[str] = mapped_column(String(32), nullable=False, default="multiple_choice")
+    question_type: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="multiple_choice"
+    )
     question: Mapped[str] = mapped_column(Text, nullable=False)
     choices: Mapped[str | None] = mapped_column(Text, nullable=True)  # JSON array
     correct_index: Mapped[int | None] = mapped_column(Integer, nullable=True, default=None)

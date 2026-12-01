@@ -1,4 +1,5 @@
 import os
+
 import hvac
 from sqlalchemy.engine import URL
 

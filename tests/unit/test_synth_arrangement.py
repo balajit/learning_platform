@@ -8,6 +8,7 @@ invariant-shaped, never exact-structure pins: universal conservation
 builder's own contract) plus the one property per shape that its
 drawn geometry provably exhibits.
 """
+
 import sys
 from pathlib import Path
 
@@ -38,8 +39,7 @@ def _table(name):
         lay = segment_page(page)
         detect_page(lay, page)
         lay = resolve_page(lay, page)
-        tables = [b for b in lay.blocks_in_order()
-                  if b.kind == BlockKind.TABLE]
+        tables = [b for b in lay.blocks_in_order() if b.kind == BlockKind.TABLE]
     finally:
         doc.close()
     assert len(tables) == 1, (name, len(tables))
@@ -51,8 +51,7 @@ def _audit(t):
 
 
 def _conserved(audit, name):
-    for key in ("unowned", "moved", "duplicates", "foreign",
-                "span_missing"):
+    for key in ("unowned", "moved", "duplicates", "foreign", "span_missing"):
         assert audit.get(key) == [], (name, key, audit.get(key))
     assert audit.get("clean", None) is not None
 
@@ -66,8 +65,7 @@ def test_two_lane_cell_order_drift_recorded():
     audit = _audit(t)
     _conserved(audit, "two_lane")
     assert audit["order_drift"] == [{"at": (0, 0), "n": 6}]
-    assert audit["multi_lane"] == [{"at": (0, 0), "lanes": 2,
-                                    "xs": [90.0, 140.0]}]
+    assert audit["multi_lane"] == [{"at": (0, 0), "lanes": 2, "xs": [90.0, 140.0]}]
     joined = "\n".join(c for row in _texts(t) for c in row)
     assert "amber" in joined and "anna" in joined
 
@@ -76,8 +74,7 @@ def test_separator_run_recorded():
     t = _table("synth_separator_column")
     audit = _audit(t)
     _conserved(audit, "separator")
-    assert audit["vertical_runs"] == [{"x": 170.0, "char": "=",
-                                      "n": 5, "span": 120.0}]
+    assert audit["vertical_runs"] == [{"x": 170.0, "char": "=", "n": 5, "span": 120.0}]
     joined = "\n".join(c for row in _texts(t) for c in row)
     assert joined.count("=") == 5
 

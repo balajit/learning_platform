@@ -129,9 +129,7 @@ def _detect_columns(nodes: list[dict], page_w: float) -> list[tuple[float, float
             # Margin chips and captions don't make columns; require the
             # band to span a real vertical run of body text.
             continue
-        columns.append(
-            (min(item[0] for item in members), max(item[1] for item in members))
-        )
+        columns.append((min(item[0] for item in members), max(item[1] for item in members)))
     columns.sort()
     if len(columns) < 2:
         return []
@@ -236,9 +234,7 @@ def _build_column_table(
         )
 
     # Y-bands from all line tops; each band becomes one table row.
-    tops: list[float] = sorted(
-        {(_node_box(n) or (0, 0, 0, 0))[1] for b in buckets for n in b}
-    )
+    tops: list[float] = sorted({(_node_box(n) or (0, 0, 0, 0))[1] for b in buckets for n in b})
     median_h = _median_height([n for b in buckets for n in b])
     tol = max(0.6 * median_h, 3.0)
     bands: list[float] = []
@@ -334,9 +330,7 @@ def _build_column_table(
         "seq": 0,
         "column_no": 0,
         "source": {},
-        "bbox": _union_box(
-            [b for b in (_node_box(n) for bucket in buckets for n in bucket) if b]
-        )
+        "bbox": _union_box([b for b in (_node_box(n) for bucket in buckets for n in bucket) if b])
         or {},
         "style": None,
         "level": 0,
@@ -345,9 +339,7 @@ def _build_column_table(
 
 
 def _median_height(nodes: list[dict]) -> float:
-    heights = sorted(
-        (b[3] - b[1]) for b in (_node_box(n) for n in nodes) if b is not None
-    )
+    heights = sorted((b[3] - b[1]) for b in (_node_box(n) for n in nodes) if b is not None)
     if not heights:
         return 10.0
     return heights[len(heights) // 2] or 10.0
@@ -418,9 +410,7 @@ def _extract_note_boxes(page: object, nodes: list[dict]) -> list[dict]:
     for bidx, members in by_box.items():
         if boxes[bidx][1] == "ruled" and len(members) >= 2:
             # A real ruled block shares a left edge; stray overlaps don't.
-            lefts = sorted(
-                (_node_box(n) or (0, 0, 0, 0))[0] for n in members
-            )
+            lefts = sorted((_node_box(n) or (0, 0, 0, 0))[0] for n in members)
             if lefts[-1] - lefts[0] > 12.0:
                 continue
         texts = [_node_text(n).strip() for n in members]
@@ -469,9 +459,7 @@ def _is_indented_block(node: dict, bbox: tuple, pad: float = 20.0) -> bool:
     return bbox[0] <= box[0] <= bbox[0] + pad
 
 
-def _labels_in_boxes(
-    nodes: list[dict], boxes: list[tuple[tuple, str]]
-) -> dict[int, list[str]]:
+def _labels_in_boxes(nodes: list[dict], boxes: list[tuple[tuple, str]]) -> dict[int, list[str]]:
     """Map ruled boxes to sentence-like figure labels overlapping them.
 
     When caption text was already moved onto figures by an earlier pass,
@@ -631,9 +619,7 @@ def _artifact_text_nodes(node: dict) -> list[dict]:
     elif content.get("type") == "note":
         text = content.get("text", "")
         if isinstance(text, dict):
-            text = "".join(
-                r.get("text", "") for r in text.get("runs", []) if isinstance(r, dict)
-            )
+            text = "".join(r.get("text", "") for r in text.get("runs", []) if isinstance(r, dict))
         if isinstance(text, str) and text.strip():
             texts.extend([t for t in text.split("\n") if t.strip()])
     page_no = node.get("page", 0) if isinstance(node.get("page"), int) else 0
@@ -649,9 +635,7 @@ def _artifact_text_nodes(node: dict) -> list[dict]:
                 "content": {
                     "type": "text_item",
                     "text": {
-                        "runs": [
-                            {"text": text, "style": {}, "link_target": "", "metadata": {}}
-                        ]
+                        "runs": [{"text": text, "style": {}, "link_target": "", "metadata": {}}]
                     },
                 },
                 "page": page_no if isinstance(page_no, int) else 0,
@@ -682,9 +666,7 @@ def _inside(inner: tuple, outer: tuple, pad: float = 2.0) -> bool:
     )
 
 
-def _find_note_boxes(
-    page: object, exclude: list[tuple] | None = None
-) -> list[tuple[tuple, str]]:
+def _find_note_boxes(page: object, exclude: list[tuple] | None = None) -> list[tuple[tuple, str]]:
     """Find ruled/filled/stroked boxes that could frame a note.
 
     *exclude* holds bboxes (e.g. data tables) whose grid lines must not
@@ -739,9 +721,7 @@ def _find_note_boxes(
 
 
 def _boxes_overlap(a: tuple, b: tuple, pad: float = 0.0) -> bool:
-    return not (
-        a[2] < b[0] - pad or b[2] < a[0] - pad or a[3] < b[1] - pad or b[3] < a[1] - pad
-    )
+    return not (a[2] < b[0] - pad or b[2] < a[0] - pad or a[3] < b[1] - pad or b[3] < a[1] - pad)
 
 
 def _note_title(first_line: str) -> str:

@@ -9,15 +9,14 @@ from pathlib import Path
 
 from fastapi import APIRouter
 
+import learning_platform.api.routes.documents_read as documents_read
+import learning_platform.api.routes.documents_write as documents_write
 from learning_platform.infrastructure.persistence.repositories.concept import ConceptRepository
 from learning_platform.infrastructure.persistence.repositories.document import DocumentRepository
 from learning_platform.infrastructure.persistence.repositories.learning_unit import (
     LearningUnitRepository,
 )
 from learning_platform.infrastructure.persistence.repositories.sequence import StudyPlanRepository
-
-import learning_platform.api.routes.documents_read as documents_read
-import learning_platform.api.routes.documents_write as documents_write
 
 router = APIRouter()
 router.include_router(documents_write.router)

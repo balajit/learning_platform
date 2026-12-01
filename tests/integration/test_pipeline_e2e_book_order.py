@@ -35,6 +35,7 @@ from learning_platform.models.book import CanonicalBook
 from learning_platform.models.concept import Concept, ConceptCategory, ConceptMap
 from learning_platform.models.document import (
     CanonicalDocument,
+    CanTableCell,
     CodeBlock,
     DocumentNode,
     Equation,
@@ -43,7 +44,6 @@ from learning_platform.models.document import (
     ListBlock,
     Paragraph,
     TableBlock,
-    CanTableCell,
     TextItem,
 )
 from learning_platform.models.knowledge_graph import KnowledgeGraph, NodeType
@@ -1333,8 +1333,7 @@ def test_pipeline_e2e_pdf_elements_order_fidelity_to_book() -> None:
     parser = Parser2Adapter()
     parsed_envelope = parser.parse(str(pdf_path))
     assert len(parsed_envelope.documents) == 1, (
-        "e2e fixture must yield a single document; got "
-        f"{len(parsed_envelope.documents)}"
+        f"e2e fixture must yield a single document; got {len(parsed_envelope.documents)}"
     )
     parsed_document = parsed_envelope.documents[0]
     parsed_nodes = _flatten_nodes(parsed_document)

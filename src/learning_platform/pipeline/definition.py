@@ -90,7 +90,7 @@ class PipelineDefinition:
             raise ValueError(
                 f"Unsupported start_stage '{stage_name}'. Allowed: {', '.join(names)}"
             )
-        return PipelineDefinition(stages=self.stages[names.index(stage_name):])
+        return PipelineDefinition(stages=self.stages[names.index(stage_name) :])
 
     def select(self, *stage_names: str) -> PipelineDefinition:
         """Return a sub-definition with only *stage_names*, in definition order.
@@ -102,9 +102,7 @@ class PipelineDefinition:
         names = self.names()
         unknown = [name for name in stage_names if name not in names]
         if unknown:
-            raise ValueError(
-                f"Unknown stage(s) {unknown}. Available: {', '.join(names)}"
-            )
+            raise ValueError(f"Unknown stage(s) {unknown}. Available: {', '.join(names)}")
         wanted = set(stage_names)
         return PipelineDefinition(
             stages=tuple(spec for spec in self.stages if spec.name in wanted)

@@ -17,11 +17,11 @@ sys.path.insert(0, "src")
 
 
 async def main(abs_path: str) -> dict:
+    from pathlib import Path
+
     from sqlalchemy.ext.asyncio import create_async_engine
 
-    from learning_platform.infrastructure.persistence.session import (
-        create_session_factory,
-    )
+    from learning_platform.core.source_identity import document_id_for_path
     from learning_platform.infrastructure.persistence.repositories.book import (
         BookRepository,
     )
@@ -29,14 +29,13 @@ async def main(abs_path: str) -> dict:
         DocumentProcessRepository,
     )
     from learning_platform.infrastructure.persistence.repositories.document_units import (
-        DocumentPageRepository,
         DocumentUnitRepository,
     )
-    from learning_platform.core.source_identity import document_id_for_path
-    from learning_platform.pipeline.document.runner import run_pipeline
+    from learning_platform.infrastructure.persistence.session import (
+        create_session_factory,
+    )
     from learning_platform.pipeline.document.markers import PUA_RE
-
-    from pathlib import Path
+    from learning_platform.pipeline.document.runner import run_pipeline
 
     db_url = os.environ.get("DATABASE_URL", "")
     assert db_url, "DATABASE_URL env required"
@@ -69,9 +68,7 @@ async def main(abs_path: str) -> dict:
     async with factory() as session:
         book = await BookRepository(session).find_by_document(doc_id)
         assert book is not None, "no book attached for fresh doc"
-        units = await DocumentUnitRepository(session).find_by_process(
-            uuid.UUID(str(pid))
-        )
+        units = await DocumentUnitRepository(session).find_by_process(uuid.UUID(str(pid)))
         assert units, "no units recorded"
         items: list = []
         for ch in book.chapters:
@@ -97,15 +94,18 @@ async def main(abs_path: str) -> dict:
         if md.get("layout_row"):
             saw_rows = True
         blob = json.dumps(
-            {"content": getattr(it, "content", ""), "items": getattr(it, "items", []),
-             "metadata": md},
+            {
+                "content": getattr(it, "content", ""),
+                "items": getattr(it, "items", []),
+                "metadata": md,
+            },
             default=str,
         )
         if PUA_RE.search(blob):
             pua_hits.append(str(getattr(it, "id", "?"))[:8])
     print(
-        "items=%d v3_kinds=%s item_levels=%s layout_rows=%s pua_hits=%d"
-        % (n_items, sorted(kinds), saw_levels, saw_rows, len(pua_hits)),
+        f"items={n_items} v3_kinds={sorted(kinds)} item_levels={saw_levels} "
+        f"layout_rows={saw_rows} pua_hits={len(pua_hits)}",
         flush=True,
     )
     assert kinds, "no v3_kind on served rows"

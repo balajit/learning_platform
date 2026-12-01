@@ -95,9 +95,7 @@ class JobRepository:
         for idx, item in enumerate(items_data):
             item_batch_index = item.get("batch_index")
             linked_batch_id = (
-                batch_id_map.get(item_batch_index)
-                if item_batch_index is not None
-                else None
+                batch_id_map.get(item_batch_index) if item_batch_index is not None else None
             )
 
             job_item = JobItemRow(
@@ -163,9 +161,7 @@ class JobRepository:
 
         item.status = "succeeded"
         item.raw_response = (
-            json.dumps(raw_response)
-            if isinstance(raw_response, dict)
-            else str(raw_response)
+            json.dumps(raw_response) if isinstance(raw_response, dict) else str(raw_response)
         )
         item.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
 

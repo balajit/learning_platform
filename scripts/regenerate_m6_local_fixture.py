@@ -15,9 +15,7 @@ from pathlib import Path
 
 import pymupdf
 
-_MATH_SIGNAL = re.compile(
-    r"(?:=|→|⇌|<->|->|≤|≥|\b(?:sin|cos|tan)\b|\d\s*[A-Za-z])"
-)
+_MATH_SIGNAL = re.compile(r"(?:=|→|⇌|<->|->|≤|≥|\b(?:sin|cos|tan)\b|\d\s*[A-Za-z])")
 _FORMULA_SIGNAL = re.compile(r"\b[A-Z][a-z]?(?:[₀₁₂₃₄₅₆₇₈₉0-9]|[A-Z][a-z]?)+")
 
 
@@ -45,11 +43,13 @@ def regenerate(fixture_root: Path) -> list[dict[str, str]]:
             value = " ".join(line.split())
             if not value or not _MATH_SIGNAL.search(value) and not _FORMULA_SIGNAL.search(value):
                 continue
-            records.append({
-                "container": "flow_equation",
-                "kind": _kind(value),
-                "text": value,
-            })
+            records.append(
+                {
+                    "container": "flow_equation",
+                    "kind": _kind(value),
+                    "text": value,
+                }
+            )
     records.sort(key=lambda item: (item["container"], item["kind"], item["text"]))
     return records
 

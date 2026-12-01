@@ -104,7 +104,9 @@ class ConfidenceVector:
         row_boundaries = tuple(item for item in candidate.evidence if item.axis == "y")
         column_boundaries = tuple(item for item in candidate.evidence if item.axis == "x")
 
-        def boundary_dimension(items: tuple[BoundaryEvidence, ...], axis: str) -> ConfidenceDimension:
+        def boundary_dimension(
+            items: tuple[BoundaryEvidence, ...], axis: str
+        ) -> ConfidenceDimension:
             if not items:
                 return ConfidenceDimension(
                     None, (), methods, f"{axis} boundary evidence unavailable"
@@ -119,7 +121,9 @@ class ConfidenceVector:
 
         return cls(
             region_confidence=ConfidenceDimension(
-                base, ("candidate-region",), methods,
+                base,
+                ("candidate-region",),
+                methods,
                 "" if base is not None else "candidate did not provide region confidence",
             ),
             row_confidence=boundary_dimension(row_boundaries, "row"),
@@ -197,7 +201,8 @@ class TableCandidateEvidence:
         object.__setattr__(self, "configuration_fingerprint", str(self.configuration_fingerprint))
         object.__setattr__(self, "source_references", tuple(dict.fromkeys(self.source_references)))
         object.__setattr__(
-            self, "source_assignments",
+            self,
+            "source_assignments",
             tuple(
                 (str(source), int(row), int(column))
                 for source, row, column in self.source_assignments
@@ -214,6 +219,7 @@ class TableCandidateEvidence:
     def to_json(self) -> str:
         return json.dumps(self.to_dict(), sort_keys=True, separators=(",", ":"))
 
+
 def candidate_from_observation(observation: Mapping[str, object]) -> TableCandidateEvidence:
     """Normalize a detector observation into immutable candidate evidence."""
     raw_bbox = observation.get("bbox")
@@ -221,9 +227,7 @@ def candidate_from_observation(observation: Mapping[str, object]) -> TableCandid
         raise ValueError("table candidate observation requires a four-value bbox")
     raw_evidence = observation.get("boundary_evidence") or observation.get("evidence") or ()
     evidence = tuple(
-        BoundaryEvidence(**item)
-        for item in raw_evidence
-        if isinstance(item, Mapping)
+        BoundaryEvidence(**item) for item in raw_evidence if isinstance(item, Mapping)
     )
     strategy = str(observation.get("strategy") or "unknown")
     methods = observation.get("source_methods") or (strategy,)
@@ -254,8 +258,7 @@ def candidate_from_observation(observation: Mapping[str, object]) -> TableCandid
             if isinstance(item, (tuple, list)) and len(item) == 3
         ),
         confidence=(
-            None if observation.get("confidence") is None
-            else float(observation.get("confidence"))
+            None if observation.get("confidence") is None else float(observation.get("confidence"))
         ),
     )
 
@@ -376,35 +379,47 @@ class TableTopology:
             )
         object.__setattr__(self, "source_methods", tuple(dict.fromkeys(self.source_methods)))
         object.__setattr__(
-            self, "contributing_candidate_ids",
+            self,
+            "contributing_candidate_ids",
             tuple(dict.fromkeys(str(x) for x in self.contributing_candidate_ids)),
         )
         object.__setattr__(self, "source_references", tuple(dict.fromkeys(self.source_references)))
         object.__setattr__(
-            self, "continuation_origins",
+            self,
+            "continuation_origins",
             tuple(tuple(int(value) for value in item) for item in self.continuation_origins),
         )
         object.__setattr__(
             self,
             "source_assignments",
-            tuple((str(source), int(row), int(column))
-                  for source, row, column in self.source_assignments),
+            tuple(
+                (str(source), int(row), int(column))
+                for source, row, column in self.source_assignments
+            ),
         )
         object.__setattr__(
             self,
             "ownership_dispositions",
-            tuple((str(source), str(disposition))
-                  for source, disposition in self.ownership_dispositions),
+            tuple(
+                (str(source), str(disposition))
+                for source, disposition in self.ownership_dispositions
+            ),
         )
         object.__setattr__(
             self,
             "obligations",
             tuple((str(name), str(status)) for name, status in self.obligations),
         )
-        object.__setattr__(self, "coordinate_dispositions",
-                           tuple(tuple(item) for item in self.coordinate_dispositions))
-        object.__setattr__(self, "physical_dispositions",
-                           tuple(tuple(item) for item in self.physical_dispositions))
+        object.__setattr__(
+            self,
+            "coordinate_dispositions",
+            tuple(tuple(item) for item in self.coordinate_dispositions),
+        )
+        object.__setattr__(
+            self,
+            "physical_dispositions",
+            tuple(tuple(item) for item in self.physical_dispositions),
+        )
 
     def to_dict(self) -> dict[str, object]:
         """Return a JSON-compatible representation with stable ordering."""
@@ -440,14 +455,22 @@ def _serialize(value: object) -> object:
         return [_serialize(item) for item in value]
     if isinstance(value, list):
         return [_serialize(item) for item in value]
-    if isinstance(value, (BoundaryEvidence, ConfidenceDimension, ConfidenceVector,
-                          TableCandidateEvidence,
-                          PhysicalTableCell, LogicalTableCell, MergeProvenance,
-                          TopologyFinding, TableTopology, TopologyValidation)):
-        return {
-            name: _serialize(getattr(value, name))
-            for name in value.__dataclass_fields__
-        }
+    if isinstance(
+        value,
+        (
+            BoundaryEvidence,
+            ConfidenceDimension,
+            ConfidenceVector,
+            TableCandidateEvidence,
+            PhysicalTableCell,
+            LogicalTableCell,
+            MergeProvenance,
+            TopologyFinding,
+            TableTopology,
+            TopologyValidation,
+        ),
+    ):
+        return {name: _serialize(getattr(value, name)) for name in value.__dataclass_fields__}
     return value
 
 
@@ -482,10 +505,7 @@ def _with_dispositions(topology: TableTopology) -> TableTopology:
             else:
                 disposition = "merged_continuation"
             coordinates.append((row, column, disposition))
-    physical = tuple(
-        (cell.row, cell.column, cell.state.value)
-        for cell in topology.physical_cells
-    )
+    physical = tuple((cell.row, cell.column, cell.state.value) for cell in topology.physical_cells)
     return replace(
         topology,
         coordinate_dispositions=tuple(coordinates),
@@ -508,8 +528,7 @@ def _source_contract(
         for reference in cell.source_references
     )
     dispositions = tuple(
-        (source, "owned")
-        for source in dict.fromkeys(item[0] for item in assignments)
+        (source, "owned") for source in dict.fromkeys(item[0] for item in assignments)
     )
     obligations = (
         ("physical_observations", "satisfied" if physical_cells else "unresolved"),
@@ -533,59 +552,70 @@ def _validate_dispositions(
     constructors populate them through ``_with_dispositions``.
     """
     if topology.coordinate_dispositions:
-        expected = {(row, column)
-                    for row in range(topology.rows)
-                    for column in range(topology.columns)}
+        expected = {
+            (row, column) for row in range(topology.rows) for column in range(topology.columns)
+        }
         seen: set[tuple[int, int]] = set()
-        allowed = {"logical_cell", "merged_continuation",
-                   "explicit_logical_absence", "unresolved"}
+        allowed = {"logical_cell", "merged_continuation", "explicit_logical_absence", "unresolved"}
         for row, column, disposition in topology.coordinate_dispositions:
             coordinate = (int(row), int(column))
             if coordinate in seen:
-                findings.append(TopologyFinding(
-                    "duplicate_coordinate_disposition",
-                    "more than one disposition claims a logical grid coordinate",
-                    coordinate,
-                ))
+                findings.append(
+                    TopologyFinding(
+                        "duplicate_coordinate_disposition",
+                        "more than one disposition claims a logical grid coordinate",
+                        coordinate,
+                    )
+                )
             seen.add(coordinate)
             if coordinate not in expected:
-                findings.append(TopologyFinding(
-                    "coordinate_disposition_out_of_bounds",
-                    "coordinate disposition is outside the topology grid",
-                    coordinate,
-                ))
+                findings.append(
+                    TopologyFinding(
+                        "coordinate_disposition_out_of_bounds",
+                        "coordinate disposition is outside the topology grid",
+                        coordinate,
+                    )
+                )
             if disposition not in allowed:
-                findings.append(TopologyFinding(
-                    "invalid_coordinate_disposition",
-                    "unsupported logical coordinate disposition",
-                    (*coordinate, ),
-                ))
+                findings.append(
+                    TopologyFinding(
+                        "invalid_coordinate_disposition",
+                        "unsupported logical coordinate disposition",
+                        (*coordinate,),
+                    )
+                )
         for coordinate in sorted(expected - seen):
-            findings.append(TopologyFinding(
-                "missing_coordinate_disposition",
-                "logical grid coordinate has no explicit disposition",
-                coordinate,
-                unresolved=True,
-            ))
+            findings.append(
+                TopologyFinding(
+                    "missing_coordinate_disposition",
+                    "logical grid coordinate has no explicit disposition",
+                    coordinate,
+                    unresolved=True,
+                )
+            )
     if topology.physical_dispositions:
         expected = {(cell.row, cell.column) for cell in topology.physical_cells}
         seen: set[tuple[int, int]] = set()
         for row, column, _disposition in topology.physical_dispositions:
             coordinate = (int(row), int(column))
             if coordinate in seen:
-                findings.append(TopologyFinding(
-                    "duplicate_physical_disposition",
-                    "more than one disposition claims a physical observation",
-                    coordinate,
-                ))
+                findings.append(
+                    TopologyFinding(
+                        "duplicate_physical_disposition",
+                        "more than one disposition claims a physical observation",
+                        coordinate,
+                    )
+                )
             seen.add(coordinate)
         for coordinate in sorted(expected - seen):
-            findings.append(TopologyFinding(
-                "missing_physical_disposition",
-                "physical observation has no explicit disposition",
-                coordinate,
-                unresolved=True,
-            ))
+            findings.append(
+                TopologyFinding(
+                    "missing_physical_disposition",
+                    "physical observation has no explicit disposition",
+                    coordinate,
+                    unresolved=True,
+                )
+            )
 
 
 def _validate_reconciliation_contract(
@@ -603,59 +633,73 @@ def _validate_reconciliation_contract(
         coordinate = (row, column)
         assignments.setdefault(source, []).append(coordinate)
         if source not in known_sources:
-            findings.append(TopologyFinding(
-                "unknown_source_assignment",
-                "source assignment references an unknown source record",
-                coordinate,
-                unresolved=True,
-            ))
+            findings.append(
+                TopologyFinding(
+                    "unknown_source_assignment",
+                    "source assignment references an unknown source record",
+                    coordinate,
+                    unresolved=True,
+                )
+            )
         if not _in_bounds(row, column, topology.rows, topology.columns):
-            findings.append(TopologyFinding(
-                "source_assignment_out_of_bounds",
-                "source assignment is outside the topology grid",
-                coordinate,
-            ))
+            findings.append(
+                TopologyFinding(
+                    "source_assignment_out_of_bounds",
+                    "source assignment is outside the topology grid",
+                    coordinate,
+                )
+            )
     for _source, coordinates in sorted(assignments.items()):
         if len(set(coordinates)) > 1:
-            findings.append(TopologyFinding(
-                "duplicate_source_assignment",
-                "one source record is assigned to multiple logical owners",
-                coordinates[0],
-            ))
+            findings.append(
+                TopologyFinding(
+                    "duplicate_source_assignment",
+                    "one source record is assigned to multiple logical owners",
+                    coordinates[0],
+                )
+            )
 
     dispositions = dict(topology.ownership_dispositions)
     for source in sorted(assignments):
         if source not in dispositions:
-            findings.append(TopologyFinding(
-                "missing_source_ownership_disposition",
-                "source assignment has no ownership disposition",
-                (),
-                unresolved=True,
-            ))
+            findings.append(
+                TopologyFinding(
+                    "missing_source_ownership_disposition",
+                    "source assignment has no ownership disposition",
+                    (),
+                    unresolved=True,
+                )
+            )
     allowed_dispositions = {"owned", "unassigned", "ambiguous", "unsupported"}
     for source, disposition in topology.ownership_dispositions:
         if disposition not in allowed_dispositions:
-            findings.append(TopologyFinding(
-                "invalid_source_ownership_disposition",
-                "unsupported source ownership disposition",
-                (),
-            ))
+            findings.append(
+                TopologyFinding(
+                    "invalid_source_ownership_disposition",
+                    "unsupported source ownership disposition",
+                    (),
+                )
+            )
         if source not in known_sources:
-            findings.append(TopologyFinding(
-                "unknown_source_ownership_disposition",
-                "ownership disposition references an unknown source record",
-                (),
-                unresolved=True,
-            ))
+            findings.append(
+                TopologyFinding(
+                    "unknown_source_ownership_disposition",
+                    "ownership disposition references an unknown source record",
+                    (),
+                    unresolved=True,
+                )
+            )
 
     allowed_obligations = {"required", "satisfied", "unresolved", "not_applicable"}
     for _name, status in topology.obligations:
         if status not in allowed_obligations:
-            findings.append(TopologyFinding(
-                "invalid_reconciliation_obligation",
-                "unsupported reconciliation obligation status",
-                (),
-            ))
+            findings.append(
+                TopologyFinding(
+                    "invalid_reconciliation_obligation",
+                    "unsupported reconciliation obligation status",
+                    (),
+                )
+            )
 
 
 def table_outcome(
@@ -689,29 +733,33 @@ def validate_topology_contracts(
         logical_id = f"{table_id}/logical/{cell.row}.{cell.column}"
         for physical_row, physical_column in cell.physical_cells:
             physical_id = f"{table_id}/physical/{physical_row}.{physical_column}"
-            mappings.append(PhysicalLogicalMapping(
-                mapping_id=f"{logical_id}/{physical_id}",
-                scope_id=scope.scope_id,
-                table_id=table_id,
-                physical_observation_id=physical_id,
-                logical_cell_id=logical_id,
-                role=(
-                    "continuation"
-                    if (physical_row, physical_column) != (cell.row, cell.column)
-                    else "origin"
-                ),
-                coverage_role=cell.state.value,
-            ))
-            coverage.append(LogicalCoordinateCoverage(
-                coverage_id=f"{table_id}/coverage/{cell.row}.{cell.column}/{physical_row}.{physical_column}",
-                scope_id=scope.scope_id,
-                table_id=table_id,
-                row=cell.row,
-                column=cell.column,
-                state=cell.state.value,
-                logical_cell_id=logical_id,
-                physical_observation_id=physical_id,
-            ))
+            mappings.append(
+                PhysicalLogicalMapping(
+                    mapping_id=f"{logical_id}/{physical_id}",
+                    scope_id=scope.scope_id,
+                    table_id=table_id,
+                    physical_observation_id=physical_id,
+                    logical_cell_id=logical_id,
+                    role=(
+                        "continuation"
+                        if (physical_row, physical_column) != (cell.row, cell.column)
+                        else "origin"
+                    ),
+                    coverage_role=cell.state.value,
+                )
+            )
+            coverage.append(
+                LogicalCoordinateCoverage(
+                    coverage_id=f"{table_id}/coverage/{cell.row}.{cell.column}/{physical_row}.{physical_column}",
+                    scope_id=scope.scope_id,
+                    table_id=table_id,
+                    row=cell.row,
+                    column=cell.column,
+                    state=cell.state.value,
+                    logical_cell_id=logical_id,
+                    physical_observation_id=physical_id,
+                )
+            )
         source_atoms.update(cell.source_references)
     flow = tuple(
         FlowAssignment(
@@ -765,8 +813,11 @@ def _merge_dimension(dimensions: list[ConfidenceDimension]) -> ConfidenceDimensi
         evidence=tuple(sorted({item for dim in dimensions for item in dim.evidence})),
         strategies=tuple(sorted({item for dim in dimensions for item in dim.strategies})),
         unavailable_reason=(
-            "conflicting detector confidence" if len(values) > 1 else
-            next((item.unavailable_reason for item in dimensions if item.unavailable_reason), "")
+            "conflicting detector confidence"
+            if len(values) > 1
+            else next(
+                (item.unavailable_reason for item in dimensions if item.unavailable_reason), ""
+            )
         ),
     )
 
@@ -790,15 +841,19 @@ def _merge_candidate_evidence(
     else:
         status = ordered[0].status
         ambiguous = any(item.ambiguous for item in ordered)
-    evidence = tuple(sorted(
-        {item for candidate in ordered for item in candidate.evidence},
-        key=lambda item: item.to_json(),
-    ))
+    evidence = tuple(
+        sorted(
+            {item for candidate in ordered for item in candidate.evidence},
+            key=lambda item: item.to_json(),
+        )
+    )
     methods = tuple(sorted({method for item in ordered for method in item.source_methods}))
     refs = tuple(sorted({ref for item in ordered for ref in item.source_references}))
     fused_id = (
-        ordered[0].candidate_id if len(ordered) == 1 else
-        "fused:" + hashlib.sha256(
+        ordered[0].candidate_id
+        if len(ordered) == 1
+        else "fused:"
+        + hashlib.sha256(
             json.dumps([item.candidate_id for item in ordered], sort_keys=True).encode()
         ).hexdigest()[:16]
     )
@@ -811,8 +866,7 @@ def _merge_candidate_evidence(
         columns=max(column_values, default=0),
         source_references=refs,
         source_assignments=tuple(
-            (source, row, column)
-            for source, (row, column) in sorted(source_assignments.items())
+            (source, row, column) for source, (row, column) in sorted(source_assignments.items())
         ),
         status=status,
         ambiguous=ambiguous,
@@ -886,18 +940,24 @@ def reconcile_table_candidates(
             physical_cells=physical_cells,
             status="unverified",
             outcome=TableOutcome.UNVERIFIED,
-            findings=(TopologyFinding(
-                "no_table_candidate",
-                "no detector candidate was available for reconciliation",
-                unresolved=True,
-            ),),
+            findings=(
+                TopologyFinding(
+                    "no_table_candidate",
+                    "no detector candidate was available for reconciliation",
+                    unresolved=True,
+                ),
+            ),
         )
     groups: dict[tuple[object, ...], list[TableCandidateEvidence]] = {}
     for candidate in ordered:
         groups.setdefault(_candidate_group_key(candidate), []).append(candidate)
     if len(groups) > 1:
         return _unresolved_candidates(
-            ordered, rows, columns, cells, physical_cells,
+            ordered,
+            rows,
+            columns,
+            cells,
+            physical_cells,
             "candidate_reconciliation_conflict",
             "detector candidates belong to different source regions or configurations",
         )
@@ -917,37 +977,37 @@ def reconcile_table_candidates(
             contributing_candidate_ids=tuple(item.candidate_id for item in candidates_in_region),
             source_references=candidate.source_references,
             confidence_vector=candidate.confidence_vector,
-            findings=(TopologyFinding(
-                (
-                    "candidate_reconciliation_conflict"
-                    if candidate.status == "error"
-                    else "candidate_reconciliation_ambiguous"
+            findings=(
+                TopologyFinding(
+                    (
+                        "candidate_reconciliation_conflict"
+                        if candidate.status == "error"
+                        else "candidate_reconciliation_ambiguous"
+                    ),
+                    (
+                        "detector candidates contain incompatible dimensions or ownership"
+                        if candidate.status == "error"
+                        else "detector candidates do not establish one authoritative structure"
+                    ),
+                    unresolved=True,
                 ),
-                (
-                    "detector candidates contain incompatible dimensions or ownership"
-                    if candidate.status == "error"
-                    else "detector candidates do not establish one authoritative structure"
-                ),
-                unresolved=True,
-            ),),
+            ),
         )
 
     has_row_evidence = any(
-        item.axis == "y" or item.kind is EvidenceKind.ROW_BAND
-        for item in candidate.evidence
+        item.axis == "y" or item.kind is EvidenceKind.ROW_BAND for item in candidate.evidence
     )
     has_column_evidence = any(
         item.axis == "x"
-        or item.kind in {
+        or item.kind
+        in {
             EvidenceKind.TEXT_ALIGNMENT,
             EvidenceKind.TEXT_GUTTER,
             EvidenceKind.RULE_TILE,
         }
         for item in candidate.evidence
     )
-    if "alignment" in candidate.source_methods and not (
-        has_row_evidence and has_column_evidence
-    ):
+    if "alignment" in candidate.source_methods and not (has_row_evidence and has_column_evidence):
         return TableTopology(
             rows=rows,
             columns=columns,
@@ -961,15 +1021,18 @@ def reconcile_table_candidates(
             contributing_candidate_ids=tuple(item.candidate_id for item in candidates_in_region),
             source_references=candidate.source_references,
             confidence_vector=candidate.confidence_vector,
-            findings=(TopologyFinding(
-                "insufficient_alignment_evidence",
-                "alignment candidates require independent row and column evidence",
-                unresolved=True,
-            ),),
+            findings=(
+                TopologyFinding(
+                    "insufficient_alignment_evidence",
+                    "alignment candidates require independent row and column evidence",
+                    unresolved=True,
+                ),
+            ),
         )
 
     source_assignments, ownership_dispositions, obligations = _source_contract(
-        physical_cells, cells,
+        physical_cells,
+        cells,
     )
     topology = TableTopology(
         rows=candidate.rows or rows,
@@ -1011,52 +1074,64 @@ def validate_table_topology(topology: TableTopology) -> TopologyValidation:
     if rows < 1:
         findings.append(TopologyFinding("invalid_dimensions", "rows must be positive", (rows,)))
     if columns < 1:
-        findings.append(TopologyFinding(
-            "invalid_dimensions",
-            "columns must be positive",
-            (columns,),
-        ))
+        findings.append(
+            TopologyFinding(
+                "invalid_dimensions",
+                "columns must be positive",
+                (columns,),
+            )
+        )
 
     physical_by_coordinate: dict[tuple[int, int], list[int]] = {}
     for index, cell in enumerate(topology.physical_cells):
         coordinate = (cell.row, cell.column)
         physical_by_coordinate.setdefault(coordinate, []).append(index)
         if not _in_bounds(cell.row, cell.column, rows, columns):
-            findings.append(TopologyFinding(
-                "physical_out_of_bounds",
-                "physical cell is outside the topology grid",
-                (cell.row, cell.column),
-            ))
+            findings.append(
+                TopologyFinding(
+                    "physical_out_of_bounds",
+                    "physical cell is outside the topology grid",
+                    (cell.row, cell.column),
+                )
+            )
         if cell.bbox is not None and len(cell.bbox) != 4:
-            findings.append(TopologyFinding(
-                "invalid_geometry",
-                "physical cell bbox must contain four coordinates",
-                (cell.row, cell.column),
-            ))
+            findings.append(
+                TopologyFinding(
+                    "invalid_geometry",
+                    "physical cell bbox must contain four coordinates",
+                    (cell.row, cell.column),
+                )
+            )
         elif cell.bbox is not None and (
             cell.bbox[0] > cell.bbox[2] or cell.bbox[1] > cell.bbox[3]
         ):
-            findings.append(TopologyFinding(
-                "invalid_geometry",
-                "physical cell bbox has reversed bounds",
-                (cell.row, cell.column),
-            ))
+            findings.append(
+                TopologyFinding(
+                    "invalid_geometry",
+                    "physical cell bbox has reversed bounds",
+                    (cell.row, cell.column),
+                )
+            )
         if cell.state is CellState.UNRESOLVED:
-            findings.append(TopologyFinding(
-                "unresolved_physical_cell",
-                "physical cell state is unresolved",
-                coordinate,
-                unresolved=True,
-            ))
+            findings.append(
+                TopologyFinding(
+                    "unresolved_physical_cell",
+                    "physical cell state is unresolved",
+                    coordinate,
+                    unresolved=True,
+                )
+            )
         _validate_physical_merge_origin(cell, rows, columns, findings)
 
     for coordinate, indexes in sorted(physical_by_coordinate.items()):
         if len(indexes) > 1:
-            findings.append(TopologyFinding(
-                "duplicate_physical_coordinate",
-                "more than one physical cell claims the same grid position",
-                coordinate,
-            ))
+            findings.append(
+                TopologyFinding(
+                    "duplicate_physical_coordinate",
+                    "more than one physical cell claims the same grid position",
+                    coordinate,
+                )
+            )
 
     logical_by_origin: dict[tuple[int, int], list[int]] = {}
     for index, cell in enumerate(topology.cells):
@@ -1066,69 +1141,87 @@ def validate_table_topology(topology: TableTopology) -> TopologyValidation:
     for index, cell in enumerate(topology.cells):
         origin = (cell.row, cell.column)
         if cell.rowspan < 1 or cell.colspan < 1:
-            findings.append(TopologyFinding(
-                "invalid_span",
-                "logical cell spans must be positive",
-                (cell.row, cell.column),
-            ))
+            findings.append(
+                TopologyFinding(
+                    "invalid_span",
+                    "logical cell spans must be positive",
+                    (cell.row, cell.column),
+                )
+            )
         for coordinate in _rectangle(cell):
             occupied.setdefault(coordinate, []).append(index)
             if not _in_bounds(*coordinate, rows, columns):
-                findings.append(TopologyFinding(
-                    "logical_out_of_bounds",
-                    "logical cell occupies a position outside the topology grid",
-                    coordinate,
-                ))
+                findings.append(
+                    TopologyFinding(
+                        "logical_out_of_bounds",
+                        "logical cell occupies a position outside the topology grid",
+                        coordinate,
+                    )
+                )
         if cell.state is CellState.UNRESOLVED:
-            findings.append(TopologyFinding(
-                "unresolved_logical_cell",
-                "logical cell state is unresolved",
-                origin,
-                unresolved=True,
-            ))
+            findings.append(
+                TopologyFinding(
+                    "unresolved_logical_cell",
+                    "logical cell state is unresolved",
+                    origin,
+                    unresolved=True,
+                )
+            )
         _validate_logical_merge_origin(cell, logical_by_origin, rows, columns, findings)
         for coordinate in cell.physical_cells:
             if len(coordinate) != 2:
-                findings.append(TopologyFinding(
-                    "invalid_physical_reference",
-                    "physical cell references must contain row and column",
-                    origin,
-                ))
+                findings.append(
+                    TopologyFinding(
+                        "invalid_physical_reference",
+                        "physical cell references must contain row and column",
+                        origin,
+                    )
+                )
                 continue
             physical_owners.setdefault(tuple(coordinate), []).append(index)
             if not _in_bounds(*coordinate, rows, columns):
-                findings.append(TopologyFinding(
-                    "physical_reference_out_of_bounds",
-                    "logical cell references a position outside the topology grid",
-                    tuple(coordinate),
-                ))
+                findings.append(
+                    TopologyFinding(
+                        "physical_reference_out_of_bounds",
+                        "logical cell references a position outside the topology grid",
+                        tuple(coordinate),
+                    )
+                )
 
     for coordinate, owners in sorted(physical_owners.items()):
         if len(owners) > 1:
-            findings.append(TopologyFinding(
-                "duplicate_physical_ownership",
-                "more than one logical cell owns the same physical position",
-                coordinate,
-            ))
+            findings.append(
+                TopologyFinding(
+                    "duplicate_physical_ownership",
+                    "more than one logical cell owns the same physical position",
+                    coordinate,
+                )
+            )
         if topology.physical_cells and coordinate not in physical_by_coordinate:
-            findings.append(TopologyFinding(
-                "unknown_physical_reference",
-                "logical cell references an unobserved physical position",
-                coordinate,
-                unresolved=True,
-            ))
+            findings.append(
+                TopologyFinding(
+                    "unknown_physical_reference",
+                    "logical cell references an unobserved physical position",
+                    coordinate,
+                    unresolved=True,
+                )
+            )
 
     for coordinate, owners in sorted(occupied.items()):
         if len(owners) < 2:
             continue
-        if all(_is_valid_continuation(topology.cells[index], coordinate, topology.cells)
-               for index in owners):
+        if all(
+            _is_valid_continuation(topology.cells[index], coordinate, topology.cells)
+            for index in owners
+        ):
             continue
-        findings.append(TopologyFinding(
-            "overlapping_logical_cells",
-            "logical cell regions overlap",
-            coordinate,
-        ))
+        findings.append(
+            TopologyFinding(
+                "overlapping_logical_cells",
+                "logical cell regions overlap",
+                coordinate,
+            )
+        )
 
     ordered_findings = tuple(sorted(findings, key=_finding_sort_key))
     return TopologyValidation(valid=not ordered_findings, findings=ordered_findings)
@@ -1163,16 +1256,18 @@ def topology_from_legacy_grid(
         values = cells[row] if row < len(cells) else []
         for column in range(columns):
             value = str(values[column] or "") if column < len(values) else ""
-            physical.append(PhysicalTableCell(
-                row=row,
-                column=column,
-                state=(CellState.OBSERVED_CONTENT if value.strip()
-                       else CellState.PHYSICAL_EMPTY),
-                content=value,
-                bbox=(cell_bboxes or {}).get((row, column)),
-                source_references=(cell_source_references or {}).get(
-                    (row, column), ()),
-            ))
+            physical.append(
+                PhysicalTableCell(
+                    row=row,
+                    column=column,
+                    state=(
+                        CellState.OBSERVED_CONTENT if value.strip() else CellState.PHYSICAL_EMPTY
+                    ),
+                    content=value,
+                    bbox=(cell_bboxes or {}).get((row, column)),
+                    source_references=(cell_source_references or {}).get((row, column), ()),
+                )
+            )
     colspan_map = {(row, column): width for row, column, width in colspans if width > 1}
     rowspan_map = {(row, column): height for row, column, height in rowspans if height > 1}
     cells_out: list[LogicalTableCell] = []
@@ -1184,53 +1279,64 @@ def topology_from_legacy_grid(
             colspan = colspan_map.get((row, column), 1)
             rowspan = rowspan_map.get((row, column), 1)
             occupied = tuple(
-                (r, c)
-                for r in range(row, row + rowspan)
-                for c in range(column, column + colspan)
+                (r, c) for r in range(row, row + rowspan) for c in range(column, column + colspan)
             )
             covered.update(occupied[1:])
             value = cells[row][column] if row < len(cells) and column < len(cells[row]) else ""
-            cells_out.append(LogicalTableCell(
-                row=row,
-                column=column,
-                rowspan=rowspan,
-                colspan=colspan,
-                state=(CellState.OBSERVED_CONTENT if str(value or "").strip()
-                       else CellState.PHYSICAL_EMPTY),
-                content=str(value or ""),
-                physical_cells=occupied,
-                source_references=tuple(dict.fromkeys(
-                    reference
-                    for coordinate in occupied
-                    for reference in (cell_source_references or {}).get(
-                        coordinate, ())
-                )),
-                provenance=provenance,
-                merge_provenance=(MergeProvenance(
-                    kind=provenance,
-                    method="legacy_grid_span",
-                    reason="compatibility span projection",
-                ) if rowspan > 1 or colspan > 1 else None),
-            ))
+            cells_out.append(
+                LogicalTableCell(
+                    row=row,
+                    column=column,
+                    rowspan=rowspan,
+                    colspan=colspan,
+                    state=(
+                        CellState.OBSERVED_CONTENT
+                        if str(value or "").strip()
+                        else CellState.PHYSICAL_EMPTY
+                    ),
+                    content=str(value or ""),
+                    physical_cells=occupied,
+                    source_references=tuple(
+                        dict.fromkeys(
+                            reference
+                            for coordinate in occupied
+                            for reference in (cell_source_references or {}).get(coordinate, ())
+                        )
+                    ),
+                    provenance=provenance,
+                    merge_provenance=(
+                        MergeProvenance(
+                            kind=provenance,
+                            method="legacy_grid_span",
+                            reason="compatibility span projection",
+                        )
+                        if rowspan > 1 or colspan > 1
+                        else None
+                    ),
+                )
+            )
     physical_cells = tuple(physical)
     logical_cells = tuple(cells_out)
     source_assignments, ownership_dispositions, obligations = _source_contract(
-        physical_cells, logical_cells,
+        physical_cells,
+        logical_cells,
     )
-    topology = _with_dispositions(TableTopology(
-        rows=rows,
-        columns=columns,
-        cells=logical_cells,
-        physical_cells=physical_cells,
-        candidate_id=candidate_id,
-        candidate_bbox=candidate_bbox,
-        evidence=evidence,
-        source_methods=source_methods,
-        source_assignments=source_assignments,
-        ownership_dispositions=ownership_dispositions,
-        obligations=obligations,
-        continuation_origins=continuation_origins,
-    ))
+    topology = _with_dispositions(
+        TableTopology(
+            rows=rows,
+            columns=columns,
+            cells=logical_cells,
+            physical_cells=physical_cells,
+            candidate_id=candidate_id,
+            candidate_bbox=candidate_bbox,
+            evidence=evidence,
+            source_methods=source_methods,
+            source_assignments=source_assignments,
+            ownership_dispositions=ownership_dispositions,
+            obligations=obligations,
+            continuation_origins=continuation_origins,
+        )
+    )
     validation = validate_table_topology(topology)
     return TableTopology(
         rows=rows,
@@ -1279,82 +1385,96 @@ def topology_from_native_table(
             "geometry_inferred": CellState.MISSING_GEOMETRY,
         }.get(status, CellState.UNRESOLVED)
         references = tuple(
-            reference.stable_id
-            for reference in (getattr(raw, "source_references", ()) or ())
+            reference.stable_id for reference in (getattr(raw, "source_references", ()) or ())
         )
-        physical.append(PhysicalTableCell(
-            row=int(getattr(raw, "row_index", 0)),
-            column=int(getattr(raw, "column_index", 0)),
-            state=state,
-            content=getattr(raw, "extracted_text", None),
-            bbox=getattr(raw, "bbox", None),
-            source_references=references,
-            merge_origin=getattr(raw, "merge_origin", None),
-        ))
+        physical.append(
+            PhysicalTableCell(
+                row=int(getattr(raw, "row_index", 0)),
+                column=int(getattr(raw, "column_index", 0)),
+                state=state,
+                content=getattr(raw, "extracted_text", None),
+                bbox=getattr(raw, "bbox", None),
+                source_references=references,
+                merge_origin=getattr(raw, "merge_origin", None),
+            )
+        )
     physical_by_coordinate = {(cell.row, cell.column): cell for cell in physical}
     cells_out: list[LogicalTableCell] = []
     for row in range(rows):
         for column in range(columns):
             physical_cell = physical_by_coordinate.get((row, column))
             if physical_cell is None:
-                cells_out.append(LogicalTableCell(
-                    row=row,
-                    column=column,
-                    state=CellState.UNRESOLVED,
-                    content=None,
-                    physical_cells=((row, column),),
-                    provenance=ProvenanceKind.UNRESOLVED,
-                    merge_provenance=MergeProvenance(
-                        kind=ProvenanceKind.UNRESOLVED,
-                        method="native_table_gap",
-                        reason="no captured physical cell at coordinate",
-                    ),
-                ))
+                cells_out.append(
+                    LogicalTableCell(
+                        row=row,
+                        column=column,
+                        state=CellState.UNRESOLVED,
+                        content=None,
+                        physical_cells=((row, column),),
+                        provenance=ProvenanceKind.UNRESOLVED,
+                        merge_provenance=MergeProvenance(
+                            kind=ProvenanceKind.UNRESOLVED,
+                            method="native_table_gap",
+                            reason="no captured physical cell at coordinate",
+                        ),
+                    )
+                )
                 continue
             is_merged = physical_cell.merge_origin is not None or (
                 physical_cell.state is CellState.MERGED_CONTINUATION
             )
-            cells_out.append(LogicalTableCell(
-                row=row,
-                column=column,
-                state=physical_cell.state,
-                content=physical_cell.content,
-                merge_origin=physical_cell.merge_origin,
-                physical_cells=((row, column),),
-                source_references=physical_cell.source_references,
-                provenance=(ProvenanceKind.NATIVE if is_merged else ProvenanceKind.NATIVE),
-                merge_provenance=(MergeProvenance(
-                    kind=ProvenanceKind.NATIVE,
-                    method="captured-merge-origin",
+            cells_out.append(
+                LogicalTableCell(
+                    row=row,
+                    column=column,
+                    state=physical_cell.state,
+                    content=physical_cell.content,
+                    merge_origin=physical_cell.merge_origin,
+                    physical_cells=((row, column),),
                     source_references=physical_cell.source_references,
-                ) if is_merged else None),
-            ))
+                    provenance=(ProvenanceKind.NATIVE if is_merged else ProvenanceKind.NATIVE),
+                    merge_provenance=(
+                        MergeProvenance(
+                            kind=ProvenanceKind.NATIVE,
+                            method="captured-merge-origin",
+                            source_references=physical_cell.source_references,
+                        )
+                        if is_merged
+                        else None
+                    ),
+                )
+            )
     findings: list[TopologyFinding] = []
     if compatibility_colspans or compatibility_rowspans:
-        findings.append(TopologyFinding(
-            "compatibility-spans-not-native",
-            "resolved span proposals were retained separately and not asserted as native merges",
-            unresolved=True,
-        ))
+        findings.append(
+            TopologyFinding(
+                "compatibility-spans-not-native",
+                "resolved span proposals were retained separately and not asserted as native merges",
+                unresolved=True,
+            )
+        )
     physical_cells = tuple(physical)
     logical_cells = tuple(cells_out)
     source_assignments, ownership_dispositions, obligations = _source_contract(
-        physical_cells, logical_cells,
+        physical_cells,
+        logical_cells,
     )
-    topology = _with_dispositions(TableTopology(
-        rows=rows,
-        columns=columns,
-        cells=logical_cells,
-        physical_cells=physical_cells,
-        findings=tuple(findings),
-        candidate_id=candidate_id,
-        candidate_bbox=(candidate_bbox or getattr(table, "bbox", None)),
-        evidence=evidence,
-        source_methods=source_methods,
-        source_assignments=source_assignments,
-        ownership_dispositions=ownership_dispositions,
-        obligations=obligations,
-    ))
+    topology = _with_dispositions(
+        TableTopology(
+            rows=rows,
+            columns=columns,
+            cells=logical_cells,
+            physical_cells=physical_cells,
+            findings=tuple(findings),
+            candidate_id=candidate_id,
+            candidate_bbox=(candidate_bbox or getattr(table, "bbox", None)),
+            evidence=evidence,
+            source_methods=source_methods,
+            source_assignments=source_assignments,
+            ownership_dispositions=ownership_dispositions,
+            obligations=obligations,
+        )
+    )
     validation = validate_table_topology(topology)
     return TableTopology(
         rows=rows,
@@ -1388,23 +1508,29 @@ def _validate_physical_merge_origin(
     findings: list[TopologyFinding],
 ) -> None:
     if cell.state is CellState.MERGED_CONTINUATION and cell.merge_origin is None:
-        findings.append(TopologyFinding(
-            "invalid_merge_origin",
-            "merged continuation has no merge origin",
-            (cell.row, cell.column),
-        ))
+        findings.append(
+            TopologyFinding(
+                "invalid_merge_origin",
+                "merged continuation has no merge origin",
+                (cell.row, cell.column),
+            )
+        )
     if cell.merge_origin == (cell.row, cell.column):
-        findings.append(TopologyFinding(
-            "invalid_merge_origin",
-            "a physical continuation cannot be its own merge origin",
-            (cell.row, cell.column),
-        ))
+        findings.append(
+            TopologyFinding(
+                "invalid_merge_origin",
+                "a physical continuation cannot be its own merge origin",
+                (cell.row, cell.column),
+            )
+        )
     if cell.merge_origin is not None and not _in_bounds(*cell.merge_origin, rows, columns):
-        findings.append(TopologyFinding(
-            "invalid_merge_origin",
-            "merge origin is outside the topology grid",
-            tuple(cell.merge_origin),
-        ))
+        findings.append(
+            TopologyFinding(
+                "invalid_merge_origin",
+                "merge origin is outside the topology grid",
+                tuple(cell.merge_origin),
+            )
+        )
 
 
 def _validate_logical_merge_origin(
@@ -1417,26 +1543,32 @@ def _validate_logical_merge_origin(
     if cell.merge_origin is None:
         return
     if not _in_bounds(*cell.merge_origin, rows, columns):
-        findings.append(TopologyFinding(
-            "invalid_merge_origin",
-            "merge origin is outside the topology grid",
-            tuple(cell.merge_origin),
-        ))
+        findings.append(
+            TopologyFinding(
+                "invalid_merge_origin",
+                "merge origin is outside the topology grid",
+                tuple(cell.merge_origin),
+            )
+        )
         return
     if cell.merge_origin == (cell.row, cell.column):
         if cell.rowspan == 1 and cell.colspan == 1:
-            findings.append(TopologyFinding(
-                "invalid_merge_origin",
-                "a non-merged logical cell cannot be its own merge origin",
-                (cell.row, cell.column),
-            ))
+            findings.append(
+                TopologyFinding(
+                    "invalid_merge_origin",
+                    "a non-merged logical cell cannot be its own merge origin",
+                    (cell.row, cell.column),
+                )
+            )
         return
     if cell.merge_origin not in logical_by_origin:
-        findings.append(TopologyFinding(
-            "invalid_merge_origin",
-            "merge origin does not identify a logical cell origin",
-            tuple(cell.merge_origin),
-        ))
+        findings.append(
+            TopologyFinding(
+                "invalid_merge_origin",
+                "merge origin does not identify a logical cell origin",
+                tuple(cell.merge_origin),
+            )
+        )
 
 
 def _is_valid_continuation(

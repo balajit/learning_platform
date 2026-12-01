@@ -8,9 +8,10 @@
   contains inner ruled rects: art wins over frame typing.
 """
 
-import fitz
 from pathlib import Path
 from types import SimpleNamespace
+
+import fitz
 
 from learning_platform.pipeline.document import emit as emit_mod
 from learning_platform.pipeline.document import segment as segment_mod
@@ -30,9 +31,11 @@ def _cornell_pdf(tmp_path):
     shape.finish(color=(0, 0, 0), width=1)
     shape.commit()
     rail = ["Cue", "Recall", "Law", "Theory"]
-    body = ["Physics is the study of matter and energy.",
-            "Recall, chemistry is the study of composition.",
-            "Mastery requires practice with many problems."]
+    body = [
+        "Physics is the study of matter and energy.",
+        "Recall, chemistry is the study of composition.",
+        "Mastery requires practice with many problems.",
+    ]
     y = 120.0
     for i in range(8):
         page.insert_text((60.0, y), rail[i % len(rail)], fontsize=11)
@@ -179,6 +182,7 @@ def test_a2_p3_grid_metadata_emitted() -> None:
     from learning_platform.pipeline.document.detect import detect_page
     from learning_platform.pipeline.document.emit import emit_nodes
     from learning_platform.pipeline.document.resolve import resolve_page
+
     segment_mod.clear_furniture_cache()
     doc = fitz.open(str(FIX / "t_quantities.pdf"))
     try:
@@ -188,10 +192,12 @@ def test_a2_p3_grid_metadata_emitted() -> None:
         nodes = emit_nodes(lay)
     finally:
         doc.close()
-    tables = [n for n in nodes
-              if n.get("content", {}).get("type") == "table"
-              and n.get("content", {}).get("metadata", {}).get("source")
-              == "matrixed-group"]
+    tables = [
+        n
+        for n in nodes
+        if n.get("content", {}).get("type") == "table"
+        and n.get("content", {}).get("metadata", {}).get("source") == "matrixed-group"
+    ]
     assert len(tables) == 1
     grid = tables[0]["content"]["metadata"].get("grid")
     assert grid is not None
@@ -230,6 +236,7 @@ def test_a2_p3_matrixed_owns_ruled_grid() -> None:
     finally:
         doc.close()
     from learning_platform.pipeline.document.models import BlockKind
+
     groups = [b for b in blocks if getattr(b, "rowonly_group", None)]
     mgs = [b for b in blocks if b.kind == BlockKind.MATRIXED_GROUP]
     assert groups == [], "rowonly shredded the ruled grid again"
@@ -241,7 +248,10 @@ def test_a2_p3_matrixed_owns_ruled_grid() -> None:
     assert mgs[0].bbox[1] <= 80.0, "header row was not pulled in"
     assert mg.n_rows == 42 and mg.n_cols == 5
     assert [c.strip() for c in mg.cells[0]] == [
-        "Quantity", "Variable", "MKS Unit Name", "MKS Unit Symbol",
+        "Quantity",
+        "Variable",
+        "MKS Unit Name",
+        "MKS Unit Symbol",
         "S.I. Base Unit",
     ]
     assert mg.cell_spans == []
@@ -270,11 +280,10 @@ def test_vector_arrow_attaches_nearest_letter() -> None:
     # top bands; max x-overlap picks I two rows down, nearest-row picks
     # J directly below (pixel-verified boxes).
     from learning_platform.pipeline.document.models import Line, Span
+
     ghost = (245.79, 482.86, 250.02, 491.64)
-    j = Span(text="J", bbox=(245.63, 489.86, 248.4, 498.64),
-             size=9.0, font="Calibri")
-    i = Span(text="I", bbox=(246.41, 499.84, 251.27, 510.39),
-             size=9.0, font="Calibri")
+    j = Span(text="J", bbox=(245.63, 489.86, 248.4, 498.64), size=9.0, font="Calibri")
+    i = Span(text="I", bbox=(246.41, 499.84, 251.27, 510.39), size=9.0, font="Calibri")
     ln_j = Line(spans=[j], bbox=(245.63, 489.86, 248.4, 498.64))
     ln_i = Line(spans=[i], bbox=(246.41, 499.84, 251.27, 510.39))
     assert segment_mod._fold_ghost_arrows([ghost], [ln_j, ln_i]) == 1
@@ -288,10 +297,19 @@ def test_table_cell_runs_restores_print_order() -> None:
 
     def _sp(t, x0, y0, h=8.0, size=9.0):
         return SimpleNamespace(
-            text=t, bbox=(x0, y0, x0 + 6.0, y0 + h), size=size,
-            font="Calibri", is_bold=False, is_italic=False,
-            is_underline=False, is_strikethrough=False, color="",
-            baseline_shift=0.0, script_role="none", cancelled=False)
+            text=t,
+            bbox=(x0, y0, x0 + 6.0, y0 + h),
+            size=size,
+            font="Calibri",
+            is_bold=False,
+            is_italic=False,
+            is_underline=False,
+            is_strikethrough=False,
+            color="",
+            baseline_shift=0.0,
+            script_role="none",
+            cancelled=False,
+        )
 
     a = SimpleNamespace(spans=[_sp(",", 234.0, 110.0), _sp("(", 243.0, 110.0)])
     b = SimpleNamespace(spans=[_sp("d", 228.0, 110.05)])

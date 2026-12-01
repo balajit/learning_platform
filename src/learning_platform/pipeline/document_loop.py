@@ -103,9 +103,7 @@ def _stage_stats(stage_name: str, value: Any) -> str:
         if isinstance(value, list) and all(isinstance(u, LearningUnit) for u in value):
             kinds = Counter(u.unit_type.value for u in value)
             minutes = sum(u.estimated_study_time_minutes for u in value)
-            return (
-                f"units={len(value)}, minutes={minutes}, by_type={dict(kinds.most_common())}"
-            )
+            return f"units={len(value)}, minutes={minutes}, by_type={dict(kinds.most_common())}"
     elif stage_name == "concept_extractor":
         from learning_platform.models.concept import ConceptMap
 
@@ -285,9 +283,7 @@ class DocumentLoop:
         against a pre-filled state — resume only skips stages, never
         reorders them.
         """
-        if start_stage == "graph_builder" and (
-            resume_units is None or resume_concepts is None
-        ):
+        if start_stage == "graph_builder" and (resume_units is None or resume_concepts is None):
             raise ValueError(
                 "resume_units and resume_concepts are required when start_stage=graph_builder"
             )

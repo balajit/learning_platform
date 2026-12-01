@@ -237,9 +237,7 @@ class LearningPlatformService:
                     file_path,
                     document_process_id=document_process_id,
                 )
-                await recorder.finalize_success(
-                    session, document_process_id, list(seen_ids)
-                )
+                await recorder.finalize_success(session, document_process_id, list(seen_ids))
 
             await session.commit()
             _LOG.info("Pipeline result persisted for doc_id=%s", doc_id_uuid)

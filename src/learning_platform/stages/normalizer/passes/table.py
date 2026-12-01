@@ -9,9 +9,9 @@ Rules:
 from __future__ import annotations
 
 from learning_platform.models.document import (
+    CanTableCell,
     DocumentNode,
     TableBlock,
-    CanTableCell,
     TableRow,
     TextRun,
 )
@@ -56,7 +56,9 @@ class TableNormalizationPass:
         normalized: list[TableRow] = []
         for row in rows:
             cells = row.cells or [CanTableCell(content=[TextRun(text="")])]
-            normalized.append(TableRow(cells=cells, is_header=row.is_header, metadata=row.metadata))
+            normalized.append(
+                TableRow(cells=cells, is_header=row.is_header, metadata=row.metadata)
+            )
         return normalized
 
     @staticmethod

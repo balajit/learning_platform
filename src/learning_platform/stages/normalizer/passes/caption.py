@@ -16,7 +16,6 @@ from learning_platform.models.document import (
     Figure,
     TableBlock,
 )
-
 from learning_platform.stages.normalizer.passes import _helpers
 
 _CAPTION_PATTERN = re.compile(

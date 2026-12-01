@@ -8,7 +8,6 @@ from learning_platform.models.document import (
     Equation,
     Paragraph,
 )
-
 from learning_platform.stages.enricher.detectors._helpers import plain_text
 
 

@@ -29,10 +29,14 @@ from learning_platform.pipeline.document.models import (
 )
 
 
-def tk(text, x0, y0=100.0, x1=None, y1=112.0, size=10.0, role="none",
-      cancelled=False):
-    return MathToken(text=text, bbox=(x0, y0, x1 if x1 is not None else x0 + 8.0, y1),
-                     size=size, role=role, cancelled=cancelled).classify()
+def tk(text, x0, y0=100.0, x1=None, y1=112.0, size=10.0, role="none", cancelled=False):
+    return MathToken(
+        text=text,
+        bbox=(x0, y0, x1 if x1 is not None else x0 + 8.0, y1),
+        size=size,
+        role=role,
+        cancelled=cancelled,
+    ).classify()
 
 
 def test_tokenize_splits_relations_and_parens():
@@ -52,16 +56,18 @@ def test_tokenize_reads_span_provenance_and_marks_geometry_authority():
             source_reference="doc/page/1/span/0@capture",
             transformation_ids=["tx/normalized"],
         ),
-        transformations=[TransformationRecord(
-            transformation_id="tx/display",
-            source_reference="doc/page/1/span/0@capture",
-            transformation_type="glyph_mapping",
-            original_value="x",
-            resulting_value="x",
-            reason="test",
-            algorithm="test",
-            algorithm_version="1",
-        )],
+        transformations=[
+            TransformationRecord(
+                transformation_id="tx/display",
+                source_reference="doc/page/1/span/0@capture",
+                transformation_type="glyph_mapping",
+                original_value="x",
+                resulting_value="x",
+                reason="test",
+                algorithm="test",
+                algorithm_version="1",
+            )
+        ],
     )
 
     tokens = tokenize([span])
@@ -82,17 +88,26 @@ def test_symbol_registry_shares_set_and_logic_semantics():
 
 
 def test_hyphen_joiner_keeps_unit_whole():
-    toks = tokenize([
-        {"text": "N", "bbox": (0, 100, 6, 112), "size": 10.0},
-        {"text": "-", "bbox": (6.5, 100, 9.5, 112), "size": 10.0},
-        {"text": "m", "bbox": (10, 100, 16, 112), "size": 10.0},
-    ])
+    toks = tokenize(
+        [
+            {"text": "N", "bbox": (0, 100, 6, 112), "size": 10.0},
+            {"text": "-", "bbox": (6.5, 100, 9.5, 112), "size": 10.0},
+            {"text": "m", "bbox": (10, 100, 16, 112), "size": 10.0},
+        ]
+    )
     assert [t.text for t in toks] == ["N-m"]
 
 
 def test_lock_parens_atomic_groups():
-    toks = [tk("(" , 0.0), tk("a", 8.0), tk("+", 16.0), tk("b", 24.0),
-            tk(")", 32.0), tk("/", 40.0), tk("c", 48.0)]
+    toks = [
+        tk("(", 0.0),
+        tk("a", 8.0),
+        tk("+", 16.0),
+        tk("b", 24.0),
+        tk(")", 32.0),
+        tk("/", 40.0),
+        tk("c", 48.0),
+    ]
     close = lock_parens(toks)
     assert close == {0: 4}
     assert all(t.group == 0 for t in toks[:5])
@@ -107,19 +122,23 @@ def test_additive_chain_with_unary_head():
 
 
 def test_stacked_pair_forms_frac():
-    toks = [tk("m", 10.0, 100.0, 15.0, 106.0, size=6.0, role="super"),
-            tk("s", 10.0, 107.0, 15.0, 113.0, size=6.0, role="sub")]
+    toks = [
+        tk("m", 10.0, 100.0, 15.0, 106.0, size=6.0, role="super"),
+        tk("s", 10.0, 107.0, 15.0, 113.0, size=6.0, role="sub"),
+    ]
     node = parse_equation(toks, bars=[])
     assert node is not None
     assert node.to_latex() == "\\frac{m}{s}"
 
 
 def test_bar_frac_with_subscript_base():
-    toks = [tk("v", 0.0, 100.0, 8.0, 112.0),
-            tk("o", 9.0, 106.0, 13.0, 113.0, size=6.0),
-            tk("+", 15.0, 100.0, 21.0, 112.0),
-            tk("v", 23.0, 100.0, 29.0, 112.0),
-            tk("2", 10.0, 118.0, 16.0, 130.0)]
+    toks = [
+        tk("v", 0.0, 100.0, 8.0, 112.0),
+        tk("o", 9.0, 106.0, 13.0, 113.0, size=6.0),
+        tk("+", 15.0, 100.0, 21.0, 112.0),
+        tk("v", 23.0, 100.0, 29.0, 112.0),
+        tk("2", 10.0, 118.0, 16.0, 130.0),
+    ]
     bars = [(0.0, 113.5, 30.0, 0.5)]
     node = parse_equation(toks, bars=bars)
     assert node is not None
@@ -127,8 +146,7 @@ def test_bar_frac_with_subscript_base():
 
 
 def test_slash_frac_stacked():
-    toks = [tk("1", 0.0, 94.0, 8.0, 106.0), tk("/", 14.0),
-            tk("2", 20.0, 107.0, 28.0, 119.0)]
+    toks = [tk("1", 0.0, 94.0, 8.0, 106.0), tk("/", 14.0), tk("2", 20.0, 107.0, 28.0, 119.0)]
     node = parse_equation(toks, bars=[])
     assert node is not None
     assert node.to_latex() == "\\frac{1}{2}"
@@ -158,51 +176,60 @@ def test_group_renders_tight():
 
 
 def test_attach_scripts_binds_to_base():
-    toks = [tk("v", 0.0, 100.0, 8.0, 112.0),
-            tk("0", 9.0, 106.0, 13.0, 113.0, size=6.0)]
+    toks = [tk("v", 0.0, 100.0, 8.0, 112.0), tk("0", 9.0, 106.0, 13.0, 113.0, size=6.0)]
     bound = attach_scripts(toks)
     assert bound.get(0) == [1]
 
 
 def test_script_cluster_renders_flat():
-    toks = [tk("1", 0.0, 100.0, 8.0, 112.0),
-            tk("-", 9.0, 94.0, 15.0, 100.0, size=6.4),
-            tk("7", 11.0, 94.0, 17.0, 100.0, size=6.4),
-            tk("x", 24.0, 100.0, 32.0, 112.0)]
+    toks = [
+        tk("1", 0.0, 100.0, 8.0, 112.0),
+        tk("-", 9.0, 94.0, 15.0, 100.0, size=6.4),
+        tk("7", 11.0, 94.0, 17.0, 100.0, size=6.4),
+        tk("x", 24.0, 100.0, 32.0, 112.0),
+    ]
     node = parse_equation(toks, bars=[])
     assert node is not None
     assert node.to_latex() == "1^{-7} x"
 
 
 def test_closer_owns_trailing_script():
-    toks = [tk("(", 0.0), tk("t", 6.0), tk(")", 12.0, 100.0, 18.0, 112.0),
-            tk("2", 19.0, 94.0, 23.0, 100.0, size=6.0)]
+    toks = [
+        tk("(", 0.0),
+        tk("t", 6.0),
+        tk(")", 12.0, 100.0, 18.0, 112.0),
+        tk("2", 19.0, 94.0, 23.0, 100.0, size=6.0),
+    ]
     node = parse_equation(toks, bars=[])
     assert node is not None
     assert node.to_latex() == "(t)^{2}"
 
 
 def test_orphan_operator_renders_literally():
-    toks = [tk("t", 0.0), tk("/", 8.0), tk("-", 16.0), tk("=", 24.0),
-            tk("2", 32.0)]
+    toks = [tk("t", 0.0), tk("/", 8.0), tk("-", 16.0), tk("=", 24.0), tk("2", 32.0)]
     node = parse_equation(toks, bars=[])
     assert node is not None
     assert node.to_latex() == "t / - = 2"
 
 
 def test_markers_never_form_halves():
-    toks = [tk("2", 0.0, 100.0, 8.0, 106.0, size=6.0, role="super"),
-            tk("o", 0.0, 107.0, 8.0, 113.0, size=6.0, role="sub")]
+    toks = [
+        tk("2", 0.0, 100.0, 8.0, 106.0, size=6.0, role="super"),
+        tk("o", 0.0, 107.0, 8.0, 113.0, size=6.0, role="sub"),
+    ]
     toks[1].marker = True
     node = parse_equation(toks, bars=[])
     assert node is not None
     assert node.to_latex() == "2 o"
 
 
-
 def test_explicit_times_renders_not_dropped():
-    toks = [tk("5.79", 0.0), tk("×", 40.0), tk("10", 48.0),
-            tk("10", 60.0, 94.0, 66.0, 100.0, size=6.0, role="super")]
+    toks = [
+        tk("5.79", 0.0),
+        tk("×", 40.0),
+        tk("10", 48.0),
+        tk("10", 60.0, 94.0, 66.0, 100.0, size=6.0, role="super"),
+    ]
     node = parse_equation(toks, bars=[])
     assert node is not None
     assert node.to_latex() == "5.79 \\times 10^{10}"
@@ -212,9 +239,12 @@ def test_role_proven_fragments_bind_by_order():
     # Split style runs ('a'+'ve'+'.') with no geometric base in reach:
     # role proof binds to the nearest left plain token, fragments tile
     # by token order into one subscript.
-    toks = [tk("v", 0.0), tk("a", 9.0, 106.0, 13.0, 113.0, size=6.0, role="sub"),
-            tk("ve", 30.0, 106.0, 38.0, 113.0, size=6.0, role="sub"),
-            tk(".", 39.0, 106.0, 41.0, 113.0, size=6.0, role="sub")]
+    toks = [
+        tk("v", 0.0),
+        tk("a", 9.0, 106.0, 13.0, 113.0, size=6.0, role="sub"),
+        tk("ve", 30.0, 106.0, 38.0, 113.0, size=6.0, role="sub"),
+        tk(".", 39.0, 106.0, 41.0, 113.0, size=6.0, role="sub"),
+    ]
     bound = attach_scripts(toks)
     assert bound.get(0) == [1, 2, 3]
     node = parse_equation(toks, bars=[])
@@ -224,17 +254,18 @@ def test_role_proven_fragments_bind_by_order():
 
 def test_size_guessed_ink_keeps_strict_gates():
     # No role proof and no base in reach: still unbound (no fallback).
-    toks = [tk("v", 0.0),
-            tk("x", 100.0, 106.0, 108.0, 113.0, size=6.0)]
+    toks = [tk("v", 0.0), tk("x", 100.0, 106.0, 108.0, 113.0, size=6.0)]
     assert attach_scripts(toks) == {}
 
 
 def test_fallback_never_crosses_operator_boundary():
-    toks = [tk("t", 0.0), tk("=", 20.0),
-            tk("1", 200.0, 106.0, 208.0, 113.0, size=6.0, role="super")]
+    toks = [
+        tk("t", 0.0),
+        tk("=", 20.0),
+        tk("1", 200.0, 106.0, 208.0, 113.0, size=6.0, role="super"),
+    ]
     assert attach_scripts(toks) == {}
-    toks = [tk("t", 0.0), tk("/", 20.0),
-            tk("2", 200.0, 106.0, 208.0, 113.0, size=6.0, role="sub")]
+    toks = [tk("t", 0.0), tk("/", 20.0), tk("2", 200.0, 106.0, 208.0, 113.0, size=6.0, role="sub")]
     assert attach_scripts(toks) == {}
 
 
@@ -242,9 +273,11 @@ def test_ladder_same_size_scripts_stack_into_tower():
     # Tower (super-on-super, same size): the upper script binds the
     # lower one and path compression re-roots both onto the base —
     # flat same-side cluster, legacy parity, nothing dropped.
-    toks = [tk("e", 0.0, 100.0, 9.0, 112.0, size=12.0),
-            tk("x", 10.0, 92.0, 17.0, 100.0, size=8.0, role="super"),
-            tk("2", 14.0, 86.0, 19.0, 93.0, size=8.0, role="super")]
+    toks = [
+        tk("e", 0.0, 100.0, 9.0, 112.0, size=12.0),
+        tk("x", 10.0, 92.0, 17.0, 100.0, size=8.0, role="super"),
+        tk("2", 14.0, 86.0, 19.0, 93.0, size=8.0, role="super"),
+    ]
     bound = attach_scripts(toks)
     assert bound.get(0) == [1, 2]
     for t in toks:
@@ -260,8 +293,10 @@ def test_ladder_same_size_scripts_stack_into_tower():
 def test_ladder_same_baseline_same_size_never_stacks():
     # Same top, same size, no other indicator: not a script — flat
     # literal ink on both sides of the check, never bound.
-    toks = [tk("a", 0.0, 100.0, 8.0, 112.0, size=10.0),
-            tk("b", 9.0, 100.0, 17.0, 112.0, size=10.0, role="super")]
+    toks = [
+        tk("a", 0.0, 100.0, 8.0, 112.0, size=10.0),
+        tk("b", 9.0, 100.0, 17.0, 112.0, size=10.0, role="super"),
+    ]
     assert attach_scripts(toks) == {}
     node = parse_equation(toks, bars=[])
     assert node is not None
@@ -275,11 +310,13 @@ def test_tokenize_splits_fused_middle_dots():
     # mulop set, so the run stops early and a separator vanishes.
     # The split mirrors relation/paren slicing: proportional boxes,
     # no new numerics.
-    toks = tokenize([
-        {"text": "m", "bbox": (0, 100, 8, 112), "size": 10.0},
-        {"text": "··", "bbox": (8, 100, 16, 112), "size": 10.0},
-        {"text": "s", "bbox": (16, 100, 24, 112), "size": 10.0},
-    ])
+    toks = tokenize(
+        [
+            {"text": "m", "bbox": (0, 100, 8, 112), "size": 10.0},
+            {"text": "··", "bbox": (8, 100, 16, 112), "size": 10.0},
+            {"text": "s", "bbox": (16, 100, 24, 112), "size": 10.0},
+        ]
+    )
     assert [t.text for t in toks] == ["m", "·", "·", "s"]
     assert toks[1].bbox[0] == 8.0
     assert toks[2].bbox[2] == 16.0
@@ -298,15 +335,19 @@ def test_stacked_fraction_does_not_attach_to_whole_number():
     it is a sibling, never the whole number's script. RED: attach must
     leave the pair unbound so no downstream promotion can render
     3^{1/2}; the pair still assembles as a fraction on its own."""
-    toks = [tk("3", 0.0, 100.0, 10.0, 112.0),
-            tk("1", 22.0, 88.0, 28.0, 98.0, size=6.0, role="super"),
-            tk("2", 22.0, 104.0, 28.0, 114.0, size=6.0, role="sub")]
+    toks = [
+        tk("3", 0.0, 100.0, 10.0, 112.0),
+        tk("1", 22.0, 88.0, 28.0, 98.0, size=6.0, role="super"),
+        tk("2", 22.0, 104.0, 28.0, 114.0, size=6.0, role="sub"),
+    ]
     bound = attach_scripts([t for t in toks])
     assert bound.get(0, []) == []
     assert all(i not in (1, 2) for v in bound.values() for i in v)
-    fresh = [tk("3", 0.0, 100.0, 10.0, 112.0),
-             tk("1", 22.0, 88.0, 28.0, 98.0, size=6.0, role="super"),
-             tk("2", 22.0, 104.0, 28.0, 114.0, size=6.0, role="sub")]
+    fresh = [
+        tk("3", 0.0, 100.0, 10.0, 112.0),
+        tk("1", 22.0, 88.0, 28.0, 98.0, size=6.0, role="super"),
+        tk("2", 22.0, 104.0, 28.0, 114.0, size=6.0, role="sub"),
+    ]
     node = parse_equation(fresh, bars=[])
     assert node is not None
     assert node.to_latex() == "3 \\frac{1}{2}"
@@ -320,20 +361,24 @@ def test_inline_slash_mixed_number_keeps_slash_and_siblings():
     size factor stays its own factor. No stacked ink here — this pins
     the slash path while the stacked case above pins the vertical
     path."""
-    toks = [tk("3", 0.0, 100.0, 10.0, 112.0),
-            tk("1", 22.0, 100.0, 28.0, 112.0),
-            tk("/", 30.0, 100.0, 34.0, 112.0),
-            tk("2", 36.0, 100.0, 42.0, 112.0)]
+    toks = [
+        tk("3", 0.0, 100.0, 10.0, 112.0),
+        tk("1", 22.0, 100.0, 28.0, 112.0),
+        tk("/", 30.0, 100.0, 34.0, 112.0),
+        tk("2", 36.0, 100.0, 42.0, 112.0),
+    ]
     bound = attach_scripts([t for t in toks])
     assert bound == {}
     node = parse_equation(toks, bars=[])
     assert node is not None
     assert node.to_latex() == "3 1 / 2"
 
-    half_x = [tk("1", 0.0, 100.0, 6.0, 112.0),
-              tk("/", 8.0, 100.0, 12.0, 112.0),
-              tk("2", 14.0, 100.0, 20.0, 112.0),
-              tk("x", 26.0, 100.0, 34.0, 112.0)]
+    half_x = [
+        tk("1", 0.0, 100.0, 6.0, 112.0),
+        tk("/", 8.0, 100.0, 12.0, 112.0),
+        tk("2", 14.0, 100.0, 20.0, 112.0),
+        tk("x", 26.0, 100.0, 34.0, 112.0),
+    ]
     bound2 = attach_scripts([t for t in half_x])
     assert bound2 == {}
     node2 = parse_equation(half_x, bars=[])
@@ -345,8 +390,9 @@ def test_math_node_serializes_nested_children_in_order():
     node = MathNode(
         kind="frac",
         kids=[
-            MathNode(kind="sup", kids=[MathNode(kind="atom", text="x"),
-                                         MathNode(kind="atom", text="2")]),
+            MathNode(
+                kind="sup", kids=[MathNode(kind="atom", text="x"), MathNode(kind="atom", text="2")]
+            ),
             MathNode(kind="group", kids=[MathNode(kind="atom", text="y")]),
         ],
         token_indexes=(0, 1, 2),
@@ -365,8 +411,13 @@ def test_math_node_serializes_nested_children_in_order():
 def test_reconstruction_result_preserves_source_references_and_ownership():
     tokens = [
         MathToken(text="x", bbox=(0, 0, 5, 5), source_references=("span/x",)),
-        MathToken(text="2", bbox=(5, -3, 8, 0), role="super",
-                  source_references=("span/two",), transformation_ids=("tx/zero",)),
+        MathToken(
+            text="2",
+            bbox=(5, -3, 8, 0),
+            role="super",
+            source_references=("span/two",),
+            transformation_ids=("tx/zero",),
+        ),
     ]
     result = reconstruct_equation(tokens, fallback_text="x2")
 
@@ -381,8 +432,7 @@ def test_reconstruction_result_preserves_source_references_and_ownership():
 def test_reconstruction_result_accounts_for_every_token_and_node_provenance():
     tokens = [
         MathToken(text="x", bbox=(0, 0, 5, 5), source_references=("span/x",)),
-        MathToken(text="2", bbox=(5, -3, 8, 0), role="super",
-                  source_references=("span/two",)),
+        MathToken(text="2", bbox=(5, -3, 8, 0), role="super", source_references=("span/two",)),
     ]
 
     result = reconstruct_equation(tokens)
@@ -399,7 +449,8 @@ def test_reconstruction_result_accounts_for_every_token_and_node_provenance():
     assert node["token_indexes"] == [0, 1]
     assert node["source_references"] == ["span/x", "span/two"]
     assert [row["disposition"] for row in result.token_dispositions] == [
-        "represented", "represented",
+        "represented",
+        "represented",
     ]
 
 
@@ -430,7 +481,9 @@ def test_reconstruction_result_does_not_fabricate_parser_success():
 
     result = reconstruct_equation(tokens, fallback_text="unreadable")
     unsupported = reconstruct_equation(
-        tokens, fallback_text="integral", status=MathReconstructionStatus.UNSUPPORTED,
+        tokens,
+        fallback_text="integral",
+        status=MathReconstructionStatus.UNSUPPORTED,
         unsupported_constructs=("integral",),
     )
 
@@ -442,10 +495,12 @@ def test_reconstruction_result_does_not_fabricate_parser_success():
 
 
 def test_simple_integral_is_structurally_reconstructed():
-    result = reconstruct_equation([
-        MathToken(text="∫", bbox=(0, 0, 5, 10)),
-        MathToken(text="x", bbox=(6, 0, 11, 10)),
-    ])
+    result = reconstruct_equation(
+        [
+            MathToken(text="∫", bbox=(0, 0, 5, 10)),
+            MathToken(text="x", bbox=(6, 0, 11, 10)),
+        ]
+    )
 
     assert result.status == MathReconstructionStatus.RECONSTRUCTED.value
     assert result.node is not None and result.node.kind == "integral"
@@ -455,12 +510,14 @@ def test_simple_integral_is_structurally_reconstructed():
 
 
 def test_bounded_sum_is_structurally_reconstructed():
-    result = reconstruct_equation([
-        MathToken(text="∑", bbox=(0, 0, 5, 10)),
-        MathToken(text="i=0", bbox=(0, 10, 12, 18), role="sub"),
-        MathToken(text="1", bbox=(0, -8, 5, 0), role="super"),
-        MathToken(text="f", bbox=(8, 0, 13, 10)),
-    ])
+    result = reconstruct_equation(
+        [
+            MathToken(text="∑", bbox=(0, 0, 5, 10)),
+            MathToken(text="i=0", bbox=(0, 10, 12, 18), role="sub"),
+            MathToken(text="1", bbox=(0, -8, 5, 0), role="super"),
+            MathToken(text="f", bbox=(8, 0, 13, 10)),
+        ]
+    )
 
     assert result.status == MathReconstructionStatus.RECONSTRUCTED.value
     assert result.node is not None and result.node.kind == "sum"
@@ -469,12 +526,14 @@ def test_bounded_sum_is_structurally_reconstructed():
 
 
 def test_bounded_product_is_structurally_reconstructed():
-    result = reconstruct_equation([
-        MathToken(text="∏", bbox=(0, 0, 5, 10)),
-        MathToken(text="j=1", bbox=(0, 10, 12, 18), role="sub"),
-        MathToken(text="n", bbox=(0, -8, 5, 0), role="super"),
-        MathToken(text="a", bbox=(8, 0, 13, 10)),
-    ])
+    result = reconstruct_equation(
+        [
+            MathToken(text="∏", bbox=(0, 0, 5, 10)),
+            MathToken(text="j=1", bbox=(0, 10, 12, 18), role="sub"),
+            MathToken(text="n", bbox=(0, -8, 5, 0), role="super"),
+            MathToken(text="a", bbox=(8, 0, 13, 10)),
+        ]
+    )
 
     assert result.status == MathReconstructionStatus.RECONSTRUCTED.value
     assert result.node is not None and result.node.kind == "prod"
@@ -483,13 +542,15 @@ def test_bounded_product_is_structurally_reconstructed():
 
 
 def test_bounded_limit_literal_is_structurally_reconstructed():
-    result = reconstruct_equation([
-        MathToken(text="lim", bbox=(0, 0, 12, 10)),
-        MathToken(text="x", bbox=(0, 10, 5, 18), role="sub"),
-        MathToken(text="→", bbox=(6, 10, 11, 18), role="sub"),
-        MathToken(text="0", bbox=(12, 10, 17, 18), role="sub"),
-        MathToken(text="f", bbox=(16, 0, 21, 10)),
-    ])
+    result = reconstruct_equation(
+        [
+            MathToken(text="lim", bbox=(0, 0, 12, 10)),
+            MathToken(text="x", bbox=(0, 10, 5, 18), role="sub"),
+            MathToken(text="→", bbox=(6, 10, 11, 18), role="sub"),
+            MathToken(text="0", bbox=(12, 10, 17, 18), role="sub"),
+            MathToken(text="f", bbox=(16, 0, 21, 10)),
+        ]
+    )
 
     assert result.status == MathReconstructionStatus.RECONSTRUCTED.value
     assert result.node is not None and result.node.kind == "limit"
@@ -498,18 +559,20 @@ def test_bounded_limit_literal_is_structurally_reconstructed():
 
 
 def test_bounded_integral_preserves_nested_matrix_body():
-    result = reconstruct_equation([
-        MathToken(text="∫", bbox=(0, 0, 5, 10)),
-        MathToken(text="[", bbox=(8, 0, 13, 10)),
-        MathToken(text="a", bbox=(14, 0, 19, 10)),
-        MathToken(text=",", bbox=(20, 0, 25, 10)),
-        MathToken(text="b", bbox=(26, 0, 31, 10)),
-        MathToken(text=";", bbox=(32, 0, 37, 10)),
-        MathToken(text="c", bbox=(38, 0, 43, 10)),
-        MathToken(text=",", bbox=(44, 0, 49, 10)),
-        MathToken(text="d", bbox=(50, 0, 55, 10)),
-        MathToken(text="]", bbox=(56, 0, 61, 10)),
-    ])
+    result = reconstruct_equation(
+        [
+            MathToken(text="∫", bbox=(0, 0, 5, 10)),
+            MathToken(text="[", bbox=(8, 0, 13, 10)),
+            MathToken(text="a", bbox=(14, 0, 19, 10)),
+            MathToken(text=",", bbox=(20, 0, 25, 10)),
+            MathToken(text="b", bbox=(26, 0, 31, 10)),
+            MathToken(text=";", bbox=(32, 0, 37, 10)),
+            MathToken(text="c", bbox=(38, 0, 43, 10)),
+            MathToken(text=",", bbox=(44, 0, 49, 10)),
+            MathToken(text="d", bbox=(50, 0, 55, 10)),
+            MathToken(text="]", bbox=(56, 0, 61, 10)),
+        ]
+    )
 
     assert result.status == MathReconstructionStatus.RECONSTRUCTED.value
     assert result.node is not None and result.node.kind == "integral"
@@ -519,19 +582,21 @@ def test_bounded_integral_preserves_nested_matrix_body():
 
 
 def test_explicit_cases_literal_preserves_condition_expression_pairs():
-    result = reconstruct_equation([
-        MathToken(text="{", bbox=(0, 0, 5, 10)),
-        MathToken(text="x", bbox=(6, 0, 11, 10)),
-        MathToken(text=">", bbox=(12, 0, 17, 10)),
-        MathToken(text="0", bbox=(18, 0, 23, 10)),
-        MathToken(text=":", bbox=(24, 0, 29, 10)),
-        MathToken(text="x", bbox=(30, 0, 35, 10)),
-        MathToken(text=";", bbox=(36, 0, 41, 10)),
-        MathToken(text="otherwise", bbox=(42, 0, 78, 10)),
-        MathToken(text=":", bbox=(79, 0, 84, 10)),
-        MathToken(text="0", bbox=(85, 0, 90, 10)),
-        MathToken(text="}", bbox=(91, 0, 96, 10)),
-    ])
+    result = reconstruct_equation(
+        [
+            MathToken(text="{", bbox=(0, 0, 5, 10)),
+            MathToken(text="x", bbox=(6, 0, 11, 10)),
+            MathToken(text=">", bbox=(12, 0, 17, 10)),
+            MathToken(text="0", bbox=(18, 0, 23, 10)),
+            MathToken(text=":", bbox=(24, 0, 29, 10)),
+            MathToken(text="x", bbox=(30, 0, 35, 10)),
+            MathToken(text=";", bbox=(36, 0, 41, 10)),
+            MathToken(text="otherwise", bbox=(42, 0, 78, 10)),
+            MathToken(text=":", bbox=(79, 0, 84, 10)),
+            MathToken(text="0", bbox=(85, 0, 90, 10)),
+            MathToken(text="}", bbox=(91, 0, 96, 10)),
+        ]
+    )
 
     assert result.status == MathReconstructionStatus.RECONSTRUCTED.value
     assert result.node is not None and result.node.kind == "cases"
@@ -541,18 +606,20 @@ def test_explicit_cases_literal_preserves_condition_expression_pairs():
 
 
 def test_nested_math_preserves_source_references_and_geometry():
-    result = reconstruct_equation([
-        MathToken(
-            text="∫",
-            bbox=(10.0, 20.0, 16.0, 32.0),
-            source_references=("doc/page/1/span/0",),
-        ),
-        MathToken(
-            text="x",
-            bbox=(18.0, 21.0, 24.0, 31.0),
-            source_references=("doc/page/1/span/1",),
-        ),
-    ])
+    result = reconstruct_equation(
+        [
+            MathToken(
+                text="∫",
+                bbox=(10.0, 20.0, 16.0, 32.0),
+                source_references=("doc/page/1/span/0",),
+            ),
+            MathToken(
+                text="x",
+                bbox=(18.0, 21.0, 24.0, 31.0),
+                source_references=("doc/page/1/span/1",),
+            ),
+        ]
+    )
 
     assert result.node is not None
     assert result.node.source_references == (
@@ -565,14 +632,16 @@ def test_nested_math_preserves_source_references_and_geometry():
 
 
 def test_grid_rows_reconstruct_as_multiline_alignment_pairs():
-    result = reconstruct_equation([
-        MathToken(text="x", bbox=(0, 0, 5, 10), grid_row=0),
-        MathToken(text="=", bbox=(6, 0, 11, 10), grid_row=0),
-        MathToken(text="1", bbox=(12, 0, 17, 10), grid_row=0),
-        MathToken(text="y", bbox=(0, 20, 5, 30), grid_row=1),
-        MathToken(text="=", bbox=(6, 20, 11, 30), grid_row=1),
-        MathToken(text="2", bbox=(12, 20, 17, 30), grid_row=1),
-    ])
+    result = reconstruct_equation(
+        [
+            MathToken(text="x", bbox=(0, 0, 5, 10), grid_row=0),
+            MathToken(text="=", bbox=(6, 0, 11, 10), grid_row=0),
+            MathToken(text="1", bbox=(12, 0, 17, 10), grid_row=0),
+            MathToken(text="y", bbox=(0, 20, 5, 30), grid_row=1),
+            MathToken(text="=", bbox=(6, 20, 11, 30), grid_row=1),
+            MathToken(text="2", bbox=(12, 20, 17, 30), grid_row=1),
+        ]
+    )
 
     assert result.status == MathReconstructionStatus.RECONSTRUCTED.value
     assert result.node is not None and result.node.kind == "multiline"
@@ -582,17 +651,19 @@ def test_grid_rows_reconstruct_as_multiline_alignment_pairs():
 
 
 def test_explicit_system_literal_preserves_equation_rows():
-    result = reconstruct_equation([
-        MathToken(text="{", bbox=(0, 0, 5, 10)),
-        MathToken(text="x", bbox=(6, 0, 11, 10)),
-        MathToken(text="=", bbox=(12, 0, 17, 10)),
-        MathToken(text="1", bbox=(18, 0, 23, 10)),
-        MathToken(text=";", bbox=(24, 0, 29, 10)),
-        MathToken(text="y", bbox=(30, 0, 35, 10)),
-        MathToken(text="=", bbox=(36, 0, 41, 10)),
-        MathToken(text="2", bbox=(42, 0, 47, 10)),
-        MathToken(text="}", bbox=(48, 0, 53, 10)),
-    ])
+    result = reconstruct_equation(
+        [
+            MathToken(text="{", bbox=(0, 0, 5, 10)),
+            MathToken(text="x", bbox=(6, 0, 11, 10)),
+            MathToken(text="=", bbox=(12, 0, 17, 10)),
+            MathToken(text="1", bbox=(18, 0, 23, 10)),
+            MathToken(text=";", bbox=(24, 0, 29, 10)),
+            MathToken(text="y", bbox=(30, 0, 35, 10)),
+            MathToken(text="=", bbox=(36, 0, 41, 10)),
+            MathToken(text="2", bbox=(42, 0, 47, 10)),
+            MathToken(text="}", bbox=(48, 0, 53, 10)),
+        ]
+    )
 
     assert result.status == MathReconstructionStatus.RECONSTRUCTED.value
     assert result.node is not None and result.node.kind == "system"
@@ -651,7 +722,9 @@ def test_bounded_operator_flows_through_table_cell_emission():
         bbox=(0.0, 0.0, 50.0, 30.0),
     )
     block.table_topology = topology_from_legacy_grid(
-        block.table_cells, row_count=2, column_count=1,
+        block.table_cells,
+        row_count=2,
+        column_count=1,
     ).to_dict()
     layout = PageLayout(
         page_no=1,
@@ -716,9 +789,16 @@ def test_matrix_and_determinant_nodes_preserve_rectangular_structure():
         kind="matrix",
         matrix_rows=(
             (MathNode(kind="atom", text="a"), MathNode(kind="atom", text="b")),
-            (MathNode(kind="atom", text="c"), MathNode(kind="frac", kids=[
-                MathNode(kind="atom", text="d"), MathNode(kind="atom", text="e"),
-            ])),
+            (
+                MathNode(kind="atom", text="c"),
+                MathNode(
+                    kind="frac",
+                    kids=[
+                        MathNode(kind="atom", text="d"),
+                        MathNode(kind="atom", text="e"),
+                    ],
+                ),
+            ),
         ),
     )
     determinant = MathNode(kind="det", matrix_rows=matrix.matrix_rows)
@@ -744,18 +824,24 @@ def test_matrix_nodes_reject_non_rectangular_rows():
 
 
 def test_bounded_operator_nodes_preserve_body_and_limits():
-    body = MathNode(kind="frac", kids=[
-        MathNode(kind="atom", text="x"),
-        MathNode(kind="atom", text="y"),
-    ])
+    body = MathNode(
+        kind="frac",
+        kids=[
+            MathNode(kind="atom", text="x"),
+            MathNode(kind="atom", text="y"),
+        ],
+    )
     lower = MathNode(kind="atom", text="0")
     upper = MathNode(kind="atom", text="1")
 
     integral = MathNode(kind="integral", body=body, lower=lower, upper=upper)
-    summation = MathNode(kind="sum", body=MathNode(kind="atom", text="f"),
-                         lower=MathNode(kind="atom", text="i=0"), upper=upper)
-    product = MathNode(kind="prod", body=MathNode(kind="atom", text="a"),
-                       lower=lower, upper=upper)
+    summation = MathNode(
+        kind="sum",
+        body=MathNode(kind="atom", text="f"),
+        lower=MathNode(kind="atom", text="i=0"),
+        upper=upper,
+    )
+    product = MathNode(kind="prod", body=MathNode(kind="atom", text="a"), lower=lower, upper=upper)
     limit = MathNode(kind="limit", body=MathNode(kind="atom", text="f"), lower=lower)
 
     assert integral.validate_structure() == ()
@@ -879,8 +965,10 @@ def test_explicit_matrix_literal_flows_through_emitter_reconstruction():
     from learning_platform.pipeline.document.models import Line, Span
 
     line = Line(
-        spans=[Span(text=text, bbox=(index * 5.0, 0.0, index * 5.0 + 4.0, 8.0))
-               for index, text in enumerate(("[", "a", ",", "b", ";", "c", ",", "d", "]"))],
+        spans=[
+            Span(text=text, bbox=(index * 5.0, 0.0, index * 5.0 + 4.0, 8.0))
+            for index, text in enumerate(("[", "a", ",", "b", ";", "c", ",", "d", "]"))
+        ],
         bbox=(0.0, 0.0, 50.0, 8.0),
         is_display_math=True,
     )
@@ -918,10 +1006,13 @@ def test_math_depth_limit_preserves_explicit_unresolved_outcome():
         kind="frac",
         kids=[
             MathNode(kind="atom", text="n"),
-            MathNode(kind="frac", kids=[
-                MathNode(kind="atom", text="a"),
-                MathNode(kind="atom", text="b"),
-            ]),
+            MathNode(
+                kind="frac",
+                kids=[
+                    MathNode(kind="atom", text="a"),
+                    MathNode(kind="atom", text="b"),
+                ],
+            ),
         ],
     )
     token = MathToken(text="x", bbox=(0.0, 0.0, 5.0, 8.0))

@@ -19,6 +19,7 @@ Assertions derive from data + contract, never code output:
   equation node (bars prove division), never stranded across nodes.
 New-behavior pins only — existing tests/fixtures untouched.
 """
+
 import sys
 from pathlib import Path
 
@@ -26,6 +27,7 @@ sys.path.insert(0, "src")
 sys.path.insert(0, "pdfs/scripts")
 
 import fitz  # noqa: E402
+from textutil import node_full_text  # noqa: E402
 
 from learning_platform.pipeline.document.detect import (  # noqa: E402
     detect_page,
@@ -38,7 +40,6 @@ from learning_platform.pipeline.document.segment import (  # noqa: E402
     clear_furniture_cache,
     segment_page,
 )
-from textutil import node_full_text  # noqa: E402
 
 FIX = Path("tests/unit/fixtures/pdfs")
 NAME = "table_x_stacked_equations"
@@ -56,8 +57,7 @@ def _run():
         native = []
         for _b in page.get_text("dict").get("blocks", []):
             for _ln in _b.get("lines", []):
-                _t = "".join(_s.get("text", "")
-                             for _s in _ln.get("spans", []))
+                _t = "".join(_s.get("text", "") for _s in _ln.get("spans", []))
                 _t = " ".join(_t.split())
                 if _t:
                     native.append(_t)

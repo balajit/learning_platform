@@ -6,6 +6,7 @@ green guards pinning the splitter law on exact hunt data
 (a2_p02/a2_p04 in-box separators, t_quantities repeated rulings).
 No cell data, no synthetic spans.
 """
+
 import re
 import sys
 from pathlib import Path
@@ -46,13 +47,11 @@ def test_eq6_compound_numerator():
     shared path. Ink law: all four v ink plus the 2 survive in the
     latex on both sides of the fix."""
     lay, nodes = _run("e_equations")
-    eqs = [n["content"]["latex"] for n in nodes
-           if n.get("content", {}).get("type") == "equation"]
+    eqs = [n["content"]["latex"] for n in nodes if n.get("content", {}).get("type") == "equation"]
     # Content-addressed (never positional): the (v0+v)/2 numerator.
     # Print top-to-bottom order holds since imageless frames released
     # 2026-11-26, but the test must not care where it sits.
-    cands = [lx for lx in eqs
-             if re.fullmatch(r"v_\{ave\.\} = \\frac\{(.+)\}\{2\}", lx)]
+    cands = [lx for lx in eqs if re.fullmatch(r"v_\{ave\.\} = \\frac\{(.+)\}\{2\}", lx)]
     assert len(cands) == 1, f"eq6 shape missing/ambiguous: {eqs}"
     eq6 = cands[0]
     assert eq6.startswith(r"v_{ave.} = "), eq6
@@ -76,18 +75,18 @@ def test_norm_cell_keeps_value_separating_space():
     from tests.unit.a2_helpers import _norm_cell
 
     _, nodes = _run("a2_p02")
-    tabs = [n for n in nodes
-            if n.get("content", {}).get("type") == "table"]
-    emitted = ["".join(x.get("text", "") for x in cc.get("content", []))
-               for band in tabs[0]["content"]["rows"]
-               for cc in band["cells"]]
+    tabs = [n for n in nodes if n.get("content", {}).get("type") == "table"]
+    emitted = [
+        "".join(x.get("text", "") for x in cc.get("content", []))
+        for band in tabs[0]["content"]["rows"]
+        for cc in band["cells"]
+    ]
     approx = [c for c in emitted if c.startswith("6.67 \\times 10")]
     assert len(approx) == 1, "exact G-approx cell ink missing"
     want = json.loads((_AFIX / "expected_a2_p02.json").read_text())[0]
     precise = [c for r in want["rows"] for c in r if "6.673 84(80)" in c]
     assert len(precise) == 1, "exact truth grouping ink missing"
-    assert "6.67384(80)" in _norm_cell(precise[0]), \
-        "genuine SI grouping must still strip"
+    assert "6.67384(80)" in _norm_cell(precise[0]), "genuine SI grouping must still strip"
     gapped = approx[0].replace(" \\times", "", 1)
     assert "6.67 10" in gapped, "juxtaposed sci-notation model malformed"
     fused = gapped.replace("6.67 10", "6.6710", 1)
@@ -112,8 +111,7 @@ def test_repeated_heads_stable_across_page_order():
         # even in one process with no clears between them.
         doc = fitz.open(str(FIX / (name + ".pdf")))
         try:
-            lay = segment_mod.segment_page(
-                doc[0], doc_id=str(FIX / (name + ".pdf")))
+            lay = segment_mod.segment_page(doc[0], doc_id=str(FIX / (name + ".pdf")))
             detect_page(lay, doc[0])
             lay = resolve_page(lay, doc[0])
             return emit_nodes(lay)
@@ -121,8 +119,7 @@ def test_repeated_heads_stable_across_page_order():
             doc.close()
 
     def _snap(nodes):
-        return [(n.get("content", {}).get("type"), str(n.get("content")))
-                for n in nodes]
+        return [(n.get("content", {}).get("type"), str(n.get("content"))) for n in nodes]
 
     segment_mod.clear_furniture_cache()
     try:
@@ -146,11 +143,11 @@ def _gate_data(name):
     doc = fitz.open(str(FIX / (name + ".pdf")))
     try:
         lay = segment_mod.segment_page(doc[0])
-        lines = [ln for b in lay.blocks_in_order()
-                 for ln in b.lines or []]
+        lines = [ln for b in lay.blocks_in_order() for ln in b.lines or []]
         rules = segment_mod._horizontal_rules(doc[0])
-        boxes = [tuple(float(v) for v in r["bbox"])
-                 for r in find_table_regions(doc[0]) if r.get("bbox")]
+        boxes = [
+            tuple(float(v) for v in r["bbox"]) for r in find_table_regions(doc[0]) if r.get("bbox")
+        ]
         return lines, rules, boxes
     finally:
         doc.close()
@@ -165,8 +162,9 @@ def test_repeated_geometry_never_changes_the_verdict():
     vincula); disjoint repeats stay vetoed (rulings). The repeated
     set is non-empty (the law fires on real data). No size decides:
     only recurrence does, and only to sustain, never to flip."""
-    from learning_platform.pipeline.document import segment as segment_mod
     from collections import defaultdict
+
+    from learning_platform.pipeline.document import segment as segment_mod
 
     fired = False
     for pdf in sorted(FIX.glob("*.pdf")):
@@ -188,9 +186,10 @@ def test_repeated_geometry_never_changes_the_verdict():
                 continue
             if _g in repeated:
                 assert segment_mod._is_fraction_bar(
-                    r, lines, boxes, repeated) == \
-                    segment_mod._is_fraction_bar(r, lines), \
+                    r, lines, boxes, repeated
+                ) == segment_mod._is_fraction_bar(r, lines), (
                     f"{pdf.stem}: repetition flipped {_g!r}"
+                )
     assert fired, "no repeated ruling on any fixture page"
 
 
@@ -213,8 +212,7 @@ def test_inbox_disjoint_rules_are_vetoed_on_exact_pages():
                 _cy = float(r[1])
             except (TypeError, ValueError, IndexError):
                 continue
-            if not any(tb[0] <= _cx <= tb[2] and tb[1] <= _cy <= tb[3]
-                       for tb in boxes):
+            if not any(tb[0] <= _cx <= tb[2] and tb[1] <= _cy <= tb[3] for tb in boxes):
                 continue
             if segment_mod._is_fraction_bar(r, lines, boxes, set()):
                 continue  # admitted (shared row): not the veto's business
@@ -231,15 +229,14 @@ def test_p0036_grocery_line_never_equation():
     not bind as its vinculum, so no equation node may hold the prose
     tail, and the whole sentence must read in one text node.
     Ink law: every line token survives in output."""
-    from learning_platform.pipeline.document import segment as segment_mod
-    from learning_platform.verification.checks import _box
     from textutil import node_full_text
 
     lay, nodes = _run("ap_p0036")
     for n in nodes:
         t = node_full_text(n)
         assert "bags of apples" not in t or n["content"]["type"] != "equation", (
-            f"prose tail latexed as equation: {t[:100]!r}")
+            f"prose tail latexed as equation: {t[:100]!r}"
+        )
     _line = None
     for b in lay.blocks_in_order():
         for ln in b.lines or []:
@@ -247,14 +244,15 @@ def test_p0036_grocery_line_never_equation():
                 _line = ln
     assert _line is not None, "grocery line missing from layout"
     import re as _re
+
     _want = _re.sub(r"[^a-z0-9]", "", _line.text.lower())
-    _holders = [n for n in nodes
-                if _want[:60] in _re.sub(
-                    r"[^a-z0-9]", "", node_full_text(n).lower())]
-    assert len(_holders) == 1, (
-        f"sentence split across {len(_holders)} nodes")
+    _holders = [
+        n for n in nodes if _want[:60] in _re.sub(r"[^a-z0-9]", "", node_full_text(n).lower())
+    ]
+    assert len(_holders) == 1, f"sentence split across {len(_holders)} nodes"
     assert _holders[0]["content"]["type"] in ("paragraph", "heading"), (
-        f"sentence typed {_holders[0]['content']['type']}")
+        f"sentence typed {_holders[0]['content']['type']}"
+    )
     _toks = re.findall(r"[a-z0-9]+", _line.text.lower())
     _blob = " ".join(node_full_text(n).lower() for n in nodes)
     assert all(t in _blob for t in _toks), "line ink missing from output"
@@ -269,6 +267,7 @@ def test_p0044_quantities_are_running_text_never_equation():
     any of them: each whole sentence reads in one text node.
     Ink law: every line token survives in output."""
     import re as _re
+
     from textutil import node_full_text
 
     lay, nodes = _run("ap_p0044")
@@ -278,20 +277,24 @@ def test_p0044_quantities_are_running_text_never_equation():
             continue
         _lx = n["content"].get("latex", "")
         assert any(c in _lx for c in _rels) or r"\frac" in _lx, (
-            f"unidentified math as equation: {_lx[:100]!r}")
-    _lines = [ln.text for b in lay.blocks_in_order()
-              for ln in b.lines or []
-              if "order of 10" in (ln.text or "")]
+            f"unidentified math as equation: {_lx[:100]!r}"
+        )
+    _lines = [
+        ln.text
+        for b in lay.blocks_in_order()
+        for ln in b.lines or []
+        if "order of 10" in (ln.text or "")
+    ]
     assert len(_lines) == 3, f"expected 3 quantity lines, saw {len(_lines)}"
     for _lt in _lines:
         _want = _re.sub(r"[^a-z0-9]", "", _lt.lower())
-        _holders = [n for n in nodes
-                    if _want[:60] in _re.sub(
-                        r"[^a-z0-9]", "", node_full_text(n).lower())]
-        assert len(_holders) == 1, (
-            f"split across {len(_holders)} nodes: {_lt[:60]!r}")
+        _holders = [
+            n for n in nodes if _want[:60] in _re.sub(r"[^a-z0-9]", "", node_full_text(n).lower())
+        ]
+        assert len(_holders) == 1, f"split across {len(_holders)} nodes: {_lt[:60]!r}"
         assert _holders[0]["content"]["type"] in ("paragraph", "heading"), (
-            f"typed {_holders[0]['content']['type']}: {_lt[:60]!r}")
+            f"typed {_holders[0]['content']['type']}: {_lt[:60]!r}"
+        )
     _toks = _re.findall(r"[a-z0-9]+", " ".join(_lines).lower())
     _blob = " ".join(node_full_text(n).lower() for n in nodes)
     assert all(t in _blob for t in _toks), "quantity-line ink missing"
@@ -307,31 +310,34 @@ def test_p0051_split_line_merges_latex_inline():
     text with the tree latex in the math run's metadata (fixtures
     compare text, never latex). Ink law on the line's tokens."""
     import re as _re
+
     from textutil import node_full_text
 
     lay, nodes = _run("ap_p0051")
-    _lines = [ln.text for b in lay.blocks_in_order()
-              for ln in b.lines or []
-              if "motion starts" in (ln.text or "")]
+    _lines = [
+        ln.text
+        for b in lay.blocks_in_order()
+        for ln in b.lines or []
+        if "motion starts" in (ln.text or "")
+    ]
     assert len(_lines) == 1, f"expected 1 split line, saw {len(_lines)}"
     _want = _re.sub(r"[^a-z0-9]", "", _lines[0].lower())
-    _holders = [n for n in nodes
-                if _want[:60] in _re.sub(
-                    r"[^a-z0-9]", "", node_full_text(n).lower())]
-    assert len(_holders) == 1, (
-        f"split across {len(_holders)} nodes: {_lines[0][:60]!r}")
+    _holders = [
+        n for n in nodes if _want[:60] in _re.sub(r"[^a-z0-9]", "", node_full_text(n).lower())
+    ]
+    assert len(_holders) == 1, f"split across {len(_holders)} nodes: {_lines[0][:60]!r}"
     _h = _holders[0]
-    assert _h["content"]["type"] == "paragraph", (
-        f"typed {_h['content']['type']}")
+    assert _h["content"]["type"] == "paragraph", f"typed {_h['content']['type']}"
     _runs = (_h["content"].get("text", {}) or {}).get("runs", [])
-    _math = [r for r in _runs
-             if isinstance(r, dict) and (r.get("metadata") or {}).get("math")]
+    _math = [r for r in _runs if isinstance(r, dict) and (r.get("metadata") or {}).get("math")]
     assert _math, "no inline math run in merged paragraph"
-    assert any("=" in str((r.get("metadata") or {}).get("latex", ""))
-               for r in _math), "math run carries no relation latex"
+    assert any("=" in str((r.get("metadata") or {}).get("latex", "")) for r in _math), (
+        "math run carries no relation latex"
+    )
     _toks = _re.findall(r"[a-z0-9]+", _lines[0].lower())
-    assert all(t in node_full_text(_h).lower() for t in _toks), \
+    assert all(t in node_full_text(_h).lower() for t in _toks), (
         "split-line ink missing from merged node"
+    )
 
 
 def test_p0069_overbar_merges_with_bar_latex():
@@ -345,43 +351,60 @@ def test_p0069_overbar_merges_with_bar_latex():
     with the latex in the math run. Ink law: every line token,
     including the denominator 2, survives in output."""
     import re as _re
+
     from textutil import node_full_text
 
     lay, nodes = _run("ap_p0069")
-    _bars = [n for n in nodes
-             if n["content"]["type"] == "equation"
-             and "\\bar{v}" in n["content"].get("latex", "")]
+    _bars = [
+        n
+        for n in nodes
+        if n["content"]["type"] == "equation" and "\\bar{v}" in n["content"].get("latex", "")
+    ]
     assert _bars, "no \\bar{v} equation on the page"
-    _merged = [n for n in nodes
-               if n["content"]["type"] == "paragraph"
-               and any((r.get("metadata") or {}).get("latex", "")
-                       .find("\\bar{v}") >= 0
-                       for r in (n["content"].get("text", {}) or {})
-                       .get("runs", [])
-                       if isinstance(r, dict))]
+    _merged = [
+        n
+        for n in nodes
+        if n["content"]["type"] == "paragraph"
+        and any(
+            (r.get("metadata") or {}).get("latex", "").find("\\bar{v}") >= 0
+            for r in (n["content"].get("text", {}) or {}).get("runs", [])
+            if isinstance(r, dict)
+        )
+    ]
     assert _merged, "no merged paragraph carries \\bar{v} inline latex"
     # Print order (user-verified): v-bar over (v0+v)/2 — the stacked 2
     # linearizes after the numerator, never interleaved as +2 v.
     # Start-anchored: L0 opens with it, L4 buries it mid-sentence.
-    for _lt, _start in (("The equation v- = v0 + v", True),
-                        ("Using the equation v- = v0 + v", False)):
+    for _lt, _start in (
+        ("The equation v- = v0 + v", True),
+        ("Using the equation v- = v0 + v", False),
+    ):
         _want = _re.sub(r"[^a-z0-9]", "", _lt.lower())
-        _holders = [n for n in nodes
-                    if n["content"]["type"] == "paragraph"
-                    and (_re.sub(r"[^a-z0-9]", "",
-                                 node_full_text(n).lower()).startswith(_want)
-                         if _start else _want in _re.sub(
-                             r"[^a-z0-9]", "", node_full_text(n).lower()))]
-        assert len(_holders) == 1, (
-            f"split across {len(_holders)} paragraphs: {_lt!r}")
+        _holders = [
+            n
+            for n in nodes
+            if n["content"]["type"] == "paragraph"
+            and (
+                _re.sub(r"[^a-z0-9]", "", node_full_text(n).lower()).startswith(_want)
+                if _start
+                else _want in _re.sub(r"[^a-z0-9]", "", node_full_text(n).lower())
+            )
+        ]
+        assert len(_holders) == 1, f"split across {len(_holders)} paragraphs: {_lt!r}"
     from collections import Counter as _Counter
+
     from audit_text import toks as _toks
-    _lines = [ln.text for b in lay.blocks_in_order()
-              for ln in b.lines or []
-              if "equation" in (ln.text or "") and "v" in (ln.text or "")]
+
+    _lines = [
+        ln.text
+        for b in lay.blocks_in_order()
+        for ln in b.lines or []
+        if "equation" in (ln.text or "") and "v" in (ln.text or "")
+    ]
     assert _lines, "no equation lines in layout"
-    _miss = (_Counter(t for _lt in _lines for t in _toks(_lt.lower()))
-             - _Counter(t for n in nodes for t in _toks(node_full_text(n).lower())))
+    _miss = _Counter(t for _lt in _lines for t in _toks(_lt.lower())) - _Counter(
+        t for n in nodes for t in _toks(node_full_text(n).lower())
+    )
     assert not _miss, f"equation ink missing: {dict(_miss)}"
 
 
@@ -395,7 +418,6 @@ def test_p0073_imageless_boxes_release_to_text():
     real equation nodes with tree latex. Box 3 (y421-732) holds a
     raster sketch, so its figure stands. Ink law on both released
     boxes' lines."""
-    import re as _re
     from textutil import node_full_text
 
     lay, nodes = _run("ap_p0073")
@@ -408,25 +430,30 @@ def test_p0073_imageless_boxes_release_to_text():
         except (TypeError, KeyError):
             continue
         assert not (_y0 < 170 < _y1 or _y0 < 300 < _y1), (
-            f"imageless box kept as figure: y {_y0:.0f}-{_y1:.0f}")
+            f"imageless box kept as figure: y {_y0:.0f}-{_y1:.0f}"
+        )
     assert any(n["content"]["type"] == "figure" for n in nodes), (
-        "box 3 (sketch image) must stay a figure")
-    _lx = [n["content"].get("latex", "") for n in nodes
-           if n["content"]["type"] == "equation"]
-    assert any("\\frac" in _l for _l in _lx), (
-        f"no stacked equation reached a node: {_lx}")
+        "box 3 (sketch image) must stay a figure"
+    )
+    _lx = [n["content"].get("latex", "") for n in nodes if n["content"]["type"] == "equation"]
+    assert any("\\frac" in _l for _l in _lx), f"no stacked equation reached a node: {_lx}"
     assert any("\\bar{v}" in _l for _l in _lx), (
-        "v-bar equation lost (overbar fold must fire in box 2)")
-    _lines = [ln.text for b in lay.blocks_in_order()
-              for ln in b.lines or []
-              if (ln.text or "").strip()
-              and 57 <= float((ln.bbox or [0, 0])[1]) <= 400]
+        "v-bar equation lost (overbar fold must fire in box 2)"
+    )
+    _lines = [
+        ln.text
+        for b in lay.blocks_in_order()
+        for ln in b.lines or []
+        if (ln.text or "").strip() and 57 <= float((ln.bbox or [0, 0])[1]) <= 400
+    ]
     assert _lines, "released-box lines missing from layout"
     from collections import Counter as _Counter
+
     from audit_text import chars as _chars
-    _miss = (_Counter(c for _lt in _lines for c in _chars(_lt.lower()))
-             - _Counter(c for n in nodes
-                        for c in _chars(node_full_text(n).lower())))
+
+    _miss = _Counter(c for _lt in _lines for c in _chars(_lt.lower())) - _Counter(
+        c for n in nodes for c in _chars(node_full_text(n).lower())
+    )
     assert not _miss, f"released-box ink missing: {dict(_miss)}"
 
 
@@ -440,7 +467,5 @@ def test_a2_p05_blank_underscore_survives_as_literal_text():
     from textutil import node_full_text
 
     lay, nodes = _run("a2_p05")
-    _holders = [n for n in nodes
-                if "__" in node_full_text(n).replace("\\", "")]
-    assert len(_holders) == 1, (
-        f"blank in {len(_holders)} nodes (0 = dropped as decoration)")
+    _holders = [n for n in nodes if "__" in node_full_text(n).replace("\\", "")]
+    assert len(_holders) == 1, f"blank in {len(_holders)} nodes (0 = dropped as decoration)"

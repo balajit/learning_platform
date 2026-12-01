@@ -37,10 +37,31 @@ class MathReconstructionStatus(StrEnum):
 
 _STATUS_VALUES = frozenset(status.value for status in MathReconstructionStatus)
 _RENDERING_STATUS_VALUES = frozenset({"rendered", "unavailable", "invalid_output"})
-_PHYSICS_UNITS = frozenset({
-    "A", "Hz", "J", "K", "N", "Pa", "V", "W", "cd", "g", "h", "kg",
-    "m", "min", "mol", "rad", "s", "sr", "T", "Ω", "μm",
-})
+_PHYSICS_UNITS = frozenset(
+    {
+        "A",
+        "Hz",
+        "J",
+        "K",
+        "N",
+        "Pa",
+        "V",
+        "W",
+        "cd",
+        "g",
+        "h",
+        "kg",
+        "m",
+        "min",
+        "mol",
+        "rad",
+        "s",
+        "sr",
+        "T",
+        "Ω",
+        "μm",
+    }
+)
 
 
 def _unknown_symbol_diagnostics(tokens: tuple[MathToken, ...]) -> tuple[str, ...]:
@@ -48,13 +69,18 @@ def _unknown_symbol_diagnostics(tokens: tuple[MathToken, ...]) -> tuple[str, ...
     unknown: list[str] = []
     for token in tokens:
         for glyph in token.text or "":
-            if (glyph.isspace() or glyph.isalnum()
-                    or symbol_spec(glyph) is not None
-                    or unicodedata.category(glyph)[0] not in {"M", "S"}):
+            if (
+                glyph.isspace()
+                or glyph.isalnum()
+                or symbol_spec(glyph) is not None
+                or unicodedata.category(glyph)[0] not in {"M", "S"}
+            ):
                 continue
             if glyph not in unknown:
                 unknown.append(glyph)
     return tuple(unknown)
+
+
 _UNSUPPORTED_GLYPHS = frozenset({"∬", "∭", "∮", "∐"})
 
 
@@ -117,22 +143,65 @@ def validate_latex_projection(latex: str) -> dict[str, object]:
     if any(ord(character) < 32 and character not in "\t\n" for character in value):
         return {"status": "invalid", "diagnostics": ["control-character"]}
     allowed_commands = {
-        "bar", "begin", "cancel", "cdot", "circ", "div", "equiv", "end",
-        "frac", "in", "infty", "land", "le", "leftrightarrow", "leftrightharpoons",
-        "lim", "longleftrightarrow", "longrightarrow", "lor", "neq", "perp",
-        "pm", "prod", "propto", "prime", "Rightarrow", "sqrt", "subset",
-        "subseteq", "supset", "supseteq", "tag", "times", "to", "vec",
-        "ge", "approx", "forall", "exists", "int", "sum", "rightarrows",
-        "rightleftarrows", "rightleftharpoons", "sin", "cos", "tan", "sec",
-        "csc", "cot", "log", "ln",
+        "bar",
+        "begin",
+        "cancel",
+        "cdot",
+        "circ",
+        "div",
+        "equiv",
+        "end",
+        "frac",
+        "in",
+        "infty",
+        "land",
+        "le",
+        "leftrightarrow",
+        "leftrightharpoons",
+        "lim",
+        "longleftrightarrow",
+        "longrightarrow",
+        "lor",
+        "neq",
+        "perp",
+        "pm",
+        "prod",
+        "propto",
+        "prime",
+        "Rightarrow",
+        "sqrt",
+        "subset",
+        "subseteq",
+        "supset",
+        "supseteq",
+        "tag",
+        "times",
+        "to",
+        "vec",
+        "ge",
+        "approx",
+        "forall",
+        "exists",
+        "int",
+        "sum",
+        "rightarrows",
+        "rightleftarrows",
+        "rightleftharpoons",
+        "sin",
+        "cos",
+        "tan",
+        "sec",
+        "csc",
+        "cot",
+        "log",
+        "ln",
     }
     commands = set(re.findall(r"(?<!\\)\\([A-Za-z]+)", value))
     unsupported = []
     for command in sorted(commands):
         if command in allowed_commands:
             continue
-        if (command.startswith("cdot")
-                and command[len("cdot"):].isalpha()):
+        if command.startswith("cdot") and command[len("cdot") :].isalpha():
             continue
         unsupported.append(command)
     if unsupported:
@@ -177,7 +246,7 @@ def _latex_environment_events(
         close = value.find("}", index + 1)
         if close < 0:
             return [], f"malformed-environment:{match.group(1)}"
-        name = value[index + 1:close]
+        name = value[index + 1 : close]
         if not name or not re.fullmatch(r"[A-Za-z][A-Za-z0-9*_-]*", name):
             return [], "malformed-environment-name"
         after = close + 1
@@ -234,9 +303,11 @@ def project_mathml(node: MathNode | None) -> str | None:
         if node.kind == "term" and node.text:
             children = [MathNode(kind="atom", text=node.text), *children]
         projected = [project_mathml(child) for child in children]
-        return "<mrow>" + "".join(projected) + "</mrow>" if all(
-            item is not None for item in projected
-        ) else None
+        return (
+            "<mrow>" + "".join(projected) + "</mrow>"
+            if all(item is not None for item in projected)
+            else None
+        )
     if node.kind in {"vec", "bar"} and node.kids:
         accent = "⃗" if node.kind == "vec" else "¯"
         base = project_mathml(node.kids[0])
@@ -251,8 +322,7 @@ def _walk_nodes(node: MathNode | None):
     children = list(node.kids)
     children.extend(child for row in node.matrix_rows for child in row)
     children.extend(child for pair in node.pairs for child in pair)
-    children.extend(child for child in (node.body, node.lower, node.upper)
-                    if child is not None)
+    children.extend(child for child in (node.body, node.lower, node.upper) if child is not None)
     for child in children:
         yield from _walk_nodes(child)
 
@@ -273,8 +343,11 @@ def classify_physics_expression(
     uncertainty = any("±" in text or "\\pm" in text for text in texts)
     unit_bearing = any(
         text in _PHYSICS_UNITS
-        and any(index > 0 and any(char.isdigit() for char in texts[index - 1])
-                for index, candidate in enumerate(texts) if candidate == text)
+        and any(
+            index > 0 and any(char.isdigit() for char in texts[index - 1])
+            for index, candidate in enumerate(texts)
+            if candidate == text
+        )
         for text in texts
     )
     equation_group = "relation" if any(item.kind == "rel" for item in _walk_nodes(node)) else None
@@ -313,8 +386,11 @@ def _resource_findings(
         findings.append("math_token_limit_exceeded")
     if limits.max_nodes is not None and len(node_list) > limits.max_nodes:
         findings.append("math_node_limit_exceeded")
-    if (limits.max_nesting is not None and node is not None
-            and _node_depth(node) > limits.max_nesting):
+    if (
+        limits.max_nesting is not None
+        and node is not None
+        and _node_depth(node) > limits.max_nesting
+    ):
         findings.append("math_nesting_limit_exceeded")
     for item in node_list:
         if item.kind != "matrix":
@@ -323,8 +399,7 @@ def _resource_findings(
         columns = max((len(row) for row in item.matrix_rows), default=0)
         if limits.max_matrix_rows is not None and rows > limits.max_matrix_rows:
             findings.append("math_matrix_row_limit_exceeded")
-        if (limits.max_matrix_columns is not None
-                and columns > limits.max_matrix_columns):
+        if limits.max_matrix_columns is not None and columns > limits.max_matrix_columns:
             findings.append("math_matrix_column_limit_exceeded")
     if limits.max_render_input is not None and len(rendered) > limits.max_render_input:
         findings.append("math_render_input_limit_exceeded")
@@ -428,16 +503,8 @@ def _annotate_tree(node: MathNode, tokens: tuple[MathToken, ...]) -> tuple[int, 
         if operator_glyph:
             indexes.extend(find(operator_glyph, current.kind))
         nested_children = list(current.kids)
-        nested_children.extend(
-            child
-            for row in current.matrix_rows
-            for child in row
-        )
-        nested_children.extend(
-            child
-            for pair in current.pairs
-            for child in pair
-        )
+        nested_children.extend(child for row in current.matrix_rows for child in row)
+        nested_children.extend(child for pair in current.pairs for child in pair)
         for child in (current.body, current.lower, current.upper):
             if child is not None:
                 nested_children.append(child)
@@ -476,8 +543,10 @@ def _deduplicated_indexes(tokens: tuple[MathToken, ...]) -> tuple[int, ...]:
     excluded: list[int] = []
     for index, token in enumerate(tokens):
         try:
-            key = ((token.text or "").strip(),
-                   tuple(round(float(value), 6) for value in token.bbox))
+            key = (
+                (token.text or "").strip(),
+                tuple(round(float(value), 6) for value in token.bbox),
+            )
         except (TypeError, ValueError):
             continue
         if key[0] and key in seen:
@@ -491,9 +560,7 @@ def _node_depth(node: MathNode) -> int:
     children = list(node.kids)
     children.extend(child for row in node.matrix_rows for child in row)
     children.extend(child for pair in node.pairs for child in pair)
-    children.extend(
-        child for child in (node.body, node.lower, node.upper) if child is not None
-    )
+    children.extend(child for child in (node.body, node.lower, node.upper) if child is not None)
     if not children:
         return 1
     return 1 + max(_node_depth(child) for child in children)
@@ -532,21 +599,24 @@ class MathReconstructionResult:
             raise ValueError(f"unsupported math reconstruction status: {self.status!r}")
         if self.rendering_status not in _RENDERING_STATUS_VALUES:
             raise ValueError(f"unsupported rendering status: {self.rendering_status!r}")
-        if self.status in {
-            MathReconstructionStatus.UNSUPPORTED.value,
-            MathReconstructionStatus.UNRESOLVED.value,
-            MathReconstructionStatus.PRESERVED_UNRESOLVED.value,
-            MathReconstructionStatus.EXTRACTION_FAILURE.value,
-        } and self.rendering_status == "rendered":
+        if (
+            self.status
+            in {
+                MathReconstructionStatus.UNSUPPORTED.value,
+                MathReconstructionStatus.UNRESOLVED.value,
+                MathReconstructionStatus.PRESERVED_UNRESOLVED.value,
+                MathReconstructionStatus.EXTRACTION_FAILURE.value,
+            }
+            and self.rendering_status == "rendered"
+        ):
             raise ValueError("non-success reconstruction cannot be rendered-success")
         object.__setattr__(self, "warnings", _ordered_unique(self.warnings))
-        object.__setattr__(self, "unsupported_constructs",
-                           _ordered_unique(self.unsupported_constructs))
+        object.__setattr__(
+            self, "unsupported_constructs", _ordered_unique(self.unsupported_constructs)
+        )
         object.__setattr__(self, "diagnostics", _ordered_unique(self.diagnostics))
-        object.__setattr__(self, "source_references",
-                           _ordered_unique(self.source_references))
-        object.__setattr__(self, "transformation_ids",
-                           _ordered_unique(self.transformation_ids))
+        object.__setattr__(self, "source_references", _ordered_unique(self.source_references))
+        object.__setattr__(self, "transformation_ids", _ordered_unique(self.transformation_ids))
         object.__setattr__(self, "domain_evidence", _ordered_unique(self.domain_evidence))
         if self.physics_profile is not None:
             object.__setattr__(self, "physics_profile", _json_value(self.physics_profile))
@@ -582,8 +652,9 @@ class MathReconstructionResult:
 
     def to_json(self) -> str:
         """Return canonical JSON suitable for stable evidence comparisons."""
-        return json.dumps(self.to_dict(), ensure_ascii=False, sort_keys=True,
-                          separators=(",", ":"))
+        return json.dumps(
+            self.to_dict(), ensure_ascii=False, sort_keys=True, separators=(",", ":")
+        )
 
 
 def reconstruct_equation(
@@ -615,12 +686,14 @@ def reconstruct_equation(
             requested_status = MathReconstructionStatus.UNSUPPORTED.value
             unsupported_constructs = (*unsupported_constructs, *unknown_symbols)
             diagnostics = (*diagnostics, "unknown-symbol")
-        unsupported = sorted({
-            glyph
-            for token in token_tuple
-            for glyph in (token.text or "")
-            if glyph in _UNSUPPORTED_GLYPHS
-        })
+        unsupported = sorted(
+            {
+                glyph
+                for token in token_tuple
+                for glyph in (token.text or "")
+                if glyph in _UNSUPPORTED_GLYPHS
+            }
+        )
         if unsupported:
             requested_status = MathReconstructionStatus.UNSUPPORTED.value
             unsupported_constructs = (*unsupported_constructs, *unsupported)
@@ -725,13 +798,17 @@ def reconstruct_equation(
         {
             "token_index": index,
             "disposition": (
-                "represented" if index in represented
-                else "excluded" if index in excluded
+                "represented"
+                if index in represented
+                else "excluded"
+                if index in excluded
                 else "unresolved"
             ),
             "reason": (
-                "parser_node_ownership" if index in represented
-                else "duplicate_or_whitespace" if index in excluded
+                "parser_node_ownership"
+                if index in represented
+                else "duplicate_or_whitespace"
+                if index in excluded
                 else "no_parser_node_owner"
             ),
         }
@@ -742,8 +819,9 @@ def reconstruct_equation(
         "represented": sorted(represented),
         "excluded": sorted(excluded),
         "unresolved": sorted(unresolved),
-        "partition_valid": not (represented & excluded or represented & unresolved
-                                 or excluded & unresolved),
+        "partition_valid": not (
+            represented & excluded or represented & unresolved or excluded & unresolved
+        ),
     }
     if unresolved and requested_status is None:
         warnings = (*warnings, "unresolved-token-ownership")
@@ -759,11 +837,15 @@ def reconstruct_equation(
     else:
         result_status = requested_status
 
-    refs = _ordered_unique((*source_references,
-                            *(ref for token in token_tuple for ref in token.source_references)))
-    transforms = _ordered_unique((*transformation_ids,
-                                  *(item for token in token_tuple
-                                    for item in token.transformation_ids)))
+    refs = _ordered_unique(
+        (*source_references, *(ref for token in token_tuple for ref in token.source_references))
+    )
+    transforms = _ordered_unique(
+        (
+            *transformation_ids,
+            *(item for token in token_tuple for item in token.transformation_ids),
+        )
+    )
     serialized_tokens = tuple(token.to_dict(index) for index, token in enumerate(token_tuple))
     return MathReconstructionResult(
         status=result_status,
@@ -784,8 +866,7 @@ def reconstruct_equation(
         mathml_projection=mathml_projection,
         mathml_validation=mathml_validation,
         rendering_status=(
-            "rendered" if node is not None and bool(rendered_latex)
-            else "unavailable"
+            "rendered" if node is not None and bool(rendered_latex) else "unavailable"
         ),
     )
 

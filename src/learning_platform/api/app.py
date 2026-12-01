@@ -22,6 +22,7 @@ init_logging()
 logger = logging.getLogger(__name__)
 logger.info("Application starting up...")
 
+
 async def start_poller() -> None:
     """Start the file poller if not already running."""
     global _poller

@@ -2,9 +2,10 @@ from __future__ import annotations
 
 import math
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
-from typing import TYPE_CHECKING, ClassVar, Mapping
+from typing import TYPE_CHECKING, ClassVar
 
 import spacy
 from spacy.language import Language
@@ -77,9 +78,7 @@ class SpacyConceptStrategy(ConceptExtractionStrategy):
         "EVENT": ConceptCategory.PROCESS,
     }
 
-    BOUNDARY_POS: ClassVar[frozenset[str]] = frozenset(
-        {"DET", "PRON", "PUNCT"}
-    )
+    BOUNDARY_POS: ClassVar[frozenset[str]] = frozenset({"DET", "PRON", "PUNCT"})
 
     GENERIC_NOUNS: ClassVar[frozenset[str]] = frozenset(
         {
@@ -261,9 +260,7 @@ class SpacyConceptStrategy(ConceptExtractionStrategy):
         if "ner" not in pipe_names:
             missing.append("ner")
 
-        has_pos = bool(
-            {"tagger", "morphologizer", "transformer"} & pipe_names
-        )
+        has_pos = bool({"tagger", "morphologizer", "transformer"} & pipe_names)
 
         if not has_pos:
             missing.append("POS tagger/morphologizer")
@@ -289,20 +286,13 @@ class SpacyConceptStrategy(ConceptExtractionStrategy):
         # used by this implementation.
         del annotations, units
 
-        node_order = {
-            node.id: index
-            for index, node in enumerate(document.nodes)
-        }
+        node_order = {node.id: index for index, node in enumerate(document.nodes)}
 
         candidates: list[Candidate] = []
 
-        candidates.extend(
-            self._extract_explicit_nodes(document)
-        )
+        candidates.extend(self._extract_explicit_nodes(document))
 
-        candidates.extend(
-            self._extract_text_nodes(document)
-        )
+        candidates.extend(self._extract_text_nodes(document))
 
         aggregated = self._aggregate_candidates(candidates)
 
@@ -369,9 +359,7 @@ class SpacyConceptStrategy(ConceptExtractionStrategy):
             text = plain_text(node)
 
             if text and text.strip():
-                node_tuples.append(
-                    (text.strip(), node.id)
-                )
+                node_tuples.append((text.strip(), node.id))
 
         if not node_tuples:
             return []
@@ -380,10 +368,7 @@ class SpacyConceptStrategy(ConceptExtractionStrategy):
 
         # as_tuples=True keeps the node ID attached to the spaCy Doc,
         # eliminating the possibility of accidental sequence mismatches.
-        stream = (
-            (text, node_id)
-            for text, node_id in node_tuples
-        )
+        stream = ((text, node_id) for text, node_id in node_tuples)
 
         for doc, node_id in self.nlp.pipe(
             stream,
@@ -393,25 +378,15 @@ class SpacyConceptStrategy(ConceptExtractionStrategy):
             if self._is_low_information_node(doc):
                 continue
 
-            candidates.extend(
-                self._extract_definition_patterns(doc, node_id)
-            )
+            candidates.extend(self._extract_definition_patterns(doc, node_id))
 
-            candidates.extend(
-                self._extract_appositions(doc, node_id)
-            )
+            candidates.extend(self._extract_appositions(doc, node_id))
 
-            candidates.extend(
-                self._extract_entities(doc, node_id)
-            )
+            candidates.extend(self._extract_entities(doc, node_id))
 
-            candidates.extend(
-                self._extract_noun_chunks(doc, node_id)
-            )
+            candidates.extend(self._extract_noun_chunks(doc, node_id))
 
-            candidates.extend(
-                self._extract_skills(doc, node_id)
-            )
+            candidates.extend(self._extract_skills(doc, node_id))
 
         return candidates
 
@@ -701,11 +676,7 @@ class SpacyConceptStrategy(ConceptExtractionStrategy):
 
         # Prefer explicit objects.
         object_token = next(
-            (
-                child
-                for child in token.children
-                if child.dep_ in {"obj", "dobj"}
-            ),
+            (child for child in token.children if child.dep_ in {"obj", "dobj"}),
             None,
         )
 
@@ -742,11 +713,7 @@ class SpacyConceptStrategy(ConceptExtractionStrategy):
                 continue
 
             pobj = next(
-                (
-                    child
-                    for child in prep.children
-                    if child.dep_ == "pobj"
-                ),
+                (child for child in prep.children if child.dep_ == "pobj"),
                 None,
             )
 
@@ -761,17 +728,9 @@ class SpacyConceptStrategy(ConceptExtractionStrategy):
         target: Token,
     ) -> str | None:
         if target.dep_ == "prep":
-            tokens = [
-                token
-                for token in target.subtree
-                if not token.is_punct
-            ]
+            tokens = [token for token in target.subtree if not token.is_punct]
         else:
-            tokens = [
-                token
-                for token in target.subtree
-                if not token.is_punct
-            ]
+            tokens = [token for token in target.subtree if not token.is_punct]
 
         # Do not allow subordinate clauses to leak into a skill.
         tokens = [
@@ -786,10 +745,7 @@ class SpacyConceptStrategy(ConceptExtractionStrategy):
             }
         ]
 
-        phrase = " ".join(
-            token.text
-            for token in tokens
-        ).strip()
+        phrase = " ".join(token.text for token in tokens).strip()
 
         if not phrase:
             return None
@@ -818,10 +774,7 @@ class SpacyConceptStrategy(ConceptExtractionStrategy):
         # nominal subject. A ROOT verb without an explicit subject is a
         # useful signal.
         if token.dep_ == "ROOT":
-            has_subject = any(
-                child.dep_ in {"nsubj", "nsubjpass"}
-                for child in token.children
-            )
+            has_subject = any(child.dep_ in {"nsubj", "nsubjpass"} for child in token.children)
             return not has_subject
 
         return False
@@ -925,20 +878,16 @@ class SpacyConceptStrategy(ConceptExtractionStrategy):
         stats: CandidateStats,
     ) -> float:
         frequency_signal = min(
-            math.log1p(stats.occurrences)
-            / self.FREQ_SCALE,
+            math.log1p(stats.occurrences) / self.FREQ_SCALE,
             1.0,
         )
 
         coverage_signal = min(
-            math.log1p(len(stats.node_ids))
-            / self.COVERAGE_SCALE,
+            math.log1p(len(stats.node_ids)) / self.COVERAGE_SCALE,
             1.0,
         )
 
-        evidence_signal = self._calculate_evidence_signal(
-            stats.sources
-        )
+        evidence_signal = self._calculate_evidence_signal(stats.sources)
 
         return (
             self.FREQUENCY_WEIGHT * frequency_signal
@@ -967,10 +916,7 @@ class SpacyConceptStrategy(ConceptExtractionStrategy):
         if not sources:
             return 0.0
 
-        best_source = max(
-            self.SOURCE_WEIGHTS.get(source, 0.0)
-            for source in sources
-        )
+        best_source = max(self.SOURCE_WEIGHTS.get(source, 0.0) for source in sources)
 
         # Independent evidence bonus.
         diversity_bonus = min(
@@ -1019,18 +965,12 @@ class SpacyConceptStrategy(ConceptExtractionStrategy):
             # ----------------------------------------------------------
             if stats.sources == {CandidateSource.NOUN_CHUNK}:
                 # One occurrence in one node is almost certainly noise.
-                if (
-                    stats.occurrences < 2
-                    and len(stats.node_ids) < 2
-                ):
+                if stats.occurrences < 2 and len(stats.node_ids) < 2:
                     continue
 
                 # Even repeated noun chunks should demonstrate some
                 # cross-node persistence.
-                if (
-                    stats.occurrences < 3
-                    and len(stats.node_ids) < 2
-                ):
+                if stats.occurrences < 3 and len(stats.node_ids) < 2:
                     continue
 
             # ----------------------------------------------------------
@@ -1064,16 +1004,10 @@ class SpacyConceptStrategy(ConceptExtractionStrategy):
         start = chunk.start
         end = chunk.end
 
-        while (
-            start < end
-            and chunk.doc[start].pos_ in self.BOUNDARY_POS
-        ):
+        while start < end and chunk.doc[start].pos_ in self.BOUNDARY_POS:
             start += 1
 
-        while (
-            end > start
-            and chunk.doc[end - 1].pos_ in self.BOUNDARY_POS
-        ):
+        while end > start and chunk.doc[end - 1].pos_ in self.BOUNDARY_POS:
             end -= 1
 
         if start >= end:
@@ -1090,10 +1024,7 @@ class SpacyConceptStrategy(ConceptExtractionStrategy):
             return False
 
         # A concept should contain at least one lexical noun.
-        if not any(
-            token.pos_ in {"NOUN", "PROPN"}
-            for token in span
-        ):
+        if not any(token.pos_ in {"NOUN", "PROPN"} for token in span):
             return False
 
         # Reject numeric-only spans.
@@ -1122,10 +1053,6 @@ class SpacyConceptStrategy(ConceptExtractionStrategy):
         such as "Solve the equation" are linguistically stop-word-heavy
         but highly valuable.
         """
-        lexical_tokens = [
-            token
-            for token in doc
-            if not token.is_punct and not token.is_space
-        ]
+        lexical_tokens = [token for token in doc if not token.is_punct and not token.is_space]
 
         return len(lexical_tokens) <= 1

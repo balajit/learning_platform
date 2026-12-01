@@ -4,20 +4,39 @@ from __future__ import annotations
 
 import re
 
-from learning_platform.models.document import CanonicalDocument, DocumentNode, TextItem, ListBlock, \
-    FormAreaBlock, TableBlock, Definition, plain_text as plain_text
+from learning_platform.models.document import (
+    CanonicalDocument,
+    Definition,
+    DocumentNode,
+    FormAreaBlock,
+    ListBlock,
+    TableBlock,
+    TextItem,
+)
+from learning_platform.models.document import plain_text as plain_text
+
 
 def text_nodes(document: CanonicalDocument) -> list[DocumentNode]:
     """Return all nodes that carry text content (Paragraph, Heading, Note, etc.)."""
     from learning_platform.models.document import Heading, Note, Paragraph
 
-    return [n for n in document.nodes if isinstance(n.content, (Paragraph, Heading, Note,
-                                                                TextItem,
-                                                                ListBlock,
-                                                                FormAreaBlock,
-                                                                TableBlock,
-                                                                Definition,
-                                                               ))]
+    return [
+        n
+        for n in document.nodes
+        if isinstance(
+            n.content,
+            (
+                Paragraph,
+                Heading,
+                Note,
+                TextItem,
+                ListBlock,
+                FormAreaBlock,
+                TableBlock,
+                Definition,
+            ),
+        )
+    ]
 
 
 def find_pattern(

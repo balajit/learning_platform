@@ -116,7 +116,8 @@ def test_text_limit_failure_records_configured_and_observed_values() -> None:
         )
 
     failures = [
-        failure for failure in limited_context.evidence.failures
+        failure
+        for failure in limited_context.evidence.failures
         if failure.code == "RESOURCE_LIMIT_EXCEEDED"
     ]
     assert failures
@@ -136,23 +137,26 @@ def test_image_byte_limit_accepts_exact_and_rejects_overage() -> None:
         )
         assert observed > 0
         exact = capture_page(
-            document[0], "image-limit-fixture", 1,
+            document[0],
+            "image-limit-fixture",
+            1,
             limits=ExtractionLimits(max_image_bytes=observed),
         )
         overage = capture_page(
-            document[0], "image-limit-fixture", 1,
+            document[0],
+            "image-limit-fixture",
+            1,
             limits=ExtractionLimits(max_image_bytes=observed - 1),
         )
 
     assert not any(
-        failure.code == "RESOURCE_LIMIT_EXCEEDED"
-        and "max_image_bytes" in failure.message
+        failure.code == "RESOURCE_LIMIT_EXCEEDED" and "max_image_bytes" in failure.message
         for failure in exact.evidence.failures
     )
     failures = [
-        failure for failure in overage.evidence.failures
-        if failure.code == "RESOURCE_LIMIT_EXCEEDED"
-        and "max_image_bytes" in failure.message
+        failure
+        for failure in overage.evidence.failures
+        if failure.code == "RESOURCE_LIMIT_EXCEEDED" and "max_image_bytes" in failure.message
     ]
     assert failures
     assert '"configured":' in failures[0].message
@@ -177,8 +181,7 @@ def test_drawing_budget_partitions_without_dropping_drawings() -> None:
     assert len(drawing_limited.evidence.drawings) == 2
     assert len(drawing_limited.evidence.spatial_partitions) == 2
     assert all(
-        partition.source_references
-        for partition in drawing_limited.evidence.spatial_partitions
+        partition.source_references for partition in drawing_limited.evidence.spatial_partitions
     )
 
     fixture = Path(__file__).parent / "fixtures" / "pdfs" / "synth_picture_cell.pdf"
@@ -192,8 +195,7 @@ def test_drawing_budget_partitions_without_dropping_drawings() -> None:
 
     assert table_limited.evidence.tables
     assert not any(
-        failure.code == "RESOURCE_LIMIT_EXCEEDED"
-        and "max_table_cells" in failure.message
+        failure.code == "RESOURCE_LIMIT_EXCEEDED" and "max_table_cells" in failure.message
         for failure in table_limited.evidence.failures
     )
 
@@ -213,12 +215,14 @@ def test_table_provider_failure_is_not_geometry_inference() -> None:
             page,
             "table-provider-failure",
             1,
-            table_regions_override=[{
-                "bbox": (10.0, 10.0, 90.0, 90.0),
-                "rows": 1,
-                "cols": 1,
-                "table": FailedTable(),
-            }],
+            table_regions_override=[
+                {
+                    "bbox": (10.0, 10.0, 90.0, 90.0),
+                    "rows": 1,
+                    "cols": 1,
+                    "table": FailedTable(),
+                }
+            ],
             table_observations_override=[],
         ).evidence
     finally:
@@ -242,12 +246,14 @@ def test_successful_empty_table_remains_distinct_from_provider_failure() -> None
             page,
             "table-empty-success",
             1,
-            table_regions_override=[{
-                "bbox": (10.0, 10.0, 90.0, 90.0),
-                "rows": 1,
-                "cols": 1,
-                "table": EmptyTable(),
-            }],
+            table_regions_override=[
+                {
+                    "bbox": (10.0, 10.0, 90.0, 90.0),
+                    "rows": 1,
+                    "cols": 1,
+                    "table": EmptyTable(),
+                }
+            ],
             table_observations_override=[],
         ).evidence
     finally:

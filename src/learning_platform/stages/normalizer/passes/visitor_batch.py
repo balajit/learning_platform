@@ -32,6 +32,7 @@ from collections import defaultdict
 from uuid import UUID, uuid4
 
 from learning_platform.models.document import (
+    CanTableCell,
     DocumentNode,
     Equation,
     Figure,
@@ -41,11 +42,9 @@ from learning_platform.models.document import (
     Paragraph,
     StyledText,
     TableBlock,
-    CanTableCell,
     TableRow,
     TextRun,
 )
-
 from learning_platform.stages.normalizer.passes import _helpers
 
 # ── Caption pattern (same as CaptionAssociationPass) ─────────────────────────
@@ -55,9 +54,7 @@ _CAPTION_PATTERN = re.compile(
 )
 
 
-def _absorb_caption(
-    target: DocumentNode, caption_text: str
-) -> DocumentNode | None:
+def _absorb_caption(target: DocumentNode, caption_text: str) -> DocumentNode | None:
     """Return *target* with *caption_text* attached, or ``None``.
 
     Only ``Figure`` and ``Equation`` content can carry captions; anything
@@ -354,13 +351,13 @@ class BatchTwoPass:
         normalized: list[TableRow] = []
         for row in rows:
             cells = row.cells or [CanTableCell(content=[TextRun(text="")])]
-            normalized.append(TableRow(cells=cells, is_header=row.is_header, metadata=row.metadata))
+            normalized.append(
+                TableRow(cells=cells, is_header=row.is_header, metadata=row.metadata)
+            )
         return normalized
 
     @staticmethod
-    def _extract_headers(
-        rows: list[TableRow], explicit: list[str] | None = None
-    ) -> list[str]:
+    def _extract_headers(rows: list[TableRow], explicit: list[str] | None = None) -> list[str]:
         """Return explicit headers, else the first row iff marked as header."""
         if explicit:
             return list(explicit)

@@ -124,9 +124,7 @@ class BookProcessRepository(BaseRepository[BookProcessRow]):
         )
         return list((await self._session.execute(stmt)).scalars().all())
 
-    async def requeue_processing_after_restart(
-        self, row: BookProcessRow, message: str
-    ) -> None:
+    async def requeue_processing_after_restart(self, row: BookProcessRow, message: str) -> None:
         row = await self._session.merge(row)
         if row.retry_count + 1 >= row.max_retries:
             row.status = "failed"

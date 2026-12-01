@@ -15,10 +15,9 @@ from __future__ import annotations
 
 import logging
 import textwrap
+from collections import Counter
 from typing import TYPE_CHECKING
 from uuid import UUID
-
-from collections import Counter
 
 from learning_platform.models.annotation import (
     Annotation,
@@ -261,8 +260,7 @@ def _flush_unit(
                 out.append(r)
         return out
 
-    unit.content_references = _extend(unit.content_references,
-                                      [_node_ref(n) for n in text_nodes])
+    unit.content_references = _extend(unit.content_references, [_node_ref(n) for n in text_nodes])
     unit.figures = _extend(unit.figures, [_node_ref(n) for n in figure_nodes])
     unit.tables = _extend(unit.tables, [_node_ref(n) for n in table_nodes])
     unit.equations = _extend(unit.equations, [_node_ref(n) for n in equation_nodes])
@@ -556,10 +554,9 @@ class LearningUnitBuilder:
                         course_unit = new_unit
                         heading_stack = [new_unit]
                     else:
-                        while (
-                            heading_stack
-                            and _unit_rank(heading_stack[-1].unit_type) >= _unit_rank(unit_type)
-                        ):
+                        while heading_stack and _unit_rank(
+                            heading_stack[-1].unit_type
+                        ) >= _unit_rank(unit_type):
                             heading_stack.pop()
                         if heading_stack:
                             parent = heading_stack[-1]

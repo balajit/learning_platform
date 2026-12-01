@@ -53,10 +53,13 @@ def test_clean_scope_has_exactly_once_flow_and_bidirectional_coverage() -> None:
     validation = validate_contracts(_scope(), (mapping,), (coverage,), (flow,))
 
     assert validation.valid
-    assert contract_outcome(
-        validation,
-        RequiredEvidence(True, True, True, True, True),
-    ) is ContractOutcome.ACCEPTED
+    assert (
+        contract_outcome(
+            validation,
+            RequiredEvidence(True, True, True, True, True),
+        )
+        is ContractOutcome.ACCEPTED
+    )
 
 
 def test_duplicate_flow_and_cross_scope_mapping_are_rejected() -> None:

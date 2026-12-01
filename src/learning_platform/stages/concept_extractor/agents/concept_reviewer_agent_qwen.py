@@ -1,21 +1,23 @@
 import json
-import os
 import logging
-from typing import Any, Dict, List
-from pydantic import ValidationError
-import httpx
+import os
+from typing import Any
+
 from openai import AsyncOpenAI
 
 from learning_platform.stages.concept_extractor.agents.base_reveiwer_agent import (
     BaseConceptReviewerAgent,
 )
-from learning_platform.stages.concept_extractor.agents.extractor_prompts import REVIEWER_SYSTEM_PROMPT_v1
+from learning_platform.stages.concept_extractor.agents.extractor_prompts import (
+    REVIEWER_SYSTEM_PROMPT_v1,
+)
 from learning_platform.stages.concept_extractor.agents.extractor_schemas import (
     ConceptExtractionResult,
     ExtractedConcept,
 )
 
 logger = logging.getLogger(__name__)
+
 
 class QwenLocalReviewerAgent(BaseConceptReviewerAgent):
     def __init__(
@@ -29,7 +31,7 @@ class QwenLocalReviewerAgent(BaseConceptReviewerAgent):
         self.client = AsyncOpenAI(base_url=url, api_key=api_key)
 
     async def review_targeted_batch(
-        self, concept_snippets: List[Dict[str, Any]]
+        self, concept_snippets: list[dict[str, Any]]
     ) -> ConceptExtractionResult:
         if not concept_snippets:
             return ConceptExtractionResult(concepts=[])
@@ -67,7 +69,9 @@ class QwenLocalReviewerAgent(BaseConceptReviewerAgent):
             raw_payload = message.content or getattr(message, "reasoning_content", "") or ""
 
             if not raw_payload.strip():
-                logger.warning("[Pass 2 Reviewer] Local endpoint returned empty payload. Recovering draft batch.")
+                logger.warning(
+                    "[Pass 2 Reviewer] Local endpoint returned empty payload. Recovering draft batch."
+                )
                 return self._fallback_extract_drafts(concept_snippets)
 
             # Clean markdown code fences if present
@@ -87,7 +91,7 @@ class QwenLocalReviewerAgent(BaseConceptReviewerAgent):
             return self._fallback_extract_drafts(concept_snippets)
 
     def _fallback_extract_drafts(
-        self, concept_snippets: List[Dict[str, Any]]
+        self, concept_snippets: list[dict[str, Any]]
     ) -> ConceptExtractionResult:
         fallback_concepts = []
         for item in concept_snippets:

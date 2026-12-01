@@ -109,12 +109,14 @@ def validate_book_study_plan(
             )
         )
 
-    issues.extend(_duplicate_issues(
-        book_unit_ids,
-        IntegrityCode.DUPLICATE_BOOK_UNIT_MAPPING,
-        resolved_document_id,
-        book_lessons,
-    ))
+    issues.extend(
+        _duplicate_issues(
+            book_unit_ids,
+            IntegrityCode.DUPLICATE_BOOK_UNIT_MAPPING,
+            resolved_document_id,
+            book_lessons,
+        )
+    )
     issues.extend(_duplicate_plan_issues(plan_unit_ids, resolved_document_id, plan_lessons))
 
     for lesson in book_lessons:
@@ -122,11 +124,7 @@ def validate_book_study_plan(
             issues.append(
                 IntegrityIssue(
                     code=IntegrityCode.BOOK_LESSON_MISSING_UNIT,
-                    severity=(
-                        IntegritySeverity.WARNING
-                        if degraded
-                        else IntegritySeverity.ERROR
-                    ),
+                    severity=(IntegritySeverity.WARNING if degraded else IntegritySeverity.ERROR),
                     document_id=resolved_document_id,
                     book_lesson_id=lesson.id,
                     details={"title": lesson.title},
@@ -334,15 +332,19 @@ async def validate_and_record_book_study_plan(
     )
     from learning_platform.services.pipeline_run import PipelineRunRecorder
 
-    plan = await StudyPlanRepository(session).find_by_document(book.document_id)
-    result = (
-        validate_book_study_plan(book, plan, units)
-        if plan is not None
+    database_session = all(
+        hasattr(session, attribute) for attribute in ("add", "execute", "flush")
+    )
+    plan = (
+        await StudyPlanRepository(session).find_by_document(book.document_id)
+        if database_session
         else None
     )
-    await integrity_repository.BookStudyPlanIntegrityRepository(session).save_result(
-        book.document_id, result
-    )
+    result = validate_book_study_plan(book, plan, units) if plan is not None else None
+    if database_session:
+        await integrity_repository.BookStudyPlanIntegrityRepository(session).save_result(
+            book.document_id, result
+        )
 
     if result is None:
         payload: dict[str, Any] = {
@@ -358,9 +360,7 @@ async def validate_and_record_book_study_plan(
             **result.model_dump(mode="json"),
         }
 
-    book = book.model_copy(
-        update={"metadata": {**book.metadata, "study_plan_integrity": payload}}
-    )
+    book = book.model_copy(update={"metadata": {**book.metadata, "study_plan_integrity": payload}})
     log_payload = json.dumps(payload, sort_keys=True, separators=(",", ":"))
     log_method = _LOG.info if result is not None and result.valid else _LOG.warning
     log_method(
@@ -369,14 +369,15 @@ async def validate_and_record_book_study_plan(
         payload["status"],
         log_payload,
     )
-    await PipelineRunRecorder().record_book_event(
-        session,
-        source_label=source_label,
-        source_full=source_full,
-        source_type=source_type,
-        document_process_id=document_process_id,
-        success=bool(payload["ready"]),
-        output=log_payload,
-        stage="book_integrity",
-    )
+    if database_session:
+        await PipelineRunRecorder().record_book_event(
+            session,
+            source_label=source_label,
+            source_full=source_full,
+            source_type=source_type,
+            document_process_id=document_process_id,
+            success=bool(payload["ready"]),
+            output=log_payload,
+            stage="book_integrity",
+        )
     return book, result

@@ -23,9 +23,7 @@ async def session_factory():
 @pytest.fixture
 def albert_pdf(tmp_path) -> str:
     try:
-        return shutil.copy(
-            "tests/unit/fixtures/pdfs/albert_50p.pdf", tmp_path / "albert.pdf"
-        )
+        return shutil.copy("tests/unit/fixtures/pdfs/albert_50p.pdf", tmp_path / "albert.pdf")
     except FileNotFoundError:
         pytest.skip("tests/unit/fixtures/pdfs/albert_50p.pdf fixture not present")
     raise AssertionError("unreachable")
@@ -69,9 +67,7 @@ async def test_prescan_plan_scan_roundtrip(session_factory, albert_pdf) -> None:
         await session.commit()
         assert n == first.page_end - first.page_start + 1
         first_pages = await DocumentPageRepository(session).find_by_unit(first.id)
-        assert all(
-            isinstance(p.nodes_json, list) and len(p.nodes_json) > 0 for p in first_pages
-        )
+        assert all(isinstance(p.nodes_json, list) and len(p.nodes_json) > 0 for p in first_pages)
 
         statuses = await UnitStageStatusRepository(session).find_by_unit(first.id)
         by_stage = {s.stage: s.status for s in statuses}
@@ -83,7 +79,8 @@ async def test_prescan_plan_scan_roundtrip(session_factory, albert_pdf) -> None:
 
 
 async def test_prescan_partitions_every_document_page_by_max_pages(
-    session_factory, tmp_path,
+    session_factory,
+    tmp_path,
 ) -> None:
     import fitz
 
@@ -105,7 +102,9 @@ async def test_prescan_partitions_every_document_page_by_max_pages(
 
     async with session_factory() as session:
         proc = DocumentProcessRow(
-            source="partitioned.pdf", abs_path=str(pdf), status="processing",
+            source="partitioned.pdf",
+            abs_path=str(pdf),
+            status="processing",
         )
         session.add(proc)
         await session.flush()
@@ -121,7 +120,7 @@ async def test_prescan_partitions_every_document_page_by_max_pages(
 
     assert ranges
     assert all(end - start + 1 <= 10 for start, end in ranges)
-    assert sorted((page.page_no for page in pages)) == list(range(1, 26))
+    assert sorted(page.page_no for page in pages) == list(range(1, 26))
 
 
 async def test_degraded_outcome_releases_unit(session_factory) -> None:

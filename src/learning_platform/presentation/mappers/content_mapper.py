@@ -117,12 +117,14 @@ def _placed_lines(lines: object) -> list[PlacedLine]:
             run_list = [r for r in runs if isinstance(r, dict)]
             if not run_list and not any(box.values()):
                 continue  # contentless entry: never a phantom lane
-            out.append(PlacedLine(
-                bbox=box,
-                grid_col=int(grid_col if grid_col is not None else -1),
-                grid_row=int(grid_row if grid_row is not None else -1),
-                runs=run_list,
-            ))
+            out.append(
+                PlacedLine(
+                    bbox=box,
+                    grid_col=int(grid_col if grid_col is not None else -1),
+                    grid_row=int(grid_row if grid_row is not None else -1),
+                    runs=run_list,
+                )
+            )
         except (TypeError, ValueError):
             continue
     return out
@@ -179,8 +181,9 @@ def canonical_node_to_content_node(node: DocumentNode) -> ContentNode | None:
         )
 
     if isinstance(c, Paragraph):
-        return ParagraphNode(runs=_styled_text_to_runs(c.text),
-                             lines=_placed_lines(getattr(c, "lines", [])))
+        return ParagraphNode(
+            runs=_styled_text_to_runs(c.text), lines=_placed_lines(getattr(c, "lines", []))
+        )
 
     if isinstance(c, TextItem):
         return TextItemNode(runs=_styled_text_to_runs(c.text))
@@ -199,22 +202,30 @@ def canonical_node_to_content_node(node: DocumentNode) -> ContentNode | None:
 
     if isinstance(c, ListBlock):
         items: list[ListItemNode] = [
-            ListItemNode(runs=_styled_text_to_runs(li.text),
-                         lines=_placed_lines(getattr(li, "lines", []))) for li in c.items
+            ListItemNode(
+                runs=_styled_text_to_runs(li.text), lines=_placed_lines(getattr(li, "lines", []))
+            )
+            for li in c.items
         ]
         # Also collect child DocumentNodes — the normaliser stores list items as
         # Paragraph or ListBlock children rather than in c.items.
         for child in node.children:
             child_content = child.content
             if isinstance(child_content, Paragraph):
-                items.append(ListItemNode(
-                    runs=_styled_text_to_runs(child_content.text),
-                    lines=_placed_lines(getattr(child_content, "lines", []))))
+                items.append(
+                    ListItemNode(
+                        runs=_styled_text_to_runs(child_content.text),
+                        lines=_placed_lines(getattr(child_content, "lines", [])),
+                    )
+                )
             elif isinstance(child_content, ListBlock) and child_content.items:
                 for li in child_content.items:
-                    items.append(ListItemNode(
-                        runs=_styled_text_to_runs(li.text),
-                        lines=_placed_lines(getattr(li, "lines", []))))
+                    items.append(
+                        ListItemNode(
+                            runs=_styled_text_to_runs(li.text),
+                            lines=_placed_lines(getattr(li, "lines", [])),
+                        )
+                    )
         return ListNode(
             style=_LIST_STYLE_MAP.get(str(c.style), "bullet"),  # type: ignore[arg-type]
             items=items,

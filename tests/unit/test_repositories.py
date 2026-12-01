@@ -931,9 +931,7 @@ class TestBookStudyPlanIntegrity:
         )
         book = CanonicalBook(
             document_id=document_id,
-            chapters=[
-                BookChapter(lessons=[BookLesson(unit_id=unit_id, title="Unit")])
-            ],
+            chapters=[BookChapter(lessons=[BookLesson(unit_id=unit_id, title="Unit")])],
         )
 
         enriched, result = await validate_and_record_book_study_plan(

@@ -21,7 +21,6 @@ from learning_platform.presentation.mappers.context import ProgressContext, Prog
 from learning_platform.presentation.mappers.learning_experience_output import PipelineOutput
 from learning_platform.presentation.mappers.protocols import map_learning_objectives
 from learning_platform.presentation.models import (
-    CardStatus,
     CheckpointCard,
     DifficultyLevel,
     ExerciseOption,

@@ -72,6 +72,7 @@ def _get_engine():
         if _engine is not None:
             return _engine
         from rapidocr import EngineType, RapidOCR
+
         architecture_text = None
         try:
             architecture_path = (
@@ -102,9 +103,7 @@ def _get_engine():
             _LOG.info("pipeline: using RapidOCR classifier model from %s", classifier_path)
         recognizer_path = os.environ.get("RAPIDOCR_REC_MODEL_PATH")
         if recognizer_path:
-            recognizer_path = _canonical_model_path(
-                recognizer_path, "PP-OCRv6_rec_small"
-            )
+            recognizer_path = _canonical_model_path(recognizer_path, "PP-OCRv6_rec_small")
             params["Rec.model_path"] = recognizer_path
             _LOG.info("pipeline: using RapidOCR recognizer model from %s", recognizer_path)
         recognizer_dict_path = os.environ.get("RAPIDOCR_REC_DICT_PATH")
@@ -164,7 +163,12 @@ class TorchRapidOcrProvider:
                 continue
             xs = [float(p[0]) for p in poly]
             ys = [float(p[1]) for p in poly]
-            lines.append((text, (min(xs), min(ys), max(xs), max(ys)),
-                         float(score) if score is not None else None))
+            lines.append(
+                (
+                    text,
+                    (min(xs), min(ys), max(xs), max(ys)),
+                    float(score) if score is not None else None,
+                )
+            )
         lines.sort(key=lambda item: (item[1][1], item[1][0]))
         return lines

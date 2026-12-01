@@ -125,7 +125,8 @@ def native_census(page) -> dict:
         pass
 
     chrome = sum(
-        1 for _t, (x0, y0, x1, y1) in lines
+        1
+        for _t, (x0, y0, x1, y1) in lines
         if (y0 < 45.0 or y1 > height - 45.0) and _MARGIN_RE.match(_t)
     )
     try:
@@ -212,7 +213,9 @@ def extracted_census(nodes: list[dict]) -> dict:
         elif t == "equation":
             equations += 1
         elif t == "figure":
-            labels += len((n.get("content", {}).get("metadata", {}) or {}).get("figure_labels", []))
+            labels += len(
+                (n.get("content", {}).get("metadata", {}) or {}).get("figure_labels", [])
+            )
         md = n.get("metadata", {}) if isinstance(n.get("metadata"), dict) else {}
         if md.get("v3_ocr") is True:
             ocr_nodes += 1
@@ -239,20 +242,42 @@ def reconcile(native: dict, ext: dict) -> dict:
             status = "surplus"
         rows[name] = {"native": n, "extracted": e, "status": status, "note": note}
 
-    row("text_lines_vs_content_nodes",
+    row(
+        "text_lines_vs_content_nodes",
         native["text_lines"],
-        ext["by_type"].get("paragraph", 0) + ext["by_type"].get("list", 0)
-        + ext["by_type"].get("heading", 0) + ext["by_type"].get("equation", 0),
+        ext["by_type"].get("paragraph", 0)
+        + ext["by_type"].get("list", 0)
+        + ext["by_type"].get("heading", 0)
+        + ext["by_type"].get("equation", 0),
         tol=max(2, native["text_lines"] // 10),
-        note="merging/splitting legitimately changes node counts; tolerance scales")
-    row("bullets", native["bullets"] + native["numbered"], ext["list_items"], tol=2,
-        note="sub-bullets fold into parent items; exact equality not expected")
-    row("math_lines_vs_equations", native["math_lines"], ext["equations"], tol=2,
-        note="inline math stays in prose; only display math becomes equations")
-    row("images_vs_figures", native["images"], ext["by_type"].get("figure", 0)
-        + ext["by_type"].get("image", 0), tol=1,
-        note="dedup merges frame+image rects; tolerance 1")
-    row("pymupdf_tables_vs_table_nodes", native["pymupdf_tables"],
-        ext["by_type"].get("table", 0), tol=1,
-        note="v3 emits table art as figure nodes pending provider grids")
+        note="merging/splitting legitimately changes node counts; tolerance scales",
+    )
+    row(
+        "bullets",
+        native["bullets"] + native["numbered"],
+        ext["list_items"],
+        tol=2,
+        note="sub-bullets fold into parent items; exact equality not expected",
+    )
+    row(
+        "math_lines_vs_equations",
+        native["math_lines"],
+        ext["equations"],
+        tol=2,
+        note="inline math stays in prose; only display math becomes equations",
+    )
+    row(
+        "images_vs_figures",
+        native["images"],
+        ext["by_type"].get("figure", 0) + ext["by_type"].get("image", 0),
+        tol=1,
+        note="dedup merges frame+image rects; tolerance 1",
+    )
+    row(
+        "pymupdf_tables_vs_table_nodes",
+        native["pymupdf_tables"],
+        ext["by_type"].get("table", 0),
+        tol=1,
+        note="v3 emits table art as figure nodes pending provider grids",
+    )
     return rows

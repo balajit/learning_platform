@@ -181,12 +181,10 @@ class BookAssembler:
 
         evidence = self._analyze_unit_boundaries(node_map, units, document.id)
         reliable_lessons = [
-            item for item in evidence.values()
-            if item.reliable and item.unit in lesson_units
+            item for item in evidence.values() if item.reliable and item.unit in lesson_units
         ]
         reliable_chapters = [
-            item for item in evidence.values()
-            if item.reliable and item.unit in chapter_units
+            item for item in evidence.values() if item.reliable and item.unit in chapter_units
         ]
         lesson_slices = (
             self._segment_lessons_by_units(page_slices, reliable_lessons)
@@ -228,9 +226,7 @@ class BookAssembler:
                         title=lesson_slice.title,
                         order=lesson_order,
                         pages=pages,
-                        metadata=self._lesson_mapping_metadata(
-                            lesson_slice, matched_lesson_unit
-                        ),
+                        metadata=self._lesson_mapping_metadata(lesson_slice, matched_lesson_unit),
                     )
                 )
                 lesson_index += 1
@@ -245,9 +241,7 @@ class BookAssembler:
                     title=chapter_slice.title,
                     order=chapter_order,
                     lessons=built_lessons,
-                    metadata=self._chapter_mapping_metadata(
-                        chapter_slice, matched_chapter_unit
-                    ),
+                    metadata=self._chapter_mapping_metadata(chapter_slice, matched_chapter_unit),
                 )
             )
 
@@ -383,8 +377,7 @@ class BookAssembler:
                 continue
             ordered_children = sorted(
                 expected_children,
-                key=lambda child_id: evidence[child_id].positions
-                or (len(positions),),
+                key=lambda child_id: evidence[child_id].positions or (len(positions),),
             )
             if ordered_children == expected_children:
                 continue
@@ -444,10 +437,13 @@ class BookAssembler:
             if not unit_pages:
                 continue
             claimed.update(boundary.resolved_node_ids)
-            title = next(
-                (page.lesson_heading for page in unit_pages if page.lesson_heading),
-                None,
-            ) or boundary.unit.title
+            title = (
+                next(
+                    (page.lesson_heading for page in unit_pages if page.lesson_heading),
+                    None,
+                )
+                or boundary.unit.title
+            )
             slices.append(
                 (
                     min(node_order[node_id][0] for node_id in boundary.resolved_node_ids),
@@ -497,7 +493,8 @@ class BookAssembler:
                             if lesson.chapter_heading
                         ),
                         None,
-                    ) or boundary.unit.title,
+                    )
+                    or boundary.unit.title,
                     lessons=[lesson for _, lesson in selected],
                     unit_id=boundary.unit.id,
                 )
@@ -508,9 +505,7 @@ class BookAssembler:
             chapters.extend(self._segment_chapters(residual))
         return chapters
 
-    def _pages_for_nodes(
-        self, pages: list[_PageSlice], node_ids: set[UUID]
-    ) -> list[_PageSlice]:
+    def _pages_for_nodes(self, pages: list[_PageSlice], node_ids: set[UUID]) -> list[_PageSlice]:
         result: list[_PageSlice] = []
         for page in pages:
             nodes = [node for node in page.nodes if node.id in node_ids]

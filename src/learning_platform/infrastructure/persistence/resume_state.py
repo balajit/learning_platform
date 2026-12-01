@@ -11,7 +11,9 @@ from typing import TYPE_CHECKING, Literal
 from pydantic import BaseModel, Field
 
 if TYPE_CHECKING:
-    from learning_platform.infrastructure.persistence.models.document_process import DocumentProcessRow
+    from learning_platform.infrastructure.persistence.models.document_process import (
+        DocumentProcessRow,
+    )
 
 
 class ResumeCheckpoint(BaseModel):

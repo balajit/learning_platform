@@ -63,8 +63,9 @@ def test_clean_page_single_attempt(doc_path) -> None:
 
 def test_repair_plan_empty_without_repairable_findings(doc_path) -> None:
     layout = _layout_for(1, doc_path)
-    n_repairable = sum(1 for f in layout.findings
-                       if f.severity in ("degraded", "fail") and f.block_index >= 0)
+    n_repairable = sum(
+        1 for f in layout.findings if f.severity in ("degraded", "fail") and f.block_index >= 0
+    )
     plan = _repair_plan(layout)
     if not n_repairable:
         assert plan == {}
@@ -78,8 +79,14 @@ def test_guard_preserves_page_ink(doc_path) -> None:
     before = _page_tokens(layout)
     after, report = _apply_scoped_repairs(layout, plan)
     assert _page_tokens(after) == before
-    assert set(report) >= {"families", "ran", "migrated", "reverted_splits",
-                           "rescued", "restructured"}
+    assert set(report) >= {
+        "families",
+        "ran",
+        "migrated",
+        "reverted_splits",
+        "rescued",
+        "restructured",
+    }
 
 
 def test_best_layout_never_worse(doc_path) -> None:
@@ -99,7 +106,15 @@ def test_attempt_history_shape(doc_path) -> None:
     finally:
         doc.close()
     for h in history:
-        assert set(h) >= {"attempt", "issues", "families", "blocks", "passes",
-                          "untouched_ok", "ink_ok", "discarded"}
+        assert set(h) >= {
+            "attempt",
+            "issues",
+            "families",
+            "blocks",
+            "passes",
+            "untouched_ok",
+            "ink_ok",
+            "discarded",
+        }
     assert [h["attempt"] for h in history] == list(range(1, len(history) + 1))
     assert len(history) <= MAX_EXTRACTION_ATTEMPTS

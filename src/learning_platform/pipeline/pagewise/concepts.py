@@ -111,9 +111,7 @@ async def extract_unit_concepts(
         return outcome
     except Exception as exc:  # noqa: BLE001 — per-unit failure, siblings continue
         _LOG.exception("concepts failed for unit %s", unit_id)
-        await statuses.set_status(
-            unit_id, STAGE_CONCEPTS, STAGE_FAILED, error_message=str(exc)
-        )
+        await statuses.set_status(unit_id, STAGE_CONCEPTS, STAGE_FAILED, error_message=str(exc))
         await session.commit()  # type: ignore[union-attr]
         return STAGE_FAILED
 

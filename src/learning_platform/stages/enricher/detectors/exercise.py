@@ -12,7 +12,6 @@ from learning_platform.models.document import (
     Paragraph,
     Question,
 )
-
 from learning_platform.stages.enricher.detectors._helpers import plain_text
 
 _EXERCISE_PATTERN = re.compile(

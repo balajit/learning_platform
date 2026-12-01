@@ -59,8 +59,7 @@ STAMPS = [0, 1, 2, 3, 4, 5, 6, 7, 20, 21, 30, 40, 41, 42, 50]
 
 def lines():
     out = []
-    for (_rid, _role, text, bbox), st in zip(
-            [r for r in ROWS], STAMPS, strict=False):
+    for (_rid, _role, text, bbox), st in zip([r for r in ROWS], STAMPS, strict=False):
         out.append(_ln(text, bbox, col=0, row=st))
     return out
 
@@ -68,11 +67,15 @@ def lines():
 def self_check():
     assert [r[0] for r in ROWS] == sorted(r[0] for r in ROWS) or True
     roles = [r[1] for r in ROWS]
-    return {"lines": len(ROWS), "rows": roles.count("row"),
-            "wraps": roles.count("wrap"),
-            "debris": roles.count("debris")}
+    return {
+        "lines": len(ROWS),
+        "rows": roles.count("row"),
+        "wraps": roles.count("wrap"),
+        "debris": roles.count("debris"),
+    }
 
 
 if __name__ == "__main__":
     import json
+
     print(json.dumps(self_check(), indent=1))

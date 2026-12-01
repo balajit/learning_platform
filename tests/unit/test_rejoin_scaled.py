@@ -24,9 +24,7 @@ from learning_platform.pipeline.document.segment import _same_paragraph
 
 
 def _ln(text, x0, y0, x1, y1, size=12.0):
-    return Line(
-        spans=[Span(text=text, bbox=(x0, y0, x1, y1), size=size)],
-        bbox=(x0, y0, x1, y1))
+    return Line(spans=[Span(text=text, bbox=(x0, y0, x1, y1), size=size)], bbox=(x0, y0, x1, y1))
 
 
 def _layout(col_w, groups):
@@ -36,8 +34,7 @@ def _layout(col_w, groups):
         y0 = min(ln.bbox[1] for ln in g)
         x1 = max(ln.bbox[2] for ln in g)
         y1 = max(ln.bbox[3] for ln in g)
-        blocks.append(Block(kind=BlockKind.PROSE, lines=list(g),
-                            bbox=(x0, y0, x1, y1)))
+        blocks.append(Block(kind=BlockKind.PROSE, lines=list(g), bbox=(x0, y0, x1, y1)))
     col = Column(x0=0.0, x1=col_w, blocks=blocks)
     return PageLayout(page_no=1, width=col_w, height=842.0, columns=[col])
 
@@ -49,10 +46,22 @@ def _n_prose(layout):
 def _wrap_pair(k, tail_x0):
     """Full-measure prev + short lowercase tail, all coords x k."""
     u = 12.0 * k
-    prev = _ln("recall, chemistry is the study of the composition of",
-               100.0 * k, 100.0 * k, 400.0 * k, 100.0 * k + u, size=u)
-    tail = _ln("matter", tail_x0 * k, 100.0 * k + u + 2.0 * k,
-               (tail_x0 + 50.0) * k, 100.0 * k + 2 * u + 2.0 * k, size=u)
+    prev = _ln(
+        "recall, chemistry is the study of the composition of",
+        100.0 * k,
+        100.0 * k,
+        400.0 * k,
+        100.0 * k + u,
+        size=u,
+    )
+    tail = _ln(
+        "matter",
+        tail_x0 * k,
+        100.0 * k + u + 2.0 * k,
+        (tail_x0 + 50.0) * k,
+        100.0 * k + 2 * u + 2.0 * k,
+        size=u,
+    )
     return _layout(400.0 * k, [[prev], [tail]])
 
 
@@ -80,10 +89,15 @@ def test_short_prev_veto_holds_at_both_scales(k) -> None:
     # Short complete prev + lowercase tail: distinct thoughts at any
     # size (0.7 band-fill rule is scale-free by construction).
     u = 12.0 * k
-    prev = _ln("Section summary", 0.0, 100.0 * k, 120.0 * k,
-               100.0 * k + u, size=u)
-    tail = _ln("and more details here", 0.0, 100.0 * k + u + 2.0 * k,
-               160.0 * k, 100.0 * k + 2 * u + 2.0 * k, size=u)
+    prev = _ln("Section summary", 0.0, 100.0 * k, 120.0 * k, 100.0 * k + u, size=u)
+    tail = _ln(
+        "and more details here",
+        0.0,
+        100.0 * k + u + 2.0 * k,
+        160.0 * k,
+        100.0 * k + 2 * u + 2.0 * k,
+        size=u,
+    )
     layout = _layout(400.0 * k, [[prev], [tail]])
     _rejoin_continuations(layout)
     assert _n_prose(layout) == 2
@@ -94,13 +108,29 @@ def test_same_paragraph_scales(k) -> None:
     # Direct gate twin: same-x slop is 0.5u, daylight 2u. A 6pt x-shift
     # at u=12 / 12pt at u=24 is inside both; 2x the shift is outside.
     u = 12.0 * k
-    prev = _ln("a long enough sentence fragment that keeps going on",
-               0.0, 100.0 * k, 300.0 * k, 100.0 * k + u, size=u)
-    same = _ln("and it continues here with more words following",
-               6.0 * k, 100.0 * k + u + 2.0 * k, 250.0 * k,
-               100.0 * k + 2 * u + 2.0 * k, size=u)
+    prev = _ln(
+        "a long enough sentence fragment that keeps going on",
+        0.0,
+        100.0 * k,
+        300.0 * k,
+        100.0 * k + u,
+        size=u,
+    )
+    same = _ln(
+        "and it continues here with more words following",
+        6.0 * k,
+        100.0 * k + u + 2.0 * k,
+        250.0 * k,
+        100.0 * k + 2 * u + 2.0 * k,
+        size=u,
+    )
     assert _same_paragraph(prev, same, u) is True
-    far = _ln("and it continues here with more words following",
-              12.0 * k, 100.0 * k + u + 2.0 * k, 250.0 * k,
-              100.0 * k + 2 * u + 2.0 * k, size=u)
+    far = _ln(
+        "and it continues here with more words following",
+        12.0 * k,
+        100.0 * k + u + 2.0 * k,
+        250.0 * k,
+        100.0 * k + 2 * u + 2.0 * k,
+        size=u,
+    )
     assert _same_paragraph(prev, far, u) is False

@@ -1,11 +1,19 @@
 # agents/qwen_agent.py
 import json
 import os
+
 from openai import AsyncOpenAI
 
-from learning_platform.stages.concept_extractor.agents.base_extractor_agent import BaseConceptExtractorAgent
-from learning_platform.stages.concept_extractor.agents.extractor_prompts import QWEN_SYSTEM_PROMPT, build_extraction_user_prompt
-from learning_platform.stages.concept_extractor.agents.extractor_schemas import ConceptExtractionResult
+from learning_platform.stages.concept_extractor.agents.base_extractor_agent import (
+    BaseConceptExtractorAgent,
+)
+from learning_platform.stages.concept_extractor.agents.extractor_prompts import (
+    QWEN_SYSTEM_PROMPT,
+    build_extraction_user_prompt,
+)
+from learning_platform.stages.concept_extractor.agents.extractor_schemas import (
+    ConceptExtractionResult,
+)
 
 
 class QwenConceptAgent(BaseConceptExtractorAgent):

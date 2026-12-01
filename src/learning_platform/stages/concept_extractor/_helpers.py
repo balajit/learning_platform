@@ -12,7 +12,8 @@ from learning_platform.models.annotation import (
     ObjectiveAnnotation,
 )
 from learning_platform.models.concept import Concept, ConceptCategory
-from learning_platform.models.document import CanonicalDocument, plain_text as plain_text
+from learning_platform.models.document import CanonicalDocument
+from learning_platform.models.document import plain_text as plain_text
 
 
 def all_text(document: CanonicalDocument) -> str:

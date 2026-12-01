@@ -7,6 +7,7 @@ hand-built lines, never golden outputs frozen from the code.
 
 Usage: .venv/bin/python scripts/build_v3_bank.py
 """
+
 import json
 import sys
 from pathlib import Path
@@ -46,25 +47,30 @@ def main() -> None:
                         continue
                     sb = s.get("bbox") or [0, 0, 0, 0]
                     og = s.get("origin") or [0, 0]
-                    spans.append({
-                        "text": s.get("text", ""),
-                        "bbox": [round(float(v), 1) for v in sb],
-                        "size": round(float(s.get("size", 0) or 0), 1),
-                        "font": str(s.get("font", "")),
-                        "origin": [round(float(og[0]), 1), round(float(og[1]), 1)],
-                    })
+                    spans.append(
+                        {
+                            "text": s.get("text", ""),
+                            "bbox": [round(float(v), 1) for v in sb],
+                            "size": round(float(s.get("size", 0) or 0), 1),
+                            "font": str(s.get("font", "")),
+                            "origin": [round(float(og[0]), 1), round(float(og[1]), 1)],
+                        }
+                    )
                 if not spans:
                     continue
                 lb = l.get("bbox") or [0, 0, 0, 0]
-                lines.append({
-                    "bbox": [round(float(v), 1) for v in lb],
-                    "spans": spans,
-                })
+                lines.append(
+                    {
+                        "bbox": [round(float(v), 1) for v in lb],
+                        "spans": spans,
+                    }
+                )
         doc.close()
         tag = Path(abs_path).stem[:3].lower().replace("-", "")
         out = OUT / f"{tag}_p{pno}.json"
-        out.write_text(json.dumps({"doc": Path(abs_path).name, "page": pno,
-                                   "lines": lines}, indent=1))
+        out.write_text(
+            json.dumps({"doc": Path(abs_path).name, "page": pno, "lines": lines}, indent=1)
+        )
         print(f"{out.name}: {len(lines)} native lines")
 
 

@@ -205,9 +205,7 @@ class DocumentProcessRepository(BaseRepository[DocumentProcessRow]):
         row.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
         await self._session.flush()
 
-    async def touch(
-        self, row: DocumentProcessRow, stage: str | None = None
-    ) -> None:
+    async def touch(self, row: DocumentProcessRow, stage: str | None = None) -> None:
         """Heartbeat: bump updated_at (and optionally last completed stage).
 
         Long pagewise runs call this per unit so a live-but-slow process

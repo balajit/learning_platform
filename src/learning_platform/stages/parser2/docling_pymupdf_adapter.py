@@ -140,7 +140,6 @@ class Parser2Adapter:
 
         return DocumentEnvelope(source=str(source), documents=[doc])
 
-
     def supports(self, source: str) -> bool:
         """Return ``True`` if *source* has a supported extension.
 
@@ -179,6 +178,7 @@ class Parser2Adapter:
         if ext in {".txt", ".csv", ".xml"}:
             return 0.40
         return 0.0
+
 
 @staticmethod
 def _flatten_tree(node: DocumentNode) -> list[DocumentNode]:

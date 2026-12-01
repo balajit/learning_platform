@@ -96,14 +96,14 @@ class SummariesAgent:
         session: AsyncSession,
     ) -> list[SummaryItem]:
         """Generate a summary for a lesson. Raises on LLM failure."""
+        from learning_platform.infrastructure.persistence.models.agent_pipeline_outputs import (
+            SummaryRow,
+        )
         from learning_platform.infrastructure.persistence.repositories.agent_lesson_completions import (
             AgentLessonCompletionRepository,
         )
         from learning_platform.infrastructure.persistence.repositories.agent_pipeline_outputs import (
             AgentPipelineOutputRepository,
-        )
-        from learning_platform.infrastructure.persistence.models.agent_pipeline_outputs import (
-            SummaryRow,
         )
 
         completion_repo = AgentLessonCompletionRepository(session)

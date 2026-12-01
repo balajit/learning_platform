@@ -624,8 +624,10 @@ class DocumentExtraction(EvidenceModel):
                         for cell in item.cells:
                             for reference in cell.source_references:
                                 index[reference.stable_id] = cell
-                            index[f"{item.source_reference.stable_id}/cell/"
-                                 f"{cell.row_index}.{cell.column_index}"] = cell
+                            index[
+                                f"{item.source_reference.stable_id}/cell/"
+                                f"{cell.row_index}.{cell.column_index}"
+                            ] = cell
             for outcome in page.ocr_regions:
                 index[outcome.region_id] = outcome
                 index[f"ocr/{outcome.region_id}"] = outcome

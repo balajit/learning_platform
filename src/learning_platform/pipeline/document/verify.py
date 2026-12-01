@@ -48,8 +48,9 @@ def _node_block_index(layout: PageLayout, nodes: list[dict]) -> dict[str, int]:
                 bx0, by0, bx1, by1 = (float(v) for v in blk.bbox)
             except (TypeError, ValueError):
                 continue
-            area = (max(0.0, min(nx1, bx1) - max(nx0, bx0))
-                    * max(0.0, min(ny1, by1) - max(ny0, by0)))
+            area = max(0.0, min(nx1, bx1) - max(nx0, bx0)) * max(
+                0.0, min(ny1, by1) - max(ny0, by0)
+            )
             if area > best_area:
                 best, best_area = bi, area
         out[nid] = best
@@ -73,8 +74,12 @@ def verify_layout(abs_path: str, layout: PageLayout) -> PageLayout:
     except Exception as exc:  # noqa: BLE001 — verification never blocks the pipeline
         _LOG.debug("verify failed for page %s: %s", layout.page_no, exc)
         layout.findings.append(
-            RegionFinding(check="harness", severity="degraded",
-                          evidence=f"harness crashed: {exc!r}", action="flagged")
+            RegionFinding(
+                check="harness",
+                severity="degraded",
+                evidence=f"harness crashed: {exc!r}",
+                action="flagged",
+            )
         )
         return layout
     block_of = _node_block_index(layout, nodes)
@@ -101,8 +106,11 @@ def verify_layout(abs_path: str, layout: PageLayout) -> PageLayout:
                 RegionFinding(
                     check=name,
                     subkind=str(it.get("subkind", "")),
-                    severity=(it.get("severity", "degraded")
-                                if it.get("severity") in ("degraded", "fail") else "degraded"),
+                    severity=(
+                        it.get("severity", "degraded")
+                        if it.get("severity") in ("degraded", "fail")
+                        else "degraded"
+                    ),
                     evidence=str(it.get("message", ""))[:500],
                     action="flagged",
                     block_index=bi,

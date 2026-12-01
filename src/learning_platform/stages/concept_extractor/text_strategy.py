@@ -19,7 +19,9 @@ if TYPE_CHECKING:
 
 # Pre-compile regexes at module level to prevent runtime recompilation overhead
 RULE_PATTERN = re.compile(r"\b(?:Rule|Theorem|Law|Axiom)\s*\d*[:\-–—]?\s*([A-Z][^\n.]+)", re.I)
-PROC_PATTERN = re.compile(r"\b(?:Step\s*\d+|Algorithm|Procedure)\s*[:\-–—]?\s*([A-Z][^\n.]+)", re.I)
+PROC_PATTERN = re.compile(
+    r"\b(?:Step\s*\d+|Algorithm|Procedure)\s*[:\-–—]?\s*([A-Z][^\n.]+)", re.I
+)
 
 
 class RuleBasedConceptExtractor(ConceptExtractionStrategy):

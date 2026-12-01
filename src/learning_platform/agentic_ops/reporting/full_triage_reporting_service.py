@@ -1,6 +1,6 @@
 import asyncio
 import re
-from typing import Any, Dict, List, Literal, Optional, Set
+from typing import Any, Literal
 
 import networkx as nx
 from sqlalchemy import text
@@ -25,7 +25,7 @@ class FullTreeTriageReportingService:
         )
 
         self.metadata_manager = SQLMetadataManager()
-        self.graph: Optional[nx.DiGraph] = None
+        self.graph: nx.DiGraph | None = None
 
     async def boot_up(self, session: AsyncSession):
         """Builds graph layout once per server lifetime."""
@@ -35,9 +35,9 @@ class FullTreeTriageReportingService:
         self,
         session: AsyncSession,  # 👈 Dynamic session injected per call
         start_table: str,
-        start_ids: List[Any],
-        config: Optional[TraversalConfig] = None,
-    ) -> Dict[str, Any]:
+        start_ids: list[Any],
+        config: TraversalConfig | None = None,
+    ) -> dict[str, Any]:
         if self.graph is None:
             raise RuntimeError(
                 "Service graph has not been loaded. Run await boot_up(session) first."
@@ -73,13 +73,13 @@ class FullTreeTriageReportingService:
         self,
         session: AsyncSession,
         start_table: str,
-        start_ids: List[Any],
+        start_ids: list[Any],
         direction: Literal["up", "down"],
         config: TraversalConfig,
-    ) -> Dict[str, TableData]:
-        collected_tree_data: Dict[str, TableData] = {}
+    ) -> dict[str, TableData]:
+        collected_tree_data: dict[str, TableData] = {}
         queue = [(start_table, config.default_initial_column, start_ids, 0)]
-        visited_nodes: Set[str] = set()
+        visited_nodes: set[str] = set()
 
         while queue:
             current_table, filter_column, filter_values, depth = queue.pop(0)
@@ -190,7 +190,7 @@ class FullTreeTriageReportingService:
         return collected_tree_data
 
     async def _execute_dynamic_query_to_model(
-        self, session: AsyncSession, table: str, col: str, vals: List[Any]
+        self, session: AsyncSession, table: str, col: str, vals: list[Any]
     ) -> TableData:
         # Allow-list validation + quoting to prevent SQL injection
         _ident_re = re.compile(r"^[a-zA-Z_][a-zA-Z0-9_]*$")
@@ -203,7 +203,7 @@ class FullTreeTriageReportingService:
         raw_query = f'SELECT * FROM "{table}" WHERE "{col}" IN ({placeholders})'
         param_map = dict(zip(bind_names, safe_vals))
 
-        columns: List[str] = []
+        columns: list[str] = []
 
         try:
             result = await session.execute(text(raw_query), param_map)

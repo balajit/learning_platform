@@ -1,7 +1,6 @@
 # pipeline.py
 import asyncio
 import logging
-from typing import Dict, List
 
 from learning_platform.models.concept import ConceptCategory
 from learning_platform.models.document import CanonicalDocument
@@ -15,6 +14,7 @@ from learning_platform.stages.concept_extractor.agents.extractor_schemas import 
 )
 
 _logger: logging.Logger = logging.getLogger(__name__)
+
 
 def chunk_list(data: list, chunk_size: int):
     for i in range(0, len(data), chunk_size):
@@ -38,7 +38,7 @@ class TwoPassConceptPipeline:
         self.extractor = extractor_strategy
         self.reviewer = reviewer_agent
 
-    async def run(self, doc, annotations=None, units=None) -> List[ConceptExtractionResult]:
+    async def run(self, doc, annotations=None, units=None) -> list[ConceptExtractionResult]:
         # Pass 1: Extraction (Generates Candidate Concepts)
         draft_concepts = await self.extractor.extract_async(doc, annotations or [], units or [])
 
@@ -121,11 +121,11 @@ class FastTwoPassConceptPipeline:
                 node_map[node_id] = str(node.text)
         return node_map
 
-    async def run(self, doc, annotations=None, units=None) -> List[ExtractedConcept]:
+    async def run(self, doc, annotations=None, units=None) -> list[ExtractedConcept]:
         # ----------------------------------------------------
         # Pass 1: Extraction Strategy (Draft Concepts)
         # ----------------------------------------------------
-        draft_concepts: List[ExtractedConcept] = await self.extractor.extract_async(
+        draft_concepts: list[ExtractedConcept] = await self.extractor.extract_async(
             doc, annotations or [], units or []
         )
 
@@ -135,8 +135,8 @@ class FastTwoPassConceptPipeline:
         # ----------------------------------------------------
         # Short-Circuit Evaluation
         # ----------------------------------------------------
-        to_review: List[ExtractedConcept] = []
-        bypassed_concepts: List[ExtractedConcept] = []
+        to_review: list[ExtractedConcept] = []
+        bypassed_concepts: list[ExtractedConcept] = []
 
         for concept in draft_concepts:
             if self._should_bypass_review(concept):
@@ -182,25 +182,18 @@ class FastTwoPassConceptPipeline:
         return reviewed_concepts + bypassed_concepts
 
 
-
-import asyncio
 import json
-from typing import AsyncGenerator, List, Dict, Any
-from pydantic import BaseModel, Field
-from openai import AsyncOpenAI
+from collections.abc import AsyncGenerator
+from typing import Any
 
 # Rely on your existing models (ExtractedConcept, ExtractionPayload, etc.)
-
-
-import asyncio
-import json
-from typing import AsyncGenerator
 from learning_platform.models.document import CanonicalDocument
 from learning_platform.stages.concept_extractor._helpers import plain_text
 from learning_platform.stages.concept_extractor.agents.extractor_schemas import (
     ConceptExtractionResult,
     ExtractedConcept,
 )
+
 
 class SSENodeReviewerPipeline:
     def __init__(
@@ -220,12 +213,16 @@ class SSENodeReviewerPipeline:
     async def _bounded_review_batch(self, batch: list[dict[str, Any]]):
         """Wraps the reviewer agent call inside the semaphore context manager."""
         async with self.llm_semaphore:
-            _logger.debug(f"[Semaphore] Entering LLM execution slot for batch size {len(batch)}...")
+            _logger.debug(
+                f"[Semaphore] Entering LLM execution slot for batch size {len(batch)}..."
+            )
             result = await self.reviewer.review_targeted_batch(batch)
             _logger.debug("[Semaphore] Exiting LLM slot, releasing capacity.")
             return result
 
-    def _prepare_node_payloads(self, doc: CanonicalDocument) -> tuple[list[dict[str, str]], dict[str, str]]:
+    def _prepare_node_payloads(
+        self, doc: CanonicalDocument
+    ) -> tuple[list[dict[str, str]], dict[str, str]]:
         """Converts CanonicalDocument nodes into agent-compatible dicts and lookup maps."""
         text_nodes = []
         node_map = {}
@@ -266,7 +263,8 @@ class SSENodeReviewerPipeline:
         targeted_payloads = [
             {
                 "concept": c.model_dump(mode="json"),
-                "snippets": [node_map[nid] for nid in c.source_node_ids if nid in node_map] or ["No explicit snippet found."],
+                "snippets": [node_map[nid] for nid in c.source_node_ids if nid in node_map]
+                or ["No explicit snippet found."],
             }
             for c in to_review
         ]
@@ -317,7 +315,8 @@ class SSENodeReviewerPipeline:
         targeted_payloads = [
             {
                 "concept": c.model_dump(mode="json"),
-                "snippets": [node_map[nid] for nid in c.source_node_ids if nid in node_map] or ["No explicit snippet found."],
+                "snippets": [node_map[nid] for nid in c.source_node_ids if nid in node_map]
+                or ["No explicit snippet found."],
             }
             for c in to_review
         ]
@@ -332,7 +331,9 @@ class SSENodeReviewerPipeline:
 
         # Single stream consumption loop
         while pending:
-            done, pending = await asyncio.wait(pending, timeout=5.0, return_when=asyncio.FIRST_COMPLETED)
+            done, pending = await asyncio.wait(
+                pending, timeout=5.0, return_when=asyncio.FIRST_COMPLETED
+            )
             if not done:
                 yield ": heartbeat / processing\n\n"
                 continue

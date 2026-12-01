@@ -17,8 +17,8 @@ INTERNAL_CONFIG_DIR = Path(__file__).resolve().parent
 # Carries pipeline_id / document_process_id through async call chains so
 # every log record can be correlated without threading IDs through signatures.
 
-_correlation_ctx: contextvars.ContextVar[dict[str, str] | None] = (
-    contextvars.ContextVar("lp_correlation", default=None)
+_correlation_ctx: contextvars.ContextVar[dict[str, str] | None] = contextvars.ContextVar(
+    "lp_correlation", default=None
 )
 
 
@@ -86,7 +86,7 @@ def get_external_config_path() -> Path:
         cwd / "config" / "logging_config.yaml",
         cwd / "learning_platform/config/logging_config.yaml",
         cwd / "logging_config.yaml",
-        Path("/etc/learning_platform/config/logging_config.yaml"), # Standard Linux config path
+        Path("/etc/learning_platform/config/logging_config.yaml"),  # Standard Linux config path
     ]
 
     for path in candidate_paths:

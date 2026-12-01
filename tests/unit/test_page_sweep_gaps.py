@@ -67,8 +67,7 @@ def _assert_covered(stem, key):
         nr = _norm(r.text)
         assert len(nr) >= 8, f"{stem}: region too short to judge: {r.text!r}"
         toks = re.findall(r"[a-z0-9]+", strip_latex(r.text or "").lower())
-        missing = [t for t in toks
-                   if not any(t in nn for nn in node_norms)]
+        missing = [t for t in toks if not any(t in nn for nn in node_norms)]
         assert not missing, f"{stem} UNCOVERED tokens {missing!r} of {r.text.strip()[:60]!r}"
 
 

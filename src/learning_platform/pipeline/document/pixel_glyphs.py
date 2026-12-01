@@ -59,8 +59,7 @@ class PixelGlyphRecovery:
         self._page = page
         self._dpi = int(dpi) if int(dpi) > 0 else 300
 
-    def measure_glyph(self, window, hint: str = "arrow", *,
-                      anchor=None, above=None):
+    def measure_glyph(self, window, hint: str = "arrow", *, anchor=None, above=None):
         """Window (x0,y0,x1,y1) in PDF points + hint -> box or None.
 
         ``anchor`` is the reference box positional gates measure
@@ -116,24 +115,27 @@ class PixelGlyphRecovery:
             cut = float(above) if above is not None else None
         except (TypeError, ValueError):
             cut = None
-        fg = [i for i, v in enumerate(raw)
-              if v < thr
-              and (cut is None
-                   or (fy0 + ((i // wpx) + 0.5) * sc) < cut)]
+        fg = [
+            i
+            for i, v in enumerate(raw)
+            if v < thr and (cut is None or (fy0 + ((i // wpx) + 0.5) * sc) < cut)
+        ]
         if not fg:
             return None
         comps = _connected_components(set(fg), wpx, hpx)
         interior = [
-            c for c in comps
-            if not any((x == 0 or y == 0 or x == wpx - 1)
-                       for (x, y) in c)
+            c for c in comps if not any((x == 0 or y == 0 or x == wpx - 1) for (x, y) in c)
         ]
         if len(interior) != 1:
             return None
         xs = [x for (x, y) in interior[0]]
         ys = [y for (x, y) in interior[0]]
-        box = (fx0 + min(xs) * sc, fy0 + min(ys) * sc,
-               fx0 + (max(xs) + 1) * sc, fy0 + (max(ys) + 1) * sc)
+        box = (
+            fx0 + min(xs) * sc,
+            fy0 + min(ys) * sc,
+            fx0 + (max(xs) + 1) * sc,
+            fy0 + (max(ys) + 1) * sc,
+        )
         try:
             return box if admit(box, anchor) else None
         except Exception:  # noqa: BLE001 - gate failure measures nothing

@@ -62,10 +62,17 @@ def lines() -> list[dict]:
     out = []
     for text, x0, base, col, row_id, role, size in _LINES:
         width = 12.0 * len(text.rstrip()) + 8.0
-        out.append({"bbox": _box(x0, base, size, width), "text": text,
-                    "baseline": base, "col": col, "row_id": row_id,
-                    "role": role,
-                    "script_role": _ROLE_SCRIPT[role]})
+        out.append(
+            {
+                "bbox": _box(x0, base, size, width),
+                "text": text,
+                "baseline": base,
+                "col": col,
+                "row_id": row_id,
+                "role": role,
+                "script_role": _ROLE_SCRIPT[role],
+            }
+        )
     return out
 
 
@@ -103,6 +110,7 @@ def validate() -> dict:
         assert bx0 <= x0 and x1 <= bx1, f"{ln} escapes its x-band"
         if ln["role"] == "base":
             by_base.setdefault(ln["row_id"], []).append(ln)
+
     # fragments x-touch a base of the same print row (join venue
     # intact); stacked pairs without a base touch each other.
     def _touch(a, b) -> bool:
@@ -110,13 +118,16 @@ def validate() -> dict:
 
     for ln in lns:
         if ln["role"] in ("sup", "sub", "lone"):
-            sibs = ([b["bbox"] for b in by_base.get(ln["row_id"], [])]
-                    + [o["bbox"] for o in lns
-                       if o["row_id"] == ln["row_id"] and o is not ln
-                       and o["role"] in ("sup", "sub")])
+            sibs = [b["bbox"] for b in by_base.get(ln["row_id"], [])] + [
+                o["bbox"]
+                for o in lns
+                if o["row_id"] == ln["row_id"] and o is not ln and o["role"] in ("sup", "sub")
+            ]
             assert sibs, f"{ln} has no row company"
-            assert any(_touch(ln["bbox"], s) for s in sibs), \
+            assert any(_touch(ln["bbox"], s) for s in sibs), (
                 f"{ln} touches no base or sibling frag"
+            )
+
     # stagger invariant: print rows (base baselines) never share a
     # band across columns. Fragments live off-band by nature.
     def _row_base(col: str) -> list[float]:
@@ -127,8 +138,7 @@ def validate() -> dict:
                 rows.setdefault(ln["row_id"], []).append(ln)
         for _rid, members in rows.items():
             bases = [m["baseline"] for m in members if m["role"] == "base"]
-            out.append(min(bases) if bases else
-                       min(m["baseline"] for m in members))
+            out.append(min(bases) if bases else min(m["baseline"] for m in members))
         return sorted(out)
 
     left, right = _row_base("L"), _row_base("R")
@@ -137,8 +147,7 @@ def validate() -> dict:
     # per-column truth the alignment must recover
     assert row_ids(0) == ["L1", "L2", "L3", "L4", "L5"]
     assert row_ids(1) == ["R1", "R2", "R3", "R4"]
-    return {"lines": len(lns), "left_rows": 5, "right_rows": 4,
-            "min_cross_gap": gap}
+    return {"lines": len(lns), "left_rows": 5, "right_rows": 4, "min_cross_gap": gap}
 
 
 if __name__ == "__main__":

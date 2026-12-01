@@ -143,9 +143,7 @@ class DocumentPageRepository(BaseRepository[DocumentPageRow]):
         await self._session.flush()
         return row
 
-    async def find_by_process_page(
-        self, process_id: UUID, page_no: int
-    ) -> DocumentPageRow | None:
+    async def find_by_process_page(self, process_id: UUID, page_no: int) -> DocumentPageRow | None:
         stmt = select(DocumentPageRow).where(
             DocumentPageRow.process_id == process_id,
             DocumentPageRow.page_no == page_no,
@@ -169,9 +167,7 @@ class DocumentPageRepository(BaseRepository[DocumentPageRow]):
         )
         return list((await self._session.execute(stmt)).scalars().all())
 
-    async def mark_failed(
-        self, process_id: UUID, page_no: int, error_message: str
-    ) -> None:
+    async def mark_failed(self, process_id: UUID, page_no: int, error_message: str) -> None:
         row = await self.find_by_process_page(process_id, page_no)
         if row is None:
             return

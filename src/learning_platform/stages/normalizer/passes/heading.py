@@ -9,7 +9,6 @@ Rules:
 from __future__ import annotations
 
 from learning_platform.models.document import DocumentNode, Heading, HeadingLevel
-
 from learning_platform.stages.normalizer.passes import _helpers
 
 

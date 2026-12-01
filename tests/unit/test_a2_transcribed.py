@@ -18,15 +18,24 @@ print truth — 11 bands: title, header-row shell, 9 data bands
 3. headers: the split-off header block reads Factor/Prefix/Symbol
    (Power is unlabeled in print).
 """
+
 import json
 
 from tests.unit.a2_helpers import FIX, _layout, _norm_cell, _norm_pins
 
-BAND_COUNTS = [[1, 0, 0, 0], [0, 0, 0, 0],
-               [3, 3, 3, 3], [3, 3, 3, 3], [3, 3, 3, 3], [3, 3, 3, 3],
-               [1, 1, 1, 1],
-               [3, 3, 3, 3], [3, 3, 3, 3], [3, 3, 3, 3], [3, 3, 3, 3]]
-
+BAND_COUNTS = [
+    [1, 0, 0, 0],
+    [0, 0, 0, 0],
+    [3, 3, 3, 3],
+    [3, 3, 3, 3],
+    [3, 3, 3, 3],
+    [3, 3, 3, 3],
+    [1, 1, 1, 1],
+    [3, 3, 3, 3],
+    [3, 3, 3, 3],
+    [3, 3, 3, 3],
+    [3, 3, 3, 3],
+]
 
 
 def test_table_a_headers_split_as_printed() -> None:
@@ -37,6 +46,7 @@ def test_table_a_headers_split_as_printed() -> None:
     # (structure drops unvalidatable nodes silently — a shape break
     # must fail here, loudly, not vanish downstream).
     from learning_platform.models.document import DocumentNode
+
     for t in tabs:
         DocumentNode.model_validate(t)
     header_block = tabs[1]["content"]
@@ -46,11 +56,9 @@ def test_table_a_headers_split_as_printed() -> None:
 
 def test_table_a_band_line_counts_match_print() -> None:
     lay, _ = _layout("a2_p01")
-    big = [b for b in lay.blocks_in_order()
-           if b.kind.value == "table" and (b.table_rows or 0) > 5]
+    big = [b for b in lay.blocks_in_order() if b.kind.value == "table" and (b.table_rows or 0) > 5]
     assert len(big) == 1
-    got = [[len(lns) for lns in row]
-           for row in (big[0].table_cell_lines or [])]
+    got = [[len(lns) for lns in row] for row in (big[0].table_cell_lines or [])]
     assert got == BAND_COUNTS, got
 
 
@@ -62,6 +70,7 @@ def test_table_a_band_data_matches_transcription() -> None:
     # reading — words and structure are what's pinned. Normalization
     # (grouping spaces, minus) is print faithfulness, documented above.
     from learning_platform.models.document import diff_json
+
     _, nodes = _layout("a2_p01")
     tabs = [n for n in nodes if n.get("content", {}).get("type") == "table"]
     body = tabs[0]["content"]["rows"]
@@ -69,16 +78,20 @@ def test_table_a_band_data_matches_transcription() -> None:
     want = json.loads((FIX / "expected_a2_p01.json").read_text())[0]
     got_bands = []
     for band in body[1:]:
-        got_bands.append([
-            _norm_cell("".join(x.get("text", "") for x in cc.get("content", [])))
-            for cc in band["cells"]])
-    diffs = diff_json(_norm_pins({"title": want["title"],
-                                   "bands": want["bands"]}),
-                      {"title": _norm_cell(tabs[0]["content"]["headers"][0]),
-                       "bands": got_bands})
+        got_bands.append(
+            [
+                _norm_cell("".join(x.get("text", "") for x in cc.get("content", [])))
+                for cc in band["cells"]
+            ]
+        )
+    diffs = diff_json(
+        _norm_pins({"title": want["title"], "bands": want["bands"]}),
+        {"title": _norm_cell(tabs[0]["content"]["headers"][0]), "bands": got_bands},
+    )
     assert diffs == [], diffs[:12]
     header_block = tabs[1]["content"]
-    diffs = diff_json({"headers": ["Factor", "Prefix", "Symbol"], "rows": []},
-                      {"headers": header_block["headers"],
-                       "rows": header_block["rows"]})
+    diffs = diff_json(
+        {"headers": ["Factor", "Prefix", "Symbol"], "rows": []},
+        {"headers": header_block["headers"], "rows": header_block["rows"]},
+    )
     assert diffs == [], diffs[:6]

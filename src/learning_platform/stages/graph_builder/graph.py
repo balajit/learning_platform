@@ -75,8 +75,15 @@ class NetworkxGraphBuilder:
         for unit in units:
             _content_count = sum(
                 len(getattr(unit, field) or [])
-                for field in ("content_references", "definitions", "examples",
-                              "figures", "tables", "equations", "exercises")
+                for field in (
+                    "content_references",
+                    "definitions",
+                    "examples",
+                    "figures",
+                    "tables",
+                    "equations",
+                    "exercises",
+                )
             )
             nodes.append(
                 GraphNode(

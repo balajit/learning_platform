@@ -95,10 +95,7 @@ class GraphScopeResolver:
             if any(pred != node for pred in graph.predecessors(node)):
                 continue
             pk_columns = sorted(
-                {
-                    edge_data["parent_pk"]
-                    for _, _, edge_data in graph.out_edges(node, data=True)
-                }
+                {edge_data["parent_pk"] for _, _, edge_data in graph.out_edges(node, data=True)}
             )
             seed_column = pk_columns[0] if pk_columns else "id"
             start_ids = await self._distinct_values(session, node, seed_column)
@@ -119,9 +116,7 @@ class GraphScopeResolver:
     ) -> list[Any]:
         if not _SAFE_IDENTIFIER.match(table) or not _SAFE_IDENTIFIER.match(column):
             raise ValueError(f"Invalid identifier: table={table!r} col={column!r}")
-        result = await session.execute(
-            text(f'SELECT DISTINCT "{column}" FROM "{table}"')
-        )
+        result = await session.execute(text(f'SELECT DISTINCT "{column}" FROM "{table}"'))
         return [row[0] for row in result.fetchall()]
 
     async def _resolve_lp_document_uuid(

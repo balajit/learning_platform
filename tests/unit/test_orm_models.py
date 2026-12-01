@@ -7,16 +7,15 @@ import uuid
 from learning_platform.infrastructure.persistence.models.annotation import AnnotationRow
 from learning_platform.infrastructure.persistence.models.base import Base
 from learning_platform.infrastructure.persistence.models.book import (
-    BookChapterRow,
     BookShelfDocumentRow,
     BookShelfRow,
 )
-from learning_platform.infrastructure.persistence.models.course import CourseRow
 from learning_platform.infrastructure.persistence.models.book_process import BookProcessRow
 from learning_platform.infrastructure.persistence.models.concept import (
     ConceptRelationshipRow,
     ConceptRow,
 )
+from learning_platform.infrastructure.persistence.models.course import CourseRow
 from learning_platform.infrastructure.persistence.models.document import CanonicalDocumentRow
 from learning_platform.infrastructure.persistence.models.document_process import (
     DocumentProcessRow,
@@ -58,6 +57,7 @@ class TestBase:
             "lp_book_process",
             "lp_book_shelf",
             "lp_book_shelf_documents",
+            "lp_book_studyplan_integrity",
             "lp_books",
             "lp_checkpoints",
             "lp_concept_relationships",
@@ -88,7 +88,7 @@ class TestBase:
         assert table_names == expected
 
     def test_total_table_count(self) -> None:
-        assert len(Base.metadata.tables) == 38
+        assert len(Base.metadata.tables) == 39
 
 
 class TestCourseRow:

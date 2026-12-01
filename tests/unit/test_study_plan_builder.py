@@ -60,9 +60,7 @@ def test_stabilize_unit_ids_is_deterministic() -> None:
 
     def _units() -> list[LearningUnit]:
         parent = LearningUnit(unit_type=UnitType.MODULE, title="M")
-        child = LearningUnit(
-            unit_type=UnitType.LESSON, title="L", parent_id=parent.id
-        )
+        child = LearningUnit(unit_type=UnitType.LESSON, title="L", parent_id=parent.id)
         parent.children_ids = [child.id]
         return [parent, child]
 
@@ -81,9 +79,7 @@ def test_build_plan_orders_lessons_and_groups_milestones() -> None:
         _layout(["Unit 1: Kinematics", "- Position-Time Graphs", "Free fall."]),
         _layout(["Unit 2: Forces", "Newton's first law applies here."], page_no=2),
     ]
-    plan = build_plan(
-        layouts, doc_id=uuid4(), title="Physics", concepts=ConceptMap()
-    )
+    plan = build_plan(layouts, doc_id=uuid4(), title="Physics", concepts=ConceptMap())
     assert plan.title == "Physics"
     assert plan.total_lessons >= 1
     assert len(plan.milestones) >= 1

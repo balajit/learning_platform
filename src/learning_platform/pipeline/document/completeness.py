@@ -184,37 +184,57 @@ def verify_completeness(
                 f"{item.code}:{item.source_atom_id}" for item in flow_validation.findings
             )
             findings.append(_finding("document_source_atom_flow", "failed", None, detail))
-            failed.extend({
-                "scope": "document",
-                "source_atom_id": item.source_atom_id,
-                "reason": item.message,
-            } for item in flow_validation.findings)
+            failed.extend(
+                {
+                    "scope": "document",
+                    "source_atom_id": item.source_atom_id,
+                    "reason": item.message,
+                }
+                for item in flow_validation.findings
+            )
         dispositions = {
-            row.source_atom_id: row.representation.value
-            for row in flow_validation.dispositions
+            row.source_atom_id: row.representation.value for row in flow_validation.dispositions
         }
         blocking_outcomes = {
-            "empty", "absent", "excluded", "unresolved", "failed",
-            "extraction_failure", "unsupported",
+            "empty",
+            "absent",
+            "excluded",
+            "unresolved",
+            "failed",
+            "extraction_failure",
+            "unsupported",
         }
         for item in tuple(source_atom_inventory or ()):
             outcome = dispositions.get(item.source_atom_id, "unaccounted")
             status = "represented" if outcome in {"canonical_table", "ordinary_flow"} else outcome
             if not flow_validation.valid:
                 status = "failed"
-            accounting.append(_accounting(
-                "canonical", "source_atom", item.source_atom_id, status, outcome,
-            ))
+            accounting.append(
+                _accounting(
+                    "canonical",
+                    "source_atom",
+                    item.source_atom_id,
+                    status,
+                    outcome,
+                )
+            )
             if outcome in blocking_outcomes or outcome == "unaccounted":
                 detail = f"source atom disposition is {outcome}"
-                failed.append({
-                    "scope": "document",
-                    "source_atom_id": item.source_atom_id,
-                    "reason": detail,
-                })
-                findings.append(_finding(
-                    "source_atom_disposition", "failed", item.page_number, detail,
-                ))
+                failed.append(
+                    {
+                        "scope": "document",
+                        "source_atom_id": item.source_atom_id,
+                        "reason": detail,
+                    }
+                )
+                findings.append(
+                    _finding(
+                        "source_atom_disposition",
+                        "failed",
+                        item.page_number,
+                        detail,
+                    )
+                )
     census_status = native_census_status or (
         "succeeded" if native_census is not None else "unavailable"
     )
@@ -222,65 +242,112 @@ def verify_completeness(
         detail = f"native census is {census_status}; native inventory is not certified"
         findings.append(_finding("native_census_availability", "failed", None, detail))
         failed.append({"reason": detail})
-        accounting.append(_accounting(
-            "native", "census", evidence.document_id, "unavailable", detail,
-        ))
+        accounting.append(
+            _accounting(
+                "native",
+                "census",
+                evidence.document_id,
+                "unavailable",
+                detail,
+            )
+        )
     else:
         census_reconciliation = _reconcile_native_census(evidence, native_census)
         for item in census_reconciliation:
             if item["disposition"] == "matched":
-                accounting.append(_accounting(
-                    "native", item["native_category"], item["scope"],
-                    "represented", "native census matches archived evidence",
-                ))
+                accounting.append(
+                    _accounting(
+                        "native",
+                        item["native_category"],
+                        item["scope"],
+                        "represented",
+                        "native census matches archived evidence",
+                    )
+                )
                 continue
             detail = (
                 f"native {item['native_category']}={item['observed']} does not match "
                 f"archived {item['archive_category']}={item['expected']}"
             )
-            failed.append({
-                "scope": "native_census",
-                "page": item.get("page"),
-                "category": item["native_category"],
-                "reason": detail,
-            })
-            findings.append(_finding(
-                "native_census_reconciliation", "failed", item.get("page"), detail,
-            ))
-            accounting.append(_accounting(
-                "native", item["native_category"], item["scope"],
-                "failed", detail,
-            ))
+            failed.append(
+                {
+                    "scope": "native_census",
+                    "page": item.get("page"),
+                    "category": item["native_category"],
+                    "reason": detail,
+                }
+            )
+            findings.append(
+                _finding(
+                    "native_census_reconciliation",
+                    "failed",
+                    item.get("page"),
+                    detail,
+                )
+            )
+            accounting.append(
+                _accounting(
+                    "native",
+                    item["native_category"],
+                    item["scope"],
+                    "failed",
+                    detail,
+                )
+            )
     for failure in evidence.failures:
         payload = failure.model_dump(mode="json")
         failed.append({"scope": "document", **payload})
-        findings.append(_finding(
-            "document_failure", "failed", failure.page_number, failure.code,
-        ))
-        accounting.append(_accounting(
-            "document", "failure", failure.element_reference or failure.code,
-            "failed", failure.message,
-        ))
+        findings.append(
+            _finding(
+                "document_failure",
+                "failed",
+                failure.page_number,
+                failure.code,
+            )
+        )
+        accounting.append(
+            _accounting(
+                "document",
+                "failure",
+                failure.element_reference or failure.code,
+                "failed",
+                failure.message,
+            )
+        )
     for coverage in evidence.coverage:
         status = coverage.status.value
-        accounting.append(_accounting(
-            "document", coverage.facet, f"{evidence.document_id}/{coverage.facet}",
-            "represented" if status in {"observed", "absent", "partial"}
-            else "unsupported" if status == "unsupported" else "failed",
-            coverage.detail or f"document facet is {status}",
-        ))
+        accounting.append(
+            _accounting(
+                "document",
+                coverage.facet,
+                f"{evidence.document_id}/{coverage.facet}",
+                "represented"
+                if status in {"observed", "absent", "partial"}
+                else "unsupported"
+                if status == "unsupported"
+                else "failed",
+                coverage.detail or f"document facet is {status}",
+            )
+        )
         # Page-level coverage is reconciled by the page loop below so a
         # missing/partial page is never counted twice. Other failed document
         # facets are document-scope failures and must affect certification.
         if status == "failed" and coverage.facet != "pages":
-            failed.append({
-                "scope": "document",
-                "facet": coverage.facet,
-                "reason": coverage.detail or "document facet capture failed",
-            })
-            findings.append(_finding(
-                "document_coverage", "failed", None, coverage.facet,
-            ))
+            failed.append(
+                {
+                    "scope": "document",
+                    "facet": coverage.facet,
+                    "reason": coverage.detail or "document facet capture failed",
+                }
+            )
+            findings.append(
+                _finding(
+                    "document_coverage",
+                    "failed",
+                    None,
+                    coverage.facet,
+                )
+            )
     ocr = {
         "required": 0,
         "completed": 0,
@@ -292,20 +359,32 @@ def verify_completeness(
     provenance = {"source_backed_nodes": 0, "traceable_nodes": 0, "unresolved_nodes": 0}
     for failure in node_validation_failures or []:
         failed.append(failure)
-        findings.append(_finding(
-            "canonical_consistency",
-            "failed",
-            int(failure.get("page", 0) or 0),
-            str(failure.get("error", "node validation failed")),
-        ))
-        accounting.append(_accounting(
-            "canonical", "node", failure.get("node_id"), "failed",
-            "canonical node validation failed",
-        ))
+        findings.append(
+            _finding(
+                "canonical_consistency",
+                "failed",
+                int(failure.get("page", 0) or 0),
+                str(failure.get("error", "node validation failed")),
+            )
+        )
+        accounting.append(
+            _accounting(
+                "canonical",
+                "node",
+                failure.get("node_id"),
+                "failed",
+                "canonical node validation failed",
+            )
+        )
 
     reference_index = evidence.reference_index()
     _verify_archive_identity(
-        evidence, archive, findings, failed, unresolved, accounting,
+        evidence,
+        archive,
+        findings,
+        failed,
+        unresolved,
+        accounting,
     )
 
     expected_pages = evidence.page_count
@@ -315,43 +394,67 @@ def verify_completeness(
         page_nodes = nodes_by_page.get(page_number, [])
         page_findings: list[dict[str, Any]] = []
         if page is None:
-            failed.append({
-                "page": page_number,
-                "reason": "page evidence is missing",
-            })
-            page_findings.append(_finding(
-                "page_coverage", "failed", page_number, "page evidence is missing",
-            ))
-            accounting.append(_accounting(
-                "archive", "page", f"{evidence.document_id}/page/{page_number}",
-                "failed", "page evidence is missing",
-            ))
+            failed.append(
+                {
+                    "page": page_number,
+                    "reason": "page evidence is missing",
+                }
+            )
+            page_findings.append(
+                _finding(
+                    "page_coverage",
+                    "failed",
+                    page_number,
+                    "page evidence is missing",
+                )
+            )
+            accounting.append(
+                _accounting(
+                    "archive",
+                    "page",
+                    f"{evidence.document_id}/page/{page_number}",
+                    "failed",
+                    "page evidence is missing",
+                )
+            )
         else:
             accounting.extend(_page_accounting(page))
             for resource in page.image_resources:
                 if resource.extraction_failure:
-                    failed.append({
-                        "page": page_number,
-                        "category": "image_resource",
-                        "source_id": resource.source_reference.stable_id,
-                        "reason": resource.extraction_failure,
-                    })
-                    page_findings.append(_finding(
-                        "image_occurrence_reconciliation", "failed", page_number,
-                        resource.extraction_failure,
-                    ))
+                    failed.append(
+                        {
+                            "page": page_number,
+                            "category": "image_resource",
+                            "source_id": resource.source_reference.stable_id,
+                            "reason": resource.extraction_failure,
+                        }
+                    )
+                    page_findings.append(
+                        _finding(
+                            "image_occurrence_reconciliation",
+                            "failed",
+                            page_number,
+                            resource.extraction_failure,
+                        )
+                    )
             for occurrence in page.image_occurrences:
                 if occurrence.extraction_failure:
-                    failed.append({
-                        "page": page_number,
-                        "category": "image_occurrence",
-                        "source_id": occurrence.source_reference.stable_id,
-                        "reason": occurrence.extraction_failure,
-                    })
-                    page_findings.append(_finding(
-                        "image_occurrence_reconciliation", "failed", page_number,
-                        occurrence.extraction_failure,
-                    ))
+                    failed.append(
+                        {
+                            "page": page_number,
+                            "category": "image_occurrence",
+                            "source_id": occurrence.source_reference.stable_id,
+                            "reason": occurrence.extraction_failure,
+                        }
+                    )
+                    page_findings.append(
+                        _finding(
+                            "image_occurrence_reconciliation",
+                            "failed",
+                            page_number,
+                            occurrence.extraction_failure,
+                        )
+                    )
             for table in page.tables:
                 for cell in table.cells:
                     if cell.status not in {"extraction_failed", "no_extractable_text"}:
@@ -374,24 +477,33 @@ def verify_completeness(
                         failed.append(record)
                     else:
                         unresolved.append(record)
-                    page_findings.append(_finding(
-                        "table_cell_reconciliation",
-                        "failed" if cell.status == "extraction_failed" else "unresolved",
-                        page_number,
-                        record["reason"],
-                    ))
+                    page_findings.append(
+                        _finding(
+                            "table_cell_reconciliation",
+                            "failed" if cell.status == "extraction_failed" else "unresolved",
+                            page_number,
+                            record["reason"],
+                        )
+                    )
             for failure in page.failures:
                 failed.append(failure.model_dump(mode="json"))
-                page_findings.append(_finding(
-                    "source_preservation",
-                    "failed",
-                    page_number,
-                    failure.code,
-                ))
-                accounting.append(_accounting(
-                    "archive", "element", failure.element_reference, "failed",
-                    failure.message,
-                ))
+                page_findings.append(
+                    _finding(
+                        "source_preservation",
+                        "failed",
+                        page_number,
+                        failure.code,
+                    )
+                )
+                accounting.append(
+                    _accounting(
+                        "archive",
+                        "element",
+                        failure.element_reference,
+                        "failed",
+                        failure.message,
+                    )
+                )
             for coverage in page.coverage:
                 if coverage.status.value == "failed":
                     failure = {
@@ -400,18 +512,33 @@ def verify_completeness(
                         "reason": coverage.detail,
                     }
                     failed.append(failure)
-                    page_findings.append(_finding(
-                        "source_preservation", "failed", page_number, coverage.facet,
-                    ))
-                    accounting.append(_accounting(
-                        "archive", coverage.facet, f"page:{page_number}", "failed",
-                        coverage.detail or "capture facet failed",
-                    ))
+                    page_findings.append(
+                        _finding(
+                            "source_preservation",
+                            "failed",
+                            page_number,
+                            coverage.facet,
+                        )
+                    )
+                    accounting.append(
+                        _accounting(
+                            "archive",
+                            coverage.facet,
+                            f"page:{page_number}",
+                            "failed",
+                            coverage.detail or "capture facet failed",
+                        )
+                    )
                 elif coverage.status.value == "unsupported":
-                    accounting.append(_accounting(
-                        "archive", coverage.facet, f"page:{page_number}", "unsupported",
-                        coverage.detail or "capture facet unsupported",
-                    ))
+                    accounting.append(
+                        _accounting(
+                            "archive",
+                            coverage.facet,
+                            f"page:{page_number}",
+                            "unsupported",
+                            coverage.detail or "capture facet unsupported",
+                        )
+                    )
             for outcome in page.ocr_regions:
                 key = {
                     "ocr_required": "required",
@@ -424,128 +551,189 @@ def verify_completeness(
                     ocr[key] += 1
                 if outcome.status == "ocr_completed":
                     provenance_errors = _ocr_provenance_errors(
-                        outcome, reference_index,
+                        outcome,
+                        reference_index,
                     )
                     if provenance_errors:
                         ocr["unresolved"] += 1
                         for reason in provenance_errors:
-                            unresolved.append({
-                                "page": page_number,
-                                "region_id": outcome.region_id,
-                                "reason": reason,
-                            })
-                            page_findings.append(_finding(
-                                "ocr_provenance", "failed", page_number, reason,
-                            ))
-                            accounting.append(_accounting(
-                                "archive", "ocr_region", outcome.region_id,
-                                "unresolved", reason,
-                            ))
+                            unresolved.append(
+                                {
+                                    "page": page_number,
+                                    "region_id": outcome.region_id,
+                                    "reason": reason,
+                                }
+                            )
+                            page_findings.append(
+                                _finding(
+                                    "ocr_provenance",
+                                    "failed",
+                                    page_number,
+                                    reason,
+                                )
+                            )
+                            accounting.append(
+                                _accounting(
+                                    "archive",
+                                    "ocr_region",
+                                    outcome.region_id,
+                                    "unresolved",
+                                    reason,
+                                )
+                            )
                 if outcome.status in {"ocr_failed", "ocr_empty", "unresolved"}:
                     if outcome.status in {"ocr_empty", "unresolved"}:
                         ocr["unresolved"] += 1
-                    unresolved.append({
-                        "page": page_number,
-                        "region_id": outcome.region_id,
-                        "reason": outcome.detail,
-                    })
-                    accounting.append(_accounting(
-                        "archive", "ocr_region", outcome.region_id, "failed" if
-                        outcome.status == "ocr_failed" else "unresolved",
-                        outcome.detail or outcome.status,
-                    ))
+                    unresolved.append(
+                        {
+                            "page": page_number,
+                            "region_id": outcome.region_id,
+                            "reason": outcome.detail,
+                        }
+                    )
+                    accounting.append(
+                        _accounting(
+                            "archive",
+                            "ocr_region",
+                            outcome.region_id,
+                            "failed" if outcome.status == "ocr_failed" else "unresolved",
+                            outcome.detail or outcome.status,
+                        )
+                    )
                 elif outcome.status == "intentionally_excluded":
-                    accounting.append(_accounting(
-                        "archive", "ocr_region", outcome.region_id, "excluded",
-                        outcome.detail or "intentionally excluded",
-                    ))
+                    accounting.append(
+                        _accounting(
+                            "archive",
+                            "ocr_region",
+                            outcome.region_id,
+                            "excluded",
+                            outcome.detail or "intentionally excluded",
+                        )
+                    )
         for node in page_nodes:
             node_result = _resolve_node_references(node, evidence, reference_index)
             status = node_result["status"]
             refs = node_result["references"]
             provenance["source_backed_nodes"] += int(bool(refs))
-            accounting.append(_accounting(
-                "canonical", "node", str(node.id), status,
-                node_result["reason"],
-                target_id=str(node.id),
-            ))
+            accounting.append(
+                _accounting(
+                    "canonical",
+                    "node",
+                    str(node.id),
+                    status,
+                    node_result["reason"],
+                    target_id=str(node.id),
+                )
+            )
             if status in {"represented", "transformed", "not_applicable"}:
                 provenance["traceable_nodes"] += 1
             else:
                 provenance["unresolved_nodes"] += 1
-                unresolved.append({
-                    "page": page_number,
-                    "node_id": str(node.id),
-                    "reason": node_result["reason"],
-                })
-                page_findings.append(_finding(
-                    "provenance", "failed", page_number, node_result["reason"],
-                ))
-            for transformation_id in node_result["transformation_ids"]:
-                if transformation_id not in reference_index:
-                    unresolved.append({
+                unresolved.append(
+                    {
                         "page": page_number,
                         "node_id": str(node.id),
-                        "reason": f"transformation reference is unresolved: {transformation_id}",
-                    })
-                    accounting.append(_accounting(
-                        "transformation", "transformation", transformation_id,
-                        "unresolved", "transformation ID is not archived",
-                        target_id=str(node.id),
-                    ))
+                        "reason": node_result["reason"],
+                    }
+                )
+                page_findings.append(
+                    _finding(
+                        "provenance",
+                        "failed",
+                        page_number,
+                        node_result["reason"],
+                    )
+                )
+            for transformation_id in node_result["transformation_ids"]:
+                if transformation_id not in reference_index:
+                    unresolved.append(
+                        {
+                            "page": page_number,
+                            "node_id": str(node.id),
+                            "reason": f"transformation reference is unresolved: {transformation_id}",
+                        }
+                    )
+                    accounting.append(
+                        _accounting(
+                            "transformation",
+                            "transformation",
+                            transformation_id,
+                            "unresolved",
+                            "transformation ID is not archived",
+                            target_id=str(node.id),
+                        )
+                    )
                 else:
-                    accounting.append(_accounting(
-                        "transformation", "transformation", transformation_id,
-                        "transformed", "canonical node references archived transformation",
-                        target_id=str(node.id),
-                    ))
+                    accounting.append(
+                        _accounting(
+                            "transformation",
+                            "transformation",
+                            transformation_id,
+                            "transformed",
+                            "canonical node references archived transformation",
+                            target_id=str(node.id),
+                        )
+                    )
         if layout is None:
-            failed.append({
-                "page": page_number,
-                "reason": "layout is missing",
-            })
-            page_findings.append(_finding(
-                "layout_coverage", "failed", page_number, "layout is missing",
-            ))
+            failed.append(
+                {
+                    "page": page_number,
+                    "reason": "layout is missing",
+                }
+            )
+            page_findings.append(
+                _finding(
+                    "layout_coverage",
+                    "failed",
+                    page_number,
+                    "layout is missing",
+                )
+            )
         else:
-            topology_rows, topology_unresolved, topology_findings = (
-                _layout_topology_accounting(layout, page_number)
+            topology_rows, topology_unresolved, topology_findings = _layout_topology_accounting(
+                layout, page_number
             )
             accounting.extend(topology_rows)
             unresolved.extend(topology_unresolved)
             page_findings.extend(topology_findings)
-            math_rows, math_unresolved, math_findings = (
-                _layout_math_accounting(layout, page_number)
+            math_rows, math_unresolved, math_findings = _layout_math_accounting(
+                layout, page_number
             )
             accounting.extend(math_rows)
             unresolved.extend(math_unresolved)
             page_findings.extend(math_findings)
-        page_reports.append({
-            "page": page_number,
-            "native": native_census.get(page_number, {}) if native_census else {},
-            "archived": _page_inventory(page),
-            "normalized": _page_layout_inventory(layout),
-            "semantic": _page_semantic_inventory(page_nodes),
-            "ocr": [item.model_dump(mode="json") for item in page.ocr_regions] if page else [],
-            "findings": page_findings,
-            "status": "failed" if page_findings else "complete",
-        })
+        page_reports.append(
+            {
+                "page": page_number,
+                "native": native_census.get(page_number, {}) if native_census else {},
+                "archived": _page_inventory(page),
+                "normalized": _page_layout_inventory(layout),
+                "semantic": _page_semantic_inventory(page_nodes),
+                "ocr": [item.model_dump(mode="json") for item in page.ocr_regions] if page else [],
+                "findings": page_findings,
+                "status": "failed" if page_findings else "complete",
+            }
+        )
         findings.extend(page_findings)
     for page_number, page_nodes in nodes_by_page.items():
         if page_number < 1 or page_number > expected_pages:
             for node in page_nodes:
                 provenance["unresolved_nodes"] += 1
-                unresolved.append({
-                    "page": page_number,
-                    "node_id": str(node.id),
-                    "reason": "semantic node is outside source page coverage",
-                })
-                findings.append(_finding(
-                    "canonical_consistency",
-                    "failed",
-                    page_number,
-                    str(node.id),
-                ))
+                unresolved.append(
+                    {
+                        "page": page_number,
+                        "node_id": str(node.id),
+                        "reason": "semantic node is outside source page coverage",
+                    }
+                )
+                findings.append(
+                    _finding(
+                        "canonical_consistency",
+                        "failed",
+                        page_number,
+                        str(node.id),
+                    )
+                )
 
     assets = (
         list(archive.assets)
@@ -590,13 +778,23 @@ def verify_completeness(
             findings.append(_finding("asset_integrity", "failed", None, asset.reference.asset_id))
 
     if len(pages) != expected_pages:
-        findings.append(_finding(
-            "page_coverage", "failed", None, f"{len(pages)} of {expected_pages}",
-        ))
-        accounting.append(_accounting(
-            "archive", "page", evidence.document_id, "failed",
-            f"{len(pages)} of {expected_pages} pages are archived",
-        ))
+        findings.append(
+            _finding(
+                "page_coverage",
+                "failed",
+                None,
+                f"{len(pages)} of {expected_pages}",
+            )
+        )
+        accounting.append(
+            _accounting(
+                "archive",
+                "page",
+                evidence.document_id,
+                "failed",
+                f"{len(pages)} of {expected_pages} pages are archived",
+            )
+        )
     if not pages and expected_pages:
         extraction_status = CompletenessStatus.FAILED
     elif failed or unresolved or asset_integrity["failed"]:
@@ -610,7 +808,8 @@ def verify_completeness(
         if not pages and expected_pages
         else CompletenessStatus.PARTIAL
         if unresolved or failed
-        else CompletenessStatus.COMPLETE_WITH_WARNINGS if findings
+        else CompletenessStatus.COMPLETE_WITH_WARNINGS
+        if findings
         else CompletenessStatus.COMPLETE
     )
     certification_status = (
@@ -669,7 +868,9 @@ def _ocr_provenance_errors(
         errors.append("OCR source image resource reference is unresolved")
     if occurrence is not None:
         linked_resource = getattr(
-            getattr(occurrence, "resource_reference", None), "stable_id", None,
+            getattr(occurrence, "resource_reference", None),
+            "stable_id",
+            None,
         )
         if linked_resource != outcome.source_image_resource_reference:
             errors.append("OCR occurrence/resource linkage is inconsistent")
@@ -716,10 +917,15 @@ def _page_accounting(page: PageExtraction) -> list[dict[str, Any]]:
         for value in values if isinstance(values, (tuple, list)) else ():
             reference = getattr(value, "source_reference", None)
             stable_id = getattr(reference, "stable_id", None)
-            rows.append(_accounting(
-                "archive", category, stable_id, "represented",
-                "native element captured in immutable page evidence",
-            ))
+            rows.append(
+                _accounting(
+                    "archive",
+                    category,
+                    stable_id,
+                    "represented",
+                    "native element captured in immutable page evidence",
+                )
+            )
 
     add_collection("text_block", page.text_blocks)
     add_collection("word", page.words)
@@ -739,17 +945,25 @@ def _page_accounting(page: PageExtraction) -> list[dict[str, Any]]:
     for table in page.tables:
         for cell in table.cells:
             outcome = "failed" if cell.status == "extraction_failed" else "represented"
-            rows.append(_accounting(
-                "archive", "table_cell",
-                f"{table.source_reference.stable_id}/cell/{cell.row_index}.{cell.column_index}",
-                outcome,
-                cell.status,
-            ))
+            rows.append(
+                _accounting(
+                    "archive",
+                    "table_cell",
+                    f"{table.source_reference.stable_id}/cell/{cell.row_index}.{cell.column_index}",
+                    outcome,
+                    cell.status,
+                )
+            )
     for transformation in page.transformations:
-        rows.append(_accounting(
-            "transformation", "transformation", transformation.transformation_id,
-            "transformed", "native transformation was captured",
-        ))
+        rows.append(
+            _accounting(
+                "transformation",
+                "transformation",
+                transformation.transformation_id,
+                "transformed",
+                "native transformation was captured",
+            )
+        )
     return rows
 
 
@@ -794,18 +1008,31 @@ def _layout_topology_accounting(
                 f"topology status is {topology_status}: "
                 f"{len(topology.get('findings') or [])} finding(s)"
             )
-            rows.append(_accounting(
-                "canonical", "table_topology", table_id, "unresolved", reason,
-                target_id=table_id,
-            ))
-            unresolved.append({
-                "page": page_number,
-                "table": table_id,
-                "reason": reason,
-            })
-            findings.append(_finding(
-                "table_topology_validation", "failed", page_number, table_id,
-            ))
+            rows.append(
+                _accounting(
+                    "canonical",
+                    "table_topology",
+                    table_id,
+                    "unresolved",
+                    reason,
+                    target_id=table_id,
+                )
+            )
+            unresolved.append(
+                {
+                    "page": page_number,
+                    "table": table_id,
+                    "reason": reason,
+                }
+            )
+            findings.append(
+                _finding(
+                    "table_topology_validation",
+                    "failed",
+                    page_number,
+                    table_id,
+                )
+            )
         elif topology_outcome != "accepted":
             outcome_state = {
                 "unsupported": "unsupported",
@@ -815,55 +1042,92 @@ def _layout_topology_accounting(
                 "unresolved": "unresolved",
             }.get(topology_outcome, "unresolved")
             reason = f"table topology outcome is {topology_outcome}"
-            rows.append(_accounting(
-                "canonical", "table_topology", table_id, outcome_state, reason,
-                target_id=table_id,
-            ))
+            rows.append(
+                _accounting(
+                    "canonical",
+                    "table_topology",
+                    table_id,
+                    outcome_state,
+                    reason,
+                    target_id=table_id,
+                )
+            )
             if outcome_state in {"unresolved", "degraded", "failed"}:
-                unresolved.append({
-                    "page": page_number,
-                    "table": table_id,
-                    "reason": reason,
-                })
-            findings.append(_finding(
-                "table_topology_outcome", "failed", page_number, table_id,
-            ))
+                unresolved.append(
+                    {
+                        "page": page_number,
+                        "table": table_id,
+                        "reason": reason,
+                    }
+                )
+            findings.append(
+                _finding(
+                    "table_topology_outcome",
+                    "failed",
+                    page_number,
+                    table_id,
+                )
+            )
         for row, column, disposition in topology.get("coordinate_dispositions") or ():
             state = outcome(str(disposition), physical=False)
             target = f"{table_id}/coordinate/{row}.{column}"
-            rows.append(_accounting(
-                "canonical", "table_coordinate", target, state,
-                f"logical coordinate disposition: {disposition}",
-                target_id=target,
-            ))
+            rows.append(
+                _accounting(
+                    "canonical",
+                    "table_coordinate",
+                    target,
+                    state,
+                    f"logical coordinate disposition: {disposition}",
+                    target_id=target,
+                )
+            )
             if state == "unresolved":
-                unresolved.append({
-                    "page": page_number,
-                    "table": table_id,
-                    "coordinate": [row, column],
-                    "reason": f"logical coordinate disposition: {disposition}",
-                })
-                findings.append(_finding(
-                    "table_coordinate_conservation", "failed", page_number, target,
-                ))
+                unresolved.append(
+                    {
+                        "page": page_number,
+                        "table": table_id,
+                        "coordinate": [row, column],
+                        "reason": f"logical coordinate disposition: {disposition}",
+                    }
+                )
+                findings.append(
+                    _finding(
+                        "table_coordinate_conservation",
+                        "failed",
+                        page_number,
+                        target,
+                    )
+                )
         for row, column, disposition in topology.get("physical_dispositions") or ():
             state = outcome(str(disposition), physical=True)
             target = f"{table_id}/physical/{row}.{column}"
-            rows.append(_accounting(
-                "canonical", "physical_table_cell", target, state,
-                f"physical observation disposition: {disposition}",
-                target_id=target,
-            ))
+            rows.append(
+                _accounting(
+                    "canonical",
+                    "physical_table_cell",
+                    target,
+                    state,
+                    f"physical observation disposition: {disposition}",
+                    target_id=target,
+                )
+            )
             if state == "unresolved":
-                unresolved.append({
-                    "page": page_number,
-                    "table": table_id,
-                    "physical": [row, column],
-                    "reason": f"physical observation disposition: {disposition}",
-                })
-                findings.append(_finding(
-                    "table_physical_conservation", "failed", page_number, target,
-                ))
+                unresolved.append(
+                    {
+                        "page": page_number,
+                        "table": table_id,
+                        "physical": [row, column],
+                        "reason": f"physical observation disposition: {disposition}",
+                    }
+                )
+                findings.append(
+                    _finding(
+                        "table_physical_conservation",
+                        "failed",
+                        page_number,
+                        target,
+                    )
+                )
     return rows, unresolved, findings
 
 
@@ -887,31 +1151,52 @@ def _layout_math_accounting(
                 token_index = token.get("token_index")
                 disposition = str(token.get("disposition", "unresolved"))
                 state = (
-                    "represented" if disposition == "represented"
-                    else "excluded" if disposition == "excluded"
+                    "represented"
+                    if disposition == "represented"
+                    else "excluded"
+                    if disposition == "excluded"
                     else "unresolved"
                 )
                 target = f"{equation_id}/token/{token_index}"
-                rows.append(_accounting(
-                    "canonical", "equation_token", target, state,
-                    str(token.get("reason", disposition)), target_id=target,
-                ))
+                rows.append(
+                    _accounting(
+                        "canonical",
+                        "equation_token",
+                        target,
+                        state,
+                        str(token.get("reason", disposition)),
+                        target_id=target,
+                    )
+                )
                 if state == "unresolved":
-                    unresolved.append({
-                        "page": page_number,
-                        "equation": equation_id,
-                        "token_index": token_index,
-                        "reason": str(token.get("reason", disposition)),
-                    })
-                    findings.append(_finding(
-                        "equation_token_conservation", "failed", page_number, target,
-                    ))
+                    unresolved.append(
+                        {
+                            "page": page_number,
+                            "equation": equation_id,
+                            "token_index": token_index,
+                            "reason": str(token.get("reason", disposition)),
+                        }
+                    )
+                    findings.append(
+                        _finding(
+                            "equation_token_conservation",
+                            "failed",
+                            page_number,
+                            target,
+                        )
+                    )
             status = str(result.get("status", "unresolved"))
             if status not in {"reconstructed", "reconstructed_with_warnings"}:
-                rows.append(_accounting(
-                    "canonical", "equation", equation_id, "unresolved",
-                    f"math reconstruction status: {status}", target_id=equation_id,
-                ))
+                rows.append(
+                    _accounting(
+                        "canonical",
+                        "equation",
+                        equation_id,
+                        "unresolved",
+                        f"math reconstruction status: {status}",
+                        target_id=equation_id,
+                    )
+                )
             line_index += 1
     return rows, unresolved, findings
 
@@ -985,7 +1270,8 @@ def _resolve_node_references(
         source_value = reference_index[reference.stable_id]
         representation = getattr(source_value, "text_representation", None)
         if getattr(representation, "mapping_status", None) in {
-            "heuristic_recovery", "unresolved",
+            "heuristic_recovery",
+            "unresolved",
         }:
             return {
                 "status": "unresolved",
@@ -996,7 +1282,8 @@ def _resolve_node_references(
                 ),
             }
     transformations = tuple(
-        item for item in metadata.get("extraction_transformation_ids", ()) or ()
+        item
+        for item in metadata.get("extraction_transformation_ids", ()) or ()
         if isinstance(item, str)
     )
     return {
@@ -1016,66 +1303,106 @@ def _verify_archive_identity(
     accounting: list[dict[str, Any]],
 ) -> None:
     if archive is None:
-        accounting.append(_accounting(
-            "archive", "archive", evidence.document_id, "failed",
-            "completeness was called without an ExtractionArchive",
-        ))
-        failed.append({
-            "reason": "completeness was called without an ExtractionArchive",
-        })
-        findings.append(_finding(
-            "archive_identity", "failed", None,
-            "completeness was called without an ExtractionArchive",
-        ))
+        accounting.append(
+            _accounting(
+                "archive",
+                "archive",
+                evidence.document_id,
+                "failed",
+                "completeness was called without an ExtractionArchive",
+            )
+        )
+        failed.append(
+            {
+                "reason": "completeness was called without an ExtractionArchive",
+            }
+        )
+        findings.append(
+            _finding(
+                "archive_identity",
+                "failed",
+                None,
+                "completeness was called without an ExtractionArchive",
+            )
+        )
         return
     archive_digest = archive.evidence.evidence_digest()
     if archive_digest != evidence.evidence_digest():
         failed.append({"reason": "archive evidence does not match verifier evidence"})
-        accounting.append(_accounting(
-            "archive", "archive", archive.archive_id, "failed",
-            "archive evidence digest differs from verifier evidence",
-        ))
-        findings.append(_finding(
-            "archive_identity", "failed", None,
-            "archive evidence does not match verifier evidence",
-        ))
+        accounting.append(
+            _accounting(
+                "archive",
+                "archive",
+                archive.archive_id,
+                "failed",
+                "archive evidence digest differs from verifier evidence",
+            )
+        )
+        findings.append(
+            _finding(
+                "archive_identity",
+                "failed",
+                None,
+                "archive evidence does not match verifier evidence",
+            )
+        )
     manifest = archive.manifest
     if manifest.evidence_sha256 != archive_digest:
         failed.append({"reason": "archive manifest evidence digest mismatch"})
-        findings.append(_finding(
-            "archive_identity", "failed", None,
-            "archive manifest evidence digest mismatch",
-        ))
+        findings.append(
+            _finding(
+                "archive_identity",
+                "failed",
+                None,
+                "archive manifest evidence digest mismatch",
+            )
+        )
     if manifest.document_id != evidence.document_id:
         failed.append({"reason": "archive document identity mismatch"})
-        findings.append(_finding(
-            "archive_identity", "failed", None, "archive document identity mismatch",
-        ))
+        findings.append(
+            _finding(
+                "archive_identity",
+                "failed",
+                None,
+                "archive document identity mismatch",
+            )
+        )
     if manifest.page_count != evidence.page_count:
         failed.append({"reason": "archive page count mismatch"})
-        findings.append(_finding(
-            "archive_identity", "failed", None, "archive page count mismatch",
-        ))
+        findings.append(
+            _finding(
+                "archive_identity",
+                "failed",
+                None,
+                "archive page count mismatch",
+            )
+        )
     if manifest.extraction_schema_version != evidence.schema_version:
         failed.append({"reason": "archive schema version mismatch"})
-        findings.append(_finding(
-            "archive_identity", "failed", None, "archive schema version mismatch",
-        ))
-    accounting.append(_accounting(
-        "archive", "archive", archive.archive_id, "represented",
-        "manifest and archive identity were inspected",
-    ))
+        findings.append(
+            _finding(
+                "archive_identity",
+                "failed",
+                None,
+                "archive schema version mismatch",
+            )
+        )
+    accounting.append(
+        _accounting(
+            "archive",
+            "archive",
+            archive.archive_id,
+            "represented",
+            "manifest and archive identity were inspected",
+        )
+    )
 
 
 def _expected_asset_references(evidence: DocumentExtraction) -> dict[str, Any]:
     """Return every content-addressed asset declared by captured evidence."""
     references: dict[str, Any] = {}
     resources = list(evidence.image_resources)
-    resources.extend(
-        resource
-        for page in evidence.pages
-        for resource in page.image_resources
-    )
+    resources.extend(resource for page in evidence.pages for resource in page.image_resources)
     for resource in resources:
         reference = getattr(resource, "asset_reference", None)
         digest = getattr(reference, "sha256", None)
@@ -1159,11 +1486,7 @@ def _archived_page_census_inventory(page: PageExtraction | None) -> dict[str, in
     return {
         "text_blocks": len(page.text_blocks),
         "text_lines": sum(len(block.lines) for block in page.text_blocks),
-        "text_spans": sum(
-            len(line.spans)
-            for block in page.text_blocks
-            for line in block.lines
-        ),
+        "text_spans": sum(len(line.spans) for block in page.text_blocks for line in block.lines),
         "characters": sum(
             len(span.characters)
             for block in page.text_blocks
@@ -1219,41 +1542,47 @@ def _reconcile_native_census(
         census_page = native_census.get(page_number)
         archive_page = _archived_page_census_inventory(pages.get(page_number))
         if census_page is None:
-            records.append({
-                "scope": f"page:{page_number}",
-                "page": page_number,
-                "native_category": "page",
-                "archive_category": "page",
-                "observed": 0,
-                "expected": 1,
-                "disposition": "unexplained_mismatch",
-            })
+            records.append(
+                {
+                    "scope": f"page:{page_number}",
+                    "page": page_number,
+                    "native_category": "page",
+                    "archive_category": "page",
+                    "observed": 0,
+                    "expected": 1,
+                    "disposition": "unexplained_mismatch",
+                }
+            )
             continue
         if page_number not in archive_pages:
-            records.append({
-                "scope": f"page:{page_number}",
-                "page": page_number,
-                "native_category": "page",
-                "archive_category": "page",
-                "observed": 1,
-                "expected": 0,
-                "disposition": "unexplained_mismatch",
-            })
+            records.append(
+                {
+                    "scope": f"page:{page_number}",
+                    "page": page_number,
+                    "native_category": "page",
+                    "archive_category": "page",
+                    "observed": 1,
+                    "expected": 0,
+                    "disposition": "unexplained_mismatch",
+                }
+            )
             continue
         for native_category, archive_category in _CENSUS_ARCHIVE_CATEGORIES:
             if native_category not in census_page:
                 continue
             observed = int(census_page.get(native_category, 0) or 0)
             expected = int(archive_page.get(archive_category, 0) or 0)
-            records.append({
-                "scope": f"page:{page_number}",
-                "page": page_number,
-                "native_category": native_category,
-                "archive_category": archive_category,
-                "observed": observed,
-                "expected": expected,
-                "disposition": "matched" if observed == expected else "unexplained_mismatch",
-            })
+            records.append(
+                {
+                    "scope": f"page:{page_number}",
+                    "page": page_number,
+                    "native_category": native_category,
+                    "archive_category": archive_category,
+                    "observed": observed,
+                    "expected": expected,
+                    "disposition": "matched" if observed == expected else "unexplained_mismatch",
+                }
+            )
     return records
 
 
@@ -1267,9 +1596,21 @@ def _native_inventory(census: dict[int, dict[str, Any]] | None) -> dict[str, int
         "pymupdf_tables": sum(int(item.get("pymupdf_tables", 0)) for item in census.values()),
     }
     for category in (
-        "text_blocks", "text_spans", "characters", "words", "image_resources",
-        "image_occurrences", "drawings", "table_rows", "table_cells", "links",
-        "annotations", "widgets", "ocr_regions", "failed_elements", "unsupported_elements",
+        "text_blocks",
+        "text_spans",
+        "characters",
+        "words",
+        "image_resources",
+        "image_occurrences",
+        "drawings",
+        "table_rows",
+        "table_cells",
+        "links",
+        "annotations",
+        "widgets",
+        "ocr_regions",
+        "failed_elements",
+        "unsupported_elements",
     ):
         result[category] = sum(int(item.get(category, 0)) for item in census.values())
     return result

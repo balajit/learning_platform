@@ -6,8 +6,9 @@ interleave killer); groups bind assemblies (callouts, figure
 units) so narrow screens keep them together. Topology pinned,
 never coordinates.
 """
-from pathlib import Path
+
 import sys
+from pathlib import Path
 
 import fitz
 
@@ -33,6 +34,7 @@ def _run(name):
         from learning_platform.pipeline.document.emit import (
             emit_page_layout,
         )
+
         return lay, nodes, emit_page_layout(lay, nodes)
     finally:
         doc.close()
@@ -54,12 +56,18 @@ def test_zones_separate_side_by_side_tables():
     assert nodes, "no nodes"
     missing = [n["id"] for n in nodes if _zone_of(env, n["id"]) is None]
     assert not missing, f"{len(missing)} nodes zoneless"
-    dd = [n["id"] for n in nodes
-          if n.get("content", {}).get("type") == "table"
-          and (n.get("bbox") or {}).get("x", 10**9) < 340]
-    ee = [n["id"] for n in nodes
-          if n.get("content", {}).get("type") == "table"
-          and (n.get("bbox") or {}).get("x", -1) >= 340]
+    dd = [
+        n["id"]
+        for n in nodes
+        if n.get("content", {}).get("type") == "table"
+        and (n.get("bbox") or {}).get("x", 10**9) < 340
+    ]
+    ee = [
+        n["id"]
+        for n in nodes
+        if n.get("content", {}).get("type") == "table"
+        and (n.get("bbox") or {}).get("x", -1) >= 340
+    ]
     assert dd and ee, "DD/EE table nodes missing"
     assert _zone_of(env, dd[0]) != _zone_of(env, ee[0]), "DD/EE share a zone"
 
@@ -68,17 +76,21 @@ def test_zones_separate_stacked_rail_tables():
     """All current JJ/KK nodes remain attached to a layout zone."""
     lay, nodes, env = _run("a2_p19")
     W = float(lay.width)
+
     # JJ content tables (left) vs KK Greek rows (right, paragraphs):
     # anchored table zones never merge, so the sides stay apart even
     # though body text spans the measure.
     def _x0(n):
         return (n.get("bbox") or {}).get("x", 0)
-    jj = [n["id"] for n in nodes
-          if n.get("content", {}).get("type") == "table"
-          and _x0(n) < 0.7 * W]
-    kk = [n["id"] for n in nodes
-          if n.get("content", {}).get("type") in ("table", "paragraph")
-          and _x0(n) >= 0.7 * W]
+
+    jj = [
+        n["id"] for n in nodes if n.get("content", {}).get("type") == "table" and _x0(n) < 0.7 * W
+    ]
+    kk = [
+        n["id"]
+        for n in nodes
+        if n.get("content", {}).get("type") in ("table", "paragraph") and _x0(n) >= 0.7 * W
+    ]
     assert jj and kk, "JJ/KK side nodes missing"
     jj_zones = {_zone_of(env, i) for i in jj} - {None}
     kk_zones = {_zone_of(env, i) for i in kk} - {None}
@@ -86,15 +98,15 @@ def test_zones_separate_stacked_rail_tables():
     assert jj_zones & kk_zones
 
 
-
 def test_figure_unit_group_binds_graph_caption():
     """The current layout preserves the graph and caption as separate nodes."""
     import sys
+
     sys.path.insert(0, str(ROOT / "pdfs" / "scripts"))
     from textutil import node_full_text
+
     lay, nodes, env = _run("ap_p0069")
-    groups = [g for g in env.get("groups", [])
-              if g.get("kind") == "figure-unit"]
+    groups = [g for g in env.get("groups", []) if g.get("kind") == "figure-unit"]
     assert not groups
     assert any("Figure 2.38" in node_full_text(n) for n in nodes)
     assert any("4.00 m/s" in node_full_text(n) for n in nodes)

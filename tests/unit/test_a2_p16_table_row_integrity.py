@@ -17,7 +17,6 @@ from learning_platform.pipeline.document.segment import (  # noqa: E402
     segment_page,
 )
 
-
 FIXTURE = "tests/unit/fixtures/pdfs/a2_p16.pdf"
 
 
@@ -36,9 +35,7 @@ def _extract():
 
 def _cell_text(cell: dict) -> str:
     return "".join(
-        str(part.get("text", ""))
-        for part in cell.get("content", [])
-        if isinstance(part, dict)
+        str(part.get("text", "")) for part in cell.get("content", []) if isinstance(part, dict)
     ).strip()
 
 
@@ -109,13 +106,11 @@ def test_dd_and_ff_retain_rows_and_source_line_ownership():
 def test_ee_and_graph_remain_present_on_the_multi_table_page():
     layout, nodes = _extract()
     ee = [
-        block for block in layout.blocks_in_order()
+        block
+        for block in layout.blocks_in_order()
         if block.kind == BlockKind.TABLE and abs(block.bbox[0] - 344.6) < 3.0
     ]
-    figures = [
-        node for node in nodes
-        if node.get("content", {}).get("type") == "figure"
-    ]
+    figures = [node for node in nodes if node.get("content", {}).get("type") == "figure"]
     assert len(ee) == 1
     assert (ee[0].table_rows, ee[0].table_cols) == (3, 3)
     assert len(figures) == 1
@@ -128,9 +123,7 @@ def test_tables_are_independent_even_when_page_grid_ids_are_reused():
     dd_rows = {int(line.grid_row) for line in dd.lines}
     ff_rows = {int(line.grid_row) for line in ff.lines}
     assert dd_rows & ff_rows
-    assert {id(line) for line in dd.lines}.isdisjoint(
-        {id(line) for line in ff.lines}
-    )
+    assert {id(line) for line in dd.lines}.isdisjoint({id(line) for line in ff.lines})
     assert dd.bbox[3] < ff.bbox[1]
 
 
@@ -162,12 +155,8 @@ def test_pre_row_requires_explicit_formation_evidence():
         [(10.0, 20.0), (20.0, 30.0)],
     )
     assert len(rows) == 2
-    header_text = "".join(
-        part["text"] for part in rows[0]["cells"][0]["content"]
-    )
-    data_text = "".join(
-        part["text"] for part in rows[1]["cells"][0]["content"]
-    )
+    header_text = "".join(part["text"] for part in rows[0]["cells"][0]["content"])
+    data_text = "".join(part["text"] for part in rows[1]["cells"][0]["content"])
     assert "Desired" not in header_text
     assert "Quantity" in header_text
     assert "value" in data_text

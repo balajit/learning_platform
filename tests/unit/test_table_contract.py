@@ -14,6 +14,7 @@
 - Provenance: every table node carries content.metadata.source in
   {lattice, rowonly, matrixed-group}.
 """
+
 import pytest
 
 pytestmark = pytest.mark.slow
@@ -54,8 +55,7 @@ def _nodes(name):
 
 
 def _names():
-    return sorted(os.path.basename(p)[:-4]
-                  for p in glob.glob(str(FIX / "*.pdf")))
+    return sorted(os.path.basename(p)[:-4] for p in glob.glob(str(FIX / "*.pdf")))
 
 
 def test_all_fixture_tables_validate():
@@ -82,8 +82,9 @@ def test_table_source_provenance():
             if n.get("content", {}).get("type") != "table":
                 continue
             src = n.get("content", {}).get("metadata", {}).get("source")
-            assert src in ("lattice", "rowonly", "matrixed-group"), \
+            assert src in ("lattice", "rowonly", "matrixed-group"), (
                 f"{name}: untagged table source {src!r}"
+            )
             seen.add(src)
     # NOTE: matrixed-group IS covered (t_quantities/a2_p03 ruled grid).
     assert "matrixed-group" in seen, "ruled-grid path lost"
@@ -96,6 +97,7 @@ def test_rowonly_matrixed_disjoint():
     # construction (matrixed-first + prose-only input + TABLE-skip
     # pull); this test fails loudly if rowonly-first ever returns.
     from learning_platform.pipeline.document.segment import segment_page as seg
+
     clear_furniture_cache()
     doc = fitz.open(str(FIX / "t_quantities.pdf"))
     try:
@@ -120,15 +122,17 @@ def test_figure_stays_separate_from_lattice():
     finally:
         doc.close()
     figs = [b for b in blocks if b.kind == BlockKind.FIGURE]
-    tabs = [b for b in blocks
-            if b.kind == BlockKind.TABLE
-            and not getattr(b, "rowonly_group", None)]
+    tabs = [
+        b for b in blocks if b.kind == BlockKind.TABLE and not getattr(b, "rowonly_group", None)
+    ]
     assert figs and len(tabs) >= 2
     for f in figs:
         for t in tabs:
-            assert (f.bbox[2] <= t.bbox[0] or f.bbox[0] >= t.bbox[2]
-                    or f.bbox[3] <= t.bbox[1] or f.bbox[1] >= t.bbox[3]), \
-                "figure overlaps lattice table"
+            assert (
+                f.bbox[2] <= t.bbox[0]
+                or f.bbox[0] >= t.bbox[2]
+                or f.bbox[3] <= t.bbox[1]
+                or f.bbox[1] >= t.bbox[3]
+            ), "figure overlaps lattice table"
     _, nodes = _nodes("t_planetary")
-    assert any(n.get("content", {}).get("type") == "figure"
-               for n in nodes), "figure node lost"
+    assert any(n.get("content", {}).get("type") == "figure" for n in nodes), "figure node lost"
