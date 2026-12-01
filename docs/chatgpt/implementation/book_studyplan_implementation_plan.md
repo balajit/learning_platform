@@ -1,6 +1,6 @@
 # Book and Study Plan Implementation Plan
 
-**Status:** Phase 3 BookAssembler alignment complete and qualified — Phase 4 API work remains not started
+**Status:** Phase 4 Study Plan read API complete and qualified — Phase 5 full qualification remains not started
 **Date:** 2026-12-01
 **Branch:** `feat/book_study_plan_imprvmnt`
 **Primary requirements:** `docs/chatgpt/designs/book_studyplan_requirements_design.md`
@@ -75,9 +75,9 @@ This plan does not merge the two representations, redesign LearningUnit itself, 
 | BSP-P3-01 | 3 | BOOK-003/004/005 | Reliable unit boundaries control Book structure before heuristic fallback | VERIFIED — boundary evidence drives node-level lesson/page and module/chapter grouping |
 | BSP-P3-02 | 3 | BOOK-008/009/010 | Matching records overlap, fallback, ambiguity, and null outcomes | VERIFIED — normalized overlap, low-coverage, competing ownership, order fallback, unresolved, and null diagnostics are emitted |
 | BSP-P3-03 | 3 | BOOK-006/007/011 | Fallback remains deterministic and required edge cases are tested | VERIFIED — configurable reliability floor and deterministic page-count/order fallback are covered |
-| BSP-P4-01 | 4 | API-001/004 | Existing Study Plan API fields and compatibility remain intact | NOT_STARTED |
-| BSP-P4-02 | 4 | API-002/003 | Objectives and prerequisites are returned as ordered arrays | NOT_STARTED |
-| BSP-P4-03 | 4 | API-005/006 | API ordering, empty values, missing metadata, and missing-plan behavior are tested | NOT_STARTED |
+| BSP-P4-01 | 4 | API-001/004 | Existing Study Plan API fields and compatibility remain intact | VERIFIED — fields are additive and existing response behavior remains covered |
+| BSP-P4-02 | 4 | API-002/003 | Objectives and prerequisites are returned as ordered arrays | VERIFIED — domain values map directly with UUID JSON serialization |
+| BSP-P4-03 | 4 | API-005/006 | API ordering, empty values, missing metadata, and missing-plan behavior are tested | VERIFIED — cached/repository compatibility and OpenAPI coverage pass |
 | BSP-P5-01 | 5 | PLAN-001–008 | Existing sequence behavior remains valid under the new eligibility/diagnostic contracts | NOT_STARTED |
 | BSP-P5-02 | 5 | ALL | Full unit, integration, persistence, migration, and API qualification passes | NOT_STARTED |
 | BSP-P5-03 | 5 | ALL | Documentation, evidence, and recommendation ledger are reconciled | NOT_STARTED |
@@ -248,30 +248,32 @@ This plan does not merge the two representations, redesign LearningUnit itself, 
 
 ### Tasks / todos
 
-- [ ] Add `learning_objectives: list[str]` to `LessonResponse`.
-- [ ] Add `prerequisites: list[UUID]` to `LessonResponse`.
-- [ ] Map domain values in `documents_read.py` without changing existing fields.
-- [ ] Serialize absent collections as `[]`.
-- [ ] Preserve stored objective and prerequisite order.
-- [ ] Ensure repository retrieval ordering is applied before route serialization.
-- [ ] Confirm OpenAPI schema and existing consumer compatibility.
-- [ ] Update route documentation only where necessary.
+- [x] Add `learning_objectives: list[str]` to `LessonResponse`.
+- [x] Add `prerequisites: list[UUID]` to `LessonResponse`.
+- [x] Map domain values in `documents_read.py` without changing existing fields.
+- [x] Serialize absent collections as `[]`.
+- [x] Preserve stored objective and prerequisite order.
+- [x] Ensure repository retrieval ordering is applied before route serialization and cached plans are ordered deterministically.
+- [x] Confirm OpenAPI schema and existing consumer compatibility.
+- [x] Update route documentation only where necessary; the existing description remains accurate.
 
 ### Required tests
 
-- [ ] Existing fields remain present.
-- [ ] Objectives are returned.
-- [ ] Prerequisites are returned with existing UUID representation.
-- [ ] Empty objectives serialize as `[]`.
-- [ ] Empty prerequisites serialize as `[]`.
-- [ ] Missing optional metadata does not fail the endpoint.
-- [ ] Lesson order is deterministic.
-- [ ] Missing-plan behavior remains compatible.
+- [x] Existing fields remain present.
+- [x] Objectives are returned.
+- [x] Prerequisites are returned with existing UUID representation.
+- [x] Empty objectives serialize as `[]`.
+- [x] Empty prerequisites serialize as `[]`.
+- [x] Missing optional metadata does not fail the endpoint.
+- [x] Lesson order is deterministic.
+- [x] Missing-plan behavior remains compatible, including cached missing plans.
 
 ### Phase 4 exit criteria
 
-- [ ] API-001 through API-006 are verified.
-- [ ] No breaking response-field removal or type change occurs.
+- [x] API-001 through API-006 are verified.
+- [x] No breaking response-field removal or type change occurs.
+
+**Phase 4 qualification evidence:** `32 passed, 1 warning` in the API population, including additive response compatibility, ordered objectives/prerequisites, empty-array serialization, cached ordering, missing-plan behavior, and OpenAPI schema assertions. No Phase 5 full qualification was included.
 
 ## 10. Phase 5 — Sequence behavior regression and qualification
 

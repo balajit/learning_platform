@@ -193,6 +193,8 @@ def _make_study_plan(_doc_id: UUID, unit: LearningUnit) -> StudyPlan:
         difficulty="basic",
         estimated_minutes=15,
         milestone_id=milestone_id,
+        learning_objectives=["Understand testing", "Apply testing"],
+        prerequisites=[uuid4(), uuid4()],
     )
     milestone = Milestone(
         id=milestone_id,
@@ -936,8 +938,74 @@ class TestStudyPlan:
         assert len(data["checkpoints"]) == 1
         assert data["lessons"][0]["lesson_type"] == "core"
         assert data["lessons"][0]["difficulty"] == "basic"
+        assert data["lessons"][0]["learning_objectives"] == [
+            "Understand testing",
+            "Apply testing",
+        ]
+        assert data["lessons"][0]["prerequisites"] == [
+            str(value) for value in result.study_plan.lessons[0].prerequisites
+        ]
         assert data["milestones"][0]["lesson_count"] == 1
         assert data["checkpoints"][0]["checkpoint_type"] == "self_test"
+
+    @pytest.mark.asyncio
+    async def test_study_plan_empty_metadata_serializes_as_empty_arrays(
+        self, app, _clear_cache: None
+    ) -> None:
+        doc_id = uuid4()
+        result = _make_pipeline_result(doc_id)
+        result.study_plan.lessons[0].learning_objectives = []
+        result.study_plan.lessons[0].prerequisites = []
+        pipeline_cache.set(str(doc_id), result)
+
+        app.dependency_overrides[get_session] = _mock_get_session
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            resp = await client.get(f"/lp/api/documents/{doc_id}/study-plan")
+
+        assert resp.status_code == 200
+        assert resp.json()["lessons"][0]["learning_objectives"] == []
+        assert resp.json()["lessons"][0]["prerequisites"] == []
+
+    @pytest.mark.asyncio
+    async def test_study_plan_openapi_includes_additive_metadata_fields(self, app) -> None:
+        schema = app.openapi()["components"]["schemas"]["LessonResponse"]
+
+        assert schema["properties"]["learning_objectives"]["type"] == "array"
+        assert schema["properties"]["prerequisites"]["type"] == "array"
+        assert "title" in schema["properties"]
+        assert "unit_id" in schema["properties"]
+
+    @pytest.mark.asyncio
+    async def test_study_plan_cached_lessons_are_ordered_deterministically(
+        self, app, _clear_cache: None
+    ) -> None:
+        doc_id = uuid4()
+        result = _make_pipeline_result(doc_id)
+        first = result.study_plan.lessons[0].model_copy(update={"order": 2, "title": "Second"})
+        second = result.study_plan.lessons[0].model_copy(update={"order": 1, "title": "First"})
+        result.study_plan.lessons = [first, second]
+        pipeline_cache.set(str(doc_id), result)
+
+        app.dependency_overrides[get_session] = _mock_get_session
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            resp = await client.get(f"/lp/api/documents/{doc_id}/study-plan")
+
+        assert resp.status_code == 200
+        assert [lesson["title"] for lesson in resp.json()["lessons"]] == [
+            "First",
+            "Second",
+        ]
+
+    @pytest.mark.asyncio
+    async def test_cached_missing_plan_returns_404(self, app, _clear_cache: None) -> None:
+        doc_id = uuid4()
+        pipeline_cache.set(str(doc_id), SimpleNamespace(study_plan=None))
+
+        app.dependency_overrides[get_session] = _mock_get_session
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            resp = await client.get(f"/lp/api/documents/{doc_id}/study-plan")
+
+        assert resp.status_code == 404
 
     @pytest.mark.asyncio
     async def test_study_plan_not_found_returns_404(self, app, _clear_cache: None) -> None:

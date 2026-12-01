@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from uuid import UUID
+from uuid import UUID  # noqa: TC003
 
 from pydantic import BaseModel, Field
 
@@ -136,6 +136,8 @@ class LessonResponse(BaseModel):
     difficulty: str = "basic"
     estimated_minutes: int = 0
     milestone_id: UUID | None = None
+    learning_objectives: list[str] = Field(default_factory=list)
+    prerequisites: list[UUID] = Field(default_factory=list)
 
 
 class MilestoneResponse(BaseModel):

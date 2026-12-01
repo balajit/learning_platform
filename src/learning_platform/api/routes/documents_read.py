@@ -4,15 +4,25 @@ from __future__ import annotations
 
 import os
 from typing import Any
-from uuid import UUID
+from uuid import UUID  # noqa: TC003
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession  # noqa: TC002
 
 from learning_platform.api.auth import get_current_user
 from learning_platform.api.deps import get_session
+from learning_platform.api.routes.documents_common import (
+    _has_figure_nodes,
+    authorize_persisted_document_owner,
+    build_tree_node,
+    get_concept_repository_class,
+    get_document_repository_class,
+    get_learning_unit_repository_class,
+    get_path_class,
+    get_study_plan_repository_class,
+)
 from learning_platform.api.schemas import (
     CheckpointResponse,
     ConceptGraphResponse,
@@ -28,17 +38,6 @@ from learning_platform.api.schemas import (
 )
 from learning_platform.cache import pipeline_cache
 from learning_platform.config import Settings, get_settings
-
-from learning_platform.api.routes.documents_common import (
-    _has_figure_nodes,
-    authorize_persisted_document_owner,
-    build_tree_node,
-    get_concept_repository_class,
-    get_document_repository_class,
-    get_learning_unit_repository_class,
-    get_path_class,
-    get_study_plan_repository_class,
-)
 
 router = APIRouter()
 
@@ -233,6 +232,16 @@ async def view_study_plan(
                 detail=f"No study plan found for document {doc_id}",
             )
 
+    if plan is None:
+        raise HTTPException(
+            status_code=404,
+            detail=f"No study plan found for document {doc_id}",
+        )
+
+    ordered_lessons = sorted(
+        plan.lessons, key=lambda lesson: (lesson.order, str(lesson.id))
+    )
+
     return StudyPlanResponse(
         doc_id=doc_id,
         title=plan.title,
@@ -250,8 +259,10 @@ async def view_study_plan(
                 difficulty=lesson.difficulty,
                 estimated_minutes=lesson.estimated_minutes,
                 milestone_id=lesson.milestone_id,
+                learning_objectives=lesson.learning_objectives,
+                prerequisites=lesson.prerequisites,
             )
-            for lesson in plan.lessons
+            for lesson in ordered_lessons
         ],
         milestones=[
             MilestoneResponse(
