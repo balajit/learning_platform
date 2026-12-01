@@ -3,7 +3,7 @@
 - **Date:** 2026-12-01
 - **Branch:** `feat/lp_content_model`
 - **Baseline scope:** Source-based development baseline using SQLAlchemy persistence metadata, the `alembic.lp` chain, an in-memory SQLite migration run, and automated tests. No physical database is an authoritative data source for this development task.
-- **Status:** Source/schema baseline captured; persisted row counts are not applicable, and cross-system course mapping evidence remains unavailable.
+- **Status:** Phase 0 complete within the authorized source/persistence scope; persisted row counts are not applicable because development has no authoritative physical database.
 
 ## Summary
 
@@ -24,7 +24,7 @@ The earlier read-only query reached the local `learning_platform_testing` fallba
 | In-memory Alembic upgrade | Pass, `lp009` | `env DATABASE_URL='sqlite+aiosqlite:///:memory:' uv run --no-sync alembic -c alembic.lp.ini upgrade head`; all revisions `lp001`–`lp009` applied to the ephemeral database. |
 | ORM persistence inventory | Pass, 39 mapped tables | `tests/unit/test_orm_models.py::TestBase.test_all_tables_registered` and `test_total_table_count` assert registered names and count. |
 | Persistent database head / row counts | Not applicable | Owner confirms there is no physical database for this development task. The earlier local fallback query is excluded as non-authoritative. |
-| PostgreSQL migration smoke test | Not run | The documented `scripts/migration_smoke_test.py` is absent from `scripts/`; in-memory SQLite upgrade does not qualify PostgreSQL behavior. |
+| PostgreSQL migration smoke test | Deferred / N/A for current Phase 0 | Owner confirmed there is no physical development database and directed use of the persistence layer and Alembic. The documented `scripts/migration_smoke_test.py` is absent; PostgreSQL qualification remains an environment-specific deployment gate. |
 
 No persistent schema or application data was changed. The in-memory upgrade qualifies migration execution on SQLite only.
 
@@ -71,12 +71,26 @@ uv run --no-sync pytest tests/unit/test_lp_migration_chain.py tests/unit/test_ap
 
 `tests/unit/test_api.py` covers existing document upload/process/read/export, units, concepts, StudyPlan serialization and course listing. The tests verify additive StudyPlan objectives/prerequisites, empty-array defaults, deterministic ordering, and missing-plan behavior. This is an automated regression baseline, not a capture of live consumer traffic or production response fixtures.
 
+The existing endpoint assertions are accepted as the current Phase 0 compatibility evidence. No separate live-response fixture capture is applicable without a physical service/database environment.
+
+Additional completion verification on 2026-12-01:
+
+```text
+uv run --no-sync ruff check src tests scripts alembic.lp
+All checks passed!
+
+uv run --no-sync pytest -q ../master-it-backend/src/tests/test_courses.py -k 'course_id_to_uuid or create_lp_course_writes_both_rows'
+2 passed, 16 deselected, 4 warnings in 1.86s
+```
+
+`uv run --no-sync mypy src` was also executed. It exited 1 with pre-existing repository-wide typing errors in unrelated modules including `plugins/base.py`, `pipeline/document/profile.py`, `analytics.py`, `inferred_grid.py`, `problem_graph.py`, and `table_contracts.py`. No Phase 0 documentation or persistence-layer change caused or repaired those errors; they remain an open repository quality item.
+
 ## Findings, risks, and unresolved items
 
 1. **No persistent data baseline:** row counts and data-integrity findings cannot be produced in a development environment without an authoritative database; do not treat the earlier local test endpoint as the application's data source.
 2. **Course identity contract:** the existing deterministic int-to-UUID bridge is source-verified; existing host tests assert representative IDs, but were not run here. LP does not persist its namespace/external ID. Preserve derived UUIDs and backfill explicit mapping metadata; there are no physical rows to audit in this development scope.
 3. **Flashcard schema compatibility:** `lp_flashcards.student_id` is migration-defined and absent from the LP ORM/API, but the host backend retains a legacy ORM mapping for the same table. No operational call sites were found beyond registration/export, and active user-owned flashcards use a separate table. The owner-directed column-removal decision is documented in `docs/chatgpt/architecture/content-model-technical-architecture.md:163`; reconcile schema checks/readers before applying it. Implementation remains out of scope.
-4. **PostgreSQL migration qualification:** in-memory SQLite upgrade passed, but PostgreSQL behavior was not tested. The documented smoke-test script is absent.
+4. **PostgreSQL migration qualification:** in-memory SQLite upgrade passed. PostgreSQL behavior and the absent smoke-test script remain deferred to an environment-specific deployment gate, outside this database-free Phase 0 closure.
 5. **Compatibility surface:** JSON relationship fields have multiple active code readers/writers; normalization must remain additive until each path is adapted and verified.
 
 ## Proposed Phase 1 plan
@@ -90,5 +104,8 @@ After the owner accepts this baseline, Phase 1 should introduce an explicit name
 - ORM metadata: 39 LP tables registered and asserted by tests.
 - Persisted row counts and orphan audits: N/A; no authoritative physical database in this development task.
 - Regression command above: 176 passed, 1 warning.
+- Ruff: passed for `src`, `tests`, `scripts`, and `alembic.lp`.
+- Sibling course-contract tests: 2 passed, 16 deselected, 4 warnings.
+- Mypy: failed on pre-existing unrelated repository typing errors; not a Phase 0 content-model acceptance criterion and remains open in the recommendations ledger.
 - Persistent data/schema mutation: none; migration DDL ran only in ephemeral SQLite memory.
-- Overall Phase 0 status: **PARTIAL**. The persistence/Alembic source baseline and current course-ID derivation are recorded; persistent row counts are N/A, and PostgreSQL migration qualification was not run.
+- Overall Phase 0 status: **COMPLETE within authorized scope**. The persistence/Alembic source baseline, source-level relationship audit, host course-ID derivation, cross-repository flashcard compatibility review, endpoint regression evidence, and no-mutation boundary are verified. PostgreSQL qualification is explicitly deferred as an environment-specific gate.

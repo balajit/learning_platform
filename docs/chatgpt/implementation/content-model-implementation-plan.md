@@ -36,15 +36,18 @@ Acceptance:
 - [x] Baseline report committed with row counts/orphan counts marked N/A where no physical database exists, plus source findings and unresolved mappings.
 - [x] No persistent data or schema mutation performed by the inventory.
 
-### Execution evidence (2026-12-01) — PARTIAL
+### Execution evidence (2026-12-01) — COMPLETE within authorized scope
 
 - The static migration check passed at `lp009`; an ephemeral SQLite Alembic upgrade applied `lp001` through `lp009`. No physical database is an authoritative data source for this development task.
 - SQLAlchemy persistence metadata registers 39 LP ORM tables. The migration-only legacy schemas, including `lp_flashcards`, are recorded in `docs/chatgpt/implementation/content-model-baseline-20261201.md`.
-- Persisted row counts and live orphan/duplicate counts are N/A. The earlier query against the local PostgreSQL fallback endpoint is explicitly excluded as non-authoritative; no writes were performed.
+- Persisted row counts and live orphan/duplicate counts are N/A by owner-approved development-environment disposition. The earlier query against the local PostgreSQL fallback endpoint is explicitly excluded as non-authoritative; no writes were performed.
 - Static inspection identified active legacy JSON readers/writers and the host course's deterministic integer-to-UUID compatibility mapping. Regression command/results, schema inventory, and the absence of persisted mapping rows are recorded in the baseline report.
 - Targeted baseline command: `uv run --no-sync pytest tests/unit/test_lp_migration_chain.py tests/unit/test_api.py tests/unit/test_repositories.py tests/unit/test_orm_models.py tests/unit/test_sequence_builder.py tests/unit/test_book_assembler_boundaries.py tests/unit/test_book_studyplan_integrity.py` — 176 passed, 1 warning.
-- Still outstanding: PostgreSQL migration qualification before deployment; endpoint fixture capture beyond existing test assertions. The legacy backend ORM mapping for `lp_flashcards` has no operational source call sites found beyond registration/export, but must be reconciled before the owner-directed column migration is applied.
-- No persistent application data or schema was changed; DDL ran only in ephemeral SQLite memory. Phase 0 remains partial; Phase 1 has not started.
+- Completion verification: `uv run --no-sync ruff check src tests scripts alembic.lp` passed; targeted sibling course-contract tests passed 2 with 16 deselected and 4 warnings; `uv run --no-sync mypy src` failed on pre-existing unrelated repository typing errors and remains tracked separately.
+- Existing endpoint assertions are accepted as the compatibility evidence; separate live fixtures are N/A without a physical service/database environment.
+- PostgreSQL migration qualification and the absent standalone smoke-test script are deferred to an environment-specific deployment gate, not required for this database-free Phase 0 closure.
+- The legacy backend ORM mapping for `lp_flashcards` has no operational source call sites found beyond registration/export, but must be reconciled before the owner-directed column migration is applied.
+- No persistent application data or schema was changed; DDL ran only in ephemeral SQLite memory. Phase 0 is complete within authorized scope; Phase 1 has not started.
 
 ## Phase 1 — Course identity and ownership boundary
 
