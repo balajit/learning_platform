@@ -1,9 +1,9 @@
 # Content Model Phase 0 — Baseline and Inventory
 
-**Date:** 2026-12-01  
-**Branch:** `feat/lp_content_model`  
-**Baseline scope:** local PostgreSQL database `learning_platform_testing` on `localhost:5433`, as selected by the repository's Alembic fallback configuration.  
-**Status:** Partial baseline; this empty local test database does not establish the state of any populated/shared environment.
+- **Date:** 2026-12-01
+- **Branch:** `feat/lp_content_model`
+- **Baseline scope:** Local PostgreSQL database `learning_platform_testing` on `localhost:5433`, as selected by the repository's Alembic fallback configuration.
+- **Status:** Partial baseline; this empty local test database does not establish the state of any populated/shared environment.
 
 ## Summary
 
