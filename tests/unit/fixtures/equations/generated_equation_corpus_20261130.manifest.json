@@ -1,0 +1,21 @@
+{
+  "schema_version": "categorized-equation-corpus-v1",
+  "generator": "scripts/generate_equation_corpus.py",
+  "source_fixture_directory": "tests/unit/fixtures/pdfs/m6_source_pages_20261130",
+  "source_page_count": 247,
+  "record_source_count": 211,
+  "record_count": 1601,
+  "kind_counts": {
+    "calculus": 38,
+    "equality_or_relation": 523,
+    "fraction": 8,
+    "inequality": 25,
+    "reaction": 6,
+    "symbolic_expression": 963,
+    "trigonometric": 26,
+    "vector": 12
+  },
+  "sha256": "eaab60c69d14ffd381f98a666ae3cb7503b978d12744bca0fe43a96ba1ebb0ce",
+  "historical_fixture_untouched": true,
+  "external_source_paths": false
+}

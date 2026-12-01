@@ -510,3 +510,7 @@ Canonical reload assertions now compare scientific metadata and problem graphs s
 ## 2026-11-30 — Repository-local M6 corpus and generator reconstruction
 
 All 247 source PDFs were identified by file signature, and one deterministic equation-bearing page per source was copied into `tests/unit/fixtures/pdfs/m6_source_pages_20261130/` with anonymized local IDs. `scripts/prepare_m6_local_fixture.py` and `scripts/regenerate_m6_local_fixture.py` provide a repository-local workflow. The reconstructed generator produced 2,443 candidate records versus the historical 1,986 records, so the historical fixture was not replaced and EQ-R23 remains OPEN/BLOCKED pending algorithm reconciliation.
+
+## 2026-11-30 — Categorized replacement equation corpus
+
+The historical M6 qualification remains dropped and its 1,986-record fixture remains unchanged. A separate generator, `scripts/generate_equation_corpus.py`, scans the committed 247 local page fixtures and emits 1,601 records from 211 candidate-bearing pages across eight categories: calculus, equality/relation, fraction, inequality, reaction, symbolic expression, trigonometric, and vector. Local source/page/line provenance and exact regeneration are tested in `tests/unit/test_generated_equation_corpus.py`.
