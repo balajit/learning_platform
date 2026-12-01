@@ -1,0 +1,3 @@
+# Gate 3 — Tables and structural ambiguity
+
+Canonical structure: Table -> TableRow -> TableCell -> recursively nested block content. Native topology stays adapter-owned. No occupancy-only row deletion; no semantic inference from row position/sparsity alone; stable source identity for every line/cell; geometry is not ownership proof; repeated text is not a dedup key; ambiguous ownership remains unresolved; no synthetic ordinary-flow assignment. pre_row is narrowly formation-qualified, not a generic two-tier header rule. Nested/cross-page/shaded/no-stroke/scanned tables need independent fixtures.
