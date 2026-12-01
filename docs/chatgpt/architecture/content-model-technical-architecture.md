@@ -4,7 +4,7 @@
 **Status:** Proposed target architecture for coding-agent implementation planning.  
 **Runtime:** Existing FastAPI / Pydantic v2 / SQLAlchemy / Alembic LP service.  
 **Database:** Existing LP database and `alembic.lp` chain.  
-**Main-backend boundary:** student/user identity, enrollment, attempts, progress and personalization remain in `master-it-backend`.
+**Service boundary:** LP is an LP-owned backend-to-backend service. `lp_courses` and reusable content are canonical LP entities. Student/user identity, enrollment, attempts, progress and personalization remain in the separate host backend; LP does not point to or depend on that backend's database or domain model.
 
 ## 1. Architectural decisions
 
@@ -23,7 +23,7 @@
 
 ```mermaid
 flowchart TD
-  MB[Master-it backend] -->|JWT and external course ID| API[LP FastAPI]
+  MB[Host backend] -->|backend-to-backend content requests| API[LP FastAPI]
   UI[Admin / authoring UI] --> API
   API --> AUTH[JWT + content authorization]
   AUTH --> APP[Content application services]
@@ -41,7 +41,7 @@ flowchart TD
   OBJ --> DB
   ACT --> DB
   PROJ --> DB
-  MB -->|learner attempts, progress, mastery| MBDB[(Main backend DB)]
+  MB -->|learner state remains host-owned| MBDB[(Host backend DB)]
 ```
 
 ### 2.1 Layer responsibilities
@@ -53,7 +53,7 @@ flowchart TD
 | Domain | Existing `models/document.py`, `learning_unit.py`, `concept.py`, `book.py`, `sequence.py`; new `objective.py`, `activity.py` | Typed domain objects and invariants |
 | Persistence | Existing repositories plus `document_revision`, `objective`, `activity` repositories | SQLAlchemy persistence, association queries, transactions |
 | Pipeline | Existing `pipeline/document`, stages, BookAssembler, SequenceBuilder | Extract/normalize/enrich/build projections |
-| Integration | JWT claim parser; external course mapping | Validate main-backend identity token; map external course IDs |
+| Integration | JWT claim parser; external course mapping | Authenticate backend-to-backend requests and map opaque external course references; do not query or depend on host-backend persistence |
 | Presentation | Existing mappers | Build student-safe content projections; never include private answer keys |
 
 Dependency direction: API → application → domain/repository interfaces. Pipeline stages produce domain objects and call application/repository ports; domain modules do not import FastAPI or SQLAlchemy.
@@ -72,15 +72,15 @@ Dependency direction: API → application → domain/repository interfaces. Pipe
 - **Book:** presentation projection generated from a revision.
 - **StudyPlan:** sequence projection generated from units and prerequisite graph.
 
-All cross-aggregate references use UUIDs. Database FKs are required for same-database relationships. References to the main backend use an explicit external identifier and no cross-service FK.
+All cross-aggregate references use UUIDs. Database FKs are required for same-database relationships. Cross-service course references use explicit opaque external identifiers and no cross-service FK; LP does not resolve host-backend records.
 
 ### 3.2 Course identity
 
-Main backend currently uses integer `courses.id`; LP uses UUID `lp_courses.id`. Do not cast or reinterpret one as the other.
+The host backend currently uses integer `courses.id`; LP uses UUID `lp_courses.id`. These are distinct service identities. Do not cast or reinterpret one as the other.
 
 Proposed LP columns:
 - `lp_courses.id UUID`: LP primary key.
-- `lp_courses.external_system VARCHAR(64)`: identity namespace, e.g. `master-it-backend`.
+- `lp_courses.external_system VARCHAR(64)`: identity namespace for the integrating backend system.
 - `lp_courses.external_course_id VARCHAR(128)`: external course identifier, e.g. stringified integer ID.
 - Unique constraint on (`external_system`, `external_course_id`).
 - Keep `owner_id` temporarily for compatibility; introduce `owner_sub` as the stable JWT subject for content ownership. Do not treat owner as a learner profile.
@@ -158,7 +158,7 @@ Do not add LP tables/columns for:
 - FSRS state, due dates or review history,
 - personalized recommendation history.
 
-The main backend may refer to LP content using UUIDs and receive content DTOs. LP does not own the learner records.
+The integrating backend may refer to LP content using UUIDs and receive content DTOs. LP does not own learner records and does not point back to or query the integrating backend's learner database.
 
 **Owner-directed legacy schema decision:** `lp_flashcards` remains an LP-owned table, but its existing `student_id` column is to be removed in a new forward Alembic migration. Do not edit the historical `lp001` migration. Include a code comment in the new migration documenting this decision. Before applying the migration, inventory existing `student_id` values and readers and record the data-loss and downgrade/recovery implications. This decision applies only to `student_id`; it does not authorize removing `lp_flashcards` or changing its other columns.
 
@@ -196,7 +196,7 @@ erDiagram
 
 Base path: `/lp/api`. Existing document routes remain at `/lp/api/documents`.
 
-- Authentication: `Authorization: Bearer <main-backend JWT>`; LP validates the existing HS256 token contract.
+- Authentication: backend-to-backend authorization using the existing signed-token contract; LP validates the presented token without querying the integrating backend.
 - Identity: use `sub` as stable principal when present; retain legacy `id` fallback only where existing compatibility requires it.
 - LP resource IDs: UUID strings.
 - External course IDs: opaque strings plus namespace; do not assume UUID.
@@ -621,17 +621,17 @@ Use additive, backfill-first migrations. Do not alter legacy behavior in one ste
 - API tests: contract schemas, status codes, pagination, student-safe answer-key exclusion.
 - Migration tests: upgrade from current LP head, backfill correctness, FK integrity, SQLite/PostgreSQL behavior.
 - Compatibility tests: existing document tree/units/concepts/StudyPlan endpoints and pipeline output.
-- Integration test: main backend course external ID resolves to LP course without cross-service student lookup.
+- Integration test: an integrating backend's opaque course reference resolves to the LP course contract without any host-backend persistence lookup.
 
 ## 14. Open design decisions requiring owner confirmation
 
 The following are intentionally surfaced rather than silently assumed:
-1. Can a single LP course be mapped to exactly one main-backend course, or must LP support multiple external course aliases?
+1. Can a single LP course be mapped to exactly one integrating-system course reference, or must LP support multiple external aliases?
 2. Can a LearningUnit be reused across multiple course curricula, or should curriculum membership be the only reuse mechanism?
 3. Are documents allowed to be shared across courses and owners?
 4. Should objective/concept identities be revision-scoped or stable across document revisions with explicit supersession?
 5. Should one active Book/StudyPlan exist per document or per document revision?
 6. Which activity types are authorable by humans in the first release versus pipeline-generated only?
-7. Does LP need a public/student-safe content API directly, or will the main backend proxy all student-facing reads?
+7. Does LP need a public/student-safe content API directly, or will an integrating backend proxy all student-facing reads?
 
-Until confirmed, the implementation should use the conservative defaults in the requirements: one external course mapping per namespace, revision-scoped extraction artifacts, stable unit UUIDs within a revision, and the main backend as the student-facing orchestration boundary.
+Until confirmed, the implementation should use the conservative defaults in the requirements: one external course mapping per namespace, revision-scoped extraction artifacts, stable unit UUIDs within a revision, and an integrating backend as the optional student-facing orchestration boundary. LP remains backend-to-backend and does not depend on that backend's persistence.

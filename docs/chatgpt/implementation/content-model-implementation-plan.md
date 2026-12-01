@@ -16,8 +16,8 @@
 
 - Learning Platform: reusable course content, source documents/revisions, canonical nodes, learning units, objectives, concepts, learning activity definitions, Book and StudyPlan projections.
 - Master-it backend: user/student profiles, course enrollment, learner attempts/submissions, grades, progress, mastery state, notes, personalized flashcards and FSRS scheduling.
-- LP validates main-backend JWTs and uses the principal for content authorization. LP does not create student records.
-- LP course UUID and main-backend integer course ID are distinct. Use explicit external mapping.
+- LP authenticates backend-to-backend requests using the signed-token contract and authorizes content locally; it does not query or depend on host-backend persistence.
+- LP course UUID and integrating-system course IDs are distinct. Preserve the deterministic compatibility bridge while adding explicit external mapping metadata.
 
 ## Phase 0 — Baseline and data inventory
 
@@ -56,7 +56,7 @@ Tasks:
 - [ ] Add stable content-owner subject field where required; retain `owner_id` compatibility.
 - [ ] Implement create/get/update course and external mapping repository/service.
 - [ ] Validate course external mapping uniqueness.
-- [ ] Keep learner enrollment and permissions decisions in main backend; LP only validates signed claims and content edit rights.
+- [ ] Keep learner enrollment and permissions decisions in the host backend; LP authorizes its own content operations from the presented backend-to-backend claims without querying host persistence.
 - [ ] Document legacy backend learning tables as migration/cleanup work outside this content-model increment.
 
 Acceptance:

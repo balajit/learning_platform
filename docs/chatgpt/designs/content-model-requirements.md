@@ -5,6 +5,8 @@
 **Owner:** `learning_platform`  
 **Learner-state owner:** `master-it-backend`
 
+**Service topology:** Learning Platform is an LP-owned backend-to-backend service. `lp_courses` is an LP-owned canonical entity. References to the host backend are integration metadata only; LP does not point to, query, or depend on host-backend persistence.
+
 ## 1. Objective
 
 Evolve the existing Learning Platform content model into a consistent, versionable, authorable and API-accessible representation of educational content. Preserve the existing document-processing pipeline and current Book/StudyPlan responsibilities while removing ambiguous identity and relationship contracts.
@@ -37,7 +39,7 @@ Evolve the existing Learning Platform content model into a consistent, versionab
 
 | Entity | Definition | Canonical responsibility |
 |---|---|---|
-| LP Course | LP-side content container mapped to a main-backend course | Organize learning content |
+| LP Course | LP-owned content container with optional external integration reference | Organize learning content |
 | BookShelf | Optional named grouping of source documents within an LP course | Organize source material |
 | Source Document | Uploaded/imported file and source metadata | Record origin |
 | Document Revision | Immutable result of parsing/enrichment for a source document | Preserve versioned canonical content |
@@ -62,7 +64,7 @@ Priority: **M** = Must for first usable content-model increment; **S** = Should;
 | ID | Priority | Requirement |
 |---|---|---|
 | CM-001 | M | LP shall maintain a UUID LP Course identity. |
-| CM-002 | M | LP shall store the corresponding main-backend course identifier as an external identifier; it shall not assume that integer backend IDs equal LP UUIDs. |
+| CM-002 | M | LP may store an opaque integrating-system course identifier as external metadata; it shall not assume that an external integer ID equals the LP UUID or require a host-backend lookup. |
 | CM-003 | M | External course mapping shall be unique within the configured identity provider/system. |
 | CM-004 | M | Course content shall be composed from ordered LearningUnits and source documents. |
 | CM-005 | M | A source document may be associated with a course through a shelf or direct course-content association, without copying the source document. |
@@ -155,8 +157,8 @@ Priority: **M** = Must for first usable content-model increment; **S** = Should;
 
 | ID | Priority | Requirement |
 |---|---|---|
-| CM-080 | M | APIs shall use UUIDs for LP resource identities and explicit external IDs for main-backend references. |
-| CM-081 | M | All content APIs shall authenticate using the existing main-backend JWT contract. |
+| CM-080 | M | APIs shall use UUIDs for LP resource identities and explicit opaque external IDs for integrating-system references. |
+| CM-081 | M | All content APIs shall authenticate backend-to-backend requests using the existing signed-token contract. |
 | CM-082 | M | LP shall authorize content ownership/edit rights using the authenticated principal and course/document ownership; no learner profile lookup is required. |
 | CM-083 | M | Student-facing content responses shall omit answer keys and private authoring metadata. |
 | CM-084 | M | Write APIs shall support optimistic concurrency via ETag/version or an explicit expected revision. |
