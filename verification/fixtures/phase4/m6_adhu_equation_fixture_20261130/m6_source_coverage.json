@@ -1,0 +1,1484 @@
+[
+  {
+    "source_id": "m6-source-0001",
+    "fixture": "source_0001_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0002",
+    "fixture": "source_0002_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0003",
+    "fixture": "source_0003_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0004",
+    "fixture": "source_0004_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0005",
+    "fixture": "source_0005_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0006",
+    "fixture": "source_0006_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0007",
+    "fixture": "source_0007_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0008",
+    "fixture": "source_0008_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0009",
+    "fixture": "source_0009_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0010",
+    "fixture": "source_0010_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0011",
+    "fixture": "source_0011_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0012",
+    "fixture": "source_0012_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0013",
+    "fixture": "source_0013_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0014",
+    "fixture": "source_0014_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0015",
+    "fixture": "source_0015_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0016",
+    "fixture": "source_0016_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0017",
+    "fixture": "source_0017_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0018",
+    "fixture": "source_0018_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0019",
+    "fixture": "source_0019_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0020",
+    "fixture": "source_0020_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0021",
+    "fixture": "source_0021_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0022",
+    "fixture": "source_0022_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0023",
+    "fixture": "source_0023_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0024",
+    "fixture": "source_0024_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0025",
+    "fixture": "source_0025_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0026",
+    "fixture": "source_0026_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0027",
+    "fixture": "source_0027_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0028",
+    "fixture": "source_0028_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0029",
+    "fixture": "source_0029_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0030",
+    "fixture": "source_0030_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0031",
+    "fixture": "source_0031_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0032",
+    "fixture": "source_0032_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0033",
+    "fixture": "source_0033_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0034",
+    "fixture": "source_0034_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0035",
+    "fixture": "source_0035_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0036",
+    "fixture": "source_0036_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0037",
+    "fixture": "source_0037_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0038",
+    "fixture": "source_0038_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0039",
+    "fixture": "source_0039_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0040",
+    "fixture": "source_0040_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0041",
+    "fixture": "source_0041_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0042",
+    "fixture": "source_0042_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0043",
+    "fixture": "source_0043_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0044",
+    "fixture": "source_0044_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0045",
+    "fixture": "source_0045_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0046",
+    "fixture": "source_0046_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0047",
+    "fixture": "source_0047_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0048",
+    "fixture": "source_0048_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0049",
+    "fixture": "source_0049_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0050",
+    "fixture": "source_0050_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0051",
+    "fixture": "source_0051_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0052",
+    "fixture": "source_0052_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0053",
+    "fixture": "source_0053_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0054",
+    "fixture": "source_0054_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0055",
+    "fixture": "source_0055_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0056",
+    "fixture": "source_0056_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0057",
+    "fixture": "source_0057_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0058",
+    "fixture": "source_0058_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0059",
+    "fixture": "source_0059_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0060",
+    "fixture": "source_0060_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0061",
+    "fixture": "source_0061_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0062",
+    "fixture": "source_0062_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0063",
+    "fixture": "source_0063_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0064",
+    "fixture": "source_0064_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0065",
+    "fixture": "source_0065_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0066",
+    "fixture": "source_0066_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0067",
+    "fixture": "source_0067_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0068",
+    "fixture": "source_0068_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0069",
+    "fixture": "source_0069_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0070",
+    "fixture": "source_0070_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0071",
+    "fixture": "source_0071_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0072",
+    "fixture": "source_0072_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0073",
+    "fixture": "source_0073_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0074",
+    "fixture": "source_0074_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0075",
+    "fixture": "source_0075_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0076",
+    "fixture": "source_0076_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0077",
+    "fixture": "source_0077_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0078",
+    "fixture": "source_0078_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0079",
+    "fixture": "source_0079_page_0002.pdf",
+    "page_number": 2,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0080",
+    "fixture": "source_0080_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0081",
+    "fixture": "source_0081_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0082",
+    "fixture": "source_0082_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0083",
+    "fixture": "source_0083_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0084",
+    "fixture": "source_0084_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0085",
+    "fixture": "source_0085_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0086",
+    "fixture": "source_0086_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0087",
+    "fixture": "source_0087_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0088",
+    "fixture": "source_0088_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0089",
+    "fixture": "source_0089_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0090",
+    "fixture": "source_0090_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0091",
+    "fixture": "source_0091_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0092",
+    "fixture": "source_0092_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0093",
+    "fixture": "source_0093_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0094",
+    "fixture": "source_0094_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0095",
+    "fixture": "source_0095_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0096",
+    "fixture": "source_0096_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0097",
+    "fixture": "source_0097_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0098",
+    "fixture": "source_0098_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0099",
+    "fixture": "source_0099_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0100",
+    "fixture": "source_0100_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0101",
+    "fixture": "source_0101_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0102",
+    "fixture": "source_0102_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0103",
+    "fixture": "source_0103_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0104",
+    "fixture": "source_0104_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0105",
+    "fixture": "source_0105_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0106",
+    "fixture": "source_0106_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0107",
+    "fixture": "source_0107_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0108",
+    "fixture": "source_0108_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0109",
+    "fixture": "source_0109_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0110",
+    "fixture": "source_0110_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0111",
+    "fixture": "source_0111_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0112",
+    "fixture": "source_0112_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0113",
+    "fixture": "source_0113_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0114",
+    "fixture": "source_0114_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0115",
+    "fixture": "source_0115_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0116",
+    "fixture": "source_0116_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0117",
+    "fixture": "source_0117_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0118",
+    "fixture": "source_0118_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0119",
+    "fixture": "source_0119_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0120",
+    "fixture": "source_0120_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0121",
+    "fixture": "source_0121_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0122",
+    "fixture": "source_0122_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0123",
+    "fixture": "source_0123_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0124",
+    "fixture": "source_0124_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0125",
+    "fixture": "source_0125_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0126",
+    "fixture": "source_0126_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0127",
+    "fixture": "source_0127_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0128",
+    "fixture": "source_0128_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0129",
+    "fixture": "source_0129_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0130",
+    "fixture": "source_0130_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0131",
+    "fixture": "source_0131_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0132",
+    "fixture": "source_0132_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0133",
+    "fixture": "source_0133_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0134",
+    "fixture": "source_0134_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0135",
+    "fixture": "source_0135_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0136",
+    "fixture": "source_0136_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0137",
+    "fixture": "source_0137_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0138",
+    "fixture": "source_0138_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0139",
+    "fixture": "source_0139_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0140",
+    "fixture": "source_0140_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0141",
+    "fixture": "source_0141_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0142",
+    "fixture": "source_0142_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0143",
+    "fixture": "source_0143_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0144",
+    "fixture": "source_0144_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0145",
+    "fixture": "source_0145_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0146",
+    "fixture": "source_0146_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0147",
+    "fixture": "source_0147_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0148",
+    "fixture": "source_0148_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0149",
+    "fixture": "source_0149_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0150",
+    "fixture": "source_0150_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0151",
+    "fixture": "source_0151_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0152",
+    "fixture": "source_0152_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0153",
+    "fixture": "source_0153_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0154",
+    "fixture": "source_0154_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0155",
+    "fixture": "source_0155_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0156",
+    "fixture": "source_0156_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0157",
+    "fixture": "source_0157_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0158",
+    "fixture": "source_0158_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0159",
+    "fixture": "source_0159_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0160",
+    "fixture": "source_0160_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0161",
+    "fixture": "source_0161_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0162",
+    "fixture": "source_0162_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0163",
+    "fixture": "source_0163_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0164",
+    "fixture": "source_0164_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0165",
+    "fixture": "source_0165_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0166",
+    "fixture": "source_0166_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0167",
+    "fixture": "source_0167_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0168",
+    "fixture": "source_0168_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0169",
+    "fixture": "source_0169_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0170",
+    "fixture": "source_0170_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0171",
+    "fixture": "source_0171_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0172",
+    "fixture": "source_0172_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0173",
+    "fixture": "source_0173_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0174",
+    "fixture": "source_0174_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0175",
+    "fixture": "source_0175_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0176",
+    "fixture": "source_0176_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0177",
+    "fixture": "source_0177_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0178",
+    "fixture": "source_0178_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0179",
+    "fixture": "source_0179_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0180",
+    "fixture": "source_0180_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0181",
+    "fixture": "source_0181_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0182",
+    "fixture": "source_0182_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0183",
+    "fixture": "source_0183_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0184",
+    "fixture": "source_0184_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0185",
+    "fixture": "source_0185_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0186",
+    "fixture": "source_0186_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0187",
+    "fixture": "source_0187_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0188",
+    "fixture": "source_0188_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0189",
+    "fixture": "source_0189_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0190",
+    "fixture": "source_0190_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0191",
+    "fixture": "source_0191_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0192",
+    "fixture": "source_0192_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0193",
+    "fixture": "source_0193_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0194",
+    "fixture": "source_0194_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0195",
+    "fixture": "source_0195_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0196",
+    "fixture": "source_0196_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0197",
+    "fixture": "source_0197_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0198",
+    "fixture": "source_0198_page_0002.pdf",
+    "page_number": 2,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0199",
+    "fixture": "source_0199_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0200",
+    "fixture": "source_0200_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0201",
+    "fixture": "source_0201_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0202",
+    "fixture": "source_0202_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0203",
+    "fixture": "source_0203_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0204",
+    "fixture": "source_0204_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0205",
+    "fixture": "source_0205_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0206",
+    "fixture": "source_0206_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0207",
+    "fixture": "source_0207_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0208",
+    "fixture": "source_0208_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0209",
+    "fixture": "source_0209_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0210",
+    "fixture": "source_0210_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0211",
+    "fixture": "source_0211_page_0002.pdf",
+    "page_number": 2,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0212",
+    "fixture": "source_0212_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0213",
+    "fixture": "source_0213_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0214",
+    "fixture": "source_0214_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0215",
+    "fixture": "source_0215_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0216",
+    "fixture": "source_0216_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0217",
+    "fixture": "source_0217_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0218",
+    "fixture": "source_0218_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0219",
+    "fixture": "source_0219_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0220",
+    "fixture": "source_0220_page_0003.pdf",
+    "page_number": 3,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0221",
+    "fixture": "source_0221_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0222",
+    "fixture": "source_0222_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0223",
+    "fixture": "source_0223_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0224",
+    "fixture": "source_0224_page_0002.pdf",
+    "page_number": 2,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0225",
+    "fixture": "source_0225_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0226",
+    "fixture": "source_0226_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0227",
+    "fixture": "source_0227_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0228",
+    "fixture": "source_0228_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0229",
+    "fixture": "source_0229_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0230",
+    "fixture": "source_0230_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0231",
+    "fixture": "source_0231_page_0002.pdf",
+    "page_number": 2,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0232",
+    "fixture": "source_0232_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0233",
+    "fixture": "source_0233_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0234",
+    "fixture": "source_0234_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0235",
+    "fixture": "source_0235_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0236",
+    "fixture": "source_0236_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0237",
+    "fixture": "source_0237_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0238",
+    "fixture": "source_0238_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0239",
+    "fixture": "source_0239_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0240",
+    "fixture": "source_0240_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0241",
+    "fixture": "source_0241_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0242",
+    "fixture": "source_0242_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0243",
+    "fixture": "source_0243_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0244",
+    "fixture": "source_0244_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0245",
+    "fixture": "source_0245_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0246",
+    "fixture": "source_0246_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  },
+  {
+    "source_id": "m6-source-0247",
+    "fixture": "source_0247_page_0001.pdf",
+    "page_number": 1,
+    "status": "processed"
+  }
+]

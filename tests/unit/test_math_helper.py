@@ -38,7 +38,7 @@ def tk(text, x0, y0=100.0, x1=None, y1=112.0, size=10.0, role="none",
 def test_tokenize_splits_relations_and_parens():
     toks = tokenize([{"text": "K=(mv)", "bbox": (0, 100, 80, 112), "size": 10.0}])
     assert [t.text for t in toks] == ["K", "=", "(", "mv", ")"]
-    assert toks[0].role_kind == "operand"
+    assert toks[0].role_kind == "unit"
     assert toks[1].role_kind == "relation"
     assert toks[2].role_kind == "paren"
 

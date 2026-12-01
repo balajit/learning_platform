@@ -334,6 +334,64 @@ Native PDF processing remains independent of OCR; OCR is deferred until native P
 
 Owner approved accepting PyMuPDF provider-internal materialization as the bounded F4 platform limitation. Spatial partitioning and non-destructive derived-table semantics are required and implemented; no content-loss shortcut is authorized.
 
+## 2026-11-30 — M0 scientific equation handling inventory
+
+M0 completed source-backed inventory and phased planning on `feat/math-equation-handling` at `ba91ef40f483a61f281749b73921ba1e19091e6d`. The existing generic math reconstruction foundation is preserved; EQ-001–EQ-007 remain planned domain-contract/coverage work. No production code or tests were changed/run. M1 requires separate owner authorization.
+
+## 2026-11-30 — M1 initial domain-neutral contract slice
+
+Owner-authorized M1 work initially exposed the existing math symbol registry to shared admission consumers, added versioned expression/rendering/domain metadata to reconstruction evidence, and added deterministic contract tests. At that initial slice, M1 remained in progress; no chemistry, solved-problem, OCR integration, or M2–M5 implementation was started.
+
+M1 continuation added registered multi-codepoint token boundaries, explicit rendering-status precedence, and layout serialization/reload coverage. The remaining compatibility and unknown-symbol work was completed in the closure qualification below.
+
+## 2026-11-30 — M1 closure qualification
+
+M1 authorized work is complete. The authoritative registry now covers marker admission, token boundaries, parser-facing symbol classification, legacy-supported glyph diagnostics, and rendering compatibility. Versioned reconstruction evidence preserves source references, ordered tokens, disposition accounting, status/rendering precedence, deterministic serialization, and layout reload. Focused M1 tests passed 76 tests; render pins passed 2 tests; non-server repository qualification passed 1,820 tests with 9 skips and 14 warnings; the database-dependent server population passed 12 tests against the local PostgreSQL test container. M2–M5 and domain-specific/OCR work remain unauthorized.
+
+## 2026-11-30 — M2 mathematics and physics closure qualification
+
+M2 authorized work is complete. The registry explicitly classifies Greek symbols and units; generic calculus/operator coverage remains source-backed; the additive physics profile records only observed units, vectors, tensor hints, uncertainty, and equation grouping; static LaTeX validation and bounded MathML projection are available without executing renderer input; and resource limits fail closed for token, node, nesting, matrix, and render-input budgets. Focused M2 qualification passed 81 tests; broader non-server qualification passed 1,824 tests with 9 skips and 14 warnings; the existing PostgreSQL server population remains 12 passed. M3–M5, chemistry, OCR, solved-problem semantics, and scientific correctness validation remain unauthorized.
+
+## 2026-11-30 — M3 authorization
+
+Owner authorized M3 chemistry-profile implementation after M2 closure. M4–M5 remain unauthorized; M3 must preserve the M1/M2 source-backed contracts and must not add OCR, solved-problem, or autonomous-correction behavior.
+
+## 2026-11-30 — M3 chemistry closure qualification
+
+M3 authorized work is complete. The chemistry profile preserves case-sensitive element identity, nested formula structure, coefficients, isotopes, charges, phases, hydrates/adducts, reaction arrows, source-backed conditions/catalysts, participant sides, source ownership, and unresolved ambiguity. Atom and charge conservation are separate versioned validation results; unbalanced source reactions are never auto-balanced or rewritten. Focused M3 qualification passed 87 tests; broader non-server qualification passed 1,830 tests with 9 skips and 14 warnings. M4–M5, OCR, solved-problem semantics, and autonomous correction remain unauthorized.
+
+## 2026-11-30 — M4 authorization
+
+Owner authorized M4 solved-problem graph implementation after M3 closure. M5 remains unauthorized; M4 must preserve the M1–M3 source-backed contracts and must not add autonomous solving or source correction.
+
+## 2026-11-30 — M4 solved-problem graph closure qualification
+
+M4 authorized work is complete. The graph preserves ordered source-backed steps, prose/equation references, observed variable/unit bindings, partial and multiple paths, unresolved missing links, and deterministic archive-compatible serialization. It does not infer steps, solve equations, correct source content, or assert mathematical/physical correctness. Focused M4 qualification passed 91 tests; broader non-server qualification passed 1,834 tests with 9 skips and 14 warnings. M5 remains unauthorized.
+
+## 2026-11-30 — M5 authorization
+
+Owner authorized M5 qualification after M4 closure. M5 must qualify the existing M1–M4 capabilities and failure boundaries without adding unauthorized domain behavior, autonomous solving, or source correction.
+
+## 2026-11-30 — M6 equation fixture capture
+
+M6 fixture capture is complete. All 247 PDFs in the owner-authorized source directory were scanned read-only. The repository fixture contains only equation/formula text plus container ownership (`flow_equation`, `table_cell`, or `box`): 1,986 unique records total. No source PDF, page number, path, or hash is included in the equation fixture. Qualification passed 24 tests and JSON validation; no production code changed.
+
+## 2026-11-30 — M5 qualification closure
+
+M5 authorized qualification is complete for the committed implementation. Targeted archive/consumer/failure populations passed 160 tests, the PostgreSQL server population passed 12 tests, the deterministic xdist subset passed 53 tests, and the full serial non-server qualification passed 1,834 tests with 9 skips and 14 warnings. Qualification is tied to commit `4a3391365e3fe804951f234b96dfaf03e6539249`; no production code changed during M5. Remaining gates, deployment, OCR expansion, and new domain behavior are out of scope.
+
+## 2026-11-30 — R1–R5 remediation qualification
+
+R1–R5 remediation is implemented and qualified in the working tree. Focused populations passed 90 chemistry/equation tests, 6 graph tests, 31 rendering/contract tests, 41 production integration tests, and 32 fixture/source-coverage tests; the full serial non-server suite passed 1,843 tests with 9 skips and 14 warnings; PostgreSQL server tests passed 12 tests; and the parallel remediation subset passed 32 tests. R6 remains open until the changes are committed and the same evidence is rerun at the exact final HEAD.
+
+## 2026-11-30 — R6 exact-head qualification status
+
+Exact-head qualification at `89d0881` passed 1,843 serial non-server tests, 12 PostgreSQL server tests, and 32 parallel remediation tests. R6 remains incomplete because the actual downstream renderer configuration/safety boundary and canonical/API/archive consumer integration are not independently evidenced. The review disposition remains **NOT APPROVED FOR FEATURE CLOSURE OR MERGE**.
+
+## 2026-11-30 — Sibling canonical/API/archive verification
+
+Sibling verification confirmed EquationItem schema/API serialization, direct SQLite EquationItem save/reload, frontend API mapping, KaTeX rendering, and focused frontend lesson-content tests (`4 passed`). The backend consumer population reached `52 passed, 2 failed`, with the remaining failure unrelated to equation persistence; the frontend full suite/build retain unrelated failures. End-to-end canonical/API/archive qualification remains incomplete.
+
 ## 2026-11-30 — Gate F final adversarial closure review
 
 Final review disposition: **CLOSED WITH BOUNDED EXCEPTION**. F1–F7 are supported by implementation and test evidence; F4 retains the owner-approved PyMuPDF provider-materialization limitation. Native PDF processing remains OCR-independent. Implementation qualification is tied to `341b225`; later commits are documentation/evidence reconciliation only.
@@ -345,3 +403,114 @@ Final review disposition: **CLOSED WITH BOUNDED EXCEPTION**. F1–F7 are support
 **Disposition:** **PARTIAL/BLOCKED — local qualification and serial/xdist equivalence verified; approved-baseline and external-status evidence unavailable.**
 
 Focused, fast/slow non-server, server, serial, and xdist populations all completed without failures. GitHub REST API status evidence returned no status records (`pending`, zero statuses/check-runs), which is recorded as no status, not pass. Historical Gate 0 evidence is explicitly non-comparable to the final working-tree population, so approved-baseline comparison remains blocked.
+
+
+## 2026-11-30 — Equation handling adversarial review and design baseline
+
+**Review:** `docs/chatgpt/reviews/equation-handling-adversarial-review-20261130.md`  
+**Design:** `docs/chatgpt/designs/scientific-equation-handling-design-20261130.md`  
+**Requirements:** `docs/chatgpt/implementation/scientific-equation-handling-requirements-20261130.md`  
+**Reviewed branch/HEAD:** `feat/math-equation-handling` / `25afaaf08c7d7101c750af591b6b045ae55ba023` (recheck before implementation)
+
+**Disposition:** SUBSTANTIVE GENERIC MATHEMATICAL FOUNDATION; DOMAIN-AWARE EQUATION HANDLING NOT YET QUALIFIED.
+
+The current pipeline has geometry-aware math tokenization, a symbol registry, expression tree, LaTeX projection, source lineage, explicit unresolved statuses, and physics/worked-problem fixtures. The review identifies these planned gaps:
+
+- EQ-001 HIGH — reaction-arrow families are incomplete/inconsistent across display admission, tokenization, parsing, and rendering.
+- EQ-002 HIGH — no typed chemical formula/reaction semantics for elements, counts, coefficients, charges, phases, conditions, and participant sides.
+- EQ-003 HIGH — unsupported scientific constructs rely on a narrow hard-coded glyph list; generic rendering can overstate support.
+- EQ-004 HIGH — worked-problem tests prove preservation/routing, not step correctness, substitution, units, or final-answer linkage.
+- EQ-005 MEDIUM — canonical output is LaTeX-first; MathML presence is not evidence of populated/validated parity.
+- EQ-006 MEDIUM — table/mixed-content ownership for chemical formulas and reactions is not fully specified.
+- EQ-007 MEDIUM — structural parsing is not scientific correctness validation (dimensional, atom/charge balance, algebraic equivalence).
+
+These are review findings and proposed work, not verified defects in every input path and not implementation claims. Existing table topology, provenance, completeness, archive, and OCR-deferral invariants remain in force. No production implementation or tests were authorized by this documentation baseline. All seven items remain PLANNED pending source inventory, owner approval, implementation, and qualification.
+
+
+## 2026-11-30 — Residual scientific equation handling review (EQ-R13–EQ-R19)
+
+**Review:** `docs/chatgpt/reviews/equation-handling-residual-review-20261130.md`  
+**Reviewed branch/HEAD:** `feat/math-equation-handling` / `054c2a6e2bd752003ea41fb1050a304c804c182a`  
+**Implementation remediation commit reviewed:** `89d0881e4fd826f55c0446567cf141a0a7622c02`  
+**Disposition:** **NOT APPROVED FOR MERGE OR FEATURE CLOSURE.**
+
+Luna's R1–R5 remediation materially improves the implementation, but the residual adversarial review identifies seven further findings. This section supersedes earlier statements that R1–R5/R6 are fully closed for feature acceptance; historical execution/test counts remain historical reported evidence and must not be read as closure of these residual defects.
+
+- EQ-R13 HIGH — Empty formula groups can be parsed and undermine reaction-balance validation.
+- EQ-R14 HIGH — Zero hydrate-component multipliers are not consistently rejected; empty hydrate components may be silently filtered.
+- EQ-R15 HIGH — Production emission creates problem graphs without establishing worked-problem boundaries.
+- EQ-R16 HIGH — Production chemistry classification uses a digit-presence heuristic and misses valid formulas/ions without digits.
+- EQ-R17 HIGH — Current integration tests do not establish the complete native-PDF-to-canonical production path; sibling consumer evidence needs exact-revision reconciliation.
+- EQ-R18 MEDIUM — LaTeX validation checks environment names but not ordered pairing/nesting.
+- EQ-R19 MEDIUM — M6 fixture and source-coverage claims are not fully enforced by automated assertions.
+
+Dependency-ordered residual work:
+1. R1a: close chemistry empty-group and hydrate-multiplier correctness (EQ-R13/R14).
+2. R2/R4a: define evidence-backed worked-problem boundaries (EQ-R15).
+3. R3a: validate LaTeX environment pairing/nesting (EQ-R18).
+4. R4a: replace digit heuristic and establish native-to-canonical integration (EQ-R16/R17).
+5. R5a: mechanically reconcile all fixture and source-coverage claims (EQ-R19).
+6. R6a: qualify exact final HEAD and reconcile sibling consumer evidence.
+
+The residual review did not independently execute tests. Counts recorded in implementation/qualification documents remain reported results, not independently rerun results. No GitHub status/workflow entries were returned for the implementation commit; no status is not a pass.
+
+Preserve all existing constraints: native processing remains OCR-independent; no automatic chemical balancing, autonomous solving, or source correction; extraction, rendering, and scientific validation remain separate; source provenance and table ownership remain intact; and Gate F guarantees are not weakened.
+
+
+## 2026-11-30 — Commit review at 8259bdc (EQ-R13–EQ-R23)
+
+**Review:** `docs/chatgpt/reviews/equation-handling-commit-review-8259bdc-20261130.md`  
+**Reviewed commit / branch HEAD:** `8259bdc721cd878ba6bb1b31cd3e6558d6a77f96`  
+**Prior residual review:** `docs/chatgpt/reviews/equation-handling-residual-review-20261130.md`  
+**Disposition:** **NOT APPROVED FOR MERGE OR FEATURE CLOSURE.**
+
+The commit makes substantive progress:
+- EQ-R13 and EQ-R14 parser code paths appear corrected (empty groups, empty hydrate components, and non-positive hydrate coefficients are rejected).
+- EQ-R18 gains a stack check for recognized LaTeX environment begin/end tokens.
+- EQ-R19 adds static fixture counts, coverage uniqueness, and processed-status assertions.
+- EQ-R17 gains a synthetic public `emit_nodes(PageLayout)` chemistry reaction test.
+- EQ-R16's production classifier is broadened to include multi-element, charged, and phased formulas without requiring digits.
+
+The commit does not close the feature:
+- EQ-R15 remains blocking. `block_group` is generated per layout block, and keyword substring matching does not establish source-backed worked-problem membership. Cross-block prompt/equation association and inline-equation references are not demonstrated (new EQ-R20).
+- EQ-R17 remains partially addressed. The public emit test does not cover native PDF capture through canonical persistence/archive, reload, and API/Book consumers.
+- EQ-R18 remains partial. Malformed `\\begin`/`\\end` command syntax not matched by the event regex may bypass stack validation (new EQ-R21).
+- EQ-R13/R14 fixes have no direct new regression tests in `test_chemistry_profile.py`; EQ-R18 likewise has no new malformed/nested environment tests (new EQ-R22).
+- EQ-R19 remains partial. Coverage schema/outcome reconciliation and deterministic regeneration are not established; the test hard-codes the manifest's self-reported `verification.passed == 30` (new EQ-R23).
+- EQ-R16's broadened heuristic has no production regression tests for no-digit formulas/ions; neutral single-element species remain an explicit classification policy question.
+
+**New findings:**
+- EQ-R20 HIGH — Worked-problem grouping is block-scoped and lexical, fails cross-block membership, risks false positives, and omits inline equation references.
+- EQ-R21 MEDIUM — Malformed LaTeX environment command syntax can evade event tokenization and be reported valid.
+- EQ-R22 MEDIUM — Direct regression coverage is missing for the parser and environment-validator fixes.
+- EQ-R23 MEDIUM — M6 fixture evidence remains partly self-reported and lacks reproducible deterministic regeneration.
+
+**Qualification:** Repository documentation reports serial non-server 1,845 passed / 9 skipped / 14 warnings, PostgreSQL 12 passed, and fixture-focused count 30. These are reported results; they were not independently rerun in this review. GitHub returned no combined status entries and no workflow runs for `8259bdc`. The serial run is described as residual working-tree evidence, not an explicit post-commit exact-HEAD rerun; no parallel result for this commit was established. Local DB stamping at Alembic `lp007` is not proof of clean-database migration-chain reproducibility.
+
+**Required next phases:** (1) source-backed cross-block problem graph semantics and inline math references; (2) direct parser/LaTeX regression tests; (3) malformed LaTeX command rejection; (4) full native-to-canonical/archive/API integration; (5) deterministic M6 regeneration and coverage schema/outcome validation; (6) exact-HEAD serial, server, parallel, and sibling consumer qualification.
+
+This entry supersedes any implication in the prior EQ-R13–EQ-R19 review that the listed code fixes alone would be sufficient for feature closure. Preserve OCR deferral, no-auto-balancing, no-autonomous-solving, no-source-correction, provenance/table ownership, and all Gate F guarantees.
+
+## 2026-11-30 — EQ-R20–EQ-R23 remediation execution
+
+The authorized follow-up implementation replaces lexical per-block problem grouping with explicit source-backed example/problem/solution boundaries, supports cross-block and same-block marked examples, and preserves inline equation references. It adds direct chemistry and LaTeX regressions, conservative production chemistry classification cases, a native-PDF public-path canonical/archive reload test, and M6 coverage schema/outcome plus SHA-256 reconciliation. The focused remediation population passed 112 tests; serial exact-working-tree qualification passed 1,855 non-server tests with 9 skips and 14 warnings, and PostgreSQL qualification passed 12 tests. Parallel qualification was intentionally excluded by owner direction; sibling-consumer reconciliation and final closure remain pending.
+
+Parallel qualification subsequently ran as the sole supplementary full-suite mode and passed 1,855 tests with 9 skips and 129 warnings in 140.08 seconds. Its pass/skip counts match serial qualification; no duplicate serial run was performed.
+
+## 2026-11-30 — Final residual qualification at f9cd657
+
+The final production implementation HEAD `f9cd657` passed 45 focused tests, 1,856 serial non-server tests with 9 skips and 14 warnings, 1,856 supplementary parallel tests with 9 skips and 129 warnings, and 12 PostgreSQL server tests. Sibling backend `eb094c3f` passed 38 targeted tests with 4 warnings; sibling frontend `734ce2f6` passed 45 tests and its production build. The native integration test now proves reaction chemistry metadata, unbalanced-reaction non-correction, ordinary/inline/unsupported content preservation, worked-problem graph references, canonical reload, and archive reload. The authorized source directory contains all 247 PDF-signature files and all coverage paths exist; M6 artifact integrity and source-population coverage are verified, but byte-level fixture regeneration remains blocked because the original generation algorithm is absent. Final disposition is NOT READY — REMAINING FINDINGS.
+
+The recursive source scan found 247 PDF-signature files and 2,876 pages, reconciling the previous filename-suffix counting error. EQ-R23 remains blocked only for deterministic fixture regeneration, not for source-population availability.
+
+## 2026-11-30 — EQ-R24–EQ-R26 remediation
+
+Canonical reload assertions now compare scientific metadata and problem graphs semantically after model serialization; the page-boundary test follows production page order; and the PostgreSQL report command uses `LOCAL_TEST_DATABASE_URL` without credential-shaped URLs. The new test/documentation HEAD is `1eb6a24`. EQ-R23 remains OPEN/BLOCKED.
+
+## 2026-11-30 — Repository-local M6 corpus and generator reconstruction
+
+All 247 source PDFs were identified by file signature, and one deterministic equation-bearing page per source was copied into `tests/unit/fixtures/pdfs/m6_source_pages_20261130/` with anonymized local IDs. `scripts/prepare_m6_local_fixture.py` and `scripts/regenerate_m6_local_fixture.py` provide a repository-local workflow. The reconstructed generator produced 2,443 candidate records versus the historical 1,986 records, so the historical fixture was not replaced and EQ-R23 remains OPEN/BLOCKED pending algorithm reconciliation.
+
+## 2026-11-30 — Categorized replacement equation corpus
+
+The historical M6 qualification remains dropped and its 1,986-record fixture remains unchanged. A separate generator, `scripts/generate_equation_corpus.py`, scans the committed 247 local page fixtures and emits 1,601 records from 211 candidate-bearing pages across eight categories: calculus, equality/relation, fraction, inequality, reaction, symbolic expression, trigonometric, and vector. Local source/page/line provenance and exact regeneration are tested in `tests/unit/test_generated_equation_corpus.py`.

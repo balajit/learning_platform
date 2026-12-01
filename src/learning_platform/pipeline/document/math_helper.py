@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import json
 import re
+import unicodedata
 from dataclasses import dataclass, field
 
 from learning_platform.pipeline.document.profile import (
@@ -326,6 +327,9 @@ _CMD = {
     "⊃": r"\supset", "⊇": r"\supseteq", "∪": r"\cup",
     "∩": r"\cap", "∧": r"\land", "∨": r"\lor",
     "⇒": r"\Rightarrow", "⇔": r"\Leftrightarrow",
+    "⇌": r"\rightleftharpoons", "⇄": r"\rightleftarrows",
+    "⇋": r"\leftrightharpoons", "↔": r"\leftrightarrow",
+    "⟷": r"\longleftrightarrow", "⟶": r"\longrightarrow",
 }
 _ESC = str.maketrans({"&": r"\&", "%": r"\%", "#": r"\#", "$": r"\$",
                       "~": r"\~", "_": r"\_", "{": r"\{", "}": r"\}"})
@@ -340,26 +344,100 @@ class MathSymbolSpec:
     parser_role: str = "infix"
     precedence: int = 0
     associativity: str = "left"
+    token_boundary: bool = False
+    reaction_arrow: bool = False
 
 
 _SYMBOL_REGISTRY: dict[str, MathSymbolSpec] = {
-    **{symbol: MathSymbolSpec("relation", _CMD.get(symbol))
+     **{symbol: MathSymbolSpec(
+         "relation", _CMD.get(symbol), token_boundary=True,
+         reaction_arrow=symbol in {"→", "⇌", "⇄", "⇋", "↔", "⟷", "⟶"},
+     )
        for symbol in ("=", "→", "<", ">", "≤", "≥", "≠", "≈", "∝", "≡",
-                      "∈", "∉", "⊂", "⊆", "⊃", "⊇")},
-    **{symbol: MathSymbolSpec("operator", _CMD.get(symbol), precedence=20)
+                       "∈", "∉", "⊂", "⊆", "⊃", "⊇", "⇌", "⇄", "⇋",
+                       "↔", "⟷", "⟶")},
+    **{symbol: MathSymbolSpec(
+        "operator", _CMD.get(symbol), precedence=20,
+        token_boundary=symbol in {"⋅", "·"},
+    )
        for symbol in ("+", "-", "−", "×", "⋅", "·", "*", "÷", "∪", "∩",
-                      "∧", "∨", "⇒", "⇔")},
+                       "∧", "∨", "⇒", "⇔", "±", "∞", "′", "∂", "∇")},
+    "∫": MathSymbolSpec("operator", r"\int", parser_role="prefix"),
+    "∑": MathSymbolSpec("operator", r"\sum", parser_role="prefix"),
+    "∏": MathSymbolSpec("operator", r"\prod", parser_role="prefix"),
+    "√": MathSymbolSpec("operator", r"\sqrt", parser_role="prefix"),
+    "⊥": MathSymbolSpec("symbol", parser_role="atom"),
     "/": MathSymbolSpec("slash", precedence=30),
     "⁄": MathSymbolSpec("slash", precedence=30),
-    **{symbol: MathSymbolSpec("paren", parser_role="delimiter")
+    **{symbol: MathSymbolSpec("paren", parser_role="delimiter", token_boundary=True)
        for symbol in "()[]{}"},
+    **{symbol: MathSymbolSpec("delimiter", parser_role="delimiter")
+       for symbol in "⎝⎛⎞⎠"},
+    "°": MathSymbolSpec("symbol", parser_role="atom"),
+    **{symbol: MathSymbolSpec("greek", parser_role="atom")
+       for symbol in "ΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΣΤΥΦΧΨΩαβγδεζηθικλμνξοπρστυφχψω"},
+    **{symbol: MathSymbolSpec("unit", parser_role="atom")
+       for symbol in ("A", "Hz", "J", "K", "N", "Pa", "V", "W", "cd",
+                      "g", "h", "kg", "m", "min", "mol", "rad", "s",
+                      "sr", "T", "Ω", "μm")},
     **{symbol: MathSymbolSpec("punct") for symbol in (",", ";", ":")},
+    "\u0304": MathSymbolSpec("decoration", parser_role="combining"),
+    "\u20d7": MathSymbolSpec("decoration", parser_role="combining"),
+    "->": MathSymbolSpec(
+        "relation", r"\to", parser_role="reaction_arrow", precedence=5,
+        reaction_arrow=True,
+    ),
 }
 
 
 def symbol_spec(text: str) -> MathSymbolSpec | None:
     """Return the one shared parser/rendering specification for a glyph."""
     return _SYMBOL_REGISTRY.get((text or "").strip())
+
+
+def symbol_registry() -> dict[str, MathSymbolSpec]:
+    """Return a defensive copy of the authoritative symbol registry."""
+    return dict(_SYMBOL_REGISTRY)
+
+
+def symbols_by_category(category: str) -> frozenset[str]:
+    """Return registered symbols for shared admission/classification rules."""
+    return frozenset(
+        symbol for symbol, spec in _SYMBOL_REGISTRY.items()
+        if spec.category == category
+    )
+
+
+def reaction_arrows() -> tuple[str, ...]:
+    """Return supported reaction arrows from the authoritative registry."""
+    return tuple(sorted(
+        (symbol for symbol, spec in _SYMBOL_REGISTRY.items() if spec.reaction_arrow),
+        key=len,
+        reverse=True,
+    ))
+
+
+def match_symbol_sequence(text: str, offset: int = 0) -> tuple[str, MathSymbolSpec] | None:
+    """Match the longest registered Unicode sequence at ``offset``."""
+    value = str(text or "")
+    candidates = sorted(_SYMBOL_REGISTRY, key=len, reverse=True)
+    for symbol in candidates:
+        if value.startswith(symbol, offset):
+            return symbol, _SYMBOL_REGISTRY[symbol]
+    return None
+
+
+def token_boundary_pattern() -> str:
+    """Return the tokenizer boundary pattern derived from the registry."""
+    registered_sequences = (
+        symbol for symbol, spec in _SYMBOL_REGISTRY.items()
+        if (spec.token_boundary or len(symbol) > 1)
+        and not any(unicodedata.combining(ch) for ch in symbol)
+    )
+    symbols = sorted(
+        set(registered_sequences), key=len, reverse=True,
+    )
+    return "|".join(re.escape(symbol) for symbol in symbols)
 
 
 # Keep compatibility names as projections of the central registry.
@@ -540,8 +618,9 @@ def _split_run(text: str, bbox, size: float, role: str, cancelled: bool,
     (tx == '·') nor the mulop set — the run stops early and the
     second separator vanishes. Proportional slicing (existing
     mechanism, no new numerics)."""
-    parts = [m.group(0) for m in re.finditer(
-        r"[=≠≤≥≈∝≡→<>()·⋅∈∉⊂⊆⊃⊇∪∩∧∨⇒⇔]|[^\s=≠≤≥≈∝≡→<>()·⋅∈∉⊂⊆⊃⊇∪∩∧∨⇒⇔]+", text)]
+    boundary_pattern = token_boundary_pattern()
+    split_pattern = rf"(?:{boundary_pattern})|(?:(?!(?:{boundary_pattern}))\S)+"
+    parts = [m.group(0) for m in re.finditer(split_pattern, text)]
     if len(parts) <= 1 or (
             any(p in ("(", ")") for p in parts)
             and any(p.isalpha() and len(p) >= WORD_MIN_LEN for p in parts)):
@@ -556,8 +635,7 @@ def _split_run(text: str, bbox, size: float, role: str, cancelled: bool,
     # must not cross ('101 325 Pa' slices to 101|325|Pa — fusing to
     # '101325Pa' would eat a print word space). Relation-adjacent
     # pieces (no whitespace between) keep the legacy fuse behavior.
-    bounds = [m.span() for m in re.finditer(
-        r"[=≠≤≥≈∝≡→<>()·⋅∈∉⊂⊆⊃⊇∪∩∧∨⇒⇔]|[^\s=≠≤≥≈∝≡→<>()·⋅∈∉⊂⊆⊃⊇∪∩∧∨⇒⇔]+", text)]
+    bounds = [m.span() for m in re.finditer(split_pattern, text)]
     out, x, _prev_end = [], bx0, None
     for p, (_s, _e) in zip(parts, bounds, strict=True):
         w = (bx1 - bx0) * len(p) / total
