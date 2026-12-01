@@ -1,0 +1,207 @@
+# Content Model — Implementation Plan for Coding Agents
+
+**Date:** 2026-12-01  
+**Status:** Proposed; no application code or database migrations changed by this task.  
+**Target:** `balajit/learning_platform`
+
+## Governing documents
+
+1. Gap review: `../reviews/content-model-gap-analysis-20261201.md`
+2. Requirements: `../designs/content-model-requirements.md`
+3. Technical architecture/API/schema: `../architecture/content-model-technical-architecture.md`
+4. Persistence governance: `../../adr/ADR-0002-persistence-and-schema-governance.md`
+5. Existing Book/StudyPlan decisions: `../designs/book_studyplan_requirements_design.md`
+
+## Ownership contract
+
+- Learning Platform: reusable course content, source documents/revisions, canonical nodes, learning units, objectives, concepts, learning activity definitions, Book and StudyPlan projections.
+- Master-it backend: user/student profiles, course enrollment, learner attempts/submissions, grades, progress, mastery state, notes, personalized flashcards and FSRS scheduling.
+- LP validates main-backend JWTs and uses the principal for content authorization. LP does not create student records.
+- LP course UUID and main-backend integer course ID are distinct. Use explicit external mapping.
+
+## Phase 0 — Baseline and data inventory
+
+**Goal:** make current state measurable before schema changes.
+
+Tasks:
+- [ ] Record current Alembic LP head and migration smoke-test baseline.
+- [ ] Inventory counts for documents, units, concepts, concept relationships, StudyPlans, Book rows/chapters/lessons/pages/items, agent-generated artifacts, courses and shelves.
+- [ ] Audit orphan/duplicate references: parent IDs, children/prerequisite arrays, source node IDs, source unit IDs, Book chapter/lesson unit IDs, StudyPlan lesson IDs.
+- [ ] Compare LP course UUIDs to main-backend course integer IDs and document the current mapping.
+- [ ] Identify all code paths reading/writing legacy JSON relationship fields.
+- [ ] Confirm whether `lp_flashcards` in the LP schema is unused/legacy and verify learner-specific flashcard state remains in the backend.
+- [ ] Capture current endpoint response fixtures and regression tests.
+
+Acceptance:
+- [ ] Baseline report committed with row counts, orphan counts and unresolved mappings.
+- [ ] No data mutation performed by the inventory.
+
+## Phase 1 — Course identity and ownership boundary
+
+**Goal:** establish the explicit cross-service course contract.
+
+Tasks:
+- [ ] Add external course namespace and ID mapping to `lp_courses`.
+- [ ] Add stable content-owner subject field where required; retain `owner_id` compatibility.
+- [ ] Implement create/get/update course and external mapping repository/service.
+- [ ] Validate course external mapping uniqueness.
+- [ ] Keep learner enrollment and permissions decisions in main backend; LP only validates signed claims and content edit rights.
+- [ ] Document legacy backend learning tables as migration/cleanup work outside this content-model increment.
+
+Acceptance:
+- [ ] Same external course can be resolved idempotently to one LP UUID.
+- [ ] Conflicting external mapping returns a validation conflict.
+- [ ] No student/profile table or learner-state API is introduced in LP.
+
+## Phase 2 — Document revision and node reference integrity
+
+**Goal:** version canonical pipeline output without breaking existing processing.
+
+Tasks:
+- [ ] Add `lp_document_revisions`.
+- [ ] Add `lp_document_nodes` revision-scoped node index.
+- [ ] Add nullable `active_revision_id` to `lp_documents`.
+- [ ] Update document persistence to stage a revision from successful pipeline output.
+- [ ] Add node-index persistence and validation.
+- [ ] Publish only after canonical node validation and required downstream artifact checks.
+- [ ] Keep the legacy `nodes` JSON and existing document read route during compatibility period.
+- [ ] Ensure failed/partial runs do not change the active revision.
+- [ ] Add immutable-revision tests and checksum/idempotency tests.
+
+Acceptance:
+- [ ] Revision 1 can be created/backfilled for existing documents.
+- [ ] Each node ID resolves only inside its revision.
+- [ ] Published revision cannot be mutated.
+- [ ] Failed run leaves prior active revision unchanged.
+- [ ] Existing pipeline tests remain green.
+
+## Phase 3 — Normalize LearningUnit graph
+
+**Goal:** make LearningUnit the canonical pedagogical identity.
+
+Tasks:
+- [ ] Add ordered unit-child association table.
+- [ ] Add normalized unit-source-node association table.
+- [ ] Add unit-prerequisite association table.
+- [ ] Add revision association to units.
+- [ ] Backfill from parent_id, children_ids_json, prerequisite_ids_json, content_references and source_node_ids_json.
+- [ ] Add domain validation for allowed hierarchy and prerequisite cycles.
+- [ ] Update repository reads/writes to associations.
+- [ ] Retain JSON arrays as compatibility snapshots until all consumers migrate.
+
+Acceptance:
+- [ ] Unit tree order is deterministic.
+- [ ] Parent-child references are same-revision and valid.
+- [ ] Prerequisite graph is acyclic.
+- [ ] No orphan unit/node references remain in published content.
+
+## Phase 4 — Formalize objectives and concepts
+
+**Goal:** convert strings and JSON mappings into stable knowledge identities.
+
+Tasks:
+- [ ] Add `lp_learning_objectives` and `lp_learning_unit_objectives`.
+- [ ] Backfill objective strings and ObjectiveAnnotations; mark uncertain provenance.
+- [ ] Add objective-to-concept/skill and objective-to-activity mappings as appropriate.
+- [ ] Add normalized concept-node and unit-concept associations.
+- [ ] Add revision identity to concepts/relationships.
+- [ ] Preserve existing concept categories and names.
+- [ ] Add duplicate/alias review workflow; do not auto-merge distinct concept IDs solely by normalized name.
+
+Acceptance:
+- [ ] Every published objective has a stable UUID and source/provenance state.
+- [ ] Unit-objective and unit-concept relations resolve.
+- [ ] Concept relationships validate their endpoints and edge semantics.
+- [ ] Existing concept graph API can be maintained via mapper.
+
+## Phase 5 — Unified learning activity content
+
+**Goal:** normalize reusable practice and assessment definitions without adding learner state.
+
+Tasks:
+- [ ] Add `lp_learning_activities` and mapping tables to units, objectives, concepts and source nodes.
+- [ ] Implement Pydantic discriminated unions for activity payloads.
+- [ ] Adapt existing PracticeQuestion and Quiz question domain models into activity payload variants.
+- [ ] Adapt agent output persistence (practice, quiz, flashcard seeds, summaries, keywords) through an explicit migration/adaptor strategy.
+- [ ] Add origin/generator metadata, validation status and content publication lifecycle.
+- [ ] Implement authoring and student-safe DTO mappers.
+- [ ] Test that answer keys and private rubric data are never returned by student-safe endpoints.
+- [ ] Do not migrate learner flashcard records, progress or FSRS state from main backend into LP.
+
+Acceptance:
+- [ ] Each activity has stable identity and typed validated payload.
+- [ ] Activity-to-objective/concept/unit associations are explicit.
+- [ ] Content definition is reusable across units when authorized.
+- [ ] Learner submission/attempt/progress remains in main backend.
+
+## Phase 6 — Book and StudyPlan alignment
+
+**Goal:** retain existing projections while tying them to stable content identities and revisions.
+
+Tasks:
+- [ ] Add Book revision reference and enforce BookChapter/BookLesson unit FKs after orphan audit.
+- [ ] Add source-node references for BookItems.
+- [ ] Add StudyPlan revision reference and explicit prerequisite representation.
+- [ ] Keep Book as presentation and StudyPlan as ordered sequence.
+- [ ] Extend existing Book/StudyPlan integrity validator.
+- [ ] Keep one-current-plan-per-document behavior until owner decides revision-specific history policy.
+
+Acceptance:
+- [ ] Every mapped Book lesson points to a valid unit in the same revision.
+- [ ] Every StudyPlan lesson points to a valid unit in the same revision.
+- [ ] Unmapped structural items are classified rather than silently coerced.
+- [ ] Integrity validation reports issues without mutating source data.
+
+## Phase 7 — Content API and compatibility rollout
+
+**Goal:** provide stable content authoring and aggregate read contracts.
+
+Tasks:
+- [ ] Add course CRUD and external mapping endpoints.
+- [ ] Add document revision list/publish endpoints.
+- [ ] Add unit/objective/concept/activity authoring endpoints.
+- [ ] Add course content aggregate endpoint.
+- [ ] Add Book and StudyPlan revision-aware endpoints.
+- [ ] Add ETag/expected-version concurrency checks.
+- [ ] Add pagination and deterministic ordering.
+- [ ] Preserve existing document tree/units/concepts/StudyPlan routes as adapters.
+- [ ] Update OpenAPI contract snapshots and API tests.
+
+Acceptance:
+- [ ] All API contracts in architecture doc are implemented or explicitly marked deferred.
+- [ ] Existing API consumers remain compatible through additive changes.
+- [ ] Auth and authorization tests cover owner/editor and unauthorized access.
+- [ ] Student-safe responses do not expose private answer keys.
+
+## Phase 8 — Decommission compatibility fields (separate authorization)
+
+Do not start this phase until:
+- all readers/writers use normalized relations;
+- telemetry shows no legacy JSON consumers;
+- backfill and integrity checks pass;
+- owner approves data migration/deprecation.
+
+Potential cleanup:
+- children_ids_json, prerequisite_ids_json, source_node_ids_json and source_unit_ids_json;
+- duplicate string objective fields;
+- legacy duplicated backend content structures after an independently approved migration.
+
+No destructive cleanup is authorized by this plan.
+
+## Cross-phase quality gates
+
+- [ ] Add unit, repository, application, API and migration tests for every new requirement.
+- [ ] Run `uv run ruff check .`, `uv run mypy` where configured, and relevant pytest suites.
+- [ ] Run LP Alembic upgrade/current/head validation and migration smoke tests.
+- [ ] Verify SQLite and PostgreSQL compatibility for constraints and JSON handling.
+- [ ] Review security and data exposure for all content endpoints.
+- [ ] Verify no student-state persistence has been added to LP.
+- [ ] Update this plan and the requirements traceability table with actual implementation evidence.
+
+## Out of scope for this plan
+
+- Student profile and identity schema changes.
+- Enrollment, attempt, progress, grade or mastery implementation.
+- Personalized learning recommendation service.
+- FSRS scheduling implementation.
+- Migration/removal of legacy main-backend learner tables.
