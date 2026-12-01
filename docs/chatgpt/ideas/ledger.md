@@ -345,3 +345,16 @@ Final review disposition: **CLOSED WITH BOUNDED EXCEPTION**. F1–F7 are support
 **Disposition:** **PARTIAL/BLOCKED — local qualification and serial/xdist equivalence verified; approved-baseline and external-status evidence unavailable.**
 
 Focused, fast/slow non-server, server, serial, and xdist populations all completed without failures. GitHub REST API status evidence returned no status records (`pending`, zero statuses/check-runs), which is recorded as no status, not pass. Historical Gate 0 evidence is explicitly non-comparable to the final working-tree population, so approved-baseline comparison remains blocked.
+
+
+## 2026-12-01 — Proposed HCDM architecture and isolated scaffold
+
+**Status:** Architecture and prototype scaffold published; no production migration authorized.
+
+**Decision:** The canonical document model and orchestration pipeline are generic; source adapters are format-specific. The HCDM hierarchy uses recursive containment, with semantic relationships represented independently. Source-native evidence remains immutable and must reconcile exactly once to represented, policy-excluded, unsupported, unresolved, or extraction-failure outcomes.
+
+**Preservation constraints:** The existing PDF pipeline remains authoritative. The future PDF adapter must bridge existing extraction/evidence/source-reference/table/completeness/archive contracts and must not perform a competing extraction pass. Native PDF remains OCR-free; OCR is deferred. Table ownership ambiguity must remain unresolved rather than being forced into ordinary flow; `pre_row` is not a generic two-tier-header rule.
+
+**Artifacts:** `docs/chatgpt/designs/hierarchical-canonical-document-architecture-v1.md`, `docs/chatgpt/designs/hcdm-gate-implementation-contract-v1.md`, and isolated prototype under `docs/chatgpt/samplecode/`.
+
+**Qualification:** Prototype smoke tests only; adapters are intentionally incomplete and not production-qualified. Gate 0 adversarial review is the next step. No caller migration or production behavior change is authorized.
