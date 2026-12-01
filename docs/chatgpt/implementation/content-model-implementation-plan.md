@@ -36,6 +36,15 @@ Acceptance:
 - [ ] Baseline report committed with row counts, orphan counts and unresolved mappings.
 - [ ] No data mutation performed by the inventory.
 
+### Execution evidence (2026-12-01) — PARTIAL
+
+- Read-only inventory of the configured local `learning_platform_testing` database found applied head `lp009` and zero rows in all 44 public `lp_*` tables; the reference audit is therefore empty-data-only and does not qualify a populated environment.
+- The static migration check passed at `lp009`. The documented `scripts/migration_smoke_test.py` is absent, and no migration was run.
+- Static inspection identified the active legacy JSON readers/writers. Regression command and results, table counts, `lp_flashcards` schema, and unresolved mapping limits are recorded in `docs/chatgpt/implementation/content-model-baseline-20261201.md`.
+- Targeted baseline command: `uv run --no-sync pytest tests/unit/test_lp_migration_chain.py tests/unit/test_api.py tests/unit/test_repositories.py tests/unit/test_orm_models.py tests/unit/test_sequence_builder.py tests/unit/test_book_assembler_boundaries.py tests/unit/test_book_studyplan_integrity.py` — 176 passed, 1 warning.
+- Still outstanding: representative populated/shared-environment counts and relationship audit; host course-ID mapping evidence; verification of `lp_flashcards` readers outside the LP repository; online migration smoke-test baseline; endpoint fixture capture beyond the existing tests.
+- No application data or schema was changed. Phase 0 remains partial; Phase 1 has not started.
+
 ## Phase 1 — Course identity and ownership boundary
 
 **Goal:** establish the explicit cross-service course contract.

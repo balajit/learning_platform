@@ -158,6 +158,8 @@ Do not add LP tables/columns for:
 
 The main backend may refer to LP content using UUIDs and receive content DTOs. LP does not own the learner records.
 
+**Owner-directed legacy schema decision:** `lp_flashcards` remains an LP-owned table, but its existing `student_id` column is to be removed in a new forward Alembic migration. Do not edit the historical `lp001` migration. Include a code comment in the new migration documenting this decision. Before applying the migration, inventory existing `student_id` values and readers and record the data-loss and downgrade/recovery implications. This decision applies only to `student_id`; it does not authorize removing `lp_flashcards` or changing its other columns.
+
 ## 5. Relationship diagram
 
 ```mermaid
