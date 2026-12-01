@@ -81,7 +81,7 @@ uv run --no-sync pytest tests/unit/test_lp_migration_chain.py tests/unit/test_ap
 
 ## Proposed Phase 1 plan
 
-After the owner accepts this baseline, Phase 1 should introduce an explicit namespaced external course mapping while preserving the established integer-to-UUID results for existing courses. Add idempotent resolution/conflict tests, retain `owner_id` compatibility while validating the host JWT subject contract, and preserve the current provisioning-status/retry behavior across the two stores. The `lp_flashcards.student_id` schema decision is recorded in the technical architecture, not placed in Phase 1 execution tasks. No Phase 1 code or schema work was started.
+After the owner accepts this baseline, Phase 1 should introduce an explicit namespaced external course mapping while preserving the established integer-to-UUID results for existing courses. Add idempotent resolution/conflict tests, retain `owner_id` compatibility, and keep LP authorization self-contained without importing, calling, or querying the integrating backend. The host backend's provisioning-status/retry behavior remains an upstream orchestration concern. The `lp_flashcards.student_id` schema decision is recorded in the technical architecture, not placed in Phase 1 execution tasks. No Phase 1 code or schema work was started.
 
 ## Evidence and disposition
 

@@ -4,7 +4,7 @@
 **Status:** Proposed target architecture for coding-agent implementation planning.  
 **Runtime:** Existing FastAPI / Pydantic v2 / SQLAlchemy / Alembic LP service.  
 **Database:** Existing LP database and `alembic.lp` chain.  
-**Service boundary:** LP is an LP-owned backend-to-backend service. `lp_courses` and reusable content are canonical LP entities. Student/user identity, enrollment, attempts, progress and personalization remain in the separate host backend; LP does not point to or depend on that backend's database or domain model.
+**Service boundary:** LP is an LP-owned backend-to-backend service. `lp_courses` and reusable content are canonical LP entities. The component dependency is one-way: `master-it-backend → learning_platform`. Student/user identity, enrollment, attempts, progress and personalization remain in the separate host backend; LP has no code, runtime, persistence, or authentication dependency on that backend.
 
 ## 1. Architectural decisions
 
@@ -23,7 +23,7 @@
 
 ```mermaid
 flowchart TD
-  MB[Host backend] -->|backend-to-backend content requests| API[LP FastAPI]
+  MB[master-it-backend] -->|backend-to-backend content requests| API[Learning Platform API]
   UI[Admin / authoring UI] --> API
   API --> AUTH[JWT + content authorization]
   AUTH --> APP[Content application services]
@@ -53,7 +53,7 @@ flowchart TD
 | Domain | Existing `models/document.py`, `learning_unit.py`, `concept.py`, `book.py`, `sequence.py`; new `objective.py`, `activity.py` | Typed domain objects and invariants |
 | Persistence | Existing repositories plus `document_revision`, `objective`, `activity` repositories | SQLAlchemy persistence, association queries, transactions |
 | Pipeline | Existing `pipeline/document`, stages, BookAssembler, SequenceBuilder | Extract/normalize/enrich/build projections |
-| Integration | JWT claim parser; external course mapping | Authenticate backend-to-backend requests and map opaque external course references; do not query or depend on host-backend persistence |
+| Integration | Inbound API contract | Accept caller-supplied authorization and opaque external references as protocol data; do not import, call, query, or authenticate against `master-it-backend` |
 | Presentation | Existing mappers | Build student-safe content projections; never include private answer keys |
 
 Dependency direction: API → application → domain/repository interfaces. Pipeline stages produce domain objects and call application/repository ports; domain modules do not import FastAPI or SQLAlchemy.
@@ -72,7 +72,7 @@ Dependency direction: API → application → domain/repository interfaces. Pipe
 - **Book:** presentation projection generated from a revision.
 - **StudyPlan:** sequence projection generated from units and prerequisite graph.
 
-All cross-aggregate references use UUIDs. Database FKs are required for same-database relationships. Cross-service course references use explicit opaque external identifiers and no cross-service FK; LP does not resolve host-backend records.
+All cross-aggregate references use UUIDs. Database FKs are required for same-database relationships. Cross-service course references use explicit opaque external identifiers and no cross-service FK; LP treats them as caller-supplied protocol data and does not resolve host-backend records.
 
 ### 3.2 Course identity
 
@@ -158,7 +158,7 @@ Do not add LP tables/columns for:
 - FSRS state, due dates or review history,
 - personalized recommendation history.
 
-The integrating backend may refer to LP content using UUIDs and receive content DTOs. LP does not own learner records and does not point back to or query the integrating backend's learner database.
+The integrating backend may refer to LP content using UUIDs and receive content DTOs. LP does not own learner records and does not point back to or query the integrating backend's learner database. This integration is an inbound contract at LP's API boundary, not a component dependency from LP to the integrating backend.
 
 **Owner-directed legacy schema decision:** `lp_flashcards` remains an LP-owned table, but its existing `student_id` column is to be removed in a new forward Alembic migration. Do not edit the historical `lp001` migration. Include a code comment in the new migration documenting this decision. Before applying the migration, inventory existing `student_id` values and readers and record the data-loss and downgrade/recovery implications. This decision applies only to `student_id`; it does not authorize removing `lp_flashcards` or changing its other columns.
 
@@ -196,7 +196,7 @@ erDiagram
 
 Base path: `/lp/api`. Existing document routes remain at `/lp/api/documents`.
 
-- Authentication: backend-to-backend authorization using the existing signed-token contract; LP validates the presented token without querying the integrating backend.
+- Authentication: caller-supplied authorization data may be accepted at the API boundary, but LP's authorization implementation must remain self-contained and must not call or depend on `master-it-backend` for token validation.
 - Identity: use `sub` as stable principal when present; retain legacy `id` fallback only where existing compatibility requires it.
 - LP resource IDs: UUID strings.
 - External course IDs: opaque strings plus namespace; do not assume UUID.
@@ -604,8 +604,8 @@ Use additive, backfill-first migrations. Do not alter legacy behavior in one ste
 
 ## 12. Security and privacy
 
-- LP accepts the same signed JWT contract as the host app.
-- The JWT subject identifies the actor/content owner; it is not a student record.
+- LP may accept a compatible signed-token format at its API boundary, with verification keys and policy configured locally; it does not call the integrating backend to validate tokens.
+- The token subject identifies the actor/content owner; it is not a student record.
 - No student profile lookup is required for content APIs.
 - Authoring endpoints require edit permission.
 - Correct answers, answer keys and private rubrics are server-only until the main backend's submission flow explicitly requests post-submission feedback.

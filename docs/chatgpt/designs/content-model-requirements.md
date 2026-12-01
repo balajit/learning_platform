@@ -5,7 +5,7 @@
 **Owner:** `learning_platform`  
 **Learner-state owner:** `master-it-backend`
 
-**Service topology:** Learning Platform is an LP-owned backend-to-backend service. `lp_courses` is an LP-owned canonical entity. References to the host backend are integration metadata only; LP does not point to, query, or depend on host-backend persistence.
+**Service topology:** Learning Platform is an LP-owned backend-to-backend service. `lp_courses` is an LP-owned canonical entity. Component dependency is one-way: `master-it-backend → learning_platform`. References to the host backend are caller-supplied protocol metadata only; LP does not import, call, query, or depend on host-backend code, persistence, or authentication services.
 
 ## 1. Objective
 
@@ -158,7 +158,7 @@ Priority: **M** = Must for first usable content-model increment; **S** = Should;
 | ID | Priority | Requirement |
 |---|---|---|
 | CM-080 | M | APIs shall use UUIDs for LP resource identities and explicit opaque external IDs for integrating-system references. |
-| CM-081 | M | All content APIs shall authenticate backend-to-backend requests using the existing signed-token contract. |
+| CM-081 | M | All content APIs shall enforce LP-local authorization using caller-supplied signed-token data or equivalent credentials; LP shall not call or depend on the integrating backend for authentication. |
 | CM-082 | M | LP shall authorize content ownership/edit rights using the authenticated principal and course/document ownership; no learner profile lookup is required. |
 | CM-083 | M | Student-facing content responses shall omit answer keys and private authoring metadata. |
 | CM-084 | M | Write APIs shall support optimistic concurrency via ETag/version or an explicit expected revision. |
