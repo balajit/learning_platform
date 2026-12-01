@@ -31,6 +31,7 @@ from learning_platform.models.sequence import (
     Milestone,
     StudyPlan,
 )
+from learning_platform.services.study_plan_eligibility import select_plan_eligible_units
 
 _LOG = logging.getLogger(__name__)
 
@@ -63,47 +64,39 @@ class TopologicalSequenceBuilder:
         # inflates total_lessons and pollutes milestone batching.
         # Nodes without unit_type metadata (tests, legacy graphs) are
         # treated as teachable for backward compatibility.
-        unit_nodes = [
-            n
-            for n in graph.nodes_by_type(NodeType.UNIT)
-            if n.metadata.get("unit_type", "lesson") in ("lesson", "topic")
-        ]
-        skipped_containers = len(graph.nodes_by_type(NodeType.UNIT)) - len(unit_nodes)
+        all_unit_nodes = list(graph.nodes_by_type(NodeType.UNIT))
+        children_by_id: dict[UUID, list[UUID]] = defaultdict(list)
+        for edge in graph.edges:
+            if edge.edge_type == EdgeType.CONTAINS:
+                children_by_id[edge.source_id].append(edge.target_id)
+
+        unit_nodes, degraded_module_only = select_plan_eligible_units(
+            all_unit_nodes,
+            unit_type=lambda node: str(node.metadata.get("unit_type", "lesson")),
+            content_bearing=lambda node: (node.metadata.get("content_count") or 0) > 0,
+            children=lambda node: children_by_id.get(node.id, []),
+        )
+        normal_unit_count = sum(
+            str(node.metadata.get("unit_type", "lesson")) in {"lesson", "topic"}
+            for node in all_unit_nodes
+        )
+        skipped_containers = len(all_unit_nodes) - len(unit_nodes)
         if skipped_containers:
             _LOG.info(
                 "Skipping %d container unit(s) (course/module) for lesson planning",
                 skipped_containers,
             )
-        if not unit_nodes and graph.nodes_by_type(NodeType.UNIT):
-            module_nodes = [
-                n
-                for n in graph.nodes_by_type(NodeType.UNIT)
-                if n.metadata.get("unit_type") == "module"
-            ]
-            if module_nodes:
-                # Degrade gracefully: builders that only emit course/module
-                # granularity (e.g. heading-only docs) still yield a usable
-                # reading-order plan instead of failing the whole pipeline.
-                # Course containers holding direct content (chapter intro
-                # before the first section) are teachable too — otherwise
-                # the intro never reaches the plan. Content-less courses
-                # stay skipped.
-                teachable_courses = [
-                    n
-                    for n in graph.nodes_by_type(NodeType.UNIT)
-                    if n.metadata.get("unit_type") == "course"
-                    and (n.metadata.get("content_count") or 0) > 0
-                ]
-                _LOG.warning(
-                    "No lesson/topic units; planning %d module unit(s) as lessons",
-                    len(module_nodes),
-                )
-                unit_nodes = teachable_courses + module_nodes
-            else:
-                raise ValueError(
-                    "No teachable units (lesson/topic) found; cannot build a study plan "
-                    "from container-only units."
-                )
+        if not unit_nodes and all_unit_nodes and normal_unit_count == 0:
+            raise ValueError(
+                "No eligible lesson/topic or content-bearing leaf module units found; "
+                "cannot build a study plan from container-only units."
+            )
+        if degraded_module_only:
+            _LOG.warning(
+                "No lesson/topic units; planning %d content-bearing leaf module unit(s) "
+                "in explicit degraded mode",
+                len(unit_nodes),
+            )
         unit_ids = {n.id for n in unit_nodes}
         id_to_node = {n.id: n for n in unit_nodes}
         # Document order (unit_nodes follow graph insertion = unit build
@@ -246,6 +239,7 @@ class TopologicalSequenceBuilder:
             checkpoints=checkpoints,
             total_estimated_minutes=total_minutes,
             total_lessons=len(lessons),
+            metadata={"degraded_module_only": degraded_module_only},
         )
 
         _LOG.info(

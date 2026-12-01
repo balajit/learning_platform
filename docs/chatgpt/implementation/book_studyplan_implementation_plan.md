@@ -302,7 +302,7 @@ This plan does not merge the two representations, redesign LearningUnit itself, 
 - [ ] All required acceptance criteria have evidence — repository-wide static quality gates remain blocked by pre-existing violations.
 - [x] Any environment- or baseline-blocked qualification is explicitly reported, not marked passed.
 
-**Phase 5 qualification evidence:** The full default suite passed with `1,817 passed, 6 skipped, 79 deselected, 14 warnings`. The configured PostgreSQL server population passed `12 passed`; Alembic reported `lp009 (head)` and duplicate preflight reported `duplicate_documents=0`. The static migration-chain check passed with head `lp009`; repository-wide Ruff check and format checks passed across `src`, `tests`, `scripts`, and `alembic.lp`; and `git diff --check` passed. `mypy src` remains blocked by pre-existing unrelated typing and third-party-stub violations.
+**Phase 5 qualification evidence:** The full default suite passed with `1,817 passed, 6 skipped, 79 deselected, 14 warnings`. The configured PostgreSQL server population passed `12 passed`; Alembic reported `lp009 (head)` and duplicate preflight reported `duplicate_documents=0`. The static migration-chain check passed with head `lp009`; repository-wide Ruff check and format checks passed across `src`, `tests`, `scripts`, and `alembic.lp`; and `git diff --check` passed. The P1/P2 review regressions were fixed and the broader relevant population passed `137 passed, 2 skipped, 1 warning`. `mypy src` remains blocked by pre-existing unrelated typing and third-party-stub violations.
 
 ## 11. Cross-cutting documentation and rollout tasks
 

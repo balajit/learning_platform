@@ -437,13 +437,26 @@ class BookAssembler:
             if not unit_pages:
                 continue
             claimed.update(boundary.resolved_node_ids)
-            title = (
-                next(
-                    (page.lesson_heading for page in unit_pages if page.lesson_heading),
-                    None,
-                )
-                or boundary.unit.title
+            heading_title = next(
+                (page.lesson_heading for page in unit_pages if page.lesson_heading),
+                None,
             )
+            title = boundary.unit.title or heading_title or ""
+            if (
+                heading_title
+                and boundary.unit.title
+                and _normalized_heading_text(heading_title)
+                != _normalized_heading_text(boundary.unit.title)
+            ):
+                self._mapping_diagnostics.append(
+                    {
+                        "code": "UNIT_TITLE_CONFLICT",
+                        "unit_id": str(boundary.unit.id),
+                        "unit_title": boundary.unit.title,
+                        "heading_title": heading_title,
+                        "reason": "reliable LearningUnit title takes precedence over heading",
+                    }
+                )
             slices.append(
                 (
                     min(node_order[node_id][0] for node_id in boundary.resolved_node_ids),
@@ -484,17 +497,28 @@ class BookAssembler:
             if not selected:
                 continue
             assigned.update(index for index, _ in selected)
+            heading_title = next(
+                (lesson.chapter_heading for _, lesson in selected if lesson.chapter_heading),
+                None,
+            )
+            if (
+                heading_title
+                and boundary.unit.title
+                and _normalized_heading_text(heading_title)
+                != _normalized_heading_text(boundary.unit.title)
+            ):
+                self._mapping_diagnostics.append(
+                    {
+                        "code": "UNIT_TITLE_CONFLICT",
+                        "unit_id": str(boundary.unit.id),
+                        "unit_title": boundary.unit.title,
+                        "heading_title": heading_title,
+                        "reason": "reliable LearningUnit title takes precedence over heading",
+                    }
+                )
             chapters.append(
                 _ChapterSlice(
-                    title=next(
-                        (
-                            lesson.chapter_heading
-                            for _, lesson in selected
-                            if lesson.chapter_heading
-                        ),
-                        None,
-                    )
-                    or boundary.unit.title,
+                    title=boundary.unit.title or heading_title or "",
                     lessons=[lesson for _, lesson in selected],
                     unit_id=boundary.unit.id,
                 )

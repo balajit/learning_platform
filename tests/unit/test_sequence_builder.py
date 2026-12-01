@@ -350,8 +350,8 @@ class TestTopologicalSequenceBuilder:
         lesson_b = next(lesson for lesson in plan.lessons if lesson.title == "B")
         assert u1 in lesson_b.prerequisites
 
-    def test_module_only_graph_plans_modules_as_lessons(self) -> None:
-        """Regression: container-only graphs degrade instead of raising.
+    def test_module_only_graph_plans_content_bearing_leaf_modules_as_lessons(self) -> None:
+        """Regression: only explicit content-bearing leaf modules degrade.
 
         Builders that emit course/module granularity (e.g. heading-only
         docs like AP_Physics_1_Review.pdf) must still yield a usable
@@ -374,13 +374,69 @@ class TestTopologicalSequenceBuilder:
                     node_type=NodeType.UNIT,
                     label=title,
                     unit_id=mid,
-                    metadata={"unit_type": "module", "difficulty": "basic"},
+                    metadata={
+                        "unit_type": "module",
+                        "difficulty": "basic",
+                        "content_count": 1,
+                    },
                 )
             )
         plan = self.builder.build(_graph([course, *modules], []))
         assert plan.total_lessons == 3
         assert [lesson.title for lesson in plan.lessons] == ["M1", "M2", "M3"]
         assert len(plan.milestones) >= 1
+
+    def test_degraded_mode_excludes_course_and_parent_modules(self) -> None:
+        parent_id = uuid4()
+        child_id = uuid4()
+        course_id = uuid4()
+        course = GraphNode(
+            id=course_id,
+            node_type=NodeType.UNIT,
+            label="Course",
+            unit_id=course_id,
+            metadata={"unit_type": "course", "content_count": 5},
+        )
+        parent = GraphNode(
+            id=parent_id,
+            node_type=NodeType.UNIT,
+            label="Parent",
+            unit_id=parent_id,
+            metadata={"unit_type": "module", "content_count": 5},
+        )
+        child = GraphNode(
+            id=child_id,
+            node_type=NodeType.UNIT,
+            label="Leaf",
+            unit_id=child_id,
+            metadata={"unit_type": "module", "content_count": 2},
+        )
+        contains = GraphEdge(
+            source_id=parent_id,
+            target_id=child_id,
+            edge_type=EdgeType.CONTAINS,
+            metadata={"source": "test"},
+        )
+
+        plan = self.builder.build(_graph([course, parent, child], [contains]))
+
+        assert [lesson.unit_id for lesson in plan.lessons] == [child_id]
+        assert plan.metadata["degraded_module_only"] is True
+
+    def test_contentless_module_does_not_enter_degraded_mode(self) -> None:
+        module_id = uuid4()
+        module = GraphNode(
+            id=module_id,
+            node_type=NodeType.UNIT,
+            label="Empty module",
+            unit_id=module_id,
+            metadata={"unit_type": "module", "content_count": 0},
+        )
+
+        import pytest
+
+        with pytest.raises(ValueError, match="container-only"):
+            self.builder.build(_graph([module], []))
 
     def test_course_only_graph_still_raises(self) -> None:
         import pytest

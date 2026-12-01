@@ -70,9 +70,12 @@ def test_reliable_units_split_one_source_page_and_override_heading_structure() -
         "unit_boundary",
         "unit_boundary",
     ]
-    assert lessons[0].title == "Lesson Unit Two"
+    assert lessons[0].title == "First unit"
     assert lessons[1].title == "Second unit"
-    assert book.metadata["mapping_diagnostics"] == []
+    assert any(
+        item["code"] == "UNIT_TITLE_CONFLICT" and item["unit_id"] == str(first_unit.id)
+        for item in book.metadata["mapping_diagnostics"]
+    )
 
 
 def test_reliable_units_preserve_cross_page_order_and_numbers() -> None:

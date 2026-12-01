@@ -39,3 +39,9 @@ This was a static review of the branch source and tests. I did not execute the t
 ## Overall assessment
 
 The persistence and API portions align well with the agreed design. I would address the P1 degraded-eligibility mismatch before treating Book/Study Plan readiness as reliable. The P2 title precedence issue should also be corrected to honor the recorded boundary-resolution decision.
+
+## Resolution
+
+- **P1 resolved:** `select_plan_eligible_units()` is now shared by sequence generation and integrity validation. Normal eligibility is LESSON/TOPIC only; degraded mode accepts only content-bearing leaf MODULEs and always excludes COURSE units. Regression coverage verifies valid leaf modules, contentless modules, parent modules, and content-bearing courses.
+- **P2 resolved:** Reliable LearningUnit titles now take precedence over conflicting heading text, and `UNIT_TITLE_CONFLICT` diagnostics preserve the discrepancy. Regression coverage verifies the unit title and diagnostic.
+- **Verification:** Focused sequence, integrity, and assembler coverage passed `61 passed, 1 warning`; the broader relevant population passed `137 passed, 2 skipped, 1 warning`; Ruff check/format and diff checks passed.

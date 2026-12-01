@@ -18,7 +18,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
-from learning_platform.models.learning_unit import UnitType
+from learning_platform.services.study_plan_eligibility import select_plan_eligible_units
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
@@ -182,18 +182,12 @@ def validate_book_study_plan(
 
 
 def _eligible_units(units: list[LearningUnit]) -> tuple[list[LearningUnit], bool]:
-    normal = [unit for unit in units if unit.unit_type in (UnitType.LESSON, UnitType.TOPIC)]
-    if normal:
-        return normal, False
-
-    modules = [
-        unit
-        for unit in units
-        if unit.unit_type == UnitType.MODULE
-        and _is_content_bearing(unit)
-        and not unit.children_ids
-    ]
-    return modules, bool(modules)
+    return select_plan_eligible_units(
+        units,
+        unit_type=lambda unit: unit.unit_type.value,
+        content_bearing=_is_content_bearing,
+        children=lambda unit: unit.children_ids,
+    )
 
 
 def _is_content_bearing(unit: LearningUnit) -> bool:
