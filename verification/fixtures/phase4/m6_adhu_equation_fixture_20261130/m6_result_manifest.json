@@ -1,7 +1,8 @@
 {
   "phase": "M6",
   "scope": "equation variation fixture capture",
-  "source_directory": "~/Downloads/Adhu",
+  "source_fixture_directory": "tests/unit/fixtures/pdfs/m6_source_pages_20261130",
+  "source_fixture_manifest": "tests/unit/fixtures/pdfs/m6_source_pages_20261130/source_manifest.json",
   "source_pdf_count": 247,
   "fixture": "tests/unit/fixtures/equations/adhu_equation_variations.json",
   "fixture_record_count": 1986,
@@ -26,10 +27,11 @@
     "warnings": 1,
     "json_validation": "passed",
     "fixture_sha256": "fe192fa66a718dc482186e06b3b2aece1d2e9c6a447992e4ce5141c81cd11ea2",
-    "source_coverage_sha256": "cceea5078e6d7854d197adfc946107c3763864a56b83c65c6fb184b3a33b91cf"
+    "source_coverage_sha256": "27b4b9f28821c38c662fafa53095dc5cdd809b00f6abdc929968b3c71677965a",
+    "source_fixture_manifest_sha256": "c9a622b2a800c88e03cc7bc53c182a079f11d9b4e2ed72e3393bb068db7b3a22"
   },
   "boundaries": [
-    "Source PDFs were scanned read-only and were not copied into the repository.",
+    "Source pages were copied into the repository as local fixtures with anonymized IDs.",
     "The equation fixture contains no source paths, page numbers, or hashes.",
     "Domain behavior and native integration are qualified separately from M6 capture evidence."
   ],
@@ -52,6 +54,11 @@
     "algorithm": "sha256",
     "reconciliation_command": "pytest -o addopts='' -q tests/unit/test_adhu_equation_fixture.py",
     "byte_stable_fixture": true,
-    "byte_stable_source_coverage": true
+    "byte_stable_source_coverage": true,
+    "local_regeneration_command": "uv run python scripts/regenerate_m6_local_fixture.py tests/unit/fixtures/pdfs/m6_source_pages_20261130 <temporary-output.json>",
+    "local_regeneration_records": 2443,
+    "historical_fixture_records": 1986,
+    "local_regeneration_matches_historical": false,
+    "local_regeneration_status": "blocked-pending-algorithm-reconciliation"
   }
 }

@@ -54,6 +54,14 @@ def test_adhu_fixture_classifies_equation_text_and_container_ownership() -> None
     assert hashlib.sha256(COVERAGE.read_bytes()).hexdigest() == (
         manifest["verification"]["source_coverage_sha256"]
     )
+    local_manifest = (
+        MANIFEST.parents[4] / "tests" / "unit" / "fixtures" / "pdfs"
+        / "m6_source_pages_20261130" / "source_manifest.json"
+    )
+    assert local_manifest.exists()
+    assert hashlib.sha256(local_manifest.read_bytes()).hexdigest() == (
+        manifest["verification"]["source_fixture_manifest_sha256"]
+    )
     assert manifest["source_coverage_count"] == 247
     assert manifest["source_coverage_failed"] == 0
     assert manifest["source_coverage_outcomes"] == {
@@ -65,8 +73,17 @@ def test_adhu_fixture_classifies_equation_text_and_container_ownership() -> None
     }
     assert manifest["determinism"]["byte_stable_fixture"] is True
     assert manifest["determinism"]["byte_stable_source_coverage"] is True
+    assert manifest["determinism"]["local_regeneration_records"] == 2443
+    assert manifest["determinism"]["historical_fixture_records"] == len(records)
+    assert manifest["determinism"]["local_regeneration_matches_historical"] is False
     assert len(coverage) == manifest["source_pdf_count"] == 247
-    assert len({item["source"] for item in coverage}) == len(coverage)
-    assert all(set(item) == {"source", "status"} for item in coverage)
-    assert all(isinstance(item["source"], str) and item["source"] for item in coverage)
+    assert len({item["source_id"] for item in coverage}) == len(coverage)
+    assert all(set(item) == {"source_id", "fixture", "page_number", "status"}
+               for item in coverage)
+    assert all(isinstance(item["source_id"], str) and item["source_id"]
+               for item in coverage)
+    assert all(item["fixture"].startswith("source_")
+               and item["fixture"].endswith(".pdf")
+               and isinstance(item["page_number"], int)
+               for item in coverage)
     assert {item["status"] for item in coverage} == {"processed"}

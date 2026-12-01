@@ -183,9 +183,10 @@ The scan identified PDFs by file signature rather than filename suffix because m
 The committed artifact digests currently verify these exact files:
 
 - Fixture SHA-256: `fe192fa66a718dc482186e06b3b2aece1d2e9c6a447992e4ce5141c81cd11ea2`.
-- Source-coverage SHA-256: `cceea5078e6d7854d197adfc946107c3763864a56b83c65c6fb184b3a33b91cf`.
+- Source-coverage SHA-256: `27b4b9f28821c38c662fafa53095dc5cdd809b00f6abdc929968b3c71677965a`.
+- Local source-manifest SHA-256: `c9a622b2a800c88e03cc7bc53c182a079f11d9b4e2ed72e3393bb068db7b3a22`.
 
-The authorized source directory contains 247 PDF files by `%PDF-` signature, totaling 2,876 pages. All 247 committed coverage paths exist. A read-only PyMuPDF scan verified the complete source population. However, the repository does not contain the original M6 fixture-generation algorithm or a documented regeneration command, so the existing fixture cannot yet be regenerated and compared byte-for-byte from source. Artifact integrity is verified; source-population coverage is verified; deterministic fixture regeneration remains **BLOCKED**.
+The authorized source population contains 247 PDF files by `%PDF-` signature, totaling 2,876 pages. All 247 source inputs were copied as repository-local one-page fixtures with anonymized local IDs. The reconstructed local generator produced 2,443 candidate records, versus the historical 1,986 records, with different container classification; that output was not adopted. Artifact integrity and source-population coverage are verified; deterministic historical-fixture regeneration remains **BLOCKED** pending recovery/reconciliation of the original algorithm.
 
 ## 6. Remaining findings and blocked items
 

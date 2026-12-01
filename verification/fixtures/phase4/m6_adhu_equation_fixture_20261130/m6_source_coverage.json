@@ -1,990 +1,1484 @@
 [
   {
-    "source": "AP-physics1/Practice/Unit 1 Practice & Answers.pdf",
+    "source_id": "m6-source-0001",
+    "fixture": "source_0001_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/Practice/Unit 1 Practice Problems.pdf",
+    "source_id": "m6-source-0002",
+    "fixture": "source_0002_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/Practice/Unit 1 Practice Quiz.pdf",
+    "source_id": "m6-source-0003",
+    "fixture": "source_0003_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/Practice/Unit 1 Practice Test 1-1.pdf",
+    "source_id": "m6-source-0004",
+    "fixture": "source_0004_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/Practice/Unit 1 Practice Test 1.pdf",
+    "source_id": "m6-source-0005",
+    "fixture": "source_0005_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/Practice/Unit 1 Practice Test 2 Key.pdf",
+    "source_id": "m6-source-0006",
+    "fixture": "source_0006_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/Practice/Unit 1 Practice Test 3 Key.pdf",
+    "source_id": "m6-source-0007",
+    "fixture": "source_0007_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/Practice/Unit 1 Practice Test 3.pdf",
+    "source_id": "m6-source-0008",
+    "fixture": "source_0008_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/Practice/Unit 2 Practice & Answers-1.pdf",
+    "source_id": "m6-source-0009",
+    "fixture": "source_0009_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/Practice/Unit 2 Practice & Answers.pdf",
+    "source_id": "m6-source-0010",
+    "fixture": "source_0010_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/Practice/Unit 2 Practice Problems.pdf",
+    "source_id": "m6-source-0011",
+    "fixture": "source_0011_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/Practice/Unit 2 Practice Quiz-1.pdf",
+    "source_id": "m6-source-0012",
+    "fixture": "source_0012_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/Practice/Unit 2 Practice Quiz.pdf",
+    "source_id": "m6-source-0013",
+    "fixture": "source_0013_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/Practice/Unit 2 Practice Test 1.pdf",
+    "source_id": "m6-source-0014",
+    "fixture": "source_0014_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/Practice/Unit 2 Practice Test 2 Key.pdf",
+    "source_id": "m6-source-0015",
+    "fixture": "source_0015_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/Practice/Unit 2 Practice Test 2-1.pdf",
+    "source_id": "m6-source-0016",
+    "fixture": "source_0016_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/Practice/Unit 2 Practice Test 2.pdf",
+    "source_id": "m6-source-0017",
+    "fixture": "source_0017_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/Practice/Unit 3 Practice & Answers.pdf",
+    "source_id": "m6-source-0018",
+    "fixture": "source_0018_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/Practice/Unit 3 Practice Problems.pdf",
+    "source_id": "m6-source-0019",
+    "fixture": "source_0019_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/Practice/Unit 3 Practice Test 1.pdf",
+    "source_id": "m6-source-0020",
+    "fixture": "source_0020_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/Practice/Unit 3 Practice Test 2.pdf",
+    "source_id": "m6-source-0021",
+    "fixture": "source_0021_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/Practice/Unit 4 Practice & Answers.pdf",
+    "source_id": "m6-source-0022",
+    "fixture": "source_0022_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/Practice/Unit 4 Practice Problems.pdf",
+    "source_id": "m6-source-0023",
+    "fixture": "source_0023_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/Practice/Unit 4 Practice Test 1.pdf",
+    "source_id": "m6-source-0024",
+    "fixture": "source_0024_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/Practice/Unit 4 Practice Test 2 Key-1.pdf",
+    "source_id": "m6-source-0025",
+    "fixture": "source_0025_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/Practice/Unit 4 Practice Test 2 Key.pdf",
+    "source_id": "m6-source-0026",
+    "fixture": "source_0026_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/Practice/Unit 4 Practice Test 2.pdf",
+    "source_id": "m6-source-0027",
+    "fixture": "source_0027_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/Practice/Unit 5 Notes (Blank).pdf",
+    "source_id": "m6-source-0028",
+    "fixture": "source_0028_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/Practice/Unit 5 Notes.pdf",
+    "source_id": "m6-source-0029",
+    "fixture": "source_0029_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/Practice/Unit 5 Practice Problems.pdf",
+    "source_id": "m6-source-0030",
+    "fixture": "source_0030_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/Practice/Unit 5 Practice Quiz-1.pdf",
+    "source_id": "m6-source-0031",
+    "fixture": "source_0031_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/Practice/Unit 5 Practice Quiz.pdf",
+    "source_id": "m6-source-0032",
+    "fixture": "source_0032_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/Practice/Unit 5 Practice Test 1.pdf",
+    "source_id": "m6-source-0033",
+    "fixture": "source_0033_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/Practice/Unit 5 Practice Test 2.pdf",
+    "source_id": "m6-source-0034",
+    "fixture": "source_0034_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/Practice/Unit 5 Practice Test 3.pdf",
+    "source_id": "m6-source-0035",
+    "fixture": "source_0035_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/Practice/Unit 5 Pratice & Answers.pdf",
+    "source_id": "m6-source-0036",
+    "fixture": "source_0036_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/Practice/Unit 6 Notes (Blank)-1.pdf",
+    "source_id": "m6-source-0037",
+    "fixture": "source_0037_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/Practice/Unit 6 Notes (Blank).pdf",
+    "source_id": "m6-source-0038",
+    "fixture": "source_0038_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/Practice/Unit 6 Notes.pdf",
+    "source_id": "m6-source-0039",
+    "fixture": "source_0039_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/Practice/Unit 6 Practice & Answers-1.pdf",
+    "source_id": "m6-source-0040",
+    "fixture": "source_0040_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/Practice/Unit 6 Practice & Answers-2.pdf",
+    "source_id": "m6-source-0041",
+    "fixture": "source_0041_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/Practice/Unit 6 Practice & Answers.pdf",
+    "source_id": "m6-source-0042",
+    "fixture": "source_0042_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/Practice/Unit 6 Practice Problems.pdf",
+    "source_id": "m6-source-0043",
+    "fixture": "source_0043_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/Practice/Unit 6 Practice Quiz 1-1.pdf",
+    "source_id": "m6-source-0044",
+    "fixture": "source_0044_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/Practice/Unit 6 Practice Quiz 1.pdf",
+    "source_id": "m6-source-0045",
+    "fixture": "source_0045_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/Practice/Unit 6 Practice Quiz 2.pdf",
+    "source_id": "m6-source-0046",
+    "fixture": "source_0046_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/Practice/Unit 6 Practice Test 1.pdf",
+    "source_id": "m6-source-0047",
+    "fixture": "source_0047_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/Practice/Unit 6 Practice Test 2 Key.pdf",
+    "source_id": "m6-source-0048",
+    "fixture": "source_0048_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/Practice/Unit 6 Practice Test 2-1.pdf",
+    "source_id": "m6-source-0049",
+    "fixture": "source_0049_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/Practice/Unit 6 Practice Test 2.pdf",
+    "source_id": "m6-source-0050",
+    "fixture": "source_0050_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/Practice/Unit 7 Notes (Blank).pdf",
+    "source_id": "m6-source-0051",
+    "fixture": "source_0051_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/Practice/Unit 7 Notes.pdf",
+    "source_id": "m6-source-0052",
+    "fixture": "source_0052_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/Practice/Unit 7 Practice & Answers.pdf",
+    "source_id": "m6-source-0053",
+    "fixture": "source_0053_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/Practice/Unit 7 Practice Problems.pdf",
+    "source_id": "m6-source-0054",
+    "fixture": "source_0054_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/Practice/Unit 7 Practice Test 2.pdf",
+    "source_id": "m6-source-0055",
+    "fixture": "source_0055_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/Practice/Unit 8 Notes (Blank).pdf",
+    "source_id": "m6-source-0056",
+    "fixture": "source_0056_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/Practice/Unit 8 Notes.pdf",
+    "source_id": "m6-source-0057",
+    "fixture": "source_0057_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/Practice/Unit 8 Practice & Answers-1.pdf",
+    "source_id": "m6-source-0058",
+    "fixture": "source_0058_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/Practice/Unit 8 Practice & Answers.pdf",
+    "source_id": "m6-source-0059",
+    "fixture": "source_0059_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/Practice/Unit 8 Practice Problems.pdf",
+    "source_id": "m6-source-0060",
+    "fixture": "source_0060_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/Practice/Unit 8 Practice Test 1.pdf",
+    "source_id": "m6-source-0061",
+    "fixture": "source_0061_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/Practice/Unit 8 Practice Test 2 Key.pdf",
+    "source_id": "m6-source-0062",
+    "fixture": "source_0062_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/Practice/Unit 8 Practice Test 2.pdf",
+    "source_id": "m6-source-0063",
+    "fixture": "source_0063_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/Practice/Unit 9 Notes (Blank).pdf",
+    "source_id": "m6-source-0064",
+    "fixture": "source_0064_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/Practice/Unit 9 Notes.pdf",
+    "source_id": "m6-source-0065",
+    "fixture": "source_0065_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/Practice/Unit 9 Practice Problems-1.pdf",
+    "source_id": "m6-source-0066",
+    "fixture": "source_0066_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/Practice/Unit 9 Practice Problems.pdf",
+    "source_id": "m6-source-0067",
+    "fixture": "source_0067_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/Practice/Unit 9 Practice Test 1.pdf",
+    "source_id": "m6-source-0068",
+    "fixture": "source_0068_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/Practice/Unit 9 Practice Test 2.pdf",
+    "source_id": "m6-source-0069",
+    "fixture": "source_0069_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/Practice/Unit 9 Problems & Solutions-1.pdf",
+    "source_id": "m6-source-0070",
+    "fixture": "source_0070_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/Practice/Unit 9 Problems & Solutions.pdf",
+    "source_id": "m6-source-0071",
+    "fixture": "source_0071_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/ap1_force_angles_review_problem_set.pdf",
+    "source_id": "m6-source-0072",
+    "fixture": "source_0072_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/ap1_forces_review_problem_set.pdf",
+    "source_id": "m6-source-0073",
+    "fixture": "source_0073_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/ap1_motion_review_problem_set.pdf",
+    "source_id": "m6-source-0074",
+    "fixture": "source_0074_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/ap1_vector-projectile_review_problem_set.pdf",
+    "source_id": "m6-source-0075",
+    "fixture": "source_0075_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/ap_1_final_review_circles_and_gravity.pdf",
+    "source_id": "m6-source-0076",
+    "fixture": "source_0076_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/ap_1_final_review_energy.pdf",
+    "source_id": "m6-source-0077",
+    "fixture": "source_0077_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/ap_1_momemtum_final_review.pdf",
+    "source_id": "m6-source-0078",
+    "fixture": "source_0078_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/dokumen.pub_5-steps-to-a-5-ap-physics-1-algebra-based-2024-1nbsped-9781265331535-1265331537-9781265324445-1265324441.pdf",
+    "source_id": "m6-source-0079",
+    "fixture": "source_0079_page_0002.pdf",
+    "page_number": 2,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/00_Contents.pdf",
+    "source_id": "m6-source-0080",
+    "fixture": "source_0080_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/00a_MA Curriculum Frameworks for Physics.pdf",
+    "source_id": "m6-source-0081",
+    "fixture": "source_0081_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/01_Contents - Study Skills.pdf",
+    "source_id": "m6-source-0082",
+    "fixture": "source_0082_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/01a_Cornell (Two-Column) Notes.pdf",
+    "source_id": "m6-source-0083",
+    "fixture": "source_0083_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/01b_Reading & Taking Notes from a Textbook.pdf",
+    "source_id": "m6-source-0084",
+    "fixture": "source_0084_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/01c_Taking Notes in Class.pdf",
+    "source_id": "m6-source-0085",
+    "fixture": "source_0085_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/01d_Taking Notes on Math Problems.pdf",
+    "source_id": "m6-source-0086",
+    "fixture": "source_0086_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/02_Contents - Laboratory & Measurement.pdf",
+    "source_id": "m6-source-0087",
+    "fixture": "source_0087_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/02a_What is Physics.pdf",
+    "source_id": "m6-source-0088",
+    "fixture": "source_0088_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/02b_The Scientific Method.pdf",
+    "source_id": "m6-source-0089",
+    "fixture": "source_0089_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/02c_Science Practices.pdf",
+    "source_id": "m6-source-0090",
+    "fixture": "source_0090_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/02d_Designing & Performing Experiments.pdf",
+    "source_id": "m6-source-0091",
+    "fixture": "source_0091_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/02e_Random vs. Systematic Error.pdf",
+    "source_id": "m6-source-0092",
+    "fixture": "source_0092_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/02f_Uncertainty & Error Analysis.pdf",
+    "source_id": "m6-source-0093",
+    "fixture": "source_0093_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/02g_Significant Figures.pdf",
+    "source_id": "m6-source-0094",
+    "fixture": "source_0094_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/02h_Graphical Solutions & Linearization.pdf",
+    "source_id": "m6-source-0095",
+    "fixture": "source_0095_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/02i_Keeping a Laboratory Notebook.pdf",
+    "source_id": "m6-source-0096",
+    "fixture": "source_0096_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/02j_Internal Laboratory Reports.pdf",
+    "source_id": "m6-source-0097",
+    "fixture": "source_0097_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/02k_Formal Laboratory Reports.pdf",
+    "source_id": "m6-source-0098",
+    "fixture": "source_0098_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/03_Contents - Mathematics.pdf",
+    "source_id": "m6-source-0099",
+    "fixture": "source_0099_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/03a_Standard Assumptions in Physics.pdf",
+    "source_id": "m6-source-0100",
+    "fixture": "source_0100_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/03b_The International System of Units.pdf",
+    "source_id": "m6-source-0101",
+    "fixture": "source_0101_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/03c_Scientific Notation.pdf",
+    "source_id": "m6-source-0102",
+    "fixture": "source_0102_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/03d_Solving Equations Symbolically.pdf",
+    "source_id": "m6-source-0103",
+    "fixture": "source_0103_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/03e_Solving Word Problems Systematically.pdf",
+    "source_id": "m6-source-0104",
+    "fixture": "source_0104_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/03f_Right-Angle Trigonometry.pdf",
+    "source_id": "m6-source-0105",
+    "fixture": "source_0105_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/03g_The Laws of Sines & Cosines.pdf",
+    "source_id": "m6-source-0106",
+    "fixture": "source_0106_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/03h_Vectors.pdf",
+    "source_id": "m6-source-0107",
+    "fixture": "source_0107_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/03i_Vectors vs. Scalars in Physics.pdf",
+    "source_id": "m6-source-0108",
+    "fixture": "source_0108_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/03j_Vector Multiplication.pdf",
+    "source_id": "m6-source-0109",
+    "fixture": "source_0109_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/03k_Degrees, Radians and Revolutions.pdf",
+    "source_id": "m6-source-0110",
+    "fixture": "source_0110_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/03l_Polar, Cylindrical & Spherical Coördinates.pdf",
+    "source_id": "m6-source-0111",
+    "fixture": "source_0111_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/04_Contents - Kinematics (Motion) in One Dimension.pdf",
+    "source_id": "m6-source-0112",
+    "fixture": "source_0112_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/04a_Linear Motion, Speed & Velocity.pdf",
+    "source_id": "m6-source-0113",
+    "fixture": "source_0113_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/04b_Linear Acceleration.pdf",
+    "source_id": "m6-source-0114",
+    "fixture": "source_0114_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/04c_Dot Diagrams.pdf",
+    "source_id": "m6-source-0115",
+    "fixture": "source_0115_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/04d_Equations of Motion.pdf",
+    "source_id": "m6-source-0116",
+    "fixture": "source_0116_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/04f_Relative Motion.pdf",
+    "source_id": "m6-source-0117",
+    "fixture": "source_0117_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/04g_Relative Velocities.pdf",
+    "source_id": "m6-source-0118",
+    "fixture": "source_0118_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/05_Contents - Kinematics in Multiple Dimensions.pdf",
+    "source_id": "m6-source-0119",
+    "fixture": "source_0119_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/05a_Projectile Motion.pdf",
+    "source_id": "m6-source-0120",
+    "fixture": "source_0120_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/05b_Angular Motion, Speed and Velocity.pdf",
+    "source_id": "m6-source-0121",
+    "fixture": "source_0121_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/05c_Angular Acceleration.pdf",
+    "source_id": "m6-source-0122",
+    "fixture": "source_0122_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/05d_Centripetal Motion.pdf",
+    "source_id": "m6-source-0123",
+    "fixture": "source_0123_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/05e_Solving Linear & Rotational Motion Problems.pdf",
+    "source_id": "m6-source-0124",
+    "fixture": "source_0124_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/06_Contents - Forces in One Dimension.pdf",
+    "source_id": "m6-source-0125",
+    "fixture": "source_0125_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/06a_Newton_s Laws of Motion.pdf",
+    "source_id": "m6-source-0126",
+    "fixture": "source_0126_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/06b_Center of Mass.pdf",
+    "source_id": "m6-source-0127",
+    "fixture": "source_0127_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/06c_Types of Forces.pdf",
+    "source_id": "m6-source-0128",
+    "fixture": "source_0128_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/06d_Gravitational Force.pdf",
+    "source_id": "m6-source-0129",
+    "fixture": "source_0129_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/06e_Free-Body Diagrams.pdf",
+    "source_id": "m6-source-0130",
+    "fixture": "source_0130_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/06f_Newton_s Second Law.pdf",
+    "source_id": "m6-source-0131",
+    "fixture": "source_0131_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/06g_Tension.pdf",
+    "source_id": "m6-source-0132",
+    "fixture": "source_0132_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/06h_Friction.pdf",
+    "source_id": "m6-source-0133",
+    "fixture": "source_0133_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/06i_Springs.pdf",
+    "source_id": "m6-source-0134",
+    "fixture": "source_0134_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/06j_Drag.pdf",
+    "source_id": "m6-source-0135",
+    "fixture": "source_0135_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/07_Contents - Forces in Multiple Dimensions.pdf",
+    "source_id": "m6-source-0136",
+    "fixture": "source_0136_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/07a_Force Applied at an Angle.pdf",
+    "source_id": "m6-source-0137",
+    "fixture": "source_0137_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/07b_Ramp Problems.pdf",
+    "source_id": "m6-source-0138",
+    "fixture": "source_0138_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/08_Contents - Rotational Statics & Dynamics.pdf",
+    "source_id": "m6-source-0139",
+    "fixture": "source_0139_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/08a_Centripetal Force.pdf",
+    "source_id": "m6-source-0140",
+    "fixture": "source_0140_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/08b_Rotational Inertia.pdf",
+    "source_id": "m6-source-0141",
+    "fixture": "source_0141_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/08c_Torque.pdf",
+    "source_id": "m6-source-0142",
+    "fixture": "source_0142_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/08d_Solving Linear & Rotational ForceTorque Problems.pdf",
+    "source_id": "m6-source-0143",
+    "fixture": "source_0143_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/09_Contents - Gravitation.pdf",
+    "source_id": "m6-source-0144",
+    "fixture": "source_0144_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/09a_Early Theories of the Universe.pdf",
+    "source_id": "m6-source-0145",
+    "fixture": "source_0145_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/09b_Kepler_s Laws of Planetary Motion.pdf",
+    "source_id": "m6-source-0146",
+    "fixture": "source_0146_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/09c_Universal Gravitation.pdf",
+    "source_id": "m6-source-0147",
+    "fixture": "source_0147_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/10_Contents - Energy, Work & Power.pdf",
+    "source_id": "m6-source-0148",
+    "fixture": "source_0148_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/10a_Energy.pdf",
+    "source_id": "m6-source-0149",
+    "fixture": "source_0149_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/10b_Kinetic Energy.pdf",
+    "source_id": "m6-source-0150",
+    "fixture": "source_0150_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/10c_Potential Energy.pdf",
+    "source_id": "m6-source-0151",
+    "fixture": "source_0151_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/10d_Work.pdf",
+    "source_id": "m6-source-0152",
+    "fixture": "source_0152_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/10e_Conservation of Energy.pdf",
+    "source_id": "m6-source-0153",
+    "fixture": "source_0153_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/10f_Rotational Work.pdf",
+    "source_id": "m6-source-0154",
+    "fixture": "source_0154_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/10g_Rotational Kinetic Energy.pdf",
+    "source_id": "m6-source-0155",
+    "fixture": "source_0155_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/10h_Escape Velocity & Orbits.pdf",
+    "source_id": "m6-source-0156",
+    "fixture": "source_0156_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/10i_Power.pdf",
+    "source_id": "m6-source-0157",
+    "fixture": "source_0157_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/11_Contents - Momentum.pdf",
+    "source_id": "m6-source-0158",
+    "fixture": "source_0158_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/11a_Linear Momentum.pdf",
+    "source_id": "m6-source-0159",
+    "fixture": "source_0159_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/11b_Impulse.pdf",
+    "source_id": "m6-source-0160",
+    "fixture": "source_0160_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/11c_Conservation of Linear Momentum.pdf",
+    "source_id": "m6-source-0161",
+    "fixture": "source_0161_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/11d_Angular Momentum.pdf",
+    "source_id": "m6-source-0162",
+    "fixture": "source_0162_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/12_Contents - Simple Harmonic Motion.pdf",
+    "source_id": "m6-source-0163",
+    "fixture": "source_0163_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/12a_Simple Harmonic Motion.pdf",
+    "source_id": "m6-source-0164",
+    "fixture": "source_0164_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/12b_Springs.pdf",
+    "source_id": "m6-source-0165",
+    "fixture": "source_0165_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/12c_Pendulums.pdf",
+    "source_id": "m6-source-0166",
+    "fixture": "source_0166_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/13_Contents - Fluids & Pressure.pdf",
+    "source_id": "m6-source-0167",
+    "fixture": "source_0167_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/13a_Fluids.pdf",
+    "source_id": "m6-source-0168",
+    "fixture": "source_0168_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/13b_Pressure.pdf",
+    "source_id": "m6-source-0169",
+    "fixture": "source_0169_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/13c_Hydraulic Pressure.pdf",
+    "source_id": "m6-source-0170",
+    "fixture": "source_0170_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/13d_Hydrostatic Pressure.pdf",
+    "source_id": "m6-source-0171",
+    "fixture": "source_0171_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/13e_Buoyancy.pdf",
+    "source_id": "m6-source-0172",
+    "fixture": "source_0172_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/13f_Fluid Flow.pdf",
+    "source_id": "m6-source-0173",
+    "fixture": "source_0173_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/13g_Fluid Motion & Bernoulli_s Law.pdf",
+    "source_id": "m6-source-0174",
+    "fixture": "source_0174_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/14_Contents - Special Relativity.pdf",
+    "source_id": "m6-source-0175",
+    "fixture": "source_0175_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/14a_Speed of Light.pdf",
+    "source_id": "m6-source-0176",
+    "fixture": "source_0176_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/14b_Length Contraction & Time Dilation.pdf",
+    "source_id": "m6-source-0177",
+    "fixture": "source_0177_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/14c_Energy-Momentum Relation.pdf",
+    "source_id": "m6-source-0178",
+    "fixture": "source_0178_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/A1_AP Physics 1 Equation Tables.pdf",
+    "source_id": "m6-source-0179",
+    "fixture": "source_0179_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/I_Index.pdf",
+    "source_id": "m6-source-0180",
+    "fixture": "source_0180_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/mrbigler/Notes-Physics-1.pdf",
+    "source_id": "m6-source-0181",
+    "fixture": "source_0181_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-physics1/rosephysics/AP_Physics_1_Review2.pdf",
+    "source_id": "m6-source-0182",
+    "fixture": "source_0182_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "AP-precalc/miss-mortensen/WHS+Unit+1A+Review.pdf",
+    "source_id": "m6-source-0183",
+    "fixture": "source_0183_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "APChemistry/Misc/Chapter 11 Summary.pdf",
+    "source_id": "m6-source-0184",
+    "fixture": "source_0184_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "APChemistry/Misc/apchemreview_bigidea2.pdf",
+    "source_id": "m6-source-0185",
+    "fixture": "source_0185_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "APChemistry/Misc/apchemreview_bigidea4.pdf",
+    "source_id": "m6-source-0186",
+    "fixture": "source_0186_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "APChemistry/Misc/apchemreview_bigidea5.pdf",
+    "source_id": "m6-source-0187",
+    "fixture": "source_0187_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "APChemistry/Misc/apchemreview_bigidea6.pdf",
+    "source_id": "m6-source-0188",
+    "fixture": "source_0188_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "APChemistry/Misc/aptopicpercents.pdf",
+    "source_id": "m6-source-0189",
+    "fixture": "source_0189_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "APChemistry/Misc/basdlabreportrubric_new.pdf",
+    "source_id": "m6-source-0190",
+    "fixture": "source_0190_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "APChemistry/Misc/basdlabstyle_new.pdf",
+    "source_id": "m6-source-0191",
+    "fixture": "source_0191_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "APChemistry/Misc/electronicvsmoleculargeometry.pdf",
+    "source_id": "m6-source-0192",
+    "fixture": "source_0192_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "APChemistry/Misc/equationssheetap.pdf",
+    "source_id": "m6-source-0193",
+    "fixture": "source_0193_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "APChemistry/Misc/equilibrium_ap_student.pdf",
+    "source_id": "m6-source-0194",
+    "fixture": "source_0194_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "APChemistry/Misc/formalchargenonequiv.pdf",
+    "source_id": "m6-source-0195",
+    "fixture": "source_0195_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "APChemistry/Misc/gases_ap_student.pdf",
+    "source_id": "m6-source-0196",
+    "fixture": "source_0196_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "APChemistry/Misc/handwarmerlabmsds.pdf",
+    "source_id": "m6-source-0197",
+    "fixture": "source_0197_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "APChemistry/Misc/intheirownwords.pdf",
+    "source_id": "m6-source-0198",
+    "fixture": "source_0198_page_0002.pdf",
+    "page_number": 2,
     "status": "processed"
   },
   {
-    "source": "APChemistry/Misc/introandbackgroundsec1_ap_student.pdf",
+    "source_id": "m6-source-0199",
+    "fixture": "source_0199_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "APChemistry/Misc/introandbackgroundsec2_ap_student.pdf",
+    "source_id": "m6-source-0200",
+    "fixture": "source_0200_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "APChemistry/Misc/introandbackgroundsec3_ap_student.pdf",
+    "source_id": "m6-source-0201",
+    "fixture": "source_0201_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "APChemistry/Misc/liquidssolidsimfs_ap_student.pdf",
+    "source_id": "m6-source-0202",
+    "fixture": "source_0202_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "APChemistry/Misc/periodictableap.pdf",
+    "source_id": "m6-source-0203",
+    "fixture": "source_0203_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "APChemistry/Misc/pes_practice.pdf",
+    "source_id": "m6-source-0204",
+    "fixture": "source_0204_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "APChemistry/Misc/pes_practice2.pdf",
+    "source_id": "m6-source-0205",
+    "fixture": "source_0205_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "APChemistry/Misc/polyatomicsolubilitylist.pdf",
+    "source_id": "m6-source-0206",
+    "fixture": "source_0206_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "APChemistry/Misc/remindinfo_ap.pdf",
+    "source_id": "m6-source-0207",
+    "fixture": "source_0207_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "APChemistry/Misc/safetyrulesandcontract.pdf",
+    "source_id": "m6-source-0208",
+    "fixture": "source_0208_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "APChemistry/Misc/standardreductionpotentials.pdf",
+    "source_id": "m6-source-0209",
+    "fixture": "source_0209_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "APChemistry/Misc/summerpracticepacketnewwithkey.pdf",
+    "source_id": "m6-source-0210",
+    "fixture": "source_0210_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "APChemistry/Misc/syllabus_apchem_new.pdf",
+    "source_id": "m6-source-0211",
+    "fixture": "source_0211_page_0002.pdf",
+    "page_number": 2,
     "status": "processed"
   },
   {
-    "source": "APChemistry/Misc/titrationssummary.pdf",
+    "source_id": "m6-source-0212",
+    "fixture": "source_0212_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "APChemistry/Misc/trendsdosanddonts.pdf",
+    "source_id": "m6-source-0213",
+    "fixture": "source_0213_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "APChemistry/Misc/unit1outline_newbook.pdf",
+    "source_id": "m6-source-0214",
+    "fixture": "source_0214_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "APChemistry/Misc/unit2outline_newbook.pdf",
+    "source_id": "m6-source-0215",
+    "fixture": "source_0215_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "APChemistry/Misc/unit3outline_newbook.pdf",
+    "source_id": "m6-source-0216",
+    "fixture": "source_0216_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "APChemistry/Misc/unit4outline_newbook.pdf",
+    "source_id": "m6-source-0217",
+    "fixture": "source_0217_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "APChemistry/Misc/unit5outline_newbook.pdf",
+    "source_id": "m6-source-0218",
+    "fixture": "source_0218_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "APChemistry/The-Ultimate-AP-Chemistry-Cheat-Sheet-1.pdf",
+    "source_id": "m6-source-0219",
+    "fixture": "source_0219_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "APChemistry/albert.io_study_guide.pdf",
+    "source_id": "m6-source-0220",
+    "fixture": "source_0220_page_0003.pdf",
+    "page_number": 3,
     "status": "processed"
   },
   {
-    "source": "APChemistry/extras/Chapter11Summary.pdf",
+    "source_id": "m6-source-0221",
+    "fixture": "source_0221_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "APChemistry/terra/7029 TERRA Environmental Research Institute.pdf",
+    "source_id": "m6-source-0222",
+    "fixture": "source_0222_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "APChemistry/terra/89229_Flyer_English.pdf",
+    "source_id": "m6-source-0223",
+    "fixture": "source_0223_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "APChemistry/terra/AP Chemistry Background Information (Classification Scheme Edit).pdf",
+    "source_id": "m6-source-0224",
+    "fixture": "source_0224_page_0002.pdf",
+    "page_number": 2,
     "status": "processed"
   },
   {
-    "source": "APChemistry/terra/AP Chemistry Chem Nomen Practice Quests.pdf",
+    "source_id": "m6-source-0225",
+    "fixture": "source_0225_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "APChemistry/terra/Antidiscriminationpolicy.pdf",
+    "source_id": "m6-source-0226",
+    "fixture": "source_0226_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "APChemistry/terra/Cafeteria Customer_Service_Poster.pdf",
+    "source_id": "m6-source-0227",
+    "fixture": "source_0227_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "APChemistry/terra/Course Syllabus Acknowledgement Form.pdf",
+    "source_id": "m6-source-0228",
+    "fixture": "source_0228_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "APChemistry/terra/Course Syllabus for AP Chemistry 2025-2026.pdf",
+    "source_id": "m6-source-0229",
+    "fixture": "source_0229_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "APChemistry/terra/DropOffPickUpInformation.pdf",
+    "source_id": "m6-source-0230",
+    "fixture": "source_0230_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "APChemistry/terra/Facilities.pdf",
+    "source_id": "m6-source-0231",
+    "fixture": "source_0231_page_0002.pdf",
+    "page_number": 2,
     "status": "processed"
   },
   {
-    "source": "APChemistry/terra/Family-Portal_Family-Brochure-K-2.pdf",
+    "source_id": "m6-source-0232",
+    "fixture": "source_0232_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "APChemistry/terra/FireInspectionReport.pdf",
+    "source_id": "m6-source-0233",
+    "fixture": "source_0233_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "APChemistry/terra/Formulas and Charges of Common Ions (includes Se and Te).pdf",
+    "source_id": "m6-source-0234",
+    "fixture": "source_0234_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "APChemistry/terra/HealthInspectionReport.PDF",
+    "source_id": "m6-source-0235",
+    "fixture": "source_0235_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "APChemistry/terra/Language of Chemistry.pdf",
+    "source_id": "m6-source-0236",
+    "fixture": "source_0236_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "APChemistry/terra/MDCPS Accreditation certificate 6-30-30.pdf",
+    "source_id": "m6-source-0237",
+    "fixture": "source_0237_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "APChemistry/terra/Periodic Table College Board.pdf",
+    "source_id": "m6-source-0238",
+    "fixture": "source_0238_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "APChemistry/terra/Periodic Table.pdf",
+    "source_id": "m6-source-0239",
+    "fixture": "source_0239_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "APChemistry/terra/TERRABellSchedule.pdf",
+    "source_id": "m6-source-0240",
+    "fixture": "source_0240_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "APChemistry/terra/TERRAattendance_ardypolicy.pdf",
+    "source_id": "m6-source-0241",
+    "fixture": "source_0241_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "APChemistry/terra/Wellness_Policy.pdf",
+    "source_id": "m6-source-0242",
+    "fixture": "source_0242_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "APChemistry/terra/ap-chemistry-equations-sheet.pdf",
+    "source_id": "m6-source-0243",
+    "fixture": "source_0243_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "Chemistry/2024_PowerSchool_MSA(1).pdf",
+    "source_id": "m6-source-0244",
+    "fixture": "source_0244_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "Chemistry/2024_PowerSchool_MSA.pdf",
+    "source_id": "m6-source-0245",
+    "fixture": "source_0245_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "Chemistry/chap01.pdf",
+    "source_id": "m6-source-0246",
+    "fixture": "source_0246_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   },
   {
-    "source": "Chemistry/chap08.pdf",
+    "source_id": "m6-source-0247",
+    "fixture": "source_0247_page_0001.pdf",
+    "page_number": 1,
     "status": "processed"
   }
 ]
