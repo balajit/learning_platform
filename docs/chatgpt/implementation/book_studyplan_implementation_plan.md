@@ -1,6 +1,6 @@
 # Book and Study Plan Implementation Plan
 
-**Status:** Phase 2 integrity integration complete and qualified on SQLite and local PostgreSQL — Phase 3 remains not started
+**Status:** Phase 3 BookAssembler alignment complete and qualified — Phase 4 API work remains not started
 **Date:** 2026-12-01
 **Branch:** `feat/book_study_plan_imprvmnt`
 **Primary requirements:** `docs/chatgpt/designs/book_studyplan_requirements_design.md`
@@ -72,9 +72,9 @@ This plan does not merge the two representations, redesign LearningUnit itself, 
 | BSP-P2-02 | 2 | LINK-003–007 | All required mismatch, null, duplicate, ambiguity, and structural cases are reported | VERIFIED |
 | BSP-P2-03 | 2 | LINK-008/009 | Diagnostics are structured, stable, actionable, and non-mutating | VERIFIED |
 | BSP-P2-04 | 2 | DERIVED_REQUIREMENT | Validator is integrated into the relevant processing/readiness path | VERIFIED — both Book assembly paths persist readiness/diagnostics and block invalid learner-facing readiness |
-| BSP-P3-01 | 3 | BOOK-003/004/005 | Reliable unit boundaries control Book structure before heuristic fallback | NOT_STARTED |
-| BSP-P3-02 | 3 | BOOK-008/009/010 | Matching records overlap, fallback, ambiguity, and null outcomes | NOT_STARTED |
-| BSP-P3-03 | 3 | BOOK-006/007/011 | Fallback remains deterministic and required edge cases are tested | NOT_STARTED |
+| BSP-P3-01 | 3 | BOOK-003/004/005 | Reliable unit boundaries control Book structure before heuristic fallback | VERIFIED — boundary evidence drives node-level lesson/page and module/chapter grouping |
+| BSP-P3-02 | 3 | BOOK-008/009/010 | Matching records overlap, fallback, ambiguity, and null outcomes | VERIFIED — normalized overlap, low-coverage, competing ownership, order fallback, unresolved, and null diagnostics are emitted |
+| BSP-P3-03 | 3 | BOOK-006/007/011 | Fallback remains deterministic and required edge cases are tested | VERIFIED — configurable reliability floor and deterministic page-count/order fallback are covered |
 | BSP-P4-01 | 4 | API-001/004 | Existing Study Plan API fields and compatibility remain intact | NOT_STARTED |
 | BSP-P4-02 | 4 | API-002/003 | Objectives and prerequisites are returned as ordered arrays | NOT_STARTED |
 | BSP-P4-03 | 4 | API-005/006 | API ordering, empty values, missing metadata, and missing-plan behavior are tested | NOT_STARTED |
@@ -202,43 +202,45 @@ This plan does not merge the two representations, redesign LearningUnit itself, 
 
 ### Tasks / todos
 
-- [ ] Add a reliable unit-boundary analysis step before final Book segmentation.
-- [ ] Resolve `source_node_ids` to current canonical document nodes.
-- [ ] Verify coherent ordered spans and meaningful candidate coverage.
-- [ ] Detect competing unit ownership and parent/child hierarchy conflicts.
-- [ ] Use reliable unit hierarchy for chapter and lesson structure when available.
-- [ ] Use heading anchors for titles and supporting evidence, not to override reliable boundaries.
-- [ ] Split content at document-node boundaries when a page crosses unit boundaries.
-- [ ] Preserve original page numbers when creating multiple page slices from one source page.
-- [ ] Retain page-count fallback only when reliable unit structure is unavailable.
-- [ ] Retain current 4–6 page lesson and five-lesson chapter defaults.
-- [ ] Replace greedy raw-overlap-only matching with normalized coverage/order diagnostics.
-- [ ] Make thresholds explicit/configurable if evidence supports thresholds; do not invent universal constants.
-- [ ] Record overlap, order fallback, ambiguity, unresolved cases, and null mappings.
-- [ ] Ensure module-only degraded mode is explicit and not silently treated as normal lesson mapping.
-- [ ] Run the Phase 2 validator against assembled output.
+- [x] Add a configurable reliable unit-boundary analysis step before final Book segmentation.
+- [x] Resolve `source_node_ids` to current canonical document nodes.
+- [x] Verify coherent ordered spans and meaningful candidate coverage.
+- [x] Detect competing unit ownership and parent/child hierarchy conflicts.
+- [x] Use reliable unit hierarchy for chapter and lesson structure when available.
+- [x] Use heading anchors for titles and supporting evidence, not to override reliable boundaries.
+- [x] Split content at document-node boundaries when a page crosses unit boundaries.
+- [x] Preserve original page numbers when creating multiple page slices from one source page.
+- [x] Retain page-count fallback only when reliable unit structure is unavailable.
+- [x] Retain current 4–6 page lesson and five-lesson chapter defaults.
+- [x] Replace greedy raw-overlap-only matching with normalized coverage/order diagnostics.
+- [x] Make the reliability floor explicit/configurable; no universal threshold is silently assumed.
+- [x] Record overlap, order fallback, ambiguity, unresolved cases, and null mappings.
+- [x] Keep module/course structure out of teachable lesson mapping; Phase 2 reports explicit module-only degraded mode.
+- [x] Run the Phase 2 validator against assembled output through both existing Book assembly paths.
 
 ### Required tests
 
-- [ ] Reliable LearningUnit boundaries override conflicting headings.
-- [ ] Heading titles are preserved as supporting labels.
-- [ ] A page crossing a unit boundary produces correct page slices.
-- [ ] Cross-page lessons retain page numbers and order.
-- [ ] Mixed-quality headings.
-- [ ] Missing anchors with reliable units.
-- [ ] No reliable units with heuristic fallback.
-- [ ] Source-node overlap mapping.
-- [ ] Low-coverage incidental overlap does not become an unquestioned match.
-- [ ] Ambiguous competing units produce diagnostics.
-- [ ] Order fallback produces a warning.
-- [ ] Unmatched lessons retain content and expose null mappings.
-- [ ] Structural module/course omissions are not reported as teachable defects.
+- [x] Reliable LearningUnit boundaries override conflicting headings.
+- [x] Heading titles are preserved as supporting labels.
+- [x] A page crossing a unit boundary produces correct page slices.
+- [x] Cross-page lessons retain page numbers and order.
+- [x] Mixed-quality headings.
+- [x] Missing anchors with reliable units.
+- [x] No reliable units with heuristic fallback.
+- [x] Source-node overlap mapping.
+- [x] Low-coverage incidental overlap does not become an unquestioned match.
+- [x] Ambiguous competing units produce diagnostics.
+- [x] Order fallback produces a warning.
+- [x] Unmatched lessons retain content and expose null mappings.
+- [x] Structural module/course omissions are not reported as teachable defects.
 
 ### Phase 3 exit criteria
 
-- [ ] BOOK-001 through BOOK-011 are verified.
-- [ ] Book output remains structurally compatible with existing consumers.
-- [ ] Validator diagnostics cover all mapping outcomes.
+- [x] BOOK-001 through BOOK-011 are verified.
+- [x] Book output remains structurally compatible with existing consumers.
+- [x] Validator diagnostics cover all mapping outcomes.
+
+**Phase 3 qualification evidence:** The scoped Phase 3 population, Phase 2 regression tests, API compatibility tests, Book integration tests, and configured PostgreSQL server poller suite passed with `145 passed, 2 skipped, 1 warning`. No Phase 4 API expansion or Phase 5 full-qualification work was included.
 
 ## 9. Phase 4 — Study Plan read API
 

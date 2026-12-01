@@ -117,6 +117,7 @@ class _LessonSlice:
     pages: list[_PageSlice] = field(default_factory=list)
     has_chapter_anchor: bool = False
     chapter_heading: str | None = None
+    unit_id: UUID | None = None
 
     def node_ids(self) -> set[UUID]:
         result: set[UUID] = set()
@@ -129,6 +130,7 @@ class _LessonSlice:
 class _ChapterSlice:
     title: str
     lessons: list[_LessonSlice] = field(default_factory=list)
+    unit_id: UUID | None = None
 
     def node_ids(self) -> set[UUID]:
         result: set[UUID] = set()
@@ -137,8 +139,24 @@ class _ChapterSlice:
         return result
 
 
+@dataclass(frozen=True)
+class _UnitBoundaryEvidence:
+    unit: LearningUnit
+    resolved_node_ids: frozenset[UUID]
+    positions: tuple[int, ...]
+    reliable: bool
+    reason: str
+
+
 class BookAssembler:
     """Assembles a CanonicalBook from LearningUnits and a CanonicalDocument."""
+
+    def __init__(self, *, min_reliable_boundary_nodes: int = 2) -> None:
+        if min_reliable_boundary_nodes < 1:
+            raise ValueError("min_reliable_boundary_nodes must be positive")
+        self._min_reliable_boundary_nodes = min_reliable_boundary_nodes
+        self._mapping_diagnostics: list[dict[str, object]] = []
+        self._order_fallback_unit_ids: set[UUID] = set()
 
     def assemble(
         self,
@@ -146,6 +164,8 @@ class BookAssembler:
         document: CanonicalDocument,
     ) -> CanonicalBook:
         """Build and return a CanonicalBook using page-first segmentation."""
+        self._mapping_diagnostics = []
+        self._order_fallback_unit_ids = set()
         node_map = self._build_node_map(document)
         page_slices = self._build_page_slices(node_map)
 
@@ -156,11 +176,28 @@ class BookAssembler:
                 chapters=[],
             )
 
-        lesson_slices = self._segment_lessons(page_slices)
-        chapter_slices = self._segment_chapters(lesson_slices)
-
         chapter_units = [u for u in units if u.unit_type in (UnitType.MODULE, UnitType.COURSE)]
         lesson_units = [u for u in units if u.unit_type in (UnitType.LESSON, UnitType.TOPIC)]
+
+        evidence = self._analyze_unit_boundaries(node_map, units, document.id)
+        reliable_lessons = [
+            item for item in evidence.values()
+            if item.reliable and item.unit in lesson_units
+        ]
+        reliable_chapters = [
+            item for item in evidence.values()
+            if item.reliable and item.unit in chapter_units
+        ]
+        lesson_slices = (
+            self._segment_lessons_by_units(page_slices, reliable_lessons)
+            if reliable_lessons
+            else self._segment_lessons(page_slices)
+        )
+        chapter_slices = (
+            self._segment_chapters_by_units(lesson_slices, reliable_chapters)
+            if reliable_chapters
+            else self._segment_chapters(lesson_slices)
+        )
 
         lesson_unit_matches = self._match_units_to_lesson_slices(lesson_slices, lesson_units)
         chapter_unit_matches = self._match_units_to_chapter_slices(chapter_slices, chapter_units)
@@ -191,6 +228,9 @@ class BookAssembler:
                         title=lesson_slice.title,
                         order=lesson_order,
                         pages=pages,
+                        metadata=self._lesson_mapping_metadata(
+                            lesson_slice, matched_lesson_unit
+                        ),
                     )
                 )
                 lesson_index += 1
@@ -205,6 +245,9 @@ class BookAssembler:
                     title=chapter_slice.title,
                     order=chapter_order,
                     lessons=built_lessons,
+                    metadata=self._chapter_mapping_metadata(
+                        chapter_slice, matched_chapter_unit
+                    ),
                 )
             )
 
@@ -212,6 +255,7 @@ class BookAssembler:
             document_id=UUID(stable_doc_id(document.source)[:32]),
             title=document.title or document.metadata.title or "",
             chapters=built_chapters,
+            metadata={"mapping_diagnostics": self._mapping_diagnostics},
         )
 
     # ------------------------------------------------------------------
@@ -252,6 +296,273 @@ class BookAssembler:
             )
 
         return slices
+
+    def _analyze_unit_boundaries(
+        self,
+        node_map: dict[UUID, DocumentNode],
+        units: list[LearningUnit],
+        document_id: UUID,
+    ) -> dict[UUID, _UnitBoundaryEvidence]:
+        """Resolve and qualify LearningUnit source-node boundary evidence."""
+        ordered_nodes = sorted(
+            node_map.values(), key=lambda node: (node.page, node.seq, str(node.id))
+        )
+        positions = {node.id: index for index, node in enumerate(ordered_nodes)}
+        owners: dict[UUID, list[LearningUnit]] = {}
+        evidence: dict[UUID, _UnitBoundaryEvidence] = {}
+
+        for unit in units:
+            source_ids = list(dict.fromkeys(unit.source_node_ids))
+            resolved_ids = frozenset(node_id for node_id in source_ids if node_id in positions)
+            missing_count = len(source_ids) - len(resolved_ids)
+            ordered_positions = tuple(sorted(positions[node_id] for node_id in resolved_ids))
+            for node_id in resolved_ids:
+                owners.setdefault(node_id, []).append(unit)
+
+            reason = "reliable"
+            reliable = True
+            if missing_count:
+                reliable = False
+                reason = "source_nodes_unresolved"
+            elif len(resolved_ids) < self._min_reliable_boundary_nodes:
+                reliable = False
+                reason = "insufficient_boundary_coverage"
+            elif ordered_positions and not self._positions_are_coherent(ordered_positions):
+                reliable = False
+                reason = "source_nodes_not_coherent"
+            elif not resolved_ids:
+                reliable = False
+                reason = "no_source_nodes"
+
+            evidence[unit.id] = _UnitBoundaryEvidence(
+                unit=unit,
+                resolved_node_ids=resolved_ids,
+                positions=ordered_positions,
+                reliable=reliable,
+                reason=reason,
+            )
+
+        for node_id, node_owners in owners.items():
+            comparable = [
+                unit
+                for unit in node_owners
+                if unit.unit_type in (UnitType.LESSON, UnitType.TOPIC)
+                or unit.unit_type in (UnitType.MODULE, UnitType.COURSE)
+            ]
+            if len(comparable) < 2:
+                continue
+            for unit in comparable:
+                current = evidence[unit.id]
+                if any(
+                    other.parent_id != unit.id and other.id != unit.parent_id
+                    for other in comparable
+                ):
+                    evidence[unit.id] = _UnitBoundaryEvidence(
+                        unit=unit,
+                        resolved_node_ids=current.resolved_node_ids,
+                        positions=current.positions,
+                        reliable=False,
+                        reason="competing_unit_ownership",
+                    )
+            self._mapping_diagnostics.append(
+                {
+                    "code": "AMBIGUOUS_UNIT_BOUNDARY",
+                    "document_id": str(document_id),
+                    "node_id": str(node_id),
+                    "candidate_unit_ids": [str(unit.id) for unit in comparable],
+                    "reason": "multiple non-hierarchical units claim the same source node",
+                }
+            )
+
+        by_id = {unit.id: unit for unit in units}
+        for parent in units:
+            expected_children = [
+                child_id for child_id in parent.children_ids if child_id in evidence
+            ]
+            if len(expected_children) < 2:
+                continue
+            ordered_children = sorted(
+                expected_children,
+                key=lambda child_id: evidence[child_id].positions
+                or (len(positions),),
+            )
+            if ordered_children == expected_children:
+                continue
+            for child_id in expected_children:
+                current = evidence[child_id]
+                evidence[child_id] = _UnitBoundaryEvidence(
+                    unit=by_id[child_id],
+                    resolved_node_ids=current.resolved_node_ids,
+                    positions=current.positions,
+                    reliable=False,
+                    reason="hierarchy_order_conflict",
+                )
+            self._mapping_diagnostics.append(
+                {
+                    "code": "UNIT_HIERARCHY_ORDER_CONFLICT",
+                    "document_id": str(document_id),
+                    "unit_id": str(parent.id),
+                    "candidate_unit_ids": [str(child_id) for child_id in expected_children],
+                    "reason": "source-node order contradicts declared sibling order",
+                }
+            )
+
+        for item in evidence.values():
+            if not item.reliable:
+                self._mapping_diagnostics.append(
+                    {
+                        "code": "UNRESOLVED_UNIT_BOUNDARY",
+                        "document_id": str(document_id),
+                        "unit_id": str(item.unit.id),
+                        "reason": item.reason,
+                        "resolved_node_count": len(item.resolved_node_ids),
+                    }
+                )
+        return evidence
+
+    @staticmethod
+    def _positions_are_coherent(positions: tuple[int, ...]) -> bool:
+        if not positions:
+            return False
+        return positions == tuple(range(positions[0], positions[-1] + 1))
+
+    def _segment_lessons_by_units(
+        self,
+        pages: list[_PageSlice],
+        boundaries: list[_UnitBoundaryEvidence],
+    ) -> list[_LessonSlice]:
+        """Split page content at reliable lesson-unit node boundaries."""
+        node_order = {
+            node.id: (page_index, node_index)
+            for page_index, page in enumerate(pages)
+            for node_index, node in enumerate(page.nodes)
+        }
+        claimed: set[UUID] = set()
+        slices: list[tuple[int, _LessonSlice]] = []
+        for boundary in sorted(boundaries, key=lambda item: item.positions):
+            unit_pages = self._pages_for_nodes(pages, set(boundary.resolved_node_ids))
+            if not unit_pages:
+                continue
+            claimed.update(boundary.resolved_node_ids)
+            title = next(
+                (page.lesson_heading for page in unit_pages if page.lesson_heading),
+                None,
+            ) or boundary.unit.title
+            slices.append(
+                (
+                    min(node_order[node_id][0] for node_id in boundary.resolved_node_ids),
+                    _LessonSlice(
+                        title=title,
+                        pages=unit_pages,
+                        has_chapter_anchor=any(page.has_chapter_anchor for page in unit_pages),
+                        chapter_heading=next(
+                            (page.chapter_heading for page in unit_pages if page.chapter_heading),
+                            None,
+                        ),
+                        unit_id=boundary.unit.id,
+                    ),
+                )
+            )
+
+        residual_pages = self._pages_for_unclaimed_nodes(pages, claimed)
+        if residual_pages:
+            for residual in self._segment_lessons(residual_pages):
+                first_node = residual.pages[0].nodes[0]
+                slices.append((node_order[first_node.id][0], residual))
+        return [lesson for _, lesson in sorted(slices, key=lambda value: value[0])]
+
+    def _segment_chapters_by_units(
+        self,
+        lessons: list[_LessonSlice],
+        boundaries: list[_UnitBoundaryEvidence],
+    ) -> list[_ChapterSlice]:
+        """Group reliable lesson slices under reliable module/course units."""
+        chapters: list[_ChapterSlice] = []
+        assigned: set[int] = set()
+        for boundary in sorted(boundaries, key=lambda item: item.positions):
+            selected = [
+                (index, lesson)
+                for index, lesson in enumerate(lessons)
+                if lesson.node_ids() & set(boundary.resolved_node_ids)
+            ]
+            if not selected:
+                continue
+            assigned.update(index for index, _ in selected)
+            chapters.append(
+                _ChapterSlice(
+                    title=next(
+                        (
+                            lesson.chapter_heading
+                            for _, lesson in selected
+                            if lesson.chapter_heading
+                        ),
+                        None,
+                    ) or boundary.unit.title,
+                    lessons=[lesson for _, lesson in selected],
+                    unit_id=boundary.unit.id,
+                )
+            )
+
+        residual = [lesson for index, lesson in enumerate(lessons) if index not in assigned]
+        if residual:
+            chapters.extend(self._segment_chapters(residual))
+        return chapters
+
+    def _pages_for_nodes(
+        self, pages: list[_PageSlice], node_ids: set[UUID]
+    ) -> list[_PageSlice]:
+        result: list[_PageSlice] = []
+        for page in pages:
+            nodes = [node for node in page.nodes if node.id in node_ids]
+            if not nodes:
+                continue
+            chapter_heading, lesson_heading = self._extract_heading_signals(nodes)
+            result.append(
+                _PageSlice(
+                    page_number=page.page_number,
+                    nodes=nodes,
+                    items=self._nodes_to_items(nodes),
+                    lesson_heading=lesson_heading,
+                    chapter_heading=chapter_heading,
+                    has_lesson_anchor=lesson_heading is not None,
+                    has_chapter_anchor=chapter_heading is not None,
+                )
+            )
+        return result
+
+    def _pages_for_unclaimed_nodes(
+        self, pages: list[_PageSlice], claimed: set[UUID]
+    ) -> list[_PageSlice]:
+        return self._pages_for_nodes(
+            pages,
+            {node.id for page in pages for node in page.nodes if node.id not in claimed},
+        )
+
+    def _lesson_mapping_metadata(
+        self, lesson: _LessonSlice, matched: LearningUnit | None
+    ) -> dict[str, object]:
+        if lesson.unit_id is not None:
+            return {"mapping_method": "unit_boundary", "mapping_status": "reliable"}
+        if matched is None:
+            return {"mapping_method": "unresolved", "mapping_status": "unresolved"}
+        if matched.id in self._order_fallback_unit_ids:
+            return {"mapping_method": "order_fallback", "mapping_status": "fallback"}
+        has_overlap = bool(lesson.node_ids() & set(matched.source_node_ids))
+        return {
+            "mapping_method": "source_overlap" if has_overlap else "order_fallback",
+            "mapping_status": "known" if has_overlap else "fallback",
+        }
+
+    def _chapter_mapping_metadata(
+        self, chapter: _ChapterSlice, matched: LearningUnit | None
+    ) -> dict[str, object]:
+        if chapter.unit_id is not None:
+            return {"mapping_method": "unit_boundary", "mapping_status": "reliable"}
+        if matched is None:
+            return {"mapping_method": "unresolved", "mapping_status": "unresolved"}
+        if matched.id in self._order_fallback_unit_ids:
+            return {"mapping_method": "order_fallback", "mapping_status": "fallback"}
+        return {"mapping_method": "source_overlap", "mapping_status": "known"}
 
     def _dedupe_page_headings(self, nodes: list[DocumentNode]) -> list[DocumentNode]:
         seen: set[tuple[int, str]] = set()
@@ -475,7 +786,11 @@ class BookAssembler:
         lesson_units: list[LearningUnit],
     ) -> list[LearningUnit | None]:
         segment_node_ids = [lesson.node_ids() for lesson in lessons]
-        return self._match_units_to_segments(segment_node_ids, lesson_units)
+        return self._match_segments_with_preferred_units(
+            segment_node_ids,
+            [lesson.unit_id for lesson in lessons],
+            lesson_units,
+        )
 
     def _match_units_to_chapter_slices(
         self,
@@ -483,10 +798,41 @@ class BookAssembler:
         chapter_units: list[LearningUnit],
     ) -> list[LearningUnit | None]:
         segment_node_ids = [chapter.node_ids() for chapter in chapters]
-        return self._match_units_to_segments(segment_node_ids, chapter_units)
+        return self._match_segments_with_preferred_units(
+            segment_node_ids,
+            [chapter.unit_id for chapter in chapters],
+            chapter_units,
+        )
 
-    @staticmethod
+    def _match_segments_with_preferred_units(
+        self,
+        segment_node_ids: list[set[UUID]],
+        preferred_unit_ids: list[UUID | None],
+        units: list[LearningUnit],
+    ) -> list[LearningUnit | None]:
+        by_id = {unit.id: unit for unit in units}
+        assignments: list[LearningUnit | None] = [None for _ in segment_node_ids]
+        used_ids: set[UUID] = set()
+        remaining_segments: list[int] = []
+        for index, preferred_id in enumerate(preferred_unit_ids):
+            preferred = by_id.get(preferred_id) if preferred_id is not None else None
+            if preferred is None or preferred.id in used_ids:
+                remaining_segments.append(index)
+                continue
+            assignments[index] = preferred
+            used_ids.add(preferred.id)
+
+        remaining_units = [unit for unit in units if unit.id not in used_ids]
+        matched = self._match_units_to_segments(
+            [segment_node_ids[index] for index in remaining_segments],
+            remaining_units,
+        )
+        for index, assignment in zip(remaining_segments, matched, strict=False):
+            assignments[index] = assignment
+        return assignments
+
     def _match_units_to_segments(
+        self,
         segment_node_ids: list[set[UUID]],
         units: list[LearningUnit],
     ) -> list[LearningUnit | None]:
@@ -497,40 +843,67 @@ class BookAssembler:
 
         unit_node_ids = [set(unit.source_node_ids) for unit in units]
         assignments: list[LearningUnit | None] = [None for _ in segment_node_ids]
-        remaining_units: set[int] = set(range(len(units)))
+        remaining_units = list(range(len(units)))
+        used_units: set[int] = set()
 
-        # Pass 1: assign by strongest positive overlap.
-        while True:
-            best_segment_idx: int | None = None
-            best_unit_idx: int | None = None
-            best_score = 0
-
-            for segment_idx, segment_ids in enumerate(segment_node_ids):
-                if assignments[segment_idx] is not None:
+        for segment_idx, segment_ids in enumerate(segment_node_ids):
+            candidates: list[tuple[float, int, int]] = []
+            for unit_idx in remaining_units:
+                if unit_idx in used_units:
                     continue
-                for unit_idx in remaining_units:
-                    score = len(segment_ids.intersection(unit_node_ids[unit_idx]))
-                    if score > best_score:
-                        best_score = score
-                        best_segment_idx = segment_idx
-                        best_unit_idx = unit_idx
+                overlap = len(segment_ids.intersection(unit_node_ids[unit_idx]))
+                if overlap <= 0:
+                    continue
+                if overlap < self._min_reliable_boundary_nodes and (
+                    len(segment_ids) > overlap or len(unit_node_ids[unit_idx]) > overlap
+                ):
+                    self._mapping_diagnostics.append(
+                        {
+                            "code": "LOW_COVERAGE_UNIT_MAPPING",
+                            "segment_index": segment_idx,
+                            "candidate_unit_id": str(units[unit_idx].id),
+                            "overlap": overlap,
+                            "reason": "incidental source-node overlap was not treated as a match",
+                        }
+                    )
+                    continue
+                denominator = max(1, min(len(segment_ids), len(unit_node_ids[unit_idx])))
+                candidates.append((overlap / denominator, overlap, unit_idx))
+            candidates.sort(key=lambda item: (-item[0], -item[1], item[2]))
+            if not candidates:
+                continue
+            best = candidates[0]
+            tied = [candidate for candidate in candidates if candidate[:2] == best[:2]]
+            if len(tied) > 1:
+                self._mapping_diagnostics.append(
+                    {
+                        "code": "AMBIGUOUS_UNIT_MAPPING",
+                        "segment_index": segment_idx,
+                        "candidate_unit_ids": [str(units[item[2]].id) for item in tied],
+                        "reason": "equal normalized source-node coverage",
+                    }
+                )
+                continue
+            assignments[segment_idx] = units[best[2]]
+            used_units.add(best[2])
 
-            if best_segment_idx is None or best_unit_idx is None or best_score <= 0:
-                break
-
-            assignments[best_segment_idx] = units[best_unit_idx]
-            remaining_units.remove(best_unit_idx)
+        remaining_units = [unit_idx for unit_idx in remaining_units if unit_idx not in used_units]
 
         # Pass 2: order-based fallback for still-unassigned segments.
         unassigned_segments = [
             idx for idx, assignment in enumerate(assignments) if assignment is None
         ]
-        for segment_idx, unit_idx in zip(
-            unassigned_segments,
-            sorted(remaining_units),
-            strict=False,
-        ):
+        for segment_idx, unit_idx in zip(unassigned_segments, remaining_units, strict=False):
             assignments[segment_idx] = units[unit_idx]
+            self._mapping_diagnostics.append(
+                {
+                    "code": "ORDER_BASED_FALLBACK",
+                    "segment_index": segment_idx,
+                    "unit_id": str(units[unit_idx].id),
+                    "reason": "no reliable source-node overlap",
+                }
+            )
+            self._order_fallback_unit_ids.add(units[unit_idx].id)
 
         return assignments
 
