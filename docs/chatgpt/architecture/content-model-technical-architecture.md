@@ -85,6 +85,8 @@ Proposed LP columns:
 - Unique constraint on (`external_system`, `external_course_id`).
 - Keep `owner_id` temporarily for compatibility; introduce `owner_sub` as the stable JWT subject for content ownership. Do not treat owner as a learner profile.
 
+**Existing compatibility behavior:** the host application currently derives an LP UUID from its integer course ID using the zero-padded UUID form `00000000-0000-0000-0000-{course_id:012d}` (valid input range: 0–999999999999). It uses that UUID when creating the LP course and its bookshelf. This deterministic derivation is not a persisted, namespaced external mapping. Phase 1 must preserve existing LP UUIDs and backfill/store the explicit external namespace and ID rather than re-keying current courses.
+
 ### 3.3 Canonical document revision
 
 - `lp_documents` remains source identity and current metadata.
@@ -159,6 +161,8 @@ Do not add LP tables/columns for:
 The main backend may refer to LP content using UUIDs and receive content DTOs. LP does not own the learner records.
 
 **Owner-directed legacy schema decision:** `lp_flashcards` remains an LP-owned table, but its existing `student_id` column is to be removed in a new forward Alembic migration. Do not edit the historical `lp001` migration. Include a code comment in the new migration documenting this decision. Before applying the migration, inventory existing `student_id` values and readers and record the data-loss and downgrade/recovery implications. This decision applies only to `student_id`; it does not authorize removing `lp_flashcards` or changing its other columns.
+
+**Cross-repository compatibility note:** the host backend still declares a legacy ORM mapping for `lp_flashcards` with `student_id` and FSRS scheduling fields. Source search found no operational call sites for that model beyond its registration/export; active user-owned flashcards use a separate table. Before applying the column migration, reconcile the stale ORM/schema expectation and any external readers. This is a compatibility requirement, not a change to LP table ownership.
 
 ## 5. Relationship diagram
 

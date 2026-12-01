@@ -11,7 +11,7 @@
 - An Alembic upgrade from empty schema to `head` passed on ephemeral SQLite (`:memory:`), applying `lp001` through `lp009`. No physical database migration was run.
 - `Base.metadata` registers 39 LP ORM tables, as asserted by `tests/unit/test_orm_models.py`. The legacy `lp_flashcards` table is migration-defined but absent from the ORM registry and current LP routes.
 - Persisted row counts and row-level orphan audits are **not applicable**: this development task has no authoritative physical database.
-- The current LP model/schema has no explicit external-course mapping fields. No host-application course-ID mapping evidence was inspected, so cross-system mapping remains unresolved.
+- The host course-ID transform is source-verified, but the current LP model/schema has no explicit external-course mapping fields. No physical rows are available for a value-level comparison.
 - Targeted regression tests passed: **176 passed, 1 warning**. No application data or persistent schema was modified.
 
 The earlier read-only query reached the local `learning_platform_testing` fallback endpoint and returned empty tables. Per the owner's clarification, that endpoint is not an authoritative physical database for this development task; its counts and duplicate-plan result are withdrawn as baseline evidence. No writes were performed against it.
@@ -40,9 +40,11 @@ No persisted data source is available in the development scope to audit, so pare
 
 ## Course identity and ownership
 
-The current LP ORM/schema has no explicit external course mapping columns. The host application's course-ID inventory and any existing cross-service mapping records were not inspected, so the cross-system mapping audit remains unresolved. Do not infer LP UUIDs from host integer IDs.
+The host backend defines `CourseModel.id` as an auto-incrementing integer and exposes the course API ID as an integer. Its current integration derives the LP UUID using `UUID(f"00000000-0000-0000-0000-{course_id:012d}")`, with accepted input range 0–999999999999; the derived UUID is used for the LP course row and bookshelf. Existing route tests assert representative IDs. This is a deterministic compatibility mapping, not a persisted external namespace/ID mapping: the LP `CourseRow` has a UUID primary key but no external mapping columns. No physical course rows exist in this development task to compare or backfill.
 
-The owner confirmed that `lp_flashcards` is LP-owned. The legacy migration defines 11 columns, including non-null `student_id` and its FK to `users.id`; the table has no ORM model in `src/learning_platform/infrastructure/persistence/models/` and no current LP API route was found for it. No external readers were inspected. No ownership issue is identified by this inventory.
+Course creation in the host backend commits the integer-ID course first, then attempts LP course/shelf provisioning in a separate best-effort operation. Failures are reflected in provisioning status and there is a retry endpoint, but the two stores are not transactionally atomic. Phase 1 must preserve current UUIDs and the provisioning/retry contract while introducing explicit external mapping metadata.
+
+The owner confirmed that `lp_flashcards` is LP-owned. The LP migration defines 11 columns, including non-null `student_id` and its FK to `users.id`; the table has no ORM model in the LP persistence registry and no LP route was found for it. The host backend still declares a legacy ORM mapping for this same table with `student_id` and FSRS scheduling fields, but source search found no operational call sites beyond model registration/export. Active user-owned flashcards use a separate table. This is a schema-compatibility dependency for the requested column removal, not an ownership issue; coordinate the stale ORM expectation and any external readers before applying the migration.
 
 ## Legacy JSON relationship readers and writers
 
@@ -72,14 +74,14 @@ uv run --no-sync pytest tests/unit/test_lp_migration_chain.py tests/unit/test_ap
 ## Findings, risks, and unresolved items
 
 1. **No persistent data baseline:** row counts and data-integrity findings cannot be produced in a development environment without an authoritative database; do not treat the earlier local test endpoint as the application's data source.
-2. **Course mapping unresolved:** the host application's course IDs and external mapping records were not available for source-level comparison.
-3. **Flashcard schema decision:** `lp_flashcards.student_id` is migration-defined but absent from current ORM/API paths. The owner-directed target decision is documented in `docs/chatgpt/architecture/content-model-technical-architecture.md:161`; implementation remains out of scope.
+2. **Course identity contract:** the existing deterministic int-to-UUID bridge is source-verified; existing host tests assert representative IDs, but were not run here. LP does not persist its namespace/external ID. Preserve derived UUIDs and backfill explicit mapping metadata; there are no physical rows to audit in this development scope.
+3. **Flashcard schema compatibility:** `lp_flashcards.student_id` is migration-defined and absent from the LP ORM/API, but the host backend retains a legacy ORM mapping for the same table. No operational call sites were found beyond registration/export, and active user-owned flashcards use a separate table. The owner-directed column-removal decision is documented in `docs/chatgpt/architecture/content-model-technical-architecture.md:163`; reconcile schema checks/readers before applying it. Implementation remains out of scope.
 4. **PostgreSQL migration qualification:** in-memory SQLite upgrade passed, but PostgreSQL behavior was not tested. The documented smoke-test script is absent.
 5. **Compatibility surface:** JSON relationship fields have multiple active code readers/writers; normalization must remain additive until each path is adapted and verified.
 
 ## Proposed Phase 1 plan
 
-After the owner accepts this baseline and the cross-system mapping evidence is available, Phase 1 should remain scoped to LP course identity and the ownership boundary: introduce an explicit namespaced external course mapping, retain the LP UUID as a separate identity, preserve `owner_id` compatibility while validating the host JWT subject contract, and add idempotent resolution/conflict tests. The `lp_flashcards.student_id` schema decision is recorded in the technical architecture, not placed in Phase 1 execution tasks. No Phase 1 code or schema work was started.
+After the owner accepts this baseline, Phase 1 should introduce an explicit namespaced external course mapping while preserving the established integer-to-UUID results for existing courses. Add idempotent resolution/conflict tests, retain `owner_id` compatibility while validating the host JWT subject contract, and preserve the current provisioning-status/retry behavior across the two stores. The `lp_flashcards.student_id` schema decision is recorded in the technical architecture, not placed in Phase 1 execution tasks. No Phase 1 code or schema work was started.
 
 ## Evidence and disposition
 
@@ -89,4 +91,4 @@ After the owner accepts this baseline and the cross-system mapping evidence is a
 - Persisted row counts and orphan audits: N/A; no authoritative physical database in this development task.
 - Regression command above: 176 passed, 1 warning.
 - Persistent data/schema mutation: none; migration DDL ran only in ephemeral SQLite memory.
-- Overall Phase 0 status: **PARTIAL**. The persistence/Alembic source baseline and in-memory SQLite upgrade are recorded; host course mapping remains unresolved, and PostgreSQL migration qualification was not run.
+- Overall Phase 0 status: **PARTIAL**. The persistence/Alembic source baseline and current course-ID derivation are recorded; persistent row counts are N/A, and PostgreSQL migration qualification was not run.
