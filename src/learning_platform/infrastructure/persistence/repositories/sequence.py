@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
 from uuid import UUID
 
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from learning_platform.infrastructure.persistence.models.sequence import (
     CheckpointRow,
@@ -23,6 +23,9 @@ from learning_platform.models.sequence import (
     StudyPlan,
 )
 
+if TYPE_CHECKING:
+    from sqlalchemy.ext.asyncio import AsyncSession
+
 
 class StudyPlanRepository(BaseRepository[StudyPlanRow]):
     """Persists and retrieves ``StudyPlan`` instances."""
@@ -36,7 +39,16 @@ class StudyPlanRepository(BaseRepository[StudyPlanRow]):
         self._checkpoint_repo = CheckpointRepository(session)
 
     async def save_plan(self, plan: StudyPlan, document_id: UUID) -> None:
-        """Persist a full study plan with all child entities."""
+        """Replace the current plan for *document_id* in the caller's transaction.
+
+        The repository flushes its changes but never commits. A replacement is
+        intentionally atomic with the surrounding session transaction.
+        """
+        await self.replace_for_document(plan, document_id)
+
+    async def replace_for_document(self, plan: StudyPlan, document_id: UUID) -> None:
+        """Replace one document's plan and all dependent rows atomically."""
+        await self.delete_by_document(document_id)
         plan_id = plan.id
 
         plan_row = StudyPlanRow(
@@ -71,7 +83,11 @@ class StudyPlanRepository(BaseRepository[StudyPlanRow]):
 
     async def find_by_document(self, document_id: UUID) -> StudyPlan | None:
         """Load the study plan for a document."""
-        stmt = select(StudyPlanRow).where(StudyPlanRow.document_id == document_id)
+        stmt = (
+            select(StudyPlanRow)
+            .where(StudyPlanRow.document_id == document_id)
+            .order_by(StudyPlanRow.created_at.desc(), StudyPlanRow.id.desc())
+        )
         result = await self._session.execute(stmt)
         plan_row = result.scalars().first()
         if plan_row is None:
@@ -141,7 +157,11 @@ class LessonRepository(BaseRepository[LessonRow]):
         )
 
     async def find_by_plan(self, plan_id: UUID) -> list[Lesson]:
-        stmt = select(LessonRow).where(LessonRow.study_plan_id == plan_id)
+        stmt = (
+            select(LessonRow)
+            .where(LessonRow.study_plan_id == plan_id)
+            .order_by(LessonRow.order.asc(), LessonRow.id.asc())
+        )
         result = await self._session.execute(stmt)
         return [self._to_domain(r) for r in result.scalars().all()]
 
@@ -196,7 +216,11 @@ class MilestoneRepository(BaseRepository[MilestoneRow]):
         )
 
     async def find_by_plan(self, plan_id: UUID) -> list[Milestone]:
-        stmt = select(MilestoneRow).where(MilestoneRow.study_plan_id == plan_id)
+        stmt = (
+            select(MilestoneRow)
+            .where(MilestoneRow.study_plan_id == plan_id)
+            .order_by(MilestoneRow.order.asc(), MilestoneRow.id.asc())
+        )
         result = await self._session.execute(stmt)
         return [self._to_domain(r) for r in result.scalars().all()]
 
@@ -247,7 +271,11 @@ class CheckpointRepository(BaseRepository[CheckpointRow]):
         )
 
     async def find_by_plan(self, plan_id: UUID) -> list[Checkpoint]:
-        stmt = select(CheckpointRow).where(CheckpointRow.study_plan_id == plan_id)
+        stmt = (
+            select(CheckpointRow)
+            .where(CheckpointRow.study_plan_id == plan_id)
+            .order_by(CheckpointRow.order.asc(), CheckpointRow.id.asc())
+        )
         result = await self._session.execute(stmt)
         return [self._to_domain(r) for r in result.scalars().all()]
 

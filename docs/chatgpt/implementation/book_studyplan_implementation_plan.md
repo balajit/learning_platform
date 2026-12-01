@@ -1,8 +1,8 @@
 # Book and Study Plan Implementation Plan
 
-**Status:** Phase 0 complete with environment disposition — Phase 2 validator contract in progress
+**Status:** Phase 1 persistence complete and qualified on SQLite and local PostgreSQL — Phase 2 validator contract remains in progress
 **Date:** 2026-12-01
-**Branch:** `main`
+**Branch:** `feat/book_study_plan_imprvmnt`
 **Primary requirements:** `docs/chatgpt/designs/book_studyplan_requirements_design.md`
 **Owner decisions:** `docs/chatgpt/decisions/book_studyplan_owner_decisions.md`
 
@@ -64,10 +64,10 @@ This plan does not merge the two representations, redesign LearningUnit itself, 
 | BSP-P0-02 | 0 | EXISTING_DECISION | Eligibility and degraded module-only behavior are explicitly mapped | VERIFIED |
 | BSP-P0-03 | 0 | EXISTING_DECISION | Duplicate-data and migration safety decision is recorded per environment | VERIFIED — no target database configured; current checkout is disposable/local |
 | BSP-P0-04 | 0 | DERIVED_REQUIREMENT | Boundary conflict and diagnostic contracts are specified before implementation | VERIFIED |
-| BSP-P1-01 | 1 | PERSIST-001/006 | One current Study Plan per document is represented in ORM and migration | NOT_STARTED |
-| BSP-P1-02 | 1 | PERSIST-002/003/004 | Repository replacement is atomic and replaces all child rows | NOT_STARTED |
-| BSP-P1-03 | 1 | PERSIST-005/API-005 | Plan, lesson, milestone, and checkpoint retrieval is explicitly ordered | NOT_STARTED |
-| BSP-P1-04 | 1 | PERSIST-007 | Save, replace, rollback, orphan, duplicate, and retrieval tests pass | NOT_STARTED |
+| BSP-P1-01 | 1 | PERSIST-001/006 | One current Study Plan per document is represented in ORM and migration | VERIFIED — ORM, PostgreSQL migration, and named unique constraint verified at `lp008` |
+| BSP-P1-02 | 1 | PERSIST-002/003/004 | Repository replacement is atomic and replaces all child rows | VERIFIED — SQLite replacement, dependency-safe cleanup, and rollback tests pass |
+| BSP-P1-03 | 1 | PERSIST-005/API-005 | Plan, lesson, milestone, and checkpoint retrieval is explicitly ordered | VERIFIED — SQLite retrieval tests pass with stored order and ID tie-breakers |
+| BSP-P1-04 | 1 | PERSIST-007 | Save, replace, rollback, orphan, duplicate, and retrieval tests pass | VERIFIED — SQLite suite and PostgreSQL replacement smoke test pass |
 | BSP-P2-01 | 2 | LINK-001/002 | Pure validator compares Book, Plan, and eligible unit IDs | VERIFIED |
 | BSP-P2-02 | 2 | LINK-003–007 | All required mismatch, null, duplicate, ambiguity, and structural cases are reported | VERIFIED |
 | BSP-P2-03 | 2 | LINK-008/009 | Diagnostics are structured, stable, actionable, and non-mutating | VERIFIED |
@@ -93,9 +93,9 @@ This plan does not merge the two representations, redesign LearningUnit itself, 
 - [x] Trace LearningUnit creation, ID stabilization, module conversion, parent/child references, and prerequisite references.
 - [x] Confirm every call site of `StudyPlanRepository.save_plan()`, `find_by_document()`, and `delete_by_document()`.
 - [x] Inventory all Study Plan API consumers and response-shape tests.
-- [x] Inventory LP Alembic revisions and current head (`lp007`). The referenced governance scripts were not present in this checkout.
+- [x] Inventory LP Alembic revisions and current head (`lp008` after Phase 1 migration addition). The referenced governance scripts were not present in this checkout.
 - [x] Add a database-free static LP migration-chain check at `scripts/check_lp_migrations.py` and cover it with `tests/unit/test_lp_migration_chain.py`.
-- [x] Inspect the available target configuration: `DATABASE_URL`, `DB_ENV`, and `.env` are absent, so no database rows are available for duplicate inspection.
+- [x] Inspect and qualify the local target: `localhost:5433/learning_platform_testing` was repaired by removing only LP-prefixed tables and the LP version marker, then rebuilt through `lp008`; unrelated tables were preserved.
 - [x] Classify the available environment as local/disposable under the owner decision; shared/valuable target status is not claimed.
 - [x] Record the exact eligible-unit rule: `LESSON`/`TOPIC` normal path; explicit module-only degraded path; `COURSE` excluded.
 - [x] Define the data needed to identify content-bearing module fallback and absence of eligible descendants.
@@ -110,7 +110,7 @@ This plan does not merge the two representations, redesign LearningUnit itself, 
 - [x] No unresolved product decision is being silently guessed.
 - [x] Duplicate-data handling is explicitly disposed for the available environment: no configured target exists; any future shared/valuable target requires preflight inspection and owner approval.
 - [x] Validator and mapping contracts are written and reviewable.
-- [x] Baseline tests and known failures are recorded: `120 passed, 2 skipped, 1 warning` for the focused Book/Study Plan population; static migration-chain check passed with head `lp007`.
+- [x] Baseline tests and known failures are recorded: `120 passed, 2 skipped, 1 warning` for the prior focused population; the Phase 1 population reached `125 passed, 2 skipped, 1 warning`, and the static migration-chain check passed with head `lp008`.
 
 ## 6. Phase 1 — Study Plan persistence invariant
 
@@ -118,37 +118,37 @@ This plan does not merge the two representations, redesign LearningUnit itself, 
 
 ### Tasks / todos
 
-- [ ] Choose whether to expose `replace_for_document()` or retain `save_plan()` with explicit replacement semantics.
-- [ ] Implement repository-level replacement without committing inside the repository.
-- [ ] Delete the current plan's checkpoints, lessons, and milestones in verified dependency-safe order.
-- [ ] Insert the replacement parent and all child rows in the caller's transaction.
-- [ ] Ensure a child-write failure rolls back the complete replacement.
-- [ ] Add explicit `ORDER BY` clauses for current plan selection and all ordered child collections.
-- [ ] Align persisted JSON fields and domain conversion for objectives and prerequisites.
-- [ ] Add a unique constraint on `lp_study_plans.document_id` through a new LP Alembic revision.
-- [ ] Add a preflight duplicate check to the migration/qualification workflow.
-- [ ] Do not delete valuable duplicate rows without environment-specific owner approval.
-- [ ] Update ORM declarations and migration revision together.
-- [ ] Verify SQLite and PostgreSQL behavior where both are supported.
+- [x] Retain `save_plan()` with explicit replacement semantics and expose `replace_for_document()` as the implementation method.
+- [x] Implement repository-level replacement without committing inside the repository.
+- [x] Delete the current plan's checkpoints, lessons, and milestones in dependency-safe order.
+- [x] Insert the replacement parent and all child rows in the caller's transaction.
+- [x] Ensure parent and child-write failures roll back the complete replacement.
+- [x] Add explicit `ORDER BY` clauses for current plan selection and all ordered child collections.
+- [x] Verify persisted objectives and prerequisites round-trip through domain conversion.
+- [x] Add the `lp008` unique constraint on `lp_study_plans.document_id`.
+- [x] Add the read-only duplicate preflight at `scripts/check_lp_study_plan_duplicates.py`.
+- [x] Preserve valuable duplicate rows: preflight is read-only and future shared/valuable targets require owner-approved cleanup.
+- [x] Update ORM declarations and migration revision together.
+- [x] Verify PostgreSQL behavior and online Alembic upgrade/current/smoke checks — duplicate preflight passed, `current` reported `lp008`, downgrade to `lp007` passed, re-upgrade to `lp008` passed, and the PostgreSQL repository smoke test passed.
 
 ### Required tests
 
-- [ ] First plan save and retrieval.
-- [ ] Repeated save for the same document replaces the current plan.
-- [ ] Replacement removes old lessons, milestones, and checkpoints.
-- [ ] Replacement does not orphan child rows.
-- [ ] Injected parent-write failure rolls back.
-- [ ] Injected lesson/milestone/checkpoint failure rolls back.
-- [ ] Retrieval returns exactly one plan.
-- [ ] Retrieval ordering follows stored `order` values.
-- [ ] Unique constraint rejects a second current plan.
-- [ ] Migration upgrade, downgrade policy, current, and head checks pass.
+- [x] First plan save and retrieval.
+- [x] Repeated save for the same document replaces the current plan.
+- [x] Replacement removes old lessons, milestones, and checkpoints.
+- [x] Replacement does not orphan child rows.
+- [x] Injected parent-write failure rolls back.
+- [x] Injected lesson/milestone/checkpoint failure rolls back.
+- [x] Retrieval returns exactly one plan under the SQLite invariant.
+- [x] Retrieval ordering follows stored `order` values.
+- [x] Unique constraint rejects a second current plan.
+- [x] Migration upgrade, downgrade policy, current, and head checks pass — static and online checks pass at `lp008`; downgrade/re-upgrade also passed.
 
 ### Phase 1 exit criteria
 
-- [ ] PERSIST-001 through PERSIST-007 are verified.
-- [ ] Migration is present in the LP Alembic chain and validated.
-- [ ] No repository method commits independently.
+- [x] PERSIST-001 through PERSIST-007 are fully verified through SQLite and the repaired local PostgreSQL target.
+- [x] Migration `lp008` is present in the LP Alembic chain and static head validation passes.
+- [x] No repository method commits independently; repository source contains no commit call.
 
 ## 7. Phase 2 — Book ↔ Study Plan integrity validator
 

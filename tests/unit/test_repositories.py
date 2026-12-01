@@ -5,6 +5,7 @@ from __future__ import annotations
 import uuid
 
 import pytest
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from learning_platform.infrastructure.persistence.models.base import Base
@@ -15,6 +16,12 @@ from learning_platform.infrastructure.persistence.models.book import (
 from learning_platform.infrastructure.persistence.models.course import CourseRow
 from learning_platform.infrastructure.persistence.models.document import (
     CanonicalDocumentRow,
+)
+from learning_platform.infrastructure.persistence.models.sequence import (
+    CheckpointRow,
+    LessonRow,
+    MilestoneRow,
+    StudyPlanRow,
 )
 from learning_platform.infrastructure.persistence.repositories.annotation import (
     AnnotationRepository,
@@ -727,6 +734,147 @@ class TestStudyPlanRepository:
         assert loaded_first.id == first_plan.id
         assert loaded_second.id == second_plan.id
         assert loaded_first.id != loaded_second.id
+
+    async def test_repeated_save_replaces_parent_and_all_children(
+        self, session: AsyncSession
+    ) -> None:
+        doc_id = _make_doc_id()
+        repo = StudyPlanRepository(session)
+        first = _make_plan()
+        replacement = _make_plan()
+        replacement.title = "Replacement"
+
+        await repo.save_plan(first, doc_id)
+        await session.commit()
+        await repo.save_plan(replacement, doc_id)
+        await session.commit()
+
+        loaded = await repo.find_by_document(doc_id)
+        assert loaded is not None
+        assert loaded.id == replacement.id
+        assert loaded.title == "Replacement"
+        assert {lesson.id for lesson in loaded.lessons} == {
+            lesson.id for lesson in replacement.lessons
+        }
+        assert {milestone.id for milestone in loaded.milestones} == {
+            milestone.id for milestone in replacement.milestones
+        }
+        assert {checkpoint.id for checkpoint in loaded.checkpoints} == {
+            checkpoint.id for checkpoint in replacement.checkpoints
+        }
+
+        old_plan = await session.get(StudyPlanRow, first.id)
+        assert old_plan is None
+        assert await session.get(LessonRow, first.lessons[0].id) is None
+        assert await session.get(MilestoneRow, first.milestones[0].id) is None
+        assert await session.get(CheckpointRow, first.checkpoints[0].id) is None
+
+    async def test_replacement_rolls_back_when_parent_write_fails(
+        self, session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        doc_id = _make_doc_id()
+        repo = StudyPlanRepository(session)
+        first = _make_plan()
+        await repo.save_plan(first, doc_id)
+        await session.commit()
+
+        async def fail_save(_instance: object) -> object:
+            raise RuntimeError("injected parent failure")
+
+        monkeypatch.setattr(repo, "save", fail_save)
+        with pytest.raises(RuntimeError, match="injected parent failure"):
+            await repo.save_plan(_make_plan(), doc_id)
+        await session.rollback()
+
+        loaded = await repo.find_by_document(doc_id)
+        assert loaded is not None
+        assert loaded.id == first.id
+
+    async def test_replacement_rolls_back_parent_and_children_on_child_failure(
+        self, session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        doc_id = _make_doc_id()
+        repo = StudyPlanRepository(session)
+        first = _make_plan()
+        await repo.save_plan(first, doc_id)
+        await session.commit()
+
+        async def fail_save_all(_instances: object) -> list[object]:
+            raise RuntimeError("injected child failure")
+
+        monkeypatch.setattr(repo._lesson_repo, "save_all", fail_save_all)
+        with pytest.raises(RuntimeError, match="injected child failure"):
+            await repo.save_plan(_make_plan(), doc_id)
+        await session.rollback()
+
+        loaded = await repo.find_by_document(doc_id)
+        assert loaded is not None
+        assert loaded.id == first.id
+        assert len(loaded.lessons) == 1
+        assert len(loaded.milestones) == 1
+        assert len(loaded.checkpoints) == 1
+
+    async def test_retrieval_orders_plan_children_by_stored_order(
+        self, session: AsyncSession
+    ) -> None:
+        doc_id = _make_doc_id()
+        plan = _make_plan()
+        first_lesson = plan.lessons[0]
+        second_lesson = Lesson(unit_id=uuid.uuid4(), order=-1, title="Earlier")
+        plan.lessons = [first_lesson, second_lesson]
+        first_milestone = plan.milestones[0]
+        second_milestone = Milestone(order=-1, title="Earlier milestone")
+        plan.milestones = [first_milestone, second_milestone]
+        first_checkpoint = plan.checkpoints[0]
+        second_checkpoint = Checkpoint(
+            milestone_id=second_milestone.id,
+            order=-1,
+            title="Earlier checkpoint",
+            checkpoint_type=CheckpointType.QUIZ,
+        )
+        plan.checkpoints = [first_checkpoint, second_checkpoint]
+
+        repo = StudyPlanRepository(session)
+        await repo.save_plan(plan, doc_id)
+        loaded = await repo.find_by_document(doc_id)
+
+        assert loaded is not None
+        assert [lesson.title for lesson in loaded.lessons] == ["Earlier", "L1"]
+        assert [milestone.title for milestone in loaded.milestones] == [
+            "Earlier milestone",
+            "M1",
+        ]
+        assert [checkpoint.title for checkpoint in loaded.checkpoints] == [
+            "Earlier checkpoint",
+            "CP1",
+        ]
+
+    async def test_objectives_and_prerequisites_round_trip(self, session: AsyncSession) -> None:
+        doc_id = _make_doc_id()
+        prerequisite_id = uuid.uuid4()
+        plan = _make_plan()
+        plan.lessons[0].learning_objectives = ["Explain replacement"]
+        plan.lessons[0].prerequisites = [prerequisite_id]
+
+        repo = StudyPlanRepository(session)
+        await repo.save_plan(plan, doc_id)
+        loaded = await repo.find_by_document(doc_id)
+
+        assert loaded is not None
+        assert loaded.lessons[0].learning_objectives == ["Explain replacement"]
+        assert loaded.lessons[0].prerequisites == [prerequisite_id]
+
+    async def test_unique_constraint_rejects_second_plan_for_document(
+        self, session: AsyncSession
+    ) -> None:
+        doc_id = _make_doc_id()
+        session.add(StudyPlanRow(id=uuid.uuid4(), document_id=doc_id, title="First"))
+        await session.flush()
+        session.add(StudyPlanRow(id=uuid.uuid4(), document_id=doc_id, title="Second"))
+
+        with pytest.raises(IntegrityError):
+            await session.flush()
+        await session.rollback()
 
     async def test_delete_by_document(self, session: AsyncSession) -> None:
         doc_id = _make_doc_id()
