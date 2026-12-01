@@ -73,7 +73,7 @@ The committed fixture and source-coverage artifacts now have:
 | EQ-R20 | **CLOSED for supported scope** | Block-scoped lexical grouping was replaced by explicit boundaries; page/column/table/heading/gap adversarial tests pass. |
 | EQ-R21 | **CLOSED** | Malformed `begin`/`end` syntax cannot bypass validation. |
 | EQ-R22 | **CLOSED** | Direct parser, validator, classifier, and production regression tests pass. |
-| EQ-R23 | **OPEN — BLOCKED** | The committed artifacts are integrity-verified, but deterministic regeneration from the original 247-source population cannot be independently demonstrated because only 51 PDFs are currently available in `~/Downloads/Adhu`. |
+| EQ-R23 | **OPEN — BLOCKED** | The original 247-source population is present and was rescanned, but the repository does not contain the original fixture-generation algorithm. Committed artifact integrity is verified; byte-level fixture regeneration remains unproven. |
 | EQ-R24 | **CLOSED** | Canonical reload assertions now compare reloaded problem graphs, equation references, chemistry profiles, source metadata, ordinary math, and unsupported-content preservation against pre-canonical output. |
 | EQ-R25 | **CLOSED** | The page-boundary regression uses natural page order and verifies no inherited graph boundary across pages; a new explicit page-2 boundary is tested separately. |
 | EQ-R26 | **CLOSED** | The qualification report uses `LOCAL_TEST_DATABASE_URL` and contains no credential-shaped PostgreSQL URL. |
@@ -169,16 +169,27 @@ The consumer uses KaTeX with `throwOnError: true`. A direct current-revision run
 
 ## 5. M6 reproducibility disposition
 
+Read-only source-population scan:
+
+```text
+uv run python <read-only PyMuPDF source scan>
+
+pdf_files=247 pages=2876
+coverage paths present: 247/247
+```
+
+The scan identified PDFs by file signature rather than filename suffix because many source files do not end in `.pdf`.
+
 The committed artifact digests currently verify these exact files:
 
 - Fixture SHA-256: `fe192fa66a718dc482186e06b3b2aece1d2e9c6a447992e4ce5141c81cd11ea2`.
 - Source-coverage SHA-256: `cceea5078e6d7854d197adfc946107c3763864a56b83c65c6fb184b3a33b91cf`.
 
-The authorized source directory exists, but it contains 51 PDFs rather than the 247 PDFs represented by the committed M6 coverage artifact. No regeneration was performed because doing so would produce a different population and could not establish equivalence to the original capture. The remaining requirement is therefore **BLOCKED**, not falsely marked reproducible.
+The authorized source directory contains 247 PDF files by `%PDF-` signature, totaling 2,876 pages. All 247 committed coverage paths exist. A read-only PyMuPDF scan verified the complete source population. However, the repository does not contain the original M6 fixture-generation algorithm or a documented regeneration command, so the existing fixture cannot yet be regenerated and compared byte-for-byte from source. Artifact integrity is verified; source-population coverage is verified; deterministic fixture regeneration remains **BLOCKED**.
 
 ## 6. Remaining findings and blocked items
 
-1. **EQ-R23 remains OPEN/BLOCKED:** regenerate the original 247-source M6 population from the authorized source set, or provide an equivalent immutable source manifest and regeneration input set.
+1. **EQ-R23 remains OPEN/BLOCKED:** provide or reconstruct the original deterministic M6 fixture-generation procedure, regenerate the 1,986 records and 247-source coverage output from the now-available source set, and compare canonical output and byte-level digests.
 2. Cross-page worked-problem grouping is unsupported by design and remains explicitly unresolved rather than inferred.
 3. No single network-level producer-to-frontend test was available; backend API/Book, frontend API mapping, renderer, full frontend tests, and build were qualified independently at exact sibling revisions.
 4. The local PostgreSQL schema was reconciled for development qualification, but the prior manual local schema stamp is not evidence of clean migration-chain reproducibility.
@@ -204,4 +215,4 @@ EQ-R24–EQ-R26 were raised after the original report:
 
 **NOT READY — REMAINING FINDINGS**
 
-EQ-R13–EQ-R22 are closed for the documented supported scope and exact tested consumer contracts. EQ-R23 remains blocked because source regeneration of the original 247-input M6 population could not be independently reproduced from the 51 currently available PDFs. The implementation is qualified for independent review, but the feature is not self-approved for merge or final closure.
+EQ-R13–EQ-R22 are closed for the documented supported scope and exact tested consumer contracts. EQ-R23 remains blocked because the source population is now verified but the deterministic fixture-generation procedure is not present and byte-level regeneration has not been demonstrated. The implementation is qualified for independent review, but the feature is not self-approved for merge or final closure.
