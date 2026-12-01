@@ -5,6 +5,7 @@ from __future__ import annotations
 import uuid
 
 import pytest
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
@@ -325,7 +326,9 @@ class TestDocumentProcessRepository:
     async def test_delete_entries_by_ids_removes_process_rows_and_pipeline_logs(
         self, session: AsyncSession
     ) -> None:
-        from learning_platform.infrastructure.persistence.models.pipeline_log import PipelineLogRow
+        from learning_platform.infrastructure.persistence.models.pipeline_log import (
+            PipelineLogRow,
+        )
         from learning_platform.infrastructure.persistence.repositories.document_process import (
             DocumentProcessRepository,
         )
@@ -883,6 +886,138 @@ class TestStudyPlanRepository:
         count = await repo.delete_by_document(doc_id)
         assert count == 1
         assert await repo.find_by_document(doc_id) is None
+
+
+class TestBookStudyPlanIntegrity:
+    async def test_validation_is_persisted_as_readiness_and_event(
+        self, session: AsyncSession
+    ) -> None:
+        from learning_platform.infrastructure.persistence.models.learning_unit import (
+            LearningUnitRow,
+        )
+        from learning_platform.infrastructure.persistence.models.pipeline_log import PipelineLogRow
+        from learning_platform.infrastructure.persistence.repositories import (
+            book_studyplan_integrity as integrity_repository,
+        )
+        from learning_platform.models.book import BookChapter, BookLesson, CanonicalBook
+        from learning_platform.services.book_studyplan_integrity import (
+            validate_and_record_book_study_plan,
+        )
+
+        document_id = _make_doc_id()
+        unit_id = uuid.uuid4()
+        session.add(
+            CanonicalDocumentRow(
+                id=document_id,
+                source="integrity-test.pdf",
+                title="Integrity test",
+                metadata_json={},
+                nodes_json=[],
+            )
+        )
+        session.add(
+            LearningUnitRow(
+                id=unit_id,
+                document_id=document_id,
+                unit_type="LESSON",
+                title="Unit",
+                difficulty="basic",
+            )
+        )
+        await session.flush()
+
+        await StudyPlanRepository(session).save_plan(
+            StudyPlan(lessons=[Lesson(unit_id=unit_id, title="Unit")]), document_id
+        )
+        book = CanonicalBook(
+            document_id=document_id,
+            chapters=[
+                BookChapter(lessons=[BookLesson(unit_id=unit_id, title="Unit")])
+            ],
+        )
+
+        enriched, result = await validate_and_record_book_study_plan(
+            session,
+            book,
+            [LearningUnit(id=unit_id, unit_type=UnitType.LESSON, title="Unit")],
+            source_label="integrity-test.pdf",
+        )
+        await session.commit()
+
+        assert result is not None
+        assert result.valid is True
+        assert enriched.metadata["study_plan_integrity"]["status"] == "ready"
+        record = await integrity_repository.BookStudyPlanIntegrityRepository(
+            session
+        ).find_by_document(document_id)
+        assert record is not None
+        assert record.status == "ready"
+        event = await session.scalar(
+            select(PipelineLogRow).where(PipelineLogRow.stage == "book_integrity")
+        )
+        assert event is not None
+        assert event.result == "success"
+
+    async def test_integrity_error_blocks_readiness_but_retains_book_metadata(
+        self, session: AsyncSession
+    ) -> None:
+        from learning_platform.infrastructure.persistence.models.learning_unit import (
+            LearningUnitRow,
+        )
+        from learning_platform.infrastructure.persistence.repositories import (
+            book_studyplan_integrity as integrity_repository,
+        )
+        from learning_platform.models.book import BookChapter, BookLesson, CanonicalBook
+        from learning_platform.services.book_studyplan_integrity import (
+            validate_and_record_book_study_plan,
+        )
+
+        document_id = _make_doc_id()
+        plan_unit_id = uuid.uuid4()
+        session.add(
+            CanonicalDocumentRow(
+                id=document_id,
+                source="integrity-error-test.pdf",
+                title="Integrity error test",
+                metadata_json={},
+                nodes_json=[],
+            )
+        )
+        session.add(
+            LearningUnitRow(
+                id=plan_unit_id,
+                document_id=document_id,
+                unit_type="LESSON",
+                title="Plan unit",
+                difficulty="basic",
+            )
+        )
+        await session.flush()
+        await StudyPlanRepository(session).save_plan(
+            StudyPlan(lessons=[Lesson(unit_id=plan_unit_id)]), document_id
+        )
+        book = CanonicalBook(
+            document_id=document_id,
+            chapters=[BookChapter(lessons=[BookLesson(unit_id=uuid.uuid4())])],
+        )
+
+        enriched, result = await validate_and_record_book_study_plan(
+            session,
+            book,
+            [LearningUnit(id=plan_unit_id, unit_type=UnitType.LESSON, title="Plan unit")],
+            source_label="integrity-error-test.pdf",
+        )
+        await session.commit()
+
+        assert result is not None
+        assert result.valid is False
+        assert enriched.metadata["study_plan_integrity"]["status"] == "blocked"
+        record = await integrity_repository.BookStudyPlanIntegrityRepository(
+            session
+        ).find_by_document(document_id)
+        assert record is not None
+        assert record.status == "blocked"
+        assert record.valid is False
 
 
 # ── BookRepository ───────────────────────────────────────────────────────────

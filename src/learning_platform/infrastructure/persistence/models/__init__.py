@@ -25,6 +25,9 @@ from learning_platform.infrastructure.persistence.models.book import (
     BookShelfRow,
 )
 from learning_platform.infrastructure.persistence.models.book_process import BookProcessRow
+from learning_platform.infrastructure.persistence.models.book_studyplan_integrity import (
+    BookStudyPlanIntegrityRow,
+)
 from learning_platform.infrastructure.persistence.models.concept import (
     ConceptRelationshipRow,
     ConceptRow,
@@ -71,6 +74,7 @@ __all__ = [
     "BookLessonRow",
     "BookPageRow",
     "BookProcessRow",
+    "BookStudyPlanIntegrityRow",
     "BookShelfDocumentRow",
     "BookShelfRow",
     "CanonicalDocumentRow",

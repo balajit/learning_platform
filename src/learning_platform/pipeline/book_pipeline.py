@@ -10,10 +10,11 @@ book assembly logic changes without re-parsing the original document.
 from __future__ import annotations
 
 import logging
-from uuid import UUID
+from typing import TYPE_CHECKING
 
-from sqlalchemy.ext.asyncio import AsyncSession
-
+from learning_platform.infrastructure.persistence.repositories.agent_process import (
+    AgentProcessRepository,
+)
 from learning_platform.infrastructure.persistence.repositories.book import (
     BookRepository,
 )
@@ -26,13 +27,16 @@ from learning_platform.infrastructure.persistence.repositories.document_image im
 from learning_platform.infrastructure.persistence.repositories.learning_unit import (
     LearningUnitRepository,
 )
-from learning_platform.infrastructure.persistence.repositories.agent_process import (
-    AgentProcessRepository,
-)
-from learning_platform.models.book import CanonicalBook
-from learning_platform.models.document import CanonicalDocument
-from learning_platform.models.learning_unit import LearningUnit
 from learning_platform.stages.book_assembler.assembler import BookAssembler
+
+if TYPE_CHECKING:
+    from uuid import UUID
+
+    from sqlalchemy.ext.asyncio import AsyncSession
+
+    from learning_platform.models.book import CanonicalBook
+    from learning_platform.models.document import CanonicalDocument
+    from learning_platform.models.learning_unit import LearningUnit
 
 _LOG = logging.getLogger(__name__)
 
@@ -102,6 +106,18 @@ class BookPipeline:
 
         # Use model_copy for Pydantic v2 to stamp the correct document_id
         book = book.model_copy(update={"document_id": document_id})
+        from learning_platform.services.book_studyplan_integrity import (
+            validate_and_record_book_study_plan,
+        )
+
+        book, _integrity = await validate_and_record_book_study_plan(
+            self._session,
+            book,
+            units,
+            source_label=document.source,
+            source_full=document.source,
+            document_process_id=document_process_id,
+        )
 
         await self._book_repo.save_book(book)
         _LOG.info(

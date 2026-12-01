@@ -1,6 +1,6 @@
 # Book and Study Plan Implementation Plan
 
-**Status:** Phase 1 persistence complete and qualified on SQLite and local PostgreSQL — Phase 2 validator contract remains in progress
+**Status:** Phase 2 integrity integration complete and qualified on SQLite and local PostgreSQL — Phase 3 remains not started
 **Date:** 2026-12-01
 **Branch:** `feat/book_study_plan_imprvmnt`
 **Primary requirements:** `docs/chatgpt/designs/book_studyplan_requirements_design.md`
@@ -71,7 +71,7 @@ This plan does not merge the two representations, redesign LearningUnit itself, 
 | BSP-P2-01 | 2 | LINK-001/002 | Pure validator compares Book, Plan, and eligible unit IDs | VERIFIED |
 | BSP-P2-02 | 2 | LINK-003–007 | All required mismatch, null, duplicate, ambiguity, and structural cases are reported | VERIFIED |
 | BSP-P2-03 | 2 | LINK-008/009 | Diagnostics are structured, stable, actionable, and non-mutating | VERIFIED |
-| BSP-P2-04 | 2 | DERIVED_REQUIREMENT | Validator is integrated into the relevant processing/readiness path | NOT_STARTED |
+| BSP-P2-04 | 2 | DERIVED_REQUIREMENT | Validator is integrated into the relevant processing/readiness path | VERIFIED — both Book assembly paths persist readiness/diagnostics and block invalid learner-facing readiness |
 | BSP-P3-01 | 3 | BOOK-003/004/005 | Reliable unit boundaries control Book structure before heuristic fallback | NOT_STARTED |
 | BSP-P3-02 | 3 | BOOK-008/009/010 | Matching records overlap, fallback, ambiguity, and null outcomes | NOT_STARTED |
 | BSP-P3-03 | 3 | BOOK-006/007/011 | Fallback remains deterministic and required edge cases are tested | NOT_STARTED |
@@ -169,8 +169,10 @@ This plan does not merge the two representations, redesign LearningUnit itself, 
 - [x] Report structural `COURSE`/`MODULE` omissions as informational or warning according to the decision table.
 - [x] Include document, unit, lesson, node/page, candidates, reason, severity, and fallback method where available.
 - [x] Guarantee that validation does not mutate Book, Plan, or LearningUnit inputs.
-- [ ] Integrate validation after generation and before learner-facing readiness is labelled valid.
-- [ ] Keep generated artifacts available when integrity errors occur unless downstream processing cannot safely continue.
+- [x] Integrate validation after Book generation in both `BookPipeline.run()` and `pipeline.document.structure.attach_book()` before learner-facing readiness is labelled valid.
+- [x] Keep generated artifacts available when integrity errors occur; persist blocked readiness and diagnostics without discarding the Book or Study Plan.
+- [x] Persist structured readiness and diagnostics in Book metadata and `lp_book_studyplan_integrity`.
+- [x] Emit a structured application log and `book_integrity` pipeline event for every validation attempt.
 
 ### Required tests
 
@@ -185,11 +187,14 @@ This plan does not merge the two representations, redesign LearningUnit itself, 
 - [x] Multiple simultaneous defects.
 - [x] Stable codes and identifiers.
 - [x] Input immutability.
+- [x] Processing integration, readiness blocking, durable diagnostics, artifact retention, and always-on log/event emission.
 
 ### Phase 2 exit criteria
 
-- [ ] LINK-001 through LINK-009 are verified — integration/readiness wiring remains outstanding.
+- [x] LINK-001 through LINK-009 are verified — pure validator, both Book assembly integrations, durable readiness, artifact retention, and event/log emission are covered.
 - [x] Validator output is suitable for logs, tests, and readiness reporting.
+
+**Phase 2 qualification evidence:** `128 passed, 2 skipped, 1 warning` across the focused validator, repository, migration, sequence, API, and Book integration population. PostgreSQL `lp009` upgrade/current checks, zero-duplicate preflight, valid/blocked integrity smoke cases, and log-event persistence passed. The PostgreSQL server poller suite passes `12 passed` after its fixture explicitly drops the Alembic-created `v_document_health` view before dropping dependent tables.
 
 ## 8. Phase 3 — BookAssembler alignment
 

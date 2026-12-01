@@ -700,6 +700,18 @@ async def attach_book(
         return 0
     book = BookAssembler().assemble(units, document)
     book.document_id = document_id
+    from learning_platform.services.book_studyplan_integrity import (
+        validate_and_record_book_study_plan,
+    )
+
+    book, _integrity = await validate_and_record_book_study_plan(
+        session,
+        book,
+        units,
+        source_label=abs_path,
+        source_full=abs_path,
+        document_process_id=process_id,
+    )
     await BookRepository(session).save_book(book)  # type: ignore[arg-type]
     await session.commit()  # type: ignore[union-attr]
 

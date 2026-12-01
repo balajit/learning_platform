@@ -19,10 +19,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
-from uuid import UUID
-
-from sqlalchemy.ext.asyncio import AsyncSession
+from typing import TYPE_CHECKING, Any
 
 from learning_platform.core.logging_setup import correlation_context, get_logger
 from learning_platform.core.source_identity import detect_source_type
@@ -32,6 +29,11 @@ from learning_platform.core.telemetry import (
     record_pipeline_result,
 )
 from learning_platform.core.text_utils import truncate
+
+if TYPE_CHECKING:
+    from uuid import UUID
+
+    from sqlalchemy.ext.asyncio import AsyncSession
 
 _LOG = get_logger(__name__)
 
@@ -209,6 +211,7 @@ class PipelineRunRecorder:
         document_process_id: UUID | None,
         success: bool,
         output: str,
+        stage: str = "book",
     ) -> None:
         """Persist a single book-stage log row (poller paths)."""
         from learning_platform.infrastructure.persistence.models.pipeline_log import (
@@ -221,7 +224,7 @@ class PipelineRunRecorder:
                 source=source_label,
                 source_full=source_full,
                 source_type=source_type,
-                stage="book",
+                stage=stage,
                 output=text,
                 result="success" if success else "error",
                 document_process_id=document_process_id,

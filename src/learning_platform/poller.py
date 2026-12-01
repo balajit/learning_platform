@@ -9,9 +9,10 @@ from typing import TYPE_CHECKING
 from uuid import UUID
 
 from fastapi.concurrency import run_in_threadpool
-from sqlalchemy.ext.asyncio import async_sessionmaker
 
 if TYPE_CHECKING:
+    from sqlalchemy.ext.asyncio import async_sessionmaker
+
     from learning_platform.service import LearningPlatformService
 
 from learning_platform.security import InvalidPathError, resolve_safe_path
@@ -174,7 +175,6 @@ class FilePoller:
         from learning_platform.infrastructure.persistence.repositories.document_process import (
             DocumentProcessRepository,
         )
-
         recovered_count = 0
         reconciled_count = 0
         async with self._session_factory() as session:
@@ -494,7 +494,7 @@ class BookProcessPoller:
                     # Legacy fallback
                     try:
                         from learning_platform.infrastructure.persistence.repositories.document_process import (
-                            DocumentProcessRepository as _DPR,
+                            DocumentProcessRepository as _DPR,  # noqa: N814
                         )
 
                         _doc_repo = _DPR(session)
@@ -510,7 +510,7 @@ class BookProcessPoller:
                 if doc_row is not None and doc_row.status == "processing":
                     try:
                         from learning_platform.infrastructure.persistence.repositories.document_process import (
-                            DocumentProcessRepository as _DPR3,
+                            DocumentProcessRepository as _DPR3,  # noqa: N814
                         )
 
                         _dr = _DPR3(session)
@@ -539,6 +539,9 @@ class BookProcessPoller:
         from learning_platform.infrastructure.persistence.models.document_process import (
             DocumentProcessRow,
         )
+        from learning_platform.infrastructure.persistence.repositories.book_studyplan_integrity import (
+            BookStudyPlanIntegrityRepository,
+        )
         from learning_platform.infrastructure.persistence.repositories.document_process import (
             DocumentProcessRepository,
         )
@@ -559,6 +562,16 @@ class BookProcessPoller:
                 if book_row is None:
                     continue
                 if book_row.status == "completed":
+                    integrity = await BookStudyPlanIntegrityRepository(session).find_by_document(
+                        UUID(str(row.document_id))
+                    )
+                    if integrity is not None and integrity.status != "ready":
+                        _LOG.warning(
+                            "Document %s remains not ready: Book/Study Plan integrity status=%s",
+                            row.document_id,
+                            integrity.status,
+                        )
+                        continue
                     await doc_repo.mark_completed(row)
                     reconciled += 1
                 elif book_row.status == "failed":
@@ -572,6 +585,9 @@ class BookProcessPoller:
         """Run BookPipeline on a single ``BookProcessRow``."""
         from learning_platform.infrastructure.persistence.repositories.book_process import (
             BookProcessRepository,
+        )
+        from learning_platform.infrastructure.persistence.repositories.book_studyplan_integrity import (
+            BookStudyPlanIntegrityRepository,
         )
         from learning_platform.infrastructure.persistence.repositories.document_process import (
             DocumentProcessRepository,
@@ -621,7 +637,7 @@ class BookProcessPoller:
                         _src_type: str | None = None
                         try:
                             from learning_platform.infrastructure.persistence.repositories.document_process import (
-                                DocumentProcessRepository as _DPR2,
+                                DocumentProcessRepository as _DPR2,  # noqa: N814
                             )
 
                             async with self._session_factory() as _s:
@@ -733,7 +749,11 @@ class BookProcessPoller:
                                 "find_latest_by_document_id for document %s",
                                 proc.document_id,
                             )
-                if doc_proc_row is not None:
+                integrity = await BookStudyPlanIntegrityRepository(session).find_by_document(
+                    UUID(str(proc.document_id))
+                )
+                book_ready = integrity is None or integrity.status == "ready"
+                if doc_proc_row is not None and book_ready:
                     await doc_proc_repo.mark_completed(doc_proc_row)
                     # Persist book success event
                     try:
@@ -759,6 +779,15 @@ class BookProcessPoller:
                         )
                     except Exception:
                         _LOG.exception("Failed to persist book success log")
+                elif doc_proc_row is not None:
+                    await doc_proc_repo.mark_book_pending(
+                        doc_proc_row,
+                        "Book/Study Plan integrity is not ready for learner-facing use",
+                    )
+                    _LOG.warning(
+                        "Book assembly retained for document %s but readiness is blocked",
+                        proc.document_id,
+                    )
                 else:
                     _LOG.warning(
                         "BookProcessPoller: completed book for document %s but could not "

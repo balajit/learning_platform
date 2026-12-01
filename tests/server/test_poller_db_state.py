@@ -19,12 +19,13 @@ from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
 import pytest
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from learning_platform.config import get_settings
 from learning_platform.infrastructure.persistence.engine import create_engine
-from learning_platform.infrastructure.persistence.models.book import BookChapterRow
 from learning_platform.infrastructure.persistence.models import Base
+from learning_platform.infrastructure.persistence.models.book import BookChapterRow
 from learning_platform.infrastructure.persistence.models.document import CanonicalDocumentRow
 from learning_platform.infrastructure.persistence.repositories.book_process import (
     BookProcessRepository,
@@ -62,6 +63,9 @@ async def session_factory():
     yield factory
 
     async with engine.begin() as conn:
+        # The LP Alembic baseline creates this view outside SQLAlchemy
+        # metadata; remove it before dropping its dependent tables.
+        await conn.execute(text("DROP VIEW IF EXISTS v_document_health"))
         await conn.run_sync(Base.metadata.drop_all)
 
     await engine.dispose()
@@ -70,8 +74,6 @@ async def session_factory():
 @pytest.fixture(autouse=True)
 async def clean_db(session_factory):
     """Clear lp_document_process before each test for isolation."""
-    from sqlalchemy import text
-
     try:
         async with session_factory() as session:
             await session.execute(text("DELETE FROM lp_document_process"))
