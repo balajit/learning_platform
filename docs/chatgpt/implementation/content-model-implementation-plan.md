@@ -24,12 +24,12 @@
 **Goal:** make current state measurable before schema changes.
 
 Tasks:
-- [ ] Record current Alembic LP head and migration smoke-test baseline.
-- [ ] Inventory counts for documents, units, concepts, concept relationships, StudyPlans, Book rows/chapters/lessons/pages/items, agent-generated artifacts, courses and shelves.
-- [ ] Audit orphan/duplicate references: parent IDs, children/prerequisite arrays, source node IDs, source unit IDs, Book chapter/lesson unit IDs, StudyPlan lesson IDs.
+- [ ] Record the repository-declared Alembic LP head and migration smoke-test baseline using static checks and an ephemeral database; do not assume a physical development database exists.
+- [ ] Inventory SQLAlchemy persistence metadata and Alembic-defined tables; record persisted row counts as not applicable when no physical database is provided.
+- [ ] Audit relationship constraints/readers and available test coverage; record live orphan/duplicate counts as not applicable when no physical database is provided.
 - [ ] Compare LP course UUIDs to main-backend course integer IDs and document the current mapping.
 - [ ] Identify all code paths reading/writing legacy JSON relationship fields.
-- [ ] Confirm whether `lp_flashcards` in the LP schema is unused/legacy and verify learner-specific flashcard state remains in the backend.
+- [ ] Inventory `lp_flashcards` in Alembic, the persistence model registry, and LP routes; record external readers as unresolved unless their source is available.
 - [ ] Capture current endpoint response fixtures and regression tests.
 
 Acceptance:
@@ -38,12 +38,13 @@ Acceptance:
 
 ### Execution evidence (2026-12-01) — PARTIAL
 
-- Read-only inventory of the configured local `learning_platform_testing` database found applied head `lp009` and zero rows in all 44 public `lp_*` tables; the reference audit is therefore empty-data-only and does not qualify a populated environment.
-- The static migration check passed at `lp009`. The documented `scripts/migration_smoke_test.py` is absent, and no migration was run.
-- Static inspection identified the active legacy JSON readers/writers. Regression command and results, table counts, `lp_flashcards` schema, and unresolved mapping limits are recorded in `docs/chatgpt/implementation/content-model-baseline-20261201.md`.
+- The static migration check passed at `lp009`; an ephemeral SQLite Alembic upgrade applied `lp001` through `lp009`. No physical database is an authoritative data source for this development task.
+- SQLAlchemy persistence metadata registers 39 LP ORM tables. The migration-only legacy schemas, including `lp_flashcards`, are recorded in `docs/chatgpt/implementation/content-model-baseline-20261201.md`.
+- Persisted row counts and live orphan/duplicate counts are N/A. The earlier query against the local PostgreSQL fallback endpoint is explicitly excluded as non-authoritative; no writes were performed.
+- Static inspection identified active legacy JSON readers/writers. Regression command/results, schema inventory, and unresolved mapping limits are recorded in the baseline report.
 - Targeted baseline command: `uv run --no-sync pytest tests/unit/test_lp_migration_chain.py tests/unit/test_api.py tests/unit/test_repositories.py tests/unit/test_orm_models.py tests/unit/test_sequence_builder.py tests/unit/test_book_assembler_boundaries.py tests/unit/test_book_studyplan_integrity.py` — 176 passed, 1 warning.
-- Still outstanding: representative populated/shared-environment counts and relationship audit; host course-ID mapping evidence; verification of `lp_flashcards` readers outside the LP repository; online migration smoke-test baseline; endpoint fixture capture beyond the existing tests.
-- No application data or schema was changed. Phase 0 remains partial; Phase 1 has not started.
+- Still outstanding: host course-ID mapping evidence; verification of `lp_flashcards` readers outside the LP repository; PostgreSQL migration qualification before deployment; endpoint fixture capture beyond existing test assertions.
+- No persistent application data or schema was changed; DDL ran only in ephemeral SQLite memory. Phase 0 remains partial; Phase 1 has not started.
 
 ## Phase 1 — Course identity and ownership boundary
 

@@ -2,56 +2,47 @@
 
 - **Date:** 2026-12-01
 - **Branch:** `feat/lp_content_model`
-- **Baseline scope:** Local PostgreSQL database `learning_platform_testing` on `localhost:5433`, as selected by the repository's Alembic fallback configuration.
-- **Status:** Partial baseline; this empty local test database does not establish the state of any populated/shared environment.
+- **Baseline scope:** Source-based development baseline using SQLAlchemy persistence metadata, the `alembic.lp` chain, an in-memory SQLite migration run, and automated tests. No physical database is an authoritative data source for this development task.
+- **Status:** Source/schema baseline captured; persisted row counts are not applicable, and cross-system course mapping evidence remains unavailable.
 
 ## Summary
 
-- The repository-declared LP Alembic head is `lp009`; the configured database's applied LP version is also `lp009`.
-- The static migration-chain check passes. No migration smoke test was run: the documented `scripts/migration_smoke_test.py` is absent, and Phase 0 does not apply schema changes.
-- All 44 public `lp_*` tables in this database contain zero rows. Consequently, reference audits against this database have no rows to inspect; this does not establish integrity for populated data.
-- The `lp_flashcards` table exists with a non-null `student_id` FK to `users.id`, but contains zero rows in this database. The user has confirmed the table belongs to LP and directed removal of that column; the schema decision is recorded in the technical architecture. No migration was run.
-- The database has no LP course rows, so there are no LP UUIDs to compare here. Host-application course mapping evidence was not available in this repository/workspace and remains unresolved.
-- Targeted regression tests passed: **176 passed, 1 warning**. No application data or schema was modified during this inventory.
+- The repository-declared LP Alembic head is `lp009`; the static migration-chain check passes.
+- An Alembic upgrade from empty schema to `head` passed on ephemeral SQLite (`:memory:`), applying `lp001` through `lp009`. No physical database migration was run.
+- `Base.metadata` registers 39 LP ORM tables, as asserted by `tests/unit/test_orm_models.py`. The legacy `lp_flashcards` table is migration-defined but absent from the ORM registry and current LP routes.
+- Persisted row counts and row-level orphan audits are **not applicable**: this development task has no authoritative physical database.
+- The current LP model/schema has no explicit external-course mapping fields. No host-application course-ID mapping evidence was inspected, so cross-system mapping remains unresolved.
+- Targeted regression tests passed: **176 passed, 1 warning**. No application data or persistent schema was modified.
+
+The earlier read-only query reached the local `learning_platform_testing` fallback endpoint and returned empty tables. Per the owner's clarification, that endpoint is not an authoritative physical database for this development task; its counts and duplicate-plan result are withdrawn as baseline evidence. No writes were performed against it.
 
 ## Migration baseline
 
 | Check | Result | Evidence / limitation |
 |---|---|---|
 | Static chain/head | Pass, `lp009` | `uv run --no-sync python scripts/check_lp_migrations.py` → `lp_migration_chain=valid head=lp009`. |
-| Applied database version | `lp009` | Read-only query of `alembic_version_lp` in the local test database. |
-| Online migration smoke test | Not run | `scripts/migration_smoke_test.py` is referenced by README/ADR documentation but absent from `scripts/`; no upgrade/downgrade was run in Phase 0. |
-| Database access | Available | Queries used the repository's local PostgreSQL fallback target and read-only transactions. No credentials are recorded in this report. |
+| In-memory Alembic upgrade | Pass, `lp009` | `env DATABASE_URL='sqlite+aiosqlite:///:memory:' uv run --no-sync alembic -c alembic.lp.ini upgrade head`; all revisions `lp001`–`lp009` applied to the ephemeral database. |
+| ORM persistence inventory | Pass, 39 mapped tables | `tests/unit/test_orm_models.py::TestBase.test_all_tables_registered` and `test_total_table_count` assert registered names and count. |
+| Persistent database head / row counts | Not applicable | Owner confirms there is no physical database for this development task. The earlier local fallback query is excluded as non-authoritative. |
+| PostgreSQL migration smoke test | Not run | The documented `scripts/migration_smoke_test.py` is absent from `scripts/`; in-memory SQLite upgrade does not qualify PostgreSQL behavior. |
 
-The Alembic environment may create a missing non-SQLite database before running migrations (`alembic.lp/env.py:67–85, 122–135`). The target was confirmed to exist; online migration commands were not invoked.
+No persistent schema or application data was changed. The in-memory upgrade qualifies migration execution on SQLite only.
 
-## Row counts
+## Persistence schema inventory
 
-Exact counts were collected in a read-only transaction from the public schema. Every listed LP table had **0 rows**:
+Persisted row counts are **N/A** because development has no authoritative physical database. The ORM's 39 mapped LP tables are asserted in `tests/unit/test_orm_models.py:45–91`. The Alembic baseline also defines legacy tables not registered in the current ORM, including `lp_flashcards`, `lp_practices`, `lp_quizzes`, `lp_user_practice_progress`, and `lp_user_quiz_progress`. This report treats schema definitions and actual data counts separately.
 
-| Area | Tables and counts |
-|---|---|
-| Courses and shelves | `lp_courses=0`, `lp_book_shelf=0`, `lp_book_shelf_documents=0` |
-| Documents and processing | `lp_documents=0`, `lp_document_images=0`, `lp_document_pages=0`, `lp_document_units=0`, `lp_document_process=0`, `lp_book_process=0`, `lp_agent_process=0`, `lp_unit_stage_status=0` |
-| Units, concepts, plans, and graph | `lp_learning_units=0`, `lp_concepts=0`, `lp_concept_relationships=0`, `lp_study_plans=0`, `lp_lessons=0`, `lp_milestones=0`, `lp_checkpoints=0`, `lp_knowledge_graphs=0`, `lp_graph_nodes=0`, `lp_graph_edges=0` |
-| Book projections | `lp_books=0`, `lp_book_chapter=0`, `lp_book_lesson=0`, `lp_book_page=0`, `lp_book_item=0`, `lp_book_studyplan_integrity=0` |
-| Generated artifacts | `lp_agent_flashcards=0`, `lp_agent_lesson_completions=0`, `lp_agent_lesson_progress=0`, `lp_annotations=0`, `lp_keywords=0`, `lp_summaries=0`, `lp_quiz_questions=0`, `lp_practice_questions=0`, `lp_practices=0`, `lp_quizzes=0` |
-| Operational/reviewer tables | `lp_pipeline_logs=0`, `lp_reviewer_run=0`, `lp_reviewer_page_result=0`, `lp_roll_back_agent_action=0` |
-| Legacy learner-oriented tables | `lp_flashcards=0`, `lp_user_practice_progress=0`, `lp_user_quiz_progress=0` |
-
-The LP migration version table contains one row: `alembic_version_lp=lp009`.
+The legacy table definitions in Alembic do not establish whether those tables have persisted rows in any other environment.
 
 ## Reference-integrity audit
 
-For this database, the following row-level reference audits are vacuous because all relevant source and target tables contain zero rows: LearningUnit parent/child/prerequisite references; LearningUnit and Concept source-node/unit references; Book chapter/lesson `unit_id` mappings; StudyPlan lesson/unit mappings; concept relationships; and generated-artifact document/lesson references. No orphan or duplicate content references were observed in this database. This result is **not** evidence that those relationships are valid in populated environments.
-
-The existing duplicate-plan preflight is read-only and returned `duplicate_documents=0`; with `lp_study_plans=0`, this is an empty-dataset result, not a populated-data qualification.
+No persisted data source is available in the development scope to audit, so parent/child/prerequisite, node/unit, Book, StudyPlan, concept, and generated-artifact orphan/duplicate counts are **N/A**, not zero. Existing tests exercise synthetic persistence and integrity cases, but those do not establish live-data cleanliness.
 
 ## Course identity and ownership
 
-`lp_courses=0`; the current LP schema has no external course mapping columns. Therefore, the local database contains no LP UUID/external-ID mappings to reconcile. The host application's course-ID inventory and any existing cross-service mapping records were not inspected, so the cross-system mapping audit remains outstanding. Do not infer LP UUIDs from host integer IDs.
+The current LP ORM/schema has no explicit external course mapping columns. The host application's course-ID inventory and any existing cross-service mapping records were not inspected, so the cross-system mapping audit remains unresolved. Do not infer LP UUIDs from host integer IDs.
 
-The owner confirmed that `lp_flashcards` is LP-owned. The local schema has 11 columns; `student_id` is non-null and references `users.id`. The table has no ORM model in `src/learning_platform/infrastructure/persistence/models/` and no current LP API route was found for it. No rows exist in this local test database. This baseline does not claim that the table is empty in any other environment, nor does it validate external readers.
+The owner confirmed that `lp_flashcards` is LP-owned. The legacy migration defines 11 columns, including non-null `student_id` and its FK to `users.id`; the table has no ORM model in `src/learning_platform/infrastructure/persistence/models/` and no current LP API route was found for it. No external readers were inspected. No ownership issue is identified by this inventory.
 
 ## Legacy JSON relationship readers and writers
 
@@ -80,12 +71,11 @@ uv run --no-sync pytest tests/unit/test_lp_migration_chain.py tests/unit/test_ap
 
 ## Findings, risks, and unresolved items
 
-1. **Empty-database limitation:** all local LP tables are empty. Counts and “no orphan” results must not be generalized to populated/shared environments.
-2. **Course mapping unresolved:** no LP course rows exist locally, and host course IDs/mappings were not available for comparison.
-3. **Flashcard column removal scope:** `lp_flashcards.student_id` is present in the local schema but has zero local rows. The user-directed design decision is documented in `docs/chatgpt/architecture/content-model-technical-architecture.md:161`; before applying a migration elsewhere, inspect that target's data and readers and document recovery implications.
-4. **Migration smoke-test gap:** the documented smoke-test script is absent; the static chain check is not a substitute for online upgrade/current qualification.
+1. **No persistent data baseline:** row counts and data-integrity findings cannot be produced in a development environment without an authoritative database; do not treat the earlier local test endpoint as the application's data source.
+2. **Course mapping unresolved:** the host application's course IDs and external mapping records were not available for source-level comparison.
+3. **Flashcard schema decision:** `lp_flashcards.student_id` is migration-defined but absent from current ORM/API paths. The owner-directed target decision is documented in `docs/chatgpt/architecture/content-model-technical-architecture.md:161`; implementation remains out of scope.
+4. **PostgreSQL migration qualification:** in-memory SQLite upgrade passed, but PostgreSQL behavior was not tested. The documented smoke-test script is absent.
 5. **Compatibility surface:** JSON relationship fields have multiple active code readers/writers; normalization must remain additive until each path is adapted and verified.
-6. **Out-of-scope destructive cleanup:** no legacy table or field was removed. The `student_id` migration is not implemented by this baseline.
 
 ## Proposed Phase 1 plan
 
@@ -94,9 +84,9 @@ After the owner accepts this baseline and the cross-system mapping evidence is a
 ## Evidence and disposition
 
 - Static migration check: passed; repository head `lp009`.
-- Applied local test-database head: `lp009`.
-- Read-only local LP row-count inventory: all 44 `lp_*` tables empty.
-- Read-only duplicate StudyPlan preflight: `duplicate_documents=0`.
+- In-memory Alembic upgrade: passed through `lp009` on SQLite.
+- ORM metadata: 39 LP tables registered and asserted by tests.
+- Persisted row counts and orphan audits: N/A; no authoritative physical database in this development task.
 - Regression command above: 176 passed, 1 warning.
-- Data/schema mutation: none.
-- Overall Phase 0 status: **PARTIAL**. The report captures the local test database baseline, but the populated/shared-environment audit and host course-ID comparison remain unresolved.
+- Persistent data/schema mutation: none; migration DDL ran only in ephemeral SQLite memory.
+- Overall Phase 0 status: **PARTIAL**. The persistence/Alembic source baseline and in-memory SQLite upgrade are recorded; host course mapping remains unresolved, and PostgreSQL migration qualification was not run.
