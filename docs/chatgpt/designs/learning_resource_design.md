@@ -587,6 +587,7 @@ CREATE TABLE lp_learning_resource_book_projection (
     book_process_id UUID NOT NULL,
     book_id UUID NOT NULL,
     book_revision_id UUID NOT NULL,
+    readiness_assessment_id UUID NOT NULL,
     authorization_basis VARCHAR(32) NOT NULL,
     classification_assertion_id UUID NULL,
     requested_by_sub VARCHAR(255) NULL,
@@ -609,6 +610,10 @@ CREATE TABLE lp_learning_resource_book_projection (
         FOREIGN KEY (document_id, book_id)
         REFERENCES lp_books (document_id, id)
         ON DELETE RESTRICT,
+    CONSTRAINT fk_lp_resource_book_projection_exact_readiness
+        FOREIGN KEY (readiness_assessment_id, book_revision_id, processing_run_id)
+        REFERENCES lp_book_readiness_assessment (id, book_revision_id, processing_run_id)
+        ON DELETE RESTRICT,
     CONSTRAINT fk_lp_resource_book_projection_classification_same_revision
         FOREIGN KEY (classification_assertion_id, resource_revision_id)
         REFERENCES lp_resource_classification_assertion (id, resource_revision_id)
@@ -626,11 +631,23 @@ CREATE TABLE lp_learning_resource_book_projection (
 );
 ~~~
 
-Required supporting unique keys are already present in the inspected Book schema or are added in the adjacent table definitions: lp_book_revision(id, book_id), lp_books(document_id, id), lp_resource_revision(id, document_id, processing_run_id), lp_book_process(id, document_id, processing_run_id), and lp_resource_classification_assertion(id, resource_revision_id). Verify exact names/order against the live ORM/migration chain before generating the migration.
+Required supporting unique keys are already present in the inspected Book schema or are added in the adjacent table definitions: lp_book_revision(id, book_id), lp_books(document_id, id), lp_resource_revision(id, document_id, processing_run_id), lp_book_process(id, document_id, processing_run_id), lp_book_readiness_assessment(id, book_revision_id, processing_run_id), and lp_resource_classification_assertion(id, resource_revision_id). Verify exact names/order against the live ORM/migration chain before generating the migration.
 
-Insert only after the exact BookProcess succeeds and the BookRevision is persisted. The composite FKs enforce same document, run, Book, and classification revision; service validation still enforces that the referenced classification is authoritative BOOK when that authorization basis is used.
+Insert only after the exact BookProcess succeeds, the BookRevision is persisted, and the exact BookReadinessAssessment is recorded. The composite FKs tie the ResourceRevision, BookProcess, BookRevision, and readiness assessment to the same document/run and tie the classification assertion to the same ResourceRevision. Service validation still enforces that the referenced classification is authoritative BOOK when that authorization basis is used and that the readiness assessment satisfies the existing downstream eligibility policy.
 
-### 5.7 Extend lp_book_process
+### 5.7 Extend lp_book_readiness_assessment
+
+The current readiness assessment already records book_revision_id and processing_run_id and has a unique key containing both, but its current key order does not support the projection FK. Add an explicit composite unique key:
+
+~~~sql
+ALTER TABLE lp_book_readiness_assessment
+    ADD CONSTRAINT uq_lp_assessment_id_revision_run
+        UNIQUE (id, book_revision_id, processing_run_id);
+~~~
+
+Resource-linked Book projections require a non-null processing_run_id. Legacy assessments with a null processing_run_id remain valid but cannot qualify a LearningResource projection.
+
+### 5.8 Extend lp_book_process
 
 Extend existing BookProcessRow / lp_book_process:
 
@@ -685,7 +702,7 @@ The composite unique key is required by the successful-projection table. New res
 
 Do not add a duplicate attempt table if existing BookProcess/BookReadinessAssessment already represent attempt status and diagnostics.
 
-### 5.8 Deletion and ownership
+### 5.9 Deletion and ownership
 
 - Resource owner is server-derived.
 - The resource/document composite FK enforces matching owner_sub.
@@ -727,9 +744,13 @@ Use SQLAlchemy 2 typed mappings, existing `Base` and `JsonType`, named constrain
 
 Import/export all five rows for metadata discovery and test schema creation.
 
+**Update:** `src/learning_platform/infrastructure/persistence/models/book_readiness_assessment.py`
+
+Add `UniqueConstraint("id", "book_revision_id", "processing_run_id", name="uq_lp_assessment_id_revision_run")`.
+
 **Update:** `src/learning_platform/infrastructure/persistence/models/book_process.py`
 
-Add nullable `resource_revision_id`, `authorization_basis`, `classification_assertion_id`, `requested_by_sub`, `request_reason`, and `authorization_policy_version`, plus the exact composite FKs/unique key/check from §5.7.
+Add nullable `resource_revision_id`, `authorization_basis`, `classification_assertion_id`, `requested_by_sub`, `request_reason`, and `authorization_policy_version`, plus the exact composite FKs/unique key/check from §5.8.
 
 Do not add a ResourceRevisionSourceSnapshot ORM model.
 
@@ -1163,11 +1184,12 @@ async def execute_projection(
 ) -> BookProjectionResult: ...
 async def record_projection_success(
     self, resource_revision_id: UUID, book_revision_id: UUID,
+    readiness_assessment_id: UUID,
     authorization: BookProjectionAuthorization
 ) -> None: ...
 ~~~
 
-The service obtains authorization, resolves exact document/run/snapshot, creates BookProcess with resource_revision_id and authorization provenance, does not enqueue agents, executes through the existing poller, and records the successful ResourceRevision-to-BookRevision link. Failure leaves source snapshot and ResourceRevision intact.
+The service obtains authorization, resolves exact document/run/snapshot, creates BookProcess with resource_revision_id and authorization provenance, does not enqueue agents, executes through the existing poller, and records the successful ResourceRevision-to-BookRevision link together with the exact BookReadinessAssessment. Before insertion, verify assessment.book_revision_id equals the returned BookRevision and assessment.processing_run_id equals both ResourceRevision.processing_run_id and BookProcess.processing_run_id. Failure leaves source snapshot and ResourceRevision intact.
 
 ### 10.3 Gate every Book entry point
 
@@ -1373,9 +1395,10 @@ Migration operations (execute in this dependency order):
 4. Create lp_resource_revision, including unique (id, document_id, processing_run_id).
 5. Create lp_course_learning_resource.
 6. Create lp_resource_classification_assertion, including unique (id, resource_revision_id).
-7. Extend lp_book_process with resource authorization columns, its composite unique key, and its composite FKs/checks.
-8. Create lp_learning_resource_book_projection last, after every referenced composite unique key exists.
-9. Add the remaining indexes and validate the complete FK graph.
+7. Add the composite unique key to lp_book_readiness_assessment for (id, book_revision_id, processing_run_id).
+8. Extend lp_book_process with resource authorization columns, its composite unique key, and its composite FKs/checks.
+9. Create lp_learning_resource_book_projection last, after every referenced composite unique key exists.
+10. Add the remaining indexes and validate the complete FK graph.
 
 **No inferred backfill.** Do not automatically create LearningResources for every existing lp_documents row. Existing docs may lack owner_sub; titles do not prove resource identity; BookShelf/document membership is not CourseLearningResource; existing Book presence does not prove accepted BOOK classification; roles cannot be inferred reliably. Existing documents remain legacy until explicitly registered or separately approved deterministic backfill.
 
@@ -1575,6 +1598,7 @@ If repository conventions use different test directories, follow those conventio
 - BookProcess resource authorization tuple check rejects resource-linked attempts missing an exact processing run, authorization basis, or policy version, while preserving legacy rows with all new fields null.
 - Classification history is append-only; replacement creates a new row and leaves prior assertion bytes/status unchanged.
 - Book projection composite FKs reject a BookRevision/BookProcess from a different document or processing run.
+- Book projection requires a readiness assessment whose book_revision_id and processing_run_id match the exact projection BookRevision and ResourceRevision run.
 - Migration creates tables/constraints/indexes.
 - Existing rows remain readable; no inferred backfill.
 - SQLite schema creation works with repository JSON conventions.
