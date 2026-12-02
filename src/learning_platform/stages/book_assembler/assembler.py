@@ -19,6 +19,7 @@ from learning_platform.models.book import (
     BookLearningUnitMapping,
     BookRevision,
     BookRevisionManifest,
+    BookSourceAliasInput,
     BookSourceDisposition,
     BookSourceLocation,
     BookStructuralCandidate,
@@ -166,6 +167,7 @@ class _SourceDispositionPlan:
     source_node_id: UUID
     disposition: SourceDispositionType
     reason: str | None = None
+    alias_target_source_node_id: UUID | None = None
 
 
 class BookAssembler:
@@ -184,8 +186,13 @@ class BookAssembler:
         mapping_version: str = "1",
         normalization_version: str = "1",
         content_transformation_version: str = "1",
+        source_aliases: list[BookSourceAliasInput | dict[str, Any]] | None = None,
     ) -> BookRevision:
-        """Return a deterministic BookRevision without evaluating learning readiness."""
+        """Assemble a deterministic BookRevision without evaluating learning readiness.
+
+        ``source_aliases`` is an explicit, evidence-bearing inventory input. Alias
+        relationships are never inferred from matching content or source metadata.
+        """
         if revision_number < 1:
             raise ValueError("revision_number must be positive")
 
@@ -193,6 +200,15 @@ class BookAssembler:
         nodes = self._ordered_nodes(document, source_occurrences)
         if not nodes:
             raise ValueError("Book assembly requires at least one canonical source node")
+        alias_by_source = self._validate_source_alias_inputs(
+            source_occurrences,
+            source_aliases or [],
+        )
+        alias_inventory_payload = [
+            alias_by_source[source_id].model_dump(mode="json")
+            for source_id in sorted(alias_by_source, key=str)
+        ]
+        alias_source_ids = set(alias_by_source)
 
         source_digest = self._source_digest(document, nodes)
         mapping_inventory = self._learning_unit_mapping_inventory(units)
@@ -218,18 +234,19 @@ class BookAssembler:
             "normalization_version": normalization_version,
             "content_transformation_version": content_transformation_version,
         }
-        fingerprint = self._sha256(
-            {
-                "source_document_id": str(document.id),
-                "source_digest": source_digest,
-                "source_archive_id": archive_id,
-                "learning_unit_mapping_digest": mapping_digest,
-                "learning_unit_mapping_inventory": mapping_inventory_payload,
-                "eligible_learning_unit_ids": [str(unit_id) for unit_id in eligible_unit_ids],
-                **version_values,
-                "configuration_digest": configuration_digest,
-            }
-        )
+        fingerprint_payload = {
+            "source_document_id": str(document.id),
+            "source_digest": source_digest,
+            "source_archive_id": archive_id,
+            "learning_unit_mapping_digest": mapping_digest,
+            "learning_unit_mapping_inventory": mapping_inventory_payload,
+            "eligible_learning_unit_ids": [str(unit_id) for unit_id in eligible_unit_ids],
+            **version_values,
+            "configuration_digest": configuration_digest,
+        }
+        if alias_inventory_payload:
+            fingerprint_payload["source_alias_inventory"] = alias_inventory_payload
+        fingerprint = self._sha256(fingerprint_payload)
         revision_id = self._uuid("revision", fingerprint)
         book_id = self._uuid("book", document.id)
         root_key = self._stable_key("structure", document.id, "book", [], "root")
@@ -237,15 +254,26 @@ class BookAssembler:
             node for node in nodes if getattr(node.content, "type", "") == "table_of_contents"
         ]
         toc_matches = self._toc_matches(toc_nodes)
-        heading_nodes = [node for node in nodes if isinstance(node.content, Heading)]
-        heading_ids = {node.id for node in heading_nodes}
-        heading_titles = {self._normalize(node.content.text.plain_text) for node in heading_nodes}
+        all_heading_nodes = [node for node in nodes if isinstance(node.content, Heading)]
+        heading_nodes = [node for node in all_heading_nodes if node.id not in alias_source_ids]
+        heading_ids = {node.id for node in all_heading_nodes}
+        heading_titles = {
+            self._normalize(node.content.text.plain_text) for node in all_heading_nodes
+        }
         heading_plans = self._plan_heading_candidates(
             document.id, root_key, heading_nodes, toc_matches, nodes
         )
-        owner_by_source, disposition_plans, residual_by_page = (
-            self._preflight_source_inventory(nodes, heading_plans)
+        owner_by_source, disposition_plans, residual_by_page = self._preflight_source_inventory(
+            nodes, heading_plans, alias_by_source
         )
+        disposition_plan_by_source = {plan.source_node_id: plan for plan in disposition_plans}
+        for alias in alias_by_source.values():
+            target_plan = disposition_plan_by_source[alias.canonical_source_node_id]
+            if target_plan.disposition not in {
+                SourceDispositionType.INCLUDED,
+                SourceDispositionType.UNSUPPORTED_PRESERVED,
+            }:
+                raise ValueError("source alias target must be included or unsupported-preserved")
         unowned_ids = {
             plan.source_node_id
             for plan in disposition_plans
@@ -398,6 +426,8 @@ class BookAssembler:
             return fallback_draft
 
         for node in nodes:
+            if node.id in alias_source_ids:
+                continue
             content_type = getattr(node.content, "type", "")
             if content_type in _NON_CONTENT_TYPES:
                 continue
@@ -494,6 +524,7 @@ class BookAssembler:
                     plan.disposition,
                     owners=owners,
                     reason=plan.reason,
+                    alias_target_source_node_id=plan.alias_target_source_node_id,
                 )
             )
 
@@ -613,6 +644,35 @@ class BookAssembler:
         for node in document.nodes:
             BookAssembler._collect(node, occurrences, seen_object_ids)
         return occurrences
+
+    @staticmethod
+    def _validate_source_alias_inputs(
+        source_occurrences: list[DocumentNode],
+        source_aliases: list[BookSourceAliasInput | dict[str, Any]],
+    ) -> dict[UUID, BookSourceAliasInput]:
+        source_ids = {node.id for node in source_occurrences}
+        alias_by_source: dict[UUID, BookSourceAliasInput] = {}
+        for alias_input in source_aliases:
+            alias = (
+                alias_input
+                if isinstance(alias_input, BookSourceAliasInput)
+                else BookSourceAliasInput.model_validate(alias_input)
+            )
+            if alias.source_node_id not in source_ids:
+                raise ValueError("source alias references an unknown alias occurrence")
+            if alias.canonical_source_node_id not in source_ids:
+                raise ValueError("source alias references an unknown canonical occurrence")
+            if alias.source_node_id in alias_by_source:
+                raise ValueError("source occurrence has multiple alias declarations")
+            alias_by_source[alias.source_node_id] = alias
+
+        alias_source_ids = set(alias_by_source)
+        if any(
+            alias.canonical_source_node_id in alias_source_ids
+            for alias in alias_by_source.values()
+        ):
+            raise ValueError("source alias chains and cycles are not supported")
+        return alias_by_source
 
     @staticmethod
     def _ordered_nodes(
@@ -769,6 +829,7 @@ class BookAssembler:
         stack: list[tuple[int, str, str]] = []
         active_part: tuple[str, str, int | None] | None = None
         blocked_part_indent: int | None = None
+        last_direct_book_chapter_indent: int | None = None
         plans: list[_HeadingPlan] = []
         previous_candidate_was_accepted = False
         for node, analysis in zip(heading_nodes, analyses, strict=True):
@@ -839,6 +900,48 @@ class BookAssembler:
                     decision = BookCandidateDecision.UNRESOLVED
                     nested_part_rejected = True
                     blocked_part_indent = part_indent
+            chapter_indent = (
+                self._exact_toc_indent(analysis)
+                if analysis.structure_type == BookStructureType.CHAPTER
+                else None
+            )
+            if decision == BookCandidateDecision.ACCEPTED and (
+                analysis.structure_type == BookStructureType.CHAPTER
+            ):
+                if active_part is not None:
+                    part_indent = active_part[2]
+                    if part_indent is None or chapter_indent is None:
+                        analysis = replace(
+                            analysis,
+                            decision=BookCandidateDecision.UNRESOLVED,
+                            confidence=0.25,
+                            conflicts=[
+                                *analysis.conflicts,
+                                "CHAPTER hierarchy relative to active PART is not established by TOC evidence",
+                            ],
+                        )
+                        decision = BookCandidateDecision.UNRESOLVED
+                    elif chapter_indent <= part_indent:
+                        active_part = None
+                        blocked_part_indent = None
+                if (
+                    decision == BookCandidateDecision.ACCEPTED
+                    and active_part is None
+                    and last_direct_book_chapter_indent is not None
+                    and (
+                        chapter_indent is None or chapter_indent > last_direct_book_chapter_indent
+                    )
+                ):
+                    analysis = replace(
+                        analysis,
+                        decision=BookCandidateDecision.UNRESOLVED,
+                        confidence=0.25,
+                        conflicts=[
+                            *analysis.conflicts,
+                            "indented CHAPTER has no active PART or supported BOOK parent",
+                        ],
+                    )
+                    decision = BookCandidateDecision.UNRESOLVED
             if decision == BookCandidateDecision.ACCEPTED:
                 if analysis.structure_type == BookStructureType.PART:
                     stack.clear()
@@ -849,11 +952,6 @@ class BookAssembler:
                         raise ValueError(
                             "accepted non-PART structural candidates require a reliable heading level"
                         )
-                    chapter_indent = (
-                        self._exact_toc_indent(analysis)
-                        if analysis.structure_type == BookStructureType.CHAPTER
-                        else None
-                    )
                     if (
                         active_part is not None
                         and chapter_indent is not None
@@ -888,6 +986,7 @@ class BookAssembler:
                 if decision == BookCandidateDecision.ACCEPTED:
                     assert semantic_key is not None
                     if analysis.structure_type == BookStructureType.PART:
+                        last_direct_book_chapter_indent = None
                         active_part = (
                             semantic_key,
                             heading.text.plain_text.strip(),
@@ -902,6 +1001,12 @@ class BookAssembler:
                                 heading.text.plain_text.strip(),
                             )
                         )
+                        if (
+                            analysis.structure_type == BookStructureType.CHAPTER
+                            and parent_key == root_key
+                            and chapter_indent is not None
+                        ):
+                            last_direct_book_chapter_indent = chapter_indent
                     previous_candidate_was_accepted = True
                 else:
                     semantic_key = None
@@ -910,6 +1015,7 @@ class BookAssembler:
                 if analysis.structure_type == BookStructureType.PART and not nested_part_rejected:
                     active_part = None
                     stack.clear()
+                    last_direct_book_chapter_indent = None
                 parent_key = stack[-1][1] if stack else root_key
                 semantic_key = None
                 previous_candidate_was_accepted = False
@@ -1416,24 +1522,9 @@ class BookAssembler:
         visit_references(root)
         for source_id, blocks in blocks_by_source.items():
             if len(blocks) > 1:
-                shared_references = [
-                    reference
-                    for block in blocks
-                    for _, reference in references_by_block.get(block.stable_key, [])
-                ]
-                reference_owners = {
-                    structure_key
-                    for block in blocks
-                    for structure_key, _ in references_by_block.get(block.stable_key, [])
-                }
-                if len(reference_owners) < 2 or any(
-                    not reference.shared_content_evidence
-                    or not reference.shared_content_evidence.strip()
-                    for reference in shared_references
-                ):
-                    raise ValueError(
-                        f"source occurrence has duplicate content assignments: {source_id}"
-                    )
+                raise ValueError(
+                    f"source occurrence has duplicate content assignments: {source_id}"
+                )
         for block_key in block_by_key:
             block_references = references_by_block.get(block_key, [])
             if not block_references:
@@ -1480,8 +1571,30 @@ class BookAssembler:
                     )
             elif disposition.disposition == SourceDispositionType.DUPLICATE_OR_ALIAS:
                 target = disposition.alias_target_source_node_id
-                if target not in source_ids or target == source_id:
+                if target is None or target not in source_ids or target == source_id:
                     raise ValueError(f"invalid source alias assignment: {source_id}")
+                target_disposition = disposition_by_source[target]
+                if not (disposition.reason and disposition.reason.strip()):
+                    raise ValueError(f"alias source occurrence lacks evidence: {source_id}")
+                if target_disposition.disposition not in {
+                    SourceDispositionType.INCLUDED,
+                    SourceDispositionType.UNSUPPORTED_PRESERVED,
+                }:
+                    raise ValueError(
+                        f"alias target is not a retained canonical occurrence: {target}"
+                    )
+                if not blocks_by_source.get(target) and not anchors_by_source.get(target):
+                    raise ValueError(f"alias target has no canonical representation: {target}")
+                if target_disposition.disposition == SourceDispositionType.UNSUPPORTED_PRESERVED:
+                    target_blocks = blocks_by_source.get(target, [])
+                    if not target_blocks:
+                        raise ValueError(
+                            f"unsupported alias target has no preserved content: {target}"
+                        )
+                    if not isinstance(target_blocks[0].payload, UnknownBookContent):
+                        raise ValueError(
+                            f"unsupported alias target lacks typed unknown content: {target}"
+                        )
                 if blocks or anchors or declared_owners:
                     raise ValueError(
                         f"alias source occurrence has duplicate materialization: {source_id}"
@@ -1511,7 +1624,12 @@ class BookAssembler:
                     raise ValueError(f"planned source owner is not declared: {source_id}")
 
         inventory_by_unit = {item.learning_unit_id: item for item in mapping_inventory}
+        declared_sources_by_unit = {
+            unit_id: set(item.source_node_ids) | set(item.content_reference_node_ids)
+            for unit_id, item in inventory_by_unit.items()
+        }
         mappings_by_unit: dict[UUID, list[BookLearningUnitMapping]] = {}
+        valid_mapped_sources_by_unit: dict[UUID, set[UUID]] = {}
         mapping_targets: set[tuple[UUID, str, str]] = set()
         non_authoritative_mapping_ids: list[UUID] = []
         for mapping in mappings:
@@ -1538,13 +1656,21 @@ class BookAssembler:
             mapping_targets.add(identity)
             if not target_source_ids:
                 raise ValueError("learning-unit mapping target has no source lineage")
-            declared_sources = set(inventory_item.source_node_ids) | set(
-                inventory_item.content_reference_node_ids
-            )
+            declared_sources = declared_sources_by_unit[mapping.learning_unit_id]
+            undeclared_target_sources = target_source_ids - declared_sources
+            if undeclared_target_sources:
+                raise ValueError(
+                    "learning-unit mapping target includes undeclared source lineage: "
+                    f"{sorted(map(str, undeclared_target_sources))}"
+                )
             if not target_source_ids.intersection(declared_sources):
                 raise ValueError("learning-unit mapping has no matching source assignment")
             mappings_by_unit.setdefault(mapping.learning_unit_id, []).append(mapping)
-            if not mapping.eligible_for_learning_readiness:
+            if mapping.eligible_for_learning_readiness:
+                valid_mapped_sources_by_unit.setdefault(mapping.learning_unit_id, set()).update(
+                    target_source_ids
+                )
+            else:
                 non_authoritative_mapping_ids.append(mapping.id)
 
         missing_mapping_unit_ids = sorted(
@@ -1565,6 +1691,14 @@ class BookAssembler:
             },
             key=str,
         )
+        uncovered_known_source_ids_by_unit = {
+            unit_id: sorted(
+                (declared & source_ids) - valid_mapped_sources_by_unit.get(unit_id, set()),
+                key=str,
+            )
+            for unit_id, declared in declared_sources_by_unit.items()
+            if (declared & source_ids) - valid_mapped_sources_by_unit.get(unit_id, set())
+        }
 
         disposition_counts: dict[str, int] = {}
         for disposition in dispositions:
@@ -1652,6 +1786,22 @@ class BookAssembler:
                 {"learning_unit_ids": [str(item) for item in missing_mapping_unit_ids]},
                 warning,
             )
+        if uncovered_known_source_ids_by_unit:
+            add_diagnostic(
+                "LEARNING_UNIT_SOURCE_COVERAGE_UNRESOLVED",
+                "Known LearningUnit source references are not all covered by valid mappings.",
+                "learning-unit-mappings",
+                {
+                    "uncovered_known_source_node_ids_by_unit": {
+                        str(unit_id): [str(source_id) for source_id in source_ids_for_unit]
+                        for unit_id, source_ids_for_unit in sorted(
+                            uncovered_known_source_ids_by_unit.items(),
+                            key=lambda item: str(item[0]),
+                        )
+                    }
+                },
+                warning,
+            )
         if unresolved_mapping_source_ids:
             add_diagnostic(
                 "LEARNING_UNIT_SOURCE_REFERENCES_UNRESOLVED",
@@ -1673,7 +1823,10 @@ class BookAssembler:
         )
 
     def _preflight_source_inventory(
-        self, nodes: list[DocumentNode], heading_plans: list[_HeadingPlan]
+        self,
+        nodes: list[DocumentNode],
+        heading_plans: list[_HeadingPlan],
+        aliases_by_source: dict[UUID, BookSourceAliasInput],
     ) -> tuple[dict[UUID, str], list[_SourceDispositionPlan], dict[int, list[DocumentNode]]]:
         plans_by_heading = {plan.node.id: plan for plan in heading_plans}
         owner_by_source: dict[UUID, str] = {}
@@ -1682,6 +1835,17 @@ class BookAssembler:
         active_owner: str | None = None
 
         for node in nodes:
+            alias = aliases_by_source.get(node.id)
+            if alias is not None:
+                disposition_plans.append(
+                    _SourceDispositionPlan(
+                        source_node_id=node.id,
+                        disposition=SourceDispositionType.DUPLICATE_OR_ALIAS,
+                        reason=alias.evidence,
+                        alias_target_source_node_id=alias.canonical_source_node_id,
+                    )
+                )
+                continue
             content_type = getattr(node.content, "type", "")
             if content_type in _NON_CONTENT_TYPES:
                 reason = (
@@ -1856,6 +2020,7 @@ class BookAssembler:
         *,
         owners: list[str] | None = None,
         reason: str | None = None,
+        alias_target_source_node_id: UUID | None = None,
     ) -> BookSourceDisposition:
         return BookSourceDisposition(
             id=cls._revision_uuid("source-disposition", revision_id, node.id),
@@ -1863,6 +2028,7 @@ class BookAssembler:
             disposition=disposition,
             owning_structure_keys=owners or [],
             reason=reason,
+            alias_target_source_node_id=alias_target_source_node_id,
         )
 
     @staticmethod

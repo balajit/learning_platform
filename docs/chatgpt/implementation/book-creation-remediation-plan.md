@@ -400,7 +400,7 @@ The owner reviewed Luna's proposals and authorized P2-05 and P2-12 independently
 
 ### P2-05 — semantic PART candidate and parent planning
 
-**Status: AUTHORIZED / VERIFIED.** Baseline: the original exact-TOC PART regression produced its expected `1 xfailed`. After implementation, its no-numeric-level assertions pass unchanged; only the obsolete `pytest.mark.xfail(strict=True)` marker was removed per explicit user direction. The separate childless case remains unresolved/degraded. Focused P2-05 tests: `6 passed, 1 warning`; relevant Book regression suite: `115 passed, 1 warning`.
+**Status: AUTHORIZED / IN_PROGRESS (R396-04/R396-05 follow-up).** P2-05 was verified at `3962264`; the current adversarial review identifies additional PART scope/evidence gaps. Prior exact-TOC, childless, and nested-PART evidence remains valid and is not being weakened.
 
 Root problem: PART is semantic, but candidate planning currently requires reliable numeric heading level. A valid exact-TOC/source-backed PART may fail or assert. The Book revision validator also needs the approved PART parent/child invariant.
 
@@ -417,7 +417,7 @@ Out of scope: direct PART content, generalized heading rewrite, resource routing
 
 ### P2-12 — post-candidate source reconciliation
 
-**Status: AUTHORIZED / VERIFIED.** Source inspection confirmed the flat `CanonicalDocument.nodes` plus nested `DocumentNode.children` representation repeats the same node object; distinct objects with the same UUID are now rejected before UUID deduplication. Reconciliation checks every unique source occurrence, disposition, content lineage/reference, structural owner, alias/share evidence, and LearningUnit mapping, recording conservation and degraded findings in the existing `BookValidationReport`. Focused P2-12 tests: `6 passed, 1 warning`; relevant Book regression suite: `115 passed, 1 warning`.
+**Status: AUTHORIZED / IN_PROGRESS (R396-01/R396-02/R396-03/R396-06 follow-up).** P2-12 occurrence-first inventory and the initial reconciliation were verified at `3962264`; the current adversarial review identifies alias, content conservation, LearningUnit coverage, and production alias-input gaps. Prior occurrence identity and report behavior remains in scope and must continue to pass.
 
 Root problem: _ordered_nodes()/_collect() collects into a UUID-keyed dictionary and returns early for an already-seen ID. Current disposition preflight therefore sees the deduplicated inventory, potentially hiding repeated source occurrences.
 
@@ -432,3 +432,18 @@ Acceptance: inventory original occurrences before UUID deduplication; classify v
 Out of scope: broad assembler rewrite, new tables/migrations, generic resource routing, StudyPlan attachments, renderer/API changes, unrelated extraction changes.
 
 P2-05 and P2-12 were implemented and verified as separate work items with separate focused test commands and evidence. The overall Book regression run is additional evidence, not a substitute for either focused result. No migration or production/shared database operation was performed. D1–D4 implementation remains unauthorized; D5 correction is limited to P2-05.
+
+## R396 follow-up — authorized P2-05/P2-12 completion work — VERIFIED
+
+The R396-01–R396-06 review findings were verified against HEAD `afd36389514a7fe3c67f16673cb768a57556cedc`. These findings refine the existing P2 acceptance boundary; they do not authorize D1–D4 work or persistence changes.
+
+- **R396-01 — VERIFIED:** Alias DTO and disposition require explicit evidence; aliases must point directly to an included/unsupported-preserved, actually represented, non-alias target. Domain and reconciliation checks reject cycles/chains, excluded/unresolved/unmaterialized targets, dangling targets, and independently materialized alias sources.
+- **R396-02 — VERIFIED:** Domain and reconciliation reject multiple content blocks for one source ID regardless of cross-owner reference evidence. Reuse remains supported through multiple references to one block with evidence on every reference; valid multi-source lineage in one block remains covered.
+- **R396-03 — VERIFIED:** Reconciliation rejects target lineage outside a LearningUnit's declaration and computes valid mapped source IDs per unit. Known-but-unmapped IDs are reported even when another ID has a successful mapping; outside-inventory references remain unresolved and non-authoritative.
+- **R396-04 — VERIFIED:** Direct BOOK chapters close the active PART scope. Subsequent deeper chapters without a new PART remain unresolved. A new accepted PART opens a fresh scope.
+- **R396-05 — VERIFIED:** Mixed direct BOOK PART/CHAPTER siblings require accepted candidates anchored to the same TOC node, matching non-empty heading labels, and equal indentation. Missing, contradictory, independent-numbering-only, or different-context evidence fails closed. Direct BOOK chapters without PART remain valid.
+- **R396-06 — VERIFIED:** HEAD had no upstream alias inventory input or assembler caller, so option A was chosen. A narrow, deterministic, non-persistent `source_aliases` input now yields alias dispositions with preserved evidence; no alias is inferred from content similarity. Full assembly tests cover valid aliases, invalid chain input, unsupported-preserved targets, and no-input behavior.
+- **Evidence discipline:** Each R396 item has a focused regression and P2-05/P2-12 remain independently tested. A temporary detached baseline worktree probe confirmed R396-05 failed against `afd3638` with “DID NOT RAISE”; the temporary worktree/probe was removed.
+- **Out of scope:** No D1–D4 implementation, heuristics for alias inference, source fragments, new ORM/persistence, migrations, public HTTP/API changes, readiness redesign, renderer/UI work, or unrelated cleanup.
+
+**Verification:** P2-05 focused selection: `9 passed, 1 warning`; P2-12 focused selection: `28 passed, 1 warning`; `tests/unit/test_book_structure_phase2.py` plus `tests/unit/test_book_domain_models.py`: `67 passed, 1 warning`; all `tests/unit/test_book*.py`: `139 passed, 1 warning`. Repository nested-tree/pagewise call-site selection: `5 passed, 6 warnings`. The PDF end-to-end attempt was skipped because `reportlab` is unavailable; see validation §9.10. Ruff lint and `git diff --check` passed. `tests/unit/test_book_revision_repository.py` and `tests/unit/test_book_revision_readiness.py` received only directly related fixture corrections to keep the repository/readiness assertions valid under one-source/one-block alias rules. No full default-suite/B1–B6 qualification is claimed.

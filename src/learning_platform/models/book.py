@@ -543,6 +543,27 @@ class BookStructuralCandidate(BookDomainModel):
         return self
 
 
+class BookSourceAliasInput(BookDomainModel):
+    """Explicit non-persistent evidence for a direct alias to one canonical occurrence."""
+
+    source_node_id: UUID
+    canonical_source_node_id: UUID
+    evidence: str = Field(min_length=1)
+
+    @field_validator("evidence")
+    @classmethod
+    def evidence_is_not_whitespace(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("source aliases require explicit evidence")
+        return value
+
+    @model_validator(mode="after")
+    def source_and_target_differ(self) -> BookSourceAliasInput:
+        if self.source_node_id == self.canonical_source_node_id:
+            raise ValueError("a source alias cannot target itself")
+        return self
+
+
 class BookSourceDisposition(BookDomainModel):
     id: UUID = Field(default_factory=uuid4)
     source_node_id: UUID
@@ -564,6 +585,10 @@ class BookSourceDisposition(BookDomainModel):
                 raise ValueError("duplicate or alias dispositions require an alias target")
             if self.alias_target_source_node_id == self.source_node_id:
                 raise ValueError("an alias cannot target itself")
+            if not (self.reason and self.reason.strip()):
+                raise ValueError("alias dispositions require explicit evidence")
+            if self.owning_structure_keys:
+                raise ValueError("alias dispositions cannot own structural content")
         elif self.alias_target_source_node_id is not None:
             raise ValueError("only duplicate or alias dispositions may set an alias target")
         if len(self.owning_structure_keys) != len(set(self.owning_structure_keys)):
@@ -646,6 +671,7 @@ class BookRevision(BookDomainModel):
 
         source_ids = set(self.manifest.canonical_source_node_ids)
         structure_by_key: dict[str, BookStructureNode] = {}
+        structure_source_ids: set[UUID] = set()
         entity_ids: list[UUID] = [
             self.id,
             self.validation_report.id,
@@ -659,6 +685,7 @@ class BookRevision(BookDomainModel):
             entity_ids.append(node.id)
             if not set(node.source_node_ids).issubset(source_ids):
                 raise ValueError("structure node references a source node outside the manifest")
+            structure_source_ids.update(node.source_node_ids)
             if node.type == BookStructureType.PART:
                 if node.content_references:
                     raise ValueError("PART nodes cannot directly reference content")
@@ -676,6 +703,7 @@ class BookRevision(BookDomainModel):
             raise ValueError("a revision must have a structural root")
 
         content_by_key: dict[str, BookContentBlock] = {}
+        content_block_by_source: dict[UUID, str] = {}
         for content in self.content_blocks:
             if content.stable_key in structure_by_key or content.stable_key in content_by_key:
                 raise ValueError(f"duplicate stable key: {content.stable_key}")
@@ -683,6 +711,12 @@ class BookRevision(BookDomainModel):
             entity_ids.append(content.id)
             if not set(content.source_node_ids).issubset(source_ids):
                 raise ValueError("content references a source node outside the manifest")
+            for source_id in content.source_node_ids:
+                if source_id in content_block_by_source:
+                    raise ValueError(
+                        "a source node cannot be materialized by multiple content blocks"
+                    )
+                content_block_by_source[source_id] = content.stable_key
             if isinstance(content.payload, BookFigureContent):
                 if content.payload.asset.source_node_id not in content.source_node_ids:
                     raise ValueError("figure asset source node must be in the content lineage")
@@ -733,6 +767,40 @@ class BookRevision(BookDomainModel):
                 f"missing={len(missing)}, extra={len(extra)}"
             )
 
+        for disposition in self.source_dispositions:
+            if disposition.disposition != SourceDispositionType.DUPLICATE_OR_ALIAS:
+                continue
+            target_id = disposition.alias_target_source_node_id
+            if target_id is None or target_id not in disposition_by_source:
+                raise ValueError("alias target must be a canonical source node in the revision")
+            target_disposition = disposition_by_source[target_id]
+            if target_disposition.disposition not in {
+                SourceDispositionType.INCLUDED,
+                SourceDispositionType.UNSUPPORTED_PRESERVED,
+            }:
+                raise ValueError("alias target must be a retained canonical source occurrence")
+            if target_disposition.disposition == SourceDispositionType.INCLUDED:
+                if not target_disposition.owning_structure_keys:
+                    raise ValueError("alias target must have a structural owner")
+                if (
+                    target_id not in structure_source_ids
+                    and target_id not in content_block_by_source
+                ):
+                    raise ValueError(
+                        "alias target must have a materialized canonical representation"
+                    )
+            else:
+                target_block_key = content_block_by_source.get(target_id)
+                if target_block_key is None:
+                    raise ValueError("unsupported alias target must have preserved content")
+                if not isinstance(content_by_key[target_block_key].payload, UnknownBookContent):
+                    raise ValueError("unsupported alias target must retain typed unknown content")
+            if (
+                disposition.source_node_id in structure_source_ids
+                or disposition.source_node_id in content_block_by_source
+            ):
+                raise ValueError("alias source cannot be independently materialized")
+
         candidate_keys: set[str] = set()
         for candidate in self.structural_candidates:
             if candidate.candidate_key in candidate_keys:
@@ -768,6 +836,7 @@ class BookRevision(BookDomainModel):
                 for candidate in self.structural_candidates
                 if candidate.resolved_structure_key is not None
             }
+            sibling_relationships: list[tuple[UUID, int]] = []
             for child in self.root.children:
                 if child.type not in {BookStructureType.PART, BookStructureType.CHAPTER}:
                     continue
@@ -775,14 +844,43 @@ class BookRevision(BookDomainModel):
                 if (
                     sibling_candidate is None
                     or sibling_candidate.decision != BookCandidateDecision.ACCEPTED
+                    or not sibling_candidate.heading_text.strip()
                 ):
                     raise ValueError(
                         "mixed direct BOOK PART/CHAPTER siblings require accepted source evidence"
                     )
-                if not sibling_candidate.toc_evidence and not sibling_candidate.numbering_evidence:
-                    raise ValueError(
-                        "mixed direct BOOK PART/CHAPTER siblings require TOC or numbering evidence"
+                candidate_source_ids = {
+                    str(source_id) for source_id in sibling_candidate.source_node_ids
+                }
+                relationships: set[tuple[UUID, int]] = set()
+                for evidence in sibling_candidate.toc_evidence:
+                    indent = evidence.details.get("indent_level")
+                    anchor_id = evidence.details.get("anchor_node_id")
+                    label = evidence.details.get("label")
+                    if (
+                        not isinstance(indent, int)
+                        or anchor_id not in candidate_source_ids
+                        or not isinstance(label, str)
+                        or not label.strip()
+                        or " ".join(label.split()).casefold()
+                        != " ".join(sibling_candidate.heading_text.split()).casefold()
+                    ):
+                        continue
+                    relationships.update(
+                        (toc_source_id, indent) for toc_source_id in evidence.source_node_ids
                     )
+                if len(relationships) != 1:
+                    raise ValueError(
+                        "mixed direct BOOK PART/CHAPTER siblings require one anchored TOC relationship"
+                    )
+                sibling_relationships.append(next(iter(relationships)))
+            if (
+                len({toc_id for toc_id, _ in sibling_relationships}) != 1
+                or len({indent for _, indent in sibling_relationships}) != 1
+            ):
+                raise ValueError(
+                    "mixed direct BOOK PART/CHAPTER siblings lack a shared direct-sibling TOC context"
+                )
 
         for disposition in self.source_dispositions:
             entity_ids.extend(finding.id for finding in disposition.findings)

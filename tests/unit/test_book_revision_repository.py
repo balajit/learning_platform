@@ -94,7 +94,7 @@ def _make_revision(
     revision_number: int = 1,
     fingerprint: str | None = None,
 ) -> BookRevision:
-    source_one, source_two = uuid4(), uuid4()
+    source_one, source_two, source_three = uuid4(), uuid4(), uuid4()
     node_id, child_id = uuid4(), uuid4()
     first_content_id, second_content_id = uuid4(), uuid4()
     first_key, second_key = "content:worked-example", "content:future-type"
@@ -105,15 +105,11 @@ def _make_revision(
         id=first_content_id,
         stable_key=first_key,
         payload=Paragraph(),
-        source_node_ids=[source_one, source_two],
+        source_node_ids=[source_one],
         source_locations=[
             {
                 "source_node_id": str(source_one),
                 "location": {"file": "source.pdf", "page": 2, "offset": 10, "length": 20},
-            },
-            {
-                "source_node_id": str(source_two),
-                "location": {"file": "source.pdf", "page": 3, "offset": 30, "length": 12},
             },
         ],
         transformation_lineage=["extract", "normalize"],
@@ -125,7 +121,7 @@ def _make_revision(
         payload=UnknownBookContent(
             original_type="future_widget", original_payload={"type": "future_widget", "x": 3}
         ),
-        source_node_ids=[source_two],
+        source_node_ids=[source_three],
         transformation_lineage=["preserve-unknown"],
     )
     child = BookStructureNode(
@@ -134,7 +130,7 @@ def _make_revision(
         type=BookStructureType.CHAPTER,
         title="Chapter One",
         order=0,
-        source_node_ids=[source_one],
+        source_node_ids=[source_one, source_three],
         metadata={"heading_level": 1},
     )
     root = BookStructureNode(
@@ -189,6 +185,12 @@ def _make_revision(
             reason="Duplicate source extract",
             findings=[_diagnostic("excluded")],
         ),
+        BookSourceDisposition(
+            source_node_id=source_three,
+            disposition=SourceDispositionType.INCLUDED,
+            owning_structure_keys=["chapter:one"],
+            findings=[_diagnostic("included-unknown-payload")],
+        ),
     ]
     mappings = [
         BookLearningUnitMapping(
@@ -224,7 +226,7 @@ def _make_revision(
             source_document_id=document_id,
             source_digest=_fingerprint("source"),
             source_archive_id="archive-1",
-            canonical_source_node_ids=[source_one, source_two],
+            canonical_source_node_ids=[source_one, source_two, source_three],
             domain_schema_version="book-v1",
             structural_analyzer_version="structure-v2",
             assembler_version="assembler-v3",

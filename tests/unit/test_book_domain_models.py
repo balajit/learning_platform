@@ -22,6 +22,7 @@ from learning_platform.models.book import (
     BookRevision,
     BookRevisionManifest,
     BookRevisionReadiness,
+    BookSourceAliasInput,
     BookSourceDisposition,
     BookStructuralCandidate,
     BookStructureNode,
@@ -290,7 +291,8 @@ def test_direct_book_chapter_remains_valid_without_a_part() -> None:
 
 
 def test_mixed_book_part_and_chapter_siblings_require_source_evidence() -> None:
-    source_ids = [_uuid(1), _uuid(2), _uuid(3)]
+    source_ids = [_uuid(1), _uuid(2), _uuid(3), _uuid(4), _uuid(5)]
+    toc_context_id = source_ids[3]
     chapter_in_part = BookStructureNode(
         stable_key="book/part-1/chapter-1",
         type=BookStructureType.CHAPTER,
@@ -321,69 +323,111 @@ def test_mixed_book_part_and_chapter_siblings_require_source_evidence() -> None:
             candidate_key=f"candidate:{index}",
             proposed_type=structure.type,
             source_node_ids=[source_id],
+            heading_text=title,
             decision=BookCandidateDecision.ACCEPTED,
             resolved_structure_key=structure.stable_key,
         )
-        for index, (structure, source_id) in enumerate(
-            ((part, source_ids[0]), (direct_chapter, source_ids[2]))
+        for index, (structure, source_id, title) in enumerate(
+            (
+                (part, source_ids[0], "Part I: Foundations"),
+                (direct_chapter, source_ids[2], "Chapter 2: Standalone"),
+            )
         )
-    ]
-    unmodified_manifest = _revision_data(source_ids)["manifest"]
-    assert isinstance(unmodified_manifest, BookRevisionManifest)
-
-    with pytest.raises(ValidationError, match="require TOC or numbering evidence"):
-        _make_revision(
-            root=root,
-            manifest=BookRevisionManifest.model_validate(
-                {
-                    **unmodified_manifest.model_dump(),
-                    "canonical_source_node_ids": source_ids,
-                }
-            ),
-            source_dispositions=[
-                BookSourceDisposition(
-                    source_node_id=source_id,
-                    disposition=SourceDispositionType.INCLUDED,
-                    owning_structure_keys=[root.stable_key],
-                )
-                for source_id in source_ids
-            ],
-            structural_candidates=candidates,
-        )
-
-    evidenced_candidates = [
-        candidate.model_copy(
-            update={
-                "toc_evidence": [
-                    CandidateEvidence(
-                        kind="table_of_contents_entry",
-                        description="Exact source-backed TOC entry.",
-                        source_node_ids=candidate.source_node_ids,
-                    )
-                ]
-            }
-        )
-        for candidate in candidates
     ]
     revision_data = _revision_data(source_ids)
     manifest = revision_data["manifest"]
     assert isinstance(manifest, BookRevisionManifest)
-    revision = _make_revision(
-        root=root,
-        manifest=manifest,
-        source_dispositions=[
-            BookSourceDisposition(
-                source_node_id=source_id,
-                disposition=SourceDispositionType.INCLUDED,
-                owning_structure_keys=[root.stable_key],
-            )
-            for source_id in source_ids
-        ],
-        structural_candidates=evidenced_candidates,
-    )
+    dispositions = [
+        BookSourceDisposition(
+            source_node_id=source_id,
+            disposition=SourceDispositionType.INCLUDED,
+            owning_structure_keys=[root.stable_key],
+        )
+        for source_id in source_ids
+    ]
+
+    def make_revision(candidate_values: list[BookStructuralCandidate]) -> BookRevision:
+        return _make_revision(
+            root=root,
+            manifest=manifest,
+            source_dispositions=dispositions,
+            structural_candidates=candidate_values,
+        )
+
+    def toc_evidence(
+        candidate: BookStructuralCandidate,
+        indent: int,
+        context_id: UUID = toc_context_id,
+    ) -> CandidateEvidence:
+        return CandidateEvidence(
+            kind="table_of_contents_entry",
+            description="TOC entry anchored to the candidate heading.",
+            source_node_ids=[context_id],
+            details={
+                "label": candidate.heading_text,
+                "indent_level": indent,
+                "anchor_node_id": str(candidate.source_node_ids[0]),
+            },
+        )
+
+    with pytest.raises(ValidationError, match="require one anchored TOC relationship"):
+        make_revision(candidates)
+
+    evidenced_candidates = [
+        candidate.model_copy(update={"toc_evidence": [toc_evidence(candidate, 0)]})
+        for candidate in candidates
+    ]
+    revision = make_revision(evidenced_candidates)
 
     assert revision.root.children[0].type == BookStructureType.PART
     assert revision.root.children[1].type == BookStructureType.CHAPTER
+
+    chapter_nested_by_toc = [
+        candidates[0].model_copy(update={"toc_evidence": [toc_evidence(candidates[0], 0)]}),
+        candidates[1].model_copy(update={"toc_evidence": [toc_evidence(candidates[1], 1)]}),
+    ]
+    with pytest.raises(ValidationError, match="shared direct-sibling TOC context"):
+        make_revision(chapter_nested_by_toc)
+
+    conflicting_evidence = [
+        candidates[0].model_copy(
+            update={
+                "toc_evidence": [
+                    toc_evidence(candidates[0], 0),
+                    toc_evidence(candidates[0], 1),
+                ]
+            }
+        ),
+        candidates[1].model_copy(update={"toc_evidence": [toc_evidence(candidates[1], 0)]}),
+    ]
+    with pytest.raises(ValidationError, match="require one anchored TOC relationship"):
+        make_revision(conflicting_evidence)
+
+    numbering_only = [
+        candidates[0].model_copy(update={"toc_evidence": [toc_evidence(candidates[0], 0)]}),
+        candidates[1].model_copy(
+            update={
+                "numbering_evidence": [
+                    CandidateEvidence(
+                        kind="heading_numbering",
+                        description="Independent chapter numbering.",
+                        source_node_ids=candidates[1].source_node_ids,
+                    )
+                ]
+            }
+        ),
+    ]
+    with pytest.raises(ValidationError, match="require one anchored TOC relationship"):
+        make_revision(numbering_only)
+
+    separate_toc_contexts = [
+        candidates[0].model_copy(update={"toc_evidence": [toc_evidence(candidates[0], 0)]}),
+        candidates[1].model_copy(
+            update={"toc_evidence": [toc_evidence(candidates[1], 0, context_id=source_ids[4])]}
+        ),
+    ]
+    with pytest.raises(ValidationError, match="shared direct-sibling TOC context"):
+        make_revision(separate_toc_contexts)
 
 
 def test_source_dispositions_are_total_and_support_each_contract_status() -> None:
@@ -392,6 +436,7 @@ def test_source_dispositions_are_total_and_support_each_contract_status() -> Non
         stable_key="book/root",
         type=BookStructureType.BOOK,
         order=0,
+        source_node_ids=[source_ids[0]],
     )
     dispositions = [
         BookSourceDisposition(
@@ -411,6 +456,7 @@ def test_source_dispositions_are_total_and_support_each_contract_status() -> Non
             source_node_id=source_ids[3],
             disposition=SourceDispositionType.DUPLICATE_OR_ALIAS,
             alias_target_source_node_id=source_ids[0],
+            reason="Explicitly identified as a duplicate occurrence of the canonical source.",
         ),
         BookSourceDisposition(
             source_node_id=source_ids[4],
@@ -435,11 +481,11 @@ def test_source_dispositions_are_total_and_support_each_contract_status() -> Non
 
 
 def test_typed_content_preserves_semantics_and_unknown_payload_round_trips() -> None:
-    source_id = _uuid(1)
+    source_ids = [_uuid(value) for value in range(1, 7)]
     figure = BookFigureContent(
         asset=BookAssetReference(
             asset_id="figure-asset-17",
-            source_node_id=source_id,
+            source_node_id=source_ids[4],
             storage_key="document-images/figure-17",
             status=AssetReferenceStatus.AVAILABLE,
         ),
@@ -462,22 +508,22 @@ def test_typed_content_preserves_semantics_and_unknown_payload_round_trips() -> 
         BookContentBlock(
             stable_key=f"content/{index}",
             payload=payload,
-            source_node_ids=[source_id],
+            source_node_ids=[source_ids[index]],
         )
         for index, payload in enumerate(payloads)
     ]
-    revision = _make_revision(
-        content_blocks=blocks,
-        root=BookStructureNode(
-            stable_key="book/root",
-            type=BookStructureType.BOOK,
-            order=0,
-            content_references=[
-                BookContentReference(content_block_key=block.stable_key, order=index)
-                for index, block in enumerate(blocks)
-            ],
-        ),
+    data = _revision_data(source_ids)
+    data["root"] = BookStructureNode(
+        stable_key="book/root",
+        type=BookStructureType.BOOK,
+        order=0,
+        content_references=[
+            BookContentReference(content_block_key=block.stable_key, order=index)
+            for index, block in enumerate(blocks)
+        ],
     )
+    data["content_blocks"] = blocks
+    revision = BookRevision.model_validate(data)
 
     assert isinstance(revision.content_blocks[0].payload, Exercise)
     assert isinstance(revision.content_blocks[1].payload, Question)
@@ -771,6 +817,73 @@ def test_source_disposition_accepts_multiple_owners_with_shared_evidence() -> No
     assert revision.source_dispositions == [disposition]
 
 
+def test_one_content_block_can_preserve_multiple_sources_and_be_shared_by_references() -> None:
+    source_ids = [_uuid(1), _uuid(2)]
+    content = BookContentBlock(
+        stable_key="content/combined-source-lineage",
+        payload=Exercise(),
+        source_node_ids=source_ids,
+    )
+    root = BookStructureNode(
+        stable_key="book/root",
+        type=BookStructureType.BOOK,
+        order=0,
+        content_references=[BookContentReference(content_block_key=content.stable_key, order=0)],
+    )
+    data = _revision_data(source_ids)
+    data.update({"root": root, "content_blocks": [content]})
+
+    revision = BookRevision.model_validate(data)
+
+    assert revision.content_blocks[0].source_node_ids == source_ids
+
+    shared_block = BookContentBlock(
+        stable_key="content/shared-reference",
+        payload=Exercise(),
+        source_node_ids=[_uuid(1)],
+    )
+
+    def shared_root(evidence_for_each_reference: bool) -> BookStructureNode:
+        evidence = "Explicitly shared canonical content." if evidence_for_each_reference else None
+        return BookStructureNode(
+            stable_key="book/root",
+            type=BookStructureType.BOOK,
+            order=0,
+            children=[
+                BookStructureNode(
+                    stable_key="book/chapter-a",
+                    type=BookStructureType.CHAPTER,
+                    order=0,
+                    content_references=[
+                        BookContentReference(
+                            content_block_key=shared_block.stable_key,
+                            order=0,
+                            shared_content_evidence=evidence,
+                        )
+                    ],
+                ),
+                BookStructureNode(
+                    stable_key="book/chapter-b",
+                    type=BookStructureType.CHAPTER,
+                    order=1,
+                    content_references=[
+                        BookContentReference(
+                            content_block_key=shared_block.stable_key,
+                            order=0,
+                            shared_content_evidence=evidence,
+                        )
+                    ],
+                ),
+            ],
+        )
+
+    with pytest.raises(ValidationError, match="shared content references require evidence"):
+        _make_revision(root=shared_root(False), content_blocks=[shared_block])
+
+    shared_revision = _make_revision(root=shared_root(True), content_blocks=[shared_block])
+    assert len(shared_revision.content_blocks) == 1
+
+
 def test_source_partition_rejects_unexplained_intentional_exclusion() -> None:
     data = _revision_data()
     disposition = data["source_dispositions"][0].model_dump()
@@ -789,10 +902,214 @@ def test_source_partition_rejects_alias_target_outside_manifest() -> None:
             source_node_id=_uuid(1),
             disposition=SourceDispositionType.DUPLICATE_OR_ALIAS,
             alias_target_source_node_id=_uuid(999),
+            reason="Explicit alias evidence.",
         )
     ]
 
     with pytest.raises(ValidationError, match="alias target must be a canonical source node"):
+        BookRevision.model_validate(data)
+
+
+def test_revision_accepts_explicit_single_hop_alias_to_materialized_source() -> None:
+    source_ids = [_uuid(1), _uuid(2)]
+    root = BookStructureNode(
+        stable_key="book/root",
+        type=BookStructureType.BOOK,
+        order=0,
+        source_node_ids=[source_ids[0]],
+    )
+    dispositions = [
+        BookSourceDisposition(
+            source_node_id=source_ids[0],
+            disposition=SourceDispositionType.INCLUDED,
+            owning_structure_keys=[root.stable_key],
+        ),
+        BookSourceDisposition(
+            source_node_id=source_ids[1],
+            disposition=SourceDispositionType.DUPLICATE_OR_ALIAS,
+            alias_target_source_node_id=source_ids[0],
+            reason="Explicitly aliased by the source inventory.",
+        ),
+    ]
+    data = _revision_data(source_ids)
+    data["root"] = root
+    data["source_dispositions"] = dispositions
+
+    revision = BookRevision.model_validate(data)
+
+    assert revision.source_dispositions[1].alias_target_source_node_id == source_ids[0]
+
+
+@pytest.mark.parametrize(
+    ("source_ids", "aliases", "other_statuses", "root_source_ids"),
+    [
+        ([_uuid(1), _uuid(2), _uuid(3)], {_uuid(2): _uuid(1), _uuid(3): _uuid(2)}, {}, [_uuid(1)]),
+        ([_uuid(1), _uuid(2), _uuid(3)], {_uuid(2): _uuid(3), _uuid(3): _uuid(2)}, {}, [_uuid(1)]),
+        (
+            [_uuid(1), _uuid(2), _uuid(3), _uuid(4)],
+            {_uuid(2): _uuid(3), _uuid(3): _uuid(4), _uuid(4): _uuid(2)},
+            {},
+            [_uuid(1)],
+        ),
+        (
+            [_uuid(1), _uuid(2), _uuid(3)],
+            {_uuid(3): _uuid(2)},
+            {_uuid(2): SourceDispositionType.INTENTIONALLY_EXCLUDED},
+            [_uuid(1)],
+        ),
+        (
+            [_uuid(1), _uuid(2), _uuid(3)],
+            {_uuid(3): _uuid(2)},
+            {_uuid(2): SourceDispositionType.UNRESOLVED},
+            [_uuid(1)],
+        ),
+        (
+            [_uuid(1), _uuid(2), _uuid(3)],
+            {_uuid(3): _uuid(2)},
+            {_uuid(2): SourceDispositionType.INCLUDED},
+            [_uuid(1)],
+        ),
+        ([_uuid(1), _uuid(2)], {_uuid(2): _uuid(1)}, {}, [_uuid(1), _uuid(2)]),
+    ],
+    ids=[
+        "alias-chain",
+        "two-node-cycle",
+        "longer-cycle",
+        "excluded-target",
+        "unresolved-target",
+        "unmaterialized-target",
+        "alias-source-materialized",
+    ],
+)
+def test_revision_rejects_invalid_alias_graphs_and_targets(
+    source_ids: list[UUID],
+    aliases: dict[UUID, UUID],
+    other_statuses: dict[UUID, SourceDispositionType],
+    root_source_ids: list[UUID],
+) -> None:
+    root = BookStructureNode(
+        stable_key="book/root",
+        type=BookStructureType.BOOK,
+        order=0,
+        source_node_ids=root_source_ids,
+    )
+    dispositions: list[BookSourceDisposition] = []
+    for source_id in source_ids:
+        if source_id in aliases:
+            dispositions.append(
+                BookSourceDisposition(
+                    source_node_id=source_id,
+                    disposition=SourceDispositionType.DUPLICATE_OR_ALIAS,
+                    alias_target_source_node_id=aliases[source_id],
+                    reason="Explicit alias evidence.",
+                )
+            )
+        else:
+            disposition_type = other_statuses.get(source_id, SourceDispositionType.INCLUDED)
+            dispositions.append(
+                BookSourceDisposition(
+                    source_node_id=source_id,
+                    disposition=disposition_type,
+                    owning_structure_keys=[root.stable_key]
+                    if disposition_type == SourceDispositionType.INCLUDED
+                    else [],
+                    reason=(
+                        "Explicitly excluded by source policy."
+                        if disposition_type == SourceDispositionType.INTENTIONALLY_EXCLUDED
+                        else None
+                    ),
+                )
+            )
+    data = _revision_data(source_ids)
+    data["root"] = root
+    data["source_dispositions"] = dispositions
+
+    with pytest.raises(ValidationError, match="alias"):
+        BookRevision.model_validate(data)
+
+
+def test_revision_rejects_alias_source_with_independent_content_materialization() -> None:
+    canonical_source_id, alias_source_id = _uuid(1), _uuid(2)
+    content = BookContentBlock(
+        stable_key="content/alias-source",
+        payload=Exercise(),
+        source_node_ids=[alias_source_id],
+    )
+    root = BookStructureNode(
+        stable_key="book/root",
+        type=BookStructureType.BOOK,
+        order=0,
+        source_node_ids=[canonical_source_id],
+        content_references=[BookContentReference(content_block_key=content.stable_key, order=0)],
+    )
+    dispositions = [
+        BookSourceDisposition(
+            source_node_id=canonical_source_id,
+            disposition=SourceDispositionType.INCLUDED,
+            owning_structure_keys=[root.stable_key],
+        ),
+        BookSourceDisposition(
+            source_node_id=alias_source_id,
+            disposition=SourceDispositionType.DUPLICATE_OR_ALIAS,
+            alias_target_source_node_id=canonical_source_id,
+            reason="Explicit alias evidence.",
+        ),
+    ]
+    data = _revision_data([canonical_source_id, alias_source_id])
+    data.update({"root": root, "content_blocks": [content], "source_dispositions": dispositions})
+
+    with pytest.raises(ValidationError, match="alias source cannot be independently materialized"):
+        BookRevision.model_validate(data)
+
+
+def test_alias_disposition_requires_explicit_evidence() -> None:
+    with pytest.raises(ValidationError, match="require explicit evidence"):
+        BookSourceDisposition(
+            source_node_id=_uuid(2),
+            disposition=SourceDispositionType.DUPLICATE_OR_ALIAS,
+            alias_target_source_node_id=_uuid(1),
+        )
+
+
+def test_source_alias_input_requires_explicit_non_self_relationship() -> None:
+    alias = BookSourceAliasInput(
+        source_node_id=_uuid(2),
+        canonical_source_node_id=_uuid(1),
+        evidence="Upstream inventory identifies the canonical occurrence.",
+    )
+
+    assert alias.source_node_id == _uuid(2)
+    with pytest.raises(ValidationError, match="cannot target itself"):
+        BookSourceAliasInput(
+            source_node_id=_uuid(2),
+            canonical_source_node_id=_uuid(2),
+            evidence="Self alias.",
+        )
+    with pytest.raises(ValidationError, match="explicit evidence"):
+        BookSourceAliasInput(
+            source_node_id=_uuid(2),
+            canonical_source_node_id=_uuid(1),
+            evidence="  ",
+        )
+
+
+def test_revision_rejects_multiple_content_blocks_for_one_source() -> None:
+    source_id = _uuid(1)
+    data = _revision_data()
+    data["content_blocks"] = [
+        BookContentBlock(
+            stable_key="content/first",
+            payload=Exercise(),
+            source_node_ids=[source_id],
+        ),
+        BookContentBlock(
+            stable_key="content/second",
+            payload=Exercise(),
+            source_node_ids=[source_id],
+        ),
+    ]
+
+    with pytest.raises(ValidationError, match="multiple content blocks"):
         BookRevision.model_validate(data)
 
 

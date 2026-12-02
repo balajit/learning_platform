@@ -272,6 +272,22 @@ def test_incomplete_or_invalid_source_dispositions_block_readiness(
 
 def test_alias_to_non_included_source_blocks_readiness() -> None:
     source_ids = [_uuid(1), _uuid(2)]
+    base = _revision(source_ids=source_ids)
+    block = BookContentBlock(
+        id=_uuid(33),
+        stable_key="content/unsupported-canonical-source",
+        payload=UnknownBookContent(original_type="metadata_block", original_payload={}),
+        source_node_ids=[source_ids[0]],
+    )
+    root = base.root.model_copy(
+        update={
+            "source_node_ids": [source_ids[0]],
+            "content_references": [
+                BookContentReference(content_block_key=block.stable_key, order=0)
+            ],
+        },
+        deep=True,
+    )
     dispositions = [
         BookSourceDisposition(
             source_node_id=source_ids[0],
@@ -281,10 +297,20 @@ def test_alias_to_non_included_source_blocks_readiness() -> None:
             source_node_id=source_ids[1],
             disposition=SourceDispositionType.DUPLICATE_OR_ALIAS,
             alias_target_source_node_id=source_ids[0],
+            reason="Explicitly aliased by the source inventory.",
         ),
     ]
+    revision_data = base.model_dump()
+    revision_data.update(
+        {
+            "root": root,
+            "content_blocks": [block],
+            "source_dispositions": dispositions,
+        }
+    )
+    revision = BookRevision.model_validate(revision_data)
 
-    assessment = _assess(_revision(source_ids=source_ids, dispositions=dispositions))
+    assessment = _assess(revision)
 
     assert assessment.readiness.learning_readiness == LearningReadinessStatus.BLOCKED
     assert "ALIAS_TARGET_NOT_INCLUDED" in {
