@@ -7,6 +7,10 @@ from learning_platform.infrastructure.persistence.repositories.book_process impo
     BookProcessRepository,
 )
 from learning_platform.infrastructure.persistence.repositories.concept import ConceptRepository
+from learning_platform.infrastructure.persistence.repositories.course import CourseRepository
+from learning_platform.infrastructure.persistence.repositories.course_learning_resource import (
+    CourseLearningResourceRepository,
+)
 from learning_platform.infrastructure.persistence.repositories.document import DocumentRepository
 from learning_platform.infrastructure.persistence.repositories.document_process import (
     DocumentProcessRepository,
@@ -18,6 +22,9 @@ from learning_platform.infrastructure.persistence.repositories.document_units im
 )
 from learning_platform.infrastructure.persistence.repositories.knowledge_graph import (
     KnowledgeGraphRepository,
+)
+from learning_platform.infrastructure.persistence.repositories.learning_resource import (
+    LearningResourceRepository,
 )
 from learning_platform.infrastructure.persistence.repositories.learning_unit import (
     LearningUnitRepository,
@@ -44,6 +51,9 @@ __all__ = [
     "DocumentRepository",
     "KnowledgeGraphRepository",
     "LearningUnitRepository",
+    "LearningResourceRepository",
+    "CourseRepository",
+    "CourseLearningResourceRepository",
     "PipelineLogRepository",
     "ReviewerPageResultRepository",
     "ReviewerRunRepository",

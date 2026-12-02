@@ -46,6 +46,9 @@ from learning_platform.models.book import (
 from learning_platform.models.concept import Concept, ConceptMap, ConceptRelationship
 from learning_platform.models.document import CanonicalDocument, DocumentEnvelope, DocumentNode
 from learning_platform.models.knowledge_graph import GraphEdge, GraphNode, KnowledgeGraph
+from learning_platform.models.learning_resource import (
+    CourseLearningResource, LearningResource, ResourceMetadataPatch, ResourceRevision, SourceRole,
+)
 from learning_platform.models.learning_unit import (
     LearningUnit,
     LearningUnitIdentity,
@@ -103,6 +106,11 @@ __all__ = [
     "LearningMappingMethod",
     "LearningMappingStatus",
     "LearningUnit",
+    "LearningResource",
+    "ResourceRevision",
+    "ResourceMetadataPatch",
+    "CourseLearningResource",
+    "SourceRole",
     "LearningUnitIdentity",
     "LearningUnitLineage",
     "LearningUnitLineageDecision",

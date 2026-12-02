@@ -1,6 +1,6 @@
 # Learning Resource and Course Aggregation — Detailed Implementation Design
 
-**Status:** Detailed v1 design proposal; implementation requires separate owner authorization  
+**Status:** Phase 1 foundation authorized; Phase 2 authentication, authorization, API, and host integration remain separately gated  
 **Date:** 2026-12-02  
 **Repository:** `balajit/learning_platform`  
 **Branch:** `feat/learning_resource_design`  
@@ -1231,3 +1231,33 @@ Final report must include baseline branch/commit, files changed, schema/migratio
 Create a separate Learning Resource–Book integration design only after Learning Resource v1 has been implemented and independently verified. It may consume resource ID, ResourceRevision ID, document ID, processing-run ID, and exact canonical snapshot ID. It must not redefine Learning Resource ownership, metadata, lifecycle, or revision semantics.
 
 These boundaries keep v1 focused on independent Learning Resource identity, source provenance, Course aggregation, and inventory. Learning Resource remains valid and useful if Book processing does not exist, is unavailable, fails, or is replaced.
+
+
+## 13. Implementation phasing and authorization boundary
+
+The owner authorized a two-phase implementation on `feat/learning_resource_design`.
+
+### Phase 1 — Independent domain and persistence foundation
+
+Phase 1 implements domain contracts, SQLAlchemy mappings, migration, repositories, and internal application services for Learning Resource metadata, exact source revisions, and Course associations. It reuses `lp_courses`, `lp_documents`, `lp_document_processing_run`, and `lp_canonical_source_snapshot`.
+
+Phase 1 does not expose HTTP routes, accept untrusted actor claims, or treat `owner_sub` / `created_by_sub` values as proof of authorization. Internal services accept actor identity values only from trusted callers. No Course access policy is implemented.
+
+Migration filename and revision are `alembic.lp/versions/lp015_learning_resources.py`, revision `lp015`, parent `lp013`. The migration is additive and performs no inferred data backfill. Course subject/level are nullable additions. Existing Book tables and behavior remain unchanged.
+
+### Phase 2 — Authentication, authorization, and platform integration
+
+Phase 2 requires a separately approved design and implementation for the authoritative identity bridge, ResourceActor resolution, CourseAccessPolicy, Course ownership checks, authenticated API routes, source upload/processing integration, and transactional publication integration. Numeric `CourseRow.owner_id` must not be compared with string `owner_sub`; absence of a canonical identity mapping must fail closed.
+
+The HTTP route and upload contracts described in Sections 9 and 11 are target-state design only and are deferred from Phase 1. Phase 1 does not implement the ingestion route, route registration, auth dependency wiring, or document-processing publication hook.
+
+### Phase 1 acceptance boundary
+
+- Learning Resource can exist independently of a Course and a document.
+- A resource can attach at most one canonical document.
+- Resource metadata changes do not create ResourceRevision rows.
+- Each ResourceRevision references one exact document/run/snapshot tuple.
+- Revision creation requires the run to be published, the current-run pointer to select it, and its artifact to select the exact snapshot.
+- Course-specific role and ordering exist only on CourseLearningResource.
+- Course association operations are internal-only until Phase 2 supplies authorization.
+- No Book projection, classification, readiness, routing, or publication dependency is introduced.

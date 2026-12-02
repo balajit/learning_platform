@@ -1,0 +1,132 @@
+"""Persistence mappings for Learning Resources and Course associations."""
+from __future__ import annotations
+
+import uuid
+from datetime import datetime
+
+from sqlalchemy import (
+    CheckConstraint, DateTime, ForeignKeyConstraint, Index,
+    Integer, String, Text, UniqueConstraint, func, text,
+)
+from sqlalchemy.orm import Mapped, mapped_column
+
+from learning_platform.infrastructure.persistence.models.base import Base, JsonType
+
+
+class LearningResourceRow(Base):
+    __tablename__ = "lp_learning_resource"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["document_id", "owner_sub"], ["lp_documents.id", "lp_documents.owner_sub"],
+            name="fk_lp_learning_resource_document_owner", ondelete="RESTRICT",
+        ),
+        UniqueConstraint("document_id", name="uq_lp_learning_resource_document"),
+        UniqueConstraint("id", "document_id", name="uq_lp_learning_resource_id_document"),
+        CheckConstraint("length(trim(title)) > 0", name="ck_lp_learning_resource_title_nonempty"),
+        Index("ix_lp_learning_resource_owner_updated", "owner_sub", "updated_at"),
+        Index("ix_lp_learning_resource_subject", "subject"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    owner_sub: Mapped[str] = mapped_column(String(255), nullable=False)
+    document_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
+    title: Mapped[str] = mapped_column(String(512), nullable=False)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    subject: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    intended_level: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    tags: Mapped[list[str]] = mapped_column(
+        JsonType, nullable=False, default=list, server_default=text("'[]'")
+    )
+    owner_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )
+
+
+class ResourceRevisionRow(Base):
+    __tablename__ = "lp_resource_revision"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["resource_id", "document_id"],
+            ["lp_learning_resource.id", "lp_learning_resource.document_id"],
+            name="fk_lp_resource_revision_resource_document", ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["document_id", "processing_run_id"],
+            ["lp_document_processing_run.document_id", "lp_document_processing_run.id"],
+            name="fk_lp_resource_revision_run_document", ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["processing_run_id", "canonical_source_snapshot_id"],
+            ["lp_canonical_source_snapshot.processing_run_id", "lp_canonical_source_snapshot.id"],
+            name="fk_lp_resource_revision_snapshot_run", ondelete="RESTRICT",
+        ),
+        CheckConstraint("revision_number > 0", name="ck_lp_resource_revision_number_positive"),
+        UniqueConstraint("resource_id", "revision_number", name="uq_lp_resource_revision_number"),
+        UniqueConstraint("id", "resource_id", name="uq_lp_resource_revision_id_resource"),
+        UniqueConstraint("resource_id", "processing_run_id", name="uq_lp_resource_revision_run"),
+        UniqueConstraint(
+            "resource_id", "canonical_source_snapshot_id",
+            name="uq_lp_resource_revision_exact_snapshot",
+        ),
+        UniqueConstraint("id", "processing_run_id", name="uq_lp_resource_revision_id_run"),
+        UniqueConstraint(
+            "id", "document_id", "processing_run_id",
+            name="uq_lp_resource_revision_id_document_run",
+        ),
+        Index("ix_lp_resource_revision_resource_created", "resource_id", "revision_number"),
+        Index("ix_lp_resource_revision_document_run", "document_id", "processing_run_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    resource_id: Mapped[uuid.UUID] = mapped_column(nullable=False)
+    revision_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    document_id: Mapped[uuid.UUID] = mapped_column(nullable=False)
+    processing_run_id: Mapped[uuid.UUID] = mapped_column(nullable=False)
+    canonical_source_snapshot_id: Mapped[uuid.UUID] = mapped_column(nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    created_by_sub: Mapped[str] = mapped_column(String(255), nullable=False)
+
+
+class CourseLearningResourceRow(Base):
+    __tablename__ = "lp_course_learning_resource"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["course_id"], ["lp_courses.id"],
+            name="fk_lp_course_learning_resource_course", ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["learning_resource_id"], ["lp_learning_resource.id"],
+            name="fk_lp_course_learning_resource_resource", ondelete="RESTRICT",
+        ),
+        CheckConstraint(
+            "source_role IN ('PRIMARY_TEXTBOOK','REFERENCE_MATERIAL','INSTRUCTOR_NOTES',"
+            "'COURSE_SYLLABUS','LECTURE_MATERIAL','STUDY_GUIDE',"
+            "'ASSESSMENT_EXAMINATION','SUPPLEMENTAL_READING','OTHER')",
+            name="ck_lp_course_learning_resource_role",
+        ),
+        CheckConstraint(
+            "position IS NULL OR position >= 0", name="ck_lp_course_learning_resource_position"
+        ),
+        Index("ix_lp_course_learning_resource_resource", "learning_resource_id"),
+        Index("ix_lp_course_learning_resource_course_position", "course_id", "position"),
+    )
+
+    course_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    learning_resource_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    source_role: Mapped[str] = mapped_column(String(32), nullable=False)
+    position: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_by_sub: Mapped[str] = mapped_column(String(255), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    updated_by_sub: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )

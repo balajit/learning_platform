@@ -715,3 +715,17 @@ This owner direction supersedes the Book-coupled portions of the earlier D1–D3
 - **Sequence:** first finalize, implement, and independently verify Learning Resource v1. Only then create a separate Learning Resource–Book Integration Design that consumes the completed resource/revision/document/run/snapshot identities. It must not feed Book-specific assumptions back into Learning Resource ownership, metadata, or lifecycle.
 
 The canonical implementation design is `docs/chatgpt/designs/learning_resource_design.md`. This is a documentation/decision update only; no production code, schema, migrations, tests, or runtime behavior were changed or verified by this update.
+
+
+## 2026-12-02 — Learning Resource implementation split into two phases
+
+Owner authorized Phase 1 implementation on `feat/learning_resource_design` with one commit and specified migration filename `lp015_learning_resources.py`.
+
+- **Phase 1:** independent Learning Resource domain/persistence foundation, Course association persistence, repositories, internal services, migration, and focused tests. No unauthenticated HTTP surface and no authorization claims.
+- **Phase 2:** authoritative identity bridge, Resource/Course access policies, authenticated APIs, host integration, source upload/processing integration, and publication-hook integration.
+- Learning Platform does not currently own authentication/authorization. Internal Phase 1 services are trusted-call-only; persisted actor-subject fields are audit/ownership data, not caller authorization.
+- Do not equate string `owner_sub` with numeric `CourseRow.owner_id`. Phase 2 must fail closed until the authoritative mapping exists.
+- Migration revision `lp015` follows `lp013`; no inferred backfill.
+- Book integration and all Book pipeline changes remain out of scope.
+
+Canonical design: `docs/chatgpt/designs/learning_resource_design.md`.

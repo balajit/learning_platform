@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, String, Text, func
+from sqlalchemy import DateTime, Index, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from learning_platform.infrastructure.persistence.models.base import Base, JsonType
@@ -15,6 +15,7 @@ class CanonicalDocumentRow(Base):
     """A persisted canonical document (from the processing pipeline)."""
 
     __tablename__ = "lp_documents"
+    __table_args__ = (Index("uq_lp_documents_id_owner_sub", "id", "owner_sub", unique=True),)
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     source: Mapped[str] = mapped_column(default="")

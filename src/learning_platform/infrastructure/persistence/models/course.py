@@ -21,6 +21,8 @@ class CourseRow(Base):
     description: Mapped[str] = mapped_column(String, nullable=False, default="")
     number_of_credits: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     difficulty: Mapped[str] = mapped_column(String(32), nullable=False, default="beginner")
+    subject: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    level: Mapped[str | None] = mapped_column(String(64), nullable=True)
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="COMING_SOON")
     owner_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
