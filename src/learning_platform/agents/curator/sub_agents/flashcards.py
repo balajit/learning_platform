@@ -1,4 +1,4 @@
-"""FlashcardsAgent — generates AI flashcard pairs per lesson.
+"""FlashcardsAgent — generates AI flashcard pairs per mapped Book node.
 
 Follows the same pattern as all sub-agents:
   skip check → cleanup → LLM call → persist → completion marker → raise on failure
@@ -89,18 +89,16 @@ class FlashcardsAgent:
 
     async def run(
         self,
-        lesson_id: UUID,
-        lesson_title: str,
-        lesson_text: str,
+        book_revision_id: UUID,
+        book_structure_node_key: str,
+        node_title: str,
+        node_text: str,
         document_id: UUID,
         agent_process_id: UUID,
         session: AsyncSession,
         key_concepts: list[str] | None = None,
     ) -> list[AgentFlashcard]:
-        """Generate flashcards for a lesson. Raises on LLM failure."""
-        from learning_platform.infrastructure.persistence.models.agent_pipeline_outputs import (
-            AgentFlashcardRow,
-        )
+        """Generate flashcards for one mapped Book node. Raises on LLM failure."""
         from learning_platform.infrastructure.persistence.repositories.agent_lesson_completions import (
             AgentLessonCompletionRepository,
         )
@@ -109,17 +107,16 @@ class FlashcardsAgent:
         )
 
         completion_repo = AgentLessonCompletionRepository(session)
-        output_repo = AgentPipelineOutputRepository(session)
-        lesson_id_value = str(lesson_id)
-        document_id_value = str(document_id)
-
-        if await completion_repo.has_completed(agent_process_id, lesson_id_value, AGENT_TYPE):
-            _LOG.info("FlashcardsAgent: already completed lesson %s, skipping", lesson_id)
+        output_repo = AgentPipelineOutputRepository(session, agent_process_id)
+        if await completion_repo.has_completed(
+            agent_process_id, book_revision_id, book_structure_node_key, AGENT_TYPE
+        ):
+            _LOG.info(
+                "FlashcardsAgent: already completed node %s, skipping", book_structure_node_key
+            )
             return []
 
-        await output_repo.delete_flashcards_for_lesson(document_id_value, lesson_id_value)
-
-        user_prompt = USER_PROMPT_TEMPLATE.format(title=lesson_title, content=lesson_text)
+        user_prompt = USER_PROMPT_TEMPLATE.format(title=node_title, content=node_text)
         if key_concepts:
             focus = "\n".join(f"- {c}" for c in key_concepts[:20])
             user_prompt += (
@@ -136,29 +133,33 @@ class FlashcardsAgent:
         result: dict[str, Any] = await chain.ainvoke({})
 
         raw_cards = result.get("flashcards", [])
-        rows: list[AgentFlashcardRow] = []
         items: list[AgentFlashcard] = []
         for entry in raw_cards:
             front = str(entry.get("front", "")).strip()
             back = str(entry.get("back", "")).strip()
             if front and back:
-                rows.append(
-                    AgentFlashcardRow(
-                        document_id=document_id_value,
-                        lesson_id=lesson_id_value,
+                items.append(
+                    AgentFlashcard(
+                        book_revision_id=book_revision_id,
+                        book_structure_node_key=book_structure_node_key,
                         front=front,
                         back=back,
-                        source_type="agent",
                     )
                 )
-                items.append(AgentFlashcard(lesson_id=lesson_id, front=front, back=back))
-
-        if rows:
-            session.add_all(rows)
-            await session.flush()
+        await output_repo.save_flashcards(
+            document_id, book_revision_id, book_structure_node_key, items
+        )
 
         await completion_repo.mark_done(
-            agent_process_id, document_id_value, lesson_id_value, AGENT_TYPE
+            agent_process_id,
+            document_id,
+            book_revision_id,
+            book_structure_node_key,
+            AGENT_TYPE,
         )
-        _LOG.info("FlashcardsAgent: generated %d card(s) for lesson %s", len(items), lesson_id)
+        _LOG.info(
+            "FlashcardsAgent: generated %d card(s) for node %s",
+            len(items),
+            book_structure_node_key,
+        )
         return items

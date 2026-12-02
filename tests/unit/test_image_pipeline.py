@@ -437,19 +437,21 @@ class TestBuildTreeNodeImages:
         assert resp.image_url == ""
 
 
-# ── BookAssembler figure → ImageItem ─────────────────────────────────────────
+# ── BookAssembler figure → asset reference ────────────────────────────────────
 
 
-class TestBookAssemblerFigureToImageItem:
-    def test_image_base64_bytes_become_base64_string(self) -> None:
-        """Assembler correctly encodes Figure.image_base64 bytes into ImageItem.data."""
+class TestBookAssemblerFigureAssetReference:
+    def test_image_bytes_become_an_available_asset_reference(self) -> None:
+        """Semantic Book content retains asset identity, not an inline byte copy."""
+        from learning_platform.models.book import (
+            AssetReferenceStatus,
+            BookFigureContent,
+        )
         from learning_platform.stages.book_assembler.assembler import (
             BookAssembler,  # noqa: PLC0415
         )
 
         raw_bytes = b"\x89PNG\r\nFAKE"
-        expected_b64 = base64.b64encode(raw_bytes).decode("ascii")
-
         figure = Figure(
             caption_text="fig",
             format="PNG",
@@ -458,14 +460,20 @@ class TestBookAssemblerFigureToImageItem:
         )
         node = DocumentNode(id=uuid.uuid4(), content=figure)
 
-        assembler = object.__new__(BookAssembler)
-        result = assembler._node_to_item(node, order=0)
+        result, unsupported = BookAssembler._content_payload(node)
 
-        assert result is not None
-        assert result.type == "image"
-        assert result.data == expected_b64
+        assert unsupported is False
+        assert isinstance(result, BookFigureContent)
+        assert result.asset.asset_id == str(node.id)
+        assert result.asset.source_node_id == node.id
+        assert result.asset.status == AssetReferenceStatus.AVAILABLE
+        assert not hasattr(result, "image_base64")
 
-    def test_missing_image_base64_produces_empty_data(self) -> None:
+    def test_missing_image_bytes_produce_an_explicit_missing_asset(self) -> None:
+        from learning_platform.models.book import (
+            AssetReferenceStatus,
+            BookFigureContent,
+        )
         from learning_platform.stages.book_assembler.assembler import (
             BookAssembler,  # noqa: PLC0415
         )
@@ -473,8 +481,8 @@ class TestBookAssemblerFigureToImageItem:
         figure = Figure(caption_text="no image", image_base64=None)
         node = DocumentNode(id=uuid.uuid4(), content=figure)
 
-        assembler = object.__new__(BookAssembler)
-        result = assembler._node_to_item(node, order=0)
+        result, unsupported = BookAssembler._content_payload(node)
 
-        assert result is not None
-        assert result.data == ""
+        assert unsupported is False
+        assert isinstance(result, BookFigureContent)
+        assert result.asset.status == AssetReferenceStatus.MISSING

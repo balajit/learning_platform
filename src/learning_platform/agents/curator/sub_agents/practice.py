@@ -26,7 +26,6 @@ from learning_platform.models.practice import (
     PracticeQuestion,
     PracticeQuestionType,
     RubricCriterion,
-    practice_question_to_row_dict,
 )
 
 if TYPE_CHECKING:
@@ -272,18 +271,17 @@ class PracticeAgent:
 
     async def run(
         self,
-        lesson_id: UUID,
-        lesson_title: str,
-        lesson_text: str,
+        book_revision_id: UUID,
+        book_structure_node_key: str,
+        structure_node_id: UUID,
+        node_title: str,
+        node_text: str,
         document_id: UUID,
         agent_process_id: UUID,
         session: AsyncSession,
         key_concepts: list[str] | None = None,
     ) -> list[PracticeQuestion]:
-        """Generate practice questions for a lesson. Raises on LLM failure."""
-        from learning_platform.infrastructure.persistence.models.agent_pipeline_outputs import (
-            PracticeQuestionRow,
-        )
+        """Generate practice questions for one mapped Book node."""
         from learning_platform.infrastructure.persistence.repositories.agent_lesson_completions import (
             AgentLessonCompletionRepository,
         )
@@ -292,17 +290,16 @@ class PracticeAgent:
         )
 
         completion_repo = AgentLessonCompletionRepository(session)
-        output_repo = AgentPipelineOutputRepository(session)
-        lesson_id_value = str(lesson_id)
-        document_id_value = str(document_id)
-
-        if await completion_repo.has_completed(agent_process_id, lesson_id_value, AGENT_TYPE):
-            _LOG.info("PracticeAgent: already completed lesson %s, skipping", lesson_id)
+        output_repo = AgentPipelineOutputRepository(session, agent_process_id)
+        if await completion_repo.has_completed(
+            agent_process_id, book_revision_id, book_structure_node_key, AGENT_TYPE
+        ):
+            _LOG.info(
+                "PracticeAgent: already completed node %s, skipping", book_structure_node_key
+            )
             return []
 
-        await output_repo.delete_practice_questions_for_lesson(document_id_value, lesson_id_value)
-
-        user_prompt = USER_PROMPT_TEMPLATE.format(title=lesson_title, content=lesson_text)
+        user_prompt = USER_PROMPT_TEMPLATE.format(title=node_title, content=node_text)
         if key_concepts:
             focus = "\n".join(f"- {c}" for c in key_concepts[:20])
             user_prompt += (
@@ -319,39 +316,28 @@ class PracticeAgent:
         result: dict[str, Any] = await chain.ainvoke({})
 
         raw_questions = result.get("questions", [])
-        rows: list[PracticeQuestionRow] = []
         items: list[PracticeQuestion] = []
         for entry in raw_questions:
             if not isinstance(entry, dict):
                 continue
-            q = _validate_question(entry, lesson_id)
+            q = _validate_question(entry, structure_node_id)
             if q is not None:
-                d = practice_question_to_row_dict(q)
-                rows.append(
-                    PracticeQuestionRow(
-                        document_id=document_id_value,
-                        lesson_id=lesson_id_value,
-                        question_type=d["question_type"],
-                        question=d["question"],
-                        choices=d["choices"],
-                        correct_index=d["correct_index"],
-                        blanks=d["blanks"],
-                        reference_answer=d["reference_answer"],
-                        expected_word_range=d["expected_word_range"],
-                        expected_word_count=d["expected_word_count"],
-                        rubric=d["rubric"],
-                        explanation=d["explanation"],
-                        points=d["points"],
-                    )
-                )
                 items.append(q)
 
-        if rows:
-            session.add_all(rows)
-            await session.flush()
+        await output_repo.save_practice_questions(
+            document_id, book_revision_id, book_structure_node_key, items
+        )
 
         await completion_repo.mark_done(
-            agent_process_id, document_id_value, lesson_id_value, AGENT_TYPE
+            agent_process_id,
+            document_id,
+            book_revision_id,
+            book_structure_node_key,
+            AGENT_TYPE,
         )
-        _LOG.info("PracticeAgent: generated %d question(s) for lesson %s", len(items), lesson_id)
+        _LOG.info(
+            "PracticeAgent: generated %d question(s) for node %s",
+            len(items),
+            book_structure_node_key,
+        )
         return items

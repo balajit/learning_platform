@@ -2,15 +2,20 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any
 from uuid import UUID
 
 from sqlalchemy import delete, select
 
+from learning_platform.core.source_identity import document_id_for_path
 from learning_platform.infrastructure.persistence.models.document import CanonicalDocumentRow
 from learning_platform.infrastructure.persistence.models.document_process import DocumentProcessRow
 from learning_platform.infrastructure.persistence.models.pipeline_log import PipelineLogRow
 from learning_platform.infrastructure.persistence.repositories.base import BaseRepository
+from learning_platform.infrastructure.persistence.repositories.processing_run import (
+    ProcessingRunRepository,
+)
 
 _LOG = logging.getLogger(__name__)
 
@@ -100,19 +105,38 @@ class DocumentProcessRepository(BaseRepository[DocumentProcessRow]):
         target_stages: list[str] | None = None,
         cascade_downstream: bool | None = None,
         run_agents: bool = False,
+        processing_run_id: UUID | None = None,
     ) -> DocumentProcessRow:
+        document = await self._ensure_document_identity(abs_path, source_type)
+        if original_process_id is not None:
+            original = await self.find_by_id(original_process_id)
+            if original is None:
+                raise ValueError(f"Original document process does not exist: {original_process_id}")
+            if original.abs_path != abs_path or original.document_id != document.id:
+                raise ValueError("Original document process belongs to a different source document")
+        if root_process_id is not None:
+            root = await self.find_by_id(root_process_id)
+            if root is None:
+                raise ValueError(f"Root document process does not exist: {root_process_id}")
+            if root.abs_path != abs_path or root.document_id != document.id:
+                raise ValueError("Root document process belongs to a different source document")
+
+        run_repository = ProcessingRunRepository(self._session)
+        if processing_run_id is None:
+            run = await run_repository.create_run(document.id)
+            processing_run_id = run.id
+        else:
+            run = await run_repository.find_run(processing_run_id)
+            if run is None or run.document_id != document.id:
+                raise ValueError("Processing run does not belong to this source document")
+
         # Wave 4 — resolve root for retry chains
         resolved_root: UUID | None = root_process_id
         if original_process_id is not None and resolved_root is None:
-            try:
-                orig = await self.find_by_id(original_process_id)  # type: ignore[attr-defined]
-                if orig is not None and getattr(orig, "root_process_id", None):
-                    resolved_root = orig.root_process_id  # type: ignore[union-attr]
-                else:
-                    resolved_root = original_process_id
-            except Exception:
-                resolved_root = original_process_id
+            resolved_root = original.root_process_id or original_process_id
         row = DocumentProcessRow(
+            document_id=document.id,
+            processing_run_id=processing_run_id,
             source=source,
             abs_path=abs_path,
             source_type=source_type,
@@ -133,14 +157,74 @@ class DocumentProcessRepository(BaseRepository[DocumentProcessRow]):
         _LOG.info("Created document_process entry: source=%s id=%d", source, row.id)
         return row
 
-    async def mark_processing(self, row: DocumentProcessRow) -> None:
+    async def _ensure_document_identity(
+        self, abs_path: str, source_type: str | None
+    ) -> CanonicalDocumentRow:
+        """Return the canonical identity row for a queued source without changing content."""
+        if not abs_path or not abs_path.strip():
+            raise ValueError("abs_path is required to identify a queued document")
+        stmt = (
+            select(CanonicalDocumentRow)
+            .where(CanonicalDocumentRow.source == abs_path)
+            .order_by(CanonicalDocumentRow.id.asc())
+            .limit(2)
+        )
+        documents = list((await self._session.execute(stmt)).scalars().all())
+        if len(documents) > 1:
+            raise ValueError("Source path resolves to multiple canonical documents")
+        if documents:
+            return documents[0]
+
+        # Match the canonical identity used by the document pipeline for this source.
+        document_id = document_id_for_path(abs_path)
+        document = await self._session.get(CanonicalDocumentRow, document_id)
+        if document is not None:
+            if document.source != abs_path:
+                raise ValueError("Stable document identity is already owned by another source")
+            return document
+        document = CanonicalDocumentRow(
+            id=document_id,
+            source=abs_path,
+            source_type=source_type,
+            title=Path(abs_path).name or abs_path,
+        )
+        self._session.add(document)
+        await self._session.flush()
+        return document
+
+    async def _ensure_row_run(self, row: DocumentProcessRow) -> DocumentProcessRow:
+        """Validate or backfill the durable run association for a legacy queue row."""
         row = await self._session.merge(row)
+        if row.document_id is None:
+            document = await self._ensure_document_identity(row.abs_path, row.source_type)
+            row.document_id = document.id
+        else:
+            document = await self._session.get(CanonicalDocumentRow, row.document_id)
+            if document is None or document.source != row.abs_path:
+                raise ValueError("Document process does not own its canonical source")
+
+        repository = ProcessingRunRepository(self._session)
+        if row.processing_run_id is None:
+            run = await repository.create_run(row.document_id)
+            row.processing_run_id = run.id
+            await self._session.flush()
+        else:
+            run = await repository.find_run(row.processing_run_id)
+            if run is None or run.document_id != row.document_id:
+                raise ValueError("Document process run belongs to a different document")
+        return row
+
+    async def mark_processing(self, row: DocumentProcessRow) -> None:
+        row = await self._ensure_row_run(row)
+        await ProcessingRunRepository(self._session).transition_run(
+            row.processing_run_id, "running"
+        )
         row.status = "processing"
         row.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
         await self._session.flush()
 
     async def mark_completed(self, row: DocumentProcessRow) -> None:
-        row = await self._session.merge(row)
+        row = await self._ensure_row_run(row)
         row.status = "completed"
         row.last_completed_stage = "pipeline"
         row.failed_stage = None
@@ -151,7 +235,8 @@ class DocumentProcessRepository(BaseRepository[DocumentProcessRow]):
         await self._session.flush()
 
     async def mark_failed(self, row: DocumentProcessRow, error_message: str) -> None:
-        row = await self._session.merge(row)
+        row = await self._ensure_row_run(row)
+        await ProcessingRunRepository(self._session).fail_run(row.processing_run_id)
         row.status = "failed"
         row.error_message = error_message
         try:
@@ -164,7 +249,7 @@ class DocumentProcessRepository(BaseRepository[DocumentProcessRow]):
         await self._session.flush()
 
     async def mark_retry(self, row: DocumentProcessRow, error_message: str) -> None:
-        row = await self._session.merge(row)
+        row = await self._ensure_row_run(row)
         row.status = "pending"
         # Single pipeline: every retry re-enters it.
         row.run_mode = DEFAULT_RUN_MODE
@@ -360,6 +445,7 @@ class DocumentProcessRepository(BaseRepository[DocumentProcessRow]):
         target_stages: list[str] | None = None,
         cascade_downstream: bool | None = None,
     ) -> DocumentProcessRow:
+        row = await self._ensure_row_run(row)
         retry_row = await self.create_entry(
             source=row.source,
             abs_path=row.abs_path,
@@ -368,6 +454,7 @@ class DocumentProcessRepository(BaseRepository[DocumentProcessRow]):
             original_process_id=row.id,
             target_stages=target_stages,
             cascade_downstream=cascade_downstream,
+            processing_run_id=row.processing_run_id,
         )
         retry_row.last_completed_stage = row.last_completed_stage
         retry_row.failed_stage = row.failed_stage
@@ -383,6 +470,7 @@ class DocumentProcessRepository(BaseRepository[DocumentProcessRow]):
         target_stages: list[str] | None = None,
         cascade_downstream: bool | None = None,
     ) -> DocumentProcessRow:
+        row = await self._ensure_row_run(row)
         return await self.create_entry(
             source=row.source,
             abs_path=row.abs_path,

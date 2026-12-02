@@ -8,12 +8,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 
 class MetadataEdge(BaseModel):
-    """Schema representing an individual table edge relationship."""
+    """Schema representing one complete (possibly composite) FK relationship."""
 
     parent: str
     child: str
-    child_fk: str
-    parent_pk: str
+    child_fk: str | list[str]
+    parent_pk: str | list[str]
 
 
 class SchemaCachePayload(BaseModel):
@@ -71,31 +71,68 @@ class SQLMetadataManager:
             return "empty_alembic"
 
     async def _reflect_db_schema(self, session: AsyncSession) -> list[MetadataEdge]:
-        """Queries the information schema asynchronously, casting rows to Pydantic objects."""
+        """Reflect LP foreign keys, retaining the ordered columns of composite keys."""
         query = text("""
             SELECT 
-                ccu.table_name AS parent_table,
-                tc.table_name AS child_table,
-                kcu.column_name AS child_fk,
-                ccu.column_name AS parent_pk
-            FROM information_schema.table_constraints AS tc 
-            JOIN information_schema.key_column_usage AS kcu
-                ON tc.constraint_name = kcu.constraint_name
-                AND tc.table_schema = kcu.table_schema
-            JOIN information_schema.constraint_column_usage AS ccu
-                ON ccu.constraint_name = tc.constraint_name
-                AND ccu.table_schema = tc.table_schema
-            WHERE tc.constraint_type = 'FOREIGN KEY' 
-              AND tc.table_name LIKE 'lp_%';
+                child_ns.nspname AS child_schema,
+                constraint_row.conname AS constraint_name,
+                parent.relname AS parent_table,
+                child.relname AS child_table,
+                child_column.attname AS child_fk,
+                parent_column.attname AS parent_pk,
+                child_key.ordinality AS key_position
+            FROM pg_catalog.pg_constraint AS constraint_row
+            JOIN pg_catalog.pg_class AS child
+                ON child.oid = constraint_row.conrelid
+            JOIN pg_catalog.pg_namespace AS child_ns
+                ON child_ns.oid = child.relnamespace
+            JOIN pg_catalog.pg_class AS parent
+                ON parent.oid = constraint_row.confrelid
+            CROSS JOIN LATERAL unnest(constraint_row.conkey)
+                WITH ORDINALITY AS child_key(attnum, ordinality)
+            JOIN LATERAL unnest(constraint_row.confkey)
+                WITH ORDINALITY AS parent_key(attnum, ordinality)
+                ON parent_key.ordinality = child_key.ordinality
+            JOIN pg_catalog.pg_attribute AS child_column
+                ON child_column.attrelid = child.oid
+                AND child_column.attnum = child_key.attnum
+            JOIN pg_catalog.pg_attribute AS parent_column
+                ON parent_column.attrelid = parent.oid
+                AND parent_column.attnum = parent_key.attnum
+            WHERE constraint_row.contype = 'f'
+              AND child.relname LIKE 'lp_%';
         """)
 
         result = await session.execute(query)
         raw_rows = result.fetchall()
 
-        return [
-            MetadataEdge(parent=p_table, child=c_table, child_fk=c_fk, parent_pk=p_pk)
-            for p_table, c_table, c_fk, p_pk in raw_rows
-        ]
+        grouped: dict[tuple[str, str, str, str], list[tuple[int, str, str]]] = {}
+        for (
+            child_schema,
+            constraint_name,
+            parent,
+            child,
+            child_fk,
+            parent_pk,
+            position,
+        ) in raw_rows:
+            key = (child_schema, constraint_name, parent, child)
+            grouped.setdefault(key, []).append((position, child_fk, parent_pk))
+
+        edges: list[MetadataEdge] = []
+        for (_, _, parent, child), columns in grouped.items():
+            ordered_columns = sorted(columns)
+            child_fks = [column[1] for column in ordered_columns]
+            parent_pks = [column[2] for column in ordered_columns]
+            edges.append(
+                MetadataEdge(
+                    parent=parent,
+                    child=child,
+                    child_fk=child_fks[0] if len(child_fks) == 1 else child_fks,
+                    parent_pk=parent_pks[0] if len(parent_pks) == 1 else parent_pks,
+                )
+            )
+        return edges
 
     def _load_cached_map(self) -> SchemaCachePayload | None:
         if not os.path.exists(self.cache_path):

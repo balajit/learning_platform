@@ -11,6 +11,9 @@ from learning_platform.infrastructure.persistence.models.book import (
     BookShelfRow,
 )
 from learning_platform.infrastructure.persistence.models.book_process import BookProcessRow
+from learning_platform.infrastructure.persistence.models.book_readiness_assessment import (
+    BookReadinessAssessmentRow,
+)
 from learning_platform.infrastructure.persistence.models.concept import (
     ConceptRelationshipRow,
     ConceptRow,
@@ -44,34 +47,47 @@ class TestBase:
 
     def test_all_tables_registered(self) -> None:
         table_names = sorted(Base.metadata.tables.keys())
+        assert BookReadinessAssessmentRow.__tablename__ == "lp_book_readiness_assessment"
         expected = [
             "lp_agent_flashcards",
             "lp_agent_lesson_completions",
             "lp_agent_lesson_progress",
             "lp_agent_process",
             "lp_annotations",
-            "lp_book_chapter",
-            "lp_book_item",
-            "lp_book_lesson",
-            "lp_book_page",
+            "lp_book_content_block",
+            "lp_book_content_reference",
+            "lp_book_content_source_lineage",
+            "lp_book_learning_unit_mapping",
             "lp_book_process",
+            "lp_book_readiness_assessment",
+            "lp_book_revision",
             "lp_book_shelf",
             "lp_book_shelf_documents",
-            "lp_book_studyplan_integrity",
+            "lp_book_source_disposition",
+            "lp_book_source_disposition_owner",
+            "lp_book_structural_candidate",
+            "lp_book_structure_node",
             "lp_books",
+            "lp_canonical_source_snapshot",
             "lp_checkpoints",
             "lp_concept_relationships",
             "lp_concepts",
             "lp_courses",
+            "lp_document_current_run",
             "lp_document_images",
             "lp_document_pages",
             "lp_document_process",
+            "lp_document_processing_run",
+            "lp_document_processing_run_artifact",
+            "lp_document_processing_run_unit",
             "lp_document_units",
             "lp_documents",
             "lp_graph_edges",
             "lp_graph_nodes",
             "lp_keywords",
             "lp_knowledge_graphs",
+            "lp_learning_unit_identity",
+            "lp_learning_unit_lineage",
             "lp_learning_units",
             "lp_lessons",
             "lp_milestones",
@@ -88,7 +104,7 @@ class TestBase:
         assert table_names == expected
 
     def test_total_table_count(self) -> None:
-        assert len(Base.metadata.tables) == 39
+        assert len(Base.metadata.tables) == 51
 
 
 class TestCourseRow:

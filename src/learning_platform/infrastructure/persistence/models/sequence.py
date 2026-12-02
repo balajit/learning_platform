@@ -5,7 +5,16 @@ from __future__ import annotations
 import uuid
 from datetime import datetime  # noqa: TC003
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String, UniqueConstraint, func
+from sqlalchemy import (
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    UniqueConstraint,
+    func,
+    text,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from learning_platform.infrastructure.persistence.models.base import Base, JsonType
@@ -15,16 +24,26 @@ class StudyPlanRow(Base):
     """A persisted study plan."""
 
     __tablename__ = "lp_study_plans"
-    __table_args__ = (UniqueConstraint("document_id", name="uq_lp_study_plans_document_id"),)
+    __table_args__ = (
+        Index(
+            "uq_lp_study_plans_current_per_document",
+            "document_id",
+            unique=True,
+            postgresql_where=text("is_current IS TRUE"),
+            sqlite_where=text("is_current = 1"),
+        ),
+        UniqueConstraint("document_id", "id", name="uq_lp_study_plans_document_id"),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     document_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("lp_documents.id", ondelete="CASCADE"), index=True
+        ForeignKey("lp_documents.id", ondelete="RESTRICT"), index=True
     )
     title: Mapped[str] = mapped_column(String(512), default="")
     description: Mapped[str] = mapped_column(String(2048), default="")
     total_estimated_minutes: Mapped[int] = mapped_column(Integer, default=0)
     total_lessons: Mapped[int] = mapped_column(Integer, default=0)
+    is_current: Mapped[bool] = mapped_column(nullable=False, default=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -38,16 +57,20 @@ class LessonRow(Base):
     """A persisted lesson within a study plan."""
 
     __tablename__ = "lp_lessons"
+    __table_args__ = (
+        UniqueConstraint("study_plan_id", "plan_item_id", name="uq_lp_lessons_plan_item"),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     study_plan_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("lp_study_plans.id", ondelete="CASCADE"), index=True
+        ForeignKey("lp_study_plans.id", ondelete="RESTRICT"), index=True
     )
+    plan_item_id: Mapped[uuid.UUID] = mapped_column(nullable=False, default=uuid.uuid4)
     milestone_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey("lp_milestones.id", ondelete="SET NULL"), nullable=True, index=True
+        ForeignKey("lp_milestones.id", ondelete="RESTRICT"), nullable=True, index=True
     )
     unit_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("lp_learning_units.id", ondelete="CASCADE"),
+        ForeignKey("lp_learning_unit_identity.id", ondelete="RESTRICT"),
         index=True,
     )
     order: Mapped[int] = mapped_column(Integer, default=0)
@@ -72,11 +95,15 @@ class MilestoneRow(Base):
     """A persisted milestone within a study plan."""
 
     __tablename__ = "lp_milestones"
+    __table_args__ = (
+        UniqueConstraint("study_plan_id", "plan_item_id", name="uq_lp_milestones_plan_item"),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     study_plan_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("lp_study_plans.id", ondelete="CASCADE"), index=True
+        ForeignKey("lp_study_plans.id", ondelete="RESTRICT"), index=True
     )
+    plan_item_id: Mapped[uuid.UUID] = mapped_column(nullable=False, default=uuid.uuid4)
     order: Mapped[int] = mapped_column(Integer, default=0)
     title: Mapped[str] = mapped_column(String(512), default="")
     description: Mapped[str] = mapped_column(String(2048), default="")
@@ -94,13 +121,17 @@ class CheckpointRow(Base):
     """A persisted checkpoint within a study plan."""
 
     __tablename__ = "lp_checkpoints"
+    __table_args__ = (
+        UniqueConstraint("study_plan_id", "plan_item_id", name="uq_lp_checkpoints_plan_item"),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     study_plan_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("lp_study_plans.id", ondelete="CASCADE"), index=True
+        ForeignKey("lp_study_plans.id", ondelete="RESTRICT"), index=True
     )
+    plan_item_id: Mapped[uuid.UUID] = mapped_column(nullable=False, default=uuid.uuid4)
     milestone_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("lp_milestones.id", ondelete="CASCADE"),
+        ForeignKey("lp_milestones.id", ondelete="RESTRICT"),
         index=True,
     )
     order: Mapped[int] = mapped_column(Integer, default=0)

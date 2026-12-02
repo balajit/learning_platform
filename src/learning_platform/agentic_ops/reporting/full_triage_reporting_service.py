@@ -78,11 +78,12 @@ class FullTreeTriageReportingService:
         config: TraversalConfig,
     ) -> dict[str, TableData]:
         collected_tree_data: dict[str, TableData] = {}
-        queue = [(start_table, config.default_initial_column, start_ids, 0)]
+        queue = [(start_table, (config.default_initial_column,), start_ids, 0)]
         visited_nodes: set[str] = set()
 
         while queue:
-            current_table, filter_column, filter_values, depth = queue.pop(0)
+            current_table, filter_columns, filter_values, depth = queue.pop(0)
+            display_column = self._display_columns(filter_columns)
 
             if current_table in visited_nodes:
                 continue
@@ -91,7 +92,7 @@ class FullTreeTriageReportingService:
                 collected_tree_data[current_table] = TableData(
                     name=current_table,
                     trace_status="skipped_by_config",
-                    queried_with_column=filter_column,
+                    queried_with_column=display_column,
                     queried_with_values=filter_values,
                 )
                 continue
@@ -99,7 +100,7 @@ class FullTreeTriageReportingService:
                 collected_tree_data[current_table] = TableData(
                     name=current_table,
                     trace_status="skipped_by_config",
-                    queried_with_column=filter_column,
+                    queried_with_column=display_column,
                     queried_with_values=filter_values,
                 )
                 continue
@@ -111,7 +112,7 @@ class FullTreeTriageReportingService:
                 collected_tree_data[current_table] = TableData(
                     name=current_table,
                     trace_status="skipped_by_config",
-                    queried_with_column=filter_column,
+                    queried_with_column=display_column,
                     queried_with_values=filter_values,
                 )
                 continue
@@ -122,14 +123,14 @@ class FullTreeTriageReportingService:
                 collected_tree_data[current_table] = TableData(
                     name=current_table,
                     trace_status="empty_data",
-                    queried_with_column=filter_column,
+                    queried_with_column=display_column,
                     queried_with_values=[],
                 )
                 next_vals = []
             else:
                 print(f"🔍 [ASYNC {direction.upper()} - Depth {depth}] Querying '{current_table}'")
                 table_model = await self._execute_dynamic_query_to_model(
-                    session, current_table, filter_column, filter_values
+                    session, current_table, filter_columns, filter_values
                 )
                 collected_tree_data[current_table] = table_model
                 next_vals = "extracted" if table_model.trace_status == "populated" else []
@@ -141,21 +142,14 @@ class FullTreeTriageReportingService:
                         edge_data = self.graph.get_edge_data(current_table, neighbor)
                         if next_vals == "extracted":
                             current_model = collected_tree_data[current_table]
-                            child_vals = list(
-                                set(
-                                    [
-                                        row.get(edge_data["parent_pk"])
-                                        for row in current_model.data
-                                        if row.get(edge_data["parent_pk"]) is not None
-                                    ]
-                                )
-                            )
+                            parent_columns = self._columns(edge_data["parent_pk"])
+                            child_vals = self._edge_values(current_model.data, parent_columns)
                         else:
                             child_vals = []
                         queue.append(
                             (
                                 neighbor,
-                                edge_data["child_fk"],
+                                self._columns(edge_data["child_fk"]),
                                 child_vals,
                                 depth + 1,
                             )
@@ -167,21 +161,14 @@ class FullTreeTriageReportingService:
                         edge_data = self.graph.get_edge_data(neighbor, current_table)
                         if next_vals == "extracted":
                             current_model = collected_tree_data[current_table]
-                            parent_vals = list(
-                                set(
-                                    [
-                                        row.get(edge_data["child_fk"])
-                                        for row in current_model.data
-                                        if row.get(edge_data["child_fk"]) is not None
-                                    ]
-                                )
-                            )
+                            child_columns = self._columns(edge_data["child_fk"])
+                            parent_vals = self._edge_values(current_model.data, child_columns)
                         else:
                             parent_vals = []
                         queue.append(
                             (
                                 neighbor,
-                                edge_data["parent_pk"],
+                                self._columns(edge_data["parent_pk"]),
                                 parent_vals,
                                 depth + 1,
                             )
@@ -190,18 +177,35 @@ class FullTreeTriageReportingService:
         return collected_tree_data
 
     async def _execute_dynamic_query_to_model(
-        self, session: AsyncSession, table: str, col: str, vals: list[Any]
+        self, session: AsyncSession, table: str, cols: tuple[str, ...], vals: list[Any]
     ) -> TableData:
         # Allow-list validation + quoting to prevent SQL injection
         _ident_re = re.compile(r"^[a-zA-Z_][a-zA-Z0-9_]*$")
-        if not _ident_re.match(table) or not _ident_re.match(col):
-            raise ValueError(f"Invalid identifier: table={table!r} col={col!r}")
-        safe_vals = [str(v) if not isinstance(v, (str, int, float)) else v for v in vals]
-        bind_names = [f"val_{idx}" for idx in range(len(safe_vals))]
-        placeholders = ", ".join([f":{name}" for name in bind_names])
-        # Quote identifiers
-        raw_query = f'SELECT * FROM "{table}" WHERE "{col}" IN ({placeholders})'
-        param_map = dict(zip(bind_names, safe_vals))
+        if not _ident_re.match(table) or not cols or any(not _ident_re.match(col) for col in cols):
+            raise ValueError(f"Invalid identifier: table={table!r} cols={cols!r}")
+        normalized_values = self._normalize_filter_values(cols, vals)
+        display_column = self._display_columns(cols)
+        param_map: dict[str, Any] = {}
+        if len(cols) == 1:
+            bind_names = [f"val_{idx}" for idx in range(len(normalized_values))]
+            placeholders = ", ".join(f":{name}" for name in bind_names)
+            raw_query = f'SELECT * FROM "{table}" WHERE "{cols[0]}" IN ({placeholders})'
+            param_map.update(
+                {
+                    name: self._safe_value(values[0])
+                    for name, values in zip(bind_names, normalized_values)
+                }
+            )
+        else:
+            predicates: list[str] = []
+            for row_index, values in enumerate(normalized_values):
+                terms: list[str] = []
+                for column_index, (column, value) in enumerate(zip(cols, values)):
+                    bind_name = f"val_{row_index}_{column_index}"
+                    terms.append(f'"{column}" = :{bind_name}')
+                    param_map[bind_name] = self._safe_value(value)
+                predicates.append("(" + " AND ".join(terms) + ")")
+            raw_query = f'SELECT * FROM "{table}" WHERE ' + " OR ".join(predicates)
 
         columns: list[str] = []
 
@@ -214,7 +218,7 @@ class FullTreeTriageReportingService:
                 return TableData(
                     name=table,
                     trace_status="empty_data",
-                    queried_with_column=col,
+                    queried_with_column=display_column,
                     queried_with_values=vals,
                     labels=columns,
                 )
@@ -224,7 +228,7 @@ class FullTreeTriageReportingService:
             return TableData(
                 name=table,
                 trace_status="populated",
-                queried_with_column=col,
+                queried_with_column=display_column,
                 queried_with_values=vals,
                 row_count=len(rows_collection),
                 labels=columns,
@@ -238,9 +242,50 @@ class FullTreeTriageReportingService:
             return TableData(
                 name=table,
                 trace_status="empty_data",
-                queried_with_column=col,
+                queried_with_column=display_column,
                 queried_with_values=vals,
                 labels=columns,
                 row_count=0,
                 data=[],
             )
+
+    @staticmethod
+    def _columns(value: str | list[str]) -> tuple[str, ...]:
+        return (value,) if isinstance(value, str) else tuple(value)
+
+    @staticmethod
+    def _display_columns(columns: tuple[str, ...]) -> str:
+        return columns[0] if len(columns) == 1 else ",".join(columns)
+
+    @staticmethod
+    def _safe_value(value: Any) -> Any:
+        return value if isinstance(value, (str, int, float)) else str(value)
+
+    @classmethod
+    def _normalize_filter_values(
+        cls, columns: tuple[str, ...], values: list[Any]
+    ) -> list[tuple[Any, ...]]:
+        normalized: list[tuple[Any, ...]] = []
+        for value in values:
+            if len(columns) == 1:
+                row = (value[0],) if isinstance(value, (tuple, list)) else (value,)
+            elif isinstance(value, (tuple, list)) and len(value) == len(columns):
+                row = tuple(value)
+            else:
+                raise ValueError(
+                    f"Expected {len(columns)} filter values for composite key {columns!r}"
+                )
+            normalized.append(tuple(cls._safe_value(item) for item in row))
+        return normalized
+
+    @classmethod
+    def _edge_values(cls, rows: list[DataRow], columns: tuple[str, ...]) -> list[Any]:
+        values: set[tuple[Any, ...]] = set()
+        for row in rows:
+            composite = tuple(row.get(column) for column in columns)
+            if any(value is None for value in composite):
+                continue
+            values.add(tuple(cls._safe_value(value) for value in composite))
+        if len(columns) == 1:
+            return [value[0] for value in values]
+        return list(values)

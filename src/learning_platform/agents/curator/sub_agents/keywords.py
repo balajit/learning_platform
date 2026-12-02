@@ -1,12 +1,12 @@
-"""KeywordsAgent — extracts key terms and definitions from a lesson.
+"""KeywordsAgent — extracts key terms and definitions from a mapped Book node.
 
 The orchestrator passes pre-extracted lesson text and lesson_id. This agent:
 1. Checks lp_agent_lesson_completions — skips if already ran for this lesson/run
 2. Deletes any partial output from lp_keywords for this lesson (cleanup before retry)
-3. Calls the LLM with the lesson text
+3. Calls the LLM with the mapped-node text
 4. Persists output rows to lp_keywords
 5. Writes a completion marker to lp_agent_lesson_completions
-6. Raises on LLM failure so the orchestrator can mark the lesson as failed
+6. Raises on LLM failure so the orchestrator can mark the node as failed
 """
 
 from __future__ import annotations
@@ -95,20 +95,18 @@ class KeywordsAgent:
 
     async def run(
         self,
-        lesson_id: UUID,
-        lesson_title: str,
-        lesson_text: str,
+        book_revision_id: UUID,
+        book_structure_node_key: str,
+        node_title: str,
+        node_text: str,
         document_id: UUID,
         agent_process_id: UUID,
         session: AsyncSession,
     ) -> list[KeywordItem]:
-        """Extract key terms for a lesson.
+        """Extract key terms for one mapped Book node.
 
         Skips if already completed for this run. Raises on LLM failure.
         """
-        from learning_platform.infrastructure.persistence.models.agent_pipeline_outputs import (
-            KeywordRow,
-        )
         from learning_platform.infrastructure.persistence.repositories.agent_lesson_completions import (
             AgentLessonCompletionRepository,
         )
@@ -117,21 +115,19 @@ class KeywordsAgent:
         )
 
         completion_repo = AgentLessonCompletionRepository(session)
-        output_repo = AgentPipelineOutputRepository(session)
-
-        lesson_id_value = str(lesson_id)
-        document_id_value = str(document_id)
+        output_repo = AgentPipelineOutputRepository(session, agent_process_id)
 
         # 1. Skip if already completed for this run
-        if await completion_repo.has_completed(agent_process_id, lesson_id_value, AGENT_TYPE):
-            _LOG.info("KeywordsAgent: already completed lesson %s, skipping", lesson_id)
+        if await completion_repo.has_completed(
+            agent_process_id, book_revision_id, book_structure_node_key, AGENT_TYPE
+        ):
+            _LOG.info(
+                "KeywordsAgent: already completed node %s, skipping", book_structure_node_key
+            )
             return []
 
-        # 2. Clean up any partial output from a previous failed attempt
-        await output_repo.delete_keywords_for_lesson(document_id_value, lesson_id_value)
-
-        # 3. Call LLM — raise on failure so orchestrator marks lesson failed
-        user_prompt = USER_PROMPT_TEMPLATE.format(title=lesson_title, content=lesson_text)
+        # 2. Call LLM — raise on failure so orchestrator marks the node failed
+        user_prompt = USER_PROMPT_TEMPLATE.format(title=node_title, content=node_text)
         messages = [SystemMessage(content=SYSTEM_PROMPT), HumanMessage(content=user_prompt)]
         chain = (
             RunnableLambda(lambda _: messages)
@@ -141,32 +137,37 @@ class KeywordsAgent:
         )
         result: dict[str, Any] = await chain.ainvoke({})
 
-        # 4. Parse and persist output rows
+        # 3. Parse and persist output rows
         raw_terms = result.get("key_terms", [])
-        rows: list[KeywordRow] = []
         items: list[KeywordItem] = []
         for entry in raw_terms:
             term = str(entry.get("term", "")).strip()
             definition = str(entry.get("definition", "")).strip()
             if term and definition:
-                rows.append(
-                    KeywordRow(
-                        document_id=document_id_value,
-                        lesson_id=lesson_id_value,
+                items.append(
+                    KeywordItem(
+                        book_revision_id=book_revision_id,
+                        book_structure_node_key=book_structure_node_key,
                         term=term,
                         definition=definition,
                     )
                 )
-                items.append(KeywordItem(lesson_id=lesson_id, term=term, definition=definition))
-
-        if rows:
-            session.add_all(rows)
-            await session.flush()
-
-        # 5. Write completion marker
-        await completion_repo.mark_done(
-            agent_process_id, document_id_value, lesson_id_value, AGENT_TYPE
+        await output_repo.save_keywords(
+            document_id, book_revision_id, book_structure_node_key, items
         )
 
-        _LOG.info("KeywordsAgent: extracted %d term(s) for lesson %s", len(items), lesson_id)
+        # 4. Write completion marker
+        await completion_repo.mark_done(
+            agent_process_id,
+            document_id,
+            book_revision_id,
+            book_structure_node_key,
+            AGENT_TYPE,
+        )
+
+        _LOG.info(
+            "KeywordsAgent: extracted %d term(s) for node %s",
+            len(items),
+            book_structure_node_key,
+        )
         return items

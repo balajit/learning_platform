@@ -4,6 +4,7 @@ import asyncio
 import contextlib
 import logging
 import os
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING
 from uuid import UUID
@@ -530,6 +531,84 @@ class BookProcessPoller:
         if recovered:
             _LOG.info("BookProcessPoller recovered %d in-flight rows", recovered)
 
+    @staticmethod
+    async def _current_book_readiness(session, document_id: UUID) -> str | None:
+        """Return readiness only from the exact current revision/plan assessment."""
+        from learning_platform.infrastructure.persistence.repositories.book_readiness_assessment import (
+            BookReadinessAssessmentRepository,
+        )
+
+        assessment = await BookReadinessAssessmentRepository(
+            session
+        ).find_current_for_document(document_id)
+        return (
+            assessment.readiness.learning_readiness.value if assessment is not None else None
+        )
+
+    @staticmethod
+    async def _complete_and_publish_run(
+        session,
+        document_id: UUID,
+        processing_run_id: UUID | None,
+        assessment,
+    ) -> bool:
+        """Publish only after a persisted assessment matches the sealed run artifact."""
+        if processing_run_id is None:
+            return False
+
+        from learning_platform.infrastructure.persistence.repositories.book_readiness_assessment import (
+            BookReadinessAssessmentRepository,
+        )
+        from learning_platform.infrastructure.persistence.repositories.processing_run import (
+            ProcessingRunRepository,
+        )
+        from learning_platform.services.book_studyplan_integrity import (
+            require_complete_pipeline_run,
+        )
+
+        run_repository = ProcessingRunRepository(session)
+        assessment_repository = BookReadinessAssessmentRepository(session)
+        artifact = await assessment_repository.find_run_artifact(processing_run_id)
+        persisted = (
+            await assessment_repository.find_by_id(assessment.id)
+            if getattr(assessment, "id", None) is not None
+            else None
+        )
+        if (
+            artifact is None
+            or artifact.document_id != document_id
+            or artifact.book_id is None
+            or artifact.book_revision_id is None
+            or persisted is None
+            or persisted.processing_run_id != processing_run_id
+            or persisted.book_revision_id != artifact.book_revision_id
+            or persisted.study_plan_version_id != artifact.study_plan_version_id
+        ):
+            raise ValueError(
+                "ProcessingRun publication requires a complete artifact and its exact assessment"
+            )
+
+        run = await run_repository.find_run(processing_run_id)
+        if run is None or run.document_id != document_id:
+            raise ValueError("ProcessingRun is missing or belongs to a different document")
+        require_complete_pipeline_run(run)
+        if run.status == "running":
+            await run_repository.transition_run(processing_run_id, "completed")
+        elif run.status not in {"completed", "published"}:
+            raise ValueError(f"ProcessingRun cannot be published from status {run.status}")
+
+        if run.status != "published":
+            await run_repository.publish_run(document_id, processing_run_id)
+        pointer = await run_repository.find_current_pointer(document_id)
+        current_winner = pointer is not None and pointer.processing_run_id == processing_run_id
+        if current_winner:
+            from learning_platform.infrastructure.persistence.repositories.book import (
+                BookRepository,
+            )
+
+            await BookRepository(session).mark_current_revision_for_run(processing_run_id)
+        return current_winner
+
     async def _reconcile_stuck_documents(self) -> None:
         """Mark document_process rows stuck on book pipeline as terminal when book is done."""
         from sqlalchemy import select
@@ -539,9 +618,6 @@ class BookProcessPoller:
         )
         from learning_platform.infrastructure.persistence.models.document_process import (
             DocumentProcessRow,
-        )
-        from learning_platform.infrastructure.persistence.repositories.book_studyplan_integrity import (
-            BookStudyPlanIntegrityRepository,
         )
         from learning_platform.infrastructure.persistence.repositories.document_process import (
             DocumentProcessRepository,
@@ -563,14 +639,14 @@ class BookProcessPoller:
                 if book_row is None:
                     continue
                 if book_row.status == "completed":
-                    integrity = await BookStudyPlanIntegrityRepository(session).find_by_document(
-                        UUID(str(row.document_id))
+                    readiness = await self._current_book_readiness(
+                        session, UUID(str(row.document_id))
                     )
-                    if integrity is not None and integrity.status != "ready":
+                    if readiness != "ready":
                         _LOG.warning(
-                            "Document %s remains not ready: Book/Study Plan integrity status=%s",
+                            "Document %s remains not ready: current Book revision readiness=%s",
                             row.document_id,
-                            integrity.status,
+                            readiness or "unavailable",
                         )
                         continue
                     await doc_repo.mark_completed(row)
@@ -591,9 +667,6 @@ class BookProcessPoller:
         from learning_platform.infrastructure.persistence.repositories.book_process import (
             BookProcessRepository,
         )
-        from learning_platform.infrastructure.persistence.repositories.book_studyplan_integrity import (
-            BookStudyPlanIntegrityRepository,
-        )
         from learning_platform.infrastructure.persistence.repositories.document_process import (
             DocumentProcessRepository,
         )
@@ -607,9 +680,26 @@ class BookProcessPoller:
             if proc is None or proc.status != "pending":
                 return
 
+            raw_run_id = getattr(proc, "processing_run_id", None)
+            processing_run_id = UUID(str(raw_run_id)) if raw_run_id is not None else None
+            if processing_run_id is not None:
+                from learning_platform.infrastructure.persistence.repositories.processing_run import (
+                    ProcessingRunRepository,
+                )
+
+                run_repository = ProcessingRunRepository(session)
+                run = await run_repository.find_run(processing_run_id)
+                if run is None or run.document_id != UUID(str(proc.document_id)):
+                    raise ValueError("BookProcess row references a missing or foreign ProcessingRun")
+                if run.status == "queued":
+                    await run_repository.transition_run(processing_run_id, "running")
+                elif run.status not in {"running", "completed", "published"}:
+                    raise ValueError(f"BookProcess row has a non-runnable ProcessingRun: {run.status}")
+
             await repo.mark_processing(proc)
             await session.commit()
 
+        run_published = False
         try:
             async with self._session_factory() as session:
                 book_pipeline = BookPipeline(session)
@@ -620,7 +710,17 @@ class BookProcessPoller:
                         _dpid = UUID(str(_raw_dpid))
                     except Exception:
                         _dpid = None
-                await book_pipeline.run(proc.document_id, document_process_id=_dpid)
+                assessment = await book_pipeline.run(
+                    proc.document_id,
+                    document_process_id=_dpid,
+                    processing_run_id=processing_run_id,
+                )
+                run_published = await self._complete_and_publish_run(
+                    session,
+                    UUID(str(proc.document_id)),
+                    processing_run_id,
+                    assessment,
+                )
                 await session.commit()
         except Exception as _book_exc:
             _raw_dpid2 = getattr(proc, "document_process_id", None)
@@ -733,7 +833,30 @@ class BookProcessPoller:
             doc_proc_repo = DocumentProcessRepository(session)
             proc = await repo.find_by_id(proc.id)  # type: ignore[attr-defined]
             if proc is not None:
-                await repo.mark_completed(proc)
+                if proc.processing_run_id is not None:
+                    from learning_platform.infrastructure.persistence.repositories.processing_run import (
+                        ProcessingRunRepository,
+                    )
+
+                    completed_run = await ProcessingRunRepository(session).find_run(
+                        proc.processing_run_id
+                    )
+                else:
+                    completed_run = None
+                if completed_run is not None and completed_run.status == "failed":
+                    await repo.mark_failed(proc, "ProcessingRun failed before Book readiness")
+                elif completed_run is not None and completed_run.status in {
+                    "published",
+                    "superseded",
+                }:
+                    # Publication owns the run lifecycle. Do not transition a
+                    # published/superseded run back to completed through the
+                    # queue repository's compatibility helper.
+                    proc.status = "completed"
+                    proc.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
+                    await session.flush()
+                else:
+                    await repo.mark_completed(proc)
 
                 doc_proc_row = None
                 doc_proc_id = getattr(proc, "document_process_id", None)
@@ -756,10 +879,10 @@ class BookProcessPoller:
                                 "find_latest_by_document_id for document %s",
                                 proc.document_id,
                             )
-                integrity = await BookStudyPlanIntegrityRepository(session).find_by_document(
-                    UUID(str(proc.document_id))
+                readiness = await self._current_book_readiness(
+                    session, UUID(str(proc.document_id))
                 )
-                book_ready = integrity is None or integrity.status == "ready"
+                book_ready = run_published and readiness == "ready"
                 if doc_proc_row is not None and book_ready:
                     await doc_proc_repo.mark_completed(doc_proc_row)
                     # Persist book success event
@@ -789,11 +912,12 @@ class BookProcessPoller:
                 elif doc_proc_row is not None:
                     await doc_proc_repo.mark_book_pending(
                         doc_proc_row,
-                        "Book/Study Plan integrity is not ready for learner-facing use",
+                        "Current Book revision is not ready for learner-facing use",
                     )
                     _LOG.warning(
-                        "Book assembly retained for document %s but readiness is blocked",
+                        "Book assembly retained for document %s but current revision readiness=%s",
                         proc.document_id,
+                        readiness or "unavailable",
                     )
                 else:
                     _LOG.warning(
@@ -955,6 +1079,7 @@ class AgentProcessPoller:
         """Run AgentPipeline on a single ``AgentProcessRow``."""
         from learning_platform.infrastructure.persistence.repositories.agent_process import (
             AgentProcessRepository,
+            AgentRevisionNotEligibleError,
         )
         from learning_platform.pipeline.agent_pipeline import (
             AgentPipeline,
@@ -967,6 +1092,37 @@ class AgentProcessPoller:
             repo = AgentProcessRepository(session)
             proc = await repo.find_by_id(proc.id)  # type: ignore[attr-defined]
             if proc is None or proc.status != "pending":
+                return
+
+            if (
+                proc.processing_run_id is None
+                or proc.book_revision_id is None
+                or proc.study_plan_version_id is None
+                or proc.readiness_assessment_id is None
+            ):
+                await repo.mark_failed(
+                    proc,
+                    "Agent job has no complete run-scoped readiness tuple; legacy/null jobs are rejected",
+                )
+                await session.commit()
+                return
+
+            try:
+                await repo.require_ready_current_assessment(
+                    proc.document_id,
+                    proc.book_revision_id,
+                    proc.study_plan_version_id,
+                    proc.readiness_assessment_id,
+                    proc.processing_run_id,
+                )
+            except AgentRevisionNotEligibleError as exc:
+                await repo.mark_failed(proc, str(exc))
+                await session.commit()
+                _LOG.warning(
+                    "AgentProcessPoller: rejecting stale readiness tuple for process %s: %s",
+                    proc.id,
+                    exc,
+                )
                 return
 
             # ── Dedup: only run the latest row for this document ──────────
@@ -987,23 +1143,41 @@ class AgentProcessPoller:
                 )
                 return
 
-            await repo.mark_processing(proc)
+            if not await repo.claim_pending(proc):
+                return
             await session.commit()
 
         proc_id: UUID = proc.id  # type: ignore[attr-defined]
         document_id: UUID = proc.document_id  # type: ignore[attr-defined]
-
+        book_revision_id: UUID = proc.book_revision_id  # type: ignore[attr-defined]
+        study_plan_version_id: UUID = proc.study_plan_version_id  # type: ignore[attr-defined]
+        readiness_assessment_id: UUID = proc.readiness_assessment_id  # type: ignore[attr-defined]
         try:
             async with self._session_factory() as session:
                 agent_pipeline = AgentPipeline(session)
                 await agent_pipeline.run(
                     document_id,
+                    book_revision_id=book_revision_id,
+                    study_plan_version_id=study_plan_version_id,
+                    readiness_assessment_id=readiness_assessment_id,
                     agent_process_id=proc_id,
                 )
                 await session.commit()
+        except AgentRevisionNotEligibleError as exc:
+            _LOG.warning(
+                "AgentProcessPoller: refusing ineligible revision for process %s: %s",
+                proc_id,
+                exc,
+            )
+            async with self._session_factory() as session:
+                repo = AgentProcessRepository(session)
+                proc = await repo.find_by_id(proc_id)
+                if proc is not None:
+                    await repo.mark_failed(proc, str(exc))
+                    await session.commit()
+            return
         except AgentPipelinePartialFailureError:
-            # Partial failure — some lessons failed; retry so only failed
-            # lessons + their missing agents rerun.
+            # Partial failure — retry only unfinished revision/node/agent scopes.
             _LOG.warning(
                 "AgentProcessPoller: partial failure for document %s "
                 "(proc_id=%s); scheduling retry",
@@ -1022,7 +1196,7 @@ class AgentProcessPoller:
                         document_id,
                     )
                 else:
-                    await repo.mark_retry(proc, "Partial failure; will retry failed lessons")
+                    await repo.mark_retry(proc, "Partial failure; will retry unfinished nodes")
                     _LOG.info(
                         "Retry %d/%d for document %s",
                         proc.retry_count + 1,

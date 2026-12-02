@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import uuid
-
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
@@ -49,28 +47,50 @@ async def test_render_figure_png(tmp_path) -> None:
 async def test_persist_and_hydrate_roundtrip(session_factory, tmp_path) -> None:
     from types import SimpleNamespace
 
-    from learning_platform.models.document import DocumentNode
+    from learning_platform.models.document import CanonicalDocument, DocumentNode
     from learning_platform.pipeline.pagewise.images import (
         hydrate_figures,
         persist_figure_images,
     )
 
     pdf = _pdf_with_rect(str(tmp_path / "fig.pdf"))
-    doc_id = uuid.uuid4()
+    node = DocumentNode.model_validate(
+        {
+            "content": {"type": "figure"},
+            "page": 1,
+            "bbox": {"x": 50.0, "y": 50.0, "width": 200.0, "height": 200.0},
+        }
+    )
     row = SimpleNamespace(
         page_no=1,
-        nodes_json=[
-            DocumentNode.model_validate(
-                {
-                    "content": {"type": "figure"},
-                    "page": 1,
-                    "bbox": {"x": 50.0, "y": 50.0, "width": 200.0, "height": 200.0},
-                }
-            ).model_dump(mode="json")
-        ],
+        nodes_json=[node.model_dump(mode="json")],
     )
     async with session_factory() as session:
-        n = await persist_figure_images(session, doc_id, pdf, [row])
+        from learning_platform.infrastructure.persistence.repositories.document import (
+            DocumentRepository,
+        )
+        from learning_platform.infrastructure.persistence.repositories.document_process import (
+            DocumentProcessRepository,
+        )
+
+        process = await DocumentProcessRepository(session).create_entry(source=pdf, abs_path=pdf)
+        doc_id = process.document_id
+        processing_run_id = process.processing_run_id
+        assert doc_id is not None and processing_run_id is not None
+        document = CanonicalDocument(source=pdf, title="fig.pdf", nodes=[node]).model_copy(
+            update={"id": doc_id}
+        )
+        snapshot = await DocumentRepository(session).stage_source_snapshot(
+            doc_id, processing_run_id, document
+        )
+        n = await persist_figure_images(
+            session,
+            doc_id,
+            pdf,
+            [row],
+            processing_run_id=processing_run_id,
+            source_snapshot_id=snapshot.id,
+        )
         assert n == 1
         await session.commit()
 
@@ -79,7 +99,9 @@ async def test_persist_and_hydrate_roundtrip(session_factory, tmp_path) -> None:
             DocumentImageRepository,
         )
 
-        image_map = await DocumentImageRepository(session).find_all_for_document(doc_id)
+        image_map = await DocumentImageRepository(session).find_all_for_run(
+            doc_id, processing_run_id
+        )
         assert len(image_map) == 1
 
         nodes = [
@@ -87,6 +109,8 @@ async def test_persist_and_hydrate_roundtrip(session_factory, tmp_path) -> None:
             for e in row.nodes_json  # type: ignore[union-attr]
         ]
         assert nodes[0].content.image_base64 is None
-        hydrated = await hydrate_figures(session, doc_id, nodes)
+        hydrated = await hydrate_figures(
+            session, doc_id, nodes, processing_run_id=processing_run_id
+        )
         assert hydrated == 1
         assert nodes[0].content.image_base64 is not None

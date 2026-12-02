@@ -1,4 +1,4 @@
-"""SummariesAgent — generates a concise lesson summary.
+"""SummariesAgent — generates a concise summary for a mapped Book node.
 
 Follows the same pattern as all sub-agents:
   skip check → cleanup → LLM call → persist → completion marker → raise on failure
@@ -88,17 +88,15 @@ class SummariesAgent:
 
     async def run(
         self,
-        lesson_id: UUID,
-        lesson_title: str,
-        lesson_text: str,
+        book_revision_id: UUID,
+        book_structure_node_key: str,
+        node_title: str,
+        node_text: str,
         document_id: UUID,
         agent_process_id: UUID,
         session: AsyncSession,
     ) -> list[SummaryItem]:
-        """Generate a summary for a lesson. Raises on LLM failure."""
-        from learning_platform.infrastructure.persistence.models.agent_pipeline_outputs import (
-            SummaryRow,
-        )
+        """Generate a summary for one mapped Book node. Raises on LLM failure."""
         from learning_platform.infrastructure.persistence.repositories.agent_lesson_completions import (
             AgentLessonCompletionRepository,
         )
@@ -107,17 +105,16 @@ class SummariesAgent:
         )
 
         completion_repo = AgentLessonCompletionRepository(session)
-        output_repo = AgentPipelineOutputRepository(session)
-        lesson_id_value = str(lesson_id)
-        document_id_value = str(document_id)
-
-        if await completion_repo.has_completed(agent_process_id, lesson_id_value, AGENT_TYPE):
-            _LOG.info("SummariesAgent: already completed lesson %s, skipping", lesson_id)
+        output_repo = AgentPipelineOutputRepository(session, agent_process_id)
+        if await completion_repo.has_completed(
+            agent_process_id, book_revision_id, book_structure_node_key, AGENT_TYPE
+        ):
+            _LOG.info(
+                "SummariesAgent: already completed node %s, skipping", book_structure_node_key
+            )
             return []
 
-        await output_repo.delete_summaries_for_lesson(document_id_value, lesson_id_value)
-
-        user_prompt = USER_PROMPT_TEMPLATE.format(title=lesson_title, content=lesson_text)
+        user_prompt = USER_PROMPT_TEMPLATE.format(title=node_title, content=node_text)
         messages = [SystemMessage(content=SYSTEM_PROMPT), HumanMessage(content=user_prompt)]
         chain = (
             RunnableLambda(lambda _: messages)
@@ -130,18 +127,23 @@ class SummariesAgent:
         summary_text = str(result.get("summary", "")).strip()
         items: list[SummaryItem] = []
         if summary_text:
-            session.add(
-                SummaryRow(
-                    document_id=document_id_value,
-                    lesson_id=lesson_id_value,
+            items.append(
+                SummaryItem(
+                    book_revision_id=book_revision_id,
+                    book_structure_node_key=book_structure_node_key,
                     content=summary_text,
                 )
             )
-            await session.flush()
-            items.append(SummaryItem(lesson_id=lesson_id, content=summary_text))
+        await output_repo.save_summaries(
+            document_id, book_revision_id, book_structure_node_key, items
+        )
 
         await completion_repo.mark_done(
-            agent_process_id, document_id_value, lesson_id_value, AGENT_TYPE
+            agent_process_id,
+            document_id,
+            book_revision_id,
+            book_structure_node_key,
+            AGENT_TYPE,
         )
-        _LOG.info("SummariesAgent: generated summary for lesson %s", lesson_id)
+        _LOG.info("SummariesAgent: generated summary for node %s", book_structure_node_key)
         return items

@@ -33,6 +33,11 @@ class PipelineLogRow(Base):
     document_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("lp_documents.id", ondelete="SET NULL"), nullable=True, index=True
     )
+    processing_run_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("lp_document_processing_run.id", ondelete="RESTRICT"),
+        nullable=True,
+        index=True,
+    )
 
     # Wave 3 — error taxonomy + timing window
     error_code: Mapped[str | None] = mapped_column(Text, nullable=True)

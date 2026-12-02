@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import shutil
-import uuid
 
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
@@ -313,8 +312,8 @@ async def test_concepts_degraded_without_llm(session_factory, albert_pdf) -> Non
 
 
 async def test_attach_completed_units(session_factory, albert_pdf) -> None:
-    from learning_platform.infrastructure.persistence.models.document_process import (
-        DocumentProcessRow,
+    from learning_platform.infrastructure.persistence.repositories.document_process import (
+        DocumentProcessRepository,
     )
     from learning_platform.pipeline.pagewise import (
         attach_completed_units,
@@ -324,9 +323,9 @@ async def test_attach_completed_units(session_factory, albert_pdf) -> None:
     )
 
     async with session_factory() as session:
-        proc = DocumentProcessRow(source="a.pdf", abs_path=str(albert_pdf), status="processing")
-        session.add(proc)
-        await session.flush()
+        proc = await DocumentProcessRepository(session).create_entry(
+            source=str(albert_pdf), abs_path=str(albert_pdf)
+        )
         units = await prescan_and_plan(session, proc.id, str(albert_pdf))
         await session.commit()
         first = sorted(units, key=lambda u: u.seq)[0]
@@ -343,9 +342,16 @@ async def test_attach_completed_units(session_factory, albert_pdf) -> None:
         await DocumentUnitRepository(session).mark_status(first, UNIT_FULL)
         await session.commit()
 
-        n = await attach_completed_units(session, proc.id, uuid.uuid4())
+        n = await attach_completed_units(session, proc.id, proc.document_id)
         await session.commit()
-        assert n == 1
+        assert n == 0
+        from learning_platform.infrastructure.persistence.repositories.processing_run import (
+            ProcessingRunRepository,
+        )
+
+        assert (
+            await ProcessingRunRepository(session).find_current_pointer(proc.document_id) is None
+        )
 
 
 def test_flatten_nodes_empties_children() -> None:

@@ -456,3 +456,72 @@ This review covers the main production path and identified domain, assembler, re
 - Confirmation of all existing consumer assumptions about `CanonicalBook`, `BookLesson`, `BookPage`, and item identifiers.
 
 The review findings are architectural findings and hypotheses grounded in the inspected code paths; runtime reproduction is still required for findings whose effects depend on actual data or concurrency.
+
+## 12. Current-head Phase 0 verification — 2026-12-01
+
+The initial findings were rechecked against branch `feat/book-redesign` at `4cba83718706c08e3b255ccb355f7f95c92ee512`. The current-head inventory is recorded in [`../validation/book-creation-phase0-current-head-inventory-20261201.md`](../validation/book-creation-phase0-current-head-inventory-20261201.md). This additive record preserves the original review and does not change its historical assessment.
+
+The repository-local static audit classifies 19 findings as confirmed and five as partially confirmed: P1, P2, P8, D4, and D6. No finding was classified as not reproduced, already resolved, or superseded. The partial findings reflect real mitigations or limited evidence, not closure: reliable LearningUnit boundaries coexist with page fallback; heading behavior remains heuristic; page-level source IDs are not item lineage; query amplification is present only in some helpers with no production caller found; and readiness is persisted but inconsistently enforced.
+
+The configured non-server test baseline completed with 1,818 passed, 6 skipped, 79 deselected, 14 warnings, and one failure. `tests/unit/test_render_pins.py::test_render_pins_match` reproducibly fails because `a2_p06` emits one `form_area` where the committed pin expects one `paragraph`. The same run attempted an unavailable RapidOCR model download; causal relation to the pin mismatch is not established. No source or test changes were made during Phase 0, and the pin was not changed.
+
+The audit identifies two book-creation paths and confirms inconsistent readiness enforcement, hierarchy replacement with unstable generated IDs, and missing distributed BookProcess claiming. Live server/database tests and external student/client consumers were not qualified. The current prompt explicitly requires degraded order-only mappings not to satisfy readiness, superseding the earlier warning-only readiness treatment; this requirement is not yet implemented. The remaining owner decisions and risks are listed in the Phase 0 inventory. No schema, API, or student-reference change is authorized by this verification record.
+
+### Owner scope update and server-test baseline — 2026-12-01
+
+The owner confirmed one external consumer, authorized use of the PostgreSQL Docker instance for server tests, and stated that Book data does not require migration. The `tests/server/` population passed 12 tests in 6.25 seconds against a newly created, empty `book_redesign_test` database. The existing `learning_platform_testing` database, which contained 16 live tuples, was left untouched because the server fixture drops ORM tables. This is server-test baseline evidence only; it does not qualify multi-worker exclusivity or B1–B6.
+
+The first TCP authentication attempt failed before test setup and emitted local test credential material in the driver traceback. The successful retry used a separate test role; no value is recorded here. An OPEN engineering recommendation tracks rotation of the exposed test-only credential before reuse. No existing database credential was changed.
+
+The successful test connection is persisted in ignored `.env.book_redesign` (mode `0600`) for later runs; its values are intentionally not included in review or validation output. The project does not automatically load that nonstandard env filename, so the test process must opt into it.
+
+The server suite also passed 12 tests in 6.05 seconds when rerun through the persisted env configuration. The Phase 1 domain contract is documented in `docs/chatgpt/designs/canonical-book-domain-and-assembly-architecture.md` §13; implementation and B1–B6 qualification remain outstanding.
+
+## 13. Additional architectural guidance — learning resources, optional TOC, PART, and residuals — 2026-12-02
+
+This addendum responds to the additional owner guidance without rewriting the historical review findings or authorizing production changes. The governing rule is: **the platform adapts structural interpretation to the learning material; learning material is not distorted to fit an assumed book structure.**
+
+### 13.1 Repository evidence and concept boundaries
+
+The current `CanonicalDocument` and `DocumentMetadata` are generic source models: they retain title/file metadata, canonical nodes, typed content, source locations, reading order, page geometry, and extraction provenance. No `LearningResource`, `learning_resource`, or `resource_type` model/classifier was found in the inspected source tree. `DocumentMetadata.file_type` is file-format metadata, not educational-role classification.
+
+The current `LearningUnit` holds direct canonical-source references; `StudyPlan` separately describes planned activities. `Book`/`BookRevision` are Book-only projections, `BookRevision` requires a `BOOK` root, `BookLearningUnitMapping` targets Book structure/content, and `BookReadinessAssessment` is tied to an exact Book revision and StudyPlan context. The inspected `BookPipeline` and pagewise attach path create Book revisions for those Book workflows, but this does not establish that all platform documents are books. A generic resource identity, document-collection relation, resource classifier, and resource-level readiness assessment are not currently present.
+
+| Concept | Meaning | Review disposition |
+|---|---|---|
+| Learning resource | Educational material being processed, potentially represented by one or more source documents. | Keep conceptual until an owner-approved identity/collection decision; do not add a speculative enum or model. |
+| Document structure | Source elements and their physical/logical relationships. | Continue to use the canonical source document/tree and extraction evidence. |
+| Book structure | Optional semantic hierarchy that may be projected when resource classification and structural evidence justify it. | Never require a Book revision for generic source processing. |
+| Learning structure | What a learner studies and in what relation/order. | Keep LearningUnits and StudyPlans independent of Book structure. |
+| Readiness | Suitability of an exact revision for a particular workflow. | Separate source processing/fidelity, Book structural validity, Book learning readiness, and downstream eligibility; current Book assessment does not certify non-Book resources. |
+
+This distinction allows successful, source-faithful learning material without a Book, and a recognized Book whose structure or readiness remains degraded/blocked. The examples of textbooks, notes, handouts, workbooks, exercise sheets, tutorials, technical documentation, articles, research papers, and presentations are illustrative input variety, not a closed type system.
+
+### 13.2 TOC is optional evidence
+
+No TOC is required to process a learning resource or construct a supported Book structure. TOC absence does not itself indicate non-book material, conflict, or failure. With no TOC, source-anchored headings, consistent numbering, relative typography/layout, reading order, page continuity, and context may support candidates; insufficient evidence remains explicitly unresolved and content is preserved. Incomplete TOCs do not authorize invented entries or exclusions. Disagreement remains a recorded conflict unless independent evidence resolves it. Headings without numbering and inconsistent typography require combined evidence; keywords alone remain non-authoritative. Collections and flat resources need not receive a book hierarchy.
+
+Current Phase 2 tests cover missing TOC, TOC disagreement, weak headings, and front/back matter. Incomplete TOC and independent multi-document resources are specified as future acceptance cases, not claimed as runtime-qualified.
+
+### 13.3 PART semantics and P2-05 status
+
+`PART` is a semantic type, not a numeric heading depth. Its valid detection/materialization must not require or fabricate a numeric heading level. The target minimum is a Book-rooted PART that can group source-supported chapters; chapters may exist directly under Book when no parts exist. Sibling order follows source/TOC evidence, not a fabricated level. Non-book resources do not receive PART nodes. Whether nested PARTs or direct PART-level content are legal remains an owner decision.
+
+Front/back matter, nested-section, and exercise-preservation cases pass. The strict xfail `tests/unit/test_book_structure_phase2.py::test_exact_toc_part_heading_materializes_without_a_numeric_heading_level` remains because exact-TOC `Part I` planning still raises `AssertionError`. **P2-05 is BLOCKED, not fixed.** Production code may change only after explicit authorization for the semantic-level/parentage correction and its tests; the xfail must not be weakened or removed first.
+
+### 13.4 Residual reconciliation and P2-12 status
+
+After candidate resolution, a distinct reconciliation pass must account for the complete source-node universe and inspect structural ownership, content lineage, dispositions, and proposed LearningUnit mappings. It must report missing, duplicate, overlapping, orphaned, invalid, foreign, unexplained-exclusion, and unresolved assignments; preserve legitimate standalone/non-content material; and prevent unresolved mappings from becoming authoritative to satisfy cardinality. A source may be outside chapter/section/lesson hierarchy without being lost: a Book may preserve it as evidenced Book-root or unstructured content, while a non-Book resource remains in canonical source representation without a Book revision. Page groups are never owners. Multi-owner content requires explicit sharing evidence.
+
+The current partial-residual test demonstrates preservation and non-authoritative mapping but not the missing pass. **P2-12 remains BLOCKED.** Production implementation requires explicit authorization for a separate post-candidate reconciliation/cardinality stage and its negative/positive tests.
+
+### 13.5 Impacts, persistence, decisions, and qualification
+
+- **Classification and assembly:** Existing Book-specific pipeline paths construct Book revisions but no general resource classification gate exists. Whether/where to make Book projection optional requires an owner decision; do not infer it from format, title, pages, headings, or TOC.
+- **Mapping:** LearningUnits already reference canonical source nodes; a Book mapping is an additional relation, not a prerequisite for source-based learning structure.
+- **Persistence:** `lp_books` and `lp_book_revision` persist Book aggregates, not generic resource identity. One-resource-to-many-documents identity/collection semantics require separate design and migration authorization; no schema work is part of this addendum.
+- **Readiness:** The current Book assessment cannot express generic resource readiness without a Book revision. The need and key for a distinct general assessment are unresolved; do not conflate source fidelity with Book structural readiness.
+- **Required tests:** no/incomplete/conflicting TOC; heading-only/no-number and inconsistent-formatting cases; flat and independent-material resources; no-parts Book; exact-TOC PART without a numeric level; approved PART ordering/parentage; standalone and residual conservation; assignment cardinality/overlap/orphans; non-authoritative ambiguous mappings; source-ready-without-Book and Book-present-but-not-ready outcomes.
+- **Authorization:** This addendum authorizes documentation only. No production assembler, pipeline, domain/ORM, persistence, classifier, readiness, schema, or migration edits are authorized. P2-05 and P2-12 stay BLOCKED; later gates remain out of scope.
+
+External vocabulary is advisory only: Schema.org describes `LearningResource` as educational orientation used alongside a primary work type, and DCMI describes LRMI as used with broader resource-description vocabularies. Neither is adopted as a local classifier or implementation requirement. References: [Schema.org LearningResource](https://schema.org/LearningResource); [DCMI About LRMI](https://www.dublincore.org/about/lrmi/). The detailed contract and open decisions are in the architecture addendum §14.

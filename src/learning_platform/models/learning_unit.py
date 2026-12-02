@@ -12,7 +12,7 @@ from enum import StrEnum
 from typing import Any
 from uuid import UUID, uuid4
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 # ──────────────────────────────────────────────────────────────────────────────
 # Enums
@@ -107,6 +107,10 @@ class LearningUnit(BaseModel):
     """
 
     id: UUID = Field(default_factory=uuid4)
+    # ``id`` remains the logical identity. These optional fields identify one
+    # immutable content version when a caller is operating in run-aware code.
+    version_id: UUID | None = None
+    processing_run_id: UUID | None = None
     unit_type: UnitType
     title: str
     description: str = ""
@@ -137,3 +141,124 @@ class LearningUnit(BaseModel):
 
     # ── open metadata ──
     metadata: dict[str, Any] = Field(default_factory=dict)
+
+
+class LearningUnitIdentity(BaseModel):
+    """Stable logical identity shared by zero or more unit versions."""
+
+    model_config = ConfigDict(frozen=True)
+
+    id: UUID
+    created_processing_run_id: UUID | None = None
+
+
+class LearningUnitVersion(BaseModel):
+    """One immutable LearningUnit representation produced by a run."""
+
+    model_config = ConfigDict(frozen=True)
+
+    version_id: UUID = Field(default_factory=uuid4)
+    processing_run_id: UUID
+    unit: LearningUnit
+
+    @model_validator(mode="after")
+    def validate_embedded_version_identity(self) -> LearningUnitVersion:
+        if self.unit.version_id is not None and self.unit.version_id != self.version_id:
+            raise ValueError("LearningUnit.version_id must match its LearningUnitVersion")
+        if (
+            self.unit.processing_run_id is not None
+            and self.unit.processing_run_id != self.processing_run_id
+        ):
+            raise ValueError("LearningUnit.processing_run_id must match its LearningUnitVersion")
+        return self
+
+    @property
+    def identity_id(self) -> UUID:
+        """Return the logical identity represented by the enclosed unit."""
+        return self.unit.id
+
+
+class LearningUnitLineageRelation(StrEnum):
+    """Supported identity transitions between adjacent processing runs."""
+
+    UNCHANGED = "unchanged"
+    REPLACED = "replaced"
+    SPLIT = "split"
+    MERGED = "merged"
+    REMOVED = "removed"
+    CREATED = "created"
+    UNRESOLVED = "unresolved"
+
+
+class SourceNodeEvidence(BaseModel):
+    """Exact canonical source-node anchors asserted for one unit version."""
+
+    model_config = ConfigDict(frozen=True)
+
+    version_id: UUID
+    canonical_node_ids: tuple[UUID, ...] = ()
+    stable_canonical: bool = True
+
+    @model_validator(mode="after")
+    def validate_unique_nodes(self) -> SourceNodeEvidence:
+        if len(set(self.canonical_node_ids)) != len(self.canonical_node_ids):
+            raise ValueError("Source-node evidence cannot contain duplicate anchors")
+        return self
+
+
+class LearningUnitLineageEvidence(BaseModel):
+    """Evidence and provenance supplied for one explicit lineage decision."""
+
+    model_config = ConfigDict(frozen=True)
+
+    source_node_ids: tuple[UUID, ...]
+    description: str = Field(min_length=1)
+    provenance: str = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def validate_unique_nodes(self) -> LearningUnitLineageEvidence:
+        if len(set(self.source_node_ids)) != len(self.source_node_ids):
+            raise ValueError("Lineage evidence cannot contain duplicate source-node IDs")
+        return self
+
+
+class LearningUnitLineageDecision(BaseModel):
+    """Explicit decision input, grouped before it is expanded to directed rows."""
+
+    model_config = ConfigDict(frozen=True)
+
+    relation: LearningUnitLineageRelation
+    predecessor_version_ids: tuple[UUID, ...] = ()
+    successor_version_ids: tuple[UUID, ...] = ()
+    evidence: LearningUnitLineageEvidence
+
+
+class LearningUnitLineage(BaseModel):
+    """One directed, evidence-backed lineage row between unit versions."""
+
+    model_config = ConfigDict(frozen=True)
+
+    relation: LearningUnitLineageRelation
+    predecessor_identity_id: UUID | None = None
+    successor_identity_id: UUID | None = None
+    predecessor_version_id: UUID | None = None
+    successor_version_id: UUID | None = None
+    evidence: LearningUnitLineageEvidence
+    decision_id: UUID = Field(default_factory=uuid4)
+
+
+class LearningUnitLineageResolution(BaseModel):
+    """Normalized current versions, their logical IDs, and lineage records."""
+
+    model_config = ConfigDict(frozen=True)
+
+    current_versions: tuple[LearningUnitVersion, ...]
+    lineage: tuple[LearningUnitLineage, ...]
+    identity_assignments: tuple[tuple[UUID, UUID], ...]
+
+    def identity_for_version(self, version_id: UUID) -> UUID:
+        """Look up the resolved logical identity for a current version."""
+        try:
+            return dict(self.identity_assignments)[version_id]
+        except KeyError as exc:
+            raise KeyError(f"No current version {version_id} in this resolution") from exc

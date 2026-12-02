@@ -1,65 +1,28 @@
-"""Repository for durable Book/Study Plan integrity readiness records."""
+"""Revision-scoped persistence for Book readiness and validation reports."""
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
+from uuid import UUID
 
-from sqlalchemy import select
-
-from learning_platform.infrastructure.persistence.models.book_studyplan_integrity import (
-    BookStudyPlanIntegrityRow,
-)
+from learning_platform.infrastructure.persistence.repositories.book import BookRepository
 
 if TYPE_CHECKING:
-    from uuid import UUID
-
     from sqlalchemy.ext.asyncio import AsyncSession
 
-    from learning_platform.services.book_studyplan_integrity import BookStudyPlanIntegrity
+    from learning_platform.models.book import BookRevision
 
 
-class BookStudyPlanIntegrityRepository:
-    """Stores the latest non-versioned integrity result per document."""
+class BookRevisionReadinessRepository:
+    """Persist and reload readiness through the immutable Book revision."""
 
     def __init__(self, session: AsyncSession) -> None:
-        self._session = session
+        self._book_repository = BookRepository(session)
 
-    async def save_result(
-        self,
-        document_id: UUID,
-        result: BookStudyPlanIntegrity | None,
-    ) -> BookStudyPlanIntegrityRow:
-        """Replace the document's current result without committing."""
-        row = await self.find_by_document(document_id)
-        if row is None:
-            row = BookStudyPlanIntegrityRow(document_id=document_id)
-            self._session.add(row)
+    async def save_result(self, revision: BookRevision) -> BookRevision:
+        """Save the validation report and readiness with its revision, no commit."""
+        return await self._book_repository.save_revision(revision)
 
-        if result is None:
-            row.status = "unavailable"
-            row.valid = False
-            row.degraded_module_only = False
-            row.eligible_unit_ids_json = None
-            row.book_unit_ids_json = None
-            row.plan_unit_ids_json = None
-            row.issues_json = [{"code": "STUDY_PLAN_UNAVAILABLE"}]
-        else:
-            row.status = "ready" if result.valid else "blocked"
-            row.valid = result.valid
-            row.degraded_module_only = result.degraded_module_only
-            row.eligible_unit_ids_json = [str(value) for value in result.eligible_unit_ids]
-            row.book_unit_ids_json = [str(value) for value in result.book_unit_ids]
-            row.plan_unit_ids_json = [str(value) for value in result.plan_unit_ids]
-            row.issues_json = [issue.model_dump(mode="json") for issue in result.issues]
-
-        await self._session.flush()
-        return row
-
-    async def find_by_document(self, document_id: UUID) -> BookStudyPlanIntegrityRow | None:
-        """Return the latest integrity result for a document."""
-        result = await self._session.execute(
-            select(BookStudyPlanIntegrityRow).where(
-                BookStudyPlanIntegrityRow.document_id == document_id
-            )
-        )
-        return result.scalars().first()
+    async def find_by_revision(self, revision_id: UUID) -> BookRevision | None:
+        """Load a report only through the revision that owns it."""
+        return await self._book_repository.find_revision_by_id(revision_id)

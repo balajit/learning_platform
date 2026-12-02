@@ -1,4 +1,4 @@
-"""Golden E2E test: PDF element fidelity from parser to CanonicalBook.
+"""Golden E2E test: PDF element fidelity from parser to semantic Book revision.
 
 Scope:
 - Verify only PDF elements, their order, and typography metadata.
@@ -31,7 +31,7 @@ from uuid import UUID
 import pytest
 
 from learning_platform.models.annotation import Annotation, KeyTermAnnotation
-from learning_platform.models.book import CanonicalBook
+from learning_platform.models.book import BookContentBlock, BookFigureContent, BookRevision
 from learning_platform.models.concept import Concept, ConceptCategory, ConceptMap
 from learning_platform.models.document import (
     CanonicalDocument,
@@ -953,31 +953,37 @@ def _inject_marker_metadata_into_plan(
     return plan.model_copy(update={"lessons": updated_lessons})
 
 
-def _book_item_fragments(item: Any) -> list[str]:
-    item_type = getattr(item, "type", "")
-    if item_type in {"text", "heading"}:
-        return [str(getattr(item, "content", ""))]
+def _book_item_fragments(item: BookContentBlock) -> list[str]:
+    payload = item.payload
+    item_type = getattr(payload, "type", "")
+    if item_type in {"paragraph", "heading", "text_item"}:
+        text = getattr(payload, "text", "")
+        return [str(getattr(text, "plain_text", text))]
     if item_type == "list":
-        return [str(value) for value in getattr(item, "items", [])]
+        return [
+            str(getattr(getattr(value, "text", ""), "plain_text", ""))
+            for value in getattr(payload, "items", [])
+        ]
     if item_type == "table":
         fragments: list[str] = []
-        for row in getattr(item, "rows", []):
-            fragments.extend(str(cell) for cell in row)
+        for row in getattr(payload, "rows", []):
+            for cell in getattr(row, "cells", []):
+                fragments.append("".join(run.text for run in getattr(cell, "content", [])))
         seen: set[str] = set(fragments)
-        for header in getattr(item, "headers", []):
+        for header in getattr(payload, "headers", []):
             header_text = str(header)
             if header_text not in seen:
                 fragments.append(header_text)
                 seen.add(header_text)
         return fragments
     if item_type == "form_area":
-        return [str(value) for value in getattr(item, "items", [])]
+        return []
     if item_type == "equation":
-        return [str(getattr(item, "latex", ""))]
-    if item_type == "code":
-        return [str(getattr(item, "content", ""))]
-    if item_type == "image":
-        caption = getattr(item, "caption", None)
+        return [str(getattr(payload, "latex", ""))]
+    if item_type in {"code", "code_block"}:
+        return [str(getattr(payload, "code", getattr(payload, "content", "")))]
+    if item_type == "figure":
+        caption = getattr(payload, "caption", None)
         if caption is None:
             return []
         return [str(caption)]
@@ -985,8 +991,9 @@ def _book_item_fragments(item: Any) -> list[str]:
 
 
 def _book_item_font_info(item: Any, fragment_index: int) -> tuple[str, bool | None, bool | None]:
-    item_type = getattr(item, "type", "")
-    metadata = getattr(item, "metadata", None)
+    payload = getattr(item, "payload", item)
+    item_type = getattr(payload, "type", "")
+    metadata = getattr(payload, "metadata", None)
     if not isinstance(metadata, dict):
         metadata = {}
 
@@ -1030,51 +1037,70 @@ def _book_item_font_info(item: Any, fragment_index: int) -> tuple[str, bool | No
                         bool(font.get("is_italic")) if "is_italic" in font else None,
                     )
 
-    style = getattr(item, "style", None)
-    if not isinstance(style, dict):
-        return ("", None, None)
-    font = style.get("font")
-    if not isinstance(font, dict):
+    runs = []
+    if item_type in {"paragraph", "heading", "text_item"}:
+        runs = getattr(getattr(payload, "text", None), "runs", [])
+    elif item_type == "list":
+        list_items = getattr(payload, "items", [])
+        if fragment_index < len(list_items):
+            runs = getattr(getattr(list_items[fragment_index], "text", None), "runs", [])
+    elif item_type == "table":
+        cells = [
+            cell for row in getattr(payload, "rows", []) for cell in getattr(row, "cells", [])
+        ]
+        if fragment_index < len(cells):
+            cell_style = getattr(cells[fragment_index], "cell_style", None)
+            font = getattr(cell_style, "font", None)
+            if font is not None:
+                return (
+                    str(getattr(font, "name", "")).strip().lower(),
+                    bool(getattr(font, "is_bold", False)),
+                    bool(getattr(font, "is_italic", False)),
+                )
+    run = runs[fragment_index] if fragment_index < len(runs) else None
+    font = getattr(getattr(run, "style", None), "font", None)
+    if font is None:
         return ("", None, None)
     return (
-        str(font.get("name", "")).strip().lower(),
-        bool(font.get("is_bold")) if "is_bold" in font else None,
-        bool(font.get("is_italic")) if "is_italic" in font else None,
+        str(getattr(font, "name", "")).strip().lower(),
+        bool(getattr(font, "is_bold", False)),
+        bool(getattr(font, "is_italic", False)),
     )
 
 
-def _collect_book_hits(book: CanonicalBook) -> list[StageHit]:
+def _collect_book_hits(book: BookRevision) -> list[StageHit]:
     hits: list[StageHit] = []
-    node_index = 0
-    for chapter in sorted(book.chapters, key=lambda ch: ch.order):
-        for lesson in sorted(chapter.lessons, key=lambda ls: ls.order):
-            for page in sorted(lesson.pages, key=lambda pg: pg.order):
-                for item in sorted(page.items, key=lambda value: value.order):
-                    fragments = _book_item_fragments(item)
-                    for fragment_index, fragment in enumerate(fragments):
-                        font_name, bold, italic = _book_item_font_info(item, fragment_index)
-                        marker_matches = list(MARKER_RE.finditer(fragment or ""))
-                        for marker_index, marker_match in enumerate(marker_matches):
-                            hits.append(
-                                StageHit(
-                                    marker=marker_match.group(0),
-                                    page=int(page.page_number),
-                                    seq=int(item.order),
-                                    node_index=node_index,
-                                    fragment_index=fragment_index,
-                                    marker_index=marker_index,
-                                    slot_id=(
-                                        f"{chapter.id}:{lesson.id}:{page.id}:{item.id}:"
-                                        f"{fragment_index}"
-                                    ),
-                                    font_name=font_name,
-                                    bold=bold,
-                                    italic=italic,
-                                    text=fragment,
-                                    element_type=str(getattr(item, "type", "unknown")),
-                                )
-                            )
-                    node_index += 1
+    blocks = sorted(
+        book.content_blocks,
+        key=lambda block: (
+            int(block.metadata.get("source_page", 0) or 0),
+            int(block.metadata.get("source_sequence", 0) or 0),
+            block.stable_key,
+        ),
+    )
+    for node_index, item in enumerate(blocks):
+        fragments = _book_item_fragments(item)
+        for fragment_index, fragment in enumerate(fragments):
+            font_name, bold, italic = _book_item_font_info(item, fragment_index)
+            marker_matches = list(MARKER_RE.finditer(fragment or ""))
+            for marker_index, marker_match in enumerate(marker_matches):
+                hits.append(
+                    StageHit(
+                        marker=marker_match.group(0),
+                        page=int(item.metadata.get("source_page", 0) or 0),
+                        seq=int(item.metadata.get("source_sequence", 0) or 0),
+                        node_index=node_index,
+                        fragment_index=fragment_index,
+                        marker_index=marker_index,
+                        slot_id=f"{item.stable_key}:{fragment_index}",
+                        font_name=font_name,
+                        bold=bold,
+                        italic=italic,
+                        text=fragment,
+                        element_type=str(getattr(item.payload, "type", "unknown")),
+                        node_id=item.source_node_ids[0] if item.source_node_ids else None,
+                    )
+                )
     return hits
 
 
@@ -1400,30 +1426,19 @@ def test_pipeline_e2e_pdf_elements_order_fidelity_to_book() -> None:
 
     book_assembler = BookAssembler()
     book = book_assembler.assemble(units, normalized_document)
-    assert isinstance(book, CanonicalBook)
+    assert isinstance(book, BookRevision)
     book_hits = _collect_book_hits(book)
     _assert_stage_hits("book", book_hits)
 
     # ── Image processing verification ────────────────────────────────────────
     # The test PDF contains a 1×1 PNG image on page 2 (between E022 and E023).
-    # Verify the book assembler produced at least one ImageItem with non-empty
-    # base64-encoded image data.
+    # Verify the semantic revision stores a stable asset reference, not bytes.
     image_items = [
-        item
-        for chapter in book.chapters
-        for lesson in chapter.lessons
-        for page in lesson.pages
-        for item in page.items
-        if getattr(item, "type", "") == "image"
+        block for block in book.content_blocks if isinstance(block.payload, BookFigureContent)
     ]
-    assert image_items, (
-        "book: expected at least one ImageItem (type='image') from the test PDF figure"
-    )
-    populated_image_items = [item for item in image_items if getattr(item, "data", "")]
-    assert populated_image_items, (
-        "book: at least one ImageItem must have non-empty base64 image data populated; "
-        f"found {len(image_items)} image item(s) but all had empty data"
-    )
+    assert image_items, "book: expected at least one figure content block from the test PDF"
+    assert all(item.payload.asset.asset_id for item in image_items)
+    assert all(not hasattr(item.payload, "image_base64") for item in image_items)
 
 
 def test_pipeline_e2e_pdf_fixture_reuse_behavior() -> None:

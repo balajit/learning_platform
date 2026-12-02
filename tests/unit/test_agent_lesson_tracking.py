@@ -1,46 +1,197 @@
-"""Tests for agent process dedup, lesson progress, and lesson completion repos."""
+"""Tests for revision-pinned agent jobs and revision/node tracking repositories."""
 
 from __future__ import annotations
 
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
 import pytest
 
 from learning_platform.infrastructure.persistence.models.agent_process import AgentProcessRow
+from learning_platform.models.book import LearningReadinessStatus
 
 
-class TestAgentProcessDedup:
+def _set_execution_scope(
+    session, process_id, revision_id, run_id=None, document_id=None
+) -> None:
+    session.info = {
+        "learning_platform.agent_execution_scope": {
+            "agent_process_id": process_id,
+            "processing_run_id": run_id or uuid4(),
+            "book_revision_id": revision_id,
+            "document_id": document_id or uuid4(),
+        }
+    }
+
+
+class TestAgentProcessRepository:
     @pytest.mark.asyncio
-    async def test_find_latest_id_returns_max(self) -> None:
+    async def test_create_entry_rejects_incomplete_readiness_tuple(self) -> None:
+        from learning_platform.infrastructure.persistence.repositories.agent_process import (
+            AgentProcessRepository,
+            AgentRevisionNotEligibleError,
+        )
+
+        repo = AgentProcessRepository(MagicMock())
+        with pytest.raises(AgentRevisionNotEligibleError, match="require Book revision"):
+            await repo.create_entry(uuid4(), book_revision_id=None)
+
+    @pytest.mark.asyncio
+    async def test_exact_current_tuple_is_loaded_and_verified(self) -> None:
         from learning_platform.infrastructure.persistence.repositories.agent_process import (
             AgentProcessRepository,
         )
-
-        session = MagicMock()
-        # Simulate scalar_one_or_none returning 42
-        execute_result = MagicMock()
-        execute_result.scalar_one_or_none.return_value = 42
-        session.execute = AsyncMock(return_value=execute_result)
-
-        repo = AgentProcessRepository(session)
-        result = await repo.find_latest_id_by_document_id("doc-1")
-        assert result == 42
-
-    @pytest.mark.asyncio
-    async def test_find_latest_id_returns_none_when_no_rows(self) -> None:
-        from learning_platform.infrastructure.persistence.repositories.agent_process import (
-            AgentProcessRepository,
+        from learning_platform.services.book_revision_readiness import (
+            BOOK_READINESS_RULES_VERSION,
+            study_plan_unit_set_digest,
         )
 
-        session = MagicMock()
-        execute_result = MagicMock()
-        execute_result.scalar_one_or_none.return_value = None
-        session.execute = AsyncMock(return_value=execute_result)
+        document_id, run_id, revision_id, plan_id, assessment_id, unit_id = (
+            uuid4() for _ in range(6)
+        )
+        revision = MagicMock()
+        revision.id = revision_id
+        revision.is_current = True
+        revision.manifest.source_document_id = document_id
+        plan = MagicMock()
+        plan.id = plan_id
+        plan.lessons = [MagicMock(unit_id=unit_id)]
+        assessment = MagicMock()
+        assessment.id = assessment_id
+        assessment.book_revision_id = revision_id
+        assessment.processing_run_id = run_id
+        assessment.study_plan_version_id = plan_id
+        assessment.unit_set_digest = study_plan_unit_set_digest(plan_id, [unit_id])
+        assessment.rules_version = BOOK_READINESS_RULES_VERSION
+        assessment.readiness.learning_readiness = LearningReadinessStatus.READY
+        with (
+            patch(
+                "learning_platform.infrastructure.persistence.repositories.agent_process.BookRepository"
+            ) as book_repo_class,
+            patch(
+                "learning_platform.infrastructure.persistence.repositories.agent_process.StudyPlanRepository"
+            ) as plan_repo_class,
+            patch(
+                "learning_platform.infrastructure.persistence.repositories.agent_process.BookReadinessAssessmentRepository"
+            ) as assessment_repo_class,
+            patch(
+                "learning_platform.infrastructure.persistence.repositories.agent_process.validate_book_revision_readiness",
+                return_value=assessment,
+            ),
+        ):
+            book_repo = book_repo_class.return_value
+            book_repo.find_revision_by_id = AsyncMock(return_value=revision)
+            book_repo.find_current_revision_by_document = AsyncMock(return_value=revision)
+            plan_repo_class.return_value.find_by_version = AsyncMock(return_value=plan)
+            assessment_repo = assessment_repo_class.return_value
+            assessment_repo.find_by_id = AsyncMock(return_value=assessment)
+            assessment_repo.find_by_key = AsyncMock(return_value=assessment)
+            assessment_repo.find_current_run_artifact = AsyncMock(
+                return_value=MagicMock(
+                    processing_run_id=run_id,
+                    book_revision_id=revision_id,
+                    study_plan_version_id=plan_id,
+                )
+            )
+            result = await AgentProcessRepository(MagicMock()).require_ready_current_assessment(
+                document_id, revision_id, plan_id, assessment_id, run_id
+            )
 
-        repo = AgentProcessRepository(session)
-        result = await repo.find_latest_id_by_document_id("doc-1")
-        assert result is None
+        assert result == (revision, assessment)
+        book_repo.find_revision_by_id.assert_awaited_once_with(revision_id)
+        book_repo.find_current_revision_by_document.assert_awaited_once_with(document_id)
+
+    @pytest.mark.asyncio
+    async def test_superseded_plan_version_is_refused_without_assessment_fallback(self) -> None:
+        from learning_platform.infrastructure.persistence.repositories.agent_process import (
+            AgentProcessRepository,
+            AgentRevisionNotEligibleError,
+        )
+
+        document_id, run_id, revision_id, pinned_plan_id, assessment_id = (
+            uuid4() for _ in range(5)
+        )
+        assessment = MagicMock()
+        assessment.processing_run_id = run_id
+        with (
+            patch(
+                "learning_platform.infrastructure.persistence.repositories.agent_process.BookRepository"
+            ),
+            patch(
+                "learning_platform.infrastructure.persistence.repositories.agent_process.BookReadinessAssessmentRepository"
+            ) as assessment_repo_class,
+        ):
+            assessment_repo = assessment_repo_class.return_value
+            assessment_repo.find_by_id = AsyncMock(return_value=assessment)
+            assessment_repo.find_current_run_artifact = AsyncMock(
+                return_value=MagicMock(
+                    processing_run_id=run_id,
+                    book_revision_id=revision_id,
+                    study_plan_version_id=uuid4(),
+                )
+            )
+            with pytest.raises(AgentRevisionNotEligibleError, match="current run artifact"):
+                await AgentProcessRepository(MagicMock()).require_ready_current_assessment(
+                    document_id, revision_id, pinned_plan_id, assessment_id, run_id
+                )
+
+    @pytest.mark.asyncio
+    async def test_blocked_assessment_is_refused(self) -> None:
+        from learning_platform.infrastructure.persistence.repositories.agent_process import (
+            AgentProcessRepository,
+            AgentRevisionNotEligibleError,
+        )
+        from learning_platform.services.book_revision_readiness import (
+            BOOK_READINESS_RULES_VERSION,
+            study_plan_unit_set_digest,
+        )
+
+        document_id, run_id, revision_id, plan_id, assessment_id, unit_id = (
+            uuid4() for _ in range(6)
+        )
+        revision = MagicMock()
+        revision.id = revision_id
+        revision.is_current = True
+        revision.manifest.source_document_id = document_id
+        plan = MagicMock()
+        plan.id = plan_id
+        plan.lessons = [MagicMock(unit_id=unit_id)]
+        assessment = MagicMock()
+        assessment.id = assessment_id
+        assessment.book_revision_id = revision_id
+        assessment.processing_run_id = run_id
+        assessment.study_plan_version_id = plan_id
+        assessment.unit_set_digest = study_plan_unit_set_digest(plan_id, [unit_id])
+        assessment.rules_version = BOOK_READINESS_RULES_VERSION
+        assessment.readiness.learning_readiness = LearningReadinessStatus.BLOCKED
+        with (
+            patch(
+                "learning_platform.infrastructure.persistence.repositories.agent_process.BookRepository"
+            ) as book_repo_class,
+            patch(
+                "learning_platform.infrastructure.persistence.repositories.agent_process.StudyPlanRepository"
+            ) as plan_repo_class,
+            patch(
+                "learning_platform.infrastructure.persistence.repositories.agent_process.BookReadinessAssessmentRepository"
+            ) as assessment_repo_class,
+        ):
+            book_repo = book_repo_class.return_value
+            book_repo.find_revision_by_id = AsyncMock(return_value=revision)
+            book_repo.find_current_revision_by_document = AsyncMock(return_value=revision)
+            plan_repo_class.return_value.find_by_version = AsyncMock(return_value=plan)
+            assessment_repo_class.return_value.find_by_id = AsyncMock(return_value=assessment)
+            assessment_repo_class.return_value.find_by_key = AsyncMock(return_value=assessment)
+            assessment_repo_class.return_value.find_current_run_artifact = AsyncMock(
+                return_value=MagicMock(
+                    processing_run_id=run_id,
+                    book_revision_id=revision_id,
+                    study_plan_version_id=plan_id,
+                )
+            )
+            with pytest.raises(AgentRevisionNotEligibleError, match="not READY"):
+                await AgentProcessRepository(MagicMock()).require_ready_current_assessment(
+                    document_id, revision_id, plan_id, assessment_id, run_id
+                )
 
     @pytest.mark.asyncio
     async def test_mark_cancelled_sets_status(self) -> None:
@@ -49,45 +200,92 @@ class TestAgentProcessDedup:
         )
 
         session = MagicMock()
-        row = AgentProcessRow(document_id="doc-1", status="pending")
+        row = AgentProcessRow(document_id=uuid4(), book_revision_id=uuid4(), status="pending")
         session.merge = AsyncMock(return_value=row)
         session.flush = AsyncMock()
 
-        repo = AgentProcessRepository(session)
-        await repo.mark_cancelled(row, "Superseded")
+        await AgentProcessRepository(session).mark_cancelled(row, "Superseded")
 
         assert row.status == "cancelled"
         assert row.error_message == "Superseded"
 
+    @pytest.mark.asyncio
+    async def test_claim_pending_uses_conditional_atomic_update(self) -> None:
+        from learning_platform.infrastructure.persistence.repositories.agent_process import (
+            AgentProcessRepository,
+        )
+
+        session = MagicMock()
+        update_result = MagicMock(rowcount=1)
+        session.execute = AsyncMock(return_value=update_result)
+        session.flush = AsyncMock()
+        row = AgentProcessRow(
+            id=uuid4(), document_id=uuid4(), book_revision_id=uuid4(), status="pending"
+        )
+
+        claimed = await AgentProcessRepository(session).claim_pending(row)
+
+        assert claimed is True
+        assert row.status == "processing"
+        compiled_statement = session.execute.call_args.args[0].compile()
+        statement = str(compiled_statement)
+        assert "lp_agent_process.status =" in statement
+        assert "pending" in compiled_statement.params.values()
+        session.flush.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_claim_pending_loses_race_without_processing_row(self) -> None:
+        from learning_platform.infrastructure.persistence.repositories.agent_process import (
+            AgentProcessRepository,
+        )
+
+        session = MagicMock()
+        session.execute = AsyncMock(return_value=MagicMock(rowcount=0))
+        row = AgentProcessRow(
+            id=uuid4(), document_id=uuid4(), book_revision_id=uuid4(), status="pending"
+        )
+
+        claimed = await AgentProcessRepository(session).claim_pending(row)
+
+        assert claimed is False
+        assert row.status == "pending"
+        session.flush.assert_not_called()
+
 
 class TestAgentLessonProgressRepository:
     @pytest.mark.asyncio
-    async def test_create_returns_new_row(self) -> None:
+    async def test_create_is_revision_and_node_scoped(self) -> None:
         from learning_platform.infrastructure.persistence.repositories.agent_lesson_progress import (
             AgentLessonProgressRepository,
         )
 
+        process_id, document_id, revision_id = uuid4(), uuid4(), uuid4()
+        node_key = "book/section-1"
         session = MagicMock()
-        # find returns None (no existing row)
         execute_result = MagicMock()
         execute_result.scalars.return_value.first.return_value = None
         session.execute = AsyncMock(return_value=execute_result)
         session.add = MagicMock()
         session.flush = AsyncMock()
+        _set_execution_scope(session, process_id, revision_id, document_id=document_id)
 
-        repo = AgentLessonProgressRepository(session)
-        lesson_id = str(uuid4())
-        row = await repo.create(1, "doc-1", lesson_id)
+        row = await AgentLessonProgressRepository(session).create(
+            process_id, document_id, revision_id, node_key
+        )
 
-        assert row.agent_process_id == 1
-        assert row.document_id == "doc-1"
-        assert row.lesson_id == lesson_id
+        assert row.agent_process_id == process_id
+        assert row.document_id == document_id
+        assert row.book_revision_id == revision_id
+        assert row.book_structure_node_key == node_key
         assert row.status == "pending"
-        session.add.assert_called_once()
+        session.add.assert_called_once_with(row)
         session.flush.assert_awaited_once()
+        query = str(session.execute.call_args.args[0])
+        assert "book_revision_id" in query
+        assert "book_structure_node_key" in query
 
     @pytest.mark.asyncio
-    async def test_create_idempotent_returns_existing(self) -> None:
+    async def test_create_idempotent_in_exact_scope(self) -> None:
         from learning_platform.infrastructure.persistence.models.agent_lesson_progress import (
             AgentLessonProgressRow,
         )
@@ -95,40 +293,30 @@ class TestAgentLessonProgressRepository:
             AgentLessonProgressRepository,
         )
 
-        session = MagicMock()
+        process_id, document_id, revision_id = uuid4(), uuid4(), uuid4()
+        run_id = uuid4()
         existing = AgentLessonProgressRow(
-            agent_process_id=1, document_id="doc-1", lesson_id="les-1", status="completed"
+            agent_process_id=process_id,
+            processing_run_id=run_id,
+            document_id=document_id,
+            book_revision_id=revision_id,
+            book_structure_node_key="book/section-1",
+            status="completed",
         )
         execute_result = MagicMock()
         execute_result.scalars.return_value.first.return_value = existing
+        session = MagicMock()
         session.execute = AsyncMock(return_value=execute_result)
+        _set_execution_scope(session, process_id, revision_id, run_id, document_id)
 
-        repo = AgentLessonProgressRepository(session)
-        row = await repo.create(1, "doc-1", "les-1")
+        row = await AgentLessonProgressRepository(session).create(
+            process_id, document_id, revision_id, "book/section-1"
+        )
         assert row is existing
         session.add.assert_not_called()
 
     @pytest.mark.asyncio
-    async def test_mark_completed(self) -> None:
-        from learning_platform.infrastructure.persistence.models.agent_lesson_progress import (
-            AgentLessonProgressRow,
-        )
-        from learning_platform.infrastructure.persistence.repositories.agent_lesson_progress import (
-            AgentLessonProgressRepository,
-        )
-
-        session = MagicMock()
-        row = AgentLessonProgressRow(status="pending")
-        session.merge = AsyncMock(return_value=row)
-        session.flush = AsyncMock()
-
-        repo = AgentLessonProgressRepository(session)
-        await repo.mark_completed(row)
-        assert row.status == "completed"
-        assert row.missing_agents is None
-
-    @pytest.mark.asyncio
-    async def test_mark_failed_records_missing_agents(self) -> None:
+    async def test_mark_completed_and_failed(self) -> None:
         import json
 
         from learning_platform.infrastructure.persistence.models.agent_lesson_progress import (
@@ -138,16 +326,29 @@ class TestAgentLessonProgressRepository:
             AgentLessonProgressRepository,
         )
 
+        process_id, revision_id, run_id = uuid4(), uuid4(), uuid4()
+        row = AgentLessonProgressRow(
+            agent_process_id=process_id,
+            processing_run_id=run_id,
+            document_id=uuid4(),
+            book_revision_id=revision_id,
+            book_structure_node_key="book/section-1",
+            status="pending",
+        )
         session = MagicMock()
-        row = AgentLessonProgressRow(status="pending")
+        _set_execution_scope(session, process_id, revision_id, run_id, row.document_id)
         session.merge = AsyncMock(return_value=row)
         session.flush = AsyncMock()
-
         repo = AgentLessonProgressRepository(session)
+
         await repo.mark_failed(row, ["quizzes", "practice"], "LLM timeout")
         assert row.status == "failed"
-        assert json.loads(row.missing_agents) == ["quizzes", "practice"]
+        assert json.loads(row.missing_agents or "[]") == ["quizzes", "practice"]
         assert row.error_message == "LLM timeout"
+        await repo.mark_completed(row)
+        assert row.status == "completed"
+        assert row.missing_agents is None
+        assert row.error_message is None
 
     def test_count_failed(self) -> None:
         from learning_platform.infrastructure.persistence.models.agent_lesson_progress import (
@@ -157,78 +358,85 @@ class TestAgentLessonProgressRepository:
             AgentLessonProgressRepository,
         )
 
-        repo = AgentLessonProgressRepository(MagicMock())
-        rows = [
-            AgentLessonProgressRow(status="completed"),
-            AgentLessonProgressRow(status="failed"),
-            AgentLessonProgressRow(status="failed"),
-        ]
-        assert repo.count_failed(rows) == 2
+        def row(status: str) -> AgentLessonProgressRow:
+            return AgentLessonProgressRow(
+                agent_process_id=uuid4(),
+                document_id=uuid4(),
+                book_revision_id=uuid4(),
+                book_structure_node_key="book/section",
+                status=status,
+            )
+
+        assert (
+            AgentLessonProgressRepository(MagicMock()).count_failed(
+                [row("completed"), row("failed"), row("failed")]
+            )
+            == 2
+        )
 
 
 class TestAgentLessonCompletionRepository:
     @pytest.mark.asyncio
-    async def test_has_completed_true_when_row_exists(self) -> None:
+    async def test_has_completed_scopes_revision_and_node(self) -> None:
         from learning_platform.infrastructure.persistence.repositories.agent_lesson_completions import (
             AgentLessonCompletionRepository,
         )
 
+        process_id, revision_id = uuid4(), uuid4()
         session = MagicMock()
+        _set_execution_scope(session, process_id, revision_id)
         execute_result = MagicMock()
-        execute_result.scalars.return_value.first.return_value = 7  # some id
+        execute_result.scalars.return_value.first.return_value = uuid4()
         session.execute = AsyncMock(return_value=execute_result)
 
-        repo = AgentLessonCompletionRepository(session)
-        result = await repo.has_completed(1, "les-1", "keywords")
-        assert result is True
+        assert await AgentLessonCompletionRepository(session).has_completed(
+            process_id, revision_id, "book/section-1", "keywords"
+        )
+        query = str(session.execute.call_args.args[0])
+        assert "book_revision_id" in query
+        assert "book_structure_node_key" in query
 
     @pytest.mark.asyncio
-    async def test_has_completed_false_when_no_row(self) -> None:
+    async def test_mark_done_is_idempotent_and_writes_exact_scope(self) -> None:
         from learning_platform.infrastructure.persistence.repositories.agent_lesson_completions import (
             AgentLessonCompletionRepository,
         )
 
+        process_id, document_id, revision_id = uuid4(), uuid4(), uuid4()
         session = MagicMock()
-        execute_result = MagicMock()
-        execute_result.scalars.return_value.first.return_value = None
-        session.execute = AsyncMock(return_value=execute_result)
-
-        repo = AgentLessonCompletionRepository(session)
-        result = await repo.has_completed(1, "les-1", "keywords")
-        assert result is False
-
-    @pytest.mark.asyncio
-    async def test_mark_done_inserts_row(self) -> None:
-        from learning_platform.infrastructure.persistence.repositories.agent_lesson_completions import (
-            AgentLessonCompletionRepository,
-        )
-
-        session = MagicMock()
-        # has_completed returns False → insert
+        _set_execution_scope(session, process_id, revision_id, document_id=document_id)
         execute_result = MagicMock()
         execute_result.scalars.return_value.first.return_value = None
         session.execute = AsyncMock(return_value=execute_result)
         session.add = MagicMock()
         session.flush = AsyncMock()
 
-        repo = AgentLessonCompletionRepository(session)
-        await repo.mark_done(1, "doc-1", "les-1", "keywords")
-        session.add.assert_called_once()
+        await AgentLessonCompletionRepository(session).mark_done(
+            process_id, document_id, revision_id, "book/section-1", "keywords"
+        )
+        row = session.add.call_args.args[0]
+        assert row.book_revision_id == revision_id
+        assert row.book_structure_node_key == "book/section-1"
+        assert row.agent_process_id == process_id
+        assert row.processing_run_id == session.info[
+            "learning_platform.agent_execution_scope"
+        ]["processing_run_id"]
         session.flush.assert_awaited_once()
 
     @pytest.mark.asyncio
-    async def test_mark_done_idempotent_skips_if_exists(self) -> None:
+    async def test_mark_done_skips_existing_marker(self) -> None:
         from learning_platform.infrastructure.persistence.repositories.agent_lesson_completions import (
             AgentLessonCompletionRepository,
         )
 
+        process_id, document_id, revision_id = uuid4(), uuid4(), uuid4()
         session = MagicMock()
-        # has_completed returns True → skip
+        _set_execution_scope(session, process_id, revision_id, document_id=document_id)
         execute_result = MagicMock()
-        execute_result.scalars.return_value.first.return_value = 5
+        execute_result.scalars.return_value.first.return_value = uuid4()
         session.execute = AsyncMock(return_value=execute_result)
-        session.add = MagicMock()
 
-        repo = AgentLessonCompletionRepository(session)
-        await repo.mark_done(1, "doc-1", "les-1", "keywords")
+        await AgentLessonCompletionRepository(session).mark_done(
+            process_id, document_id, revision_id, "book/section-1", "keywords"
+        )
         session.add.assert_not_called()

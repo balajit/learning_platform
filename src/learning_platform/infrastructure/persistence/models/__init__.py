@@ -17,16 +17,24 @@ from learning_platform.infrastructure.persistence.models.agent_process import Ag
 from learning_platform.infrastructure.persistence.models.annotation import AnnotationRow
 from learning_platform.infrastructure.persistence.models.base import Base
 from learning_platform.infrastructure.persistence.models.book import (
-    BookChapterRow,
-    BookItemRow,
-    BookLessonRow,
-    BookPageRow,
+    BookRow,
     BookShelfDocumentRow,
     BookShelfRow,
 )
 from learning_platform.infrastructure.persistence.models.book_process import BookProcessRow
-from learning_platform.infrastructure.persistence.models.book_studyplan_integrity import (
-    BookStudyPlanIntegrityRow,
+from learning_platform.infrastructure.persistence.models.book_readiness_assessment import (
+    BookReadinessAssessmentRow,
+)
+from learning_platform.infrastructure.persistence.models.book_revision import (
+    BookContentBlockRow,
+    BookContentReferenceRow,
+    BookContentSourceLineageRow,
+    BookLearningUnitMappingRow,
+    BookRevisionRow,
+    BookSourceDispositionOwnerRow,
+    BookSourceDispositionRow,
+    BookStructuralCandidateRow,
+    BookStructureNodeRow,
 )
 from learning_platform.infrastructure.persistence.models.concept import (
     ConceptRelationshipRow,
@@ -48,6 +56,15 @@ from learning_platform.infrastructure.persistence.models.knowledge_graph import 
 )
 from learning_platform.infrastructure.persistence.models.learning_unit import LearningUnitRow
 from learning_platform.infrastructure.persistence.models.pipeline_log import PipelineLogRow
+from learning_platform.infrastructure.persistence.models.processing_run import (
+    CanonicalSourceSnapshotRow,
+    DocumentCurrentRunRow,
+    DocumentProcessingRunArtifactRow,
+    DocumentProcessingRunRow,
+    DocumentProcessingRunUnitRow,
+    LearningUnitIdentityRow,
+    LearningUnitLineageRow,
+)
 from learning_platform.infrastructure.persistence.models.reviewer_run import (
     ReviewerPageResultRow,
     ReviewerRunRow,
@@ -69,28 +86,41 @@ __all__ = [
     "AgentProcessRow",
     "AnnotationRow",
     "Base",
-    "BookChapterRow",
-    "BookItemRow",
-    "BookLessonRow",
-    "BookPageRow",
+    "BookContentBlockRow",
+    "BookContentReferenceRow",
+    "BookContentSourceLineageRow",
+    "BookLearningUnitMappingRow",
+    "BookReadinessAssessmentRow",
+    "BookRevisionRow",
+    "BookRow",
+    "BookSourceDispositionOwnerRow",
+    "BookSourceDispositionRow",
+    "BookStructuralCandidateRow",
+    "BookStructureNodeRow",
     "BookProcessRow",
-    "BookStudyPlanIntegrityRow",
     "BookShelfDocumentRow",
     "BookShelfRow",
     "CanonicalDocumentRow",
+    "CanonicalSourceSnapshotRow",
     "CheckpointRow",
     "DocumentImageRow",
+    "DocumentCurrentRunRow",
     "ConceptRelationshipRow",
     "ConceptRow",
     "CourseRow",
     "DocumentPageRow",
     "DocumentProcessRow",
+    "DocumentProcessingRunArtifactRow",
+    "DocumentProcessingRunRow",
+    "DocumentProcessingRunUnitRow",
     "DocumentUnitRow",
     "GraphEdgeRow",
     "GraphNodeRow",
     "KnowledgeGraphRow",
     "KeywordRow",
     "LearningUnitRow",
+    "LearningUnitIdentityRow",
+    "LearningUnitLineageRow",
     "LessonRow",
     "MilestoneRow",
     "PipelineLogRow",

@@ -1,6 +1,6 @@
 # Book Creation Remediation Plan
 
-**Status:** Proposed implementation plan — not implementation authorization
+**Status:** Phase 0, Phase 1 domain/append-only implementation, and RPR/RPT scope are verified; owner-approved Phase 2 structural analysis and semantic assembly are in progress; the latest default suite has one documented pre-existing render-pin failure; overall B1–B6 qualification is not claimed
 **Date:** 2026-12-02
 **Review:** `docs/chatgpt/reviews/book-creation-adversarial-review-20261202.md`
 **Design:** `docs/chatgpt/designs/canonical-book-domain-and-assembly-architecture.md`
@@ -9,7 +9,7 @@
 
 Remediate book creation so that source fidelity, semantic book structure, learning-unit mappings, study-plan progression, content semantics, and publication readiness are distinct and independently verifiable.
 
-This plan is a proposed coding-agent handoff. Do not begin implementation, migrations, schema changes, or consumer contract changes until the owner authorizes a specific phase and scope.
+This plan tracks the owner-authorized Book redesign. Database changes and server tests are limited to dedicated isolated PostgreSQL databases (`book_redesign_test`, `book_redesign_migration_test`, and `book_redesign_agent_test`); no production/shared database migration or deployment is authorized. No commit or push is authorized.
 
 ## 2. Scope and boundaries
 
@@ -24,14 +24,81 @@ This plan is a proposed coding-agent handoff. Do not begin implementation, migra
 - Job claiming and downstream enqueue gating.
 - Tests, fixtures, validation reports, and documentation.
 
-### Not authorized by this document
-- Any source-code changes.
-- Any database migration.
-- Any API or renderer contract change.
-- Any compatibility branch or legacy behavior.
-- Any new dependency.
-- Any content enrichment/LLM generation feature.
-- Any commit or push.
+### Explicit boundaries
+- No migration/backfill of legacy Book hierarchy data; the owner states no existing Book data needs migration.
+- No production/shared database migration or deployment.
+- No new public Book API endpoint is in scope; update in-repository Curator/Reviewer consumers directly.
+- No compatibility branch or legacy Book read/write behavior.
+- No new dependency or content enrichment/LLM generation feature without separate approval.
+- No commit or push without explicit approval for that specific change set.
+
+## Current execution checkpoint — 2026-12-02
+
+Phase 0 is complete for the owner-bounded repository/single-consumer scope; see [`../validation/book-creation-phase0-current-head-inventory-20261201.md`](../validation/book-creation-phase0-current-head-inventory-20261201.md). The append-only implementation passes its focused SQLite integration populations, pagewise rerun/publication and raw-source/archive provenance tests, the isolated PostgreSQL poller/CAS population, and the repository default suite except for the known `a2_p06` render-pin mismatch. The latest default result is 2,002 passed, 10 skipped, 81 deselected, and 1 failed; isolated reproduction confirms the same `form_area` versus `paragraph` mismatch and OCR model download failure observed before this append-only work. LP migration head is `lp013`; dedicated isolated migration upgrade/catalog evidence is recorded in the validation report. No production/shared database was modified.
+
+The Phase 1 physical domain contract is recorded in `docs/chatgpt/designs/canonical-book-domain-and-assembly-architecture.md` §13. Full and targeted reprocessing now retain immutable ProcessingRuns, canonical source snapshots/images, LearningUnit versions and lineage, semantic StudyPlan versions, run-scoped assessments, and agent execution/output provenance. Book readiness verifies the canonical snapshot payload digest separately from the raw source-file SHA-256 and archive identity. Complete candidates publish through expected-predecessor CAS only after exact artifact selection; incomplete, failed, and losing candidates do not replace the current pointer. The migration head is `lp013`. RPR-00–10 and RPT-01–09 are verified by the focused and isolated database evidence below. No overall B1–B6 gate is claimed passed; the broader source-fidelity, structure, usability, and human-review gates remain separately qualified.
+
+### Phase 1 live completion inventory
+
+| ID | Requirement source | Acceptance condition | Status | Evidence / next action |
+|---|---|---|---|---|
+| B1-P1-01 | ORIGINAL_REQUIREMENT | Pydantic domain models represent immutable Book revisions, typed semantic hierarchy, source lineage/dispositions, mappings, unsupported content, and a separate immutable BookReadinessAssessment. | VERIFIED | `BookRevision` no longer embeds readiness; the separate assessment owns readiness/report diagnostics. Domain, pure validator, repository, idempotency, and plan-only-change tests pass in the focused 360-test population. |
+| B1-P1-02 | EXISTING_DECISION / DERIVED_REQUIREMENT | LP ORM metadata and forward Alembic migration match the revisioned hierarchy, exclude retired Book mappings, and fail closed if legacy Book child rows exist. | VERIFIED | Retired child/integrity ORM mappings are absent; SQLite `lp001`–`lp013` chain and ORM metadata tests pass; the dedicated isolated PostgreSQL migration database upgraded `lp012` to `lp013` and read-only catalog verification confirmed run/current-pointer/unit-version, assessment/agent tuple, semantic-ID, and retention constraints. |
+| B1-P1-03 | ORIGINAL_REQUIREMENT | Source, Book, and LearningUnit/StudyPlan are separate; structure/mapping/content invariants have executable tests. | VERIFIED | Revisioned domain, assembly, round-trip persistence, StudyPlan-only assessment, source-disposition, asset, and readiness tests pass in focused suites. Full reprocessing history is separately tracked in RPR. |
+| B1-P1-04 | ORIGINAL_REQUIREMENT | Curator, Reviewer, agent jobs, and outputs use revision-specific structure/source locations; jobs pin and validate the full readiness tuple. | VERIFIED | Reviewer/reporting, agent/API, exact tuple worker validation, rollback, and output-preservation suites pass; the isolated PostgreSQL poller/CAS population passes 14 tests. Run/output provenance is also verified under RPR-10/RPT-08. |
+| B1-P1-05 | DERIVED_REQUIREMENT | Deterministic Book identity/fingerprint includes source and LearningUnit mapping inputs; save/load/idempotency behavior is tested without including StudyPlan identity. | VERIFIED | Assembler deterministic fingerprint tests cover same/equivalent inputs and changed mapping inputs; repository tests cover normalized round-trip and idempotent fingerprint reuse. StudyPlan-only invalidation is tracked independently in B1-P1-09. |
+| B1-P1-06 | DERIVED_REQUIREMENT | Structural candidate decisions explicitly identify their materialized node, and unresolved/rejected candidates cannot masquerade as resolved hierarchy. | VERIFIED | Domain/assembler tests cover required/valid/invalid resolution links and unresolved-boundary placement; repository round-trip and lp011 composite FK are verified. |
+| B1-P1-07 | ORIGINAL_REQUIREMENT | StudyPlan replacement creates an immutable version, preserves prior rows, and explicitly selects one current version without mutating/deleting history. | VERIFIED | Semantic-fingerprint reuse, exact per-run plan selection, changed-membership versioning, and historical child/reference retention pass repository, persister, and run-selection tests in the 136-test integrated focused population. |
+| B1-P1-08 | ORIGINAL_REQUIREMENT | BookReadinessAssessment is immutable and keyed by exact run, BookRevision, StudyPlan version, unit-set digest, and readiness-rules version; it owns readiness/report diagnostics. | VERIFIED | `lp013` run-scoped assessment key/FKs and immutable repository behavior pass; cross-run stale READY rejection and canonical-vs-raw digest integrity/matching tests pass in the integrated focused populations. |
+| B1-P1-09 | ORIGINAL_REQUIREMENT | A StudyPlan-only change creates/reuses an assessment without creating a BookRevision; exact matching tuples are idempotent and prior READY assessments are never reused for another version/digest. | VERIFIED | SQLite persistence test proves changed plan version creates a new BLOCKED assessment without a new BookRevision, the old assessment remains unchanged, and the same tuple reuses its assessment/job. Cross-run re-evaluation is RPR-05–07. |
+| B1-P1-10 | ORIGINAL_REQUIREMENT | AgentProcess pins `(processing_run_id, book_revision_id, study_plan_version_id, readiness_assessment_id)` and enqueue/worker reject missing, mismatched, non-current, or non-READY tuples. | VERIFIED | Run plus exact artifact tuple is checked at enqueue/worker start; isolated poller/server tests pass, and SQLite agent execution preservation verifies distinct executions retain outputs/progress/completion. |
+| B1-P1-11 | DERIVED_REQUIREMENT | Forward migration adds immutable assessment/version storage and exact agent tuple constraints without guessing legacy job identities. | VERIFIED | SQLite migration chain through `lp013`, fail-closed preflight, legacy-row retention, and dedicated isolated PostgreSQL `lp012`→`lp013` catalog qualification all pass. |
+| B1-P5-01 | DERIVED_REQUIREMENT | Pure assessment validation requires complete eligible LearningUnit coverage and exact StudyPlan unit-set equality without mutating BookRevision. | VERIFIED | Pure validator produces a separate assessment; complete inventory, duplicate-preserving digest, missing-plan, mapping, source, and asset cases pass focused tests. |
+
+### Readiness-assessment contract audit and risk controls
+
+The owner selected **separate immutable readiness assessments**: `BookRevision` remains the semantic Book artifact; a StudyPlan-only change creates a new assessment, never a new BookRevision. The initial key `(book_revision_id, study_plan_version_id, unit_set_digest, rules_version)` is extended by the append-only reprocessing decision to `(processing_run_id, book_revision_id, study_plan_version_id, unit_set_digest, rules_version)`, because an identical revision/plan pair in a new run must receive a fresh assessment. New agent jobs pin `(processing_run_id, book_revision_id, study_plan_version_id, readiness_assessment_id)` and reject stale tuples.
+
+| Risk | Existing condition | Required control / acceptance evidence |
+|---|---|---|
+| StudyPlan history loss | `DocumentPersister._persist_outputs()` and unit-stage reprocessing call destructive document/unit deletes; StudyPlan replacement also mutates `is_current`. | Stage all artifacts under an immutable ProcessingRun and select the current StudyPlan through the published-run artifact pointer. No reprocessing path may delete plan children or update an historical plan row. |
+| Reused child IDs across versions | Lesson/Milestone/Checkpoint domain IDs can repeat while storage row IDs are global; these relationships must remain queryable. | Retain version-scoped `plan_item_id` and distinct storage IDs; additionally pin logical LearningUnit identity and exact version from each historical lesson. Keep the existing same-child-ID test and add cross-run FK tests. |
+| Stale READY reuse | Existing assessment key excludes ProcessingRun, so identical BookRevision/StudyPlan/digest/rules can reuse old READY across full reprocessing. | Add `processing_run_id` to assessment identity and require the current published run at enqueue/worker; a new run always gets a new assessment even when semantic artifacts are reused. |
+| Duplicate assessments under concurrency | Assessment storage has a unique key but no run identity or full publication arbitration. | Enforce unique `(processing_run_id, book_revision_id, study_plan_version_id, unit_set_digest, rules_version)` keys and serialize same-document run sequence/publication; test race recovery and single winner. |
+| Stale jobs after plan replacement | Jobs pin the three artifact IDs but not the ProcessingRun; outputs are revision/node-scoped and can be deleted/replaced for another execution. | Pin run plus exact artifact tuple; preserve execution/output rows and make output writes idempotent only within one agent execution. |
+| Unsafe legacy job migration | Existing agent rows have no ProcessingRun ID; old assessments likewise have no run identity. | Preserve legacy rows unchanged with null run provenance; they cannot authorize work in a new run. New migration preflights inconsistent references and never fabricates lineage or deletes jobs. |
+| Missing StudyPlan identity | A non-ready assessment may exist without a StudyPlan. | Keep nullable StudyPlan identity only for non-READY assessments, but require a ProcessingRun ID for all newly created assessments and never enqueue a no-plan assessment. |
+
+### Authorized full-reprocessing append-only extension — scoped implementation complete
+
+The owner requires full and targeted document reprocessing to create new history rather than rewrite it. Contract, schema/FK, migration, retention, and publication design is recorded in `docs/chatgpt/designs/canonical-book-domain-and-assembly-architecture.md` §13.9–13.11. The `lp013` migration, run/lineage repositories, complete and targeted persistence paths, Book readiness, agent provenance, and pagewise archive identity are implemented and qualified at scoped levels. The earlier recommendation to clarify this lifecycle is superseded by the owner's explicit retain-history decision. The default-suite render-pin failure is unrelated to these criteria and remains explicitly recorded as a residual baseline failure.
+
+| ID | Requirement source | Atomic acceptance condition | Status | Evidence / next action |
+|---|---|---|---|---|
+| RPR-00 | ORIGINAL_REQUIREMENT | Inspect document/run, BookRevision, StudyPlan, LearningUnit, readiness, agent-output, FK, transaction, and reprocessing contracts; record schema, migration, retention, and concurrency design before implementation. | VERIFIED | Contract review and selected run/snapshot/identity/version/lineage/published-pointer design are recorded in architecture §13.9–13.11; implementation evidence is below. |
+| RPR-01 | ORIGINAL_REQUIREMENT | Every full or targeted document reprocessing operation has a new immutable ProcessingRun identity distinct from mutable queue/retry state. | VERIFIED | `lp013`, queue/run association, retry identity, direct runs, partition runs, and append-only persistence tests pass; operational retries reuse their run while a new reprocess operation receives a new identity. |
+| RPR-02 | ORIGINAL_REQUIREMENT | All historical StudyPlan versions and their original logical LearningUnit references survive reprocessing unchanged. | VERIFIED | Full rerun, membership-change, pagewise rerun, semantic plan version, and historical-selection tests preserve prior plan and child references. |
+| RPR-03 | ORIGINAL_REQUIREMENT | Historical LearningUnit identities/versions remain queryable; unchanged/replaced/split/merged/removed/created transitions have explicit lineage, never title/order-only continuity. | VERIFIED | Pure lineage tests cover all specified relations and unresolved cases; run-version persistence/retrieval, exact replay, conflict rejection, and pagewise source-anchor lineage pass. |
+| RPR-04 | ORIGINAL_REQUIREMENT | Reprocessing reuses a StudyPlan version only for an identical semantic fingerprint; content, membership, or semantic-order change creates a new version. | VERIFIED | StudyPlan semantic fingerprint/reuse and changed-membership persistence regressions pass; historical versions remain immutable and run-selected. |
+| RPR-05 | ORIGINAL_REQUIREMENT | Historical assessments remain immutable and retain run, BookRevision, StudyPlan version, unit-set digest, and rules identity. | VERIFIED | `lp013` exact run/revision/plan/digest/rules identity, retention FKs, and assessment immutability pass SQLite and PostgreSQL migration/catalog qualification. |
+| RPR-06 | ORIGINAL_REQUIREMENT | A historical READY assessment cannot authorize any different processing run, even if BookRevision and StudyPlan version are reused. | VERIFIED | Same revision/plan across two run IDs creates distinct assessments; stale run tuple is rejected by current-pointer/enqueue/worker validation tests. |
+| RPR-07 | ORIGINAL_REQUIREMENT | Readiness is reevaluated for the exact new run’s selected BookRevision and StudyPlan version before publication/authorization. | VERIFIED | New pagewise runs publish successfully only after exact snapshot, raw digest/archive, BookRevision, plan, and readiness selection; canonical snapshot integrity is checked independently. |
+| RPR-08 | ORIGINAL_REQUIREMENT | Historical StudyPlans, LearningUnits, Book mappings, assessments, and agent executions remain referentially valid/queryable when units are no longer current. | VERIFIED | `lp013` RESTRICT/composite FK migration tests, two-run unit/plan retrieval, changed membership, and agent-output preservation tests pass. |
+| RPR-09 | ORIGINAL_REQUIREMENT | Current-run/version selection and publication are explicit and atomic; failed or losing concurrent runs cannot expose partial state, roll back a newer publication, or publish duplicates. | VERIFIED | SQLite failure/stale candidate and pointer-preservation regressions pass; isolated PostgreSQL concurrent CAS test has exactly one published winner and a retained superseded loser. |
+| RPR-10 | ORIGINAL_REQUIREMENT | Historical agent executions, outputs, progress, completion, and all pinned artifact identities remain preserved across reprocessing. | VERIFIED | Agent execution preservation tests retain outputs/progress/completion across executions; exact run/artifact tuple validation and isolated PostgreSQL poller tests pass. |
+
+| Test ID | Atomic test acceptance condition | Status | Evidence / next action |
+|---|---|---|---|
+| RPT-01 | Full reprocessing with unchanged units preserves logical IDs, creates run-scoped immutable versions/lineage, and reuses an identical StudyPlan version without reusing a prior assessment. | VERIFIED | Full persister/pagewise rerun and run-scoped readiness tests pass; each run retains its own immutable versions and receives a fresh assessment. |
+| RPT-02 | Changed LearningUnit membership creates explicit new/removed identities and a new StudyPlan version while preserving prior references. | VERIFIED | `test_unit_membership_change_versions_new_plan_and_retains_old_selection` verifies exact new-run identity selection and retained prior plan/unit references. |
+| RPT-03 | Replacement, split, merge, and removal produce explicit evidence-backed lineage; title/order-only coincidence never establishes continuity. | VERIFIED | `test_learning_unit_lineage.py` covers explicit replacement/split/merge/removal/created/unchanged and unresolved/title-order cases; repository tests round-trip run lineage. |
+| RPT-04 | Historical StudyPlan versions, child rows, source/unit references, and readiness assessments can be retrieved unchanged by exact IDs/run. | VERIFIED | Run-scoped LearningUnit/plan repositories and the full-rerun/membership tests retrieve exact historical run versions unchanged. |
+| RPT-05 | A prior READY assessment is rejected for a new ProcessingRun even when BookRevision, StudyPlanVersion, unit digest, and rules are otherwise identical. | VERIFIED | `test_same_revision_and_plan_are_run_scoped_and_stale_ready_run_is_rejected` verifies distinct assessment identity and stale worker rejection. |
+| RPT-06 | Failed/incomplete reprocessing leaves the prior published run and every current artifact pointer unchanged. | VERIFIED | Persistence failure, direct-service failure, incomplete candidate, stale pagewise candidate, and missing-archive tests preserve the current pointer. |
+| RPT-07 | Concurrent same-document processing has one publication winner; losing/duplicate publication cannot duplicate or roll back current state. | VERIFIED | `tests/server/test_processing_run_concurrency.py` passes on isolated `book_redesign_agent_test`: one CAS winner; loser remains superseded. |
+| RPT-08 | Historical FKs remain valid across unit replacement and agent execution/output/progress/completion rows retain their exact run/artifact provenance. | VERIFIED | SQLite `lp013` FK/retention tests, repository run-selection tests, and agent execution preservation population pass; PostgreSQL catalog confirms retention constraints. |
+| RPT-09 | Targeted stage reprocessing appends run-scoped outputs and cannot delete/replace historical LearningUnit, StudyPlan, assessment, Book mapping, or agent artifacts. | VERIFIED | `test_stage_reprocess.py` and targeted persister regressions pass; incomplete targeted runs fail closed and do not publish. |
+
 
 ## 3. Phase plan
 
@@ -61,30 +128,34 @@ Acceptance:
 **Purpose:** Approve target domain shape before changing implementation.
 
 Tasks:
-1. Define source-document, canonical-book, and learning/study-plan boundaries.
-2. Choose explicit hierarchy representation: structural-node model or typed hierarchy entities.
-3. Define source page, source node, content block, source location, asset reference, and content lineage contracts.
-4. Define source-node disposition and complete partition rules.
-5. Define structural candidate/evidence/confidence/status contract.
-6. Define learning-unit mapping contract and mapping statuses.
-7. Define readiness/lifecycle dimensions and revision manifest.
-8. Define stable structural identity and reassembly behavior.
-9. Define unknown content-item behavior.
+- [x] Define source-document, canonical-book, and learning/study-plan boundaries.
+- [x] Choose the explicit structural-node hierarchy model.
+- [x] Define source page, source node, content block, source location, asset reference, and content lineage contracts.
+- [x] Define source-node disposition and complete partition rules.
+- [x] Define structural candidate/evidence/confidence/status contract.
+- [x] Define learning-unit mapping contract and mapping statuses.
+- [x] Define readiness/lifecycle dimensions and revision manifest.
+- [x] Define stable structural identity and reassembly behavior.
+- [x] Define unknown content-item behavior.
 
 Acceptance:
-- [ ] Domain model can represent parts, chapters, sections, subsections, topics, appendices, and review sections.
-- [ ] Physical pages are independent of semantic hierarchy.
-- [ ] Study-plan lessons do not define book identity.
-- [ ] Every source node has one primary disposition.
-- [ ] Ambiguity is represented, not hidden.
-- [ ] Content types and asset references are explicit.
-- [ ] Lifecycle/provenance/revision contracts are approved.
-- [ ] Consumer impact and migration strategy are documented.
-- [ ] Owner approval is obtained before implementation.
+- [x] Domain model can represent parts, chapters, sections, subsections, topics, appendices, and review sections.
+- [x] Physical pages are independent of semantic hierarchy.
+- [x] Study-plan lessons do not define book identity.
+- [x] Every source node has one primary disposition.
+- [x] Ambiguity is represented, not hidden.
+- [x] Content types and asset references are explicit.
+- [x] Lifecycle/provenance/revision contracts are approved.
+- [x] Consumer impact and migration strategy are documented.
+- [x] Owner approval is obtained before implementation.
+
+**Phase 1 evidence:** The selected contract and owner scope are recorded in architecture §13.1–13.8; schema, migration, consumer, and retention effects are in §13.3 and §13.7–13.11. Domain/disposition/mapping/candidate/content tests are listed under B1-P1-01–06 and B1-P5-01. Implementation acceptance and append-only evidence are cross-referenced in architecture §13.8 and RPR-00–10/RPT-01–09 below. The owner authorization precedes the implementation in §13.1 and the controlling decision/review record. The overall B1–B6 gates remain unclaimed separately.
 
 ### Phase 2 — Structural analysis and semantic assembly
 
 **Purpose:** Replace page-first heuristics as the authoritative structure source.
+
+This phase qualifies the optional semantic **Book projection** only. It does not classify every `CanonicalDocument` as a book or authorize a generic resource type, resource aggregate, or non-Book readiness model. A resource without a defensible book-like hierarchy must remain source-faithful and usable outside Book-specific structure; absence of a TOC alone is not a reason to block processing or to synthesize chapters.
 
 Tasks:
 1. Produce structural candidates from TOC, headings, numbering, typography/layout, and context.
@@ -106,6 +177,37 @@ Acceptance:
 - [ ] Ambiguous unit mappings remain unresolved.
 - [ ] Assembly is deterministic on fixed inputs/configuration.
 - [ ] Adversarial fixtures cover missing TOC, false headings, multiple headings/page, cross-page sections, short lessons, and partial unit coverage.
+
+#### Phase 2 live completion inventory
+
+The following inventory decomposes the owner-approved Phase 2 scope and the additional acceptance details supplied on 2026-12-02. `ORIGINAL_REQUIREMENT` items come from this plan and the user's Phase 2 direction; `DERIVED_REQUIREMENT` items are needed to prove those conditions.
+
+| ID | Requirement source | Atomic acceptance condition | Status | Evidence / next action |
+|---|---|---|---|---|
+| P2-01 | ORIGINAL_REQUIREMENT | Structural analysis emits evidence-backed candidates before final hierarchy materialization, with applicable identity, level, source/page anchors, heading, numbering, layout, TOC, context, confidence, conflicts, and decision fields. | VERIFIED | Candidate discovery/resolution and source-disposition preflight execute before `_StructureDraft` construction; candidate evidence/status fields and page anchors are exercised in `tests/unit/test_book_structure_phase2.py`; the final focused population passes 70 tests with one explicit blocked-case xfail. |
+| P2-02 | ORIGINAL_REQUIREMENT | Candidate contract supports `ACCEPTED`, `REJECTED`, `INFERRED`, and `UNRESOLVED`; classification uses combined evidence and keyword matching alone cannot make structure authoritative. | VERIFIED | `test_keyword_only_heading_is_inferred_and_never_materializes_chapter`, the exact-TOC/numbering and conflict tests, and `test_empty_heading_is_rejected_without_discarding_its_source_content` exercise all four statuses; focused population passes. |
+| P2-03 | ORIGINAL_REQUIREMENT | Multiple headings on a page, cross-page sections, and a page that ends one section and begins another preserve source order and ownership. | VERIFIED | `tests/unit/test_book_assembler_boundaries.py::test_multiple_headings_on_one_page_and_cross_page_content_build_nested_hierarchy` now supplies an exact source-node TOC anchor plus explicit hierarchical numbering; the multi-page hierarchy/source-order assertions pass. |
+| P2-04 | ORIGINAL_REQUIREMENT | Missing/unreliable heading levels and numbered/unnumbered headings are represented deterministically without inferring unsupported hierarchy. | VERIFIED | `test_missing_level_repeated_margin_text_and_typed_furniture_stay_non_authoritative`, the numbered multi-heading fixture, and relative-layout corroboration exercise missing, numbered, and unnumbered evidence; no weak heading-only candidate materializes. |
+| P2-05 | ORIGINAL_REQUIREMENT | Hierarchy supports parts/nested sections, introductory material, appendices, glossary, index, references, and exercises without forcing physical-page semantics; PART semantic identity does not require numeric heading depth. | BLOCKED | Design contract now distinguishes PART type from numeric level, specifies BOOK/PART/CHAPTER relationships and sibling ordering, permits books without PART, excludes PART from non-book resources, and lists nested-PART/direct-content questions as unresolved. Front/back, nested-section, and exercise-preservation tests pass. Strict xfail `test_exact_toc_part_heading_materializes_without_a_numeric_heading_level` remains and reproduces the `AssertionError`; production fix requires explicit authorization. |
+| P2-06 | ORIGINAL_REQUIREMENT | TOC disagreement and inconsistent typography are retained as conflicting evidence and cannot silently override stronger or contradictory source evidence. | VERIFIED | `test_toc_disagreement_and_same_level_typography_conflict_remain_unresolved` asserts retained TOC/layout conflicts and unresolved decisions; the focused population passes. |
+| P2-07 | ORIGINAL_REQUIREMENT | Publisher headers, footers, and page furniture cannot become authoritative semantic headings without evidence; disposition remains explicit. | VERIFIED | `test_missing_level_repeated_margin_text_and_typed_furniture_stay_non_authoritative` verifies repeated edge text remains unresolved and typed headers/footers receive explicit `NON_CONTENT` dispositions. |
+| P2-08 | ORIGINAL_REQUIREMENT | Page grouping is never treated as proof of semantic ownership; any display fallback is explicitly inferred/degraded and cannot establish learning readiness. | VERIFIED | `test_page_buckets_are_inferred_presentation_only_and_readiness_stays_blocked` verifies only `UNSTRUCTURED_CONTENT` page presentation, inferred evidence, unresolved ownerless dispositions, and blocked/degraded readiness. |
+| P2-09 | ORIGINAL_REQUIREMENT | A complete source-node disposition inventory is classified and validated before final tree/content assembly. | VERIFIED | `_preflight_source_inventory()` validates the full canonical source set before `_StructureDraft` creation; `test_source_inventory_preflight_rejects_duplicate_missing_foreign_and_unexplained_exclusion` verifies cardinality and exclusion failures, with post-assembly model checks retained. |
+| P2-10 | DERIVED_REQUIREMENT | Coverage validation detects missing, duplicate, overlapping, orphaned, invalid, unexplained-exclusion, and unresolved source assignments. | VERIFIED | `tests/unit/test_book_domain_models.py` now has direct missing/duplicate/foreign/invalid-owner/shared-owner/exclusion/alias/unresolved mutation coverage; the file passes 23 tests. P2-09 separately tracks validating the inventory before hierarchy materialization. |
+| P2-11 | ORIGINAL_REQUIREMENT | A one-node LearningUnit is accepted when source ownership is unambiguous. | VERIFIED | `tests/unit/test_book_assembler_boundaries.py::test_one_node_mapping_is_source_evidenced_and_revision_is_not_learning_ready` passes. |
+| P2-12 | ORIGINAL_REQUIREMENT | A distinct post-candidate reconciliation pass accounts for every source element, detects missing/duplicate/overlap/orphan/invalid/excluded/unresolved assignments, preserves legitimate standalone/non-content material, and never promotes ambiguous mappings to satisfy cardinality. | BLOCKED | Architecture now defines the required pass and exact acceptance cases. Existing partial-unit test proves residual preservation and non-authoritative mapping only; no production post-candidate reconciliation/cardinality pass exists. Production implementation and corresponding test changes are prohibited by current authorization; next action is explicit owner authorization. |
+| P2-13 | ORIGINAL_REQUIREMENT | LearningUnit mapping records identity, structure/content reference, method, evidence, confidence, status, alternatives, and findings; order-only mapping is never authoritative. | VERIFIED | Domain and readiness validators enforce explicit targets/status/evidence and reject order-only eligibility; assembler ambiguity/order-only regression passes. |
+| P2-14 | DERIVED_REQUIREMENT | Hierarchy and revision identity are deterministic for fixed source and configuration. | VERIFIED | `tests/unit/test_book_assembler_boundaries.py::test_fingerprint_and_logical_keys_are_deterministic_for_same_bound_input` verifies stable fingerprints, logical keys, and IDs. |
+| P2-15 | ORIGINAL_REQUIREMENT | Deterministic fixtures cover missing TOC, false headings, multiple headings/page, cross-page sections, short lessons, and partial unit coverage. | VERIFIED | `tests/unit/test_book_structure_phase2.py` provides deterministic synthetic source IDs and explicit oracles for missing-TOC/false-heading, multi-heading/cross-page, one-node/short, and partial-unit cases; the final focused population has 70 passes and the explicit P2-05 xfail. |
+| P2-16 | ORIGINAL_REQUIREMENT | Unsupported content is preserved as an explicit typed payload and disposition, never silently dropped during structural assembly. | VERIFIED | The corrected owner-anchored `test_lined_field_group_is_explicitly_preserved_as_unknown_content`, `test_every_canonical_node_gets_one_explicit_disposition_and_payload_lineage`, and unknown-payload round-trip tests verify typed payload and disposition conservation. |
+| P2-17 | ORIGINAL_REQUIREMENT | Design documentation distinguishes learning-resource identity, source-document structure, optional Book structure, learning-unit/StudyPlan structure, and readiness; it records current model boundaries without inventing a classifier or schema. | VERIFIED | Architecture §14.1 maps these concepts to inspected models and explicitly records that a generic resource identity/type is not currently modeled. |
+| P2-18 | ORIGINAL_REQUIREMENT | Design documentation treats TOC as optional evidence and specifies no-TOC, incomplete-TOC, disagreement, unnumbered/inconsistently formatted headings, and independent/flat material behavior without requiring book structure for resource utility. | VERIFIED | Architecture §14.2 documents each case and says uncertain content stays preserved; this is a design-contract verification, not new production behavior. |
+| P2-19 | ORIGINAL_REQUIREMENT | Design documentation separates semantic PART type from numeric heading depth and records parent/child, ordering, no-parts/non-book behavior, the strict-xfail defect, and unresolved PART choices. | VERIFIED | Architecture §14.3 records the intended contract, exact strict xfail, direct-chapter/no-part behavior, and owner questions for nested PARTs/direct content. P2-05 production status remains BLOCKED. |
+| P2-20 | ORIGINAL_REQUIREMENT | Design documentation specifies a separate post-candidate residual reconciliation pass, explicit source dispositions, conservation/cardinality findings, standalone content, and non-authoritative unresolved mappings. | VERIFIED | Architecture §14.4 defines the pass and required detection/acceptance cases; P2-12 production status remains BLOCKED. |
+| P2-21 | ORIGINAL_REQUIREMENT | Design/review records classify current impacts to resource classification, assembly, mapping, persistence, and readiness, and preserve owner decisions required before any model/schema implementation. | VERIFIED | Architecture §14.1 and §14.5 and review §13 document existing model/pipeline/persistence facts and unresolved resource identity, routing, and general-readiness decisions. |
+| P2-22 | ORIGINAL_REQUIREMENT | Required diversity/optional-TOC/PART/residual tests and the current documentation-only authorization boundary are explicit; no later-phase or production gate is implicitly authorized. | VERIFIED | Architecture §14.6 and review §13 enumerate future qualification and explicitly prohibit source/model/ORM/migration changes in this documentation scope. |
+
+**Phase 2 checkpoint:** Of the 16 production/behavior criteria P2-01–P2-16, 14 are VERIFIED and P2-05/P2-12 remain BLOCKED. The six additional architecture-documentation criteria P2-17–P2-22 are VERIFIED as documentation deliverables only. Thus 20/22 inventory criteria are verified, but the Phase 2 implementation remains PARTIAL; documentation completion does not close either production blocker. The working tree includes candidate/preflight implementation edits made before this documentation-only task; no production code was changed. Focused test evidence remains in validation plan §8.4 and this documentation checkpoint in §8.5.
 
 ### Phase 3 — Typed content preservation and asset references
 

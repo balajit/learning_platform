@@ -3,7 +3,19 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, String, Text, func, text
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    ForeignKeyConstraint,
+    Index,
+    Integer,
+    String,
+    Text,
+    func,
+    text,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from learning_platform.infrastructure.persistence.models.base import Base, JsonType
@@ -19,9 +31,22 @@ class DocumentProcessRow(Base):
             postgresql_where=text("status IN ('pending','processing')"),
             sqlite_where=text("status IN ('pending','processing')"),
         ),
+        CheckConstraint(
+            "(processing_run_id IS NULL AND document_id IS NULL) OR "
+            "(processing_run_id IS NOT NULL AND document_id IS NOT NULL)",
+            name="ck_lp_document_process_run_document_pair",
+        ),
+        ForeignKeyConstraint(
+            ["document_id", "processing_run_id"],
+            ["lp_document_processing_run.document_id", "lp_document_processing_run.id"],
+            name="fk_lp_document_process_run_document",
+            ondelete="RESTRICT",
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    document_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True, index=True)
+    processing_run_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True, index=True)
     source: Mapped[str] = mapped_column(String(512), nullable=False)
     abs_path: Mapped[str] = mapped_column(String(1024), nullable=False)
     source_type: Mapped[str | None] = mapped_column(String(16), nullable=True, default=None)

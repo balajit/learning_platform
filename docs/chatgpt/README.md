@@ -19,6 +19,7 @@ implementation/ requirements and coding-agent handoffs
 - `reviews/equation-handling-commit-review-8259bdc-20261130.md` — adversarial review of commit 8259bdc; EQ-R20–EQ-R23 and closure disposition
 - `reviews/equation-handling-final-residual-qualification-20261130.md` — final EQ-R13–EQ-R23 remediation, exact-commit qualification, sibling evidence, and remaining M6 reproducibility blocker
 - `reviews/book-creation-adversarial-review-20261202.md` — adversarial review of book processing, assembly, domain shape, persistence, lifecycle, and readiness.
-- `designs/canonical-book-domain-and-assembly-architecture.md` — proposed source/book/learning domain separation, structural and mapping contracts, provenance, lifecycle, and target architecture.
+- `designs/canonical-book-domain-and-assembly-architecture.md` — selected Phase 1 revisioned semantic Book contract, source disposition, typed content/assets, mappings, readiness, identity, migration, and consumer design; implementation is in progress.
 - `implementation/book-creation-remediation-plan.md` — phased coding-agent remediation proposal with scope boundaries and acceptance criteria; not implementation authorization.
 - `validation/book-creation-validation-plan.md` — proposed source fidelity, structure, mapping, content, asset, persistence, concurrency, and readiness qualification plan.
+- `validation/book-creation-phase0-current-head-inventory-20261201.md` — current-HEAD read-only path trace, finding dispositions, test baseline, consumer/persistence impact, and owner decisions required before consequential implementation.

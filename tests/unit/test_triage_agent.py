@@ -105,8 +105,11 @@ async def test_triage_agent_returns_pass_when_all_rules_satisfied() -> None:
         _table("sections", 10),
         _table("courses", 2),
         _table("units", 4),
-        _table("lp_book_lesson", 6),
-        _table("lp_book_page", 7),
+        _table("lp_book_revision", 1),
+        _table("lp_book_structure_node", 1),
+        _table("lp_book_content_block", 1),
+        _table("lp_book_source_disposition", 1),
+        _table("lp_book_learning_unit_mapping", 1),
     ]
     page = _page(report_id="r1", scope=scope, tables=tables, missing=[])
     provider = StubProvider(pages=[page], missing=[])
@@ -126,8 +129,11 @@ async def test_triage_agent_returns_fail_for_error_findings() -> None:
         _table("lp_documents", 8),
         _table("sections", 10),
         _table("lessons", 5),
-        _table("lp_book_lesson", 5),
-        _table("lp_book_page", 4),
+        _table("lp_book_revision", 5),
+        _table("lp_book_structure_node", 5),
+        _table("lp_book_content_block", 5),
+        _table("lp_book_source_disposition", 5),
+        _table("lp_book_learning_unit_mapping", 4),
         TableReport(
             table_name="documents",
             row_count=0,
@@ -162,6 +168,34 @@ async def test_triage_agent_returns_fail_for_error_findings() -> None:
 
     assert result.verdict == "fail"
     assert result.stats.error_count >= 1
+
+
+def test_default_rules_reference_only_revisioned_book_relationships() -> None:
+    rules = build_default_rule_set().rules
+    referenced_tables = {
+        table_name
+        for rule in rules
+        for table_name in (
+            getattr(rule, "table_name", None),
+            getattr(rule, "driving_table", None),
+            getattr(rule, "dependent_table", None),
+        )
+        if table_name is not None
+    }
+
+    assert {
+        "lp_book_revision",
+        "lp_book_structure_node",
+        "lp_book_content_block",
+        "lp_book_source_disposition",
+        "lp_book_learning_unit_mapping",
+    }.issubset(referenced_tables)
+    assert not {
+        "lp_book_chapter",
+        "lp_book_lesson",
+        "lp_book_page",
+        "lp_book_item",
+    }.intersection(referenced_tables)
 
 
 async def test_triage_agent_merges_paginated_pages() -> None:

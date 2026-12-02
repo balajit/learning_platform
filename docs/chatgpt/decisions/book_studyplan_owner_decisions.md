@@ -150,3 +150,19 @@ This prevents direct repository callers from bypassing the invariant while prese
 - [Study Plan read route](../../../../src/learning_platform/api/routes/documents_read.py)
 - [LP Alembic configuration](../../../../alembic.lp.ini)
 - [Schema governance ADR](../../../adr/ADR-0002-persistence-and-schema-governance.md)
+
+## Owner direction addendum — Book redesign (2026-12-01)
+
+The owner authorizes redesigning the semantic Book domain, confirms one external platform consumer, authorizes the PostgreSQL Docker instance for server-test work, and states that legacy Book data does not need migration. StudyPlan remains an independent structure. The new Book domain must not use a physical page or StudyPlan lesson as Book identity; its target contract is recorded in [`../designs/canonical-book-domain-and-assembly-architecture.md` §13](../designs/canonical-book-domain-and-assembly-architecture.md).
+
+For Book learning readiness, order-only matching is diagnostic/display evidence at most and never authoritative or sufficient for readiness. This narrows the earlier warning-only fallback rule; the old decision remains historical evidence and continues to govern the prior Phase 5 result only.
+
+Server tests must use an isolated database in the authorized Docker instance. The populated `learning_platform_testing` database is not the Book redesign test target and was left untouched. No production/shared database migration, deployment, commit, or push is approved by this addendum.
+
+## Owner direction addendum — append-only full reprocessing (2026-12-01)
+
+This addendum supersedes §3's “plan history is a future feature” boundary and any prior permission to delete/reset StudyPlan, LearningUnit, or agent history during full reprocessing. Full reprocessing is append-only with respect to processing runs, LearningUnit identities/lineage, StudyPlan versions, readiness assessments, and agent executions. It creates a new immutable processing-run identity; it never deletes or mutates historical StudyPlan versions or assessments. Historical StudyPlan references retain their original LearningUnit identity/version, and replacement, split, merge, or removal must be represented by explicit lineage rather than order/title inference. A new StudyPlan version is required for content, membership, or semantically significant order changes.
+
+Readiness is reevaluated for the exact new current ProcessingRun, BookRevision, and StudyPlan version. Because semantic Book/StudyPlan artifacts may be reused across runs, include `processing_run_id` in new assessment identity in addition to the original revision, plan, unit-set digest, and rules fields. A historical READY assessment cannot authorize work for another run, revision, or plan. Historical assessments preserve their original run (where known), revision, plan version, unit-set digest, and rules identity; historical agent executions retain their pinned artifact identities. Historical records remain queryable and referentially valid after LearningUnits cease to be current. Current-run/version selection and publication must be explicit and atomic so failure or concurrency cannot expose partial state. Do not introduce cascade deletion or cleanup of historical learning artifacts as part of reprocessing.
+
+Required qualification covers unchanged and changed-unit reprocessing; explicit replacement/split/merge/removal lineage; historical StudyPlan and assessment retrieval; rejection of old READY tuples; failure rollback preserving the previous current version; concurrent reprocessing and duplicate-publication arbitration; and historical referential integrity. Inspect the existing contracts and document schema/FK, migration, retention, and concurrency design before implementation. This addendum authorizes the in-repository implementation and isolated forward migrations only; it does not authorize production/shared migration, deployment, commit, or push.

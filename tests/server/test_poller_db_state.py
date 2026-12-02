@@ -16,7 +16,7 @@ import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import text
@@ -25,7 +25,11 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 from learning_platform.config import get_settings
 from learning_platform.infrastructure.persistence.engine import create_engine
 from learning_platform.infrastructure.persistence.models import Base
-from learning_platform.infrastructure.persistence.models.book import BookChapterRow
+from learning_platform.infrastructure.persistence.models.book import BookRow
+from learning_platform.infrastructure.persistence.models.book_readiness_assessment import (
+    BookReadinessAssessmentRow,
+)
+from learning_platform.infrastructure.persistence.models.book_revision import BookRevisionRow
 from learning_platform.infrastructure.persistence.models.document import CanonicalDocumentRow
 from learning_platform.infrastructure.persistence.repositories.book_process import (
     BookProcessRepository,
@@ -80,6 +84,177 @@ async def clean_db(session_factory):
             await session.commit()
     except Exception:
         pass  # Silently skip if table doesn't exist (e.g. SQLite test DB)
+
+
+async def _persist_ready_assessment(
+    session, document_id: UUID, processing_run_id: UUID, snapshot_id: UUID
+) -> object:
+    from learning_platform.infrastructure.persistence.models.learning_unit import LearningUnitRow
+    from learning_platform.infrastructure.persistence.models.processing_run import (
+        LearningUnitIdentityRow,
+    )
+    from learning_platform.infrastructure.persistence.repositories.book import BookRepository
+    from learning_platform.infrastructure.persistence.repositories.book_readiness_assessment import (
+        BookReadinessAssessmentRepository,
+    )
+    from learning_platform.infrastructure.persistence.repositories.processing_run import (
+        ProcessingRunRepository,
+    )
+    from learning_platform.infrastructure.persistence.repositories.sequence import (
+        StudyPlanRepository,
+    )
+    from learning_platform.models.book import (
+        AssemblyStatus,
+        BookLearningUnitMapping,
+        BookRevision,
+        BookRevisionManifest,
+        BookSourceDisposition,
+        BookStructureNode,
+        BookStructureType,
+        BookValidationReport,
+        LearningMappingEvidence,
+        LearningMappingMethod,
+        LearningMappingStatus,
+        SourceDispositionType,
+    )
+    from learning_platform.models.learning_unit import LearningUnit, UnitType
+    from learning_platform.models.sequence import Lesson, StudyPlan
+    from learning_platform.services.book_revision_readiness import (
+        BOOK_READINESS_RULES_VERSION,
+        validate_book_revision_readiness,
+    )
+
+    book_id, unit_id, source_id = uuid4(), uuid4(), uuid4()
+    revision_id, report_id = uuid4(), uuid4()
+    revision_fingerprint = "a" * 64
+    unit = LearningUnit(
+        id=unit_id,
+        unit_type=UnitType.LESSON,
+        title="Server qualification lesson",
+        source_node_ids=[source_id],
+    )
+    session.add(
+        LearningUnitIdentityRow(id=unit_id, document_id=document_id)
+    )
+    await session.flush()
+    session.add(
+        LearningUnitRow(
+            id=unit_id,
+            document_id=document_id,
+            identity_id=unit_id,
+            processing_run_id=processing_run_id,
+            unit_type=unit.unit_type.value,
+            title=unit.title,
+            source_node_ids_json=[str(source_id)],
+        )
+    )
+    await session.flush()
+    plan = StudyPlan(lessons=[Lesson(unit_id=unit_id, title=unit.title)])
+    await StudyPlanRepository(session).save_plan(plan, document_id)
+    structure_key = "server-test:section"
+    root = BookStructureNode(
+        stable_key="server-test:book",
+        type=BookStructureType.BOOK,
+        title="Server Test Book",
+        order=0,
+        children=[
+            BookStructureNode(
+                stable_key=structure_key,
+                type=BookStructureType.SECTION,
+                title="Server Test Section",
+                order=0,
+                source_node_ids=[source_id],
+            )
+        ],
+    )
+    revision = BookRevision(
+        id=revision_id,
+        book_id=book_id,
+        revision_number=1,
+        revision_fingerprint=revision_fingerprint,
+        manifest=BookRevisionManifest(
+            source_document_id=document_id,
+            source_digest="b" * 64,
+            source_archive_id="server-test-archive",
+            canonical_source_node_ids=[source_id],
+            domain_schema_version="1",
+            structural_analyzer_version="1",
+            assembler_version="1",
+            mapping_version="1",
+            normalization_version="1",
+            content_transformation_version="1",
+            configuration_digest="c" * 64,
+            revision_fingerprint=revision_fingerprint,
+            learning_unit_mapping_digest="d" * 64,
+            eligible_learning_unit_ids=[unit_id],
+            validation_report_id=report_id,
+        ),
+        validation_report=BookValidationReport(id=report_id),
+        root=root,
+        source_dispositions=[
+            BookSourceDisposition(
+                source_node_id=source_id,
+                disposition=SourceDispositionType.INCLUDED,
+                owning_structure_keys=[structure_key],
+            )
+        ],
+        learning_unit_mappings=[
+            BookLearningUnitMapping(
+                learning_unit_id=unit_id,
+                structural_node_key=structure_key,
+                method=LearningMappingMethod.STRUCTURAL_EVIDENCE,
+                evidence=[LearningMappingEvidence(kind="source", reference=str(source_id))],
+                status=LearningMappingStatus.EXACT,
+            )
+        ],
+    )
+    saved_revision = await BookRepository(session).save_revision(revision)
+    await ProcessingRunRepository(session).select_artifact(
+        processing_run_id,
+        snapshot_id,
+        book_id=saved_revision.book_id,
+        book_revision_id=saved_revision.id,
+        study_plan_version_id=plan.id,
+    )
+    assessment = validate_book_revision_readiness(
+        saved_revision,
+        processing_run_id=processing_run_id,
+        study_plan_version_id=plan.id,
+        study_plan_unit_ids=[unit_id],
+        eligible_learning_unit_ids=[unit_id],
+        assembly_status=AssemblyStatus.ASSEMBLED,
+        rules_version=BOOK_READINESS_RULES_VERSION,
+    )
+    return await BookReadinessAssessmentRepository(session).save_assessment(assessment)
+
+
+async def _create_book_processing_run(session, document_id: UUID) -> tuple[UUID, UUID]:
+    from learning_platform.infrastructure.persistence.repositories.processing_run import (
+        ProcessingRunRepository,
+    )
+
+    required_artifacts = ["source_snapshot", "learning_units", "study_plan"]
+    run_repository = ProcessingRunRepository(session)
+    run = await run_repository.create_run(
+        document_id,
+        detail_json={
+            "pipeline_complete": True,
+            "pipeline_stage_outcome": {
+                "status": "complete",
+                "units_completed": True,
+                "required_artifacts": required_artifacts,
+                "artifact_outputs_persisted": required_artifacts,
+            },
+        },
+    )
+    snapshot = await run_repository.create_source_snapshot(
+        run.id,
+        source="synthetic server test source",
+        title="Server qualification source",
+        source_digest="b" * 64,
+        source_archive_id="server-test-archive",
+    )
+    return run.id, snapshot.id
 
 
 @pytest.mark.asyncio
@@ -412,21 +587,40 @@ async def test_book_process_completion_marks_document_process_completed(
                 nodes_json={},
             )
         )
+        await session.flush()
+        processing_run_id, snapshot_id = await _create_book_processing_run(session, doc_id)
 
         doc_repo = DocumentProcessRepository(session)
-        doc_proc = await doc_repo.create_entry(rel_path, abs_path)
+        doc_proc = await doc_repo.create_entry(
+            rel_path,
+            abs_path,
+            processing_run_id=processing_run_id,
+        )
         await doc_repo.mark_processing(doc_proc)
 
         book_repo = BookProcessRepository(session)
-        await book_repo.create_entry(str(doc_id), document_process_id=doc_proc.id)
+        await book_repo.create_entry(
+            doc_id,
+            document_process_id=doc_proc.id,
+            processing_run_id=processing_run_id,
+        )
         await session.commit()
 
         doc_process_id = doc_proc.id
 
     poller = BookProcessPoller(session_factory=session_factory)
+
+    async def _run_with_ready_revision(self, document_id, **kwargs):  # type: ignore[no-untyped-def]
+        return await _persist_ready_assessment(
+            self._session,
+            UUID(str(document_id)),
+            kwargs["processing_run_id"],
+            snapshot_id,
+        )
+
     with patch(
         "learning_platform.pipeline.book_pipeline.BookPipeline.run",
-        new=AsyncMock(return_value=SimpleNamespace()),
+        new=_run_with_ready_revision,
     ):
         await poller._process_pending()
 
@@ -437,9 +631,50 @@ async def test_book_process_completion_marks_document_process_completed(
         assert doc_proc.status == "completed"
 
         book_repo = BookProcessRepository(session)
-        book_proc = await book_repo.find_by_document_id(str(doc_id))
+        book_proc = await book_repo.find_by_document_id(doc_id)
         assert book_proc is not None
         assert book_proc.status == "completed"
+
+
+@pytest.mark.asyncio
+async def test_book_process_does_not_complete_document_without_ready_revision(
+    temp_upload_dir: Path,
+    session_factory,
+) -> None:
+    rel_path = "15/book-not-ready.pdf"
+    abs_path = str(temp_upload_dir / rel_path)
+    doc_id = uuid4()
+
+    async with session_factory() as session:
+        session.add(
+            CanonicalDocumentRow(
+                id=doc_id,
+                source=abs_path,
+                title="Book Not Ready",
+                metadata_json={},
+                nodes_json={},
+            )
+        )
+        doc_repo = DocumentProcessRepository(session)
+        doc_proc = await doc_repo.create_entry(rel_path, abs_path)
+        await doc_repo.mark_processing(doc_proc)
+        await BookProcessRepository(session).create_entry(
+            str(doc_id), document_process_id=doc_proc.id
+        )
+        await session.commit()
+        doc_process_id = doc_proc.id
+
+    poller = BookProcessPoller(session_factory=session_factory)
+    with patch(
+        "learning_platform.pipeline.book_pipeline.BookPipeline.run",
+        new=AsyncMock(return_value=SimpleNamespace()),
+    ):
+        await poller._process_pending()
+
+    async with session_factory() as session:
+        doc_proc = await DocumentProcessRepository(session).find_by_id(doc_process_id)
+        assert doc_proc is not None
+        assert doc_proc.status != "completed"
 
 
 @pytest.mark.asyncio
@@ -462,25 +697,32 @@ async def test_book_process_commits_pipeline_writes(
                 nodes_json={},
             )
         )
+        await session.flush()
+        processing_run_id, snapshot_id = await _create_book_processing_run(session, doc_id)
 
         doc_repo = DocumentProcessRepository(session)
-        doc_proc = await doc_repo.create_entry(rel_path, abs_path)
+        doc_proc = await doc_repo.create_entry(
+            rel_path,
+            abs_path,
+            processing_run_id=processing_run_id,
+        )
         await doc_repo.mark_processing(doc_proc)
 
         book_repo = BookProcessRepository(session)
-        await book_repo.create_entry(str(doc_id), document_process_id=doc_proc.id)
+        await book_repo.create_entry(
+            doc_id,
+            document_process_id=doc_proc.id,
+            processing_run_id=processing_run_id,
+        )
         await session.commit()
 
-    async def _run_with_db_write(self, document_id, *, document_process_id=None):  # type: ignore[no-untyped-def]
-        self._session.add(
-            BookChapterRow(
-                document_id=document_id,
-                title="Chapter 1",
-                order=0,
-            )
+    async def _run_with_db_write(self, document_id, **kwargs):  # type: ignore[no-untyped-def]
+        return await _persist_ready_assessment(
+            self._session,
+            UUID(str(document_id)),
+            kwargs["processing_run_id"],
+            snapshot_id,
         )
-        await self._session.flush()
-        return SimpleNamespace()
 
     poller = BookProcessPoller(session_factory=session_factory)
     with patch(
@@ -492,13 +734,25 @@ async def test_book_process_commits_pipeline_writes(
     async with session_factory() as session:
         from sqlalchemy import select
 
-        chapter_rows = (
+        revision_rows = (
             (
                 await session.execute(
-                    select(BookChapterRow).where(BookChapterRow.document_id == doc_id)
+                    select(BookRevisionRow)
+                    .join(BookRow, BookRow.id == BookRevisionRow.book_id)
+                    .where(BookRow.document_id == doc_id)
                 )
             )
             .scalars()
             .all()
         )
-        assert len(chapter_rows) == 1
+        assert len(revision_rows) == 1
+        assert revision_rows[0].is_current is True
+        assessments = (
+            await session.scalars(
+                select(BookReadinessAssessmentRow).where(
+                    BookReadinessAssessmentRow.book_revision_id == revision_rows[0].id
+                )
+            )
+        ).all()
+        assert len(assessments) == 1
+        assert assessments[0].learning_readiness == "ready"

@@ -25,11 +25,12 @@ from learning_platform.agents.reviewer_models import (
 )
 from learning_platform.capabilities.reviewer_render import ReviewerRenderService
 from learning_platform.capabilities.reviewer_render.pymupdf_verifier import PyMuPdfVerifier
+from learning_platform.capabilities.reviewer_render.service import ReviewerPageProjection
 from learning_platform.infrastructure.persistence.repositories.reviewer_run import (
     ReviewerPageResultRepository,
     ReviewerRunRepository,
 )
-from learning_platform.models.book import BookPage
+from learning_platform.models.book import BookRevision
 
 _LOG = logging.getLogger(__name__)
 
@@ -110,7 +111,7 @@ def _extract_json(text: str) -> dict[str, Any]:
 class _ReviewerWorkflowState(TypedDict, total=False):
     request: ReviewerDocumentReviewRequest
     resolved_doc: _LpDocumentRecord
-    canonical_pages: dict[int, BookPage]
+    canonical_pages: dict[int, ReviewerPageProjection]
     page_numbers: list[int]
     page_index: int
     slices: list[DocumentSlice]
@@ -136,7 +137,7 @@ class ReviewerAgent:
         llm: BaseChatModel | None = None,
         mcp_action_client: Any | None = None,
         document_lookup: Callable[[ReviewerDocumentReviewRequest], Awaitable[Any]] | None = None,
-        book_pages_lookup: Callable[[UUID], Awaitable[dict[int, BookPage]]] | None = None,
+        book_revision_lookup: Callable[[UUID], Awaitable[BookRevision | None]] | None = None,
         render_service: Any | None = None,
         verifier: Any | None = None,
         session_factory: async_sessionmaker[AsyncSession] | None = None,
@@ -149,7 +150,7 @@ class ReviewerAgent:
         self._chain: Any = None
         self._mcp_action_client = mcp_action_client
         self._document_lookup = document_lookup or self._default_document_lookup
-        self._book_pages_lookup = book_pages_lookup or self._default_book_pages_lookup
+        self._book_revision_lookup = book_revision_lookup or self._default_book_revision_lookup
         self._render_service = render_service or self._build_default_render_service()
         self._verifier = verifier or PyMuPdfVerifier()
         self._session_factory = session_factory
@@ -287,7 +288,12 @@ class ReviewerAgent:
                 if not resolved_doc.resolved_document_name or not resolved_doc.source_path:
                     raise ValueError("Document lookup returned invalid record")
 
-                canonical_pages = await self._book_pages_lookup(resolved_doc.lp_documents_id)
+                revision = await self._book_revision_lookup(resolved_doc.lp_documents_id)
+                canonical_pages = (
+                    self._render_service.project_revision_pages(revision)
+                    if revision is not None
+                    else {}
+                )
                 page_numbers = self._expand_page_ranges(request.page_ranges)
                 if len(page_numbers) > self._max_pages_per_request:
                     raise ValueError(
@@ -649,7 +655,7 @@ class ReviewerAgent:
         self,
         *,
         resolved_doc: _LpDocumentRecord,
-        canonical_page: BookPage | None,
+        canonical_page: ReviewerPageProjection | None,
         page_number: int,
     ) -> _SinglePageReviewResult:
         if canonical_page is None:
@@ -657,12 +663,13 @@ class ReviewerAgent:
                 page_review=PageReview(
                     page_number=page_number,
                     review_status="canonical_missing",
-                    review_error="Canonical BookPage not found for requested page",
+                    review_error="Canonical revision content not found for requested source page",
                 ),
                 page_slice=None,
                 canonical_pdf_bytes=None,
             )
 
+        canonical_source_context = canonical_page.source_context()
         try:
             canonical_artifacts = self._render_service.render_book_page(canonical_page)
         except Exception as exc:
@@ -671,6 +678,7 @@ class ReviewerAgent:
                     page_number=page_number,
                     review_status="canonical_render_error",
                     review_error=str(exc),
+                    metadata={"canonical_source_context": canonical_source_context},
                 ),
                 page_slice=None,
                 canonical_pdf_bytes=None,
@@ -693,6 +701,7 @@ class ReviewerAgent:
                     page_number=page_number,
                     review_status="source_page_error",
                     review_error=str(exc),
+                    metadata={"canonical_source_context": canonical_source_context},
                 ),
                 page_slice=None,
                 canonical_pdf_bytes=canonical_artifacts.pdf_bytes,
@@ -711,6 +720,7 @@ class ReviewerAgent:
                     review_error=str(exc),
                     verdict="needs_revision",
                     confidence=1.0,
+                    metadata={"canonical_source_context": canonical_source_context},
                 ),
                 page_slice=DocumentSlice(
                     lp_documents_id=resolved_doc.lp_documents_id,
@@ -749,6 +759,7 @@ class ReviewerAgent:
                         "Investigate canonical page rendering fidelity and missing content.",
                         "Verify book assembly and item serialization for this page.",
                     ],
+                    metadata={"canonical_source_context": canonical_source_context},
                 ),
                 page_slice=DocumentSlice(
                     lp_documents_id=resolved_doc.lp_documents_id,
@@ -784,6 +795,7 @@ class ReviewerAgent:
             page_review.metadata = {
                 **getattr(page_review, "metadata", {}),
                 "deterministic_verifier": verification.to_dict(),
+                "canonical_source_context": canonical_source_context,
             }
         except Exception as exc:
             return _SinglePageReviewResult(
@@ -791,6 +803,7 @@ class ReviewerAgent:
                     page_number=page_number,
                     review_status="llm_review_error",
                     review_error=str(exc),
+                    metadata={"canonical_source_context": canonical_source_context},
                 ),
                 page_slice=DocumentSlice(
                     lp_documents_id=resolved_doc.lp_documents_id,
@@ -1002,24 +1015,14 @@ class ReviewerAgent:
             source_path=source_path,
         )
 
-    async def _default_book_pages_lookup(self, lp_documents_id: UUID) -> dict[int, BookPage]:
+    async def _default_book_revision_lookup(self, lp_documents_id: UUID) -> BookRevision | None:
         from learning_platform.api.deps import get_session_factory
         from learning_platform.infrastructure.persistence.repositories.book import BookRepository
 
         session_factory = get_session_factory()
         async with session_factory() as session:
             book_repo = BookRepository(session)
-            book = await book_repo.find_by_document(lp_documents_id)
-
-        if book is None:
-            return {}
-
-        pages: dict[int, BookPage] = {}
-        for chapter in book.chapters:
-            for lesson in chapter.lessons:
-                for page in lesson.pages:
-                    pages[int(page.page_number)] = page
-        return pages
+            return await book_repo.find_current_revision_by_document(lp_documents_id)
 
 
 @dataclass(frozen=True)

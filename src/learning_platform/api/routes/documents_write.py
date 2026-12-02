@@ -143,20 +143,44 @@ async def _enqueue_agents_only(session: AsyncSession, doc_id: UUID, source: str)
     from learning_platform.core.source_identity import document_id_for_path
     from learning_platform.infrastructure.persistence.repositories.agent_process import (
         AgentProcessRepository,
+        AgentRevisionNotEligibleError,
     )
     from learning_platform.infrastructure.persistence.repositories.book import (
         BookRepository,
+    )
+    from learning_platform.infrastructure.persistence.repositories.book_readiness_assessment import (
+        BookReadinessAssessmentRepository,
     )
     from learning_platform.infrastructure.persistence.repositories.document_process import (
         DocumentProcessRepository,
     )
 
     abs_path = str(Path(source).resolve())
-    book = await BookRepository(session).find_by_document(document_id_for_path(abs_path))
-    if book is None:
+    canonical_document_id = document_id_for_path(abs_path)
+    revision = await BookRepository(session).find_current_revision_by_document(
+        canonical_document_id
+    )
+    if revision is None:
         raise HTTPException(
             status_code=404,
             detail="No book found — process the document first",
+        )
+    assessment_repository = BookReadinessAssessmentRepository(session)
+    current_artifact = await assessment_repository.find_current_run_artifact(canonical_document_id)
+    assessment = await assessment_repository.find_current_for_document(canonical_document_id)
+    if (
+        current_artifact is None
+        or current_artifact.book_revision_id != revision.id
+        or assessment is None
+        or assessment.book_revision_id != revision.id
+        or assessment.processing_run_id != current_artifact.processing_run_id
+        or assessment.study_plan_version_id != current_artifact.study_plan_version_id
+        or assessment.study_plan_version_id is None
+        or not assessment.authorization_eligible
+    ):
+        raise HTTPException(
+            status_code=409,
+            detail="The current Book revision has no matching READY StudyPlan assessment",
         )
     proc_repo = DocumentProcessRepository(session)
     if await proc_repo.find_active_by_abs_path(abs_path) is not None:
@@ -165,9 +189,20 @@ async def _enqueue_agents_only(session: AsyncSession, doc_id: UUID, source: str)
             detail="Document processing is in progress",
         )
     latest = await proc_repo.find_latest_by_abs_path(abs_path)
-    row = await AgentProcessRepository(session).create_entry(
-        document_id_for_path(abs_path), latest.id if latest is not None else None
-    )
+    try:
+        row = await AgentProcessRepository(session).create_entry(
+            canonical_document_id,
+            processing_run_id=current_artifact.processing_run_id,
+            book_revision_id=revision.id,
+            study_plan_version_id=assessment.study_plan_version_id,
+            readiness_assessment_id=assessment.id,
+            document_process_id=latest.id if latest is not None else None,
+        )
+    except AgentRevisionNotEligibleError as exc:
+        raise HTTPException(
+            status_code=409,
+            detail="The current Book revision is not eligible for agent processing",
+        ) from exc
     await session.commit()
     return row.id  # type: ignore[return-value]
 

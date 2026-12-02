@@ -38,16 +38,21 @@ class SqliteSQLMetadataManager(SQLMetadataManager):
         for table in Base.metadata.sorted_tables:
             if not table.name.startswith("lp_"):
                 continue
-            for fk in table.foreign_keys:
-                parent_table = fk.column.table
+            for constraint in table.foreign_key_constraints:
+                elements = list(constraint.elements)
+                parent_table = elements[0].column.table
                 if not parent_table.name.startswith("lp_"):
                     continue
                 edges.append(
                     MetadataEdge(
                         parent=parent_table.name,
                         child=table.name,
-                        child_fk=fk.parent.name,
-                        parent_pk=fk.column.name,
+                        child_fk=[fk.parent.name for fk in elements]
+                        if len(elements) > 1
+                        else elements[0].parent.name,
+                        parent_pk=[fk.column.name for fk in elements]
+                        if len(elements) > 1
+                        else elements[0].column.name,
                     )
                 )
         return edges

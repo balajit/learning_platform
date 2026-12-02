@@ -241,13 +241,13 @@ class GraphReportService:
             return []
         columns: list[str] = []
         for _, _, edge_data in graph.in_edges(table_name, data=True):
-            column = edge_data["child_fk"]
-            if column not in columns:
-                columns.append(column)
+            for column in FullTreeTriageReportingService._columns(edge_data["child_fk"]):
+                if column not in columns:
+                    columns.append(column)
         for _, _, edge_data in graph.out_edges(table_name, data=True):
-            column = edge_data["parent_pk"]
-            if column not in columns:
-                columns.append(column)
+            for column in FullTreeTriageReportingService._columns(edge_data["parent_pk"]):
+                if column not in columns:
+                    columns.append(column)
         return columns
 
     def _column_stats(
@@ -292,29 +292,36 @@ class GraphReportService:
             return []
         gaps: list[ForeignKeyGap] = []
         for parent, _, edge_data in graph.in_edges(table_name, data=True):
-            child_fk = edge_data["child_fk"]
+            child_fks = FullTreeTriageReportingService._columns(edge_data["child_fk"])
             child_fk_values = {
-                row.get(child_fk) for row in child_data.data if row.get(child_fk) is not None
+                tuple(row.get(column) for column in child_fks)
+                for row in child_data.data
+                if all(row.get(column) is not None for column in child_fks)
             }
             parent_data = merged.get(parent)
             if parent_data is None:
                 continue
+            parent_pks = FullTreeTriageReportingService._columns(edge_data["parent_pk"])
             parent_pk_values = {
-                row.get(edge_data["parent_pk"])
+                tuple(row.get(column) for column in parent_pks)
                 for row in parent_data.data
-                if row.get(edge_data["parent_pk"]) is not None
+                if all(row.get(column) is not None for column in parent_pks)
             }
             orphans = child_fk_values - parent_pk_values
             if not orphans:
                 continue
-            relation_name = f"{parent}.{edge_data['parent_pk']} -> {table_name}.{child_fk}"
+            parent_columns = FullTreeTriageReportingService._display_columns(parent_pks)
+            child_columns = FullTreeTriageReportingService._display_columns(child_fks)
+            relation_name = f"{parent}.{parent_columns} -> {table_name}.{child_columns}"
             gaps.append(
                 ForeignKeyGap(
                     relation_name=relation_name,
                     child_table=table_name,
                     parent_table=parent,
                     orphan_count=len(orphans),
-                    sample_orphans=[{child_fk: value} for value in sorted(orphans)][:5],
+                    sample_orphans=[dict(zip(child_fks, values)) for values in sorted(orphans)][
+                        :5
+                    ],
                 )
             )
         return gaps

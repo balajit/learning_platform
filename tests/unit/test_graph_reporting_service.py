@@ -17,13 +17,22 @@ from learning_platform.agentic_ops.reporting.scope import ScopeSeed
 
 
 async def _seed_doc_chain(session: AsyncSession) -> dict[str, Any]:
-    """Insert one lp_documents -> chapter -> lesson -> page -> item chain."""
+    """Insert one document with a current revision and related semantic rows."""
     from learning_platform.infrastructure.persistence.models import (
-        BookChapterRow,
-        BookItemRow,
-        BookLessonRow,
-        BookPageRow,
+        BookContentBlockRow,
+        BookLearningUnitMappingRow,
+        BookRevisionRow,
+        BookRow,
+        BookSourceDispositionRow,
+        BookStructureNodeRow,
         CanonicalDocumentRow,
+        LearningUnitRow,
+    )
+    from learning_platform.infrastructure.persistence.models.processing_run import (
+        LearningUnitIdentityRow,
+    )
+    from learning_platform.infrastructure.persistence.repositories.processing_run import (
+        ProcessingRunRepository,
     )
 
     doc_uuid = uuid.uuid4()
@@ -31,29 +40,106 @@ async def _seed_doc_chain(session: AsyncSession) -> dict[str, Any]:
     session.add(document)
     await session.flush()
 
-    chapter = BookChapterRow(document_id=doc_uuid, title="Chapter 1")
-    session.add(chapter)
+    book = BookRow(id=uuid.uuid4(), document_id=doc_uuid, title="Doc")
+    session.add(book)
     await session.flush()
 
-    lesson = BookLessonRow(chapter_id=chapter.id, title="Lesson 1")
-    session.add(lesson)
+    source_node_id = uuid.uuid4()
+    revision = BookRevisionRow(
+        id=uuid.uuid4(),
+        book_id=book.id,
+        revision_number=1,
+        revision_fingerprint="a" * 64,
+        source_digest="b" * 64,
+        source_archive_id="archive-1",
+        domain_schema_version="1",
+        structural_analyzer_version="1",
+        assembler_version="1",
+        mapping_version="1",
+        normalization_version="1",
+        content_transformation_version="1",
+        configuration_digest="c" * 64,
+        eligible_learning_unit_ids_json=[],
+        learning_unit_mapping_digest="d" * 64,
+        canonical_source_node_ids_json=[str(source_node_id)],
+        validation_report_id=uuid.uuid4(),
+        validation_report_json={},
+        is_current=True,
+    )
+    session.add(revision)
     await session.flush()
 
-    page = BookPageRow(lesson_id=lesson.id, page_number=1)
-    session.add(page)
+    root = BookStructureNodeRow(
+        id=uuid.uuid4(),
+        book_revision_id=revision.id,
+        stable_key="book/root",
+        node_type="book",
+        title="Doc",
+        source_node_ids_json=[],
+        metadata_json={},
+    )
+    section = BookStructureNodeRow(
+        id=uuid.uuid4(),
+        book_revision_id=revision.id,
+        parent_id=root.id,
+        stable_key="book/section-1",
+        node_type="section",
+        title="Section 1",
+        source_node_ids_json=[str(source_node_id)],
+        metadata_json={},
+    )
+    content = BookContentBlockRow(
+        id=uuid.uuid4(),
+        book_revision_id=revision.id,
+        stable_key="content/1",
+        content_type="paragraph",
+        payload_json={"type": "paragraph", "text": "Content"},
+        metadata_json={},
+    )
+    source_disposition = BookSourceDispositionRow(
+        id=uuid.uuid4(),
+        book_revision_id=revision.id,
+        source_node_id=source_node_id,
+        disposition="included",
+        findings_json=[],
+    )
+    processing_run = await ProcessingRunRepository(session).create_run(doc_uuid)
+    learning_unit_id = uuid.uuid4()
+    learning_unit = LearningUnitRow(
+        id=learning_unit_id,
+        document_id=doc_uuid,
+        identity_id=learning_unit_id,
+        processing_run_id=processing_run.id,
+        unit_type="lesson",
+        title="Unit",
+    )
+    session.add(LearningUnitIdentityRow(id=learning_unit_id, document_id=doc_uuid))
+    session.add_all([root, section, content, source_disposition, learning_unit])
     await session.flush()
-
-    item = BookItemRow(page_id=page.id, item_type="text")
-    session.add(item)
+    mapping = BookLearningUnitMappingRow(
+        id=uuid.uuid4(),
+        book_revision_id=revision.id,
+        learning_unit_id=learning_unit.id,
+        structure_node_id=section.id,
+        content_block_id=None,
+        method="explicit",
+        evidence_json=[{"kind": "test", "reference": "test"}],
+        status="exact",
+        candidate_alternatives_json=[],
+        findings_json=[],
+    )
+    session.add(mapping)
 
     await session.commit()
     return {
         "document_id": doc_uuid,
         "document_id_hex": doc_uuid.hex,
-        "chapter_id": chapter.id,
-        "lesson_id": lesson.id,
-        "page_id": page.id,
-        "item_id": item.id,
+        "book_id": book.id,
+        "revision_id": revision.id,
+        "structure_node_id": section.id,
+        "content_block_id": content.id,
+        "source_disposition_id": source_disposition.id,
+        "mapping_id": mapping.id,
     }
 
 
@@ -74,14 +160,18 @@ async def test_global_scope_report_full_contract(graph_service, graph_session) -
     tables = {table.table_name: table for table in page.tables}
     assert "lp_documents" in tables
     assert tables["lp_documents"].row_count == 1
-    assert "lp_book_chapter" in tables
-    assert tables["lp_book_chapter"].row_count == 1
-    assert "lp_book_lesson" in tables
-    assert tables["lp_book_lesson"].row_count == 1
-    assert "lp_book_page" in tables
-    assert tables["lp_book_page"].row_count == 1
-    assert "lp_book_item" in tables
-    assert tables["lp_book_item"].row_count == 1
+    assert tables["lp_books"].row_count == 1
+    assert tables["lp_book_revision"].row_count == 1
+    assert tables["lp_book_structure_node"].row_count == 2
+    assert tables["lp_book_content_block"].row_count == 1
+    assert tables["lp_book_source_disposition"].row_count == 1
+    assert tables["lp_book_learning_unit_mapping"].row_count == 1
+    assert not {
+        "lp_book_chapter",
+        "lp_book_lesson",
+        "lp_book_page",
+        "lp_book_item",
+    }.intersection(tables)
     assert all(not table.is_expected_non_empty for table in page.tables)
 
 
@@ -208,16 +298,16 @@ async def test_report_table_page_rows_and_pagination(graph_service, graph_sessio
 
     first = await graph_service.report_table_page(
         scope=ReportScope(kind="global"),
-        table_name="lp_book_page",
+        table_name="lp_book_content_block",
         cursor=None,
         page_size=500,
     )
 
-    assert first["table_name"] == "lp_book_page"
+    assert first["table_name"] == "lp_book_content_block"
     assert first["row_count"] == 1
     assert first["next_cursor"] is None
     assert len(first["rows"]) == 1
-    assert first["rows"][0]["row_data"]["page_number"] == 1
+    assert first["rows"][0]["row_data"]["stable_key"] == "content/1"
 
 
 async def test_report_table_page_rejects_unknown_table(graph_service) -> None:
@@ -242,15 +332,14 @@ async def test_required_column_stats_derived_from_edges(graph_service, graph_ses
     )
 
     tables = {table.table_name: table for table in page.tables}
-    chapter_stats = {
-        stat.column_name: stat for stat in tables["lp_book_chapter"].required_column_stats
+    structure_stats = {
+        stat.column_name: stat for stat in tables["lp_book_structure_node"].required_column_stats
     }
-    # document_id from the in-edge (lp_documents.id -> lp_book_chapter.document_id)
-    assert "document_id" in chapter_stats
-    assert chapter_stats["document_id"].required is True
-    assert chapter_stats["document_id"].null_count == 0
-    # id from the out-edge (lp_book_chapter.id -> lp_book_lesson.chapter_id)
-    assert "id" in chapter_stats
+    assert "book_revision_id" in structure_stats
+    assert structure_stats["book_revision_id"].required is True
+    assert structure_stats["book_revision_id"].null_count == 0
+    assert "parent_id" in structure_stats
+    assert "id" in structure_stats
 
 
 async def test_foreign_key_gaps_detect_orphaned_child(graph_service, graph_session) -> None:
@@ -258,39 +347,39 @@ async def test_foreign_key_gaps_detect_orphaned_child(graph_service, graph_sessi
     _ = chain
 
     merged: dict[str, TableData] = {
-        "lp_documents": TableData(
-            name="lp_documents",
+        "lp_book_revision": TableData(
+            name="lp_book_revision",
             trace_status="populated",
             queried_with_column="id",
             queried_with_values=[],
             row_count=1,
             data=[DataRow(row_data={"id": "aaa"})],
         ),
-        "lp_book_chapter": TableData(
-            name="lp_book_chapter",
+        "lp_book_structure_node": TableData(
+            name="lp_book_structure_node",
             trace_status="populated",
-            queried_with_column="document_id",
+            queried_with_column="book_revision_id",
             queried_with_values=[],
             row_count=2,
             data=[
-                DataRow(row_data={"id": "c1", "document_id": "aaa"}),
-                DataRow(row_data={"id": "c2", "document_id": "orphan-000"}),
+                DataRow(row_data={"id": "n1", "book_revision_id": "aaa"}),
+                DataRow(row_data={"id": "n2", "book_revision_id": "orphan-000"}),
             ],
         ),
     }
 
     gaps = graph_service._foreign_key_gaps(
-        table_name="lp_book_chapter",
+        table_name="lp_book_structure_node",
         merged=merged,
     )
 
     assert gaps == [
         ForeignKeyGap(
-            relation_name="lp_documents.id -> lp_book_chapter.document_id",
-            child_table="lp_book_chapter",
-            parent_table="lp_documents",
+            relation_name="lp_book_revision.id -> lp_book_structure_node.book_revision_id",
+            child_table="lp_book_structure_node",
+            parent_table="lp_book_revision",
             orphan_count=1,
-            sample_orphans=[{"document_id": "orphan-000"}],
+            sample_orphans=[{"book_revision_id": "orphan-000"}],
         )
     ]
 
@@ -300,26 +389,26 @@ async def test_foreign_key_gaps_empty_for_clean_data(graph_service, graph_sessio
     _ = chain
 
     merged: dict[str, TableData] = {
-        "lp_documents": TableData(
-            name="lp_documents",
+        "lp_book_revision": TableData(
+            name="lp_book_revision",
             trace_status="populated",
             queried_with_column="id",
             queried_with_values=[],
             row_count=1,
             data=[DataRow(row_data={"id": "aaa"})],
         ),
-        "lp_book_chapter": TableData(
-            name="lp_book_chapter",
+        "lp_book_structure_node": TableData(
+            name="lp_book_structure_node",
             trace_status="populated",
-            queried_with_column="document_id",
+            queried_with_column="book_revision_id",
             queried_with_values=[],
             row_count=1,
-            data=[DataRow(row_data={"id": "c1", "document_id": "aaa"})],
+            data=[DataRow(row_data={"id": "n1", "book_revision_id": "aaa"})],
         ),
     }
 
     gaps = graph_service._foreign_key_gaps(
-        table_name="lp_book_chapter",
+        table_name="lp_book_structure_node",
         merged=merged,
     )
     assert gaps == []
@@ -364,7 +453,8 @@ async def test_scope_resolver_global_seeds_root_tables(graph_service, graph_sess
     # Roots have no incoming lp_ edges.
     assert "lp_documents" in start_tables
     assert "lp_courses" in start_tables
-    assert "lp_document_process" in start_tables
+    # DocumentProcess is now a child of ProcessingRun through its provenance FK.
+    assert "lp_document_process" not in start_tables
     for seed in seeds:
         assert seed.start_column in {"id", "document_id", "abs_path"}
 
@@ -379,4 +469,4 @@ async def test_fetch_full_tree_context_passthrough(graph_service, graph_session)
 
     assert payload["status"] == "completed"
     assert payload["start_node"] == "lp_documents"
-    assert payload["downstream_data"]["lp_book_lesson"]["row_count"] == 1
+    assert payload["downstream_data"]["lp_book_learning_unit_mapping"]["row_count"] == 1

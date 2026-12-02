@@ -453,6 +453,7 @@ class PipelineRunRecorder:
         from learning_platform.pipeline.definition import DocState
 
         checkpoint = dict(getattr(row, "resume_state_json", None) or {})
+        processing_run_id = getattr(row, "processing_run_id", None)
         document = self._validate_checkpoint_slot(checkpoint, "normalized_document", "document")
         units = self._validate_checkpoint_slot(checkpoint, "units", "units")
         annotations = self._validate_checkpoint_slot(checkpoint, "annotations", "annotations")
@@ -464,11 +465,26 @@ class PipelineRunRecorder:
         if not units:
             units = await LearningUnitRepository(session).find_by_document(doc_id)
         if not annotations:
-            annotations = await AnnotationRepository(session).find_by_document(doc_id)
+            annotation_repo = AnnotationRepository(session)
+            annotations = (
+                await annotation_repo.find_by_legacy_document(doc_id)
+                if processing_run_id is None
+                else await annotation_repo.find_by_run(doc_id, processing_run_id)
+            )
         if concepts is None:
-            concepts = await ConceptRepository(session).find_by_document(doc_id)
+            concept_repo = ConceptRepository(session)
+            concepts = (
+                await concept_repo.find_by_legacy_document(doc_id)
+                if processing_run_id is None
+                else await concept_repo.find_by_run(doc_id, processing_run_id)
+            )
         if graph is None:
-            graph = await KnowledgeGraphRepository(session).find_by_document(doc_id)
+            graph_repo = KnowledgeGraphRepository(session)
+            graph = (
+                await graph_repo.find_by_legacy_document(doc_id)
+                if processing_run_id is None
+                else await graph_repo.find_by_run(doc_id, processing_run_id)
+            )
         study_plan = await StudyPlanRepository(session).find_by_document(doc_id)
 
         return DocState(

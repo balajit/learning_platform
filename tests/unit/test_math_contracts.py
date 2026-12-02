@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-from learning_platform.models.book import EquationItem
+from learning_platform.models.book import BookContentBlock
 from learning_platform.models.document import Equation
 from learning_platform.pipeline.document.markers import is_display_math_line
 from learning_platform.pipeline.document.math_helper import (
@@ -143,7 +143,9 @@ def test_expression_evidence_survives_layout_serialization_round_trip() -> None:
     assert reloaded.math_reconstruction["rendering_status"] == "rendered"
 
 
-def test_existing_equation_and_book_consumers_remain_compatible() -> None:
+def test_equation_payload_remains_typed_in_semantic_book_content() -> None:
+    from uuid import uuid4
+
     equation = Equation(
         latex=r"x = 1",
         mathml="",
@@ -151,18 +153,16 @@ def test_existing_equation_and_book_consumers_remain_compatible() -> None:
         is_block=True,
         metadata={"math_reconstruction": {"status": "reconstructed"}},
     )
-    item = EquationItem.model_validate(
-        {
-            "type": "equation",
-            "latex": equation.latex,
-            "label": equation.label,
-            "metadata": equation.metadata,
-        }
+    block = BookContentBlock(
+        stable_key="equation/1",
+        payload=equation,
+        source_node_ids=[uuid4()],
     )
 
-    assert item.latex == r"x = 1"
-    assert item.label == "eq. 1"
-    assert item.metadata["math_reconstruction"]["status"] == "reconstructed"
+    assert isinstance(block.payload, Equation)
+    assert block.payload.latex == r"x = 1"
+    assert block.payload.label == "eq. 1"
+    assert block.payload.metadata["math_reconstruction"]["status"] == "reconstructed"
 
 
 def test_physics_profile_is_additive_and_source_evidence_driven() -> None:

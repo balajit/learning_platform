@@ -106,63 +106,24 @@ def test_segment_full_width_title_reads_first() -> None:
 
 
 def test_same_file_maps_to_one_document() -> None:
-    """One file maps to one document id; reruns replace (upsert per id).
-
-    In-memory SQLite; no Postgres needed.
-    """
-    import asyncio
-
-    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
-
+    """One source path deterministically maps to one document identity."""
     from learning_platform.core.source_identity import document_id_for_path
-    from learning_platform.infrastructure.persistence.models.base import Base
-    from learning_platform.infrastructure.persistence.repositories.book import BookRepository
-    from learning_platform.models.book import CanonicalBook
 
-    async def go():
-        eng = create_async_engine("sqlite+aiosqlite:///:memory:")
-        try:
-            async with eng.begin() as conn:
-                await conn.run_sync(Base.metadata.create_all)
-            factory = async_sessionmaker(eng, expire_on_commit=False)
-            async with factory() as session:
-                repo = BookRepository(session)
-                doc_id = document_id_for_path("/x/doc.pdf")
-                other_id = document_id_for_path("/x/other.pdf")
-                await repo.save_book(
-                    CanonicalBook(id=__import__("uuid").uuid4(), document_id=doc_id, title="first")
-                )
-                await repo.save_book(
-                    CanonicalBook(
-                        id=__import__("uuid").uuid4(), document_id=doc_id, title="second"
-                    )
-                )
-                await repo.save_book(
-                    CanonicalBook(
-                        id=__import__("uuid").uuid4(), document_id=other_id, title="other"
-                    )
-                )
-                await session.commit()
-                got = await repo.find_by_document(doc_id)
-                assert got is not None and got.title == "second"
-                assert (await repo.find_by_document(other_id)) is not None
-        finally:
-            await eng.dispose()
-
-    asyncio.run(go())
+    first = document_id_for_path("/x/doc.pdf")
+    assert document_id_for_path("/x/doc.pdf") == first
+    assert document_id_for_path("/x/other.pdf") != first
 
 
 def test_runner_segments_and_marks_stubs_degraded(tmp_path) -> None:
-    """run_pipeline: prescan + real segment; later stages explicitly degraded."""
+    """A document with no teachable units is not published as a ready Book."""
     import asyncio
-    import uuid
 
     import fitz
     from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
     from learning_platform.infrastructure.persistence.models.base import Base
-    from learning_platform.infrastructure.persistence.models.document_process import (
-        DocumentProcessRow,
+    from learning_platform.infrastructure.persistence.repositories.document_process import (
+        DocumentProcessRepository,
     )
     from learning_platform.pipeline.document.runner import run_pipeline
 
@@ -180,22 +141,19 @@ def test_runner_segments_and_marks_stubs_degraded(tmp_path) -> None:
             async with eng.begin() as conn:
                 await conn.run_sync(Base.metadata.create_all)
             factory = async_sessionmaker(eng, expire_on_commit=False)
-            pid = uuid.uuid4()
             async with factory() as session:
-                session.add(
-                    DocumentProcessRow(
-                        id=pid,
-                        source="doc.pdf",
-                        abs_path=pdf,
-                        run_mode="default",
-                    )
+                process = await DocumentProcessRepository(session).create_entry(
+                    source="doc.pdf",
+                    abs_path=pdf,
                 )
                 await session.commit()
+            pid = process.id
+            run_id = process.processing_run_id
             summary = await run_pipeline(pid, pdf, factory)
             assert summary["units_total"] >= 1
             assert summary["units_complete"] == summary["units_total"]
             assert summary["units_failed"] == 0
-            assert summary["attached"] == 1
+            assert summary["attached"] == 0
             from learning_platform.infrastructure.persistence.repositories.document_units import (
                 DocumentPageRepository,
                 DocumentUnitRepository,
@@ -214,26 +172,21 @@ def test_runner_segments_and_marks_stubs_degraded(tmp_path) -> None:
                 assert row.nodes_json["extraction"]["page_number"] == row.page_no
                 assert row.nodes_json["extraction"]["text_blocks"]
                 from learning_platform.core.source_identity import document_id_for_path
-                from learning_platform.infrastructure.persistence.repositories.book import (
-                    BookRepository,
-                )
-
-                book = await BookRepository(session).find_by_document(document_id_for_path(pdf))
-                assert book is not None
-                assert book.document_id == document_id_for_path(pdf)
                 from learning_platform.infrastructure.persistence.repositories.document import (
                     DocumentRepository,
                 )
-
-                canonical = await DocumentRepository(session).find_document(
-                    document_id_for_path(pdf)
+                from learning_platform.infrastructure.persistence.repositories.processing_run import (
+                    ProcessingRunRepository,
                 )
-                assert canonical is not None
-                assert canonical.metadata.extraction is not None
-                assert canonical.metadata.extraction.archive_id
-                assert canonical.metadata.extraction.source_sha256
-                assert canonical.metadata.extraction.completeness.captured_pages == 1
-                assert any(node.source.element_ref for node in canonical.nodes if node.page == 1)
+
+                doc_id = document_id_for_path(pdf)
+                runs = ProcessingRunRepository(session)
+                assert await runs.find_current_pointer(doc_id) is None
+                assert run_id is not None
+                assert (
+                    await DocumentRepository(session).find_source_snapshot_by_run(doc_id, run_id)
+                    is None
+                )
         finally:
             await eng.dispose()
 
@@ -2215,13 +2168,8 @@ def test_emit_stacked_blocks_share_no_row() -> None:
     assert all(n["metadata"].get("layout_row") is None for n in nodes)
 
 
-def test_attach_book_saves_document_before_book() -> None:
-    """FK regression: lp_books.document_id references lp_documents.
-
-    attach_book must persist the canonical document before the book, or
-    save_book dies on fk_lp_books_document and the run attaches 0 books
-    while still reporting the process completed.
-    """
+def test_attach_book_stages_exact_run_before_readiness(tmp_path) -> None:
+    """Attach stages run-scoped outputs and delegates revision publication."""
     import asyncio
     from types import SimpleNamespace
     from unittest.mock import AsyncMock, patch
@@ -2247,6 +2195,18 @@ def test_attach_book_saves_document_before_book() -> None:
                 x1=612.0,
                 blocks=[
                     Block(
+                        kind=BlockKind.HEADING,
+                        bbox=(72.0, 40.0, 300.0, 65.0),
+                        lines=[
+                            Line(
+                                spans=[
+                                    Span(text="1. Introduction", bbox=(72.0, 40.0, 240.0, 60.0))
+                                ],
+                                bbox=(72.0, 40.0, 240.0, 60.0),
+                            )
+                        ],
+                    ),
+                    Block(
                         kind=BlockKind.PROSE,
                         bbox=(72.0, 72.0, 300.0, 90.0),
                         lines=[
@@ -2261,41 +2221,62 @@ def test_attach_book_saves_document_before_book() -> None:
         ],
     )
     calls: list[str] = []
-    saved_documents: list[object] = []
+    staged_documents: list[object] = []
+    processing_run_id = uuid4()
 
-    async def fake_save_document(document, doc_id=None, **kwargs):
-        calls.append("save_document")
-        saved_documents.append(document)
-        return doc_id
+    async def fake_stage(_session, _process_id, _document_id, document, units, **kwargs):
+        calls.append("stage_run")
+        staged_documents.append(document)
+        assert kwargs["source_archive_id"] == document.metadata.extraction.archive_id
+        return (
+            processing_run_id,
+            SimpleNamespace(id=uuid4(), source_digest="snapshot-digest"),
+            document,
+            units,
+            SimpleNamespace(run_agents=False),
+        )
 
-    async def fake_save_book(book):
-        calls.append("save_book")
+    async def fake_readiness(_session, _revision, _units, **kwargs):
+        calls.append("readiness")
+        assert kwargs["processing_run_id"] == processing_run_id
+        return SimpleNamespace(processing_run_id=processing_run_id)
 
     with (
-        patch(
-            "learning_platform.infrastructure.persistence.repositories.document.DocumentRepository"
-        ) as doc_repo_cls,
         patch(
             "learning_platform.infrastructure.persistence.repositories.book.BookRepository"
         ) as book_repo_cls,
         patch(
-            "learning_platform.pipeline.pagewise.images.persist_figure_images",
-            new=AsyncMock(),
+            "learning_platform.infrastructure.persistence.repositories.document_units.DocumentPageRepository.find_by_process",
+            new=AsyncMock(return_value=[]),
+        ),
+        patch(
+            "learning_platform.pipeline.document.structure._stage_pagewise_run",
+            new=AsyncMock(side_effect=fake_stage),
         ),
         patch(
             "learning_platform.pipeline.pagewise.images.hydrate_figures",
             new=AsyncMock(),
         ),
+        patch(
+            "learning_platform.services.book_studyplan_integrity.validate_and_record_book_study_plan",
+            new=AsyncMock(side_effect=fake_readiness),
+        ),
+        patch(
+            "learning_platform.infrastructure.persistence.repositories.processing_run.ProcessingRunRepository.find_current_pointer",
+            new=AsyncMock(return_value=SimpleNamespace(processing_run_id=processing_run_id)),
+        ),
     ):
-        doc_repo_cls.return_value.save_document = fake_save_document
-        book_repo_cls.return_value.save_book = fake_save_book
+        book_repo_cls.return_value.next_revision_number = AsyncMock(return_value=1)
         session = SimpleNamespace(commit=AsyncMock())
-        result = asyncio.run(attach_book(session, uuid4(), uuid4(), [layout], "/tmp/x.pdf"))
+        source_path = tmp_path / "source.pdf"
+        source_path.write_bytes(b"source bytes")
+        result = asyncio.run(attach_book(session, uuid4(), uuid4(), [layout], str(source_path)))
 
     assert result == 1
-    assert calls.index("save_document") < calls.index("save_book")
-    assert saved_documents[0].metadata.extraction.extraction_status == "failed"
-    assert saved_documents[0].metadata.extraction.completeness_report_id
+    assert calls == ["stage_run", "readiness"]
+    assert staged_documents[0].metadata.extraction.extraction_status == "failed"
+    assert staged_documents[0].metadata.extraction.completeness_report_id
+    session.commit.assert_not_awaited()
 
 
 def test_attach_book_persists_terminal_archive_when_all_nodes_are_invalid() -> None:
@@ -2309,41 +2290,23 @@ def test_attach_book_persists_terminal_archive_when_all_nodes_are_invalid() -> N
 
     calls: list[str] = []
 
-    async def fake_save_document(document, doc_id=None, **kwargs):
-        calls.append("save_document")
-        assert document.nodes == []
-        assert document.metadata.extraction is not None
-        assert document.metadata.extraction.completeness_report_id
-        return doc_id
-
-    async def fake_save_book(_book):
-        calls.append("save_book")
-
     with (
         patch(
-            "learning_platform.infrastructure.persistence.repositories.document.DocumentRepository"
-        ) as doc_repo_cls,
-        patch(
-            "learning_platform.infrastructure.persistence.repositories.book.BookRepository"
-        ) as book_repo_cls,
-        patch(
-            "learning_platform.pipeline.pagewise.images.persist_figure_images",
-            new=AsyncMock(),
+            "learning_platform.infrastructure.persistence.repositories.document_units.DocumentPageRepository.find_by_process",
+            new=AsyncMock(return_value=[]),
         ),
         patch(
-            "learning_platform.pipeline.pagewise.images.hydrate_figures",
-            new=AsyncMock(),
+            "learning_platform.pipeline.document.structure._stage_pagewise_run",
+            new=AsyncMock(side_effect=lambda *_args, **_kwargs: calls.append("stage_run")),
         ),
     ):
-        doc_repo_cls.return_value.save_document = fake_save_document
-        book_repo_cls.return_value.save_book = fake_save_book
         session = SimpleNamespace(commit=AsyncMock())
         result = asyncio.run(
             attach_book(session, uuid4(), uuid4(), [PageLayout(page_no=1)], "/tmp/x.pdf")
         )
 
     assert result == 0
-    assert calls == ["save_document"]
+    assert calls == []
 
 
 def test_attach_book_certifies_repository_page_evidence(tmp_path) -> None:
@@ -2408,6 +2371,16 @@ def test_attach_book_certifies_repository_page_evidence(tmp_path) -> None:
                 x1=100.0,
                 blocks=[
                     Block(
+                        kind=BlockKind.HEADING,
+                        bbox=(10.0, 2.0, 80.0, 10.0),
+                        lines=[
+                            Line(
+                                spans=[Span(text="1. Source", bbox=(10.0, 2.0, 50.0, 9.0))],
+                                bbox=(10.0, 2.0, 50.0, 9.0),
+                            )
+                        ],
+                    ),
+                    Block(
                         kind=BlockKind.PROSE,
                         bbox=(10.0, 10.0, 80.0, 25.0),
                         lines=[
@@ -2416,24 +2389,28 @@ def test_attach_book_certifies_repository_page_evidence(tmp_path) -> None:
                                 bbox=(10.0, 10.0, 50.0, 22.0),
                             )
                         ],
-                    )
+                    ),
                 ],
             )
         ],
     )
-    saved_documents: list[object] = []
+    staged_documents: list[object] = []
+    processing_run_id = uuid4()
 
-    async def fake_save_document(document, doc_id=None, **kwargs):
-        saved_documents.append(document)
-        return doc_id
+    async def fake_stage(_session, _process_id, _document_id, document, units, **_kwargs):
+        staged_documents.append(document)
+        return (
+            processing_run_id,
+            SimpleNamespace(id=uuid4(), source_digest="snapshot-digest"),
+            document,
+            units,
+            SimpleNamespace(run_agents=False),
+        )
 
-    async def fake_save_book(book):
-        return None
+    async def fake_readiness(_session, _revision, _units, **_kwargs):
+        return SimpleNamespace(processing_run_id=processing_run_id)
 
     with (
-        patch(
-            "learning_platform.infrastructure.persistence.repositories.document.DocumentRepository"
-        ) as doc_repo_cls,
         patch(
             "learning_platform.infrastructure.persistence.repositories.book.BookRepository"
         ) as book_repo_cls,
@@ -2441,8 +2418,8 @@ def test_attach_book_certifies_repository_page_evidence(tmp_path) -> None:
             "learning_platform.infrastructure.persistence.repositories.document_units.DocumentPageRepository"
         ) as page_repo_cls,
         patch(
-            "learning_platform.pipeline.pagewise.images.persist_figure_images",
-            new=AsyncMock(),
+            "learning_platform.pipeline.document.structure._stage_pagewise_run",
+            new=AsyncMock(side_effect=fake_stage),
         ),
         patch(
             "learning_platform.pipeline.pagewise.images.hydrate_figures",
@@ -2452,19 +2429,26 @@ def test_attach_book_certifies_repository_page_evidence(tmp_path) -> None:
             "learning_platform.pipeline.document.structure.verify_completeness",
             wraps=verify_completeness,
         ) as completeness_mock,
+        patch(
+            "learning_platform.services.book_studyplan_integrity.validate_and_record_book_study_plan",
+            new=AsyncMock(side_effect=fake_readiness),
+        ),
+        patch(
+            "learning_platform.infrastructure.persistence.repositories.processing_run.ProcessingRunRepository.find_current_pointer",
+            new=AsyncMock(return_value=SimpleNamespace(processing_run_id=processing_run_id)),
+        ),
     ):
-        doc_repo_cls.return_value.save_document = fake_save_document
-        book_repo_cls.return_value.save_book = fake_save_book
+        book_repo_cls.return_value.next_revision_number = AsyncMock(return_value=1)
         page_repo_cls.return_value.find_by_process = AsyncMock(return_value=[page_row])
         session = SimpleNamespace(commit=AsyncMock())
         result = asyncio.run(attach_book(session, uuid4(), uuid4(), [layout], str(source_path)))
 
     assert result == 1
-    assert saved_documents[0].metadata.extraction.page_count == 1
-    assert saved_documents[0].metadata.extraction.completeness_report_id
-    assert saved_documents[0].metadata.extraction.certification_status == "unavailable"
+    assert staged_documents[0].metadata.extraction.page_count == 1
+    assert staged_documents[0].metadata.extraction.completeness_report_id
+    assert staged_documents[0].metadata.extraction.certification_status == "unavailable"
     assert (
-        saved_documents[0].metadata.extraction.completeness_report["certification_status"]
+        staged_documents[0].metadata.extraction.completeness_report["certification_status"]
         == "unavailable"
     )
     call_kwargs = completeness_mock.call_args.kwargs

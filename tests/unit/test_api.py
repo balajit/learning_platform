@@ -515,6 +515,189 @@ class TestDocumentProcess:
             await engine.dispose()
 
     @pytest.mark.asyncio
+    async def test_agents_only_enqueues_exact_current_revision(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from learning_platform.core.source_identity import document_id_for_path
+        from learning_platform.infrastructure.persistence.repositories.agent_process import (
+            AgentProcessRepository,
+        )
+        from learning_platform.infrastructure.persistence.repositories.book import BookRepository
+        from learning_platform.infrastructure.persistence.repositories.book_readiness_assessment import (
+            BookReadinessAssessmentRepository,
+        )
+        from learning_platform.infrastructure.persistence.repositories.document_process import (
+            DocumentProcessRepository,
+        )
+
+        doc_id = uuid4()
+        upload_dir = tmp_path / "uploads" / str(doc_id)
+        upload_dir.mkdir(parents=True)
+        source_path = upload_dir / "test.pdf"
+        source_path.write_bytes(b"fake")
+        canonical_document_id = document_id_for_path(str(source_path.resolve()))
+        processing_run_id = uuid4()
+        revision_id = uuid4()
+        plan_version_id = uuid4()
+        assessment_id = uuid4()
+        process_id = uuid4()
+        agent_process_id = uuid4()
+
+        revision_lookup = AsyncMock(return_value=SimpleNamespace(id=revision_id))
+        assessment_lookup = AsyncMock(
+            return_value=SimpleNamespace(
+                id=assessment_id,
+                processing_run_id=processing_run_id,
+                book_revision_id=revision_id,
+                study_plan_version_id=plan_version_id,
+                authorization_eligible=True,
+                readiness=SimpleNamespace(
+                    learning_readiness=SimpleNamespace(value="ready")
+                ),
+            )
+        )
+        active_lookup = AsyncMock(return_value=None)
+        latest_lookup = AsyncMock(return_value=SimpleNamespace(id=process_id))
+        enqueue = AsyncMock(return_value=SimpleNamespace(id=agent_process_id))
+        monkeypatch.setattr(BookRepository, "find_current_revision_by_document", revision_lookup)
+        monkeypatch.setattr(
+            BookReadinessAssessmentRepository,
+            "find_current_for_document",
+            assessment_lookup,
+        )
+        monkeypatch.setattr(
+            BookReadinessAssessmentRepository,
+            "find_current_run_artifact",
+            AsyncMock(
+                return_value=SimpleNamespace(
+                    processing_run_id=processing_run_id,
+                    book_revision_id=revision_id,
+                    study_plan_version_id=plan_version_id,
+                )
+            ),
+        )
+        monkeypatch.setattr(DocumentProcessRepository, "find_active_by_abs_path", active_lookup)
+        monkeypatch.setattr(DocumentProcessRepository, "find_latest_by_abs_path", latest_lookup)
+        monkeypatch.setattr(AgentProcessRepository, "create_entry", enqueue)
+
+        application = _enqueue_test_app(tmp_path)
+        factory, engine = await _sqlite_factory()
+        try:
+
+            async def _session_gen():
+                async with factory() as session:
+                    yield session
+
+            application.dependency_overrides[get_session] = _session_gen
+            async with AsyncClient(
+                transport=ASGITransport(app=application), base_url="http://test"
+            ) as client:
+                response = await client.post(
+                    f"/lp/api/documents/{doc_id}/process", params={"agents_only": "true"}
+                )
+
+            assert response.status_code == 202
+            assert response.json()["agent_process_id"] == str(agent_process_id)
+            revision_lookup.assert_awaited_once_with(canonical_document_id)
+            enqueue.assert_awaited_once_with(
+                canonical_document_id,
+                processing_run_id=processing_run_id,
+                book_revision_id=revision_id,
+                study_plan_version_id=plan_version_id,
+                readiness_assessment_id=assessment_id,
+                document_process_id=process_id,
+            )
+        finally:
+            await engine.dispose()
+
+    @pytest.mark.asyncio
+    async def test_agents_only_rejects_non_ready_current_revision(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from learning_platform.infrastructure.persistence.repositories.agent_process import (
+            AgentProcessRepository,
+        )
+        from learning_platform.infrastructure.persistence.repositories.book import BookRepository
+        from learning_platform.infrastructure.persistence.repositories.book_readiness_assessment import (
+            BookReadinessAssessmentRepository,
+        )
+        from learning_platform.infrastructure.persistence.repositories.document_process import (
+            DocumentProcessRepository,
+        )
+
+        doc_id = uuid4()
+        upload_dir = tmp_path / "uploads" / str(doc_id)
+        upload_dir.mkdir(parents=True)
+        (upload_dir / "test.pdf").write_bytes(b"fake")
+        revision_id = uuid4()
+        plan_version_id = uuid4()
+        assessment_id = uuid4()
+        processing_run_id = uuid4()
+
+        monkeypatch.setattr(
+            BookRepository,
+            "find_current_revision_by_document",
+            AsyncMock(return_value=SimpleNamespace(id=revision_id)),
+        )
+        monkeypatch.setattr(
+            BookReadinessAssessmentRepository,
+            "find_current_for_document",
+            AsyncMock(
+                return_value=SimpleNamespace(
+                    id=assessment_id,
+                    processing_run_id=processing_run_id,
+                    book_revision_id=revision_id,
+                    study_plan_version_id=plan_version_id,
+                    authorization_eligible=False,
+                    readiness=SimpleNamespace(
+                        learning_readiness=SimpleNamespace(value="blocked")
+                    ),
+                )
+            ),
+        )
+        monkeypatch.setattr(
+            BookReadinessAssessmentRepository,
+            "find_current_run_artifact",
+            AsyncMock(
+                return_value=SimpleNamespace(
+                    processing_run_id=processing_run_id,
+                    book_revision_id=revision_id,
+                    study_plan_version_id=plan_version_id,
+                )
+            ),
+        )
+        monkeypatch.setattr(
+            DocumentProcessRepository, "find_active_by_abs_path", AsyncMock(return_value=None)
+        )
+        monkeypatch.setattr(
+            DocumentProcessRepository, "find_latest_by_abs_path", AsyncMock(return_value=None)
+        )
+        enqueue = AsyncMock()
+        monkeypatch.setattr(AgentProcessRepository, "create_entry", enqueue)
+
+        application = _enqueue_test_app(tmp_path)
+        factory, engine = await _sqlite_factory()
+        try:
+
+            async def _session_gen():
+                async with factory() as session:
+                    yield session
+
+            application.dependency_overrides[get_session] = _session_gen
+            async with AsyncClient(
+                transport=ASGITransport(app=application), base_url="http://test"
+            ) as client:
+                response = await client.post(
+                    f"/lp/api/documents/{doc_id}/process", params={"agents_only": "true"}
+                )
+
+            assert response.status_code == 409
+            assert "READY StudyPlan assessment" in response.json()["detail"]
+            enqueue.assert_not_awaited()
+        finally:
+            await engine.dispose()
+
+    @pytest.mark.asyncio
     async def test_process_conflict_when_active(self, tmp_path: Path) -> None:
         doc_id = uuid4()
         upload_dir = tmp_path / "uploads" / str(doc_id)

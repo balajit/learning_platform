@@ -1,4 +1,4 @@
-"""QuizzesAgent — generates MCQ quiz questions per lesson.
+"""QuizzesAgent — generates MCQ quiz questions per mapped Book node.
 
 Follows the same pattern as all sub-agents:
   skip check → cleanup → LLM call → persist → completion marker → raise on failure
@@ -83,7 +83,9 @@ def _extract_json(text: str) -> dict[str, Any]:
         return {"raw": text, "error": "Failed to parse JSON"}
 
 
-def _validate_question(entry: dict[str, Any], lesson_id: UUID) -> QuizQuestion | None:
+def _validate_question(
+    entry: dict[str, Any], book_revision_id: UUID, node_key: str
+) -> QuizQuestion | None:
     question = str(entry.get("question", "")).strip()
     choices = entry.get("choices", [])
     correct_index = entry.get("correct_index", 0)
@@ -95,7 +97,8 @@ def _validate_question(entry: dict[str, Any], lesson_id: UUID) -> QuizQuestion |
     if not isinstance(correct_index, int) or not (0 <= correct_index < len(choices)):
         correct_index = 0
     return QuizQuestion(
-        lesson_id=lesson_id,
+        book_revision_id=book_revision_id,
+        book_structure_node_key=node_key,
         question=question,
         choices=[str(c) for c in choices],
         correct_index=correct_index,
@@ -120,18 +123,16 @@ class QuizzesAgent:
 
     async def run(
         self,
-        lesson_id: UUID,
-        lesson_title: str,
-        lesson_text: str,
+        book_revision_id: UUID,
+        book_structure_node_key: str,
+        node_title: str,
+        node_text: str,
         document_id: UUID,
         agent_process_id: UUID,
         session: AsyncSession,
         key_concepts: list[str] | None = None,
     ) -> list[QuizQuestion]:
-        """Generate MCQ questions for a lesson. Raises on LLM failure."""
-        from learning_platform.infrastructure.persistence.models.agent_pipeline_outputs import (
-            QuizQuestionRow,
-        )
+        """Generate MCQ questions for one mapped Book node."""
         from learning_platform.infrastructure.persistence.repositories.agent_lesson_completions import (
             AgentLessonCompletionRepository,
         )
@@ -140,17 +141,14 @@ class QuizzesAgent:
         )
 
         completion_repo = AgentLessonCompletionRepository(session)
-        output_repo = AgentPipelineOutputRepository(session)
-        lesson_id_value = str(lesson_id)
-        document_id_value = str(document_id)
-
-        if await completion_repo.has_completed(agent_process_id, lesson_id_value, AGENT_TYPE):
-            _LOG.info("QuizzesAgent: already completed lesson %s, skipping", lesson_id)
+        output_repo = AgentPipelineOutputRepository(session, agent_process_id)
+        if await completion_repo.has_completed(
+            agent_process_id, book_revision_id, book_structure_node_key, AGENT_TYPE
+        ):
+            _LOG.info("QuizzesAgent: already completed node %s, skipping", book_structure_node_key)
             return []
 
-        await output_repo.delete_quiz_questions_for_lesson(document_id_value, lesson_id_value)
-
-        user_prompt = USER_PROMPT_TEMPLATE.format(title=lesson_title, content=lesson_text)
+        user_prompt = USER_PROMPT_TEMPLATE.format(title=node_title, content=node_text)
         if key_concepts:
             focus = "\n".join(f"- {c}" for c in key_concepts[:20])
             user_prompt += (
@@ -167,29 +165,25 @@ class QuizzesAgent:
         result: dict[str, Any] = await chain.ainvoke({})
 
         raw_questions = result.get("questions", [])
-        rows: list[QuizQuestionRow] = []
         items: list[QuizQuestion] = []
         for entry in raw_questions:
-            q = _validate_question(entry, lesson_id)
+            q = _validate_question(entry, book_revision_id, book_structure_node_key)
             if q is not None:
-                rows.append(
-                    QuizQuestionRow(
-                        document_id=document_id_value,
-                        lesson_id=lesson_id_value,
-                        question=q.question,
-                        choices=json.dumps(q.choices),
-                        correct_index=q.correct_index,
-                        explanation=q.explanation,
-                    )
-                )
                 items.append(q)
-
-        if rows:
-            session.add_all(rows)
-            await session.flush()
+        await output_repo.save_quiz_questions(
+            document_id, book_revision_id, book_structure_node_key, items
+        )
 
         await completion_repo.mark_done(
-            agent_process_id, document_id_value, lesson_id_value, AGENT_TYPE
+            agent_process_id,
+            document_id,
+            book_revision_id,
+            book_structure_node_key,
+            AGENT_TYPE,
         )
-        _LOG.info("QuizzesAgent: generated %d question(s) for lesson %s", len(items), lesson_id)
+        _LOG.info(
+            "QuizzesAgent: generated %d question(s) for node %s",
+            len(items),
+            book_structure_node_key,
+        )
         return items

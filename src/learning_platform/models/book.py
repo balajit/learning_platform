@@ -1,204 +1,825 @@
-"""Canonical Book model — structured representation of a processed document.
-
-A CanonicalBook is produced by the book assembler stage.
-It organises LearningUnit nodes into a hierarchy:
-
-    Chapter  (≈ LearningUnit MODULE/COURSE)
-      └─ Lesson  (≈ LearningUnit LESSON/TOPIC)
-           └─ Page  (a page-number slice of the lesson's DocumentNodes)
-                └─ Item  (a single typed content block on that page)
-"""
+"""Revisioned semantic Book domain, separate from canonical source and study plans."""
 
 from __future__ import annotations
 
-from typing import Any, Literal
+from datetime import UTC, datetime
+from enum import StrEnum
+from typing import Annotated, Any, Literal
 from uuid import UUID, uuid4
 
-from pydantic import BaseModel, Field
-
-# ---------------------------------------------------------------------------
-# Content item types — one discriminated-union member per content block kind
-# ---------------------------------------------------------------------------
-
-
-class TextItem(BaseModel):
-    type: Literal["text"] = "text"
-    id: UUID = Field(default_factory=uuid4)
-    order: int = 0
-    content: str = ""
-    level: int = 0  # 0 for non-headings
-    bbox: dict[str, float] | None = None
-    style: dict[str, Any] | None = None
-    metadata: dict[str, Any] = Field(default_factory=dict)
-
-
-class HeadingItem(BaseModel):
-    type: Literal["heading"] = "heading"
-    id: UUID = Field(default_factory=uuid4)
-    order: int = 0
-    content: str = ""
-    level: int = 1
-    bbox: dict[str, float] | None = None
-    style: dict[str, Any] | None = None
-    metadata: dict[str, Any] = Field(default_factory=dict)
-
-
-class ImageItem(BaseModel):
-    type: Literal["image"] = "image"
-    id: UUID = Field(default_factory=uuid4)
-    order: int = 0
-    data: str = ""  # base64-encoded image bytes
-    caption: str | None = None
-    bbox: dict[str, float] | None = None
-    metadata: dict[str, Any] = Field(default_factory=dict)
-
-
-class TableItem(BaseModel):
-    type: Literal["table"] = "table"
-    id: UUID = Field(default_factory=uuid4)
-    order: int = 0
-    caption: str | None = None
-    headers: list[str] = Field(default_factory=list)
-    rows: list[list[str]] = Field(default_factory=list)
-    bbox: dict[str, float] | None = None
-    style: dict[str, Any] | None = None
-    metadata: dict[str, Any] = Field(default_factory=dict)
-
-
-class EquationItem(BaseModel):
-    type: Literal["equation"] = "equation"
-    id: UUID = Field(default_factory=uuid4)
-    order: int = 0
-    latex: str = ""
-    label: str | None = None
-    bbox: dict[str, float] | None = None
-    metadata: dict[str, Any] = Field(default_factory=dict)
-
-
-class CodeItem(BaseModel):
-    type: Literal["code"] = "code"
-    id: UUID = Field(default_factory=uuid4)
-    order: int = 0
-    content: str = ""
-    language: str | None = None
-    bbox: dict[str, float] | None = None
-    metadata: dict[str, Any] = Field(default_factory=dict)
-
-
-class ListItem(BaseModel):
-    type: Literal["list"] = "list"
-    id: UUID = Field(default_factory=uuid4)
-    order: int = 0
-    ordered: bool = False
-    items: list[str] = Field(default_factory=list)
-    bbox: dict[str, float] | None = None
-    style: dict[str, Any] | None = None
-    metadata: dict[str, Any] = Field(default_factory=dict)
-
-
-class FormAreaItem(BaseModel):
-    type: Literal["form_area"] = "form_area"
-    id: UUID = Field(default_factory=uuid4)
-    order: int = 0
-    items: list[str] = Field(default_factory=list)
-    bbox: dict[str, float] | None = None
-    style: dict[str, Any] | None = None
-    metadata: dict[str, Any] = Field(default_factory=dict)
-
-
-class QuestionOption(BaseModel):
-    label: str = ""
-    text: str = ""
-    is_correct: bool | None = None
-    explanation: str = ""
-
-
-class QuestionBlank(BaseModel):
-    blank_id: int
-    placeholder: str = ""
-    answer: str = ""
-    metadata: dict[str, Any] = Field(default_factory=dict)
-
-
-class QuestionStatement(BaseModel):
-    number: int | None = None
-    text: str = ""
-    expected_answer: bool | None = None
-    metadata: dict[str, Any] = Field(default_factory=dict)
-
-
-class QuestionItem(BaseModel):
-    type: Literal["question"] = "question"
-    id: UUID = Field(default_factory=uuid4)
-    order: int = 0
-    question_type: str = "unknown"
-    content: str = ""
-    options: list[QuestionOption] = Field(default_factory=list)
-    blanks: list[QuestionBlank] = Field(default_factory=list)
-    statements: list[QuestionStatement] = Field(default_factory=list)
-    solution: str = ""
-    explanation: str = ""
-    points: float = 0.0
-    bbox: dict[str, float] | None = None
-    style: dict[str, Any] | None = None
-    metadata: dict[str, Any] = Field(default_factory=dict)
-
-
-ContentItem = (
-    TextItem
-    | HeadingItem
-    | ImageItem
-    | TableItem
-    | EquationItem
-    | CodeItem
-    | ListItem
-    | FormAreaItem
-    | QuestionItem
+from pydantic import (
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    field_validator,
+    model_validator,
 )
 
-# ---------------------------------------------------------------------------
-# Book structural models
-# ---------------------------------------------------------------------------
+from learning_platform.models.document import (
+    Callout,
+    CodeBlock,
+    Definition,
+    Equation,
+    Exercise,
+    FormAreaBlock,
+    Heading,
+    Link,
+    ListBlock,
+    Note,
+    Paragraph,
+    Question,
+    Reference,
+    SourceLocation,
+    TableBlock,
+)
+from learning_platform.models.document import (
+    TextItem as CanonicalTextItem,
+)
+from learning_platform.models.learning_unit import UnitType
 
 
-class BookPage(BaseModel):
-    """A page-number slice of a lesson, containing ordered content items."""
+class BookDomainModel(BaseModel):
+    """Base for Book-owned contracts; misspelled fields should not be ignored."""
+
+    model_config = ConfigDict(extra="forbid")
+
+
+class BookStructureType(StrEnum):
+    BOOK = "book"
+    PART = "part"
+    CHAPTER = "chapter"
+    SECTION = "section"
+    SUBSECTION = "subsection"
+    TOPIC = "topic"
+    APPENDIX = "appendix"
+    REVIEW_SECTION = "review_section"
+    FRONT_MATTER = "front_matter"
+    BACK_MATTER = "back_matter"
+    UNSTRUCTURED_CONTENT = "unstructured_content"
+
+
+class AssemblyStatus(StrEnum):
+    PENDING = "pending"
+    ASSEMBLING = "assembling"
+    ASSEMBLED = "assembled"
+    FAILED = "failed"
+
+
+class StructuralStatus(StrEnum):
+    NOT_VALIDATED = "not_validated"
+    VALID = "valid"
+    INVALID = "invalid"
+    DEGRADED = "degraded"
+
+
+class SourceFidelityStatus(StrEnum):
+    NOT_EVALUATED = "not_evaluated"
+    VALID = "valid"
+    INCOMPLETE = "incomplete"
+    UNSUPPORTED = "unsupported"
+
+
+class LearningReadinessStatus(StrEnum):
+    NOT_EVALUATED = "not_evaluated"
+    READY = "ready"
+    BLOCKED = "blocked"
+    UNAVAILABLE = "unavailable"
+
+
+class PublicationStatus(StrEnum):
+    DRAFT = "draft"
+    PUBLISHED = "published"
+    SUPERSEDED = "superseded"
+
+
+class BookValidationStatus(StrEnum):
+    NOT_RUN = "not_run"
+    VALID = "valid"
+    INVALID = "invalid"
+    DEGRADED = "degraded"
+    UNAVAILABLE = "unavailable"
+
+
+class DiagnosticSeverity(StrEnum):
+    INFO = "info"
+    WARNING = "warning"
+    ERROR = "error"
+
+
+class BookCandidateDecision(StrEnum):
+    ACCEPTED = "accepted"
+    REJECTED = "rejected"
+    UNRESOLVED = "unresolved"
+    INFERRED = "inferred"
+
+
+class EvidenceGrade(StrEnum):
+    HIGH = "high"
+    MEDIUM = "medium"
+    LOW = "low"
+    UNKNOWN = "unknown"
+
+
+class SourceDispositionType(StrEnum):
+    INCLUDED = "included"
+    INTENTIONALLY_EXCLUDED = "intentionally_excluded"
+    NON_CONTENT = "non_content"
+    DUPLICATE_OR_ALIAS = "duplicate_or_alias"
+    UNSUPPORTED_PRESERVED = "unsupported_preserved"
+    UNRESOLVED = "unresolved"
+
+
+class LearningMappingStatus(StrEnum):
+    EXACT = "exact"
+    SUPPORTED = "supported"
+    INFERRED = "inferred"
+    AMBIGUOUS = "ambiguous"
+    UNMATCHED = "unmatched"
+    INVALID = "invalid"
+
+
+class LearningMappingMethod(StrEnum):
+    EXPLICIT = "explicit"
+    STRUCTURAL_EVIDENCE = "structural_evidence"
+    ORDER_ONLY = "order_only"
+    MANUAL = "manual"
+
+
+class AssetReferenceStatus(StrEnum):
+    AVAILABLE = "available"
+    MISSING = "missing"
+    CORRUPT = "corrupt"
+    UNVERIFIED = "unverified"
+
+
+class ValidationDiagnostic(BookDomainModel):
+    id: UUID = Field(default_factory=uuid4)
+    code: str = Field(min_length=1)
+    severity: DiagnosticSeverity
+    message: str = Field(min_length=1)
+    entity_key: str | None = None
+    details: dict[str, Any] = Field(default_factory=dict)
+
+
+class BookValidationReport(BookDomainModel):
+    id: UUID = Field(default_factory=uuid4)
+    status: BookValidationStatus = BookValidationStatus.NOT_RUN
+    diagnostics: list[ValidationDiagnostic] = Field(default_factory=list)
+    validated_at: datetime | None = None
+
+    @model_validator(mode="after")
+    def diagnostic_ids_are_unique(self) -> BookValidationReport:
+        ids = [diagnostic.id for diagnostic in self.diagnostics]
+        if len(ids) != len(set(ids)):
+            raise ValueError("validation diagnostic IDs must be unique")
+        return self
+
+
+class BookRevisionReadiness(BookDomainModel):
+    """Readiness dimensions owned by one immutable readiness assessment."""
+
+    assembly_status: AssemblyStatus = AssemblyStatus.PENDING
+    structural_status: StructuralStatus = StructuralStatus.NOT_VALIDATED
+    source_fidelity_status: SourceFidelityStatus = SourceFidelityStatus.NOT_EVALUATED
+    learning_readiness: LearningReadinessStatus = LearningReadinessStatus.NOT_EVALUATED
+    publication_status: PublicationStatus = PublicationStatus.DRAFT
+    diagnostics: list[ValidationDiagnostic] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def diagnostic_ids_are_unique(self) -> BookRevisionReadiness:
+        ids = [diagnostic.id for diagnostic in self.diagnostics]
+        if len(ids) != len(set(ids)):
+            raise ValueError("readiness diagnostic IDs must be unique")
+        return self
+
+
+class BookReadinessAssessment(BookDomainModel):
+    """Immutable evaluation of one Book revision against one StudyPlan version."""
 
     id: UUID = Field(default_factory=uuid4)
-    page_number: int = 0
-    order: int = 0
-    items: list[ContentItem] = Field(default_factory=list)
-    metadata: dict[str, Any] = Field(default_factory=dict)
+    book_revision_id: UUID
+    processing_run_id: UUID | None = None
+    study_plan_version_id: UUID | None = None
+    unit_set_digest: str = Field(pattern=r"^[0-9a-fA-F]{64}$")
+    rules_version: str = Field(min_length=1)
+    readiness: BookRevisionReadiness
+    validation_report: BookValidationReport
+    assessed_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+
+    @model_validator(mode="after")
+    def assessment_identity_is_valid(self) -> BookReadinessAssessment:
+        if (
+            self.study_plan_version_id is None
+            and self.readiness.learning_readiness == LearningReadinessStatus.READY
+        ):
+            raise ValueError("a READY assessment requires an exact StudyPlan version")
+        entity_ids = [
+            self.id,
+            self.validation_report.id,
+            *(item.id for item in self.validation_report.diagnostics),
+            *(item.id for item in self.readiness.diagnostics),
+        ]
+        if len(entity_ids) != len(set(entity_ids)):
+            raise ValueError("readiness assessment entity IDs must be unique")
+        return self
+
+    @property
+    def legacy_non_authorizing(self) -> bool:
+        """Whether missing run provenance makes this assessment legacy-only."""
+        return self.processing_run_id is None
+
+    @property
+    def authorization_eligible(self) -> bool:
+        """Whether this assessment can authorize work for its exact run."""
+        return (
+            self.processing_run_id is not None
+            and self.readiness.learning_readiness == LearningReadinessStatus.READY
+        )
 
 
-class BookLesson(BaseModel):
-    """A lesson within a chapter, spanning one or more pages."""
+class LearningUnitMappingInput(BookDomainModel):
+    """Stable LearningUnit fields that can affect revision mapping."""
+
+    learning_unit_id: UUID
+    unit_type: UnitType
+    parent_id: UUID | None = None
+    children_ids: list[UUID] = Field(default_factory=list)
+    source_node_ids: list[UUID] = Field(default_factory=list)
+    content_reference_node_ids: list[UUID] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def reference_ids_are_unique(self) -> LearningUnitMappingInput:
+        for field_name in ("children_ids", "source_node_ids", "content_reference_node_ids"):
+            values = getattr(self, field_name)
+            if len(values) != len(set(values)):
+                raise ValueError(f"{field_name} must not contain duplicate IDs")
+        return self
+
+
+class BookRevisionManifest(BookDomainModel):
+    """Immutable source and algorithm identity used to reproduce a revision."""
+
+    source_document_id: UUID
+    source_digest: str = Field(pattern=r"^[0-9a-fA-F]{64}$")
+    source_archive_id: str = Field(min_length=1)
+    canonical_source_node_ids: list[UUID] = Field(min_length=1)
+    domain_schema_version: str = Field(min_length=1)
+    structural_analyzer_version: str = Field(min_length=1)
+    assembler_version: str = Field(min_length=1)
+    mapping_version: str = Field(min_length=1)
+    normalization_version: str = Field(min_length=1)
+    content_transformation_version: str = Field(min_length=1)
+    configuration_digest: str = Field(pattern=r"^[0-9a-fA-F]{64}$")
+    revision_fingerprint: str = Field(pattern=r"^[0-9a-fA-F]{64}$")
+    learning_unit_mapping_digest: str = Field(pattern=r"^[0-9a-fA-F]{64}$")
+    learning_unit_mapping_inventory: list[LearningUnitMappingInput] = Field(default_factory=list)
+    eligible_learning_unit_ids: list[UUID] = Field(default_factory=list)
+    validation_report_id: UUID
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+
+    @field_validator("canonical_source_node_ids")
+    @classmethod
+    def source_node_ids_are_unique(cls, value: list[UUID]) -> list[UUID]:
+        if len(value) != len(set(value)):
+            raise ValueError("canonical source node IDs must be unique")
+        return value
+
+    @field_validator("eligible_learning_unit_ids")
+    @classmethod
+    def eligible_learning_unit_ids_are_unique(cls, value: list[UUID]) -> list[UUID]:
+        if len(value) != len(set(value)):
+            raise ValueError("eligible LearningUnit IDs must be unique")
+        return value
+
+    @field_validator("learning_unit_mapping_inventory")
+    @classmethod
+    def mapping_inventory_ids_are_unique(
+        cls, value: list[LearningUnitMappingInput]
+    ) -> list[LearningUnitMappingInput]:
+        identifiers = [item.learning_unit_id for item in value]
+        if len(identifiers) != len(set(identifiers)):
+            raise ValueError("LearningUnit mapping inventory IDs must be unique")
+        return value
+
+    @model_validator(mode="after")
+    def eligible_ids_are_in_mapping_inventory(self) -> BookRevisionManifest:
+        inventory_ids = {item.learning_unit_id for item in self.learning_unit_mapping_inventory}
+        if inventory_ids and not set(self.eligible_learning_unit_ids).issubset(inventory_ids):
+            raise ValueError("eligible LearningUnit IDs must be present in the mapping inventory")
+        return self
+
+
+class BookStructureNode(BookDomainModel):
+    """One revision-owned semantic node; physical pages remain source locations."""
 
     id: UUID = Field(default_factory=uuid4)
-    unit_id: UUID | None = None  # → lp_learning_unit.id
+    stable_key: str = Field(min_length=1)
+    type: BookStructureType
     title: str = ""
-    order: int = 0
-    pages: list[BookPage] = Field(default_factory=list)
+    order: int = Field(ge=0)
+    children: list[BookStructureNode] = Field(default_factory=list)
+    content_references: list[BookContentReference] = Field(default_factory=list)
+    source_node_ids: list[UUID] = Field(default_factory=list)
+    metadata: dict[str, Any] = Field(default_factory=dict)
+
+    @field_validator("stable_key")
+    @classmethod
+    def stable_key_is_not_whitespace(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("stable_key must not be blank")
+        return value
+
+    @field_validator("source_node_ids")
+    @classmethod
+    def source_anchors_are_unique(cls, value: list[UUID]) -> list[UUID]:
+        if len(value) != len(set(value)):
+            raise ValueError("source node anchors must be unique within a structure node")
+        return value
+
+    @model_validator(mode="after")
+    def child_order_is_valid(self) -> BookStructureNode:
+        _validate_orders([child.order for child in self.children], "child structure nodes")
+        _validate_orders([ref.order for ref in self.content_references], "content references")
+        if any(child.type == BookStructureType.BOOK for child in self.children):
+            raise ValueError("BOOK may only appear as the revision root")
+        return self
+
+
+class BookSourceLocation(BookDomainModel):
+    source_node_id: UUID
+    location: SourceLocation
+
+
+class BookAssetReference(BookDomainModel):
+    """A pointer to canonical image storage; binary payloads are intentionally absent."""
+
+    asset_id: str = Field(min_length=1)
+    source_node_id: UUID
+    storage_key: str = ""
+    status: AssetReferenceStatus = AssetReferenceStatus.UNVERIFIED
+
+
+class BookFigureContent(BookDomainModel):
+    type: Literal["figure"] = "figure"
+    asset: BookAssetReference
+    alt_text: str = ""
+    caption: str = ""
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 
-class BookChapter(BaseModel):
-    """A chapter within a book, containing ordered lessons."""
+class WorkedExampleContent(BookDomainModel):
+    type: Literal["worked_example"] = "worked_example"
+    title: str = ""
+    problem: str = ""
+    solution: str = ""
+    explanation: str = ""
+    metadata: dict[str, Any] = Field(default_factory=dict)
+
+
+class UnknownBookContent(BookDomainModel):
+    type: Literal["unknown"] = "unknown"
+    original_type: str = Field(min_length=1)
+    original_payload: dict[str, Any]
+
+
+BookContentPayload = Annotated[
+    Paragraph
+    | CanonicalTextItem
+    | Heading
+    | Definition
+    | Note
+    | Callout
+    | Reference
+    | Exercise
+    | Question
+    | WorkedExampleContent
+    | BookFigureContent
+    | TableBlock
+    | Equation
+    | CodeBlock
+    | ListBlock
+    | FormAreaBlock
+    | Link
+    | UnknownBookContent,
+    Field(discriminator="type"),
+]
+
+_KNOWN_CONTENT_TYPES = frozenset(
+    {
+        "paragraph",
+        "text_item",
+        "heading",
+        "definition",
+        "note",
+        "callout",
+        "reference",
+        "exercise",
+        "question",
+        "worked_example",
+        "figure",
+        "table",
+        "equation",
+        "code_block",
+        "list",
+        "form_area",
+        "link",
+        "unknown",
+    }
+)
+
+
+def _preserve_unknown_content(value: Any) -> Any:
+    if not isinstance(value, dict):
+        return value
+    discriminator = value.get("type")
+    if not isinstance(discriminator, str) or discriminator in _KNOWN_CONTENT_TYPES:
+        return value
+    return {
+        "type": "unknown",
+        "original_type": discriminator,
+        "original_payload": value,
+    }
+
+
+BookContentValue = Annotated[BookContentPayload, BeforeValidator(_preserve_unknown_content)]
+
+
+class BookContentBlock(BookDomainModel):
+    id: UUID = Field(default_factory=uuid4)
+    stable_key: str = Field(min_length=1)
+    payload: BookContentValue
+    source_node_ids: list[UUID] = Field(min_length=1)
+    source_locations: list[BookSourceLocation] = Field(default_factory=list)
+    transformation_lineage: list[str] = Field(default_factory=list)
+    metadata: dict[str, Any] = Field(default_factory=dict)
+
+    @field_validator("stable_key")
+    @classmethod
+    def stable_key_is_not_whitespace(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("stable_key must not be blank")
+        return value
+
+    @field_validator("source_node_ids")
+    @classmethod
+    def source_lineage_is_unique(cls, value: list[UUID]) -> list[UUID]:
+        if len(value) != len(set(value)):
+            raise ValueError("content source node IDs must be unique")
+        return value
+
+    @model_validator(mode="after")
+    def locations_match_lineage(self) -> BookContentBlock:
+        lineage = set(self.source_node_ids)
+        if any(location.source_node_id not in lineage for location in self.source_locations):
+            raise ValueError(
+                "source locations must reference a source node in the content lineage"
+            )
+        return self
+
+
+class BookContentReference(BookDomainModel):
+    id: UUID = Field(default_factory=uuid4)
+    content_block_key: str = Field(min_length=1)
+    order: int = Field(ge=0)
+    shared_content_evidence: str | None = None
+
+
+class CandidateEvidence(BookDomainModel):
+    kind: str = Field(min_length=1)
+    description: str = Field(min_length=1)
+    source_node_ids: list[UUID] = Field(default_factory=list)
+    grade: EvidenceGrade = EvidenceGrade.UNKNOWN
+    details: dict[str, Any] = Field(default_factory=dict)
+
+
+class BookStructuralCandidate(BookDomainModel):
+    id: UUID = Field(default_factory=uuid4)
+    candidate_key: str = Field(min_length=1)
+    proposed_type: BookStructureType
+    source_node_ids: list[UUID] = Field(min_length=1)
+    heading_text: str = ""
+    numbering_evidence: list[CandidateEvidence] = Field(default_factory=list)
+    toc_evidence: list[CandidateEvidence] = Field(default_factory=list)
+    layout_evidence: list[CandidateEvidence] = Field(default_factory=list)
+    neighboring_hierarchy: list[str] = Field(default_factory=list)
+    confidence: float | None = Field(default=None, ge=0.0, le=1.0)
+    conflicts: list[str] = Field(default_factory=list)
+    decision: BookCandidateDecision = BookCandidateDecision.UNRESOLVED
+    resolved_structure_key: str | None = Field(default=None, min_length=1)
+    findings: list[ValidationDiagnostic] = Field(default_factory=list)
+
+    @field_validator("candidate_key")
+    @classmethod
+    def candidate_key_is_not_whitespace(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("candidate_key must not be blank")
+        return value
+
+    @field_validator("source_node_ids")
+    @classmethod
+    def candidate_anchors_are_unique(cls, value: list[UUID]) -> list[UUID]:
+        if len(value) != len(set(value)):
+            raise ValueError("candidate source node IDs must be unique")
+        return value
+
+    @field_validator("resolved_structure_key")
+    @classmethod
+    def resolved_structure_key_is_not_whitespace(cls, value: str | None) -> str | None:
+        if value is not None and not value.strip():
+            raise ValueError("resolved_structure_key must not be blank")
+        return value
+
+    @model_validator(mode="after")
+    def resolution_matches_decision(self) -> BookStructuralCandidate:
+        materialized_decisions = {
+            BookCandidateDecision.ACCEPTED,
+            BookCandidateDecision.INFERRED,
+        }
+        if self.decision in materialized_decisions and self.resolved_structure_key is None:
+            raise ValueError("accepted or inferred candidates require a resolved structure key")
+        if self.decision not in materialized_decisions and self.resolved_structure_key is not None:
+            raise ValueError("rejected or unresolved candidates cannot claim a resolved structure key")
+        return self
+
+
+class BookSourceDisposition(BookDomainModel):
+    id: UUID = Field(default_factory=uuid4)
+    source_node_id: UUID
+    disposition: SourceDispositionType
+    owning_structure_keys: list[str] = Field(default_factory=list)
+    reason: str | None = None
+    alias_target_source_node_id: UUID | None = None
+    shared_content_evidence: str | None = None
+    findings: list[ValidationDiagnostic] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def disposition_has_required_detail(self) -> BookSourceDisposition:
+        if self.disposition == SourceDispositionType.INTENTIONALLY_EXCLUDED and not (
+            self.reason and self.reason.strip()
+        ):
+            raise ValueError("intentionally excluded source nodes require a reason")
+        if self.disposition == SourceDispositionType.DUPLICATE_OR_ALIAS:
+            if self.alias_target_source_node_id is None:
+                raise ValueError("duplicate or alias dispositions require an alias target")
+            if self.alias_target_source_node_id == self.source_node_id:
+                raise ValueError("an alias cannot target itself")
+        elif self.alias_target_source_node_id is not None:
+            raise ValueError("only duplicate or alias dispositions may set an alias target")
+        if len(self.owning_structure_keys) != len(set(self.owning_structure_keys)):
+            raise ValueError("owning structure keys must be unique")
+        if len(self.owning_structure_keys) > 1 and not (
+            self.shared_content_evidence and self.shared_content_evidence.strip()
+        ):
+            raise ValueError("multiple structural owners require explicit shared-content evidence")
+        if self.disposition == SourceDispositionType.INCLUDED and not self.owning_structure_keys:
+            raise ValueError("included source nodes require at least one structural owner")
+        return self
+
+
+class LearningMappingEvidence(BookDomainModel):
+    kind: str = Field(min_length=1)
+    reference: str = Field(min_length=1)
+    grade: EvidenceGrade = EvidenceGrade.UNKNOWN
+    details: dict[str, Any] = Field(default_factory=dict)
+
+
+class BookLearningUnitMapping(BookDomainModel):
+    id: UUID = Field(default_factory=uuid4)
+    learning_unit_id: UUID
+    structural_node_key: str | None = None
+    content_block_key: str | None = None
+    method: LearningMappingMethod
+    evidence: list[LearningMappingEvidence] = Field(default_factory=list)
+    status: LearningMappingStatus
+    confidence: float | None = Field(default=None, ge=0.0, le=1.0)
+    candidate_alternatives: list[UUID] = Field(default_factory=list)
+    findings: list[ValidationDiagnostic] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def mapping_has_target_and_order_only_is_inferred(self) -> BookLearningUnitMapping:
+        if (self.structural_node_key is None) == (self.content_block_key is None):
+            raise ValueError(
+                "a learning-unit mapping must target exactly one structure node or content block"
+            )
+        if (
+            self.method == LearningMappingMethod.ORDER_ONLY
+            and self.status != LearningMappingStatus.INFERRED
+        ):
+            raise ValueError("order-only mappings must remain inferred")
+        return self
+
+    @property
+    def eligible_for_learning_readiness(self) -> bool:
+        """Order-only inference is display evidence, never readiness evidence."""
+        return (
+            self.method != LearningMappingMethod.ORDER_ONLY
+            and self.status in {LearningMappingStatus.EXACT, LearningMappingStatus.SUPPORTED}
+            and bool(self.evidence)
+        )
+
+
+class BookRevision(BookDomainModel):
+    """Immutable semantic assembly result for one canonical source revision."""
 
     id: UUID = Field(default_factory=uuid4)
-    unit_id: UUID | None = None  # → lp_learning_unit.id
-    title: str = ""
-    order: int = 0
-    lessons: list[BookLesson] = Field(default_factory=list)
-    metadata: dict[str, Any] = Field(default_factory=dict)
+    book_id: UUID
+    revision_number: int = Field(ge=1)
+    revision_fingerprint: str = Field(pattern=r"^[0-9a-fA-F]{64}$")
+    manifest: BookRevisionManifest
+    validation_report: BookValidationReport
+    is_current: bool = False
+    root: BookStructureNode
+    content_blocks: list[BookContentBlock] = Field(default_factory=list)
+    structural_candidates: list[BookStructuralCandidate] = Field(default_factory=list)
+    source_dispositions: list[BookSourceDisposition] = Field(default_factory=list)
+    learning_unit_mappings: list[BookLearningUnitMapping] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def validate_revision_contract(self) -> BookRevision:
+        if self.root.type != BookStructureType.BOOK:
+            raise ValueError("a BookRevision root must have type BOOK")
+        if self.revision_fingerprint.lower() != self.manifest.revision_fingerprint.lower():
+            raise ValueError("revision fingerprint must match the manifest")
+        if self.validation_report.id != self.manifest.validation_report_id:
+            raise ValueError("validation report ID must match the manifest")
+
+        source_ids = set(self.manifest.canonical_source_node_ids)
+        structure_by_key: dict[str, BookStructureNode] = {}
+        entity_ids: list[UUID] = [
+            self.id,
+            self.validation_report.id,
+            *(diagnostic.id for diagnostic in self.validation_report.diagnostics),
+        ]
+
+        def visit_structure(node: BookStructureNode) -> None:
+            if node.stable_key in structure_by_key:
+                raise ValueError(f"duplicate stable key: {node.stable_key}")
+            structure_by_key[node.stable_key] = node
+            entity_ids.append(node.id)
+            if not set(node.source_node_ids).issubset(source_ids):
+                raise ValueError("structure node references a source node outside the manifest")
+            for child in node.children:
+                visit_structure(child)
+
+        visit_structure(self.root)
+        if len(structure_by_key) == 0:
+            raise ValueError("a revision must have a structural root")
+
+        content_by_key: dict[str, BookContentBlock] = {}
+        for content in self.content_blocks:
+            if content.stable_key in structure_by_key or content.stable_key in content_by_key:
+                raise ValueError(f"duplicate stable key: {content.stable_key}")
+            content_by_key[content.stable_key] = content
+            entity_ids.append(content.id)
+            if not set(content.source_node_ids).issubset(source_ids):
+                raise ValueError("content references a source node outside the manifest")
+            if isinstance(content.payload, BookFigureContent):
+                if content.payload.asset.source_node_id not in content.source_node_ids:
+                    raise ValueError("figure asset source node must be in the content lineage")
+
+        reference_targets: dict[str, list[BookContentReference]] = {}
+        reference_ids: set[UUID] = set()
+
+        def visit_references(node: BookStructureNode) -> None:
+            for reference in node.content_references:
+                if reference.content_block_key not in content_by_key:
+                    raise ValueError(
+                        f"content reference targets unknown content key: {reference.content_block_key}"
+                    )
+                if reference.id in reference_ids:
+                    raise ValueError("content reference IDs must be unique")
+                reference_ids.add(reference.id)
+                entity_ids.append(reference.id)
+                reference_targets.setdefault(reference.content_block_key, []).append(reference)
+            for child in node.children:
+                visit_references(child)
+
+        visit_references(self.root)
+        for references in reference_targets.values():
+            if len(references) > 1 and any(
+                not reference.shared_content_evidence
+                or not reference.shared_content_evidence.strip()
+                for reference in references
+            ):
+                raise ValueError("shared content references require evidence on every reference")
+
+        disposition_by_source: dict[UUID, BookSourceDisposition] = {}
+        for disposition in self.source_dispositions:
+            if disposition.source_node_id in disposition_by_source:
+                raise ValueError("each source node must have exactly one primary disposition")
+            disposition_by_source[disposition.source_node_id] = disposition
+            entity_ids.append(disposition.id)
+            if disposition.alias_target_source_node_id is not None and (
+                disposition.alias_target_source_node_id not in source_ids
+            ):
+                raise ValueError("alias target must be a canonical source node in the manifest")
+            if not set(disposition.owning_structure_keys).issubset(structure_by_key):
+                raise ValueError("source disposition references an unknown structure key")
+        if set(disposition_by_source) != source_ids:
+            missing = source_ids - set(disposition_by_source)
+            extra = set(disposition_by_source) - source_ids
+            raise ValueError(
+                f"source disposition inventory must exactly cover manifest nodes; "
+                f"missing={len(missing)}, extra={len(extra)}"
+            )
+
+        candidate_keys: set[str] = set()
+        for candidate in self.structural_candidates:
+            if candidate.candidate_key in candidate_keys:
+                raise ValueError(f"duplicate candidate key: {candidate.candidate_key}")
+            candidate_keys.add(candidate.candidate_key)
+            entity_ids.append(candidate.id)
+            entity_ids.extend(finding.id for finding in candidate.findings)
+            if not set(candidate.source_node_ids).issubset(source_ids):
+                raise ValueError(
+                    "structural candidate references a source node outside the manifest"
+                )
+            candidate_evidence = [
+                *candidate.numbering_evidence,
+                *candidate.toc_evidence,
+                *candidate.layout_evidence,
+            ]
+            if any(
+                not set(item.source_node_ids).issubset(source_ids) for item in candidate_evidence
+            ):
+                raise ValueError(
+                    "candidate evidence references a source node outside the manifest"
+                )
+            if (
+                candidate.resolved_structure_key is not None
+                and candidate.resolved_structure_key not in structure_by_key
+            ):
+                raise ValueError("candidate resolves to an unknown structural node key")
+
+        for disposition in self.source_dispositions:
+            entity_ids.extend(finding.id for finding in disposition.findings)
+
+        for mapping in self.learning_unit_mappings:
+            entity_ids.append(mapping.id)
+            entity_ids.extend(finding.id for finding in mapping.findings)
+            if (
+                mapping.structural_node_key is not None
+                and mapping.structural_node_key not in structure_by_key
+            ):
+                raise ValueError("learning-unit mapping targets an unknown structure key")
+            if (
+                mapping.content_block_key is not None
+                and mapping.content_block_key not in content_by_key
+            ):
+                raise ValueError("learning-unit mapping targets an unknown content key")
+
+        if len(entity_ids) != len(set(entity_ids)):
+            raise ValueError("revision entity IDs must be unique")
+        return self
 
 
-class CanonicalBook(BaseModel):
-    """The complete structured book assembled from a processed document."""
+class Book(BookDomainModel):
+    """Stable per-document aggregate root; semantic structure lives in revisions."""
 
     id: UUID = Field(default_factory=uuid4)
     document_id: UUID
     book_shelf_id: UUID | None = None
-    title: str = ""
-    chapters: list[BookChapter] = Field(default_factory=list)
+    current_revision_id: UUID | None = None
+    revisions: list[BookRevision] = Field(default_factory=list)
     metadata: dict[str, Any] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def revisions_match_aggregate(self) -> Book:
+        revision_ids = [revision.id for revision in self.revisions]
+        if len(revision_ids) != len(set(revision_ids)):
+            raise ValueError("Book revision IDs must be unique")
+        revision_numbers = [revision.revision_number for revision in self.revisions]
+        if len(revision_numbers) != len(set(revision_numbers)):
+            raise ValueError("Book revision numbers must be unique")
+        fingerprints = [revision.revision_fingerprint.lower() for revision in self.revisions]
+        if len(fingerprints) != len(set(fingerprints)):
+            raise ValueError(
+                "equivalent revision fingerprints must not be duplicated within a Book"
+            )
+        if any(revision.book_id != self.id for revision in self.revisions):
+            raise ValueError("each revision must belong to this Book aggregate")
+        if any(
+            revision.manifest.source_document_id != self.document_id for revision in self.revisions
+        ):
+            raise ValueError("each revision must reference this Book's source document")
+        current_revisions = [revision for revision in self.revisions if revision.is_current]
+        if len(current_revisions) > 1:
+            raise ValueError("a Book may have at most one current revision")
+        if self.current_revision_id is not None and self.current_revision_id not in revision_ids:
+            raise ValueError("current_revision_id must reference a revision in this Book")
+        marked_current_id = current_revisions[0].id if current_revisions else None
+        if marked_current_id != self.current_revision_id:
+            raise ValueError("current_revision_id must match the revision is_current marker")
+        return self
+
+
+def _validate_orders(orders: list[int], label: str) -> None:
+    if any(order < 0 for order in orders):
+        raise ValueError(f"{label} order values must be non-negative")
+    if len(orders) != len(set(orders)):
+        raise ValueError(f"{label} order values must be unique within their parent")
+
+
+BookStructureNode.model_rebuild()
+BookRevision.model_rebuild()

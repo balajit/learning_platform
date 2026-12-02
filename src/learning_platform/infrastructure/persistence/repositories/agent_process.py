@@ -5,17 +5,170 @@ from datetime import datetime, timezone
 from uuid import UUID
 
 from sqlalchemy import select, update
+from sqlalchemy.exc import IntegrityError
 
 from learning_platform.infrastructure.persistence.models.agent_process import AgentProcessRow
 from learning_platform.infrastructure.persistence.repositories.base import BaseRepository
+from learning_platform.infrastructure.persistence.repositories.book import BookRepository
+from learning_platform.infrastructure.persistence.repositories.book_readiness_assessment import (
+    BookReadinessAssessmentRepository,
+)
+from learning_platform.infrastructure.persistence.repositories.sequence import StudyPlanRepository
+from learning_platform.models.book import (
+    BookReadinessAssessment,
+    BookRevision,
+    LearningReadinessStatus,
+)
+from learning_platform.services.book_revision_readiness import (
+    BOOK_READINESS_RULES_VERSION,
+    study_plan_unit_set_digest,
+    validate_book_revision_readiness,
+)
 
 _LOG = logging.getLogger(__name__)
 
 MAX_RETRIES: int = 3
 
 
+class AgentRevisionNotEligibleError(ValueError):
+    """An agent job cannot consume a missing, stale, or non-ready tuple."""
+
+
 class AgentProcessRepository(BaseRepository[AgentProcessRow]):
     model_class = AgentProcessRow
+
+    async def require_ready_current_assessment(
+        self,
+        document_id: UUID,
+        book_revision_id: UUID | None,
+        study_plan_version_id: UUID | None,
+        readiness_assessment_id: UUID | None,
+        processing_run_id: UUID | None = None,
+    ) -> tuple[BookRevision, BookReadinessAssessment]:
+        """Validate the exact current run/revision/plan/assessment tuple."""
+        if (
+            book_revision_id is None
+            or study_plan_version_id is None
+            or readiness_assessment_id is None
+        ):
+            raise AgentRevisionNotEligibleError(
+                "Agent jobs require Book revision, StudyPlan version, and readiness assessment IDs"
+            )
+
+        assessment_repository = BookReadinessAssessmentRepository(self._session)
+        assessment = await assessment_repository.find_by_id(readiness_assessment_id)
+        if assessment is None:
+            raise AgentRevisionNotEligibleError(
+                f"Readiness assessment {readiness_assessment_id} does not exist"
+            )
+        resolved_run_id = processing_run_id or assessment.processing_run_id
+        if resolved_run_id is None or assessment.processing_run_id != resolved_run_id:
+            raise AgentRevisionNotEligibleError(
+                "A READY readiness assessment must reference its ProcessingRun"
+            )
+
+        current_artifact = await assessment_repository.find_current_run_artifact(document_id)
+        if (
+            current_artifact is None
+            or current_artifact.processing_run_id != resolved_run_id
+            or current_artifact.book_revision_id != book_revision_id
+            or current_artifact.study_plan_version_id != study_plan_version_id
+        ):
+            raise AgentRevisionNotEligibleError(
+                "Pinned ProcessingRun/revision/StudyPlan tuple is not the current run artifact"
+            )
+
+        book_repo = BookRepository(self._session)
+        revision = await book_repo.find_revision_by_id(book_revision_id)
+        if revision is None:
+            raise AgentRevisionNotEligibleError(f"Book revision {book_revision_id} does not exist")
+        if revision.manifest.source_document_id != document_id:
+            raise AgentRevisionNotEligibleError(
+                f"Book revision {book_revision_id} does not belong to document {document_id}"
+            )
+
+        current = await book_repo.find_current_revision_by_document(document_id)
+        if current is None or current.id != book_revision_id or not revision.is_current:
+            raise AgentRevisionNotEligibleError(
+                f"Book revision {book_revision_id} is not the current revision for document "
+                f"{document_id}"
+            )
+
+        plan = await StudyPlanRepository(self._session).find_by_version(study_plan_version_id)
+        if plan is None or plan.id != study_plan_version_id:
+            raise AgentRevisionNotEligibleError(
+                f"StudyPlan version {study_plan_version_id} does not exist for the current run"
+            )
+
+        plan_unit_ids = [lesson.unit_id for lesson in plan.lessons]
+        unit_set_digest = study_plan_unit_set_digest(plan.id, plan_unit_ids)
+        if (
+            assessment.book_revision_id != book_revision_id
+            or assessment.processing_run_id != resolved_run_id
+            or assessment.study_plan_version_id != study_plan_version_id
+            or assessment.unit_set_digest != unit_set_digest
+        ):
+            raise AgentRevisionNotEligibleError(
+                "Readiness assessment does not match the pinned Book revision and StudyPlan version"
+            )
+        if assessment.rules_version != BOOK_READINESS_RULES_VERSION:
+            raise AgentRevisionNotEligibleError(
+                f"Readiness assessment uses unsupported rules version {assessment.rules_version}"
+            )
+        current_assessment = await assessment_repository.find_by_key(
+            resolved_run_id,
+            book_revision_id,
+            study_plan_version_id,
+            unit_set_digest,
+            BOOK_READINESS_RULES_VERSION,
+        )
+        if current_assessment is None or current_assessment.id != readiness_assessment_id:
+            raise AgentRevisionNotEligibleError(
+                f"Readiness assessment {readiness_assessment_id} is not the current exact assessment"
+            )
+        if assessment.readiness.learning_readiness != LearningReadinessStatus.READY:
+            raise AgentRevisionNotEligibleError(
+                f"Readiness assessment {readiness_assessment_id} has status "
+                f"{assessment.readiness.learning_readiness.value}, not READY"
+            )
+
+        verified = validate_book_revision_readiness(
+            revision,
+            processing_run_id=resolved_run_id,
+            study_plan_version_id=study_plan_version_id,
+            study_plan_unit_ids=plan_unit_ids,
+            eligible_learning_unit_ids=revision.manifest.eligible_learning_unit_ids,
+            assembly_status=assessment.readiness.assembly_status,
+            rules_version=assessment.rules_version,
+        )
+        if (
+            verified.readiness.learning_readiness != LearningReadinessStatus.READY
+            or verified.id != assessment.id
+            or verified.processing_run_id != assessment.processing_run_id
+            or verified.unit_set_digest != assessment.unit_set_digest
+            or verified.rules_version != assessment.rules_version
+            or verified.readiness != assessment.readiness
+            or verified.validation_report != assessment.validation_report
+        ):
+            raise AgentRevisionNotEligibleError(
+                f"Pinned readiness assessment {readiness_assessment_id} no longer validates"
+            )
+        return revision, assessment
+
+    async def find_by_readiness_tuple(
+        self,
+        processing_run_id: UUID,
+        book_revision_id: UUID,
+        study_plan_version_id: UUID,
+        readiness_assessment_id: UUID,
+    ) -> AgentProcessRow | None:
+        statement = select(AgentProcessRow).where(
+            AgentProcessRow.processing_run_id == processing_run_id,
+            AgentProcessRow.book_revision_id == book_revision_id,
+            AgentProcessRow.study_plan_version_id == study_plan_version_id,
+            AgentProcessRow.readiness_assessment_id == readiness_assessment_id,
+        )
+        return (await self._session.execute(statement)).scalars().first()
 
     async def find_by_document_id(self, document_id: UUID) -> AgentProcessRow | None:
         stmt = select(AgentProcessRow).where(AgentProcessRow.document_id == document_id)
@@ -31,20 +184,75 @@ class AgentProcessRepository(BaseRepository[AgentProcessRow]):
         return list((await self._session.execute(stmt)).scalars().all())
 
     async def create_entry(
-        self, document_id: UUID, document_process_id: UUID | None = None
+        self,
+        document_id: UUID,
+        book_revision_id: UUID | None = None,
+        study_plan_version_id: UUID | None = None,
+        readiness_assessment_id: UUID | None = None,
+        processing_run_id: UUID | None = None,
+        document_process_id: UUID | None = None,
     ) -> AgentProcessRow:
+        """Create or reuse one job pinned to a validated exact readiness tuple.
+
+        Nullable parameters preserve a clear domain error for legacy callers;
+        persisted tuple columns are all non-nullable.
+        """
+        revision, assessment = await self.require_ready_current_assessment(
+            document_id,
+            book_revision_id,
+            study_plan_version_id,
+            readiness_assessment_id,
+            processing_run_id,
+        )
+        if assessment.processing_run_id is None:
+            raise AgentRevisionNotEligibleError(
+                "Agent jobs require a run-scoped readiness assessment"
+            )
+        pinned_plan_version_id = assessment.study_plan_version_id
+        if pinned_plan_version_id is None:
+            raise AgentRevisionNotEligibleError(
+                "A READY readiness assessment must pin a StudyPlan version"
+            )
+        existing = await self.find_by_readiness_tuple(
+            assessment.processing_run_id,
+            revision.id,
+            pinned_plan_version_id,
+            assessment.id,
+        )
+        if existing is not None:
+            return existing
         row = AgentProcessRow(
             document_id=document_id,
             document_process_id=document_process_id,
+            processing_run_id=assessment.processing_run_id,
+            book_revision_id=revision.id,
+            study_plan_version_id=pinned_plan_version_id,
+            readiness_assessment_id=assessment.id,
             status="pending",
             retry_count=0,
             max_retries=MAX_RETRIES,
         )
-        row = await self._session.merge(row)
-        await self._session.flush()
+        try:
+            async with self._session.begin_nested():
+                self._session.add(row)
+                await self._session.flush()
+        except IntegrityError:
+            existing = await self.find_by_readiness_tuple(
+                assessment.processing_run_id,
+                revision.id,
+                pinned_plan_version_id,
+                assessment.id,
+            )
+            if existing is None:
+                raise
+            return existing
         _LOG.info(
-            "Created agent_process entry: document_id=%s document_process_id=%s id=%s",
+            "Created agent_process entry: document_id=%s book_revision_id=%s "
+            "study_plan_version_id=%s readiness_assessment_id=%s document_process_id=%s id=%s",
             document_id,
+            revision.id,
+            assessment.study_plan_version_id,
+            assessment.id,
             document_process_id,
             row.id,
         )
@@ -72,6 +280,24 @@ class AgentProcessRepository(BaseRepository[AgentProcessRow]):
         row.status = "processing"
         row.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
         await self._session.flush()
+
+    async def claim_pending(self, row: AgentProcessRow) -> bool:
+        """Atomically transition one pending job to processing in the database."""
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
+        result = await self._session.execute(
+            update(AgentProcessRow)
+            .where(
+                AgentProcessRow.id == row.id,
+                AgentProcessRow.status == "pending",
+            )
+            .values(status="processing", updated_at=now)
+        )
+        if result.rowcount != 1:
+            return False
+        row.status = "processing"
+        row.updated_at = now
+        await self._session.flush()
+        return True
 
     async def mark_completed(self, row: AgentProcessRow) -> None:
         row = await self._session.merge(row)

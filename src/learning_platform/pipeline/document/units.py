@@ -1,15 +1,9 @@
-"""Stable unit identity for the single document pipeline.
-
-Unit ids derive deterministically from the document id
-(``uuid5(doc_id, "index:type:title")``), so every builder that processes
-the same layouts — book attach, in-memory study plans, reprocessing —
-produces identical ids. That is what lets the book (``BookLesson.unit_id``)
-join back to master lessons (``plan_lesson_id``) and to plan checkpoints.
-"""
+"""LearningUnit identity helpers for document processing."""
 
 from __future__ import annotations
 
-from uuid import UUID, uuid5
+from collections import Counter
+from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 
 from learning_platform.models.learning_unit import LearningUnit, UnitType
 
@@ -32,21 +26,38 @@ def teachable_units(units: list[LearningUnit]) -> list[LearningUnit]:
 
 
 def stabilize_unit_ids(units: list[LearningUnit], doc_id: UUID) -> list[LearningUnit]:
-    """Rewrite unit ids deterministically from the document id.
+    """Stabilize IDs only when exact source-node anchors are unambiguous.
 
-    Rebuilds (cache expiry, reprocessing, parallel builders) yield
-    identical ids, so ``plan_lesson_id`` mappings stay stable. Call this
-    on the full builder output BEFORE ``teachable_units``: copies preserve
-    ids, so modules taught as lessons keep the same id in the book, the
-    plan, and future runs. Parent/child/prerequisite references are
-    remapped through the same mapping; refs to units outside the list
-    are dropped.
+    Stable IDs are namespaced by canonical document identity and use only unit
+    type plus the exact canonical ``source_node_ids`` set. Empty, internally
+    duplicated, or colliding same-type anchor sets receive fresh UUIDs and
+    remain unresolved for the lineage resolver. Parent/child/prerequisite
+    references are remapped; refs to units outside this list are dropped.
     """
-    mapping: dict[UUID, UUID] = {}
-    for index, unit in enumerate(units):
-        mapping[unit.id] = uuid5(doc_id, f"{index}:{unit.unit_type.value}:{unit.title}")
+    stable_keys: list[tuple[str, tuple[UUID, ...]] | None] = []
     for unit in units:
-        unit.id = mapping[unit.id]
+        anchors = tuple(sorted(unit.source_node_ids, key=str))
+        if not anchors or len(set(anchors)) != len(anchors):
+            stable_keys.append(None)
+        else:
+            stable_keys.append((unit.unit_type.value, anchors))
+
+    key_counts = Counter(key for key in stable_keys if key is not None)
+    original_ids = [unit.id for unit in units]
+    mapping: dict[UUID, UUID] = {}
+    for unit, original_id, stable_key in zip(units, original_ids, stable_keys, strict=True):
+        if stable_key is None or key_counts[stable_key] > 1:
+            mapping[original_id] = uuid4()
+            continue
+        unit_type, anchors = stable_key
+        anchor_text = ",".join(str(anchor) for anchor in anchors)
+        mapping[original_id] = uuid5(
+            NAMESPACE_URL,
+            f"learning-unit:{doc_id}:{unit_type}:canonical-source-nodes:{anchor_text}",
+        )
+
+    for unit, original_id in zip(units, original_ids, strict=True):
+        unit.id = mapping[original_id]
         unit.parent_id = mapping.get(unit.parent_id) if unit.parent_id else None
         unit.children_ids = [mapping[c] for c in unit.children_ids if c in mapping]
         unit.prerequisite_ids = [mapping[p] for p in unit.prerequisite_ids if p in mapping]

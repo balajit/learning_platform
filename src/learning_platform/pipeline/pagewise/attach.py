@@ -1,9 +1,7 @@
-"""Pipeline2 book attach — completed units become book content.
+"""Pipeline2 book attach — completed units become a semantic Book revision.
 
-Reassembles the whole book from every completed unit (idempotent:
-``save_book`` replaces per document), so a unit finishing late — or
-backfilled concepts/full capture landing later — simply refreshes the
-book.  Units whose stages are all complete attach as non-partial and bump
+Reassembles completed units so late units refresh the immutable revision.
+Units whose stages are all complete attach as non-partial and bump
 ``content_version``; the process row records ``pagewise_book``.
 """
 
@@ -33,13 +31,21 @@ async def attach_completed_units(
     from learning_platform.infrastructure.persistence.repositories.book import (
         BookRepository,
     )
+    from learning_platform.infrastructure.persistence.repositories.document_process import (
+        DocumentProcessRepository,
+    )
     from learning_platform.infrastructure.persistence.repositories.document_units import (
         DocumentPageRepository,
         DocumentUnitRepository,
         UnitStageStatusRepository,
     )
+    from learning_platform.infrastructure.persistence.repositories.processing_run import (
+        ProcessingRunRepository,
+    )
     from learning_platform.models.document import CanonicalDocument
     from learning_platform.models.page_context import PageContext
+    from learning_platform.pipeline.document.structure import _stage_pagewise_run
+    from learning_platform.pipeline.document.units import stabilize_unit_ids
     from learning_platform.pipeline.pagewise.images import hydrate_figures
     from learning_platform.pipeline.pagewise.nodes import pages_from_rows
     from learning_platform.stages.unit_builder.builder import LearningUnitBuilder
@@ -53,23 +59,71 @@ async def attach_completed_units(
     if not ready:
         return 0
 
+    process = await DocumentProcessRepository(session).find_by_id(process_id)  # type: ignore[arg-type]
+    if process is None or process.document_id != document_id:
+        raise ValueError("DocumentProcessRow does not identify the requested canonical document")
+    if process.processing_run_id is None:
+        raise ValueError("DocumentProcessRow has no associated ProcessingRun")
+
     builder = unit_builder or LearningUnitBuilder()
     all_pages: list[PageContext] = []
     for unit in sorted(ready, key=lambda u: u.seq):
         rows = await page_repo.find_by_unit(unit.id)
         all_pages.extend(pages_from_rows(rows))
     learning_units = builder.build_pages(all_pages)  # type: ignore[union-attr]
+    if not learning_units:
+        return 0
 
     nodes = [n for p in all_pages for n in p.nodes]
-    await hydrate_figures(session, document_id, nodes)
-    title = f"pagewise:{process_id}"
-    document = CanonicalDocument(source=title, title=title, nodes=nodes)
+    stabilize_unit_ids(learning_units, document_id)
+    title = process.abs_path.rsplit("/", 1)[-1] or process.abs_path
+    document = CanonicalDocument(source=process.abs_path, title=title, nodes=nodes)
+    document = document.model_copy(update={"id": document_id})
+    (
+        processing_run_id,
+        _snapshot,
+        revision_document,
+        run_units,
+        _process,
+    ) = await _stage_pagewise_run(
+        session,
+        process_id,
+        document_id,
+        document,
+        learning_units,
+    )
+    await hydrate_figures(
+        session,
+        document_id,
+        nodes,
+        processing_run_id=processing_run_id,
+    )
 
+    from learning_platform.services.book_studyplan_integrity import (
+        validate_and_record_book_study_plan,
+    )
     from learning_platform.stages.book_assembler.assembler import BookAssembler
 
-    book = BookAssembler().assemble(learning_units, document)
-    book.document_id = document_id
-    await BookRepository(session).save_book(book)  # type: ignore[arg-type]
+    revision = BookAssembler().assemble(
+        run_units,
+        revision_document,
+        revision_number=await BookRepository(session).next_revision_number(document_id),
+    )
+    assessment = await validate_and_record_book_study_plan(
+        session,  # type: ignore[arg-type]
+        revision,
+        run_units,
+        source_label=process.abs_path,
+        source_full=process.abs_path,
+        document_process_id=process_id,
+        processing_run_id=processing_run_id,
+        enqueue_agent=False,
+    )
+    pointer = await ProcessingRunRepository(session).find_current_pointer(document_id)  # type: ignore[arg-type]
+    if assessment.processing_run_id != processing_run_id or (
+        pointer is None or pointer.processing_run_id != processing_run_id
+    ):
+        return 0
 
     attached = 0
     for unit in ready:
@@ -80,6 +134,5 @@ async def attach_completed_units(
         await unit_repo.mark_status(unit, UNIT_COMPLETE)
         await unit_repo.bump_version(unit, partial=partial)
         attached += 1
-    await session.commit()  # type: ignore[union-attr]
     _LOG.info("book_attach: %d units attached for process %s", attached, process_id)
     return attached

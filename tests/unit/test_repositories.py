@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import inspect, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
@@ -17,6 +17,12 @@ from learning_platform.infrastructure.persistence.models.book import (
 from learning_platform.infrastructure.persistence.models.course import CourseRow
 from learning_platform.infrastructure.persistence.models.document import (
     CanonicalDocumentRow,
+)
+from learning_platform.infrastructure.persistence.models.processing_run import (
+    CanonicalSourceSnapshotRow,
+    DocumentCurrentRunRow,
+    DocumentProcessingRunArtifactRow,
+    DocumentProcessingRunRow,
 )
 from learning_platform.infrastructure.persistence.models.sequence import (
     CheckpointRow,
@@ -180,6 +186,45 @@ def _make_plan() -> StudyPlan:
     )
 
 
+async def _create_plan_run(
+    session: AsyncSession, document_id: uuid.UUID, run_sequence: int
+) -> tuple[uuid.UUID, uuid.UUID]:
+    if await session.get(CanonicalDocumentRow, document_id) is None:
+        session.add(
+            CanonicalDocumentRow(
+                id=document_id,
+                source="study-plan-test.pdf",
+                title="Study plan test",
+                metadata_json={},
+                nodes_json=[],
+            )
+        )
+    run_id = uuid.uuid4()
+    snapshot_id = uuid.uuid4()
+    session.add(
+        DocumentProcessingRunRow(
+            id=run_id,
+            document_id=document_id,
+            run_sequence=run_sequence,
+            status="running",
+            provenance_json={},
+            detail_json={},
+        )
+    )
+    session.add(
+        CanonicalSourceSnapshotRow(
+            id=snapshot_id,
+            document_id=document_id,
+            processing_run_id=run_id,
+            source="study-plan-test.pdf",
+            title="Study plan test",
+            source_digest="0" * 64,
+        )
+    )
+    await session.flush()
+    return run_id, snapshot_id
+
+
 # ── DocumentRepository ───────────────────────────────────────────────────────
 
 
@@ -202,8 +247,8 @@ class TestDocumentRepository:
         """Nested documents (the pipeline's persisted shape) survive round-trip.
 
         Regression: ``CanonicalDocument.rebuild_index()`` cleared nested
-        children on read, leaving a 1-node document, so ``BookAssembler``
-        produced a 0-chapter book.
+        children on read, leaving a 1-node document and losing source content
+        from the assembled Book revision.
         """
         doc_id = uuid.uuid4()
         grandchild = DocumentNode(
@@ -239,8 +284,11 @@ class TestDocumentRepository:
         assert len(loaded.nodes[0].children[0].children) == 1
 
         book = BookAssembler().assemble([], loaded)
-        assert len(book.chapters) >= 1
-        assert book.chapters[0].lessons[0].pages[0].items
+        assert book.root.type.value == "book"
+        represented_sources = {
+            source_id for content in book.content_blocks for source_id in content.source_node_ids
+        }
+        assert {page1.id, grandchild.id}.issubset(represented_sources)
 
     async def test_find_nonexistent(self, session: AsyncSession) -> None:
         repo = DocumentRepository(session)
@@ -597,35 +645,96 @@ class TestReviewerRunRepositories:
 
 
 class TestLearningUnitRepository:
+    async def _create_run(
+        self,
+        session: AsyncSession,
+        document_id: uuid.UUID,
+        run_sequence: int,
+        expected_current_run_id: uuid.UUID | None = None,
+    ) -> uuid.UUID:
+        if await session.get(CanonicalDocumentRow, document_id) is None:
+            session.add(
+                CanonicalDocumentRow(
+                    id=document_id,
+                    source="learning-unit-test.pdf",
+                    title="Learning unit test",
+                    metadata_json={},
+                    nodes_json=[],
+                )
+            )
+            await session.flush()
+        run_id = uuid.uuid4()
+        session.add(
+            DocumentProcessingRunRow(
+                id=run_id,
+                document_id=document_id,
+                run_sequence=run_sequence,
+                status="running",
+                expected_current_run_id=expected_current_run_id,
+                provenance_json={},
+                detail_json={},
+            )
+        )
+        await session.flush()
+        return run_id
+
+    async def _select_current_run(
+        self, session: AsyncSession, document_id: uuid.UUID, run_id: uuid.UUID
+    ) -> None:
+        session.add(DocumentCurrentRunRow(document_id=document_id, processing_run_id=run_id))
+        await session.flush()
+
     async def test_save_and_find(self, session: AsyncSession) -> None:
         doc_id = _make_doc_id()
         unit = _make_unit(doc_id, title="Hello Unit")
+        next_unit = unit.model_copy(update={"title": "Updated Unit"})
+        first_run_id = await self._create_run(session, doc_id, 1)
+        second_run_id = await self._create_run(
+            session, doc_id, 2, expected_current_run_id=first_run_id
+        )
         repo = LearningUnitRepository(session)
 
-        await repo.save_unit(unit, doc_id)
-        units = await repo.find_by_document(doc_id)
+        await repo.save_all_units([unit], doc_id, first_run_id)
+        await repo.save_all_units([next_unit], doc_id, second_run_id)
+        await self._select_current_run(session, doc_id, second_run_id)
 
-        assert len(units) == 1
-        assert units[0].title == "Hello Unit"
+        current = await repo.find_by_document(doc_id)
+        first_history = await repo.find_by_run(first_run_id)
+        second_history = await repo.find_by_run(second_run_id)
+        assert len(current) == len(first_history) == len(second_history) == 1
+        assert current[0].title == second_history[0].title == "Updated Unit"
+        assert first_history[0].title == "Hello Unit"
+        assert current[0].version_id == second_history[0].version_id
+        assert current[0].version_id != first_history[0].version_id
+        assert current[0].id != first_history[0].id
 
     async def test_find_by_type(self, session: AsyncSession) -> None:
         doc_id = _make_doc_id()
         u1 = _make_unit(doc_id, unit_type=UnitType.LESSON, title="L1")
         u2 = _make_unit(doc_id, unit_type=UnitType.TOPIC, title="T1")
+        run_id = await self._create_run(session, doc_id, 1)
         repo = LearningUnitRepository(session)
-        await repo.save_all_units([u1, u2], doc_id)
+        await repo.save_all_units([u1, u2], doc_id, run_id)
+        await self._select_current_run(session, doc_id, run_id)
 
         lessons = await repo.find_by_type(doc_id, UnitType.LESSON)
         assert len(lessons) == 1
         assert lessons[0].title == "L1"
 
-    async def test_delete_by_document(self, session: AsyncSession) -> None:
+    async def test_delete_by_document_is_unsupported_and_retains_versions(
+        self, session: AsyncSession
+    ) -> None:
         doc_id = _make_doc_id()
         repo = LearningUnitRepository(session)
-        await repo.save_all_units([_make_unit(doc_id), _make_unit(doc_id)], doc_id)
-        count = await repo.delete_by_document(doc_id)
-        assert count == 2
-        assert await repo.find_by_document(doc_id) == []
+        run_id = await self._create_run(session, doc_id, 1)
+        await repo.save_all_units([_make_unit(doc_id), _make_unit(doc_id)], doc_id, run_id)
+        await self._select_current_run(session, doc_id, run_id)
+
+        with pytest.raises(RuntimeError, match="retained"):
+            await repo.delete_by_document(doc_id)
+
+        assert len(await repo.find_by_document(doc_id)) == 2
+        assert len(await repo.find_by_run(run_id)) == 2
 
 
 # ── AnnotationRepository ─────────────────────────────────────────────────────
@@ -634,21 +743,26 @@ class TestLearningUnitRepository:
 class TestAnnotationRepository:
     async def test_save_and_find(self, session: AsyncSession) -> None:
         doc_id = _make_doc_id()
+        run_id = uuid.uuid4()
         ann = _make_annotation(doc_id)
         repo = AnnotationRepository(session)
 
-        await repo.save_annotation(ann, doc_id)
-        found = await repo.find_by_document(doc_id)
+        await repo.save_annotation(ann, doc_id, processing_run_id=run_id)
+        found = await repo.find_by_run(doc_id, run_id)
 
         assert len(found) == 1
         assert found[0].type == "definition"
 
-    async def test_delete_by_document(self, session: AsyncSession) -> None:
+    async def test_delete_by_document_is_append_only_noop(self, session: AsyncSession) -> None:
         doc_id = _make_doc_id()
+        run_id = uuid.uuid4()
         repo = AnnotationRepository(session)
-        await repo.save_annotation(_make_annotation(doc_id), doc_id)
+        await repo.save_annotation(
+            _make_annotation(doc_id), doc_id, processing_run_id=run_id
+        )
         count = await repo.delete_by_document(doc_id)
-        assert count == 1
+        assert count == 0
+        assert len(await repo.find_by_run(doc_id, run_id)) == 1
 
 
 # ── ConceptRepository ────────────────────────────────────────────────────────
@@ -657,21 +771,26 @@ class TestAnnotationRepository:
 class TestConceptRepository:
     async def test_save_and_find(self, session: AsyncSession) -> None:
         doc_id = _make_doc_id()
+        run_id = uuid.uuid4()
         cmap = _make_concept_map()
         repo = ConceptRepository(session)
 
-        await repo.save_concept_map(cmap, doc_id)
-        loaded = await repo.find_by_document(doc_id)
+        await repo.save_concept_map(cmap, doc_id, processing_run_id=run_id)
+        loaded = await repo.find_by_run(doc_id, run_id)
 
         assert len(loaded.concepts) == 2
         assert len(loaded.relationships) == 1
 
-    async def test_delete_by_document(self, session: AsyncSession) -> None:
+    async def test_delete_by_document_is_append_only_noop(self, session: AsyncSession) -> None:
         doc_id = _make_doc_id()
+        run_id = uuid.uuid4()
         repo = ConceptRepository(session)
-        await repo.save_concept_map(_make_concept_map(), doc_id)
+        await repo.save_concept_map(
+            _make_concept_map(), doc_id, processing_run_id=run_id
+        )
         count = await repo.delete_by_document(doc_id)
-        assert count >= 2
+        assert count == 0
+        assert len((await repo.find_by_run(doc_id, run_id)).concepts) == 2
 
 
 # ── KnowledgeGraphRepository ─────────────────────────────────────────────────
@@ -680,23 +799,25 @@ class TestConceptRepository:
 class TestKnowledgeGraphRepository:
     async def test_save_and_find(self, session: AsyncSession) -> None:
         doc_id = _make_doc_id()
+        run_id = uuid.uuid4()
         graph = _make_graph()
         repo = KnowledgeGraphRepository(session)
 
-        await repo.save_graph(graph, doc_id)
-        loaded = await repo.find_by_document(doc_id)
+        await repo.save_graph(graph, doc_id, processing_run_id=run_id)
+        loaded = await repo.find_by_run(doc_id, run_id)
 
         assert loaded is not None
         assert len(loaded.nodes) == 2
         assert len(loaded.edges) == 1
 
-    async def test_delete_by_document(self, session: AsyncSession) -> None:
+    async def test_delete_by_document_is_append_only_noop(self, session: AsyncSession) -> None:
         doc_id = _make_doc_id()
+        run_id = uuid.uuid4()
         repo = KnowledgeGraphRepository(session)
-        await repo.save_graph(_make_graph(), doc_id)
+        await repo.save_graph(_make_graph(), doc_id, processing_run_id=run_id)
         count = await repo.delete_by_document(doc_id)
-        assert count == 1
-        assert await repo.find_by_document(doc_id) is None
+        assert count == 0
+        assert await repo.find_by_run(doc_id, run_id) is not None
 
 
 # ── StudyPlanRepository ──────────────────────────────────────────────────────
@@ -709,7 +830,7 @@ class TestStudyPlanRepository:
         repo = StudyPlanRepository(session)
 
         await repo.save_plan(plan, doc_id)
-        loaded = await repo.find_by_document(doc_id)
+        loaded = await repo.find_by_version(plan.id)
 
         assert loaded is not None
         assert loaded.id == plan.id
@@ -729,8 +850,8 @@ class TestStudyPlanRepository:
         await repo.save_plan(first_plan, first_doc_id)
         await repo.save_plan(second_plan, second_doc_id)
 
-        loaded_first = await repo.find_by_document(first_doc_id)
-        loaded_second = await repo.find_by_document(second_doc_id)
+        loaded_first = await repo.find_by_version(first_plan.id)
+        loaded_second = await repo.find_by_version(second_plan.id)
 
         assert loaded_first is not None
         assert loaded_second is not None
@@ -738,7 +859,7 @@ class TestStudyPlanRepository:
         assert loaded_second.id == second_plan.id
         assert loaded_first.id != loaded_second.id
 
-    async def test_repeated_save_replaces_parent_and_all_children(
+    async def test_changed_save_preserves_previous_plan_version_and_children(
         self, session: AsyncSession
     ) -> None:
         doc_id = _make_doc_id()
@@ -752,7 +873,7 @@ class TestStudyPlanRepository:
         await repo.save_plan(replacement, doc_id)
         await session.commit()
 
-        loaded = await repo.find_by_document(doc_id)
+        loaded = await repo.find_by_version(replacement.id)
         assert loaded is not None
         assert loaded.id == replacement.id
         assert loaded.title == "Replacement"
@@ -767,10 +888,52 @@ class TestStudyPlanRepository:
         }
 
         old_plan = await session.get(StudyPlanRow, first.id)
-        assert old_plan is None
-        assert await session.get(LessonRow, first.lessons[0].id) is None
-        assert await session.get(MilestoneRow, first.milestones[0].id) is None
-        assert await session.get(CheckpointRow, first.checkpoints[0].id) is None
+        assert old_plan is not None
+        assert old_plan.is_current is False
+        assert old_plan.title == first.title
+        assert old_plan.total_lessons == first.total_lessons
+        old_lesson = await session.scalar(
+            select(LessonRow).where(LessonRow.plan_item_id == first.lessons[0].id)
+        )
+        old_milestone = await session.scalar(
+            select(MilestoneRow).where(MilestoneRow.plan_item_id == first.milestones[0].id)
+        )
+        old_checkpoint = await session.scalar(
+            select(CheckpointRow).where(CheckpointRow.plan_item_id == first.checkpoints[0].id)
+        )
+        assert old_lesson is not None
+        assert old_milestone is not None
+        assert old_checkpoint is not None
+        historical = await repo.find_by_version(first.id)
+        assert historical is not None
+        assert historical.id == first.id
+        assert historical.title == first.title
+
+    async def test_replacement_can_reuse_child_domain_ids_across_versions(
+        self, session: AsyncSession
+    ) -> None:
+        doc_id = _make_doc_id()
+        repo = StudyPlanRepository(session)
+        first = _make_plan()
+        replacement = first.model_copy(deep=True, update={"id": uuid.uuid4(), "title": "Next"})
+
+        await repo.save_plan(first, doc_id)
+        await session.commit()
+        await repo.save_plan(replacement, doc_id)
+        await session.commit()
+
+        old = await repo.find_by_version(first.id)
+        current = await repo.find_by_version(replacement.id)
+        assert old is not None and current is not None
+        assert old.lessons[0].id == current.lessons[0].id == first.lessons[0].id
+        assert old.milestones[0].id == current.milestones[0].id == first.milestones[0].id
+        assert old.checkpoints[0].id == current.checkpoints[0].id == first.checkpoints[0].id
+        assert await session.scalar(
+            select(LessonRow.id).where(LessonRow.study_plan_id == first.id)
+        )
+        assert await session.scalar(
+            select(LessonRow.id).where(LessonRow.study_plan_id == replacement.id)
+        )
 
     async def test_replacement_rolls_back_when_parent_write_fails(
         self, session: AsyncSession, monkeypatch: pytest.MonkeyPatch
@@ -789,7 +952,7 @@ class TestStudyPlanRepository:
             await repo.save_plan(_make_plan(), doc_id)
         await session.rollback()
 
-        loaded = await repo.find_by_document(doc_id)
+        loaded = await repo.find_by_version(first.id)
         assert loaded is not None
         assert loaded.id == first.id
 
@@ -810,7 +973,7 @@ class TestStudyPlanRepository:
             await repo.save_plan(_make_plan(), doc_id)
         await session.rollback()
 
-        loaded = await repo.find_by_document(doc_id)
+        loaded = await repo.find_by_version(first.id)
         assert loaded is not None
         assert loaded.id == first.id
         assert len(loaded.lessons) == 1
@@ -839,7 +1002,7 @@ class TestStudyPlanRepository:
 
         repo = StudyPlanRepository(session)
         await repo.save_plan(plan, doc_id)
-        loaded = await repo.find_by_document(doc_id)
+        loaded = await repo.find_by_version(plan.id)
 
         assert loaded is not None
         assert [lesson.title for lesson in loaded.lessons] == ["Earlier", "L1"]
@@ -861,13 +1024,13 @@ class TestStudyPlanRepository:
 
         repo = StudyPlanRepository(session)
         await repo.save_plan(plan, doc_id)
-        loaded = await repo.find_by_document(doc_id)
+        loaded = await repo.find_by_version(plan.id)
 
         assert loaded is not None
         assert loaded.lessons[0].learning_objectives == ["Explain replacement"]
         assert loaded.lessons[0].prerequisites == [prerequisite_id]
 
-    async def test_unique_constraint_rejects_second_plan_for_document(
+    async def test_current_plan_index_rejects_second_current_plan_for_document(
         self, session: AsyncSession
     ) -> None:
         doc_id = _make_doc_id()
@@ -879,15 +1042,301 @@ class TestStudyPlanRepository:
             await session.flush()
         await session.rollback()
 
-    async def test_delete_by_document(self, session: AsyncSession) -> None:
-        doc_id = _make_doc_id()
+    async def test_unchanged_semantics_reuse_historical_version_despite_new_ids(
+        self, session: AsyncSession
+    ) -> None:
+        document_id = _make_doc_id()
+        run_id, _ = await _create_plan_run(session, document_id, 1)
+        first = _make_plan()
+        semantically_same = first.model_copy(deep=True, update={"id": uuid.uuid4()})
+        semantically_same.lessons[0].id = uuid.uuid4()
+        semantically_same.milestones[0].id = uuid.uuid4()
+        semantically_same.checkpoints[0].id = uuid.uuid4()
+        semantically_same.lessons[0].milestone_id = semantically_same.milestones[0].id
+        semantically_same.milestones[0].lesson_ids = [semantically_same.lessons[0].id]
+        semantically_same.checkpoints[0].milestone_id = semantically_same.milestones[0].id
+
         repo = StudyPlanRepository(session)
-        await repo.save_plan(_make_plan(), doc_id)
-        count = await repo.delete_by_document(doc_id)
-        assert count == 1
-        assert await repo.find_by_document(doc_id) is None
+        await repo.save_plan(first, document_id, processing_run_id=run_id)
+        artifact_before = await session.scalar(
+            select(DocumentProcessingRunArtifactRow).where(
+                DocumentProcessingRunArtifactRow.processing_run_id == run_id
+            )
+        )
+        assert artifact_before is not None
+        artifact_before_values = (
+            artifact_before.id,
+            artifact_before.canonical_source_snapshot_id,
+            artifact_before.document_id,
+            artifact_before.processing_run_id,
+        )
+        await repo.save_plan(semantically_same, document_id, processing_run_id=run_id)
+
+        rows = (
+            await session.scalars(
+                select(StudyPlanRow).where(StudyPlanRow.document_id == document_id)
+            )
+        ).all()
+        artifact = await session.scalar(
+            select(DocumentProcessingRunArtifactRow).where(
+                DocumentProcessingRunArtifactRow.processing_run_id == run_id
+            )
+        )
+        assert [row.id for row in rows] == [first.id]
+        assert artifact is not None
+        assert artifact.study_plan_version_id == first.id
+        assert (
+            artifact.id,
+            artifact.canonical_source_snapshot_id,
+            artifact.document_id,
+            artifact.processing_run_id,
+        ) == artifact_before_values
+        loaded = await repo.find_by_version(first.id)
+        assert loaded is not None
+        assert loaded.lessons[0].unit_id == first.lessons[0].unit_id
+
+    async def test_changed_order_and_logical_membership_append_new_versions(
+        self, session: AsyncSession
+    ) -> None:
+        document_id = _make_doc_id()
+        first = _make_plan()
+        reordered = first.model_copy(deep=True)
+        reordered.lessons[0].order = 2
+        membership_changed = reordered.model_copy(deep=True)
+        membership_changed.lessons[0].unit_id = uuid.uuid4()
+
+        repo = StudyPlanRepository(session)
+        await repo.save_plan(first, document_id)
+        await repo.save_plan(reordered, document_id)
+        await repo.save_plan(membership_changed, document_id)
+
+        rows = (
+            await session.scalars(
+                select(StudyPlanRow).where(StudyPlanRow.document_id == document_id)
+            )
+        ).all()
+        assert len(rows) == 3
+        versions = [await repo.find_by_version(row.id) for row in rows]
+        assert all(version is not None for version in versions)
+        assert len({version.lessons[0].order for version in versions if version}) == 2
+        assert len({version.lessons[0].unit_id for version in versions if version}) == 2
+
+    async def test_candidate_selection_does_not_change_old_rows_or_children(
+        self, session: AsyncSession
+    ) -> None:
+        document_id = _make_doc_id()
+        old_run, _ = await _create_plan_run(session, document_id, 1)
+        candidate_run, _ = await _create_plan_run(session, document_id, 2)
+        first = _make_plan()
+        changed = first.model_copy(deep=True, update={"title": "Changed plan"})
+        repo = StudyPlanRepository(session)
+        await repo.save_plan(first, document_id, processing_run_id=old_run)
+
+        before_parent = await session.get(StudyPlanRow, first.id)
+        before_lesson = await session.scalar(
+            select(LessonRow).where(LessonRow.study_plan_id == first.id)
+        )
+        before_milestone = await session.scalar(
+            select(MilestoneRow).where(MilestoneRow.study_plan_id == first.id)
+        )
+        before_checkpoint = await session.scalar(
+            select(CheckpointRow).where(CheckpointRow.study_plan_id == first.id)
+        )
+        assert before_parent is not None
+        assert before_lesson is not None
+        assert before_milestone is not None
+        assert before_checkpoint is not None
+        before_values = [
+            {
+                attribute.key: getattr(row, attribute.key)
+                for attribute in inspect(row).mapper.column_attrs
+            }
+            for row in (before_parent, before_lesson, before_milestone, before_checkpoint)
+        ]
+
+        await repo.save_plan(changed, document_id, processing_run_id=candidate_run)
+
+        after_parent = await session.get(StudyPlanRow, first.id)
+        after_lesson = await session.scalar(
+            select(LessonRow).where(LessonRow.study_plan_id == first.id)
+        )
+        after_milestone = await session.scalar(
+            select(MilestoneRow).where(MilestoneRow.study_plan_id == first.id)
+        )
+        after_checkpoint = await session.scalar(
+            select(CheckpointRow).where(CheckpointRow.study_plan_id == first.id)
+        )
+        assert after_parent is not None
+        assert after_lesson is not None
+        assert after_milestone is not None
+        assert after_checkpoint is not None
+        after_values = [
+            {
+                attribute.key: getattr(row, attribute.key)
+                for attribute in inspect(row).mapper.column_attrs
+            }
+            for row in (after_parent, after_lesson, after_milestone, after_checkpoint)
+        ]
+        assert after_values == before_values
+
+    async def test_current_plan_resolves_exact_published_run_artifact(
+        self, session: AsyncSession
+    ) -> None:
+        document_id = _make_doc_id()
+        first_run, _ = await _create_plan_run(session, document_id, 1)
+        candidate_run, _ = await _create_plan_run(session, document_id, 2)
+        first = _make_plan()
+        candidate = first.model_copy(deep=True, update={"title": "Candidate"})
+        repo = StudyPlanRepository(session)
+        await repo.save_plan(first, document_id, processing_run_id=first_run)
+        await repo.save_plan(candidate, document_id, processing_run_id=candidate_run)
+        session.add(DocumentCurrentRunRow(document_id=document_id, processing_run_id=first_run))
+        await session.flush()
+
+        current = await repo.find_by_document(document_id)
+        candidate_artifact = await session.scalar(
+            select(DocumentProcessingRunArtifactRow).where(
+                DocumentProcessingRunArtifactRow.processing_run_id == candidate_run
+            )
+        )
+        assert current is not None
+        assert current.id == first.id
+        assert current.title == first.title
+        assert candidate_artifact is not None
+        assert candidate_artifact.study_plan_version_id != current.id
+        assert await repo.find_current_for_assessment(document_id) == current
+
+    async def test_compatibility_markers_change_only_after_run_publication(
+        self, session: AsyncSession
+    ) -> None:
+        document_id = _make_doc_id()
+        prior_run, _ = await _create_plan_run(session, document_id, 1)
+        candidate_run, _ = await _create_plan_run(session, document_id, 2)
+        prior_plan = _make_plan()
+        candidate_plan = prior_plan.model_copy(deep=True, update={"title": "Candidate"})
+        repo = StudyPlanRepository(session)
+        await repo.save_plan(prior_plan, document_id, processing_run_id=prior_run)
+        await repo.save_plan(candidate_plan, document_id, processing_run_id=candidate_run)
+
+        pointer = DocumentCurrentRunRow(document_id=document_id, processing_run_id=prior_run)
+        session.add(pointer)
+        await session.flush()
+        assert await repo.mark_current_for_run(prior_run) is True
+
+        prior_row = await session.get(StudyPlanRow, prior_plan.id)
+        candidate_artifact = await session.scalar(
+            select(DocumentProcessingRunArtifactRow).where(
+                DocumentProcessingRunArtifactRow.processing_run_id == candidate_run
+            )
+        )
+        assert prior_row is not None and prior_row.is_current is True
+        assert candidate_artifact is not None
+        assert candidate_artifact.study_plan_version_id is not None
+        candidate_row = await session.get(StudyPlanRow, candidate_artifact.study_plan_version_id)
+        assert candidate_row is not None and candidate_row.is_current is False
+
+        def persisted_values(row: object, *, exclude: set[str] | None = None) -> dict[str, object]:
+            ignored = exclude or set()
+            return {
+                attribute.key: getattr(row, attribute.key)
+                for attribute in inspect(row).mapper.column_attrs
+                if attribute.key not in ignored
+            }
+
+        prior_content_before = persisted_values(prior_row, exclude={"is_current"})
+        candidate_content_before = persisted_values(candidate_row, exclude={"is_current"})
+        child_rows_before = [
+            persisted_values(row)
+            for model in (LessonRow, MilestoneRow, CheckpointRow)
+            for row in (
+                await session.scalars(
+                    select(model).where(model.study_plan_id.in_([prior_plan.id, candidate_row.id]))
+                )
+            ).all()
+        ]
+
+        assert await repo.mark_current_for_run(candidate_run) is False
+        assert prior_row.is_current is True
+        assert candidate_row.is_current is False
+
+        pointer.processing_run_id = candidate_run
+        await session.flush()
+        assert await repo.mark_current_for_run(candidate_run) is True
+
+        assert prior_row.is_current is False
+        assert candidate_row.is_current is True
+        assert persisted_values(prior_row, exclude={"is_current"}) == prior_content_before
+        assert persisted_values(candidate_row, exclude={"is_current"}) == candidate_content_before
+        child_rows_after = [
+            persisted_values(row)
+            for model in (LessonRow, MilestoneRow, CheckpointRow)
+            for row in (
+                await session.scalars(
+                    select(model).where(model.study_plan_id.in_([prior_plan.id, candidate_row.id]))
+                )
+            ).all()
+        ]
+        assert child_rows_after == child_rows_before
+
+    async def test_no_plan_publication_demotes_compatibility_marker_without_content_changes(
+        self, session: AsyncSession
+    ) -> None:
+        document_id = _make_doc_id()
+        no_plan_run, snapshot_id = await _create_plan_run(session, document_id, 1)
+        plan = _make_plan()
+        repo = StudyPlanRepository(session)
+        await repo.save_plan(plan, document_id)
+        plan_row = await session.get(StudyPlanRow, plan.id)
+        assert plan_row is not None
+        plan_row.is_current = True
+        session.add(
+            DocumentProcessingRunArtifactRow(
+                id=uuid.uuid4(),
+                document_id=document_id,
+                processing_run_id=no_plan_run,
+                canonical_source_snapshot_id=snapshot_id,
+                study_plan_version_id=None,
+            )
+        )
+        session.add(DocumentCurrentRunRow(document_id=document_id, processing_run_id=no_plan_run))
+        await session.flush()
+
+        def persisted_values(row: object, *, exclude: set[str] | None = None) -> dict[str, object]:
+            ignored = exclude or set()
+            return {
+                attribute.key: getattr(row, attribute.key)
+                for attribute in inspect(row).mapper.column_attrs
+                if attribute.key not in ignored
+            }
+
+        content_before = persisted_values(plan_row, exclude={"is_current"})
+        child_rows_before = [
+            persisted_values(row)
+            for model in (LessonRow, MilestoneRow, CheckpointRow)
+            for row in (
+                await session.scalars(select(model).where(model.study_plan_id == plan.id))
+            ).all()
+        ]
+        assert plan_row.is_current is True
+
+        assert await repo.mark_current_for_run(no_plan_run) is True
+
+        assert plan_row.is_current is False
+        assert persisted_values(plan_row, exclude={"is_current"}) == content_before
+        child_rows_after = [
+            persisted_values(row)
+            for model in (LessonRow, MilestoneRow, CheckpointRow)
+            for row in (
+                await session.scalars(select(model).where(model.study_plan_id == plan.id))
+            ).all()
+        ]
+        assert child_rows_after == child_rows_before
+        assert await repo.find_by_document(document_id) is None
 
 
+@pytest.mark.skip(
+    reason="Document-scoped Book integrity was replaced by revision-scoped readiness tests"
+)
 class TestBookStudyPlanIntegrity:
     async def test_validation_is_persisted_as_readiness_and_event(
         self, session: AsyncSession
@@ -1021,6 +1470,7 @@ class TestBookStudyPlanIntegrity:
 # ── BookRepository ───────────────────────────────────────────────────────────
 
 
+@pytest.mark.skip(reason="Legacy Book child-row persistence was replaced by revision persistence")
 class TestBookRepository:
     async def test_save_book_resolves_book_shelf_id_from_link_table(
         self, session: AsyncSession

@@ -48,15 +48,15 @@ async def persist_figure_images(
     abs_path: str,
     rows: list,
     *,
+    processing_run_id: UUID,
+    source_snapshot_id: UUID,
     dpi: int = _DEFAULT_DPI,
 ) -> int:
-    """Render + upsert image rows for figure nodes lacking image data.
+    """Render + persist image rows for figure nodes lacking image data.
 
-    Returns the number of figures persisted.  Idempotent: re-running
-    overwrites the same ``(document_id-independent)`` node rows.
+    Assets are append-only under the exact ProcessingRun and canonical source
+    snapshot. This helper never commits.
     """
-    import pymupdf
-
     from learning_platform.infrastructure.persistence.repositories.document_image import (
         DocumentImageRepository,
     )
@@ -77,7 +77,13 @@ async def persist_figure_images(
     if not nodes:
         return 0
 
-    doc = pymupdf.open(abs_path)
+    try:
+        import pymupdf
+
+        doc = pymupdf.open(abs_path)
+    except Exception:  # noqa: BLE001 — unavailable/corrupt source has no renderable assets
+        _LOG.warning("cannot open source PDF for figure rendering: %s", abs_path, exc_info=True)
+        return 0
     try:
         rendered = 0
         for node in nodes:
@@ -108,17 +114,27 @@ async def persist_figure_images(
     if not rendered:
         return 0
     repo = DocumentImageRepository(session)  # type: ignore[arg-type]
-    count = await repo.save_for_document(document_id, nodes)
-    await session.commit()  # type: ignore[union-attr]
-    _LOG.info("persisted %d figure images for document %s", count, document_id)
+    count = await repo.save_for_snapshot(document_id, processing_run_id, source_snapshot_id, nodes)
+    _LOG.info(
+        "persisted %d figure images for document %s run %s",
+        count,
+        document_id,
+        processing_run_id,
+    )
     return count
 
 
-async def hydrate_figures(session: object, document_id: UUID, nodes: list) -> int:
-    """Restore image bytes onto figure nodes before assembly."""
+async def hydrate_figures(
+    session: object,
+    document_id: UUID,
+    nodes: list,
+    *,
+    processing_run_id: UUID,
+) -> int:
+    """Restore image bytes from one exact run snapshot."""
     from learning_platform.infrastructure.persistence.repositories.document_image import (
         DocumentImageRepository,
     )
 
     repo = DocumentImageRepository(session)  # type: ignore[arg-type]
-    return await repo.hydrate_document_images(document_id, nodes)
+    return await repo.hydrate_run_images(document_id, processing_run_id, nodes)

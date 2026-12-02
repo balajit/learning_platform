@@ -333,9 +333,24 @@ async def test_subset_rerun_replaces_only_requested_tables(
             )
         ]
 
-    # Seed full artifacts as a completed pipeline would.
-    await DocumentRepository(session).save_document(_doc(), doc_id=doc_id)
-    await LearningUnitRepository(session).save_all_units(_units(), doc_id)
+    # Seed a published, complete run as a document-pipeline persistence would.
+    from learning_platform.infrastructure.persistence.repositories.processing_run import (
+        ProcessingRunRepository,
+    )
+
+    document_repo = DocumentRepository(session)
+    baseline_document = _doc()
+    await document_repo.save_document(baseline_document, doc_id=doc_id)
+    run_repo = ProcessingRunRepository(session)
+    baseline_run = await run_repo.create_run(doc_id)
+    await run_repo.transition_run(baseline_run.id, "running")
+    snapshot = await document_repo.stage_source_snapshot(
+        doc_id, baseline_run.id, baseline_document
+    )
+    await run_repo.select_artifact(baseline_run.id, snapshot.id)
+    await LearningUnitRepository(session).save_all_units(
+        _units(), doc_id, baseline_run.id
+    )
     await ConceptRepository(session).save_concept_map(
         ConceptMap(
             concepts=[
@@ -349,8 +364,13 @@ async def test_subset_rerun_replaces_only_requested_tables(
             ]
         ),
         doc_id,
+        processing_run_id=baseline_run.id,
     )
-    await KnowledgeGraphRepository(session).save_graph(KnowledgeGraph(nodes=[], edges=[]), doc_id)
+    await KnowledgeGraphRepository(session).save_graph(
+        KnowledgeGraph(nodes=[], edges=[]),
+        doc_id,
+        processing_run_id=baseline_run.id,
+    )
     await StudyPlanRepository(session).save_plan(
         StudyPlan(
             title="P",
@@ -362,7 +382,10 @@ async def test_subset_rerun_replaces_only_requested_tables(
             total_lessons=0,
         ),
         doc_id,
+        processing_run_id=baseline_run.id,
     )
+    await run_repo.transition_run(baseline_run.id, "completed")
+    assert await run_repo.publish_run(doc_id, baseline_run.id)
 
     # Reprocess request: concept_extractor only, no cascade.
     proc_repo = DocumentProcessRepository(session)
@@ -436,8 +459,14 @@ async def test_subset_rerun_replaces_only_requested_tables(
 
     from learning_platform.services.document_persister import DocumentPersister
 
-    await DocumentPersister().persist_stage_tables(session, state, doc_id, ["concept_extractor"])
-    concepts = await ConceptRepository(session).find_by_document(doc_id)
+    await DocumentPersister().persist_stage_tables(
+        session,
+        state,
+        doc_id,
+        ["concept_extractor"],
+        processing_run_id=row.processing_run_id,
+    )
+    concepts = await ConceptRepository(session).find_by_run(doc_id, row.processing_run_id)
     assert [c.name for c in concepts.concepts] == ["new-concept"]
     # Untouched tables keep their rows.
     assert len(await LearningUnitRepository(session).find_by_document(doc_id)) == 1

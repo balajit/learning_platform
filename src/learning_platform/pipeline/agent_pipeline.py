@@ -1,8 +1,7 @@
-"""Agent pipeline.
+"""Agent pipeline pinned to one immutable Book revision.
 
-Reads the persisted CanonicalBook for a given document_id, runs the
-CuratorAgent orchestrator over all lessons, and delegates all DB writes
-to the sub-agents (output rows) and repositories (lesson progress/completion).
+Loads the exact persisted revision for an agent job, verifies it is still
+current and learning-ready, and runs CuratorAgent over eligible mapped nodes.
 
 This stage is independent of book assembly and can be
 re-run without re-assembling the book.
@@ -16,27 +15,29 @@ from uuid import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from learning_platform.agents.curator.orchestrator import CuratorAgent
-from learning_platform.infrastructure.persistence.repositories.book import (
-    BookRepository,
+from learning_platform.infrastructure.persistence.repositories.agent_pipeline_outputs import (
+    AGENT_EXECUTION_SCOPE_KEY,
+)
+from learning_platform.infrastructure.persistence.repositories.agent_process import (
+    AgentProcessRepository,
+    AgentRevisionNotEligibleError,
 )
 from learning_platform.models.agent_pipeline import AgentPipelineResult
-from learning_platform.models.book import CanonicalBook
 
 _LOG = logging.getLogger(__name__)
 
 
 class AgentPipelinePartialFailureError(Exception):
-    """Raised when one or more lessons failed during the agent pipeline.
+    """Raised when one or more mapped Book nodes failed during processing.
 
     The poller catches this and marks lp_agent_process as failed, scheduling
-    a retry. On retry, only lessons without a ``completed`` progress row are
-    reprocessed; within each lesson, only agents without a completion marker
-    rerun.
+    a retry. On retry, only nodes without a completed row for the exact
+    process/revision/node scope are reprocessed; completed agents remain skipped.
     """
 
 
 class AgentPipeline:
-    """Runs the CuratorAgent orchestrator over a CanonicalBook.
+    """Runs the CuratorAgent over one exact Book/StudyPlan assessment tuple.
 
     Sub-agents own all DB writes for their output tables. This class only
     orchestrates the top-level flow: load book → run orchestrator → handle
@@ -45,14 +46,24 @@ class AgentPipeline:
 
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
-        self._book_repo = BookRepository(session)
+        self._agent_process_repo = AgentProcessRepository(session)
         self._curator = CuratorAgent()
 
-    async def run(self, document_id: UUID, agent_process_id: UUID) -> AgentPipelineResult:
-        """Run the agent pipeline for a document.
+    async def run(
+        self,
+        document_id: UUID,
+        book_revision_id: UUID | None,
+        study_plan_version_id: UUID | None,
+        readiness_assessment_id: UUID | None,
+        agent_process_id: UUID,
+    ) -> AgentPipelineResult:
+        """Run for one exact current Book revision, plan version, and READY assessment.
 
         Args:
-            document_id: UUID of the document whose book to process.
+            document_id: UUID of the source document.
+            book_revision_id: immutable revision pinned to the agent process row.
+            study_plan_version_id: immutable StudyPlan version pinned to the job.
+            readiness_assessment_id: immutable readiness assessment pinned to the job.
             agent_process_id: The lp_agent_process row id for this run.
                 Passed through to sub-agents for completion tracking.
 
@@ -60,8 +71,9 @@ class AgentPipeline:
             AgentPipelineResult with all sub-agent outputs.
 
         Raises:
-            ValueError: if no book is found for the document.
-            AgentPipelinePartialFailureError: if one or more lessons failed.
+            AgentRevisionNotEligibleError: if the pinned tuple is missing, stale,
+                mismatched, not current, or not learning-ready.
+            AgentPipelinePartialFailureError: if one or more mapped nodes failed.
         """
         _LOG.info(
             "AgentPipeline: starting for document %s (agent_process_id=%s)",
@@ -69,28 +81,63 @@ class AgentPipeline:
             agent_process_id,
         )
 
-        book: CanonicalBook | None = await self._book_repo.find_by_document(document_id)
-        if book is None:
-            raise ValueError(
-                f"No CanonicalBook found for document {document_id}. "
-                "BookPipeline must complete before AgentPipeline can run."
+        process = await self._agent_process_repo.find_by_id(agent_process_id)
+        if process is None:
+            raise AgentRevisionNotEligibleError(
+                f"Agent process {agent_process_id} does not exist"
+            )
+        if (
+            process.document_id != document_id
+            or process.book_revision_id != book_revision_id
+            or process.processing_run_id is None
+        ):
+            raise AgentRevisionNotEligibleError(
+                "Agent process execution scope does not match the requested document/revision/run"
+            )
+
+        revision, assessment = await self._agent_process_repo.require_ready_current_assessment(
+            document_id,
+            book_revision_id,
+            study_plan_version_id,
+            readiness_assessment_id,
+            processing_run_id=process.processing_run_id,
+        )
+        if assessment.processing_run_id != process.processing_run_id:
+            raise AgentRevisionNotEligibleError(
+                "Agent process and readiness assessment belong to different ProcessingRuns"
             )
 
         _LOG.info(
-            "AgentPipeline: loaded book with %d chapter(s) for document %s",
-            len(book.chapters),
+            "AgentPipeline: loaded revision %s assessment %s with %d content block(s) "
+            "for document %s",
+            revision.id,
+            assessment.id,
+            len(revision.content_blocks),
             document_id,
         )
 
-        # Orchestrator manages lesson-level progress; sub-agents manage their
+        # Orchestrator manages revision/node progress; sub-agents manage their
         # own output and completion markers. The session is shared for the
         # duration of this run so all writes are in one transaction.
-        result: AgentPipelineResult = await self._curator.run_pipeline(
-            book=book,
-            document_id=document_id,
-            agent_process_id=agent_process_id,
-            session=self._session,
-        )
+        previous_scope = self._session.info.get(AGENT_EXECUTION_SCOPE_KEY)
+        self._session.info[AGENT_EXECUTION_SCOPE_KEY] = {
+            "agent_process_id": agent_process_id,
+            "processing_run_id": process.processing_run_id,
+            "book_revision_id": revision.id,
+            "document_id": document_id,
+        }
+        try:
+            result: AgentPipelineResult = await self._curator.run_pipeline(
+                revision=revision,
+                document_id=document_id,
+                agent_process_id=agent_process_id,
+                session=self._session,
+            )
+        finally:
+            if previous_scope is None:
+                self._session.info.pop(AGENT_EXECUTION_SCOPE_KEY, None)
+            else:
+                self._session.info[AGENT_EXECUTION_SCOPE_KEY] = previous_scope
 
         _LOG.info(
             "AgentPipeline: completed for document %s — "

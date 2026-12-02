@@ -13,42 +13,127 @@ from learning_platform.agentic_ops.reporting.full_triage_reporting_service impor
 from learning_platform.agentic_ops.reporting.mcp_reporting_model import TraversalConfig
 
 
-async def _seed_doc_chain(session: AsyncSession) -> dict[str, object]:
+async def _seed_revisioned_book(session: AsyncSession) -> dict[str, str]:
     from learning_platform.infrastructure.persistence.models import (
-        BookChapterRow,
-        BookItemRow,
-        BookLessonRow,
-        BookPageRow,
+        BookContentBlockRow,
+        BookLearningUnitMappingRow,
+        BookRevisionRow,
+        BookRow,
+        BookSourceDispositionRow,
+        BookStructureNodeRow,
         CanonicalDocumentRow,
+        LearningUnitRow,
+    )
+    from learning_platform.infrastructure.persistence.models.processing_run import (
+        LearningUnitIdentityRow,
+    )
+    from learning_platform.infrastructure.persistence.repositories.processing_run import (
+        ProcessingRunRepository,
     )
 
-    doc_uuid = uuid.uuid4()
-    document = CanonicalDocumentRow(id=doc_uuid, source="uploads/test.pdf", title="Doc")
+    document_id = uuid.uuid4()
+    document = CanonicalDocumentRow(id=document_id, source="uploads/test.pdf", title="Doc")
     session.add(document)
     await session.flush()
 
-    chapter = BookChapterRow(document_id=doc_uuid, title="Chapter 1")
-    session.add(chapter)
+    book = BookRow(id=uuid.uuid4(), document_id=document_id, title="Doc")
+    session.add(book)
     await session.flush()
 
-    lesson = BookLessonRow(chapter_id=chapter.id, title="Lesson 1")
-    session.add(lesson)
+    source_node_id = uuid.uuid4()
+    revision = BookRevisionRow(
+        id=uuid.uuid4(),
+        book_id=book.id,
+        revision_number=1,
+        revision_fingerprint="a" * 64,
+        source_digest="b" * 64,
+        source_archive_id="archive-1",
+        domain_schema_version="1",
+        structural_analyzer_version="1",
+        assembler_version="1",
+        mapping_version="1",
+        normalization_version="1",
+        content_transformation_version="1",
+        configuration_digest="c" * 64,
+        eligible_learning_unit_ids_json=[],
+        learning_unit_mapping_digest="d" * 64,
+        canonical_source_node_ids_json=[str(source_node_id)],
+        validation_report_id=uuid.uuid4(),
+        validation_report_json={},
+        is_current=True,
+    )
+    session.add(revision)
     await session.flush()
 
-    page = BookPageRow(lesson_id=lesson.id, page_number=1)
-    session.add(page)
+    root = BookStructureNodeRow(
+        id=uuid.uuid4(),
+        book_revision_id=revision.id,
+        parent_id=None,
+        stable_key="book/root",
+        node_type="book",
+        title="Doc",
+        order=0,
+        source_node_ids_json=[],
+        metadata_json={},
+    )
+    section = BookStructureNodeRow(
+        id=uuid.uuid4(),
+        book_revision_id=revision.id,
+        parent_id=root.id,
+        stable_key="book/section-1",
+        node_type="section",
+        title="Section 1",
+        order=0,
+        source_node_ids_json=[str(source_node_id)],
+        metadata_json={},
+    )
+    content = BookContentBlockRow(
+        id=uuid.uuid4(),
+        book_revision_id=revision.id,
+        stable_key="content/1",
+        content_type="paragraph",
+        payload_json={"type": "paragraph", "text": "Content"},
+        metadata_json={},
+    )
+    source_disposition = BookSourceDispositionRow(
+        id=uuid.uuid4(),
+        book_revision_id=revision.id,
+        source_node_id=source_node_id,
+        disposition="included",
+        findings_json=[],
+    )
+    processing_run = await ProcessingRunRepository(session).create_run(document_id)
+    learning_unit_id = uuid.uuid4()
+    learning_unit = LearningUnitRow(
+        id=learning_unit_id,
+        document_id=document_id,
+        identity_id=learning_unit_id,
+        processing_run_id=processing_run.id,
+        unit_type="lesson",
+        title="Unit",
+    )
+    session.add(LearningUnitIdentityRow(id=learning_unit_id, document_id=document_id))
+    session.add_all([root, section, content, source_disposition, learning_unit])
     await session.flush()
-
-    item = BookItemRow(page_id=page.id, item_type="text")
-    session.add(item)
-
+    mapping = BookLearningUnitMappingRow(
+        id=uuid.uuid4(),
+        book_revision_id=revision.id,
+        learning_unit_id=learning_unit.id,
+        structure_node_id=section.id,
+        content_block_id=None,
+        method="explicit",
+        evidence_json=[{"kind": "test", "reference": "test"}],
+        status="exact",
+        candidate_alternatives_json=[],
+        findings_json=[],
+    )
+    session.add(mapping)
     await session.commit()
     return {
-        "document_id": doc_uuid.hex,
-        "chapter_id": chapter.id.hex,
-        "lesson_id": lesson.id.hex,
-        "page_id": page.id.hex,
-        "item_id": item.id.hex,
+        "document_id": document_id.hex,
+        "revision_id": revision.id.hex,
+        "structure_node_id": section.id.hex,
+        "content_block_id": content.id.hex,
     }
 
 
@@ -73,9 +158,11 @@ async def test_fetch_raises_for_unknown_table(graph_service, graph_session) -> N
         )
 
 
-async def test_downstream_sweep_populates_chain(graph_service, graph_session) -> None:
+async def test_downstream_sweep_populates_revisioned_book_graph(
+    graph_service, graph_session
+) -> None:
     service = graph_service._full_service
-    chain = await _seed_doc_chain(graph_session)
+    chain = await _seed_revisioned_book(graph_session)
 
     payload = await service.fetch_full_tree_context(
         session=graph_session,
@@ -86,76 +173,82 @@ async def test_downstream_sweep_populates_chain(graph_service, graph_session) ->
     assert payload["status"] == "completed"
     upstream = payload["upstream_data"]
     downstream = payload["downstream_data"]
-
-    assert upstream["lp_documents"]["trace_status"] == "populated"
     assert upstream == {"lp_documents": upstream["lp_documents"]}
     assert downstream["lp_documents"]["trace_status"] == "populated"
-    assert downstream["lp_book_chapter"]["trace_status"] == "populated"
-    assert downstream["lp_book_lesson"]["trace_status"] == "populated"
-    assert downstream["lp_book_page"]["trace_status"] == "populated"
-    assert downstream["lp_book_item"]["trace_status"] == "populated"
-    assert downstream["lp_book_item"]["row_count"] == 1
+    assert downstream["lp_books"]["trace_status"] == "populated"
+    assert downstream["lp_book_revision"]["trace_status"] == "populated"
+    assert downstream["lp_book_structure_node"]["row_count"] == 2
+    assert downstream["lp_book_content_block"]["row_count"] == 1
+    assert downstream["lp_book_source_disposition"]["row_count"] == 1
+    assert downstream["lp_book_learning_unit_mapping"]["row_count"] == 1
+    assert not {
+        "lp_book_chapter",
+        "lp_book_lesson",
+        "lp_book_page",
+        "lp_book_item",
+    }.intersection(downstream)
 
 
-async def test_upstream_sweep_from_leaf(graph_service, graph_session) -> None:
+async def test_upstream_sweep_from_revision_content(graph_service, graph_session) -> None:
     service = graph_service._full_service
-    chain = await _seed_doc_chain(graph_session)
+    chain = await _seed_revisioned_book(graph_session)
 
     payload = await service.fetch_full_tree_context(
         session=graph_session,
-        start_table="lp_book_item",
-        start_ids=[chain["item_id"]],
+        start_table="lp_book_content_block",
+        start_ids=[chain["content_block_id"]],
     )
 
     upstream = payload["upstream_data"]
     downstream = payload["downstream_data"]
-
-    assert upstream["lp_book_item"]["trace_status"] == "populated"
-    assert upstream["lp_book_page"]["trace_status"] == "populated"
-    assert upstream["lp_book_lesson"]["trace_status"] == "populated"
-    assert upstream["lp_book_chapter"]["trace_status"] == "populated"
+    assert upstream["lp_book_content_block"]["trace_status"] == "populated"
+    assert upstream["lp_book_revision"]["trace_status"] == "populated"
+    assert upstream["lp_books"]["trace_status"] == "populated"
     assert upstream["lp_documents"]["trace_status"] == "populated"
-    # lp_book_item has no successors, only the start node itself is queried.
-    assert set(downstream) == {"lp_book_item"}
+    assert set(downstream) == {
+        "lp_book_content_block",
+        "lp_book_content_reference",
+        "lp_book_content_source_lineage",
+        "lp_book_learning_unit_mapping",
+    }
 
 
 async def test_allow_list_limits_downstream(graph_service, graph_session) -> None:
     service = graph_service._full_service
-    chain = await _seed_doc_chain(graph_session)
+    chain = await _seed_revisioned_book(graph_session)
 
     payload = await service.fetch_full_tree_context(
         session=graph_session,
         start_table="lp_documents",
         start_ids=[chain["document_id"]],
-        config=TraversalConfig(allow_list={"lp_documents", "lp_book_chapter"}),
+        config=TraversalConfig(allow_list={"lp_documents", "lp_books"}),
     )
 
     downstream = payload["downstream_data"]
-    assert downstream["lp_book_chapter"]["trace_status"] == "populated"
-    assert downstream["lp_book_lesson"]["trace_status"] == "skipped_by_config"
-    # allow-list cuts the branch before its neighbors are enqueued.
-    assert "lp_book_page" not in downstream
+    assert downstream["lp_books"]["trace_status"] == "populated"
+    assert downstream["lp_book_revision"]["trace_status"] == "skipped_by_config"
+    assert "lp_book_structure_node" not in downstream
 
 
 async def test_block_list_skips_tables(graph_service, graph_session) -> None:
     service = graph_service._full_service
-    chain = await _seed_doc_chain(graph_session)
+    chain = await _seed_revisioned_book(graph_session)
 
     payload = await service.fetch_full_tree_context(
         session=graph_session,
         start_table="lp_documents",
         start_ids=[chain["document_id"]],
-        config=TraversalConfig(block_list={"lp_book_page"}),
+        config=TraversalConfig(block_list={"lp_book_content_block"}),
     )
 
     downstream = payload["downstream_data"]
-    assert downstream["lp_book_chapter"]["trace_status"] == "populated"
-    assert downstream["lp_book_page"]["trace_status"] == "skipped_by_config"
+    assert downstream["lp_books"]["trace_status"] == "populated"
+    assert downstream["lp_book_content_block"]["trace_status"] == "skipped_by_config"
 
 
 async def test_max_depth_limits_traversal(graph_service, graph_session) -> None:
     service = graph_service._full_service
-    chain = await _seed_doc_chain(graph_session)
+    chain = await _seed_revisioned_book(graph_session)
 
     payload = await service.fetch_full_tree_context(
         session=graph_session,
@@ -166,15 +259,12 @@ async def test_max_depth_limits_traversal(graph_service, graph_session) -> None:
 
     downstream = payload["downstream_data"]
     assert downstream["lp_documents"]["trace_status"] == "populated"
-    assert downstream["lp_book_chapter"]["trace_status"] == "skipped_by_config"
+    assert downstream["lp_books"]["trace_status"] == "skipped_by_config"
 
 
 async def test_empty_start_ids_marks_empty_data(graph_service, graph_session) -> None:
-    service = graph_service._full_service
-    chain = await _seed_doc_chain(graph_session)
-    _ = chain
-
-    payload = await service.fetch_full_tree_context(
+    await _seed_revisioned_book(graph_session)
+    payload = await graph_service._full_service.fetch_full_tree_context(
         session=graph_session,
         start_table="lp_documents",
         start_ids=[],
@@ -186,10 +276,8 @@ async def test_empty_start_ids_marks_empty_data(graph_service, graph_session) ->
 
 
 async def test_default_initial_column_used(graph_service, graph_session) -> None:
-    service = graph_service._full_service
-    chain = await _seed_doc_chain(graph_session)
-
-    payload = await service.fetch_full_tree_context(
+    chain = await _seed_revisioned_book(graph_session)
+    payload = await graph_service._full_service.fetch_full_tree_context(
         session=graph_session,
         start_table="lp_documents",
         start_ids=[chain["document_id"]],
@@ -202,13 +290,11 @@ async def test_default_initial_column_used(graph_service, graph_session) -> None
 
 
 async def test_query_mismatch_marks_empty_data(graph_service, graph_session) -> None:
-    service = graph_service._full_service
-    await _seed_doc_chain(graph_session)
-
-    payload = await service.fetch_full_tree_context(
+    await _seed_revisioned_book(graph_session)
+    payload = await graph_service._full_service.fetch_full_tree_context(
         session=graph_session,
         start_table="lp_documents",
-        start_ids=["11111111-1111-1111-1111-111111111111"],
+        start_ids=["11111111111111111111111111111111"],
     )
 
     downstream = payload["downstream_data"]

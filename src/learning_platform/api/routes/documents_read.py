@@ -375,7 +375,10 @@ async def get_node_image(
         DocumentImageRepository,
     )
 
-    row = await DocumentImageRepository(session).find_by_node_id(node_id)
+    try:
+        row = await DocumentImageRepository(session).find_current_by_node_id(doc_id, node_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail="Current image is unavailable") from exc
     if row is None:
         raise HTTPException(status_code=404, detail=f"No image found for node {node_id}")
 

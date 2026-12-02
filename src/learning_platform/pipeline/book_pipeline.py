@@ -12,9 +12,6 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING
 
-from learning_platform.infrastructure.persistence.repositories.agent_process import (
-    AgentProcessRepository,
-)
 from learning_platform.infrastructure.persistence.repositories.book import (
     BookRepository,
 )
@@ -34,7 +31,7 @@ if TYPE_CHECKING:
 
     from sqlalchemy.ext.asyncio import AsyncSession
 
-    from learning_platform.models.book import CanonicalBook
+    from learning_platform.models.book import BookReadinessAssessment
     from learning_platform.models.document import CanonicalDocument
     from learning_platform.models.learning_unit import LearningUnit
 
@@ -42,7 +39,7 @@ _LOG = logging.getLogger(__name__)
 
 
 class BookPipeline:
-    """Assembles and persists a CanonicalBook for a given document."""
+    """Assembles and persists a revisioned Book for a given document."""
 
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
@@ -51,11 +48,14 @@ class BookPipeline:
         self._doc_repo = DocumentRepository(session)
         self._unit_repo = LearningUnitRepository(session)
         self._image_repo = DocumentImageRepository(session)
-        self._agent_process_repo = AgentProcessRepository(session)
 
     async def run(
-        self, document_id: UUID, document_process_id: UUID | None = None
-    ) -> CanonicalBook:
+        self,
+        document_id: UUID,
+        document_process_id: UUID | None = None,
+        *,
+        processing_run_id: UUID | None = None,
+    ) -> BookReadinessAssessment:
         """Run the book assembly pipeline for a document.
 
         Raises:
@@ -63,14 +63,41 @@ class BookPipeline:
         """
         _LOG.info("BookPipeline: assembling book for document %s", document_id)
 
-        document: CanonicalDocument | None = await self._doc_repo.find_document(document_id)
-        if document is None:
-            raise ValueError(f"Document {document_id} not found in LP database")
+        if processing_run_id is None and document_process_id is not None:
+            from learning_platform.infrastructure.persistence.repositories.document_process import (
+                DocumentProcessRepository,
+            )
 
-        # Hydrate figure image bytes from lp_document_images before assembling.
-        # DocumentRepository strips image_base64 on save; restore it here so
-        # BookAssembler can populate ImageItem.data.
-        hydrated = await self._image_repo.hydrate_document_images(document_id, document.nodes)
+            process = await DocumentProcessRepository(self._session).find_by_id(
+                document_process_id
+            )
+            processing_run_id = process.processing_run_id if process is not None else None
+        if processing_run_id is None:
+            raise ValueError("Book assembly requires an explicit ProcessingRun identity")
+
+        from learning_platform.infrastructure.persistence.repositories.processing_run import (
+            ProcessingRunRepository,
+        )
+        from learning_platform.services.book_studyplan_integrity import (
+            require_complete_pipeline_run,
+        )
+
+        run = await ProcessingRunRepository(self._session).find_run(processing_run_id)
+        if run is None or run.document_id != document_id:
+            raise ValueError("BookProcess references a missing or foreign ProcessingRun")
+        require_complete_pipeline_run(run)
+        document: CanonicalDocument | None = await self._doc_repo.load_source_snapshot_by_run(
+            document_id, processing_run_id
+        )
+        if document is None:
+            raise ValueError(f"ProcessingRun {processing_run_id} has no source snapshot")
+
+        # Book assembly reads exact snapshot-scoped images and unit versions.
+        snapshot = await self._doc_repo.find_source_snapshot_by_run(document_id, processing_run_id)
+        if snapshot is None:
+            raise ValueError("ProcessingRun has no canonical source snapshot")
+        hydrated = await self._image_repo.hydrate_snapshot_images(snapshot.id, document.nodes)
+        units: list[LearningUnit] = await self._unit_repo.find_by_run(processing_run_id)
         _LOG.debug(
             "BookPipeline: document=%s nodes=%d hydrated_images=%d",
             document_id,
@@ -83,7 +110,6 @@ class BookPipeline:
             document_id,
         )
 
-        units: list[LearningUnit] = await self._unit_repo.find_by_document(document_id)
         if _LOG.isEnabledFor(logging.DEBUG):
             _LOG.debug(
                 "BookPipeline: unit breakdown for document %s: %s",
@@ -96,43 +122,26 @@ class BookPipeline:
             document_id,
         )
 
-        book = self._assembler.assemble(units, document)
-
-        if not book.chapters:
-            raise ValueError(
-                f"Book assembly produced no chapters for document {document_id} "
-                f"({len(units)} units)"
-            )
-
-        # Use model_copy for Pydantic v2 to stamp the correct document_id
-        book = book.model_copy(update={"document_id": document_id})
         from learning_platform.services.book_studyplan_integrity import (
             validate_and_record_book_study_plan,
         )
 
-        book, _integrity = await validate_and_record_book_study_plan(
+        revision_number = await self._book_repo.next_revision_number(document_id)
+        revision = self._assembler.assemble(units, document, revision_number=revision_number)
+        assessment = await validate_and_record_book_study_plan(
             self._session,
-            book,
+            revision,
             units,
             source_label=document.source,
             source_full=document.source,
             document_process_id=document_process_id,
-        )
-
-        await self._book_repo.save_book(book)
-        _LOG.info(
-            "BookPipeline: saved book for document %s — %d chapters",
-            document_id,
-            len(book.chapters),
-        )
-
-        # Enqueue the agent pipeline
-        await self._agent_process_repo.create_entry(
-            str(document_id), document_process_id=document_process_id
+            processing_run_id=processing_run_id,
         )
         _LOG.info(
-            "BookPipeline: enqueued agent_process job for document %s",
+            "BookPipeline: saved revision %s assessment %s for document %s — readiness=%s",
+            assessment.book_revision_id,
+            assessment.id,
             document_id,
+            assessment.readiness.learning_readiness.value,
         )
-
-        return book
+        return assessment

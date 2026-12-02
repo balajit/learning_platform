@@ -1,137 +1,78 @@
-"""Unit tests for BookAssembler handling parser2 text/form-area nodes."""
+"""Focused tests for preserving canonical forms and inline source evidence."""
 
 from __future__ import annotations
 
 from uuid import UUID, uuid4
 
-from learning_platform.models.book import FormAreaItem as BookFormAreaItem
-from learning_platform.models.book import HeadingItem as BookHeadingItem
-from learning_platform.models.book import TextItem as BookTextItem
 from learning_platform.models.document import (
+    CanonicalDocument,
     DocumentNode,
     FormAreaBlock,
-    Heading,
-    HeadingLevel,
+    SourceLocation,
     StyledText,
+    TextItem,
     TextRun,
 )
-from learning_platform.models.document import TextItem as CanonicalTextItem
 from learning_platform.stages.book_assembler.assembler import BookAssembler
 
 
-def _text_node(*, text: str, page: int, seq: int, parent_id: UUID | None = None) -> DocumentNode:
-    return DocumentNode(
-        id=uuid4(),
-        parent_id=parent_id,
-        page=page,
-        seq=seq,
-        content=CanonicalTextItem(text=StyledText(runs=[TextRun(text=text)])),
-    )
-
-
-def test_node_to_item_maps_canonical_text_item() -> None:
-    assembler = BookAssembler()
-    node = _text_node(text="hello world", page=1, seq=0)
-
-    mapped = assembler._node_to_item(node, order=0)
-
-    assert isinstance(mapped, BookTextItem)
-    assert mapped.content == "hello world"
-
-
-def test_nodes_to_items_maps_form_area_and_skips_child_text_nodes() -> None:
-    assembler = BookAssembler()
-
-    form_node = DocumentNode(
+def test_form_parent_and_text_children_keep_canonical_relationship_and_content() -> None:
+    form = DocumentNode(
         id=uuid4(),
         page=1,
         seq=0,
-        content=FormAreaBlock(display_hint="word_bank"),
-        metadata={"label": "form_area"},
+        content=FormAreaBlock(display_hint="word_bank", metadata={"form_kind": "terms"}),
     )
-    child_one = _text_node(text="alpha", page=1, seq=1, parent_id=form_node.id)
-    child_two = _text_node(text="beta", page=1, seq=2, parent_id=form_node.id)
-    form_node.children = [child_one, child_two]
-
-    items = assembler._nodes_to_items([form_node, child_one, child_two])
-
-    assert len(items) == 1
-    assert isinstance(items[0], BookFormAreaItem)
-    assert items[0].items == ["alpha", "beta"]
-    assert items[0].metadata.get("display_hint") == "word_bank"
-
-
-def test_node_to_item_heading_keeps_block_group() -> None:
-    """Headings open new block groups; their node metadata (block_group)
-    must survive into the book item like every other item type."""
-    assembler = BookAssembler()
-    node = DocumentNode(
+    first = DocumentNode(
         id=uuid4(),
+        parent_id=form.id,
+        page=1,
+        seq=1,
+        content=TextItem(text=StyledText(runs=[TextRun(text="alpha", link_target="urn:alpha")])),
+    )
+    second = DocumentNode(
+        id=uuid4(),
+        parent_id=form.id,
+        page=1,
+        seq=2,
+        content=TextItem(text=StyledText(runs=[TextRun(text="beta")])),
+    )
+    form.children = [first, second]
+    document = CanonicalDocument(
+        id=UUID("cccccccc-cccc-4ccc-8ccc-cccccccccccc"),
+        source="forms.pdf",
+        nodes=[form, first, second],
+    )
+
+    revision = BookAssembler().assemble([], document)
+
+    blocks = {block.source_node_ids[0]: block for block in revision.content_blocks}
+    mapped_form = blocks[form.id].payload
+    mapped_first = blocks[first.id].payload
+    assert mapped_form.display_hint == "word_bank"
+    assert mapped_form.metadata["form_kind"] == "terms"
+    assert blocks[form.id].metadata["canonical_child_node_ids"] == [str(first.id), str(second.id)]
+    assert mapped_first.text.runs[0].text == "alpha"
+    assert mapped_first.text.runs[0].link_target == "urn:alpha"
+    assert blocks[first.id].source_locations[0].location == SourceLocation()
+
+
+def test_nodes_without_parent_links_still_remain_individually_lineaged() -> None:
+    item = DocumentNode(
         page=2,
         seq=0,
-        content=Heading(
-            level=HeadingLevel.SECTION,
-            text=StyledText(runs=[TextRun(text="Torque")]),
-        ),
-        metadata={"block_group": "bg-9f8a1b2c"},
+        content=TextItem(text=StyledText(runs=[TextRun(text="choice")])),
     )
-
-    mapped = assembler._node_to_item(node, order=0)
-
-    assert isinstance(mapped, BookHeadingItem)
-    assert mapped.content == "Torque"
-    assert mapped.metadata.get("block_group") == "bg-9f8a1b2c"
-
-
-def test_list_item_levels_land_in_metadata() -> None:
-    from learning_platform.models.book import ListItem as BookListItem
-    from learning_platform.models.document import ListBlock
-    from learning_platform.models.document import ListItem as CanonicalListItem
-
-    assembler = BookAssembler()
-    node = DocumentNode(
-        id=uuid4(),
-        page=1,
-        seq=0,
-        content=ListBlock(
-            items=[
-                CanonicalListItem(
-                    text=StyledText(runs=[TextRun(text="parent")]),
-                    metadata={"level": 0},
-                ),
-                CanonicalListItem(
-                    text=StyledText(runs=[TextRun(text="child")]),
-                    metadata={"level": 1},
-                ),
-            ]
+    revision = BookAssembler().assemble(
+        [],
+        CanonicalDocument(
+            id=UUID("dddddddd-dddd-4ddd-8ddd-dddddddddddd"),
+            source="form.pdf",
+            nodes=[item],
         ),
     )
 
-    mapped = assembler._node_to_item(node, order=0)
-
-    assert isinstance(mapped, BookListItem)
-    assert mapped.metadata["item_levels"] == [0, 1]
-
-
-def test_list_without_levels_defaults_flat() -> None:
-    from learning_platform.models.book import ListItem as BookListItem
-    from learning_platform.models.document import ListBlock
-    from learning_platform.models.document import ListItem as CanonicalListItem
-
-    assembler = BookAssembler()
-    node = DocumentNode(
-        id=uuid4(),
-        page=1,
-        seq=0,
-        content=ListBlock(
-            items=[
-                CanonicalListItem(text=StyledText(runs=[TextRun(text="a")])),
-                CanonicalListItem(text=StyledText(runs=[TextRun(text="b")])),
-            ]
-        ),
-    )
-
-    mapped = assembler._node_to_item(node, order=0)
-
-    assert isinstance(mapped, BookListItem)
-    assert mapped.metadata["item_levels"] == [0, 0]
+    block = revision.content_blocks[0]
+    assert block.source_node_ids == [item.id]
+    assert block.payload.text.plain_text == "choice"
+    assert block.source_locations[0].source_node_id == item.id

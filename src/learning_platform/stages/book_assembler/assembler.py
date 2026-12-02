@@ -1,1780 +1,1499 @@
-"""Book Assembler — builds CanonicalBook via page-first segmentation.
-
-Assembly flow:
-  1. Group document nodes by page and convert each page to content items.
-  2. Detect heading anchors from page content.
-  3. Build lessons from pages:
-     - heading-driven when lesson anchors exist
-     - fallback chunking at 5 pages per lesson with adaptive +/-1
-  4. Build chapters from lessons:
-     - heading-driven when chapter anchors exist
-     - fallback chunking at 5 lessons per chapter
-  5. Map generated lessons/chapters back to Pipeline-1 LearningUnit IDs when possible.
-
-The resulting shape is always:
-  Chapter -> Lesson -> Page -> Item
-"""
+"""Assemble revisioned semantic Books from canonical source evidence."""
 
 from __future__ import annotations
 
-import logging
+import hashlib
+import json
 import re
-from collections import defaultdict
-from dataclasses import dataclass, field
-from uuid import UUID
+from dataclasses import dataclass, field, replace
+from typing import Any
+from uuid import NAMESPACE_URL, UUID, uuid5
 
-from learning_platform.core.source_identity import stable_doc_id
 from learning_platform.models.book import (
-    BookChapter,
-    BookLesson,
-    BookPage,
-    CanonicalBook,
-    CodeItem,
-    ContentItem,
-    EquationItem,
-    FormAreaItem,
-    HeadingItem,
-    ImageItem,
-    ListItem,
-    QuestionBlank,
-    QuestionItem,
-    QuestionOption,
-    QuestionStatement,
-    TableItem,
-    TextItem,
+    AssetReferenceStatus,
+    BookAssetReference,
+    BookCandidateDecision,
+    BookContentBlock,
+    BookContentReference,
+    BookFigureContent,
+    BookLearningUnitMapping,
+    BookRevision,
+    BookRevisionManifest,
+    BookSourceDisposition,
+    BookSourceLocation,
+    BookStructuralCandidate,
+    BookStructureNode,
+    BookStructureType,
+    BookValidationReport,
+    CandidateEvidence,
+    DiagnosticSeverity,
+    EvidenceGrade,
+    LearningMappingEvidence,
+    LearningMappingMethod,
+    LearningMappingStatus,
+    LearningUnitMappingInput,
+    SourceDispositionType,
+    UnknownBookContent,
+    ValidationDiagnostic,
 )
 from learning_platform.models.document import (
+    Callout,
     CanonicalDocument,
+    CodeBlock,
+    Definition,
     DocumentNode,
+    Equation,
+    Exercise,
+    Figure,
+    FormAreaBlock,
     Heading,
     HeadingLevel,
+    Link,
+    ListBlock,
+    Note,
+    Paragraph,
+    Question,
+    Reference,
+    TableBlock,
 )
-from learning_platform.models.learning_unit import LearningUnit, UnitType
+from learning_platform.models.document import TextItem as CanonicalTextItem
+from learning_platform.models.learning_unit import LearningUnit
+from learning_platform.services.study_plan_eligibility import select_plan_eligible_units
 
-_LOG = logging.getLogger(__name__)
-
-_SKIP_NODE_TYPES: frozenset[str] = frozenset(
-    {"page_break", "page_header", "page_footer", "table_of_contents", "metadata_block"}
+_NON_CONTENT_TYPES = frozenset({"page_break", "page_header", "page_footer", "table_of_contents"})
+_SUPPORTED_CONTENT_TYPES = (
+    Paragraph,
+    CanonicalTextItem,
+    Heading,
+    Definition,
+    Note,
+    Callout,
+    Reference,
+    Exercise,
+    Question,
+    TableBlock,
+    Equation,
+    CodeBlock,
+    ListBlock,
+    FormAreaBlock,
+    Link,
 )
-
-_CHAPTER_KEYWORDS: frozenset[str] = frozenset({"chapter", "unit", "module", "part"})
-_LESSON_KEYWORDS: frozenset[str] = frozenset({"lesson", "section", "topic", "lab"})
-
-_LESSON_PAGES_TARGET: int = 5
-_LESSON_PAGES_MIN: int = 4
-_LESSON_PAGES_MAX: int = 6
-_CHAPTER_LESSONS_TARGET: int = 5
-
-_HEADING_PREFIX_RE: re.Pattern[str] = re.compile(
-    r"^(?:chapter|unit|module|part|lesson|section|topic|lab)\b",
-    re.IGNORECASE,
+_LEARNING_UNIT_REFERENCE_FIELDS = (
+    "content_references",
+    "definitions",
+    "examples",
+    "figures",
+    "tables",
+    "equations",
+    "exercises",
 )
-_FILL_BLANK_RE: re.Pattern[str] = re.compile(r"\((\d+)\)\s*(?:_{2,}|\.+|$)")
-_NUMBERED_ITEM_RE: re.Pattern[str] = re.compile(r"^\s*(\d+)[.)]\s+")
-_PAGE_TOP_MARGIN_MAX: float = 45.0
-_PAGE_BOTTOM_MARGIN_MAX: float = 55.0
-_QUESTION_CONTINUATION_MAX_GAP: float = 24.0
-
-_PAGE_CHROME_FRAGMENT_PATTERNS: tuple[re.Pattern[str], ...] = (
-    re.compile(r"\bstudy\s+guide\s+for\s+content\s+mastery\b", re.IGNORECASE),
-    re.compile(
-        r"\bchemistry:\s*matter\s+and\s+change\s*[•·]?\s*chapter\s*\d+\b",
-        re.IGNORECASE,
+_LEADING_NUMBER_RE = re.compile(r"^\s*(\d+(?:\.\d+)*)\s*(?:[.):\-]|\s)")
+_SPACE_RE = re.compile(r"\s+")
+_KEYWORD_TYPES: tuple[tuple[re.Pattern[str], BookStructureType], ...] = (
+    (re.compile(r"^(?:part)\b", re.IGNORECASE), BookStructureType.PART),
+    (re.compile(r"^(?:chapter|unit|module)\b", re.IGNORECASE), BookStructureType.CHAPTER),
+    (re.compile(r"^(?:appendix|appendices)\b", re.IGNORECASE), BookStructureType.APPENDIX),
+    (re.compile(r"^(?:lesson|section)\b", re.IGNORECASE), BookStructureType.SECTION),
+    (re.compile(r"^(?:topic|lab)\b", re.IGNORECASE), BookStructureType.TOPIC),
+    (
+        re.compile(r"^(?:review|review questions|review exercises)\b", re.IGNORECASE),
+        BookStructureType.REVIEW_SECTION,
     ),
-    re.compile(r"\bname\s+date\s+class(?:\s+\d+)?\b", re.IGNORECASE),
-    re.compile(
-        r"\bcopyright\s+©?\s*glencoe/mcgraw-hill[^\n]*",
-        re.IGNORECASE,
+    (
+        re.compile(r"^(?:preface|foreword|acknowledgments?)\b", re.IGNORECASE),
+        BookStructureType.FRONT_MATTER,
+    ),
+    (
+        re.compile(r"^(?:references|bibliography|index|glossary)\b", re.IGNORECASE),
+        BookStructureType.BACK_MATTER,
     ),
 )
-
-
-def _normalized_heading_text(value: str) -> str:
-    return re.sub(r"\s+", " ", value).strip().lower()
-
-
-def _normalized_inline_text(value: str) -> str:
-    return re.sub(r"\s+", " ", value).strip().lower()
-
-
-@dataclass
-class _PageSlice:
-    page_number: int
-    nodes: list[DocumentNode] = field(default_factory=list)
-    items: list[ContentItem] = field(default_factory=list)
-    lesson_heading: str | None = None
-    chapter_heading: str | None = None
-    has_lesson_anchor: bool = False
-    has_chapter_anchor: bool = False
-
-    def node_ids(self) -> set[UUID]:
-        return {node.id for node in self.nodes}
+_TYPE_DEPTH = {
+    BookStructureType.PART: 0,
+    BookStructureType.FRONT_MATTER: 1,
+    BookStructureType.BACK_MATTER: 1,
+    BookStructureType.APPENDIX: 1,
+    BookStructureType.CHAPTER: 1,
+    BookStructureType.REVIEW_SECTION: 2,
+    BookStructureType.SECTION: 2,
+    BookStructureType.SUBSECTION: 3,
+    BookStructureType.TOPIC: 4,
+}
 
 
 @dataclass
-class _LessonSlice:
+class _StructureDraft:
+    stable_key: str
+    type: BookStructureType
     title: str
-    pages: list[_PageSlice] = field(default_factory=list)
-    has_chapter_anchor: bool = False
-    chapter_heading: str | None = None
-    unit_id: UUID | None = None
-
-    def node_ids(self) -> set[UUID]:
-        result: set[UUID] = set()
-        for page in self.pages:
-            result.update(page.node_ids())
-        return result
-
-
-@dataclass
-class _ChapterSlice:
-    title: str
-    lessons: list[_LessonSlice] = field(default_factory=list)
-    unit_id: UUID | None = None
-
-    def node_ids(self) -> set[UUID]:
-        result: set[UUID] = set()
-        for lesson in self.lessons:
-            result.update(lesson.node_ids())
-        return result
+    order: int
+    parent: _StructureDraft | None
+    source_node_ids: list[UUID] = field(default_factory=list)
+    children: list[_StructureDraft] = field(default_factory=list)
+    content_keys: list[str] = field(default_factory=list)
+    metadata: dict[str, Any] = field(default_factory=dict)
+    id: UUID | None = None
 
 
 @dataclass(frozen=True)
-class _UnitBoundaryEvidence:
-    unit: LearningUnit
-    resolved_node_ids: frozenset[UUID]
-    positions: tuple[int, ...]
-    reliable: bool
-    reason: str
+class _HeadingAnalysis:
+    structure_type: BookStructureType
+    depth: int
+    decision: BookCandidateDecision
+    confidence: float
+    reliable_level: int | None
+    distinctive_layout: bool
+    exact_toc_anchor: bool
+    consistent_numbering: bool
+    numbering: list[CandidateEvidence]
+    toc: list[CandidateEvidence]
+    layout: list[CandidateEvidence]
+    conflicts: list[str]
+    context: list[str]
+
+
+@dataclass(frozen=True)
+class _HeadingPlan:
+    node: DocumentNode
+    candidate_key: str
+    analysis: _HeadingAnalysis
+    parent_structure_key: str
+    semantic_structure_key: str | None
+
+
+@dataclass(frozen=True)
+class _SourceDispositionPlan:
+    source_node_id: UUID
+    disposition: SourceDispositionType
+    reason: str | None = None
 
 
 class BookAssembler:
-    """Assembles a CanonicalBook from LearningUnits and a CanonicalDocument."""
-
-    def __init__(self, *, min_reliable_boundary_nodes: int = 2) -> None:
-        if min_reliable_boundary_nodes < 1:
-            raise ValueError("min_reliable_boundary_nodes must be positive")
-        self._min_reliable_boundary_nodes = min_reliable_boundary_nodes
-        self._mapping_diagnostics: list[dict[str, object]] = []
-        self._order_fallback_unit_ids: set[UUID] = set()
+    """Build a revision from canonical hierarchy, content, and extraction evidence."""
 
     def assemble(
         self,
         units: list[LearningUnit],
         document: CanonicalDocument,
-    ) -> CanonicalBook:
-        """Build and return a CanonicalBook using page-first segmentation."""
-        self._mapping_diagnostics = []
-        self._order_fallback_unit_ids = set()
-        node_map = self._build_node_map(document)
-        page_slices = self._build_page_slices(node_map)
+        *,
+        revision_number: int = 1,
+        configuration: dict[str, Any] | None = None,
+        domain_schema_version: str = "1",
+        structural_analyzer_version: str = "1",
+        assembler_version: str = "2",
+        mapping_version: str = "1",
+        normalization_version: str = "1",
+        content_transformation_version: str = "1",
+    ) -> BookRevision:
+        """Return a deterministic BookRevision without evaluating learning readiness."""
+        if revision_number < 1:
+            raise ValueError("revision_number must be positive")
 
-        if not page_slices:
-            return CanonicalBook(
-                document_id=UUID(stable_doc_id(document.source)[:32]),
-                title=document.title or document.metadata.title or "",
-                chapters=[],
+        nodes = self._ordered_nodes(document)
+        if not nodes:
+            raise ValueError("Book assembly requires at least one canonical source node")
+
+        source_digest = self._source_digest(document, nodes)
+        mapping_inventory = self._learning_unit_mapping_inventory(units)
+        mapping_inventory_payload = [item.model_dump(mode="json") for item in mapping_inventory]
+        mapping_digest = self._sha256(mapping_inventory_payload)
+        eligible_units, _ = select_plan_eligible_units(
+            units,
+            unit_type=lambda unit: unit.unit_type.value,
+            content_bearing=lambda unit: bool(self._unit_source_ids(unit)),
+            children=lambda unit: unit.children_ids,
+        )
+        eligible_unit_ids = sorted((unit.id for unit in eligible_units), key=str)
+        extraction = document.metadata.extraction
+        archive_id = extraction.archive_id if extraction and extraction.archive_id else ""
+        archive_id = archive_id or f"unbound:{source_digest}"
+        effective_configuration = configuration or {}
+        configuration_digest = self._sha256(effective_configuration)
+        version_values = {
+            "domain_schema_version": domain_schema_version,
+            "structural_analyzer_version": structural_analyzer_version,
+            "assembler_version": assembler_version,
+            "mapping_version": mapping_version,
+            "normalization_version": normalization_version,
+            "content_transformation_version": content_transformation_version,
+        }
+        fingerprint = self._sha256(
+            {
+                "source_document_id": str(document.id),
+                "source_digest": source_digest,
+                "source_archive_id": archive_id,
+                "learning_unit_mapping_digest": mapping_digest,
+                "learning_unit_mapping_inventory": mapping_inventory_payload,
+                "eligible_learning_unit_ids": [str(unit_id) for unit_id in eligible_unit_ids],
+                **version_values,
+                "configuration_digest": configuration_digest,
+            }
+        )
+        revision_id = self._uuid("revision", fingerprint)
+        book_id = self._uuid("book", document.id)
+        root_key = self._stable_key("structure", document.id, "book", [], "root")
+        toc_nodes = [
+            node for node in nodes if getattr(node.content, "type", "") == "table_of_contents"
+        ]
+        toc_matches = self._toc_matches(toc_nodes)
+        heading_nodes = [node for node in nodes if isinstance(node.content, Heading)]
+        heading_ids = {node.id for node in heading_nodes}
+        heading_titles = {self._normalize(node.content.text.plain_text) for node in heading_nodes}
+        heading_plans = self._plan_heading_candidates(
+            document.id, root_key, heading_nodes, toc_matches, nodes
+        )
+        owner_by_source, disposition_plans, residual_by_page = (
+            self._preflight_source_inventory(nodes, heading_plans)
+        )
+        unowned_ids = {
+            plan.source_node_id
+            for plan in disposition_plans
+            if plan.disposition
+            in {
+                SourceDispositionType.UNRESOLVED,
+                SourceDispositionType.UNSUPPORTED_PRESERVED,
+            }
+        }
+        residual_source_ids = set(unowned_ids)
+        fallback_key = (
+            self._stable_key(
+                "structure",
+                document.id,
+                BookStructureType.UNSTRUCTURED_CONTENT.value,
+                [],
+                root_key,
+            )
+            if residual_source_ids
+            else None
+        )
+        page_bucket_keys = {
+            page: self._stable_key(
+                "structure",
+                document.id,
+                BookStructureType.UNSTRUCTURED_CONTENT.value,
+                [node.id for node in page_nodes],
+                fallback_key or root_key,
+            )
+            for page, page_nodes in sorted(residual_by_page.items())
+        }
+        structural_candidates = [
+            self._heading_candidate(revision_id, plan, page_bucket_keys)
+            for plan in heading_plans
+        ]
+        page_candidate_keys: dict[int, str] = {}
+        for page, page_nodes in sorted(residual_by_page.items()):
+            candidate_key = self._stable_key(
+                "candidate",
+                document.id,
+                "page_presentation_fallback",
+                [node.id for node in page_nodes],
+                str(page),
+            )
+            page_candidate_keys[page] = candidate_key
+            candidate_id = self._revision_uuid("candidate", revision_id, candidate_key)
+            structural_candidates.append(
+                BookStructuralCandidate(
+                    id=candidate_id,
+                    candidate_key=candidate_key,
+                    proposed_type=BookStructureType.UNSTRUCTURED_CONTENT,
+                    source_node_ids=[node.id for node in page_nodes],
+                    heading_text=f"Page {page} presentation group",
+                    layout_evidence=[
+                        CandidateEvidence(
+                            kind="page_based_inferred_presentation",
+                            description=(
+                                "Source nodes are grouped by page for presentation only; "
+                                "page grouping is not semantic ownership."
+                            ),
+                            source_node_ids=[node.id for node in page_nodes],
+                            grade=EvidenceGrade.LOW,
+                            details={
+                                "page_number": page,
+                                "semantic_ownership": False,
+                                "readiness_eligible": False,
+                                "source_node_ids": [str(node.id) for node in page_nodes],
+                            },
+                        )
+                    ],
+                    confidence=0.25,
+                    decision=BookCandidateDecision.INFERRED,
+                    resolved_structure_key=page_bucket_keys[page],
+                )
             )
 
-        chapter_units = [u for u in units if u.unit_type in (UnitType.MODULE, UnitType.COURSE)]
-        lesson_units = [u for u in units if u.unit_type in (UnitType.LESSON, UnitType.TOPIC)]
-
-        evidence = self._analyze_unit_boundaries(node_map, units, document.id)
-        reliable_lessons = [
-            item for item in evidence.values() if item.reliable and item.unit in lesson_units
-        ]
-        reliable_chapters = [
-            item for item in evidence.values() if item.reliable and item.unit in chapter_units
-        ]
-        lesson_slices = (
-            self._segment_lessons_by_units(page_slices, reliable_lessons)
-            if reliable_lessons
-            else self._segment_lessons(page_slices)
-        )
-        chapter_slices = (
-            self._segment_chapters_by_units(lesson_slices, reliable_chapters)
-            if reliable_chapters
-            else self._segment_chapters(lesson_slices)
-        )
-
-        lesson_unit_matches = self._match_units_to_lesson_slices(lesson_slices, lesson_units)
-        chapter_unit_matches = self._match_units_to_chapter_slices(chapter_slices, chapter_units)
-
-        built_chapters: list[BookChapter] = []
-        lesson_index = 0
-        for chapter_order, chapter_slice in enumerate(chapter_slices):
-            built_lessons: list[BookLesson] = []
-            for lesson_order, lesson_slice in enumerate(chapter_slice.lessons):
-                pages = [
-                    BookPage(
-                        page_number=page.page_number,
-                        order=idx,
-                        items=page.items,
-                        metadata=self._page_metadata(document, page),
-                    )
-                    for idx, page in enumerate(lesson_slice.pages)
-                ]
-                if not pages:
-                    continue
-
-                matched_lesson_unit = lesson_unit_matches[lesson_index]
-                built_lessons.append(
-                    BookLesson(
-                        unit_id=matched_lesson_unit.id
-                        if matched_lesson_unit is not None
-                        else None,
-                        title=lesson_slice.title,
-                        order=lesson_order,
-                        pages=pages,
-                        metadata=self._lesson_mapping_metadata(lesson_slice, matched_lesson_unit),
-                    )
-                )
-                lesson_index += 1
-
-            if not built_lessons:
-                continue
-
-            matched_chapter_unit = chapter_unit_matches[chapter_order]
-            built_chapters.append(
-                BookChapter(
-                    unit_id=matched_chapter_unit.id if matched_chapter_unit is not None else None,
-                    title=chapter_slice.title,
-                    order=chapter_order,
-                    lessons=built_lessons,
-                    metadata=self._chapter_mapping_metadata(chapter_slice, matched_chapter_unit),
-                )
-            )
-
-        return CanonicalBook(
-            document_id=UUID(stable_doc_id(document.source)[:32]),
+        root = _StructureDraft(
+            stable_key=root_key,
+            type=BookStructureType.BOOK,
             title=document.title or document.metadata.title or "",
-            chapters=built_chapters,
-            metadata={"mapping_diagnostics": self._mapping_diagnostics},
+            order=0,
+            parent=None,
+            id=self._revision_uuid("structure", revision_id, root_key),
         )
+        content_blocks: list[BookContentBlock] = []
+        dispositions: list[BookSourceDisposition] = []
+        current_structure = root
+        structure_order: dict[str, int] = {}
+        content_by_source: dict[UUID, BookContentBlock] = {}
+        structure_by_key: dict[str, _StructureDraft] = {root_key: root}
+        fallback_draft: _StructureDraft | None = None
+        page_drafts: dict[int, _StructureDraft] = {}
 
-    # ------------------------------------------------------------------
-    # Segmentation helpers
-    # ------------------------------------------------------------------
-
-    def _build_node_map(self, document: CanonicalDocument) -> dict[UUID, DocumentNode]:
-        node_map: dict[UUID, DocumentNode] = {}
-        for node in document.nodes:
-            self._collect_nodes(node, node_map)
-        return node_map
-
-    def _build_page_slices(self, node_map: dict[UUID, DocumentNode]) -> list[_PageSlice]:
-        page_buckets: dict[int, list[DocumentNode]] = defaultdict(list)
-        for node in node_map.values():
-            if node.page < 0:
-                continue
-            page_buckets[node.page].append(node)
-
-        slices: list[_PageSlice] = []
-        for page_number in sorted(page_buckets.keys()):
-            deduped_nodes = self._dedupe_page_headings(page_buckets[page_number])
-            nodes = sorted(deduped_nodes, key=lambda n: n.seq)
-            items = self._nodes_to_items(nodes)
-            if not items:
-                continue
-            chapter_heading, lesson_heading = self._extract_heading_signals(nodes)
-            slices.append(
-                _PageSlice(
-                    page_number=page_number,
-                    nodes=nodes,
-                    items=items,
-                    lesson_heading=lesson_heading,
-                    chapter_heading=chapter_heading,
-                    has_lesson_anchor=lesson_heading is not None,
-                    has_chapter_anchor=chapter_heading is not None,
+        def create_unstructured_content(page: int) -> _StructureDraft:
+            nonlocal fallback_draft
+            if fallback_draft is None:
+                assert fallback_key is not None
+                order = structure_order.get(root_key, 0)
+                structure_order[root_key] = order + 1
+                fallback_draft = _StructureDraft(
+                    stable_key=fallback_key,
+                    type=BookStructureType.UNSTRUCTURED_CONTENT,
+                    title="Unstructured content",
+                    order=order,
+                    parent=root,
+                    metadata={
+                        "inference": "page-based inferred presentation only",
+                        "presentation_only": True,
+                        "page_based_inferred_presentation": True,
+                        "semantic_ownership": False,
+                        "readiness_eligible": False,
+                        "page_buckets": [],
+                        "page_candidate_keys": [],
+                        "unresolved_candidate_keys": [],
+                        "unresolved_heading_source_node_ids": [],
+                    },
+                    id=self._revision_uuid("structure", revision_id, fallback_key),
                 )
+                root.children.append(fallback_draft)
+                structure_by_key[fallback_key] = fallback_draft
+            if page in page_drafts:
+                return fallback_draft
+            stable_key = page_bucket_keys[page]
+            order = structure_order.get(fallback_key, 0)
+            structure_order[fallback_key] = order + 1
+            draft = _StructureDraft(
+                stable_key=stable_key,
+                type=BookStructureType.UNSTRUCTURED_CONTENT,
+                title=f"Page {page} presentation",
+                order=order,
+                parent=fallback_draft,
+                metadata={
+                    "inference": "page-based inferred presentation only",
+                    "presentation_only": True,
+                    "presentation_basis": "source_page_grouping",
+                    "source_page": page,
+                    "source_node_ids": [str(node.id) for node in residual_by_page[page]],
+                    "semantic_ownership": False,
+                    "readiness_eligible": False,
+                    "page_candidate_key": page_candidate_keys[page],
+                    "content_block_keys": [],
+                },
+                id=self._revision_uuid("structure", revision_id, stable_key),
             )
+            fallback_draft.children.append(draft)
+            page_drafts[page] = draft
+            structure_by_key[stable_key] = draft
+            fallback_draft.metadata["page_buckets"].append(stable_key)
+            fallback_draft.metadata["page_candidate_keys"].append(page_candidate_keys[page])
+            return fallback_draft
 
-        return slices
-
-    def _analyze_unit_boundaries(
-        self,
-        node_map: dict[UUID, DocumentNode],
-        units: list[LearningUnit],
-        document_id: UUID,
-    ) -> dict[UUID, _UnitBoundaryEvidence]:
-        """Resolve and qualify LearningUnit source-node boundary evidence."""
-        ordered_nodes = sorted(
-            node_map.values(), key=lambda node: (node.page, node.seq, str(node.id))
-        )
-        positions = {node.id: index for index, node in enumerate(ordered_nodes)}
-        owners: dict[UUID, list[LearningUnit]] = {}
-        evidence: dict[UUID, _UnitBoundaryEvidence] = {}
-
-        for unit in units:
-            source_ids = list(dict.fromkeys(unit.source_node_ids))
-            resolved_ids = frozenset(node_id for node_id in source_ids if node_id in positions)
-            missing_count = len(source_ids) - len(resolved_ids)
-            ordered_positions = tuple(sorted(positions[node_id] for node_id in resolved_ids))
-            for node_id in resolved_ids:
-                owners.setdefault(node_id, []).append(unit)
-
-            reason = "reliable"
-            reliable = True
-            if missing_count:
-                reliable = False
-                reason = "source_nodes_unresolved"
-            elif len(resolved_ids) < self._min_reliable_boundary_nodes:
-                reliable = False
-                reason = "insufficient_boundary_coverage"
-            elif ordered_positions and not self._positions_are_coherent(ordered_positions):
-                reliable = False
-                reason = "source_nodes_not_coherent"
-            elif not resolved_ids:
-                reliable = False
-                reason = "no_source_nodes"
-
-            evidence[unit.id] = _UnitBoundaryEvidence(
-                unit=unit,
-                resolved_node_ids=resolved_ids,
-                positions=ordered_positions,
-                reliable=reliable,
-                reason=reason,
-            )
-
-        for node_id, node_owners in owners.items():
-            comparable = [
-                unit
-                for unit in node_owners
-                if unit.unit_type in (UnitType.LESSON, UnitType.TOPIC)
-                or unit.unit_type in (UnitType.MODULE, UnitType.COURSE)
-            ]
-            if len(comparable) < 2:
+        for node in nodes:
+            content_type = getattr(node.content, "type", "")
+            if content_type in _NON_CONTENT_TYPES:
                 continue
-            for unit in comparable:
-                current = evidence[unit.id]
-                if any(
-                    other.parent_id != unit.id and other.id != unit.parent_id
-                    for other in comparable
-                ):
-                    evidence[unit.id] = _UnitBoundaryEvidence(
-                        unit=unit,
-                        resolved_node_ids=current.resolved_node_ids,
-                        positions=current.positions,
-                        reliable=False,
-                        reason="competing_unit_ownership",
-                    )
-            self._mapping_diagnostics.append(
-                {
-                    "code": "AMBIGUOUS_UNIT_BOUNDARY",
-                    "document_id": str(document_id),
-                    "node_id": str(node_id),
-                    "candidate_unit_ids": [str(unit.id) for unit in comparable],
-                    "reason": "multiple non-hierarchical units claim the same source node",
-                }
-            )
 
-        by_id = {unit.id: unit for unit in units}
-        for parent in units:
-            expected_children = [
-                child_id for child_id in parent.children_ids if child_id in evidence
-            ]
-            if len(expected_children) < 2:
-                continue
-            ordered_children = sorted(
-                expected_children,
-                key=lambda child_id: evidence[child_id].positions or (len(positions),),
-            )
-            if ordered_children == expected_children:
-                continue
-            for child_id in expected_children:
-                current = evidence[child_id]
-                evidence[child_id] = _UnitBoundaryEvidence(
-                    unit=by_id[child_id],
-                    resolved_node_ids=current.resolved_node_ids,
-                    positions=current.positions,
-                    reliable=False,
-                    reason="hierarchy_order_conflict",
-                )
-            self._mapping_diagnostics.append(
-                {
-                    "code": "UNIT_HIERARCHY_ORDER_CONFLICT",
-                    "document_id": str(document_id),
-                    "unit_id": str(parent.id),
-                    "candidate_unit_ids": [str(child_id) for child_id in expected_children],
-                    "reason": "source-node order contradicts declared sibling order",
-                }
-            )
-
-        for item in evidence.values():
-            if not item.reliable:
-                self._mapping_diagnostics.append(
-                    {
-                        "code": "UNRESOLVED_UNIT_BOUNDARY",
-                        "document_id": str(document_id),
-                        "unit_id": str(item.unit.id),
-                        "reason": item.reason,
-                        "resolved_node_count": len(item.resolved_node_ids),
-                    }
-                )
-        return evidence
-
-    @staticmethod
-    def _positions_are_coherent(positions: tuple[int, ...]) -> bool:
-        if not positions:
-            return False
-        return positions == tuple(range(positions[0], positions[-1] + 1))
-
-    def _segment_lessons_by_units(
-        self,
-        pages: list[_PageSlice],
-        boundaries: list[_UnitBoundaryEvidence],
-    ) -> list[_LessonSlice]:
-        """Split page content at reliable lesson-unit node boundaries."""
-        node_order = {
-            node.id: (page_index, node_index)
-            for page_index, page in enumerate(pages)
-            for node_index, node in enumerate(page.nodes)
-        }
-        claimed: set[UUID] = set()
-        slices: list[tuple[int, _LessonSlice]] = []
-        for boundary in sorted(boundaries, key=lambda item: item.positions):
-            unit_pages = self._pages_for_nodes(pages, set(boundary.resolved_node_ids))
-            if not unit_pages:
-                continue
-            claimed.update(boundary.resolved_node_ids)
-            heading_title = next(
-                (page.lesson_heading for page in unit_pages if page.lesson_heading),
-                None,
-            )
-            title = boundary.unit.title or heading_title or ""
-            if (
-                heading_title
-                and boundary.unit.title
-                and _normalized_heading_text(heading_title)
-                != _normalized_heading_text(boundary.unit.title)
-            ):
-                self._mapping_diagnostics.append(
-                    {
-                        "code": "UNIT_TITLE_CONFLICT",
-                        "unit_id": str(boundary.unit.id),
-                        "unit_title": boundary.unit.title,
-                        "heading_title": heading_title,
-                        "reason": "reliable LearningUnit title takes precedence over heading",
-                    }
-                )
-            slices.append(
-                (
-                    min(node_order[node_id][0] for node_id in boundary.resolved_node_ids),
-                    _LessonSlice(
+            if isinstance(node.content, Heading):
+                heading_plan = next(plan for plan in heading_plans if plan.node.id == node.id)
+                analysis = heading_plan.analysis
+                title = node.content.text.plain_text.strip()
+                if analysis.decision == BookCandidateDecision.ACCEPTED:
+                    parent = structure_by_key[heading_plan.parent_structure_key]
+                    stable_key = heading_plan.semantic_structure_key
+                    assert stable_key is not None
+                    order = structure_order.get(parent.stable_key, 0)
+                    structure_order[parent.stable_key] = order + 1
+                    draft = _StructureDraft(
+                        stable_key=stable_key,
+                        type=analysis.structure_type,
                         title=title,
-                        pages=unit_pages,
-                        has_chapter_anchor=any(page.has_chapter_anchor for page in unit_pages),
-                        chapter_heading=next(
-                            (page.chapter_heading for page in unit_pages if page.chapter_heading),
-                            None,
-                        ),
-                        unit_id=boundary.unit.id,
+                        order=order,
+                        parent=parent,
+                        source_node_ids=[node.id],
+                        id=self._revision_uuid("structure", revision_id, stable_key),
+                        metadata={
+                            "heading_level": int(node.level or node.content.level),
+                            "source_page": node.page,
+                            "number": node.content.number,
+                            "candidate_decision": analysis.decision.value,
+                        },
+                    )
+                    parent.children.append(draft)
+                    structure_by_key[stable_key] = draft
+
+            owner_key = owner_by_source.get(node.id)
+            if owner_key is not None:
+                current_structure = structure_by_key[owner_key]
+            else:
+                current_structure = create_unstructured_content(node.page)
+                if isinstance(node.content, Heading):
+                    heading_plan = next(plan for plan in heading_plans if plan.node.id == node.id)
+                    candidate_keys = current_structure.metadata["unresolved_candidate_keys"]
+                    if heading_plan.candidate_key not in candidate_keys:
+                        candidate_keys.append(heading_plan.candidate_key)
+                    current_structure.metadata["unresolved_heading_source_node_ids"].append(
+                        str(node.id)
+                    )
+
+            payload, unsupported = self._content_payload(node)
+            block_key = self._stable_key(
+                "content",
+                document.id,
+                content_type or "unknown",
+                [node.id],
+                current_structure.stable_key,
+            )
+            block = BookContentBlock(
+                id=self._revision_uuid("content", revision_id, block_key),
+                stable_key=block_key,
+                payload=payload,
+                source_node_ids=[node.id],
+                source_locations=[
+                    BookSourceLocation(source_node_id=node.id, location=node.source)
+                ],
+                transformation_lineage=["canonical_source_preserved"],
+                metadata={
+                    "canonical_child_node_ids": [str(child.id) for child in node.children],
+                    "source_page": node.page,
+                    "source_sequence": node.seq,
+                },
+            )
+            content_blocks.append(block)
+            content_by_source[node.id] = block
+            current_structure.content_keys.append(block_key)
+            if node.id in residual_source_ids and node.page in page_bucket_keys:
+                page_draft = page_drafts[node.page]
+                page_draft.metadata.setdefault("content_block_keys", []).append(block_key)
+
+        disposition_by_source = {item.source_node_id: item for item in disposition_plans}
+        structure_keys = set(structure_by_key)
+        for node in nodes:
+            plan = disposition_by_source[node.id]
+            owners = [owner_by_source[node.id]] if node.id in owner_by_source else []
+            if any(owner not in structure_keys for owner in owners):
+                raise ValueError("source disposition references an unknown planned owner")
+            dispositions.append(
+                self._disposition(
+                    revision_id,
+                    node,
+                    plan.disposition,
+                    owners=owners,
+                    reason=plan.reason,
+                )
+            )
+
+        for toc_node in toc_nodes:
+            for entry_index, entry in enumerate(toc_node.content.entries):
+                if entry.node_id in heading_ids or self._normalize(entry.label) in heading_titles:
+                    continue
+                proposed_type = (
+                    self._type_for_depth(entry.indent_level + 1) or BookStructureType.SECTION
+                )
+                candidate_key = self._stable_key(
+                    "candidate",
+                    document.id,
+                    "unmatched_toc_entry",
+                    [toc_node.id],
+                    str(entry_index),
+                )
+                candidate_id = self._revision_uuid("candidate", revision_id, candidate_key)
+                conflict = "TOC entry has no matching canonical heading source node"
+                structural_candidates.append(
+                    BookStructuralCandidate(
+                        id=candidate_id,
+                        candidate_key=candidate_key,
+                        proposed_type=proposed_type,
+                        source_node_ids=[toc_node.id],
+                        heading_text=entry.label,
+                        toc_evidence=[
+                            CandidateEvidence(
+                                kind="unmatched_table_of_contents_entry",
+                                description=f"TOC entry {entry.label!r} has no heading anchor.",
+                                source_node_ids=[toc_node.id],
+                                grade=EvidenceGrade.MEDIUM,
+                                details={
+                                    "page_number": entry.page_number,
+                                    "indent_level": entry.indent_level,
+                                    "node_id": str(entry.node_id) if entry.node_id else None,
+                                },
+                            )
+                        ],
+                        confidence=0.25,
+                        conflicts=[conflict],
+                        decision=BookCandidateDecision.UNRESOLVED,
+                        findings=self._candidate_findings(revision_id, candidate_id, [conflict]),
+                    )
+                )
+
+        structure_nodes = self._materialize_structure(root, revision_id)
+        content_refs_by_structure: dict[str, list[BookContentReference]] = {}
+        for draft in self._drafts(root):
+            references = [
+                BookContentReference(
+                    id=self._revision_uuid(
+                        "content-reference",
+                        revision_id,
+                        f"{draft.stable_key}:{key}",
                     ),
+                    content_block_key=key,
+                    order=order,
                 )
-            )
-
-        residual_pages = self._pages_for_unclaimed_nodes(pages, claimed)
-        if residual_pages:
-            for residual in self._segment_lessons(residual_pages):
-                first_node = residual.pages[0].nodes[0]
-                slices.append((node_order[first_node.id][0], residual))
-        return [lesson for _, lesson in sorted(slices, key=lambda value: value[0])]
-
-    def _segment_chapters_by_units(
-        self,
-        lessons: list[_LessonSlice],
-        boundaries: list[_UnitBoundaryEvidence],
-    ) -> list[_ChapterSlice]:
-        """Group reliable lesson slices under reliable module/course units."""
-        chapters: list[_ChapterSlice] = []
-        assigned: set[int] = set()
-        for boundary in sorted(boundaries, key=lambda item: item.positions):
-            selected = [
-                (index, lesson)
-                for index, lesson in enumerate(lessons)
-                if lesson.node_ids() & set(boundary.resolved_node_ids)
+                for order, key in enumerate(draft.content_keys)
             ]
-            if not selected:
-                continue
-            assigned.update(index for index, _ in selected)
-            heading_title = next(
-                (lesson.chapter_heading for _, lesson in selected if lesson.chapter_heading),
-                None,
-            )
-            if (
-                heading_title
-                and boundary.unit.title
-                and _normalized_heading_text(heading_title)
-                != _normalized_heading_text(boundary.unit.title)
-            ):
-                self._mapping_diagnostics.append(
-                    {
-                        "code": "UNIT_TITLE_CONFLICT",
-                        "unit_id": str(boundary.unit.id),
-                        "unit_title": boundary.unit.title,
-                        "heading_title": heading_title,
-                        "reason": "reliable LearningUnit title takes precedence over heading",
-                    }
-                )
-            chapters.append(
-                _ChapterSlice(
-                    title=boundary.unit.title or heading_title or "",
-                    lessons=[lesson for _, lesson in selected],
-                    unit_id=boundary.unit.id,
-                )
-            )
-
-        residual = [lesson for index, lesson in enumerate(lessons) if index not in assigned]
-        if residual:
-            chapters.extend(self._segment_chapters(residual))
-        return chapters
-
-    def _pages_for_nodes(self, pages: list[_PageSlice], node_ids: set[UUID]) -> list[_PageSlice]:
-        result: list[_PageSlice] = []
-        for page in pages:
-            nodes = [node for node in page.nodes if node.id in node_ids]
-            if not nodes:
-                continue
-            chapter_heading, lesson_heading = self._extract_heading_signals(nodes)
-            result.append(
-                _PageSlice(
-                    page_number=page.page_number,
-                    nodes=nodes,
-                    items=self._nodes_to_items(nodes),
-                    lesson_heading=lesson_heading,
-                    chapter_heading=chapter_heading,
-                    has_lesson_anchor=lesson_heading is not None,
-                    has_chapter_anchor=chapter_heading is not None,
-                )
-            )
-        return result
-
-    def _pages_for_unclaimed_nodes(
-        self, pages: list[_PageSlice], claimed: set[UUID]
-    ) -> list[_PageSlice]:
-        return self._pages_for_nodes(
-            pages,
-            {node.id for page in pages for node in page.nodes if node.id not in claimed},
+            content_refs_by_structure[draft.stable_key] = references
+        root_node = self._build_structure_node(root, content_refs_by_structure, revision_id)
+        mappings = self._map_learning_units(
+            units, nodes, content_by_source, structure_nodes, revision_id
         )
 
-    def _lesson_mapping_metadata(
-        self, lesson: _LessonSlice, matched: LearningUnit | None
-    ) -> dict[str, object]:
-        if lesson.unit_id is not None:
-            return {"mapping_method": "unit_boundary", "mapping_status": "reliable"}
-        if matched is None:
-            return {"mapping_method": "unresolved", "mapping_status": "unresolved"}
-        if matched.id in self._order_fallback_unit_ids:
-            return {"mapping_method": "order_fallback", "mapping_status": "fallback"}
-        has_overlap = bool(lesson.node_ids() & set(matched.source_node_ids))
-        return {
-            "mapping_method": "source_overlap" if has_overlap else "order_fallback",
-            "mapping_status": "known" if has_overlap else "fallback",
-        }
-
-    def _chapter_mapping_metadata(
-        self, chapter: _ChapterSlice, matched: LearningUnit | None
-    ) -> dict[str, object]:
-        if chapter.unit_id is not None:
-            return {"mapping_method": "unit_boundary", "mapping_status": "reliable"}
-        if matched is None:
-            return {"mapping_method": "unresolved", "mapping_status": "unresolved"}
-        if matched.id in self._order_fallback_unit_ids:
-            return {"mapping_method": "order_fallback", "mapping_status": "fallback"}
-        return {"mapping_method": "source_overlap", "mapping_status": "known"}
-
-    def _dedupe_page_headings(self, nodes: list[DocumentNode]) -> list[DocumentNode]:
-        seen: set[tuple[int, str]] = set()
-        result: list[DocumentNode] = []
-
-        for node in sorted(nodes, key=lambda n: n.seq):
-            if not isinstance(node.content, Heading):
-                result.append(node)
-                continue
-
-            heading_text = _normalized_heading_text(node.content.text.plain_text)
-            if not heading_text:
-                result.append(node)
-                continue
-
-            key = (node.page, heading_text)
-            if key in seen:
-                continue
-            seen.add(key)
-            result.append(node)
-
-        return result
-
-    def _extract_heading_signals(
-        self,
-        nodes: list[DocumentNode],
-    ) -> tuple[str | None, str | None]:
-        chapter_heading: str | None = None
-        lesson_heading: str | None = None
-
-        for node in nodes:
-            if not isinstance(node.content, Heading):
-                continue
-            text = node.content.text.plain_text.strip()
-            if not text:
-                continue
-
-            heading_level = int(node.level or node.content.level)
-            is_chapter, is_lesson = self._classify_heading(text, heading_level)
-            if is_chapter and chapter_heading is None:
-                chapter_heading = text
-            if is_lesson and lesson_heading is None:
-                lesson_heading = text
-
-        return chapter_heading, lesson_heading
-
-    @staticmethod
-    def _classify_heading(text: str, heading_level: int) -> tuple[bool, bool]:
-        stripped = text.strip()
-        first_word = stripped.split()[0].lower().rstrip(".:") if stripped else ""
-
-        if first_word in _CHAPTER_KEYWORDS:
-            return True, False
-        if first_word in _LESSON_KEYWORDS:
-            return False, True
-
-        if _HEADING_PREFIX_RE.match(stripped):
-            prefix = stripped.split()[0].lower().rstrip(".:")
-            if prefix in _CHAPTER_KEYWORDS:
-                return True, False
-            if prefix in _LESSON_KEYWORDS:
-                return False, True
-
-        if heading_level <= int(HeadingLevel.CHAPTER):
-            return True, False
-        if heading_level <= int(HeadingLevel.SECTION):
-            return False, True
-        return False, False
-
-    def _segment_lessons(self, pages: list[_PageSlice]) -> list[_LessonSlice]:
-        if not pages:
-            return []
-
-        if any(page.has_lesson_anchor for page in pages):
-            return self._segment_lessons_by_anchors(pages)
-
-        return self._segment_lessons_by_fallback(pages)
-
-    def _segment_lessons_by_anchors(self, pages: list[_PageSlice]) -> list[_LessonSlice]:
-        lessons: list[_LessonSlice] = []
-        current_pages: list[_PageSlice] = []
-
-        for idx, page in enumerate(pages):
-            if idx == 0:
-                current_pages = [page]
-                continue
-
-            if page.has_lesson_anchor and current_pages:
-                lessons.append(self._lesson_slice_from_pages(current_pages, len(lessons)))
-                current_pages = [page]
-                continue
-
-            current_pages.append(page)
-
-        if current_pages:
-            lessons.append(self._lesson_slice_from_pages(current_pages, len(lessons)))
-
-        return lessons
-
-    def _segment_lessons_by_fallback(self, pages: list[_PageSlice]) -> list[_LessonSlice]:
-        chunk_sizes = self._adaptive_lesson_chunk_sizes(len(pages))
-        lessons: list[_LessonSlice] = []
-        index = 0
-
-        for chunk_size in chunk_sizes:
-            chunk = pages[index : index + chunk_size]
-            if chunk:
-                lessons.append(self._lesson_slice_from_pages(chunk, len(lessons)))
-            index += chunk_size
-
-        return lessons
-
-    def _lesson_slice_from_pages(self, pages: list[_PageSlice], lesson_index: int) -> _LessonSlice:
-        title = self._lesson_title_from_pages(pages, lesson_index)
-        chapter_heading = next((p.chapter_heading for p in pages if p.chapter_heading), None)
-        has_chapter_anchor = any(p.has_chapter_anchor for p in pages)
-        return _LessonSlice(
-            title=title,
-            pages=pages,
-            has_chapter_anchor=has_chapter_anchor,
-            chapter_heading=chapter_heading,
+        validation_report_id = self._revision_uuid("validation-report", revision_id, fingerprint)
+        manifest = BookRevisionManifest(
+            source_document_id=document.id,
+            source_digest=source_digest,
+            source_archive_id=archive_id,
+            canonical_source_node_ids=[node.id for node in nodes],
+            domain_schema_version=domain_schema_version,
+            structural_analyzer_version=structural_analyzer_version,
+            assembler_version=assembler_version,
+            mapping_version=mapping_version,
+            normalization_version=normalization_version,
+            content_transformation_version=content_transformation_version,
+            configuration_digest=configuration_digest,
+            revision_fingerprint=fingerprint,
+            learning_unit_mapping_digest=mapping_digest,
+            learning_unit_mapping_inventory=mapping_inventory,
+            eligible_learning_unit_ids=eligible_unit_ids,
+            validation_report_id=validation_report_id,
+        )
+        return BookRevision(
+            id=revision_id,
+            book_id=book_id,
+            revision_number=revision_number,
+            revision_fingerprint=fingerprint,
+            manifest=manifest,
+            validation_report=BookValidationReport(id=validation_report_id),
+            root=root_node,
+            content_blocks=content_blocks,
+            structural_candidates=structural_candidates,
+            source_dispositions=dispositions,
+            learning_unit_mappings=mappings,
         )
 
     @staticmethod
-    def _lesson_title_from_pages(pages: list[_PageSlice], lesson_index: int) -> str:
-        for page in pages:
-            if page.lesson_heading:
-                return page.lesson_heading
-        for page in pages:
-            if page.chapter_heading:
-                return page.chapter_heading
-        return f"Lesson {lesson_index + 1}"
+    def _ordered_nodes(document: CanonicalDocument) -> list[DocumentNode]:
+        by_id: dict[UUID, DocumentNode] = {}
+        for node in document.nodes:
+            BookAssembler._collect(node, by_id)
+        return sorted(by_id.values(), key=lambda node: (node.page, node.seq, str(node.id)))
 
     @staticmethod
-    def _adaptive_lesson_chunk_sizes(total_pages: int) -> list[int]:
-        if total_pages <= 0:
-            return []
-        if total_pages <= _LESSON_PAGES_MAX:
-            return [total_pages]
-
-        valid_chunk_counts = [
-            chunks
-            for chunks in range(1, total_pages + 1)
-            if _LESSON_PAGES_MIN * chunks <= total_pages <= _LESSON_PAGES_MAX * chunks
-        ]
-
-        if valid_chunk_counts:
-            chunk_count = min(
-                valid_chunk_counts,
-                key=lambda chunks: abs((total_pages / chunks) - _LESSON_PAGES_TARGET),
-            )
-        else:
-            chunk_count = max(1, round(total_pages / _LESSON_PAGES_TARGET))
-
-        base = total_pages // chunk_count
-        remainder = total_pages % chunk_count
-
-        sizes = [base for _ in range(chunk_count)]
-        for idx in range(remainder):
-            sizes[idx] += 1
-
-        return [size for size in sizes if size > 0]
-
-    def _segment_chapters(self, lessons: list[_LessonSlice]) -> list[_ChapterSlice]:
-        if not lessons:
-            return []
-
-        if any(lesson.has_chapter_anchor for lesson in lessons):
-            return self._segment_chapters_by_anchors(lessons)
-
-        return self._segment_chapters_by_fallback(lessons)
-
-    def _segment_chapters_by_anchors(self, lessons: list[_LessonSlice]) -> list[_ChapterSlice]:
-        chapters: list[_ChapterSlice] = []
-        current_lessons: list[_LessonSlice] = []
-
-        for idx, lesson in enumerate(lessons):
-            if idx == 0:
-                current_lessons = [lesson]
-                continue
-
-            if lesson.has_chapter_anchor and current_lessons:
-                chapters.append(self._chapter_slice_from_lessons(current_lessons, len(chapters)))
-                current_lessons = [lesson]
-                continue
-
-            current_lessons.append(lesson)
-
-        if current_lessons:
-            chapters.append(self._chapter_slice_from_lessons(current_lessons, len(chapters)))
-
-        return chapters
-
-    def _segment_chapters_by_fallback(self, lessons: list[_LessonSlice]) -> list[_ChapterSlice]:
-        chapters: list[_ChapterSlice] = []
-        for i in range(0, len(lessons), _CHAPTER_LESSONS_TARGET):
-            chunk = lessons[i : i + _CHAPTER_LESSONS_TARGET]
-            if chunk:
-                chapters.append(self._chapter_slice_from_lessons(chunk, len(chapters)))
-        return chapters
-
-    @staticmethod
-    def _chapter_slice_from_lessons(
-        lessons: list[_LessonSlice],
-        chapter_index: int,
-    ) -> _ChapterSlice:
-        title = next(
-            (lesson.chapter_heading for lesson in lessons if lesson.chapter_heading), None
-        )
-        if not title:
-            title = f"Chapter {chapter_index + 1}"
-        return _ChapterSlice(title=title, lessons=lessons)
-
-    # ------------------------------------------------------------------
-    # Unit matching helpers
-    # ------------------------------------------------------------------
-
-    def _match_units_to_lesson_slices(
-        self,
-        lessons: list[_LessonSlice],
-        lesson_units: list[LearningUnit],
-    ) -> list[LearningUnit | None]:
-        segment_node_ids = [lesson.node_ids() for lesson in lessons]
-        return self._match_segments_with_preferred_units(
-            segment_node_ids,
-            [lesson.unit_id for lesson in lessons],
-            lesson_units,
-        )
-
-    def _match_units_to_chapter_slices(
-        self,
-        chapters: list[_ChapterSlice],
-        chapter_units: list[LearningUnit],
-    ) -> list[LearningUnit | None]:
-        segment_node_ids = [chapter.node_ids() for chapter in chapters]
-        return self._match_segments_with_preferred_units(
-            segment_node_ids,
-            [chapter.unit_id for chapter in chapters],
-            chapter_units,
-        )
-
-    def _match_segments_with_preferred_units(
-        self,
-        segment_node_ids: list[set[UUID]],
-        preferred_unit_ids: list[UUID | None],
-        units: list[LearningUnit],
-    ) -> list[LearningUnit | None]:
-        by_id = {unit.id: unit for unit in units}
-        assignments: list[LearningUnit | None] = [None for _ in segment_node_ids]
-        used_ids: set[UUID] = set()
-        remaining_segments: list[int] = []
-        for index, preferred_id in enumerate(preferred_unit_ids):
-            preferred = by_id.get(preferred_id) if preferred_id is not None else None
-            if preferred is None or preferred.id in used_ids:
-                remaining_segments.append(index)
-                continue
-            assignments[index] = preferred
-            used_ids.add(preferred.id)
-
-        remaining_units = [unit for unit in units if unit.id not in used_ids]
-        matched = self._match_units_to_segments(
-            [segment_node_ids[index] for index in remaining_segments],
-            remaining_units,
-        )
-        for index, assignment in zip(remaining_segments, matched, strict=False):
-            assignments[index] = assignment
-        return assignments
-
-    def _match_units_to_segments(
-        self,
-        segment_node_ids: list[set[UUID]],
-        units: list[LearningUnit],
-    ) -> list[LearningUnit | None]:
-        if not segment_node_ids:
-            return []
-        if not units:
-            return [None for _ in segment_node_ids]
-
-        unit_node_ids = [set(unit.source_node_ids) for unit in units]
-        assignments: list[LearningUnit | None] = [None for _ in segment_node_ids]
-        remaining_units = list(range(len(units)))
-        used_units: set[int] = set()
-
-        for segment_idx, segment_ids in enumerate(segment_node_ids):
-            candidates: list[tuple[float, int, int]] = []
-            for unit_idx in remaining_units:
-                if unit_idx in used_units:
-                    continue
-                overlap = len(segment_ids.intersection(unit_node_ids[unit_idx]))
-                if overlap <= 0:
-                    continue
-                if overlap < self._min_reliable_boundary_nodes and (
-                    len(segment_ids) > overlap or len(unit_node_ids[unit_idx]) > overlap
-                ):
-                    self._mapping_diagnostics.append(
-                        {
-                            "code": "LOW_COVERAGE_UNIT_MAPPING",
-                            "segment_index": segment_idx,
-                            "candidate_unit_id": str(units[unit_idx].id),
-                            "overlap": overlap,
-                            "reason": "incidental source-node overlap was not treated as a match",
-                        }
-                    )
-                    continue
-                denominator = max(1, min(len(segment_ids), len(unit_node_ids[unit_idx])))
-                candidates.append((overlap / denominator, overlap, unit_idx))
-            candidates.sort(key=lambda item: (-item[0], -item[1], item[2]))
-            if not candidates:
-                continue
-            best = candidates[0]
-            tied = [candidate for candidate in candidates if candidate[:2] == best[:2]]
-            if len(tied) > 1:
-                self._mapping_diagnostics.append(
-                    {
-                        "code": "AMBIGUOUS_UNIT_MAPPING",
-                        "segment_index": segment_idx,
-                        "candidate_unit_ids": [str(units[item[2]].id) for item in tied],
-                        "reason": "equal normalized source-node coverage",
-                    }
-                )
-                continue
-            assignments[segment_idx] = units[best[2]]
-            used_units.add(best[2])
-
-        remaining_units = [unit_idx for unit_idx in remaining_units if unit_idx not in used_units]
-
-        # Pass 2: order-based fallback for still-unassigned segments.
-        unassigned_segments = [
-            idx for idx, assignment in enumerate(assignments) if assignment is None
-        ]
-        for segment_idx, unit_idx in zip(unassigned_segments, remaining_units, strict=False):
-            assignments[segment_idx] = units[unit_idx]
-            self._mapping_diagnostics.append(
-                {
-                    "code": "ORDER_BASED_FALLBACK",
-                    "segment_index": segment_idx,
-                    "unit_id": str(units[unit_idx].id),
-                    "reason": "no reliable source-node overlap",
-                }
-            )
-            self._order_fallback_unit_ids.add(units[unit_idx].id)
-
-        return assignments
-
-    def _nodes_to_items(self, nodes: list[DocumentNode]) -> list[ContentItem]:
-        """Convert DocumentNode list to typed ContentItem list."""
-        items: list[ContentItem] = []
-        node_by_id: dict[UUID, DocumentNode] = {node.id: node for node in nodes}
-        order = 0
-        for node in nodes:
-            parent_node = node_by_id.get(node.parent_id) if node.parent_id is not None else None
-            if (
-                getattr(node.content, "type", "") == "text_item"
-                and parent_node is not None
-                and getattr(parent_node.content, "type", "") == "form_area"
-            ):
-                continue
-            item = self._node_to_item(node, order)
-            if item is not None:
-                items.append(item)
-                order += 1
-        return self._normalize_page_items(items)
-
-    def _normalize_page_items(self, items: list[ContentItem]) -> list[ContentItem]:
-        cleaned = self._strip_page_chrome(items)
-        deduped = self._dedupe_heading_text_echoes(cleaned)
-        promoted = self._promote_list_true_false_items(deduped)
-        return self._reindex_items(promoted)
-
-    def _strip_page_chrome(self, items: list[ContentItem]) -> list[ContentItem]:
-        result: list[ContentItem] = []
-        for item in items:
-            if item.type not in {"text", "heading"}:
-                result.append(item)
-                continue
-
-            raw_text = str(getattr(item, "content", ""))
-            raw_text_stripped = raw_text.strip()
-            cleaned_text = self._strip_page_chrome_fragments(raw_text)
-
-            if self._is_margin_chrome_item(item, raw_text):
-                continue
-            if raw_text_stripped and cleaned_text == "":
-                continue
-
-            if cleaned_text != raw_text:
-                clone = item.model_copy(deep=True)
-                clone.content = cleaned_text
-                metadata = dict(getattr(clone, "metadata", {}) or {})
-                metadata["chrome_sanitized"] = True
-                clone.metadata = metadata
-                result.append(clone)
-                continue
-
-            result.append(item)
-        return result
-
-    def _dedupe_heading_text_echoes(self, items: list[ContentItem]) -> list[ContentItem]:
-        if not items:
-            return []
-
-        result: list[ContentItem] = []
-        for item in items:
-            if (
-                item.type == "text"
-                and result
-                and result[-1].type == "heading"
-                and _normalized_inline_text(item.content)
-                == _normalized_inline_text(result[-1].content)
-            ):
-                continue
-            result.append(item)
-        return result
-
-    def _promote_list_true_false_items(self, items: list[ContentItem]) -> list[ContentItem]:
-        if not items:
-            return []
-
-        result: list[ContentItem] = []
-        for index, item in enumerate(items):
-            if item.type != "list" or len(item.items) != 1:
-                result.append(item)
-                continue
-
-            candidate_text = item.items[0].strip()
-            numbered = _NUMBERED_ITEM_RE.match(candidate_text)
-            if numbered is None:
-                result.append(item)
-                continue
-
-            statement_number = int(numbered.group(1))
-            if not self._adjacent_true_false_context(items, index, statement_number):
-                result.append(item)
-                continue
-
-            statement_text = candidate_text[numbered.end() :].strip()
-            if not statement_text:
-                result.append(item)
-                continue
-
-            question_metadata: dict[str, object] = {
-                **(item.metadata or {}),
-                "semantic_type": "question",
-                "question_type": "true_false",
-                "question_signal": "list_true_false",
-                "numbered_item": statement_number,
-                "statement_count": 1,
-            }
-            result.append(
-                QuestionItem(
-                    order=item.order,
-                    question_type="true_false",
-                    content=candidate_text,
-                    statements=[QuestionStatement(number=statement_number, text=statement_text)],
-                    bbox=item.bbox,
-                    style=item.style,
-                    metadata=question_metadata,
-                )
-            )
-
-        return result
-
-    def _join_question_continuations(self, items: list[ContentItem]) -> list[ContentItem]:
-        if not items:
-            return []
-
-        result: list[ContentItem] = []
-        for item in items:
-            if (
-                item.type == "text"
-                and result
-                and result[-1].type == "question"
-                and self._should_append_to_previous_question(result[-1], item)
-            ):
-                previous = result[-1].model_copy(deep=True)
-                append_text = item.content.strip()
-                previous.content = f"{previous.content.rstrip()} {append_text}".strip()
-                if previous.statements:
-                    last_statement = previous.statements[-1]
-                    last_statement.text = f"{last_statement.text.rstrip()} {append_text}".strip()
-                metadata = dict(previous.metadata or {})
-                metadata["statement_continued"] = True
-                previous.metadata = metadata
-                result[-1] = previous
-                continue
-            result.append(item)
-        return result
-
-    @staticmethod
-    def _reindex_items(items: list[ContentItem]) -> list[ContentItem]:
-        reindexed: list[ContentItem] = []
-        for order, item in enumerate(items):
-            if item.order == order:
-                reindexed.append(item)
-                continue
-            clone = item.model_copy(deep=True)
-            clone.order = order
-            reindexed.append(clone)
-        return reindexed
-
-    @staticmethod
-    def _strip_page_chrome_fragments(raw_text: str) -> str:
-        cleaned = raw_text
-        for pattern in _PAGE_CHROME_FRAGMENT_PATTERNS:
-            cleaned = pattern.sub(" ", cleaned)
-        cleaned = re.sub(r"\s+", " ", cleaned).strip(" -•|\t\n")
-        if cleaned.lower() == "class":
-            return ""
-        if re.fullmatch(r"\d+", cleaned):
-            return ""
-        return cleaned
-
-    def _is_margin_chrome_item(self, item: ContentItem, text: str) -> bool:
-        bbox = item.bbox or {}
-        y_raw = bbox.get("y")
-        page_height_raw = bbox.get("page_height")
-        if not isinstance(y_raw, (int, float)):
-            return False
-        y_value = float(y_raw)
-        page_height = float(page_height_raw) if isinstance(page_height_raw, (int, float)) else 0.0
-        in_top_margin = y_value <= _PAGE_TOP_MARGIN_MAX
-        in_bottom_margin = page_height > 0.0 and y_value >= (page_height - _PAGE_BOTTOM_MARGIN_MAX)
-        if not (in_top_margin or in_bottom_margin):
-            return False
-        return self._looks_like_page_chrome_text(text)
-
-    @staticmethod
-    def _looks_like_page_chrome_text(text: str) -> bool:
-        normalized = _normalized_inline_text(text)
-        if not normalized:
-            return False
-        if normalized in {"class", "name", "date", "name date class"}:
-            return True
-        return (
-            "study guide for content mastery" in normalized
-            or "name date class" in normalized
-            or ("copyright" in normalized and "mcgraw-hill" in normalized)
-            or ("chemistry: matter and change" in normalized and "chapter" in normalized)
-        )
-
-    @staticmethod
-    def _adjacent_true_false_context(
-        items: list[ContentItem],
-        index: int,
-        statement_number: int,
-    ) -> bool:
-        neighbor_indexes = (index - 1, index + 1)
-        for neighbor_index in neighbor_indexes:
-            if neighbor_index < 0 or neighbor_index >= len(items):
-                continue
-            neighbor = items[neighbor_index]
-            if neighbor.type != "question":
-                continue
-            if neighbor.question_type != "true_false":
-                continue
-            neighbor_number = BookAssembler._extract_numbered_item(neighbor)
-            if neighbor_number is None:
-                continue
-            if abs(neighbor_number - statement_number) <= 2:
-                return True
-        return False
-
-    @staticmethod
-    def _extract_numbered_item(question: QuestionItem) -> int | None:
-        metadata_value = question.metadata.get("numbered_item") if question.metadata else None
-        if isinstance(metadata_value, int):
-            return metadata_value
-        if isinstance(metadata_value, str) and metadata_value.isdigit():
-            return int(metadata_value)
-        numbered = _NUMBERED_ITEM_RE.match(question.content)
-        if numbered is None:
-            return None
-        return int(numbered.group(1))
-
-    def _should_append_to_previous_question(
-        self,
-        question: QuestionItem,
-        continuation: TextItem,
-    ) -> bool:
-        if question.question_type != "true_false":
-            return False
-        tail = continuation.content.strip()
-        if not tail:
-            return False
-        if re.match(r"^[A-Z]", tail):
-            return False
-
-        question_text = question.content.strip()
-        if not question_text:
-            return False
-        if question_text.endswith((".", "?", "!", ":", ";")):
-            return False
-
-        question_bbox = question.bbox or {}
-        continuation_bbox = continuation.bbox or {}
-        q_y = question_bbox.get("y")
-        q_h = question_bbox.get("height")
-        t_y = continuation_bbox.get("y")
-        if not isinstance(q_y, (int, float)):
-            return False
-        if not isinstance(q_h, (int, float)):
-            return False
-        if not isinstance(t_y, (int, float)):
-            return False
-        q_bottom = float(q_y) + float(q_h)
-        vertical_gap = float(t_y) - q_bottom
-        return 0.0 <= vertical_gap <= _QUESTION_CONTINUATION_MAX_GAP
-
-    def _node_to_item(self, node: DocumentNode, order: int) -> ContentItem | None:
-        """Convert a single DocumentNode to the appropriate ContentItem."""
-        from learning_platform.models.document import (
-            Callout,
-            CodeBlock,
-            Definition,
-            Equation,
-            Exercise,
-            Figure,
-            FormAreaBlock,
-            Heading,
-            ListBlock,
-            Note,
-            Paragraph,
-            Question,
-            Reference,
-            TableBlock,
-        )
-        from learning_platform.models.document import (
-            TextItem as CanonicalTextItem,
-        )
-
-        content = node.content
-        node_type = getattr(content, "type", "")
-
-        if node_type in _SKIP_NODE_TYPES:
-            return None
-
-        bbox = self._bbox(node)
-        style = self._style(node)
-
-        if isinstance(content, Heading):
-            heading_metadata: dict[str, object] = {
-                **(content.metadata or {}),
-                **(node.metadata or {}),
-            }
-            if content.number:
-                heading_metadata.setdefault("number", content.number)
-            heading_metadata.setdefault("heading_level", int(content.level))
-            heading_metadata.setdefault("node_level", int(node.level or content.level))
-            heading_text_runs = self._styled_text_metadata(content.text)
-            if heading_text_runs is not None:
-                heading_metadata.setdefault("text_runs", heading_text_runs)
-            return HeadingItem(
-                order=order,
-                content=content.text.plain_text,
-                level=node.level or content.level,
-                bbox=bbox,
-                style=style,
-                metadata=heading_metadata,
-            )
-
-        if isinstance(content, Paragraph):
-            text = content.text.plain_text
-            if not text.strip():
-                return None
-            paragraph_metadata: dict[str, object] = {
-                **(content.metadata or {}),
-                **(node.metadata or {}),
-            }
-            if node.source.offset > 0:
-                paragraph_metadata.setdefault("source_offset", node.source.offset)
-            if node.source.length > 0:
-                paragraph_metadata.setdefault("source_length", node.source.length)
-            paragraph_text_runs = self._styled_text_metadata(content.text)
-            if paragraph_text_runs is not None:
-                paragraph_metadata.setdefault("text_runs", paragraph_text_runs)
-            paragraph_metadata.update(self._text_ui_hints(text, node.metadata.get("label")))
-            return TextItem(
-                order=order,
-                content=text,
-                bbox=bbox,
-                style=style,
-                metadata=paragraph_metadata,
-            )
-
-        if isinstance(content, CanonicalTextItem):
-            text = content.text.plain_text
-            if not text.strip():
-                return None
-            text_item_metadata: dict[str, object] = {
-                **(content.metadata or {}),
-                **(node.metadata or {}),
-            }
-            if node.source.offset > 0:
-                text_item_metadata.setdefault("source_offset", node.source.offset)
-            if node.source.length > 0:
-                text_item_metadata.setdefault("source_length", node.source.length)
-            text_runs = self._styled_text_metadata(content.text)
-            if text_runs is not None:
-                text_item_metadata.setdefault("text_runs", text_runs)
-            text_item_metadata.update(self._text_ui_hints(text, node.metadata.get("label")))
-            return TextItem(
-                order=order,
-                content=text,
-                bbox=bbox,
-                style=style,
-                metadata=text_item_metadata,
-            )
-
-        if isinstance(content, FormAreaBlock):
-            form_items: list[str] = []
-            for child in node.children:
-                child_content = child.content
-                if isinstance(child_content, CanonicalTextItem):
-                    child_text = child_content.text.plain_text.strip()
-                    if child_text:
-                        form_items.append(child_text)
-
-            form_metadata: dict[str, object] = {
-                **(content.metadata or {}),
-                **(node.metadata or {}),
-            }
-            if content.display_hint is not None:
-                form_metadata["display_hint"] = content.display_hint
-
-            return FormAreaItem(
-                order=order,
-                items=form_items,
-                bbox=bbox,
-                style=style,
-                metadata=form_metadata,
-            )
-
-        if isinstance(content, (Note, Callout, Definition, Reference)):
-            text = getattr(content, "text", None)
-            plain = text.plain_text if text and hasattr(text, "plain_text") else str(content)
-            if not plain.strip():
-                return None
-            semantic_metadata: dict[str, object] = {
-                "semantic_type": getattr(content, "type", "text"),
-                **(content.metadata or {}),
-                **(node.metadata or {}),
-            }
-            semantic_metadata.update(self._text_ui_hints(plain, node.metadata.get("label")))
-            return TextItem(
-                order=order,
-                content=plain,
-                bbox=bbox,
-                style=style,
-                metadata=semantic_metadata,
-            )
-
-        if isinstance(content, Exercise):
-            text = content.question.plain_text if content.question else ""
-            if not text.strip():
-                return None
-            exercise_metadata: dict[str, object] = {
-                "semantic_type": "exercise",
-                "exercise_type": content.exercise_type.value,
-                "option_count": len(content.options),
-                **(content.metadata or {}),
-                **(node.metadata or {}),
-            }
-            exercise_metadata.update(self._text_ui_hints(text, node.metadata.get("label")))
-            return TextItem(
-                order=order,
-                content=text,
-                bbox=bbox,
-                style=style,
-                metadata=exercise_metadata,
-            )
-
-        if isinstance(content, Question):
-            question_text = content.text.plain_text if content.text else ""
-            if not question_text.strip() and content.statements:
-                question_text = " ".join(
-                    statement.text.plain_text for statement in content.statements
-                ).strip()
-            if not question_text.strip():
-                return None
-
-            if content.question_type.value == "true_false" and len(content.statements) > 1:
-                numbered = [
-                    str(statement.number)
-                    for statement in content.statements
-                    if statement.number is not None
-                ]
-                if numbered:
-                    question_text = (
-                        f"Statements {numbered[0]}-{numbered[-1]}"
-                        if len(numbered) > 1
-                        else question_text
-                    )
-
-            question_metadata: dict[str, object] = {
-                "semantic_type": "question",
-                "question_type": content.question_type.value,
-                **(content.metadata or {}),
-                **(node.metadata or {}),
-            }
-            question_metadata.setdefault("statement_count", len(content.statements))
-            question_metadata.update(
-                self._text_ui_hints(question_text, node.metadata.get("label"))
-            )
-
-            options: list[QuestionOption] = []
-            for option in content.options:
-                options.append(
-                    QuestionOption(
-                        label=option.label,
-                        text=option.text.plain_text,
-                        is_correct=option.is_correct,
-                        explanation=option.explanation,
-                    )
-                )
-
-            blanks: list[QuestionBlank] = []
-            for blank in content.blanks:
-                blanks.append(
-                    QuestionBlank(
-                        blank_id=blank.blank_id,
-                        placeholder=blank.placeholder,
-                        answer=blank.answer,
-                        metadata=dict(blank.metadata or {}),
-                    )
-                )
-
-            statements: list[QuestionStatement] = []
-            for statement in content.statements:
-                statements.append(
-                    QuestionStatement(
-                        number=statement.number,
-                        text=statement.text.plain_text,
-                        expected_answer=statement.expected_answer,
-                        metadata=dict(statement.metadata or {}),
-                    )
-                )
-
-            return QuestionItem(
-                order=order,
-                question_type=content.question_type.value,
-                content=question_text,
-                options=options,
-                blanks=blanks,
-                statements=statements,
-                solution=content.solution,
-                explanation=content.explanation,
-                points=content.points,
-                bbox=bbox,
-                style=style,
-                metadata=question_metadata,
-            )
-
-        if isinstance(content, ListBlock):
-            item_texts = [it.text.plain_text for it in content.items]
-            if not any(item_texts):
-                return None
-            list_metadata: dict[str, object] = {
-                "list_style": content.style.value,
-                "item_count": len(content.items),
-                "checked_count": sum(1 for it in content.items if it.checked is True),
-                "unchecked_count": sum(1 for it in content.items if it.checked is False),
-                **(content.metadata or {}),
-                **(node.metadata or {}),
-            }
-            item_runs: list[list[dict[str, object]]] = []
-            has_runs = False
-            for list_item in content.items:
-                run_meta = self._styled_text_metadata(list_item.text)
-                if run_meta is None:
-                    item_runs.append([])
-                    continue
-                has_runs = True
-                item_runs.append(run_meta)
-            if has_runs:
-                list_metadata["item_text_runs"] = item_runs
-            # Nesting levels, parallel to items (P3 stamps metadata.level;
-            # P2 items carry none and default to 0 = flat). The UI nests
-            # <ul> inside the parent <li> from this array.
-            list_metadata["item_levels"] = [
-                BookAssembler._list_item_level(it) for it in content.items
-            ]
-            return ListItem(
-                order=order,
-                ordered=content.ordered if hasattr(content, "ordered") else False,
-                items=item_texts,
-                bbox=bbox,
-                style=style,
-                metadata=list_metadata,
-            )
-
-        if isinstance(content, TableBlock):
-            table_metadata: dict[str, object] = {
-                "row_count": content.row_count,
-                "column_count": content.column_count,
-                **(content.metadata or {}),
-                **(node.metadata or {}),
-            }
-            serialized_rows: list[list[str]] = []
-            for row in content.rows if content.rows else []:
-                row_cells: list[str] = []
-                for cell in row.cells:
-                    cell_text = "".join(run.text for run in cell.content).strip()
-                    row_cells.append(cell_text)
-                serialized_rows.append(row_cells)
-
-            cell_runs: list[list[dict[str, object]]] = []
-            has_cell_runs = False
-            for row in content.rows if content.rows else []:
-                for cell in row.cells:
-                    run_meta = BookAssembler._runs_metadata(cell.content)
-                    if run_meta is None:
-                        cell_runs.append([])
-                        continue
-                    has_cell_runs = True
-                    cell_runs.append(run_meta)
-            if has_cell_runs:
-                table_metadata["cell_text_runs"] = cell_runs
-
-            return TableItem(
-                order=order,
-                caption=content.caption if hasattr(content, "caption") else None,
-                headers=content.headers if content.headers else [],
-                rows=serialized_rows,
-                bbox=bbox,
-                style=style,
-                metadata=table_metadata,
-            )
-
-        if isinstance(content, Equation):
-            latex = content.latex or ""
-            if not latex.strip():
-                return None
-            equation_metadata: dict[str, object] = {
-                "is_block": bool(content.is_block),
-                "has_mathml": bool(content.mathml.strip()),
-                **(content.metadata or {}),
-                **(node.metadata or {}),
-            }
-            return EquationItem(
-                order=order,
-                latex=latex,
-                label=content.label if hasattr(content, "label") else None,
-                bbox=bbox,
-                metadata=equation_metadata,
-            )
-
-        if isinstance(content, CodeBlock):
-            code = content.code or ""
-            if not code.strip():
-                return None
-            code_metadata: dict[str, object] = {
-                "filename": content.filename,
-                "line_start": content.line_start,
-                **(content.metadata or {}),
-                **(node.metadata or {}),
-            }
-            return CodeItem(
-                order=order,
-                content=code,
-                language=content.language if hasattr(content, "language") else None,
-                bbox=bbox,
-                metadata=code_metadata,
-            )
-
-        if isinstance(content, Figure):
-            # Embed image as base64 if image_base64 bytes are available
-            data = ""
-            if content.image_base64 is not None:
-                import base64 as _base64  # noqa: PLC0415
-
-                data = _base64.b64encode(content.image_base64).decode("ascii")
-            caption = ""
-            if hasattr(content, "caption_text"):
-                caption = content.caption_text
-            elif hasattr(content, "alt_text"):
-                caption = content.alt_text or ""
-            figure_metadata: dict[str, object] = {
-                "image_uri": content.image_uri,
-                "alt_text": content.alt_text,
-                "caption_text": content.caption_text,
-                "mimetype": content.mimetype,
-                "format": content.format,
-                "storage_key": content.storage_key,
-                "size_bytes": content.size_bytes,
-                "width": content.width,
-                "height": content.height,
-                **(content.metadata or {}),
-                **(node.metadata or {}),
-            }
-            return ImageItem(
-                order=order,
-                data=data,
-                caption=caption or None,
-                bbox=bbox,
-                metadata=figure_metadata,
-            )
-
-        return None
-
-    @staticmethod
-    def _bbox(node: DocumentNode) -> dict[str, float] | None:
-        if node.bbox is None:
-            return None
-        b = node.bbox
-        return {
-            "x": b.x,
-            "y": b.y,
-            "width": b.width,
-            "height": b.height,
-            "page_width": b.page_width,
-            "page_height": b.page_height,
-        }
-
-    @staticmethod
-    def _style(node: DocumentNode) -> dict[str, object] | None:
-        if node.style is None:
-            return None
-        s = node.style
-        result: dict[str, object] = {
-            "alignment": s.alignment.value,
-            "indent_level": s.indent_level,
-            "line_spacing": s.line_spacing,
-            "space_before": s.space_before,
-            "space_after": s.space_after,
-            "background_color": s.background_color,
-            "border_color": s.border_color,
-            "border_width": s.border_width,
-            "padding": s.padding,
-        }
-
-        font_info = BookAssembler._font_to_dict(s.font)
-        if font_info:
-            result["font"] = font_info
-
-        if s.metadata:
-            result["metadata"] = dict(s.metadata)
-        return result if result else None
-
-    @staticmethod
-    def _font_to_dict(font: object) -> dict[str, object]:
-        if font is None:
-            return {}
-        result: dict[str, object] = {}
-        name = getattr(font, "name", "")
-        if isinstance(name, str) and name:
-            result["name"] = name
-
-        size = getattr(font, "size", 0.0)
-        if isinstance(size, (int, float)) and size:
-            result["size"] = float(size)
-
-        for attr in ("is_bold", "is_italic", "is_underline", "is_strikethrough"):
-            value = getattr(font, attr, None)
-            if value is not None:
-                result[attr] = bool(value)
-
-        color = getattr(font, "color", "")
-        if isinstance(color, str) and color:
-            result["color"] = color
-
-        background_color = getattr(font, "background_color", "")
-        if isinstance(background_color, str) and background_color:
-            result["background_color"] = background_color
-        return result
-
-    @staticmethod
-    def _styled_text_metadata(styled_text: object) -> list[dict[str, object]] | None:
-        runs = getattr(styled_text, "runs", None)
-        if not isinstance(runs, list) or not runs:
-            return None
-        return BookAssembler._runs_metadata(runs)
-
-    @staticmethod
-    def _list_item_level(list_item: object) -> int:
-        """Nesting level of one list item (0 = top). Non-int or missing → 0."""
-        meta = getattr(list_item, "metadata", None)
-        if isinstance(meta, dict):
-            level = meta.get("level", 0)
-            if isinstance(level, bool):
-                return 0
-            if isinstance(level, int) and level >= 0:
-                return level
-        return 0
-
-    @staticmethod
-    def _runs_metadata(runs: list[object]) -> list[dict[str, object]] | None:
-        if not runs:
-            return None
-
-        serialized_runs: list[dict[str, object]] = []
-        has_style = False
-        for run in runs:
-            run_payload: dict[str, object] = {"text": getattr(run, "text", "")}
-            link_target = getattr(run, "link_target", "")
-            if isinstance(link_target, str) and link_target:
-                run_payload["link_target"] = link_target
-
-            style_payload: dict[str, object] = {}
-            run_style = getattr(run, "style", None)
-            if run_style is not None:
-                font_payload = BookAssembler._font_to_dict(getattr(run_style, "font", None))
-                if font_payload:
-                    style_payload["font"] = font_payload
-                baseline_shift = getattr(run_style, "baseline_shift", 0.0)
-                if baseline_shift:
-                    style_payload["baseline_shift"] = baseline_shift
-                language = getattr(run_style, "language", "")
-                if isinstance(language, str) and language:
-                    style_payload["language"] = language
-
-            run_metadata = getattr(run, "metadata", None)
-            if isinstance(run_metadata, dict) and run_metadata:
-                style_payload["metadata"] = dict(run_metadata)
-
-            if style_payload:
-                has_style = True
-                run_payload["style"] = style_payload
-
-            serialized_runs.append(run_payload)
-
-        if not has_style and len(serialized_runs) == 1:
-            return None
-        return serialized_runs
-
-    @staticmethod
-    def _page_metadata(document: CanonicalDocument, page: _PageSlice) -> dict[str, object]:
-        labels: list[str] = []
-        parent_refs: list[str] = []
-        label_counts: dict[str, int] = {}
-        for node in page.nodes:
-            label = node.metadata.get("label")
-            if isinstance(label, str) and label:
-                labels.append(label)
-                label_counts[label] = label_counts.get(label, 0) + 1
-            parent_ref = node.metadata.get("docling_parent_ref")
-            if isinstance(parent_ref, str) and parent_ref:
-                parent_refs.append(parent_ref)
-
-        metadata: dict[str, object] = {
-            "source_node_ids": [str(node.id) for node in page.nodes],
-            "docling_labels": sorted(set(labels)),
-            "docling_label_counts": label_counts,
-            "docling_parent_refs": sorted(set(parent_refs)),
-        }
-
-        parse_meta = document.metadata.custom.get("docling_parse")
-        if isinstance(parse_meta, dict):
-            metadata["ocr_enabled"] = bool(parse_meta.get("ocr_enabled", False))
-            metadata["pdf_document_class"] = str(parse_meta.get("pdf_document_class", "unknown"))
-            if parse_meta.get("hybrid_enabled") is True:
-                metadata["hybrid_enabled"] = True
-                metadata["layout_pages"] = int(parse_meta.get("layout_pages", 0) or 0)
-                metadata["semantic_candidates"] = int(
-                    parse_meta.get("semantic_candidates", 0) or 0
-                )
-
-            selected_reasons = parse_meta.get("selected_reasons")
-            if isinstance(selected_reasons, dict):
-                reasons = selected_reasons.get(str(page.page_number))
-                if isinstance(reasons, list) and reasons:
-                    metadata["second_pass_reasons"] = [str(reason) for reason in reasons]
-
-        return metadata
-
-    @staticmethod
-    def _text_ui_hints(raw_text: str, label: object) -> dict[str, object]:
-        hints: dict[str, object] = {}
-        text = raw_text.strip()
-        if not text:
-            return hints
-
-        numbered = _NUMBERED_ITEM_RE.match(text)
-        if numbered is not None:
-            hints["numbered_item"] = int(numbered.group(1))
-
-        fill_blank_ids = [int(match.group(1)) for match in _FILL_BLANK_RE.finditer(text)]
-        if fill_blank_ids:
-            hints["has_fill_in_blanks"] = True
-            hints["fill_in_blank_ids"] = fill_blank_ids
-
-        if len(fill_blank_ids) >= 2:
-            positions: list[int] = []
-            for match in _FILL_BLANK_RE.finditer(text):
-                positions.append(int(match.start()))
-            hints["blank_span_positions"] = positions
-
-        if isinstance(label, str) and label.startswith("checkbox_"):
-            hints["checkbox_state"] = label.removeprefix("checkbox_")
-
-        return hints
-
-    def _collect_nodes(self, node: DocumentNode, node_map: dict[UUID, DocumentNode]) -> None:
-        """Recursively collect all nodes from the document tree."""
-        node_map[node.id] = node
+    def _collect(node: DocumentNode, by_id: dict[UUID, DocumentNode]) -> None:
+        if node.id in by_id:
+            return
+        by_id[node.id] = node
         for child in node.children:
-            self._collect_nodes(child, node_map)
+            BookAssembler._collect(child, by_id)
+
+    @staticmethod
+    def _source_digest(document: CanonicalDocument, nodes: list[DocumentNode]) -> str:
+        extraction = document.metadata.extraction
+        if extraction and re.fullmatch(r"[0-9a-fA-F]{64}", extraction.source_sha256 or ""):
+            return extraction.source_sha256.lower()
+        if re.fullmatch(r"[0-9a-fA-F]{64}", document.metadata.checksum or ""):
+            return document.metadata.checksum.lower()
+        source = {
+            "document_id": str(document.id),
+            "source": document.source,
+            "nodes": [node.model_dump(mode="json", exclude={"children"}) for node in nodes],
+        }
+        return BookAssembler._sha256(source)
+
+    @staticmethod
+    def _sha256(value: Any) -> str:
+        serialized = json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+        return hashlib.sha256(serialized.encode("utf-8")).hexdigest()
+
+    @staticmethod
+    def _uuid(kind: str, identity: Any) -> UUID:
+        return uuid5(NAMESPACE_URL, f"learning-platform:book:{kind}:{identity}")
+
+    @classmethod
+    def _revision_uuid(cls, kind: str, revision_id: UUID, identity: Any) -> UUID:
+        return cls._uuid(kind, f"revision:{revision_id}:{identity}")
+
+    @classmethod
+    def _stable_key(
+        cls,
+        kind: str,
+        document_id: UUID,
+        content_kind: str,
+        source_ids: list[UUID],
+        parent_or_occurrence: str,
+    ) -> str:
+        identity = {
+            "document_id": str(document_id),
+            "kind": kind,
+            "content_kind": content_kind,
+            "source_ids": [str(item) for item in source_ids],
+            "parent_or_occurrence": parent_or_occurrence,
+        }
+        return f"{kind}:{cls._sha256(identity)[:32]}"
+
+    @staticmethod
+    def _toc_matches(toc_nodes: list[DocumentNode]) -> dict[UUID, list[tuple[DocumentNode, Any]]]:
+        matches: dict[UUID, list[tuple[DocumentNode, Any]]] = {}
+        for toc_node in toc_nodes:
+            for entry in getattr(toc_node.content, "entries", []):
+                if entry.node_id is not None:
+                    matches.setdefault(entry.node_id, []).append((toc_node, entry))
+                matches.setdefault(UUID(int=0), []).append((toc_node, entry))
+        return matches
+
+    def _plan_heading_candidates(
+        self,
+        document_id: UUID,
+        root_key: str,
+        heading_nodes: list[DocumentNode],
+        toc_matches: dict[UUID, list[tuple[DocumentNode, Any]]],
+        all_nodes: list[DocumentNode],
+    ) -> list[_HeadingPlan]:
+        margin_repeats = self._repeated_margin_heading_evidence(heading_nodes, all_nodes)
+        analyses = [
+            self._analyze_heading(node, toc_matches, all_nodes, margin_repeats.get(node.id, []))
+            for node in heading_nodes
+        ]
+
+        # Typography disagreement among otherwise comparable heading levels is retained
+        # as contradictory evidence; it never becomes a classifier override.
+        for index, node in enumerate(heading_nodes):
+            analysis = analyses[index]
+            if analysis.reliable_level is None:
+                continue
+            styled_peers = [
+                peer
+                for peer in heading_nodes
+                if peer.id != node.id
+                and self._reliable_heading_level(peer) == analysis.reliable_level
+                and self._layout_values(peer)
+            ]
+            own_style = self._layout_values(node)
+            if not own_style or not styled_peers:
+                continue
+            disagreeing = [
+                peer
+                for peer in styled_peers
+                if self._style_signatures_disagree(own_style, self._layout_values(peer))
+            ]
+            if not disagreeing:
+                continue
+            peer_ids = [peer.id for peer in disagreeing]
+            conflict = "same-level headings have inconsistent source typography/layout"
+            layout = [
+                *analysis.layout,
+                CandidateEvidence(
+                    kind="same_level_typography_comparison",
+                    description=(
+                        "Comparable heading levels have differing source typography; "
+                        "the disagreement is retained as a conflict."
+                    ),
+                    source_node_ids=[node.id, *peer_ids],
+                    grade=EvidenceGrade.MEDIUM,
+                    details={
+                        "heading_level": analysis.reliable_level,
+                        "source_node_ids": [str(source_id) for source_id in [node.id, *peer_ids]],
+                        "style": own_style,
+                        "peer_styles": [self._layout_values(peer) for peer in disagreeing],
+                    },
+                ),
+            ]
+            analyses[index] = replace(
+                analysis,
+                decision=BookCandidateDecision.UNRESOLVED,
+                confidence=0.25,
+                layout=layout,
+                conflicts=[*analysis.conflicts, conflict],
+            )
+
+        stack: list[tuple[int, str, str]] = []
+        plans: list[_HeadingPlan] = []
+        previous_candidate_was_accepted = False
+        for node, analysis in zip(heading_nodes, analyses, strict=True):
+            context = [title for _, _, title in stack]
+            decision = analysis.decision
+            if (
+                decision == BookCandidateDecision.INFERRED
+                and analysis.reliable_level is not None
+                and analysis.distinctive_layout
+                and previous_candidate_was_accepted
+                and not analysis.conflicts
+                and stack
+                and analysis.reliable_level - stack[-1][0] in {0, 1}
+            ):
+                decision = BookCandidateDecision.ACCEPTED
+                analysis = replace(
+                    analysis,
+                    decision=decision,
+                    confidence=0.8,
+                    context=context,
+                )
+            else:
+                analysis = replace(analysis, context=context)
+
+            candidate_key = self._stable_key(
+                "candidate", document_id, "heading", [node.id], ""
+            )
+            if decision == BookCandidateDecision.ACCEPTED:
+                assert analysis.reliable_level is not None
+                while stack and stack[-1][0] >= analysis.reliable_level:
+                    stack.pop()
+                parent_key = stack[-1][1] if stack else root_key
+                semantic_key = self._stable_key(
+                    "structure",
+                    document_id,
+                    analysis.structure_type.value,
+                    [node.id],
+                    parent_key,
+                )
+                stack.append((analysis.reliable_level, semantic_key, node.content.text.plain_text.strip()))
+                previous_candidate_was_accepted = True
+            else:
+                parent_key = stack[-1][1] if stack else root_key
+                semantic_key = None
+                previous_candidate_was_accepted = False
+            plans.append(
+                _HeadingPlan(
+                    node=node,
+                    candidate_key=candidate_key,
+                    analysis=analysis,
+                    parent_structure_key=parent_key,
+                    semantic_structure_key=semantic_key,
+                )
+            )
+        return plans
+
+    def _analyze_heading(
+        self,
+        node: DocumentNode,
+        toc_matches: dict[UUID, list[tuple[DocumentNode, Any]]],
+        all_nodes: list[DocumentNode],
+        margin_peers: list[tuple[DocumentNode, str]],
+    ) -> _HeadingAnalysis:
+        text = node.content.text.plain_text.strip()
+        normalized = self._normalize(text)
+        level = self._reliable_heading_level(node)
+        keyword_type = next(
+            (kind for pattern, kind in _KEYWORD_TYPES if pattern.search(text)), None
+        )
+        numbering_match = _LEADING_NUMBER_RE.match(text)
+        number = node.content.number or (numbering_match.group(1) if numbering_match else "")
+        number_depth = len(number.split(".")) if number else None
+        number_type = self._type_for_depth(number_depth) if number_depth else None
+        level_type = self._type_for_heading_level(level) if level is not None else None
+        matched_toc = list(toc_matches.get(node.id, []))
+        if not matched_toc:
+            matched_toc = [
+                (toc_node, entry)
+                for toc_node, entry in toc_matches.get(UUID(int=0), [])
+                if self._normalize(entry.label) == normalized
+            ]
+        toc_type = self._type_for_depth(
+            1 + min((entry.indent_level for _, entry in matched_toc), default=99)
+        )
+        proposed = (
+            keyword_type
+            or number_type
+            or toc_type
+            or level_type
+            or BookStructureType.SECTION
+        )
+        depth = _TYPE_DEPTH.get(proposed, max(1, level or 1))
+
+        numbering: list[CandidateEvidence] = []
+        if number:
+            numbering.append(
+                CandidateEvidence(
+                    kind="heading_numbering",
+                    description=f"Heading number {number!r} indicates hierarchy depth {number_depth}.",
+                    source_node_ids=[node.id],
+                    grade=EvidenceGrade.HIGH,
+                    details={"number": number, "depth": number_depth},
+                )
+            )
+        toc: list[CandidateEvidence] = []
+        conflicts: list[str] = []
+        for toc_node, entry in matched_toc:
+            toc.append(
+                CandidateEvidence(
+                    kind="table_of_contents_entry",
+                    description=f"TOC entry {entry.label!r} references this heading.",
+                    source_node_ids=[toc_node.id],
+                    grade=EvidenceGrade.HIGH if entry.node_id == node.id else EvidenceGrade.MEDIUM,
+                    details={
+                        "label": entry.label,
+                        "page_number": entry.page_number,
+                        "indent_level": entry.indent_level,
+                        "heading_page": node.page,
+                        "anchor_node_id": str(node.id),
+                    },
+                )
+            )
+            if self._normalize(entry.label) != normalized:
+                conflicts.append(f"TOC label {entry.label!r} differs from heading text {text!r}")
+            if level is not None and entry.indent_level + 1 != level:
+                conflicts.append(
+                    f"heading level {level} differs from TOC indentation depth {entry.indent_level + 1}"
+                )
+        if number_depth is not None and level is not None and number_depth != level:
+            conflicts.append(
+                f"heading level {level} differs from numbering depth {number_depth}"
+            )
+        if keyword_type is not None and level is not None:
+            keyword_depth = _TYPE_DEPTH.get(keyword_type)
+            if keyword_depth is not None and keyword_depth != level:
+                conflicts.append(
+                    f"heading level {level} differs from heading-label depth {keyword_depth}"
+                )
+        if keyword_type is not None and number_type is not None:
+            if _TYPE_DEPTH.get(keyword_type) != _TYPE_DEPTH.get(number_type):
+                conflicts.append(
+                    f"heading label implies {keyword_type.value}, while numbering implies {number_type.value}"
+                )
+
+        layout: list[CandidateEvidence] = []
+        style_details = (
+            node.style.model_dump(mode="json", exclude_defaults=True)
+            if node.style is not None
+            else {}
+        )
+        bbox_details = (
+            node.bbox.model_dump(mode="json", exclude_defaults=True)
+            if node.bbox is not None
+            else {}
+        )
+        layout_values = self._layout_values(node)
+        text_peers = [
+            peer
+            for peer in all_nodes
+            if peer.id != node.id
+            and not isinstance(peer.content, Heading)
+            and getattr(peer.content, "type", "") not in _NON_CONTENT_TYPES
+            and self._layout_values(peer)
+        ]
+        same_page_peers = [peer for peer in text_peers if peer.page == node.page]
+        comparison_peers = same_page_peers or text_peers
+        distinctive_peers = [
+            peer
+            for peer in comparison_peers
+            if self._style_signatures_disagree(layout_values, self._layout_values(peer))
+        ]
+        distinctive_layout = bool(layout_values and distinctive_peers)
+        if style_details or bbox_details:
+            layout.append(
+                CandidateEvidence(
+                    kind="heading_layout",
+                    description="Heading source typography and/or geometry is retained.",
+                    source_node_ids=[node.id],
+                    grade=EvidenceGrade.MEDIUM,
+                    details={
+                        "style": style_details,
+                        "bbox": bbox_details,
+                        "layout_values": layout_values,
+                    },
+                )
+            )
+        if distinctive_layout:
+            layout.append(
+                CandidateEvidence(
+                    kind="distinctive_relative_typography",
+                    description=(
+                        "Heading typography differs on explicit shared dimensions from "
+                        "available non-heading text on the same page or document."
+                    ),
+                    source_node_ids=[node.id, *(peer.id for peer in distinctive_peers)],
+                    grade=EvidenceGrade.MEDIUM,
+                    details={
+                        "comparison_scope": "same_page" if same_page_peers else "document",
+                        "heading_style": layout_values,
+                        "peer_styles": [self._layout_values(peer) for peer in distinctive_peers],
+                        "peer_source_node_ids": [str(peer.id) for peer in distinctive_peers],
+                    },
+                )
+            )
+        layout.append(
+            CandidateEvidence(
+                kind="heading_source_anchor",
+                description="Canonical heading level and page/reading-order anchors.",
+                source_node_ids=[node.id],
+                grade=EvidenceGrade.HIGH,
+                details={
+                    "source_page": node.page,
+                    "source_sequence": node.seq,
+                    "proposed_level": level,
+                    "heading_level_explicit": level is not None,
+                    "node_level": node.level,
+                    "content_level": int(node.content.level),
+                },
+            )
+        )
+        for peer, edge in margin_peers:
+            layout.append(
+                CandidateEvidence(
+                    kind="repeated_page_edge_heading",
+                    description=(
+                        "Normalized heading text repeats on distinct pages at the same "
+                        "first/last positioned reading-order edge; it is retained as a conflict."
+                    ),
+                    source_node_ids=[node.id, peer.id],
+                    grade=EvidenceGrade.MEDIUM,
+                    details={
+                        "edge": edge,
+                        "source_pages": [node.page, peer.page],
+                        "reading_order_sequences": [node.seq, peer.seq],
+                        "positions": [
+                            {
+                                "source_node_id": str(item.id),
+                                "y": item.bbox.y,
+                                "page_height": item.bbox.page_height,
+                            }
+                            for item in (node, peer)
+                        ],
+                    },
+                )
+            )
+            conflicts.append(
+                "heading text repeats at the same page-edge reading-order position"
+            )
+
+        exact_toc_anchor = any(
+            entry.node_id == node.id and self._normalize(entry.label) == normalized
+            for _, entry in matched_toc
+        )
+        consistent_numbering = bool(
+            number and number_depth is not None and level is not None and number_depth == level
+        )
+        if not text:
+            decision = BookCandidateDecision.REJECTED
+            confidence = 1.0
+            conflicts.append("empty heading text cannot establish a structural boundary")
+        elif conflicts:
+            decision = BookCandidateDecision.UNRESOLVED
+            confidence = 0.25
+        elif exact_toc_anchor:
+            decision = BookCandidateDecision.ACCEPTED
+            confidence = 1.0
+        elif consistent_numbering:
+            decision = BookCandidateDecision.ACCEPTED
+            confidence = 0.9
+        elif keyword_type or level is not None or number or matched_toc or layout_values:
+            decision = BookCandidateDecision.INFERRED
+            confidence = 0.5
+        else:
+            decision = BookCandidateDecision.UNRESOLVED
+            confidence = 0.25
+        return _HeadingAnalysis(
+            structure_type=proposed,
+            depth=depth,
+            decision=decision,
+            confidence=confidence,
+            reliable_level=level,
+            distinctive_layout=distinctive_layout,
+            exact_toc_anchor=exact_toc_anchor,
+            consistent_numbering=consistent_numbering,
+            numbering=numbering,
+            toc=toc,
+            layout=layout,
+            conflicts=conflicts,
+            context=[],
+        )
+
+    def _heading_candidate(
+        self,
+        revision_id: UUID,
+        plan: _HeadingPlan,
+        page_bucket_keys: dict[int, str],
+    ) -> BookStructuralCandidate:
+        analysis = plan.analysis
+        node = plan.node
+        candidate_id = self._revision_uuid("candidate", revision_id, plan.candidate_key)
+        resolved_key = plan.semantic_structure_key
+        layout = list(analysis.layout)
+        if analysis.decision == BookCandidateDecision.INFERRED:
+            resolved_key = page_bucket_keys.get(node.page)
+            layout.append(
+                CandidateEvidence(
+                    kind="page_based_inferred_presentation",
+                    description=(
+                        "The heading candidate is shown in a page bucket for presentation only; "
+                        "it does not establish semantic ownership."
+                    ),
+                    source_node_ids=[node.id],
+                    grade=EvidenceGrade.LOW,
+                    details={
+                        "page_number": node.page,
+                        "semantic_ownership": False,
+                        "readiness_eligible": False,
+                    },
+                )
+            )
+        return BookStructuralCandidate(
+            id=candidate_id,
+            candidate_key=plan.candidate_key,
+            proposed_type=analysis.structure_type,
+            source_node_ids=[node.id],
+            heading_text=node.content.text.plain_text.strip(),
+            numbering_evidence=analysis.numbering,
+            toc_evidence=analysis.toc,
+            layout_evidence=layout,
+            neighboring_hierarchy=analysis.context,
+            confidence=analysis.confidence,
+            conflicts=analysis.conflicts,
+            decision=analysis.decision,
+            resolved_structure_key=resolved_key,
+            findings=self._candidate_findings(revision_id, candidate_id, analysis.conflicts),
+        )
+
+    @staticmethod
+    def _reliable_heading_level(node: DocumentNode) -> int | None:
+        explicit = node.level > 0 or "level" in node.content.model_fields_set
+        level = int(node.level or node.content.level)
+        return level if explicit and level in {1, 2, 3, 4} else None
+
+    @staticmethod
+    def _layout_values(node: DocumentNode) -> dict[str, Any]:
+        if node.style is None:
+            return {}
+        values: dict[str, Any] = {}
+        font_fields = node.style.font.model_fields_set
+        for field_name in ("size", "is_bold", "is_italic", "is_underline"):
+            if field_name in font_fields:
+                value = getattr(node.style.font, field_name)
+                if field_name != "size" or value:
+                    values[field_name] = value
+        for field_name in ("indent_level", "space_before", "space_after", "line_spacing"):
+            if field_name in node.style.model_fields_set:
+                values[field_name] = getattr(node.style, field_name)
+        return values
+
+    @staticmethod
+    def _style_signatures_disagree(first: dict[str, Any], second: dict[str, Any]) -> bool:
+        shared = set(first).intersection(second)
+        return bool(shared and any(first[key] != second[key] for key in shared))
+
+    @staticmethod
+    def _repeated_margin_heading_evidence(
+        heading_nodes: list[DocumentNode], all_nodes: list[DocumentNode]
+    ) -> dict[UUID, list[tuple[DocumentNode, str]]]:
+        positioned_by_page: dict[int, list[DocumentNode]] = {}
+        for node in all_nodes:
+            if node.bbox.page_height > 0:
+                positioned_by_page.setdefault(node.page, []).append(node)
+        edges: dict[UUID, str] = {}
+        for page_nodes in positioned_by_page.values():
+            ordered = sorted(page_nodes, key=lambda item: (item.bbox.y, item.seq, str(item.id)))
+            if ordered:
+                edges[ordered[0].id] = "first_positioned_reading_order"
+                edges[ordered[-1].id] = "last_positioned_reading_order"
+
+        grouped: dict[str, list[DocumentNode]] = {}
+        for node in heading_nodes:
+            normalized = BookAssembler._normalize(node.content.text.plain_text)
+            if normalized:
+                grouped.setdefault(normalized, []).append(node)
+        result: dict[UUID, list[tuple[DocumentNode, str]]] = {}
+        for repeated in grouped.values():
+            pages = {node.page for node in repeated}
+            if len(pages) < 2:
+                continue
+            positioned = [(node, edges[node.id]) for node in repeated if node.id in edges]
+            for node, edge in positioned:
+                peers = [
+                    (peer, peer_edge)
+                    for peer, peer_edge in positioned
+                    if peer.id != node.id and peer.page != node.page and peer_edge == edge
+                ]
+                if peers:
+                    result[node.id] = peers
+        return result
+
+    @staticmethod
+    def _validate_source_disposition_inventory(
+        nodes: list[DocumentNode], plans: list[_SourceDispositionPlan]
+    ) -> None:
+        source_ids = [node.id for node in nodes]
+        if len(source_ids) != len(set(source_ids)):
+            raise ValueError("canonical source inventory contains duplicate node IDs")
+        plan_ids = [plan.source_node_id for plan in plans]
+        if len(plan_ids) != len(set(plan_ids)):
+            raise ValueError("source disposition preflight contains duplicate node IDs")
+        source_set, plan_set = set(source_ids), set(plan_ids)
+        if source_set - plan_set:
+            raise ValueError("source disposition preflight is missing canonical nodes")
+        if plan_set - source_set:
+            raise ValueError("source disposition preflight contains foreign nodes")
+        if any(
+            plan.disposition == SourceDispositionType.INTENTIONALLY_EXCLUDED
+            and not (plan.reason and plan.reason.strip())
+            for plan in plans
+        ):
+            raise ValueError("intentionally excluded source nodes require an explicit reason")
+
+    def _preflight_source_inventory(
+        self, nodes: list[DocumentNode], heading_plans: list[_HeadingPlan]
+    ) -> tuple[dict[UUID, str], list[_SourceDispositionPlan], dict[int, list[DocumentNode]]]:
+        plans_by_heading = {plan.node.id: plan for plan in heading_plans}
+        owner_by_source: dict[UUID, str] = {}
+        disposition_plans: list[_SourceDispositionPlan] = []
+        residual_by_page: dict[int, list[DocumentNode]] = {}
+        active_owner: str | None = None
+
+        for node in nodes:
+            content_type = getattr(node.content, "type", "")
+            if content_type in _NON_CONTENT_TYPES:
+                reason = (
+                    "table of contents retained as structural evidence only"
+                    if content_type == "table_of_contents"
+                    else f"canonical {content_type} marker is non-content"
+                )
+                disposition_plans.append(
+                    _SourceDispositionPlan(node.id, SourceDispositionType.NON_CONTENT, reason)
+                )
+                continue
+
+            heading_plan = plans_by_heading.get(node.id)
+            if heading_plan is not None:
+                if heading_plan.analysis.decision == BookCandidateDecision.ACCEPTED:
+                    assert heading_plan.semantic_structure_key is not None
+                    active_owner = heading_plan.semantic_structure_key
+                    owner_by_source[node.id] = active_owner
+                    disposition_plans.append(
+                        _SourceDispositionPlan(node.id, SourceDispositionType.INCLUDED)
+                    )
+                else:
+                    active_owner = None
+                    residual_by_page.setdefault(node.page, []).append(node)
+                    disposition_plans.append(
+                        _SourceDispositionPlan(
+                            node.id,
+                            SourceDispositionType.UNRESOLVED,
+                            "heading does not establish semantic ownership",
+                        )
+                    )
+                continue
+
+            _, unsupported = self._content_payload(node)
+            if active_owner is not None:
+                owner_by_source[node.id] = active_owner
+                disposition_plans.append(
+                    _SourceDispositionPlan(
+                        node.id,
+                        SourceDispositionType.UNSUPPORTED_PRESERVED
+                        if unsupported
+                        else SourceDispositionType.INCLUDED,
+                        "canonical type preserved as UnknownBookContent" if unsupported else None,
+                    )
+                )
+            else:
+                residual_by_page.setdefault(node.page, []).append(node)
+                disposition_plans.append(
+                    _SourceDispositionPlan(
+                        node.id,
+                        SourceDispositionType.UNRESOLVED,
+                        "page grouping is presentation only, not semantic ownership",
+                    )
+                )
+
+        self._validate_source_disposition_inventory(nodes, disposition_plans)
+        return owner_by_source, disposition_plans, residual_by_page
+
+    @staticmethod
+    def _normalize(value: str) -> str:
+        return _SPACE_RE.sub(" ", value).strip().casefold()
+
+    @staticmethod
+    def _type_for_heading_level(level: int) -> BookStructureType:
+        return {
+            int(HeadingLevel.CHAPTER): BookStructureType.CHAPTER,
+            int(HeadingLevel.SECTION): BookStructureType.SECTION,
+            int(HeadingLevel.SUBSECTION): BookStructureType.SUBSECTION,
+            int(HeadingLevel.SUBSUBSECTION): BookStructureType.TOPIC,
+        }.get(level, BookStructureType.SECTION)
+
+    @staticmethod
+    def _type_for_depth(depth: int | None) -> BookStructureType | None:
+        return {
+            1: BookStructureType.CHAPTER,
+            2: BookStructureType.SECTION,
+            3: BookStructureType.SUBSECTION,
+            4: BookStructureType.TOPIC,
+        }.get(depth)
+
+    @staticmethod
+    def _draft_depth(draft: _StructureDraft) -> int:
+        if draft.type == BookStructureType.BOOK:
+            return -1
+        return _TYPE_DEPTH.get(draft.type, 1)
+
+    @classmethod
+    def _candidate_findings(
+        cls, revision_id: UUID, candidate_id: UUID, conflicts: list[str]
+    ) -> list[ValidationDiagnostic]:
+        return [
+            ValidationDiagnostic(
+                id=cls._revision_uuid("candidate-finding", revision_id, f"{candidate_id}:{index}"),
+                code="STRUCTURAL_EVIDENCE_CONFLICT",
+                severity=DiagnosticSeverity.WARNING,
+                message=conflict,
+                entity_key=str(candidate_id),
+            )
+            for index, conflict in enumerate(conflicts)
+        ]
+
+    @staticmethod
+    def _content_payload(node: DocumentNode) -> tuple[Any, bool]:
+        content = node.content
+        if isinstance(content, Figure):
+            storage_reference = content.storage_key or content.image_uri
+            status = (
+                AssetReferenceStatus.AVAILABLE
+                if content.image_base64 is not None
+                else AssetReferenceStatus.UNVERIFIED
+                if storage_reference
+                else AssetReferenceStatus.MISSING
+            )
+            return (
+                BookFigureContent(
+                    asset=BookAssetReference(
+                        asset_id=str(node.id),
+                        source_node_id=node.id,
+                        storage_key=storage_reference,
+                        status=status,
+                    ),
+                    alt_text=content.alt_text,
+                    caption=content.caption_text,
+                    metadata={
+                        **BookAssembler._without_image_bytes(content.metadata),
+                        "mimetype": content.mimetype,
+                        "format": content.format,
+                        "width": content.width,
+                        "height": content.height,
+                        "size_bytes": content.size_bytes,
+                        "caption_node_id": str(content.caption_node_id)
+                        if content.caption_node_id
+                        else None,
+                        **BookAssembler._without_image_bytes(node.metadata),
+                    },
+                ),
+                False,
+            )
+        if isinstance(content, _SUPPORTED_CONTENT_TYPES):
+            return content, False
+        original_type = getattr(content, "type", content.__class__.__name__.casefold())
+        payload = (
+            content.model_dump(mode="json")
+            if hasattr(content, "model_dump")
+            else {"repr": repr(content)}
+        )
+        payload = BookAssembler._without_image_bytes(payload)
+        return UnknownBookContent(original_type=str(original_type), original_payload=payload), True
+
+    @staticmethod
+    def _without_image_bytes(value: Any) -> Any:
+        if isinstance(value, dict):
+            return {
+                key: BookAssembler._without_image_bytes(item)
+                for key, item in value.items()
+                if key != "image_base64"
+            }
+        if isinstance(value, list):
+            return [BookAssembler._without_image_bytes(item) for item in value]
+        return value
+
+    @classmethod
+    def _disposition(
+        cls,
+        revision_id: UUID,
+        node: DocumentNode,
+        disposition: SourceDispositionType,
+        *,
+        owners: list[str] | None = None,
+        reason: str | None = None,
+    ) -> BookSourceDisposition:
+        return BookSourceDisposition(
+            id=cls._revision_uuid("source-disposition", revision_id, node.id),
+            source_node_id=node.id,
+            disposition=disposition,
+            owning_structure_keys=owners or [],
+            reason=reason,
+        )
+
+    @staticmethod
+    def _drafts(root: _StructureDraft) -> list[_StructureDraft]:
+        result = [root]
+        for child in root.children:
+            result.extend(BookAssembler._drafts(child))
+        return result
+
+    @classmethod
+    def _materialize_structure(
+        cls, root: _StructureDraft, revision_id: UUID
+    ) -> list[BookStructureNode]:
+        nodes: list[BookStructureNode] = []
+        for draft in cls._drafts(root):
+            nodes.append(
+                BookStructureNode(
+                    id=draft.id or cls._revision_uuid("structure", revision_id, draft.stable_key),
+                    stable_key=draft.stable_key,
+                    type=draft.type,
+                    title=draft.title,
+                    order=draft.order,
+                    source_node_ids=draft.source_node_ids,
+                    metadata=draft.metadata,
+                )
+            )
+        return nodes
+
+    @classmethod
+    def _build_structure_node(
+        cls,
+        draft: _StructureDraft,
+        refs: dict[str, list[BookContentReference]],
+        revision_id: UUID,
+    ) -> BookStructureNode:
+        return BookStructureNode(
+            id=draft.id or cls._revision_uuid("structure", revision_id, draft.stable_key),
+            stable_key=draft.stable_key,
+            type=draft.type,
+            title=draft.title,
+            order=draft.order,
+            children=[
+                cls._build_structure_node(child, refs, revision_id) for child in draft.children
+            ],
+            content_references=refs.get(draft.stable_key, []),
+            source_node_ids=draft.source_node_ids,
+            metadata=draft.metadata,
+        )
+
+    @staticmethod
+    def _unit_source_ids(unit: LearningUnit) -> set[UUID]:
+        identifiers = set(unit.source_node_ids)
+        for field_name in _LEARNING_UNIT_REFERENCE_FIELDS:
+            identifiers.update(reference.node_id for reference in getattr(unit, field_name, []))
+        return identifiers
+
+    @classmethod
+    def _learning_unit_mapping_inventory(
+        cls, units: list[LearningUnit]
+    ) -> list[LearningUnitMappingInput]:
+        unit_ids = [unit.id for unit in units]
+        if len(unit_ids) != len(set(unit_ids)):
+            raise ValueError("LearningUnit IDs must be unique for Book mapping")
+
+        inventory: list[LearningUnitMappingInput] = []
+        for unit in units:
+            content_reference_ids = {
+                reference.node_id
+                for field_name in _LEARNING_UNIT_REFERENCE_FIELDS
+                for reference in getattr(unit, field_name, [])
+            }
+            inventory.append(
+                LearningUnitMappingInput(
+                    learning_unit_id=unit.id,
+                    unit_type=unit.unit_type,
+                    parent_id=unit.parent_id,
+                    children_ids=sorted(set(unit.children_ids), key=str),
+                    source_node_ids=sorted(set(unit.source_node_ids), key=str),
+                    content_reference_node_ids=sorted(content_reference_ids, key=str),
+                )
+            )
+        return sorted(inventory, key=lambda item: str(item.learning_unit_id))
+
+    def _map_learning_units(
+        self,
+        units: list[LearningUnit],
+        nodes: list[DocumentNode],
+        content_by_source: dict[UUID, BookContentBlock],
+        structure_nodes: list[BookStructureNode],
+        revision_id: UUID,
+    ) -> list[BookLearningUnitMapping]:
+        known_ids = {node.id for node in nodes}
+        ordered_units = sorted(units, key=lambda unit: str(unit.id))
+        declared_sources = {unit.id: self._unit_source_ids(unit) for unit in ordered_units}
+        unit_sources = {unit.id: declared_sources[unit.id] & known_ids for unit in units}
+        unresolved_sources = {unit.id: declared_sources[unit.id] - known_ids for unit in units}
+        owners: dict[UUID, list[LearningUnit]] = {}
+        for unit in ordered_units:
+            for source_id in unit_sources[unit.id]:
+                owners.setdefault(source_id, []).append(unit)
+
+        mappings: list[BookLearningUnitMapping] = []
+        for unit in ordered_units:
+            source_ids = unit_sources[unit.id]
+            matched = sorted(source_ids, key=str)
+            targets: list[tuple[str, str, set[UUID]]] = []
+            for source_id in matched:
+                block = content_by_source.get(source_id)
+                if block is not None:
+                    targets.append(("content", block.stable_key, {source_id}))
+            for structure in structure_nodes:
+                overlap = source_ids.intersection(structure.source_node_ids)
+                if overlap:
+                    targets.append(("structure", structure.stable_key, overlap))
+            for target_kind, target_key, overlap in targets:
+                competing = {
+                    other.id
+                    for source_id in overlap
+                    for other in owners.get(source_id, [])
+                    if other.id != unit.id
+                }
+                if competing:
+                    status = LearningMappingStatus.AMBIGUOUS
+                elif unresolved_sources[unit.id]:
+                    status = LearningMappingStatus.INFERRED
+                elif len(source_ids) == 1 and len(overlap) == 1:
+                    status = LearningMappingStatus.EXACT
+                else:
+                    status = LearningMappingStatus.SUPPORTED
+                method = LearningMappingMethod.STRUCTURAL_EVIDENCE
+                evidence = [
+                    LearningMappingEvidence(
+                        kind="canonical_source_node_overlap",
+                        reference=str(source_id),
+                        grade=EvidenceGrade.HIGH
+                        if status == LearningMappingStatus.EXACT
+                        else EvidenceGrade.MEDIUM,
+                        details={
+                            "target_kind": target_kind,
+                            "unresolved_source_node_count": len(unresolved_sources[unit.id]),
+                        },
+                    )
+                    for source_id in sorted(overlap, key=str)
+                ]
+                identity = f"{unit.id}:{target_kind}:{target_key}:{status.value}"
+                mappings.append(
+                    BookLearningUnitMapping(
+                        id=self._revision_uuid("learning-mapping", revision_id, identity),
+                        learning_unit_id=unit.id,
+                        structural_node_key=target_key if target_kind == "structure" else None,
+                        content_block_key=target_key if target_kind == "content" else None,
+                        method=method,
+                        evidence=evidence,
+                        status=status,
+                        confidence=(
+                            1.0
+                            if status == LearningMappingStatus.EXACT
+                            else 0.5
+                            if status == LearningMappingStatus.INFERRED
+                            else 0.75
+                        ),
+                        candidate_alternatives=sorted(competing, key=str),
+                    )
+                )
+        return mappings

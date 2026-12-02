@@ -9,33 +9,83 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, Integer, String, Text, func
+from sqlalchemy import (
+    DateTime,
+    ForeignKeyConstraint,
+    Index,
+    Integer,
+    String,
+    Text,
+    func,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from learning_platform.infrastructure.persistence.models.base import Base
 
 
+def _revision_node_constraints(
+    table_name: str,
+) -> tuple[ForeignKeyConstraint | Index, ...]:
+    return (
+        ForeignKeyConstraint(
+            ["book_revision_id", "book_structure_node_key"],
+            ["lp_book_structure_node.book_revision_id", "lp_book_structure_node.stable_key"],
+            name=f"fk_{table_name}_revision_node",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["processing_run_id"],
+            ["lp_document_processing_run.id"],
+            name=f"fk_{table_name}_run",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["agent_process_id", "processing_run_id", "book_revision_id"],
+            [
+                "lp_agent_process.id",
+                "lp_agent_process.processing_run_id",
+                "lp_agent_process.book_revision_id",
+            ],
+            name=f"fk_{table_name}_process_run_revision",
+            ondelete="RESTRICT",
+        ),
+        Index(
+            f"ix_{table_name}_revision_node",
+            "book_revision_id",
+            "book_structure_node_key",
+        ),
+    )
+
+
 class KeywordRow(Base):
-    """A key term + definition extracted per lesson by KeywordsAgent."""
+    """A key term and definition bound to an exact Book revision/node."""
 
     __tablename__ = "lp_keywords"
+    __table_args__ = _revision_node_constraints("lp_keywords")
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    agent_process_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True, index=True)
+    processing_run_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True, index=True)
     document_id: Mapped[uuid.UUID] = mapped_column(nullable=False, index=True)
-    lesson_id: Mapped[uuid.UUID] = mapped_column(nullable=False, index=True)
+    book_revision_id: Mapped[uuid.UUID] = mapped_column(nullable=False, index=True)
+    book_structure_node_key: Mapped[str] = mapped_column(String(512), nullable=False)
     term: Mapped[str] = mapped_column(Text, nullable=False)
     definition: Mapped[str] = mapped_column(Text, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
 
 class SummaryRow(Base):
-    """A lesson summary produced by SummariesAgent."""
+    """A summary bound to an exact Book revision/node."""
 
     __tablename__ = "lp_summaries"
+    __table_args__ = _revision_node_constraints("lp_summaries")
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    agent_process_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True, index=True)
+    processing_run_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True, index=True)
     document_id: Mapped[uuid.UUID] = mapped_column(nullable=False, index=True)
-    lesson_id: Mapped[uuid.UUID] = mapped_column(nullable=False, index=True)
+    book_revision_id: Mapped[uuid.UUID] = mapped_column(nullable=False, index=True)
+    book_structure_node_key: Mapped[str] = mapped_column(String(512), nullable=False)
     content: Mapped[str] = mapped_column(Text, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
@@ -48,10 +98,14 @@ class QuizQuestionRow(Base):
     """
 
     __tablename__ = "lp_quiz_questions"
+    __table_args__ = _revision_node_constraints("lp_quiz_questions")
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    agent_process_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True, index=True)
+    processing_run_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True, index=True)
     document_id: Mapped[uuid.UUID] = mapped_column(nullable=False, index=True)
-    lesson_id: Mapped[uuid.UUID] = mapped_column(nullable=False, index=True)
+    book_revision_id: Mapped[uuid.UUID] = mapped_column(nullable=False, index=True)
+    book_structure_node_key: Mapped[str] = mapped_column(String(512), nullable=False)
     question: Mapped[str] = mapped_column(Text, nullable=False)
     choices: Mapped[str] = mapped_column(Text, nullable=False)  # JSON array
     correct_index: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
@@ -69,10 +123,14 @@ class PracticeQuestionRow(Base):
     """
 
     __tablename__ = "lp_practice_questions"
+    __table_args__ = _revision_node_constraints("lp_practice_questions")
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    agent_process_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True, index=True)
+    processing_run_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True, index=True)
     document_id: Mapped[uuid.UUID] = mapped_column(nullable=False, index=True)
-    lesson_id: Mapped[uuid.UUID] = mapped_column(nullable=False, index=True)
+    book_revision_id: Mapped[uuid.UUID] = mapped_column(nullable=False, index=True)
+    book_structure_node_key: Mapped[str] = mapped_column(String(512), nullable=False)
     question_type: Mapped[str] = mapped_column(
         String(32), nullable=False, default="multiple_choice"
     )
@@ -98,10 +156,14 @@ class AgentFlashcardRow(Base):
     """
 
     __tablename__ = "lp_agent_flashcards"
+    __table_args__ = _revision_node_constraints("lp_agent_flashcards")
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    agent_process_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True, index=True)
+    processing_run_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True, index=True)
     document_id: Mapped[uuid.UUID] = mapped_column(nullable=False, index=True)
-    lesson_id: Mapped[uuid.UUID] = mapped_column(nullable=False, index=True)
+    book_revision_id: Mapped[uuid.UUID] = mapped_column(nullable=False, index=True)
+    book_structure_node_key: Mapped[str] = mapped_column(String(512), nullable=False)
     front: Mapped[str] = mapped_column(Text, nullable=False)
     back: Mapped[str] = mapped_column(Text, nullable=False)
     source_type: Mapped[str] = mapped_column(String(32), nullable=False, default="agent")

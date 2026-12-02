@@ -19,8 +19,24 @@ from learning_platform.agents.reviewer_models import (
 from learning_platform.capabilities.reviewer_render.pymupdf_verifier import (
     PyMuPdfVerificationResult,
 )
-from learning_platform.capabilities.reviewer_render.service import RenderedPageArtifacts
-from learning_platform.models.book import BookPage, TextItem
+from learning_platform.capabilities.reviewer_render.service import (
+    RenderedPageArtifacts,
+    ReviewerPageProjection,
+    ReviewerRenderService,
+)
+from learning_platform.models.book import (
+    BookContentBlock,
+    BookContentReference,
+    BookRevision,
+    BookRevisionManifest,
+    BookSourceDisposition,
+    BookSourceLocation,
+    BookStructureNode,
+    BookStructureType,
+    BookValidationReport,
+    SourceDispositionType,
+)
+from learning_platform.models.document import SourceLocation, StyledText, TextItem, TextRun
 
 
 class _FakeChain:
@@ -256,6 +272,112 @@ def _persistence_kwargs(persistence: _PersistenceFakes) -> dict[str, Any]:
     }
 
 
+def _revision_for_pages(pages: list[tuple[int, str]]) -> BookRevision:
+    source_ids = [UUID(int=1000 + index) for index in range(len(pages))]
+    content_blocks = [
+        BookContentBlock(
+            stable_key=f"content/{index}",
+            payload=TextItem(text=StyledText(runs=[TextRun(text=text)])),
+            source_node_ids=[source_ids[index]],
+            source_locations=[
+                BookSourceLocation(
+                    source_node_id=source_ids[index],
+                    location=SourceLocation(file="source.pdf", page=page_number),
+                )
+            ],
+        )
+        for index, (page_number, text) in enumerate(pages)
+    ]
+    structure_nodes = [
+        BookStructureNode(
+            stable_key=f"section/{index}",
+            type=BookStructureType.SECTION,
+            title=f"Section {index + 1}",
+            order=index,
+            content_references=[
+                BookContentReference(content_block_key=f"content/{index}", order=0)
+            ],
+        )
+        for index in range(len(pages))
+    ]
+    root = BookStructureNode(
+        stable_key="book/root",
+        type=BookStructureType.BOOK,
+        title="Book",
+        order=0,
+        children=structure_nodes,
+    )
+    report_id = UUID(int=2000)
+    manifest = BookRevisionManifest(
+        source_document_id=UUID(int=2001),
+        source_digest="a" * 64,
+        source_archive_id="review-test-archive",
+        canonical_source_node_ids=source_ids,
+        domain_schema_version="1",
+        structural_analyzer_version="1",
+        assembler_version="1",
+        mapping_version="1",
+        normalization_version="1",
+        content_transformation_version="1",
+        configuration_digest="b" * 64,
+        revision_fingerprint="c" * 64,
+        learning_unit_mapping_digest="d" * 64,
+        validation_report_id=report_id,
+    )
+    return BookRevision(
+        book_id=UUID(int=2002),
+        revision_number=1,
+        revision_fingerprint="c" * 64,
+        manifest=manifest,
+        validation_report=BookValidationReport(id=report_id),
+        root=root,
+        content_blocks=content_blocks,
+        source_dispositions=[
+            BookSourceDisposition(
+                source_node_id=source_id,
+                disposition=SourceDispositionType.INCLUDED,
+                owning_structure_keys=[f"section/{index}"],
+            )
+            for index, source_id in enumerate(source_ids)
+        ],
+    )
+
+
+async def _load_revision_for_pages(pages: list[tuple[int, str]]) -> BookRevision:
+    return _revision_for_pages(pages)
+
+
+@pytest.mark.asyncio
+async def test_default_book_lookup_reads_current_revision(monkeypatch: pytest.MonkeyPatch) -> None:
+    import learning_platform.api.deps as deps
+    import learning_platform.infrastructure.persistence.repositories.book as book_repository_module
+
+    document_id = UUID(int=3000)
+    revision = _revision_for_pages([(1, "current revision")])
+
+    class _Session:
+        async def __aenter__(self) -> _Session:
+            return self
+
+        async def __aexit__(self, exc_type: Any, exc: Any, tb: Any) -> bool:
+            _ = (exc_type, exc, tb)
+            return False
+
+    class _BookRepository:
+        def __init__(self, session: _Session) -> None:
+            _ = session
+
+        async def find_current_revision_by_document(self, requested_document_id: UUID):
+            assert requested_document_id == document_id
+            return revision
+
+    monkeypatch.setattr(deps, "get_session_factory", lambda: lambda: _Session())
+    monkeypatch.setattr(book_repository_module, "BookRepository", _BookRepository)
+
+    agent = ReviewerAgent(llm=None, render_service=ReviewerRenderService())
+    assert await agent._default_book_revision_lookup(document_id) is revision
+
+
 @dataclass(frozen=True)
 class _FakeAppDocumentRecord:
     lp_documents_id: UUID
@@ -267,7 +389,10 @@ class _FakeRenderService:
     def __init__(self) -> None:
         self.persist_calls: list[dict[str, str]] = []
 
-    def render_book_page(self, book_page: BookPage) -> RenderedPageArtifacts:
+    def project_revision_pages(self, revision: BookRevision) -> dict[int, ReviewerPageProjection]:
+        return ReviewerRenderService().project_revision_pages(revision)
+
+    def render_book_page(self, book_page: ReviewerPageProjection) -> RenderedPageArtifacts:
         _ = book_page
         return RenderedPageArtifacts(
             pdf_bytes=b"%PDF-generated",
@@ -468,18 +593,12 @@ async def test_reviewer_agent_areview_document_integrates_mcp_tools() -> None:
         llm=None,
         mcp_action_client=fake_client,
         document_lookup=_lookup,
-        book_pages_lookup=lambda _doc_id: _book_pages(),
+        book_revision_lookup=lambda _doc_id: _load_revision_for_pages([(7, "p7"), (8, "p8")]),
         render_service=render_service,
         verifier=_FakeVerifier(),
         **_persistence_kwargs(persistence),
     )
     agent._chain = fake_chain
-
-    async def _book_pages() -> dict[int, BookPage]:
-        return {
-            7: BookPage(page_number=7, items=[TextItem(content="p7", order=1)]),
-            8: BookPage(page_number=8, items=[TextItem(content="p8", order=1)]),
-        }
 
     async def _review_page_pair(**kwargs: Any) -> dict[str, Any]:
         _ = kwargs
@@ -507,6 +626,10 @@ async def test_reviewer_agent_areview_document_integrates_mcp_tools() -> None:
     assert result["aggregate_verdict"] == "needs_revision"
     assert len(result["page_reviews"]) == 2
     assert result["page_reviews"][0]["review_status"] == "reviewed"
+    source_context = result["page_reviews"][0]["metadata"]["canonical_source_context"]
+    assert source_context["content_slices"][0]["content_block_key"] == "content/0"
+    assert source_context["content_slices"][0]["source_node_ids"]
+    assert source_context["content_slices"][0]["structure_references"]
     assert result["slices"][0]["lp_documents_id"] == "00000000-0000-0000-0000-000000000001"
     assert result["metadata"]["reviewed_page_numbers"] == [7, 8]
     assert len(persistence.page_repo.rows) == 2
@@ -566,18 +689,13 @@ async def test_reviewer_agent_areview_document_enforces_max_pages() -> None:
         llm=None,
         mcp_action_client=fake_client,
         document_lookup=_lookup,
-        book_pages_lookup=lambda _doc_id: _book_pages(),
+        book_revision_lookup=lambda _doc_id: _load_revision_for_pages([(1, "p1")]),
         render_service=render_service,
         verifier=_FakeVerifier(),
         max_pages_per_request=2,
         **_persistence_kwargs(persistence),
     )
     agent._chain = fake_chain
-
-    async def _book_pages() -> dict[int, BookPage]:
-        return {
-            1: BookPage(page_number=1, items=[TextItem(content="p1", order=1)]),
-        }
 
     with pytest.raises(ValueError, match="max_pages_per_request=2"):
         await agent.areview_document(
@@ -646,8 +764,8 @@ async def test_reviewer_agent_areview_document_marks_canonical_missing_without_f
             source_path="/tmp/source.pdf",
         )
 
-    async def _book_pages(_doc_id: UUID) -> dict[int, BookPage]:
-        return {2: BookPage(page_number=2, items=[TextItem(content="page 2", order=1)])}
+    async def _book_revision(_doc_id: UUID) -> BookRevision:
+        return _revision_for_pages([(2, "page 2")])
 
     persistence = _build_persistence_fakes()
     render_service = _FakeRenderService()
@@ -656,7 +774,7 @@ async def test_reviewer_agent_areview_document_marks_canonical_missing_without_f
         llm=None,
         mcp_action_client=fake_client,
         document_lookup=_lookup,
-        book_pages_lookup=_book_pages,
+        book_revision_lookup=_book_revision,
         render_service=render_service,
         verifier=_FakeVerifier(),
         **_persistence_kwargs(persistence),
@@ -741,8 +859,8 @@ async def test_reviewer_agent_deterministic_mismatch_skips_llm() -> None:
             source_path="/tmp/source.pdf",
         )
 
-    async def _book_pages(_doc_id: UUID) -> dict[int, BookPage]:
-        return {4: BookPage(page_number=4, items=[TextItem(content="page 4", order=1)])}
+    async def _book_revision(_doc_id: UUID) -> BookRevision:
+        return _revision_for_pages([(4, "page 4")])
 
     persistence = _build_persistence_fakes()
     render_service = _FakeRenderService()
@@ -751,7 +869,7 @@ async def test_reviewer_agent_deterministic_mismatch_skips_llm() -> None:
         llm=None,
         mcp_action_client=fake_client,
         document_lookup=_lookup,
-        book_pages_lookup=_book_pages,
+        book_revision_lookup=_book_revision,
         render_service=render_service,
         verifier=_MismatchVerifier(),
         **_persistence_kwargs(persistence),
@@ -808,8 +926,8 @@ async def test_reviewer_agent_marks_run_failed_when_page_repo_write_fails() -> N
             source_path="/tmp/source.pdf",
         )
 
-    async def _book_pages(_doc_id: UUID) -> dict[int, BookPage]:
-        return {6: BookPage(page_number=6, items=[TextItem(content="page 6", order=1)])}
+    async def _book_revision(_doc_id: UUID) -> BookRevision:
+        return _revision_for_pages([(6, "page 6")])
 
     class _FailingPageRepo(_FakeReviewerPageResultRepository):
         async def create_page_result(
@@ -854,7 +972,7 @@ async def test_reviewer_agent_marks_run_failed_when_page_repo_write_fails() -> N
         llm=None,
         mcp_action_client=fake_client,
         document_lookup=_lookup,
-        book_pages_lookup=_book_pages,
+        book_revision_lookup=_book_revision,
         render_service=render_service,
         verifier=_FakeVerifier(),
         **_persistence_kwargs(persistence),

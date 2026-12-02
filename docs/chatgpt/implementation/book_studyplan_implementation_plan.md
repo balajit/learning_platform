@@ -6,6 +6,12 @@
 **Primary requirements:** `docs/chatgpt/designs/book_studyplan_requirements_design.md`
 **Owner decisions:** `docs/chatgpt/decisions/book_studyplan_owner_decisions.md`
 
+## Scope precedence update — 2026-12-01
+
+The Phase 5 results and decisions below remain historical evidence for Book/Study Plan consistency, Study Plan persistence, and its read API. The owner’s later Book-redesign direction supersedes the initial `CanonicalBook → Chapter → Lesson → Page → Item` physical Book contract for new implementation; it does not merge the StudyPlan hierarchy into Book. The current target Book contract is `docs/chatgpt/designs/canonical-book-domain-and-assembly-architecture.md` §13. The current prompt also supersedes the prior warning-only treatment of order fallback for learning readiness: degraded order-only mappings may be shown but cannot satisfy readiness. No historical qualification result in this plan is rewritten or extended to the new Book architecture.
+
+The owner’s 2026-12-01 append-only reprocessing direction further supersedes this historical plan’s “no plan history” exclusion and its original delete-and-replace persistence policy for all new work. Those Phase 5 results remain historical only; new processing must preserve run, LearningUnit, StudyPlan, readiness, and agent-execution history under the current Book architecture and remediation plan.
+
 ## 1. Objective
 
 Make the Book and Study Plan dependable, separately represented, linked through validated LearningUnit IDs, deterministically persisted, and complete through the existing Study Plan read API.

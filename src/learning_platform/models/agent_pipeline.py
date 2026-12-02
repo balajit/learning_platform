@@ -12,28 +12,31 @@ from pydantic import BaseModel, Field
 
 
 class KeywordItem(BaseModel):
-    """A key term with definition extracted from a lesson."""
+    """A key term with definition extracted from one revision-owned Book node."""
 
-    lesson_id: UUID
+    book_revision_id: UUID
+    book_structure_node_key: str = Field(min_length=1)
     term: str
     definition: str
 
 
 class SummaryItem(BaseModel):
-    """A concise summary of a lesson."""
+    """A concise summary of one revision-owned Book node."""
 
-    lesson_id: UUID
+    book_revision_id: UUID
+    book_structure_node_key: str = Field(min_length=1)
     content: str
 
 
 class QuizQuestion(BaseModel):
-    """A multiple-choice quiz question generated from a lesson.
+    """A multiple-choice quiz question generated from a Book structure node.
 
     ``choices`` is an ordered list of answer strings.
     ``correct_index`` is the 0-based index of the correct choice.
     """
 
-    lesson_id: UUID
+    book_revision_id: UUID
+    book_structure_node_key: str = Field(min_length=1)
     question: str
     choices: list[str] = Field(default_factory=list)
     correct_index: int = 0
@@ -52,13 +55,14 @@ from learning_platform.models.practice import (  # noqa: F401
 
 
 class AgentFlashcard(BaseModel):
-    """An AI-generated flashcard seed from a lesson.
+    """An AI-generated flashcard seed from a Book structure node.
 
     Stored in ``lp_agent_flashcards``, distinct from the user-facing
     FSRS-tracked flashcards in ``lp_flashcards``.
     """
 
-    lesson_id: UUID
+    book_revision_id: UUID
+    book_structure_node_key: str = Field(min_length=1)
     front: str
     back: str
     source_type: str = "agent"

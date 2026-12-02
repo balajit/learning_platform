@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from uuid import UUID, uuid4
 
 from learning_platform.models.learning_unit import LearningUnit, UnitType
@@ -55,21 +56,106 @@ def test_teachable_units_map_modules_to_lessons() -> None:
     assert module.unit_type == UnitType.MODULE
 
 
-def test_stabilize_unit_ids_is_deterministic() -> None:
+def test_stabilize_unit_ids_uses_document_scoped_anchors_not_titles_or_order() -> None:
+    parent_anchors = (uuid4(), uuid4())
+    child_anchor = uuid4()
     doc_id = uuid4()
 
-    def _units() -> list[LearningUnit]:
-        parent = LearningUnit(unit_type=UnitType.MODULE, title="M")
-        child = LearningUnit(unit_type=UnitType.LESSON, title="L", parent_id=parent.id)
+    def _units(*, reverse: bool, renamed: bool) -> list[LearningUnit]:
+        parent = LearningUnit(
+            unit_type=UnitType.MODULE,
+            title="Renamed module" if renamed else "Module",
+            source_node_ids=list(reversed(parent_anchors)) if renamed else list(parent_anchors),
+        )
+        child = LearningUnit(
+            unit_type=UnitType.LESSON,
+            title="Renamed lesson" if renamed else "Lesson",
+            parent_id=parent.id,
+            prerequisite_ids=[parent.id],
+            source_node_ids=[child_anchor],
+        )
         parent.children_ids = [child.id]
-        return [parent, child]
+        return [child, parent] if reverse else [parent, child]
 
-    first = stabilize_unit_ids(_units(), doc_id)
-    second = stabilize_unit_ids(_units(), doc_id)
-    assert [u.id for u in first] == [u.id for u in second]
-    assert first[1].parent_id == first[0].id
-    assert first[0].children_ids == [first[1].id]
-    assert stabilize_unit_ids(_units(), uuid4())[0].id != first[0].id
+    first = stabilize_unit_ids(_units(reverse=False, renamed=False), doc_id)
+    second = stabilize_unit_ids(_units(reverse=True, renamed=True), doc_id)
+    first_by_anchors = {frozenset(unit.source_node_ids): unit for unit in first}
+    second_by_anchors = {frozenset(unit.source_node_ids): unit for unit in second}
+
+    assert {anchors: unit.id for anchors, unit in first_by_anchors.items()} == {
+        anchors: unit.id for anchors, unit in second_by_anchors.items()
+    }
+    for by_anchors in (first_by_anchors, second_by_anchors):
+        parent = by_anchors[frozenset(parent_anchors)]
+        child = by_anchors[frozenset((child_anchor,))]
+        assert child.parent_id == parent.id
+        assert child.prerequisite_ids == [parent.id]
+        assert parent.children_ids == [child.id]
+
+
+def test_stabilize_unit_ids_namespaces_same_anchors_by_document() -> None:
+    anchor = uuid4()
+    first = LearningUnit(
+        unit_type=UnitType.LESSON, title="Same", source_node_ids=[anchor]
+    )
+    second = LearningUnit(
+        unit_type=UnitType.LESSON, title="Same", source_node_ids=[anchor]
+    )
+
+    stabilize_unit_ids([first], uuid4())
+    stabilize_unit_ids([second], uuid4())
+
+    assert first.id != second.id
+
+
+def test_same_title_and_order_with_different_anchors_get_different_ids() -> None:
+    doc_id = uuid4()
+    first_anchor, second_anchor = uuid4(), uuid4()
+    first = LearningUnit(
+        unit_type=UnitType.LESSON, title="Same title", source_node_ids=[first_anchor]
+    )
+    second = LearningUnit(
+        unit_type=UnitType.LESSON, title="Same title", source_node_ids=[second_anchor]
+    )
+
+    stabilize_unit_ids([first], doc_id)
+    stabilize_unit_ids([second], doc_id)
+
+    assert first.id != second.id
+
+
+def test_empty_duplicate_and_ambiguous_anchors_receive_fresh_ids() -> None:
+    shared_anchors = (uuid4(), uuid4())
+    repeated_anchor = uuid4()
+
+    def _unstable_units() -> list[LearningUnit]:
+        return [
+            LearningUnit(unit_type=UnitType.LESSON, title="Empty"),
+            LearningUnit(
+                unit_type=UnitType.LESSON,
+                title="Ambiguous one",
+                source_node_ids=list(shared_anchors),
+            ),
+            LearningUnit(
+                unit_type=UnitType.LESSON,
+                title="Ambiguous two",
+                source_node_ids=list(reversed(shared_anchors)),
+            ),
+            LearningUnit(
+                unit_type=UnitType.LESSON,
+                title="Internally duplicated",
+                source_node_ids=[repeated_anchor, repeated_anchor],
+            ),
+        ]
+
+    first = stabilize_unit_ids(_unstable_units(), uuid4())
+    second = stabilize_unit_ids(_unstable_units(), uuid4())
+
+    first_ids = {unit.id for unit in first}
+    second_ids = {unit.id for unit in second}
+    assert len(first_ids) == len(first)
+    assert len(second_ids) == len(second)
+    assert first_ids.isdisjoint(second_ids)
 
 
 def test_build_plan_orders_lessons_and_groups_milestones() -> None:
@@ -142,8 +228,22 @@ def test_attach_and_plan_paths_agree_on_lesson_ids() -> None:
     _, plan_units, _ = plan_built
     stabilize_unit_ids(plan_units, doc_id)
     teachable = teachable_units(plan_units)
+    assert [unit.id for unit in teachable] == [unit.id for unit in plan_units]
 
-    attach_ids = sorted(str(u.id) for u in attach_units)
-    teachable_ids = sorted(str(u.id) for u in teachable)
-    assert attach_ids == teachable_ids
-    assert len(attach_ids) >= 1
+    def stable_ids(units: list[LearningUnit]) -> dict[tuple[str, tuple[UUID, ...]], UUID]:
+        keys = [
+            (unit.unit_type.value, tuple(sorted(unit.source_node_ids, key=str)))
+            for unit in units
+            if unit.source_node_ids and len(set(unit.source_node_ids)) == len(unit.source_node_ids)
+        ]
+        counts = Counter(keys)
+        stable: dict[tuple[str, tuple[UUID, ...]], UUID] = {}
+        for unit in units:
+            anchors = tuple(sorted(unit.source_node_ids, key=str))
+            key = (unit.unit_type.value, anchors)
+            if anchors and len(set(anchors)) == len(anchors) and counts[key] == 1:
+                stable[key] = unit.id
+        return stable
+
+    assert stable_ids(attach_units) == stable_ids(plan_units)
+    assert len(stable_ids(attach_units)) >= 1

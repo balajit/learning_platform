@@ -1,158 +1,85 @@
-"""Tests for the pure Book/Study Plan LearningUnit integrity validator."""
+"""Tests for selecting the eligible LearningUnit inventory used by readiness."""
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from uuid import uuid4
 
-from learning_platform.models.book import BookChapter, BookLesson, CanonicalBook
+import pytest
+
 from learning_platform.models.learning_unit import LearningUnit, NodeRef, UnitType
-from learning_platform.models.sequence import Lesson, StudyPlan
 from learning_platform.services.book_studyplan_integrity import (
-    IntegrityCode,
-    IntegritySeverity,
-    validate_book_study_plan,
+    _eligible_units,
+    require_complete_pipeline_run,
 )
 
 
-def _book(document_id, *lessons: BookLesson) -> CanonicalBook:
-    return CanonicalBook(
-        document_id=document_id,
-        chapters=[BookChapter(title="Chapter", lessons=list(lessons))],
-    )
-
-
-def test_exact_lesson_topic_mapping_is_valid_and_does_not_mutate_inputs() -> None:
-    document_id = uuid4()
-    lesson_id = uuid4()
-    topic_id = uuid4()
-    units = [
-        LearningUnit(
-            id=lesson_id,
-            unit_type=UnitType.LESSON,
-            title="Lesson",
-            source_node_ids=[uuid4()],
-        ),
-        LearningUnit(
-            id=topic_id,
-            unit_type=UnitType.TOPIC,
-            title="Topic",
-            source_node_ids=[uuid4()],
-        ),
-        LearningUnit(unit_type=UnitType.MODULE, title="Structure"),
-    ]
-    book_lessons = [
-        BookLesson(unit_id=lesson_id, title="Different Book title"),
-        BookLesson(unit_id=topic_id, title="Topic section"),
-    ]
-    plan = StudyPlan(
-        lessons=[
-            Lesson(unit_id=lesson_id, title="Lesson activity"),
-            Lesson(unit_id=topic_id, title="Topic activity"),
-        ]
-    )
-
-    result = validate_book_study_plan(_book(document_id, *book_lessons), plan, units)
-
-    assert result.valid is True
-    assert result.degraded_module_only is False
-    assert result.issues == []
-    assert [lesson.unit_id for lesson in book_lessons] == [lesson_id, topic_id]
-    assert [lesson.unit_id for lesson in plan.lessons] == [lesson_id, topic_id]
-
-
-def test_reports_plan_missing_book_and_book_missing_plan() -> None:
-    document_id = uuid4()
-    present_id = uuid4()
-    absent_from_book_id = uuid4()
-    absent_from_plan_id = uuid4()
-    units = [
-        LearningUnit(id=present_id, unit_type=UnitType.LESSON, title="Present"),
-        LearningUnit(
-            id=absent_from_book_id,
-            unit_type=UnitType.TOPIC,
-            title="Plan only",
-        ),
-        LearningUnit(
-            id=absent_from_plan_id,
-            unit_type=UnitType.LESSON,
-            title="Book only",
-        ),
-    ]
-    book = _book(
-        document_id,
-        BookLesson(unit_id=present_id, title="Present"),
-        BookLesson(unit_id=absent_from_plan_id, title="Book only"),
-    )
-    plan = StudyPlan(
-        lessons=[
-            Lesson(unit_id=present_id),
-            Lesson(unit_id=absent_from_book_id),
-        ]
-    )
-
-    result = validate_book_study_plan(book, plan, units)
-    codes = {issue.code for issue in result.issues}
-
-    assert result.valid is False
-    assert IntegrityCode.PLAN_UNIT_NOT_IN_BOOK in codes
-    assert IntegrityCode.BOOK_UNIT_NOT_IN_PLAN in codes
-
-
-def test_reports_duplicates_nulls_fallback_and_ambiguity() -> None:
-    document_id = uuid4()
-    unit_id = uuid4()
-    candidate_a = uuid4()
-    candidate_b = uuid4()
-    unit = LearningUnit(id=unit_id, unit_type=UnitType.LESSON, title="Lesson")
-    duplicate_a = BookLesson(
-        unit_id=unit_id,
-        title="A",
-        metadata={"mapping_method": "order_fallback"},
-    )
-    duplicate_b = BookLesson(
-        unit_id=unit_id,
-        title="B",
-        metadata={
-            "mapping_status": "ambiguous",
-            "mapping_candidates": [str(candidate_a), str(candidate_b)],
-        },
-    )
-    result = validate_book_study_plan(
-        _book(document_id, duplicate_a, duplicate_b, BookLesson(title="Unmatched")),
-        StudyPlan(lessons=[Lesson(unit_id=unit_id)]),
-        [unit],
-    )
-    by_code = {issue.code: issue for issue in result.issues}
-
-    assert result.valid is False
-    assert by_code[IntegrityCode.DUPLICATE_BOOK_UNIT_MAPPING].severity == IntegritySeverity.ERROR
-    assert by_code[IntegrityCode.ORDER_BASED_FALLBACK].severity == IntegritySeverity.WARNING
-    assert by_code[IntegrityCode.AMBIGUOUS_UNIT_MAPPING].candidate_unit_ids == [
-        candidate_a,
-        candidate_b,
-    ]
-    assert by_code[IntegrityCode.BOOK_LESSON_MISSING_UNIT].severity == IntegritySeverity.ERROR
-
-
-def test_module_only_content_bearing_mode_is_explicit_and_excludes_course() -> None:
-    document_id = uuid4()
-    module_id = uuid4()
+def test_lesson_and_topic_inventory_takes_precedence_over_modules() -> None:
+    lesson = LearningUnit(unit_type=UnitType.LESSON, title="Lesson")
+    topic = LearningUnit(unit_type=UnitType.TOPIC, title="Topic")
     module = LearningUnit(
-        id=module_id,
         unit_type=UnitType.MODULE,
-        title="Module",
+        title="Parent module",
         content_references=[NodeRef(node_id=uuid4())],
     )
     course = LearningUnit(unit_type=UnitType.COURSE, title="Course")
-    result = validate_book_study_plan(
-        _book(document_id, BookLesson(unit_id=module_id, title="Module")),
-        StudyPlan(lessons=[Lesson(unit_id=module_id)]),
-        [course, module],
-    )
 
-    assert result.valid is True
-    assert result.degraded_module_only is True
-    assert result.eligible_unit_ids == [module_id]
-    assert [issue.code for issue in result.issues] == [
-        IntegrityCode.DEGRADED_MODULE_ONLY_MODE,
-    ]
+    eligible, degraded = _eligible_units([course, module, topic, lesson])
+
+    assert [unit.id for unit in eligible] == [topic.id, lesson.id]
+    assert degraded is False
+
+
+def test_content_bearing_leaf_module_is_explicit_degraded_fallback() -> None:
+    module = LearningUnit(
+        unit_type=UnitType.MODULE,
+        title="Leaf module",
+        source_node_ids=[uuid4()],
+    )
+    course = LearningUnit(unit_type=UnitType.COURSE, title="Course")
+
+    eligible, degraded = _eligible_units([course, module])
+
+    assert [unit.id for unit in eligible] == [module.id]
+    assert degraded is True
+
+
+def test_empty_or_non_content_inventory_is_not_learning_eligible() -> None:
+    module = LearningUnit(unit_type=UnitType.MODULE, title="Empty module")
+    course = LearningUnit(unit_type=UnitType.COURSE, title="Course")
+
+    eligible, degraded = _eligible_units([course, module])
+
+    assert eligible == []
+    assert degraded is False
+
+
+def test_pipeline_completion_requires_an_explicit_nonempty_artifact_profile() -> None:
+    complete_outcome = {
+        "status": "complete",
+        "units_completed": True,
+        "artifact_outputs_persisted": ["source_snapshot", "learning_units"],
+    }
+
+    with pytest.raises(ValueError, match="operationally incomplete"):
+        require_complete_pipeline_run(
+            SimpleNamespace(
+                detail_json={
+                    "pipeline_complete": True,
+                    "pipeline_stage_outcome": complete_outcome,
+                }
+            )
+        )
+
+    with pytest.raises(ValueError, match="operationally incomplete"):
+        require_complete_pipeline_run(
+            SimpleNamespace(
+                detail_json={
+                    "pipeline_complete": True,
+                    "pipeline_stage_outcome": {
+                        **complete_outcome,
+                        "required_artifacts": [],
+                    },
+                }
+            )
+        )

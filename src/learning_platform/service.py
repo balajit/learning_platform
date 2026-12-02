@@ -116,9 +116,10 @@ class LearningPlatformService:
 
         event_bus = getattr(orchestrator, "_event_bus", None)
         recorder.attach(event_bus, source=file_path)
+        resume_row: Any | None = None
+        direct_processing_run_id: UUID | None = None
         try:
             run_async = getattr(orchestrator, "run_async", None)
-            resume_row: Any | None = None
             proc_repo_for_run = None
             if session is not None and document_process_id is not None:
                 from learning_platform.infrastructure.persistence.repositories import (
@@ -127,6 +128,29 @@ class LearningPlatformService:
 
                 proc_repo_for_run = _dp_mod.DocumentProcessRepository(session)
                 resume_row = await proc_repo_for_run.find_by_id(document_process_id)
+            elif session is not None:
+                from learning_platform.infrastructure.persistence.repositories.processing_run import (
+                    ProcessingRunRepository,
+                )
+                from learning_platform.services.document_persister import DocumentPersister
+
+                await DocumentPersister.ensure_document_identity(
+                    session,
+                    doc_id_uuid,
+                    file_path,
+                    owner_sub=owner_sub,
+                    strict_source=False,
+                )
+                run_repository = ProcessingRunRepository(session)
+                direct_run = await run_repository.create_run(
+                    doc_id_uuid,
+                    provenance_json={
+                        "invocation": "service_process_without_queue_row",
+                        "source": file_path,
+                    },
+                )
+                direct_run = await run_repository.transition_run(direct_run.id, "running")
+                direct_processing_run_id = direct_run.id
 
             resume_start_stage = "parser"
             resume_document = None
@@ -206,6 +230,52 @@ class LearningPlatformService:
             else:
                 result = await asyncio.to_thread(orchestrator.run, file_path)
         except Exception:
+            if session is not None:
+                processing_run_id = (
+                    getattr(resume_row, "processing_run_id", None)
+                    if resume_row is not None
+                    else direct_processing_run_id
+                )
+                if processing_run_id is not None:
+                    from learning_platform.infrastructure.persistence.repositories.processing_run import (
+                        ProcessingRunRepository,
+                    )
+                    from learning_platform.services.document_persister import DocumentPersister
+
+                    candidate = await ProcessingRunRepository(session).find_run(
+                        processing_run_id
+                    )
+                    if candidate is not None and candidate.status in {"queued", "running"}:
+                        completed_stages = [
+                            str(event.stage)
+                            for event in recorder.events
+                            if str(getattr(getattr(event, "event_type", None), "name", ""))
+                            == "STAGE_COMPLETED"
+                        ]
+                        await DocumentPersister._record_run_outcome(
+                            session,
+                            candidate,
+                            pipeline_complete=False,
+                            stage_outcome={
+                                "status": "failed",
+                                "completed_stages": completed_stages,
+                                "failed_stage": getattr(resume_row, "failed_stage", None),
+                                "required_stages": [
+                                    "parser",
+                                    "normalizer",
+                                    "page_grouping",
+                                    "enricher",
+                                    "unit_builder",
+                                    "concept_extractor",
+                                    "graph_builder",
+                                    "sequence_builder",
+                                ],
+                                "units_completed": False,
+                                "published": False,
+                            },
+                        )
+                        if direct_processing_run_id == processing_run_id:
+                            await ProcessingRunRepository(session).fail_run(processing_run_id)
             if session is not None and recorder.events:
                 await recorder.persist_logs(
                     session,
@@ -214,30 +284,96 @@ class LearningPlatformService:
                 )
             if session is not None and document_process_id is not None:
                 await recorder.capture_failure(session, document_process_id)
-            if session is not None and (recorder.events or document_process_id is not None):
+            if session is not None and (
+                recorder.events
+                or document_process_id is not None
+                or direct_processing_run_id is not None
+            ):
                 await session.commit()
             raise
         finally:
             recorder.detach(event_bus)
 
         if session is not None:
+            processing_run_id = (
+                getattr(resume_row, "processing_run_id", None)
+                if resume_row is not None
+                else direct_processing_run_id
+            )
             with run_correlation(document_process_id):
                 persister = DocumentPersister()
-                seen_ids = await persister.persist(
-                    session,
-                    result,
-                    file_path,
-                    doc_id_uuid,
-                    owner_sub=owner_sub,
-                    document_process_id=document_process_id,
-                )
+                try:
+                    seen_ids = await persister.persist(
+                        session,
+                        result,
+                        file_path,
+                        doc_id_uuid,
+                        owner_sub=owner_sub,
+                        document_process_id=document_process_id,
+                        processing_run_id=processing_run_id,
+                        completed_stages=(
+                            [
+                                str(event.stage)
+                                for event in recorder.events
+                                if str(getattr(getattr(event, "event_type", None), "name", ""))
+                                == "STAGE_COMPLETED"
+                            ]
+                            if recorder.events
+                            else None
+                        ),
+                    )
 
-                await recorder.persist_logs(
-                    session,
-                    file_path,
-                    document_process_id=document_process_id,
-                )
-                await recorder.finalize_success(session, document_process_id, list(seen_ids))
+                    await recorder.persist_logs(
+                        session,
+                        file_path,
+                        document_process_id=document_process_id,
+                    )
+                    await recorder.finalize_success(
+                        session, document_process_id, list(seen_ids)
+                    )
+                except Exception:
+                    if direct_processing_run_id is not None:
+                        try:
+                            from learning_platform.infrastructure.persistence.repositories.processing_run import (
+                                ProcessingRunRepository,
+                            )
+                            from learning_platform.services.document_persister import (
+                                DocumentPersister,
+                            )
+
+                            run_repository = ProcessingRunRepository(session)
+                            candidate = await run_repository.find_run(direct_processing_run_id)
+                            if candidate is not None and candidate.status in {"queued", "running"}:
+                                await DocumentPersister._record_run_outcome(
+                                    session,
+                                    candidate,
+                                    pipeline_complete=False,
+                                    stage_outcome={
+                                        "status": "failed",
+                                        "failure_phase": "persistence",
+                                        "completed_stages": [],
+                                        "required_stages": [
+                                            "parser",
+                                            "normalizer",
+                                            "page_grouping",
+                                            "enricher",
+                                            "unit_builder",
+                                            "concept_extractor",
+                                            "graph_builder",
+                                            "sequence_builder",
+                                        ],
+                                        "units_completed": False,
+                                        "published": False,
+                                    },
+                                )
+                                await run_repository.fail_run(direct_processing_run_id)
+                            await session.commit()
+                        except Exception:
+                            _LOG.exception(
+                                "Failed to durably record direct processing run failure %s",
+                                direct_processing_run_id,
+                            )
+                    raise
 
             await session.commit()
             _LOG.info("Pipeline result persisted for doc_id=%s", doc_id_uuid)
@@ -305,10 +441,19 @@ class LearningPlatformService:
                     doc_id_uuid,
                     owner_sub=owner_sub,
                     document_process_id=document_process_id,
+                    processing_run_id=getattr(row, "processing_run_id", None),
+                    completed_stages=ran,
                 )
             else:
                 requested = list(getattr(row, "target_stages", None) or [])
-                await persister.persist_stage_tables(session, state, doc_id_uuid, requested)
+                await persister.persist_stage_tables(
+                    session,
+                    state,
+                    doc_id_uuid,
+                    requested,
+                    owner_sub=owner_sub,
+                    processing_run_id=getattr(row, "processing_run_id", None),
+                )
                 seen_ids = {doc_id_uuid}
 
             await recorder.persist_logs(

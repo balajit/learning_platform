@@ -1,184 +1,94 @@
-"""Validate the identity contract between a Book and its Study Plan.
-
-The validator is deliberately pure: it reports mismatches and mapping
-diagnostics without changing the Book, Study Plan, or LearningUnit inputs.
-Normal eligibility is limited to LESSON/TOPIC units. Module-only planning is
-reported as an explicit degraded mode and is never silently treated as the
-normal one-to-one contract.
-"""
+"""Persist revision-scoped Book readiness against StudyPlan identity."""
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
-from collections import Counter
-from enum import StrEnum
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 from uuid import UUID
 
-from pydantic import BaseModel, Field
-
+from learning_platform.services.book_revision_readiness import (
+    BOOK_READINESS_RULES_VERSION,
+    study_plan_unit_set_digest,
+    validate_book_revision_readiness,
+)
 from learning_platform.services.study_plan_eligibility import select_plan_eligible_units
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
 
-    from learning_platform.models.book import BookLesson, CanonicalBook
+    from learning_platform.models.book import BookReadinessAssessment, BookRevision
     from learning_platform.models.learning_unit import LearningUnit
-    from learning_platform.models.sequence import Lesson, StudyPlan
-
 
 _LOG = logging.getLogger(__name__)
 
 
-class IntegritySeverity(StrEnum):
-    INFO = "info"
-    WARNING = "warning"
-    ERROR = "error"
+def _canonical_snapshot_digest(snapshot: object) -> str:
+    payload = {
+        "source": snapshot.source,
+        "source_type": snapshot.source_type,
+        "title": snapshot.title,
+        "metadata": snapshot.metadata_json,
+        "nodes": snapshot.nodes_json,
+    }
+    digest_bytes = json.dumps(
+        payload,
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+    ).encode("utf-8")
+    return hashlib.sha256(digest_bytes).hexdigest()
 
 
-class IntegrityCode(StrEnum):
-    BOOK_LESSON_MISSING_UNIT = "BOOK_LESSON_MISSING_UNIT"
-    PLAN_UNIT_NOT_IN_BOOK = "PLAN_UNIT_NOT_IN_BOOK"
-    BOOK_UNIT_NOT_IN_PLAN = "BOOK_UNIT_NOT_IN_PLAN"
-    ELIGIBLE_UNIT_NOT_IN_BOOK = "ELIGIBLE_UNIT_NOT_IN_BOOK"
-    DUPLICATE_BOOK_UNIT_MAPPING = "DUPLICATE_BOOK_UNIT_MAPPING"
-    DUPLICATE_PLAN_UNIT_MAPPING = "DUPLICATE_PLAN_UNIT_MAPPING"
-    AMBIGUOUS_UNIT_MAPPING = "AMBIGUOUS_UNIT_MAPPING"
-    ORDER_BASED_FALLBACK = "ORDER_BASED_FALLBACK"
-    DEGRADED_MODULE_ONLY_MODE = "DEGRADED_MODULE_ONLY_MODE"
+def _snapshot_raw_source_digest(snapshot: object) -> str | None:
+    metadata = getattr(snapshot, "metadata_json", None)
+    extraction = metadata.get("extraction") if isinstance(metadata, dict) else None
+    digest = extraction.get("source_sha256") if isinstance(extraction, dict) else None
+    if not isinstance(digest, str) or len(digest) != 64:
+        return None
+    if any(character not in "0123456789abcdefABCDEF" for character in digest):
+        return None
+    return digest.lower()
 
 
-class IntegrityIssue(BaseModel):
-    """One actionable Book/Study Plan consistency finding."""
+def require_complete_pipeline_run(run: object) -> None:
+    """Reject operationally incomplete runs before assessing content readiness.
 
-    code: IntegrityCode
-    severity: IntegritySeverity
-    document_id: UUID | None = None
-    unit_id: UUID | None = None
-    book_lesson_id: UUID | None = None
-    plan_lesson_id: UUID | None = None
-    candidate_unit_ids: list[UUID] = Field(default_factory=list)
-    details: dict[str, Any] = Field(default_factory=dict)
-
-
-class BookStudyPlanIntegrity(BaseModel):
-    """Pure validation result for one Book/Study Plan pair."""
-
-    document_id: UUID | None = None
-    valid: bool
-    degraded_module_only: bool = False
-    eligible_unit_ids: list[UUID] = Field(default_factory=list)
-    book_unit_ids: list[UUID] = Field(default_factory=list)
-    plan_unit_ids: list[UUID] = Field(default_factory=list)
-    issues: list[IntegrityIssue] = Field(default_factory=list)
-
-
-def validate_book_study_plan(
-    book: CanonicalBook,
-    study_plan: StudyPlan,
-    units: list[LearningUnit],
-    *,
-    document_id: UUID | None = None,
-) -> BookStudyPlanIntegrity:
-    """Validate Book lessons and Study Plan lessons by LearningUnit ID.
-
-    ``LESSON`` and ``TOPIC`` units are eligible in the normal mode. If no such
-    units exist, content-bearing modules without eligible descendants are
-    admitted only as an explicit degraded module-only mode. Courses are never
-    admitted by this validator.
+    Content-readiness diagnostics are separate: a complete run can publish its
+    exact artifacts while the resulting Book is not learning-ready.
     """
-    resolved_document_id = document_id or book.document_id
-    eligible, degraded = _eligible_units(units)
-    eligible_ids = [unit.id for unit in eligible]
-    eligible_id_set = set(eligible_ids)
-
-    book_lessons = [lesson for chapter in book.chapters for lesson in chapter.lessons]
-    plan_lessons = list(study_plan.lessons)
-    book_unit_ids = [lesson.unit_id for lesson in book_lessons if lesson.unit_id is not None]
-    plan_unit_ids = [lesson.unit_id for lesson in plan_lessons]
-    issues: list[IntegrityIssue] = []
-
-    if degraded:
-        issues.append(
-            IntegrityIssue(
-                code=IntegrityCode.DEGRADED_MODULE_ONLY_MODE,
-                severity=IntegritySeverity.INFO,
-                document_id=resolved_document_id,
-                details={"reason": "no eligible lesson/topic units; content-bearing modules used"},
-            )
-        )
-
-    issues.extend(
-        _duplicate_issues(
-            book_unit_ids,
-            IntegrityCode.DUPLICATE_BOOK_UNIT_MAPPING,
-            resolved_document_id,
-            book_lessons,
-        )
+    details = getattr(run, "detail_json", None)
+    outcome = details.get("pipeline_stage_outcome") if isinstance(details, dict) else None
+    raw_required = outcome.get("required_artifacts") if isinstance(outcome, dict) else None
+    raw_persisted = (
+        outcome.get("artifact_outputs_persisted") if isinstance(outcome, dict) else None
     )
-    issues.extend(_duplicate_plan_issues(plan_unit_ids, resolved_document_id, plan_lessons))
-
-    for lesson in book_lessons:
-        if lesson.unit_id is None:
-            issues.append(
-                IntegrityIssue(
-                    code=IntegrityCode.BOOK_LESSON_MISSING_UNIT,
-                    severity=(IntegritySeverity.WARNING if degraded else IntegritySeverity.ERROR),
-                    document_id=resolved_document_id,
-                    book_lesson_id=lesson.id,
-                    details={"title": lesson.title},
-                )
-            )
-            continue
-        _append_mapping_metadata_issues(issues, lesson, resolved_document_id)
-
-    book_id_set = set(book_unit_ids)
-    plan_id_set = set(plan_unit_ids)
-
-    for lesson in plan_lessons:
-        if lesson.unit_id not in eligible_id_set or lesson.unit_id not in book_id_set:
-            issues.append(
-                IntegrityIssue(
-                    code=IntegrityCode.PLAN_UNIT_NOT_IN_BOOK,
-                    severity=IntegritySeverity.ERROR,
-                    document_id=resolved_document_id,
-                    unit_id=lesson.unit_id,
-                    plan_lesson_id=lesson.id,
-                    details={"title": lesson.title},
-                )
-            )
-
-    for unit_id in eligible_ids:
-        if unit_id not in book_id_set:
-            issues.append(
-                IntegrityIssue(
-                    code=IntegrityCode.ELIGIBLE_UNIT_NOT_IN_BOOK,
-                    severity=IntegritySeverity.ERROR,
-                    document_id=resolved_document_id,
-                    unit_id=unit_id,
-                )
-            )
-        elif unit_id not in plan_id_set:
-            issues.append(
-                IntegrityIssue(
-                    code=IntegrityCode.BOOK_UNIT_NOT_IN_PLAN,
-                    severity=IntegritySeverity.ERROR,
-                    document_id=resolved_document_id,
-                    unit_id=unit_id,
-                    details={"reason": "eligible Book lesson has no Study Plan lesson"},
-                )
-            )
-
-    return BookStudyPlanIntegrity(
-        document_id=resolved_document_id,
-        valid=not any(issue.severity == IntegritySeverity.ERROR for issue in issues),
-        degraded_module_only=degraded,
-        eligible_unit_ids=eligible_ids,
-        book_unit_ids=book_unit_ids,
-        plan_unit_ids=plan_unit_ids,
-        issues=issues,
+    required_artifacts = (
+        set(raw_required)
+        if isinstance(raw_required, list)
+        and raw_required
+        and all(isinstance(item, str) and item for item in raw_required)
+        else set()
     )
+    persisted_stages = (
+        set(raw_persisted)
+        if isinstance(raw_persisted, list)
+        and all(isinstance(item, str) and item for item in raw_persisted)
+        else set()
+    )
+    if (
+        not isinstance(details, dict)
+        or details.get("pipeline_complete") is not True
+        or not isinstance(outcome, dict)
+        or outcome.get("status") != "complete"
+        or outcome.get("units_completed") is not True
+        or not required_artifacts
+        or not required_artifacts.issubset(persisted_stages)
+    ):
+        raise ValueError(
+            "ProcessingRun is operationally incomplete and cannot enter Book readiness"
+        )
 
 
 def _eligible_units(units: list[LearningUnit]) -> tuple[list[LearningUnit], bool]:
@@ -203,175 +113,243 @@ def _is_content_bearing(unit: LearningUnit) -> bool:
     )
 
 
-def _duplicate_issues(
-    unit_ids: list[UUID],
-    code: IntegrityCode,
-    document_id: UUID,
-    lessons: list[BookLesson],
-) -> list[IntegrityIssue]:
-    positions: dict[UUID, list[UUID]] = {}
-    for lesson in lessons:
-        if lesson.unit_id is not None:
-            positions.setdefault(lesson.unit_id, []).append(lesson.id)
-    return [
-        IntegrityIssue(
-            code=code,
-            severity=IntegritySeverity.ERROR,
-            document_id=document_id,
-            unit_id=unit_id,
-            candidate_unit_ids=[unit_id],
-            details={"lesson_ids": [str(lesson_id) for lesson_id in lesson_ids]},
-        )
-        for unit_id, lesson_ids in positions.items()
-        if len(lesson_ids) > 1
-    ]
-
-
-def _duplicate_plan_issues(
-    unit_ids: list[UUID], document_id: UUID, lessons: list[Lesson]
-) -> list[IntegrityIssue]:
-    counts = Counter(unit_ids)
-    lesson_by_unit: dict[UUID, list[UUID]] = {}
-    for lesson in lessons:
-        lesson_by_unit.setdefault(lesson.unit_id, []).append(lesson.id)
-    return [
-        IntegrityIssue(
-            code=IntegrityCode.DUPLICATE_PLAN_UNIT_MAPPING,
-            severity=IntegritySeverity.ERROR,
-            document_id=document_id,
-            unit_id=unit_id,
-            candidate_unit_ids=[unit_id],
-            details={"lesson_ids": [str(value) for value in lesson_by_unit[unit_id]]},
-        )
-        for unit_id, count in counts.items()
-        if count > 1
-    ]
-
-
-def _append_mapping_metadata_issues(
-    issues: list[IntegrityIssue], lesson: BookLesson, document_id: UUID
-) -> None:
-    metadata = lesson.metadata or {}
-    method = str(metadata.get("mapping_method", "")).lower()
-    if method in {"order", "order_fallback", "fallback"}:
-        issues.append(
-            IntegrityIssue(
-                code=IntegrityCode.ORDER_BASED_FALLBACK,
-                severity=IntegritySeverity.WARNING,
-                document_id=document_id,
-                unit_id=lesson.unit_id,
-                book_lesson_id=lesson.id,
-                details={"mapping_method": method},
-            )
-        )
-
-    candidates = metadata.get("mapping_candidates")
-    if isinstance(candidates, list) and len(candidates) > 1:
-        candidate_ids = _uuid_list(candidates)
-        issues.append(
-            IntegrityIssue(
-                code=IntegrityCode.AMBIGUOUS_UNIT_MAPPING,
-                severity=IntegritySeverity.ERROR,
-                document_id=document_id,
-                unit_id=lesson.unit_id,
-                book_lesson_id=lesson.id,
-                candidate_unit_ids=candidate_ids,
-                details={"mapping_method": method or "unspecified"},
-            )
-        )
-    elif str(metadata.get("mapping_status", "")).lower() in {"ambiguous", "unresolved"}:
-        issues.append(
-            IntegrityIssue(
-                code=IntegrityCode.AMBIGUOUS_UNIT_MAPPING,
-                severity=IntegritySeverity.ERROR,
-                document_id=document_id,
-                unit_id=lesson.unit_id,
-                book_lesson_id=lesson.id,
-                details={"mapping_status": metadata.get("mapping_status")},
-            )
-        )
-
-
-def _uuid_list(values: list[Any]) -> list[UUID]:
-    result: list[UUID] = []
-    for value in values:
-        try:
-            result.append(UUID(str(value)))
-        except (ValueError, AttributeError, TypeError):
-            continue
-    return result
-
-
 async def validate_and_record_book_study_plan(
     session: AsyncSession,
-    book: CanonicalBook,
+    revision: BookRevision,
     units: list[LearningUnit],
     *,
     source_label: str,
     source_full: str | None = None,
     source_type: str | None = None,
     document_process_id: UUID | None = None,
-) -> tuple[CanonicalBook, BookStudyPlanIntegrity | None]:
-    """Validate a Book against its persisted plan and record readiness.
+    processing_run_id: UUID | None = None,
+    enqueue_agent: bool = True,
+) -> BookReadinessAssessment:
+    """Persist/reuse an immutable Book revision and exact readiness assessment.
 
-    Integrity errors are retained as durable diagnostics and do not discard the
-    generated Book. The caller still owns the transaction and must commit it.
-    Every invocation emits a structured application log and a pipeline event.
+    StudyPlan versions and their unit-set digests are assessment inputs, not
+    Book fingerprint inputs. The same Book fingerprint can therefore reuse its
+    revision while a changed StudyPlan creates a new assessment. Every write
+    remains in the caller-owned transaction.
     """
-    from learning_platform.infrastructure.persistence.repositories import (
-        book_studyplan_integrity as integrity_repository,
+    from sqlalchemy import select
+
+    from learning_platform.infrastructure.persistence.models.book_readiness_assessment import (
+        BookReadinessAssessmentRow,
+    )
+    from learning_platform.infrastructure.persistence.models.processing_run import (
+        CanonicalSourceSnapshotRow,
+        DocumentProcessingRunRow,
+    )
+    from learning_platform.infrastructure.persistence.repositories.agent_process import (
+        AgentProcessRepository,
+    )
+    from learning_platform.infrastructure.persistence.repositories.book import BookRepository
+    from learning_platform.infrastructure.persistence.repositories.book_readiness_assessment import (
+        BookReadinessAssessmentRepository,
+    )
+    from learning_platform.infrastructure.persistence.repositories.processing_run import (
+        ProcessingRunRepository,
     )
     from learning_platform.infrastructure.persistence.repositories.sequence import (
         StudyPlanRepository,
     )
+    from learning_platform.models.book import AssemblyStatus
     from learning_platform.services.pipeline_run import PipelineRunRecorder
 
-    database_session = all(
-        hasattr(session, attribute) for attribute in ("add", "execute", "flush")
+    document_id = revision.manifest.source_document_id
+    plan_repository = StudyPlanRepository(session)
+    assessment_repository = BookReadinessAssessmentRepository(session)
+    if processing_run_id is None:
+        plan = await plan_repository.find_current_for_assessment(document_id)
+        artifact = None
+    else:
+        artifact = await assessment_repository.find_run_artifact(processing_run_id)
+        run = await session.get(DocumentProcessingRunRow, processing_run_id)
+        snapshot = (
+            await session.get(CanonicalSourceSnapshotRow, artifact.canonical_source_snapshot_id)
+            if artifact is not None
+            else None
+        )
+        if (
+            artifact is None
+            or run is None
+            or run.document_id != document_id
+            or artifact.document_id != document_id
+            or snapshot is None
+            or snapshot.processing_run_id != processing_run_id
+            or snapshot.document_id != document_id
+            or snapshot.source_digest != _canonical_snapshot_digest(snapshot)
+            or _snapshot_raw_source_digest(snapshot) != revision.manifest.source_digest.lower()
+            or snapshot.source_archive_id != revision.manifest.source_archive_id
+        ):
+            raise ValueError(
+                "Book readiness requires the explicit ProcessingRun's intact staged source "
+                "artifact with matching raw-source and archive provenance"
+            )
+        require_complete_pipeline_run(run)
+        selected_book_fields = (artifact.book_id, artifact.book_revision_id)
+        if (selected_book_fields[0] is None) != (selected_book_fields[1] is None):
+            raise ValueError("Staged run artifact has an incomplete Book selection")
+        if selected_book_fields == (None, None):
+            if run.status not in {"queued", "running"}:
+                raise ValueError(
+                    "Only queued/running ProcessingRuns can seal an unselected artifact"
+                )
+            already_assessed = await session.scalar(
+                select(BookReadinessAssessmentRow.id)
+                .where(BookReadinessAssessmentRow.processing_run_id == processing_run_id)
+                .limit(1)
+            )
+            if already_assessed is not None:
+                raise ValueError(
+                    "A ProcessingRun artifact cannot change after readiness assessment"
+                )
+        plan = (
+            await plan_repository.find_by_version(artifact.study_plan_version_id)
+            if artifact.study_plan_version_id is not None
+            else None
+        )
+        if artifact.study_plan_version_id is not None and plan is None:
+            raise ValueError("ProcessingRun artifact references a missing StudyPlan version")
+        if plan is not None and plan.id != artifact.study_plan_version_id:
+            raise ValueError("Loaded StudyPlan does not match the ProcessingRun artifact")
+    eligible_units, _degraded = _eligible_units(units)
+    saved_revision = await BookRepository(session).save_revision(revision)
+    if processing_run_id is not None:
+        if artifact is None:
+            raise ValueError("ProcessingRun artifact disappeared before readiness assessment")
+        await assessment_repository.seal_candidate_artifact(
+            processing_run_id,
+            document_id=document_id,
+            book_id=saved_revision.book_id,
+            book_revision_id=saved_revision.id,
+            study_plan_version_id=artifact.study_plan_version_id,
+        )
+    study_plan_version_id = plan.id if plan is not None else None
+    study_plan_unit_ids = [lesson.unit_id for lesson in plan.lessons] if plan is not None else None
+    unit_set_digest = study_plan_unit_set_digest(study_plan_version_id, study_plan_unit_ids)
+    assessment = await assessment_repository.find_by_key(
+        processing_run_id,
+        saved_revision.id,
+        study_plan_version_id,
+        unit_set_digest,
+        BOOK_READINESS_RULES_VERSION,
     )
-    plan = (
-        await StudyPlanRepository(session).find_by_document(book.document_id)
-        if database_session
+    if assessment is None:
+        assessment = validate_book_revision_readiness(
+            saved_revision,
+            processing_run_id=processing_run_id,
+            study_plan_version_id=study_plan_version_id,
+            study_plan_unit_ids=study_plan_unit_ids,
+            eligible_learning_unit_ids=[unit.id for unit in eligible_units],
+            assembly_status=AssemblyStatus.ASSEMBLED,
+            rules_version=BOOK_READINESS_RULES_VERSION,
+        )
+        assessment = await assessment_repository.save_assessment(assessment)
+
+    ready = assessment.authorization_eligible
+    run_won_publication = False
+    if processing_run_id is not None:
+        final_artifact = await assessment_repository.find_run_artifact(processing_run_id)
+        if (
+            final_artifact is None
+            or final_artifact.document_id != document_id
+            or final_artifact.book_id != saved_revision.book_id
+            or final_artifact.book_revision_id != saved_revision.id
+            or final_artifact.study_plan_version_id != study_plan_version_id
+            or assessment.processing_run_id != processing_run_id
+            or assessment.book_revision_id != final_artifact.book_revision_id
+            or assessment.study_plan_version_id != final_artifact.study_plan_version_id
+        ):
+            raise ValueError(
+                "ProcessingRun publication requires a complete exact artifact and assessment tuple"
+            )
+
+        run_repository = ProcessingRunRepository(session)
+        run = await run_repository.find_run(processing_run_id)
+        if run is None or run.document_id != document_id:
+            raise ValueError("ProcessingRun is missing or belongs to a different document")
+        if run.status == "queued":
+            await run_repository.transition_run(processing_run_id, "running")
+            run.status = "running"
+        if run.status == "running":
+            await run_repository.transition_run(processing_run_id, "completed")
+            run.status = "completed"
+        if run.status == "completed":
+            published = await run_repository.publish_run(document_id, processing_run_id)
+            pointer = await run_repository.find_current_pointer(document_id)
+            run_won_publication = (
+                published
+                and pointer is not None
+                and pointer.processing_run_id == processing_run_id
+            )
+        elif run.status == "published":
+            pointer = await run_repository.find_current_pointer(document_id)
+            run_won_publication = (
+                pointer is not None and pointer.processing_run_id == processing_run_id
+            )
+
+        if run_won_publication:
+            await BookRepository(session).mark_current_revision_for_run(processing_run_id)
+
+    current_artifact = (
+        await assessment_repository.find_current_run_artifact(document_id)
+        if run_won_publication
         else None
     )
-    result = validate_book_study_plan(book, plan, units) if plan is not None else None
-    if database_session:
-        await integrity_repository.BookStudyPlanIntegrityRepository(session).save_result(
-            book.document_id, result
+    current_run_matches_assessment = (
+        run_won_publication
+        and current_artifact is not None
+        and (
+            current_artifact.processing_run_id == assessment.processing_run_id
+            and current_artifact.book_revision_id == assessment.book_revision_id
+            and current_artifact.study_plan_version_id == assessment.study_plan_version_id
         )
-
-    if result is None:
-        payload: dict[str, Any] = {
-            "status": "unavailable",
-            "ready": False,
-            "valid": False,
-            "issues": [{"code": "STUDY_PLAN_UNAVAILABLE"}],
-        }
-    else:
-        payload = {
-            "status": "ready" if result.valid else "blocked",
-            "ready": result.valid,
-            **result.model_dump(mode="json"),
-        }
-
-    book = book.model_copy(update={"metadata": {**book.metadata, "study_plan_integrity": payload}})
-    log_payload = json.dumps(payload, sort_keys=True, separators=(",", ":"))
-    log_method = _LOG.info if result is not None and result.valid else _LOG.warning
-    log_method(
-        "Book/Study Plan integrity status document_id=%s status=%s payload=%s",
-        book.document_id,
-        payload["status"],
-        log_payload,
     )
-    if database_session:
-        await PipelineRunRecorder().record_book_event(
-            session,
-            source_label=source_label,
-            source_full=source_full,
-            source_type=source_type,
+    payload = {
+        "book_revision_id": str(saved_revision.id),
+        "processing_run_id": str(assessment.processing_run_id)
+        if assessment.processing_run_id is not None
+        else None,
+        "study_plan_version_id": (
+            str(assessment.study_plan_version_id)
+            if assessment.study_plan_version_id is not None
+            else None
+        ),
+        "readiness_assessment_id": str(assessment.id),
+        "unit_set_digest": assessment.unit_set_digest,
+        "learning_readiness": assessment.readiness.learning_readiness.value,
+        "validation_report": assessment.validation_report.model_dump(mode="json"),
+        "readiness_diagnostics": [
+            diagnostic.model_dump(mode="json") for diagnostic in assessment.readiness.diagnostics
+        ],
+    }
+    log_payload = json.dumps(payload, sort_keys=True, separators=(",", ":"))
+    (_LOG.info if ready else _LOG.warning)(
+        "Book readiness assessment document_id=%s revision_id=%s assessment_id=%s status=%s",
+        document_id,
+        saved_revision.id,
+        assessment.id,
+        assessment.readiness.learning_readiness.value,
+    )
+    await PipelineRunRecorder().record_book_event(
+        session,
+        source_label=source_label,
+        source_full=source_full,
+        source_type=source_type,
+        document_process_id=document_process_id,
+        success=ready,
+        output=log_payload,
+        stage="book_integrity",
+    )
+    if ready and current_run_matches_assessment and enqueue_agent:
+        await AgentProcessRepository(session).create_entry(
+            document_id,
+            processing_run_id=assessment.processing_run_id,
+            book_revision_id=saved_revision.id,
+            study_plan_version_id=assessment.study_plan_version_id,
+            readiness_assessment_id=assessment.id,
             document_process_id=document_process_id,
-            success=bool(payload["ready"]),
-            output=log_payload,
-            stage="book_integrity",
         )
-    return book, result
+    return assessment

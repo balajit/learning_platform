@@ -26,35 +26,107 @@ from learning_platform.models.agent_pipeline import (
     SummaryItem,
 )
 from learning_platform.models.book import (
-    BookChapter,
-    BookLesson,
-    BookPage,
-    CanonicalBook,
-    TextItem,
+    BookContentBlock,
+    BookContentReference,
+    BookLearningUnitMapping,
+    BookRevision,
+    BookRevisionManifest,
+    BookSourceDisposition,
+    BookStructureNode,
+    BookStructureType,
+    BookValidationReport,
+    LearningMappingEvidence,
+    LearningMappingMethod,
+    LearningMappingStatus,
+    Paragraph,
+    SourceDispositionType,
 )
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
 
-def _make_book(num_lessons: int = 2) -> CanonicalBook:
+def _make_revision(num_nodes: int = 1) -> BookRevision:
     doc_id = uuid4()
-    lessons = [
-        BookLesson(
+    revision_id = uuid4()
+    source_ids = [uuid4() for _ in range(num_nodes)]
+    content_blocks = [
+        BookContentBlock(
+            stable_key=f"content/{index}",
+            payload=Paragraph(text={"runs": [{"text": f"Content for node {index}."}]}),
+            source_node_ids=[source_id],
+        )
+        for index, source_id in enumerate(source_ids)
+    ]
+    nodes = [
+        BookStructureNode(
             id=uuid4(),
-            title=f"Lesson {i}",
-            order=i,
-            pages=[
-                BookPage(
-                    id=uuid4(),
-                    page_number=i,
-                    items=[TextItem(content=f"Content for lesson {i}.")],
-                )
+            stable_key=f"book/node-{index}",
+            type=BookStructureType.SECTION,
+            title=f"Node {index}",
+            order=index,
+            content_references=[
+                BookContentReference(content_block_key=f"content/{index}", order=0)
             ],
         )
-        for i in range(num_lessons)
+        for index in range(num_nodes)
     ]
-    chapter = BookChapter(id=uuid4(), title="Chapter 1", order=0, lessons=lessons)
-    return CanonicalBook(id=uuid4(), document_id=doc_id, chapters=[chapter])
+    root = BookStructureNode(
+        id=uuid4(),
+        stable_key="book/root",
+        type=BookStructureType.BOOK,
+        title="Book",
+        order=0,
+        children=nodes,
+        source_node_ids=source_ids,
+    )
+    report_id = uuid4()
+    eligible_ids = [uuid4() for _ in range(num_nodes)]
+    manifest = BookRevisionManifest(
+        source_document_id=doc_id,
+        source_digest="a" * 64,
+        source_archive_id="archive",
+        canonical_source_node_ids=source_ids,
+        domain_schema_version="1",
+        structural_analyzer_version="1",
+        assembler_version="1",
+        mapping_version="1",
+        normalization_version="1",
+        content_transformation_version="1",
+        configuration_digest="b" * 64,
+        revision_fingerprint="c" * 64,
+        learning_unit_mapping_digest="d" * 64,
+        eligible_learning_unit_ids=eligible_ids,
+        validation_report_id=report_id,
+    )
+    return BookRevision(
+        id=revision_id,
+        book_id=uuid4(),
+        revision_number=1,
+        revision_fingerprint="c" * 64,
+        manifest=manifest,
+        validation_report=BookValidationReport(id=report_id),
+        is_current=True,
+        root=root,
+        content_blocks=content_blocks,
+        source_dispositions=[
+            BookSourceDisposition(
+                source_node_id=source_id,
+                disposition=SourceDispositionType.INCLUDED,
+                owning_structure_keys=[root.stable_key],
+            )
+            for source_id in source_ids
+        ],
+        learning_unit_mappings=[
+            BookLearningUnitMapping(
+                learning_unit_id=unit_id,
+                structural_node_key=nodes[index].stable_key,
+                method=LearningMappingMethod.STRUCTURAL_EVIDENCE,
+                evidence=[LearningMappingEvidence(kind="heading", reference=f"source:{index}")],
+                status=LearningMappingStatus.SUPPORTED,
+            )
+            for index, unit_id in enumerate(eligible_ids)
+        ],
+    )
 
 
 def _make_session_mock() -> MagicMock:
@@ -64,9 +136,33 @@ def _make_session_mock() -> MagicMock:
     execute_result.scalars.return_value.first.return_value = None
     session.execute = AsyncMock(return_value=execute_result)
     session.flush = AsyncMock()
+    session.merge = AsyncMock(side_effect=lambda row: row)
     session.add = MagicMock()
     session.add_all = MagicMock()
     return session
+
+
+def test_curator_only_selects_manifest_eligible_and_evidence_supported_nodes() -> None:
+    from learning_platform.agents.curator.orchestrator import CuratorAgent
+
+    revision = _make_revision(num_nodes=2)
+    inferred_mapping = revision.learning_unit_mappings[1].model_copy(
+        update={"status": LearningMappingStatus.INFERRED}
+    )
+    unlisted_mapping = revision.learning_unit_mappings[1].model_copy(
+        update={"learning_unit_id": uuid4()}
+    )
+    revision = revision.model_copy(
+        update={
+            "learning_unit_mappings": [
+                revision.learning_unit_mappings[0],
+                inferred_mapping,
+                unlisted_mapping,
+            ]
+        }
+    )
+
+    assert [node.stable_key for node in CuratorAgent._eligible_nodes(revision)] == ["book/node-0"]
 
 
 # ── AgentPipeline ─────────────────────────────────────────────────────────────
@@ -74,49 +170,66 @@ def _make_session_mock() -> MagicMock:
 
 class TestAgentPipeline:
     @pytest.mark.asyncio
-    async def test_run_raises_if_book_not_found(self) -> None:
+    async def test_run_loads_the_exact_pinned_revision_and_passes_it_to_curator(self) -> None:
         from learning_platform.pipeline.agent_pipeline import AgentPipeline
 
+        revision = _make_revision()
+        document_id = revision.manifest.source_document_id
+        study_plan_version_id = uuid4()
+        readiness_assessment_id = uuid4()
+        agent_process_id, processing_run_id = uuid4(), uuid4()
         session = MagicMock()
+        session.info = {}
         pipeline = AgentPipeline(session)
-        pipeline._book_repo = MagicMock()
-        pipeline._book_repo.find_by_document = AsyncMock(return_value=None)
-
-        with pytest.raises(ValueError, match="No CanonicalBook found"):
-            await pipeline.run(uuid4(), agent_process_id=1)
-
-    @pytest.mark.asyncio
-    async def test_run_happy_path_calls_curator(self) -> None:
-        from learning_platform.pipeline.agent_pipeline import AgentPipeline
-
-        doc_id = uuid4()
-        book = _make_book(num_lessons=1)
-        book = book.model_copy(update={"document_id": doc_id})
-
-        session = MagicMock()
-        pipeline = AgentPipeline(session)
-        pipeline._book_repo = MagicMock()
-        pipeline._book_repo.find_by_document = AsyncMock(return_value=book)
-
-        lesson_id = book.chapters[0].lessons[0].id
+        assessment = MagicMock()
+        assessment.processing_run_id = processing_run_id
+        process = MagicMock(
+            document_id=document_id,
+            book_revision_id=revision.id,
+            processing_run_id=processing_run_id,
+        )
+        pipeline._agent_process_repo.find_by_id = AsyncMock(return_value=process)
+        pipeline._agent_process_repo.require_ready_current_assessment = AsyncMock(
+            return_value=(revision, assessment)
+        )
         fake_result = AgentPipelineResult(
-            document_id=doc_id,
-            keywords=[KeywordItem(lesson_id=lesson_id, term="T", definition="D")],
+            document_id=document_id,
+            keywords=[
+                KeywordItem(
+                    book_revision_id=revision.id,
+                    book_structure_node_key=revision.root.children[0].stable_key,
+                    term="T",
+                    definition="D",
+                )
+            ],
         )
         pipeline._curator = MagicMock()
         pipeline._curator.run_pipeline = AsyncMock(return_value=fake_result)
 
-        result = await pipeline.run(doc_id, agent_process_id=42)
+        result = await pipeline.run(
+            document_id,
+            revision.id,
+            study_plan_version_id,
+            readiness_assessment_id,
+            agent_process_id=agent_process_id,
+        )
 
-        assert result.document_id == doc_id
+        assert result.document_id == document_id
         assert len(result.keywords) == 1
-        # Curator called with book, document_id, agent_process_id, session
+        pipeline._agent_process_repo.require_ready_current_assessment.assert_awaited_once_with(
+            document_id,
+            revision.id,
+            study_plan_version_id,
+            readiness_assessment_id,
+            processing_run_id=processing_run_id,
+        )
         pipeline._curator.run_pipeline.assert_awaited_once_with(
-            book=book,
-            document_id=doc_id,
-            agent_process_id=42,
+            revision=revision,
+            document_id=document_id,
+            agent_process_id=agent_process_id,
             session=session,
         )
+        assert session.info == {}
 
 
 # ── CuratorAgent orchestrator ─────────────────────────────────────────────────
@@ -133,24 +246,52 @@ class TestCuratorAgentOrchestrator:
             AgentLessonProgressRepository,
         )
 
-        book = _make_book(num_lessons=1)
-        lesson_id = book.chapters[0].lessons[0].id
-        doc_id = book.document_id
+        revision = _make_revision()
+        node = revision.root.children[0]
+        doc_id = revision.manifest.source_document_id
+        process_id = uuid4()
 
         agent = CuratorAgent()
         session = _make_session_mock()
 
-        kw = [KeywordItem(lesson_id=lesson_id, term="X", definition="Def")]
-        sm = [SummaryItem(lesson_id=lesson_id, content="Sum")]
-        fl = [AgentFlashcard(lesson_id=lesson_id, front="F", back="B")]
+        kw = [
+            KeywordItem(
+                book_revision_id=revision.id,
+                book_structure_node_key=node.stable_key,
+                term="X",
+                definition="Def",
+            )
+        ]
+        sm = [
+            SummaryItem(
+                book_revision_id=revision.id,
+                book_structure_node_key=node.stable_key,
+                content="Sum",
+            )
+        ]
+        fl = [
+            AgentFlashcard(
+                book_revision_id=revision.id,
+                book_structure_node_key=node.stable_key,
+                front="F",
+                back="B",
+            )
+        ]
         qz = [
             QuizQuestion(
-                lesson_id=lesson_id, question="Q?", choices=["a", "b", "c", "d"], correct_index=0
+                book_revision_id=revision.id,
+                book_structure_node_key=node.stable_key,
+                question="Q?",
+                choices=["a", "b", "c", "d"],
+                correct_index=0,
             )
         ]
         pr = [
             PracticeQuestion(
-                lesson_id=lesson_id, question="P?", choices=["a", "b", "c", "d"], correct_index=1
+                lesson_id=node.id,
+                question="P?",
+                choices=["a", "b", "c", "d"],
+                correct_index=1,
             )
         ]
 
@@ -190,9 +331,9 @@ class TestCuratorAgentOrchestrator:
             ),
         ):
             result = await agent.run_pipeline(
-                book=book,
+                revision=revision,
                 document_id=doc_id,
-                agent_process_id=1,
+                agent_process_id=process_id,
                 session=session,
             )
 
@@ -202,10 +343,19 @@ class TestCuratorAgentOrchestrator:
         assert result.flashcards == fl
         assert result.quiz_questions == qz
         assert result.practice_questions == pr
+        for sub_agent in (
+            agent._keywords_agent,
+            agent._summaries_agent,
+            agent._flashcards_agent,
+            agent._quizzes_agent,
+            agent._practice_agent,
+        ):
+            assert sub_agent.run.await_args.kwargs["book_revision_id"] == revision.id
+            assert sub_agent.run.await_args.kwargs["book_structure_node_key"] == node.stable_key
 
     @pytest.mark.asyncio
-    async def test_run_pipeline_marks_lesson_failed_on_sub_agent_error(self) -> None:
-        """When a sub-agent raises, the lesson is marked failed and pipeline raises partial failure."""
+    async def test_run_pipeline_marks_node_failed_on_sub_agent_error(self) -> None:
+        """When a sub-agent raises, the mapped node is marked failed."""
         from learning_platform.agents.curator.orchestrator import CuratorAgent
         from learning_platform.infrastructure.persistence.repositories.agent_lesson_completions import (
             AgentLessonCompletionRepository,
@@ -215,7 +365,7 @@ class TestCuratorAgentOrchestrator:
         )
         from learning_platform.pipeline.agent_pipeline import AgentPipelinePartialFailureError
 
-        book = _make_book(num_lessons=1)
+        revision = _make_revision()
         agent = CuratorAgent()
         session = _make_session_mock()
 
@@ -243,8 +393,8 @@ class TestCuratorAgentOrchestrator:
             pytest.raises(AgentPipelinePartialFailureError),
         ):
             await agent.run_pipeline(
-                book=book,
-                document_id=book.document_id,
+                revision=revision,
+                document_id=revision.manifest.source_document_id,
                 agent_process_id=1,
                 session=session,
             )
@@ -266,20 +416,23 @@ class TestQuizzesAgent:
     def test_valid_mcq_parsed_correctly(self) -> None:
         from learning_platform.agents.curator.sub_agents.quizzes import _validate_question
 
-        lesson_id = uuid4()
+        revision_id = uuid4()
+        node_key = "book/node"
         entry = {
             "question": "What is an atom?",
             "choices": ["A fruit", "Smallest unit", "A planet", "A wave"],
             "correct_index": 1,
             "explanation": "Atoms are the smallest units of matter.",
         }
-        q = _validate_question(entry, lesson_id)
+        q = _validate_question(entry, revision_id, node_key)
 
         assert q is not None
         assert q.question == "What is an atom?"
         assert len(q.choices) == 4
         assert q.correct_index == 1
         assert q.explanation == "Atoms are the smallest units of matter."
+        assert q.book_revision_id == revision_id
+        assert q.book_structure_node_key == node_key
 
     def test_invalid_correct_index_clamped_to_zero(self) -> None:
         from learning_platform.agents.curator.sub_agents.quizzes import _validate_question
@@ -289,7 +442,7 @@ class TestQuizzesAgent:
             "choices": ["A", "B", "C", "D"],
             "correct_index": 99,
         }
-        q = _validate_question(entry, uuid4())
+        q = _validate_question(entry, uuid4(), "book/node")
         assert q is not None
         assert q.correct_index == 0
 
@@ -297,14 +450,14 @@ class TestQuizzesAgent:
         from learning_platform.agents.curator.sub_agents.quizzes import _validate_question
 
         entry = {"choices": ["A", "B"], "correct_index": 0}
-        result = _validate_question(entry, uuid4())
+        result = _validate_question(entry, uuid4(), "book/node")
         assert result is None
 
     def test_too_few_choices_returns_none(self) -> None:
         from learning_platform.agents.curator.sub_agents.quizzes import _validate_question
 
         entry = {"question": "Q?", "choices": ["Only one"], "correct_index": 0}
-        result = _validate_question(entry, uuid4())
+        result = _validate_question(entry, uuid4(), "book/node")
         assert result is None
 
 
@@ -319,15 +472,42 @@ class TestAgentPipelineOutputRepository:
         )
 
         session = MagicMock()
+        process_id, document_id, processing_run_id = uuid4(), uuid4(), uuid4()
+        session.info = {
+            "learning_platform.agent_execution_scope": {
+                "agent_process_id": process_id,
+                "processing_run_id": processing_run_id,
+                "book_revision_id": uuid4(),
+                "document_id": document_id,
+            }
+        }
+        revision_id = session.info["learning_platform.agent_execution_scope"][
+            "book_revision_id"
+        ]
+        session.execute = AsyncMock(return_value=MagicMock())
+        session.execute.return_value.scalars.return_value.all.return_value = []
         session.flush = AsyncMock()
-        repo = AgentPipelineOutputRepository(session)
+        repo = AgentPipelineOutputRepository(session, process_id)
 
-        lesson_id = uuid4()
-        items = [KeywordItem(lesson_id=lesson_id, term="T", definition="D")]
-        await repo.save_keywords("doc-1", items)
+        node_key = "book/node"
+        items = [
+            KeywordItem(
+                book_revision_id=revision_id,
+                book_structure_node_key=node_key,
+                term="T",
+                definition="D",
+            )
+        ]
+        await repo.save_keywords(document_id, revision_id, node_key, items)
 
         session.add_all.assert_called_once()
         session.flush.assert_awaited_once()
+        row = session.add_all.call_args.args[0][0]
+        assert row.book_revision_id == revision_id
+        assert row.book_structure_node_key == node_key
+        assert row.agent_process_id == process_id
+        assert row.processing_run_id == processing_run_id
+        assert not hasattr(row, "lesson_id")
 
     @pytest.mark.asyncio
     async def test_save_empty_list_is_noop(self) -> None:
@@ -336,8 +516,8 @@ class TestAgentPipelineOutputRepository:
         )
 
         session = MagicMock()
-        repo = AgentPipelineOutputRepository(session)
-        await repo.save_keywords("doc-1", [])
+        repo = AgentPipelineOutputRepository(session, uuid4())
+        await repo.save_keywords(uuid4(), uuid4(), "book/node", [])
         session.add_all.assert_not_called()
 
     @pytest.mark.asyncio
@@ -350,22 +530,39 @@ class TestAgentPipelineOutputRepository:
         )
 
         session = MagicMock()
+        process_id, document_id, processing_run_id = uuid4(), uuid4(), uuid4()
+        revision_id = uuid4()
+        session.info = {
+            "learning_platform.agent_execution_scope": {
+                "agent_process_id": process_id,
+                "processing_run_id": processing_run_id,
+                "book_revision_id": revision_id,
+                "document_id": document_id,
+            }
+        }
+        session.execute = AsyncMock(return_value=MagicMock())
+        session.execute.return_value.scalars.return_value.all.return_value = []
         session.flush = AsyncMock()
-        repo = AgentPipelineOutputRepository(session)
+        repo = AgentPipelineOutputRepository(session, process_id)
 
-        lesson_id = uuid4()
+        node_key = "book/node"
         items = [
             QuizQuestion(
-                lesson_id=lesson_id,
+                book_revision_id=revision_id,
+                book_structure_node_key=node_key,
                 question="Q?",
                 choices=["A", "B", "C", "D"],
                 correct_index=0,
             )
         ]
-        await repo.save_quiz_questions("doc-1", items)
+        await repo.save_quiz_questions(document_id, revision_id, node_key, items)
 
         rows = session.add_all.call_args[0][0]
         assert len(rows) == 1
         row = rows[0]
         assert isinstance(row, QuizQuestionRow)
         assert json.loads(row.choices) == ["A", "B", "C", "D"]
+        assert row.book_revision_id == revision_id
+        assert row.book_structure_node_key == node_key
+        assert row.agent_process_id == process_id
+        assert row.processing_run_id == processing_run_id

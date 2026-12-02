@@ -17,8 +17,8 @@ import logging
 import platform
 import sys
 from pathlib import Path
-from types import SimpleNamespace
 from typing import TYPE_CHECKING
+from uuid import UUID, uuid4
 
 from learning_platform.pipeline.document.completeness import verify_completeness
 from learning_platform.pipeline.document.emit import emit_nodes
@@ -34,8 +34,6 @@ from learning_platform.pipeline.document.extraction.models import (
 )
 
 if TYPE_CHECKING:
-    from uuid import UUID
-
     from learning_platform.pipeline.document.extraction import ExtractionArchive
     from learning_platform.pipeline.document.models import PageLayout
 
@@ -61,6 +59,34 @@ def _json_reference_counts(value: object) -> tuple[int, int]:
 
 def _archive_path(source_path: str, archive_id: str) -> Path:
     return Path(f"{source_path}.extraction-archive-{archive_id}")
+
+
+def _require_persisted_extraction_archive(
+    source_path: str,
+    extraction: object | None,
+    *,
+    expected_archive_id: str | None = None,
+) -> str:
+    """Return only an archive ID backed by the exact persisted archive file."""
+    archive_id = getattr(extraction, "archive_id", None)
+    manifest_id = getattr(extraction, "manifest_id", None)
+    if not isinstance(archive_id, str) or not archive_id.strip():
+        raise ValueError("Pagewise attach requires a real ExtractionBinding.archive_id")
+    if expected_archive_id is not None and archive_id != expected_archive_id:
+        raise ValueError("ExtractionBinding.archive_id does not match the extracted archive")
+    if not isinstance(manifest_id, str) or not manifest_id.strip():
+        raise ValueError("Pagewise attach requires a real ExtractionBinding.manifest_id")
+
+    archive_path = _archive_path(source_path, archive_id)
+    try:
+        archive = load_extraction_archive(archive_path)
+    except Exception as exc:  # noqa: BLE001 — no persisted/reusable archive means no candidate
+        raise ValueError(
+            "Pagewise attach requires a persisted, reusable ExtractionArchive"
+        ) from exc
+    if archive.archive_id != archive_id or archive.manifest_id != manifest_id:
+        raise ValueError("Persisted ExtractionArchive does not match its ExtractionBinding")
+    return archive_id
 
 
 def _source_digest(source_path: str) -> tuple[str | None, int | None]:
@@ -567,6 +593,231 @@ async def _agents_requested(session: object, process_id: UUID) -> bool:
         return False
 
 
+def _canonical_node_ids(nodes: list[object]) -> set[UUID]:
+    result: set[UUID] = set()
+    stack = list(nodes)
+    while stack:
+        node = stack.pop()
+        node_id = getattr(node, "id", None)
+        if isinstance(node_id, UUID):
+            result.add(node_id)
+        stack.extend(getattr(node, "children", ()) or ())
+    return result
+
+
+async def _stage_pagewise_run(
+    session: object,
+    process_id: UUID,
+    document_id: UUID,
+    document: object,
+    units: list[object],
+    *,
+    source_archive_id: str | None = None,
+    image_path: str | None = None,
+    image_nodes: list[dict] | None = None,
+) -> tuple[UUID, object, object, list[object], object]:
+    """Append exact source, image, unit, graph, and plan outputs for one process run."""
+    from learning_platform.infrastructure.persistence.repositories.annotation import (
+        AnnotationRepository,
+    )
+    from learning_platform.infrastructure.persistence.repositories.concept import ConceptRepository
+    from learning_platform.infrastructure.persistence.repositories.document import (
+        DocumentRepository,
+    )
+    from learning_platform.infrastructure.persistence.repositories.document_process import (
+        DocumentProcessRepository,
+    )
+    from learning_platform.infrastructure.persistence.repositories.knowledge_graph import (
+        KnowledgeGraphRepository,
+    )
+    from learning_platform.infrastructure.persistence.repositories.learning_unit import (
+        LearningUnitRepository,
+    )
+    from learning_platform.infrastructure.persistence.repositories.processing_run import (
+        ProcessingRunRepository,
+    )
+    from learning_platform.infrastructure.persistence.repositories.sequence import (
+        StudyPlanRepository,
+    )
+    from learning_platform.models.concept import ConceptMap
+    from learning_platform.models.learning_unit import LearningUnitVersion, SourceNodeEvidence
+    from learning_platform.pipeline.document.units import teachable_units
+    from learning_platform.services.learning_unit_lineage import resolve_learning_unit_lineage
+    from learning_platform.stages.graph_builder.graph import NetworkxGraphBuilder
+    from learning_platform.stages.sequence_builder.sequencer import TopologicalSequenceBuilder
+
+    candidate_graph = NetworkxGraphBuilder().build(teachable_units(units), ConceptMap())
+    candidate_plan = TopologicalSequenceBuilder().build(candidate_graph)
+    if not candidate_plan.lessons:
+        raise ValueError("Pagewise LearningUnits produced no StudyPlan lessons")
+
+    process = await DocumentProcessRepository(session).find_by_id(process_id)  # type: ignore[arg-type]
+    if process is None or process.document_id != document_id:
+        raise ValueError("DocumentProcessRow does not identify the requested canonical document")
+    if process.abs_path != document.source:
+        raise ValueError("Canonical source does not match the exact DocumentProcessRow")
+    processing_run_id = getattr(process, "processing_run_id", None)
+    if processing_run_id is None:
+        raise ValueError("DocumentProcessRow has no associated ProcessingRun")
+
+    run_repository = ProcessingRunRepository(session)  # type: ignore[arg-type]
+    run = await run_repository.find_run(processing_run_id)
+    if run is None or run.document_id != document_id:
+        raise ValueError("DocumentProcessRow references a missing or foreign ProcessingRun")
+    if run.status not in {"queued", "running"}:
+        raise ValueError(f"Pagewise attach cannot write ProcessingRun in state {run.status}")
+
+    document_repository = DocumentRepository(session)  # type: ignore[arg-type]
+    extraction = getattr(document.metadata, "extraction", None)
+    source_archive_id = _require_persisted_extraction_archive(
+        document.source,
+        extraction,
+        expected_archive_id=source_archive_id,
+    )
+    snapshot = await document_repository.stage_source_snapshot(
+        document_id,
+        processing_run_id,
+        document,
+        source_archive_id=source_archive_id,
+    )
+    if image_path is not None and image_nodes:
+        from types import SimpleNamespace
+
+        from learning_platform.pipeline.pagewise.images import persist_figure_images
+
+        await persist_figure_images(
+            session,
+            document_id,
+            image_path,
+            [SimpleNamespace(nodes_json=image_nodes)],
+            processing_run_id=processing_run_id,
+            source_snapshot_id=snapshot.id,
+        )
+    await run_repository.select_artifact(processing_run_id, snapshot.id)
+
+    unit_repository = LearningUnitRepository(session)  # type: ignore[arg-type]
+    current_versions = []
+    for unit in units:
+        version_id = unit.version_id or uuid4()
+        current_versions.append(
+            LearningUnitVersion(
+                version_id=version_id,
+                processing_run_id=processing_run_id,
+                unit=unit.model_copy(
+                    update={
+                        "version_id": version_id,
+                        "processing_run_id": processing_run_id,
+                    }
+                ),
+            )
+        )
+    current_run = await run_repository.find_current_run(document_id)
+    previous_versions: list[LearningUnitVersion] = []
+    evidence: dict[UUID, SourceNodeEvidence] = {}
+    if current_run is not None:
+        previous_document = await document_repository.find_document_by_run(
+            document_id, current_run.id
+        )
+        prior_node_ids = _canonical_node_ids(previous_document.nodes)
+        previous_units = await unit_repository.find_by_run(current_run.id)
+        for unit in previous_units:
+            version = LearningUnitVersion(
+                version_id=unit.version_id or unit.id,
+                processing_run_id=current_run.id,
+                unit=unit.model_copy(
+                    update={
+                        "version_id": unit.version_id or unit.id,
+                        "processing_run_id": current_run.id,
+                    }
+                ),
+            )
+            if not set(unit.source_node_ids).issubset(prior_node_ids):
+                raise ValueError(
+                    "Previous LearningUnit evidence is absent from its source snapshot"
+                )
+            previous_versions.append(version)
+            evidence[version.version_id] = SourceNodeEvidence(
+                version_id=version.version_id,
+                canonical_node_ids=tuple(unit.source_node_ids),
+                stable_canonical=bool(unit.source_node_ids),
+            )
+
+    current_node_ids = _canonical_node_ids(document.nodes)
+    for version in current_versions:
+        source_node_ids = version.unit.source_node_ids
+        if not set(source_node_ids).issubset(current_node_ids):
+            raise ValueError("LearningUnit evidence is absent from the staged source snapshot")
+        evidence[version.version_id] = SourceNodeEvidence(
+            version_id=version.version_id,
+            canonical_node_ids=tuple(source_node_ids),
+            stable_canonical=bool(source_node_ids),
+        )
+    resolution = resolve_learning_unit_lineage(
+        previous_versions,
+        current_versions,
+        source_evidence=evidence,
+    )
+    saved_resolution = await unit_repository.save_run_units(
+        resolution.current_versions,
+        document_id,
+        processing_run_id,
+        lineage=resolution.lineage,
+    )
+    saved_units = [version.unit for version in saved_resolution.current_versions]
+
+    # Pagewise has no separate annotation/concept stage. Persist its empty
+    # annotation and concept inventories, then build the real graph and plan
+    # from these exact run-selected unit identities.
+    concepts = ConceptMap()
+    teachable = teachable_units(saved_units)
+    graph = NetworkxGraphBuilder().build(teachable, concepts)
+    plan = TopologicalSequenceBuilder().build(graph)
+    plan.title = document.title
+    if not plan.lessons:
+        raise ValueError("Pagewise LearningUnits produced no StudyPlan lessons")
+    await AnnotationRepository(session).save_all_annotations(  # type: ignore[arg-type]
+        [], document_id, processing_run_id=processing_run_id
+    )
+    await ConceptRepository(session).save_concept_map(  # type: ignore[arg-type]
+        concepts, document_id, processing_run_id=processing_run_id
+    )
+    await KnowledgeGraphRepository(session).save_graph(  # type: ignore[arg-type]
+        graph, document_id, processing_run_id=processing_run_id
+    )
+    await StudyPlanRepository(session).save_plan(  # type: ignore[arg-type]
+        plan, document_id, processing_run_id=processing_run_id
+    )
+
+    details = dict(run.detail_json or {})
+    details["pipeline_complete"] = True
+    details["pipeline_stage_outcome"] = {
+        "status": "complete",
+        "completed_stages": ["pagewise_attach"],
+        "required_artifacts": [
+            "source_snapshot",
+            "learning_units",
+            "annotations",
+            "concepts",
+            "knowledge_graph",
+            "study_plan",
+        ],
+        "units_completed": bool(saved_units),
+        "artifact_outputs_persisted": [
+            "source_snapshot",
+            "learning_units",
+            "annotations",
+            "concepts",
+            "knowledge_graph",
+            "study_plan",
+        ],
+        "published": False,
+    }
+    run.detail_json = details
+    await session.flush()  # type: ignore[union-attr]
+
+    return processing_run_id, snapshot, document, saved_units, process
+
+
 async def attach_book(
     session: object,
     process_id: UUID,
@@ -585,11 +836,13 @@ async def attach_book(
     from learning_platform.infrastructure.persistence.repositories.book import BookRepository
     from learning_platform.infrastructure.persistence.repositories.document_units import (
         DocumentPageRepository,
-        DocumentUnitRepository,
+    )
+    from learning_platform.infrastructure.persistence.repositories.processing_run import (
+        ProcessingRunRepository,
     )
     from learning_platform.models.document import CanonicalDocument
     from learning_platform.pipeline.document.units import stabilize_unit_ids
-    from learning_platform.pipeline.pagewise.images import persist_figure_images
+    from learning_platform.pipeline.pagewise.images import hydrate_figures
     from learning_platform.stages.book_assembler.assembler import BookAssembler
 
     node_dicts = layouts_to_nodes(layouts)
@@ -697,25 +950,6 @@ async def attach_book(
     # so books join back to master lessons and plan checkpoints.
     stabilize_unit_ids(units, document_id)
 
-    # Figure images: render straight from the source PDF by bbox. Page rows
-    # hold layout envelopes, so hydrate via lightweight row stand-ins
-    # carrying the emitted nodes.
-    try:
-        await persist_figure_images(
-            session, document_id, abs_path, [SimpleNamespace(nodes_json=node_dicts)]
-        )
-    except Exception:  # noqa: BLE001 — figures enhance, never block attach
-        _LOG.exception("pipeline figure persist failed; attaching without images")
-
-    # Hydrate image bytes onto the assembled nodes so book ImageItems carry
-    # inline base64 (the UI renders item.data).
-    try:
-        from learning_platform.pipeline.pagewise.images import hydrate_figures
-
-        await hydrate_figures(session, document_id, nodes)
-    except Exception:  # noqa: BLE001 — figures enhance, never block attach
-        _LOG.exception("pipeline figure hydrate failed; attaching without images")
-
     from pathlib import Path as _Path
 
     from learning_platform.models.document import DocumentMetadata
@@ -732,49 +966,68 @@ async def attach_book(
         ),
         nodes=nodes,
     )
-    # The book row FK-references lp_documents: persist the canonical
-    # document first (upsert — reruns replace). Without this, save_book
-    # dies on fk_lp_books_document and attach silently yields 0.
-    from learning_platform.infrastructure.persistence.repositories.document import (
-        DocumentRepository,
+    document = document.model_copy(update={"id": document_id})
+    if not nodes or not units:
+        return 0
+    if _archive is None or extraction_binding is None:
+        raise ValueError("Pagewise attach could not establish an ExtractionArchive")
+    source_archive_id = _require_persisted_extraction_archive(
+        abs_path,
+        extraction_binding,
+        expected_archive_id=_archive.archive_id,
     )
 
-    await DocumentRepository(session).save_document(document, doc_id=document_id)
-    if not nodes:
-        await session.commit()  # type: ignore[union-attr]
-        return 0
-    book = BookAssembler().assemble(units, document)
-    book.document_id = document_id
+    (
+        processing_run_id,
+        _snapshot,
+        revision_document,
+        run_units,
+        process,
+    ) = await _stage_pagewise_run(
+        session,
+        process_id,
+        document_id,
+        document,
+        units,
+        source_archive_id=source_archive_id,
+        image_path=abs_path,
+        image_nodes=node_dicts,
+    )
+    await hydrate_figures(
+        session,
+        document_id,
+        nodes,
+        processing_run_id=processing_run_id,
+    )
+    revision = BookAssembler().assemble(
+        run_units,
+        revision_document,
+        revision_number=await BookRepository(session).next_revision_number(document_id),
+    )
     from learning_platform.services.book_studyplan_integrity import (
         validate_and_record_book_study_plan,
     )
 
-    book, _integrity = await validate_and_record_book_study_plan(
+    assessment = await validate_and_record_book_study_plan(
         session,
-        book,
-        units,
+        revision,
+        run_units,
         source_label=abs_path,
         source_full=abs_path,
         document_process_id=process_id,
+        processing_run_id=processing_run_id,
+        enqueue_agent=bool(getattr(process, "run_agents", False)),
     )
-    await BookRepository(session).save_book(book)  # type: ignore[arg-type]
-    await session.commit()  # type: ignore[union-attr]
-
-    # Agent outputs (flashcards, quiz/practice questions, keywords,
-    # summaries) run only when the process row opts in (run_agents=True,
-    # off by default). The agent poller loop stays up to serve opted-in rows.
-    if await _agents_requested(session, process_id):
-        try:
-            from learning_platform.infrastructure.persistence.repositories.agent_process import (
-                AgentProcessRepository,
-            )
-
-            await AgentProcessRepository(session).create_entry(document_id, process_id)  # type: ignore[arg-type]
-            await session.commit()  # type: ignore[union-attr]
-        except Exception:  # noqa: BLE001 — agent enrichment never blocks attach
-            _LOG.exception("pipeline agent enqueue failed for process %s", process_id)
-
+    pointer = await ProcessingRunRepository(session).find_current_pointer(document_id)  # type: ignore[arg-type]
+    if assessment.processing_run_id != processing_run_id or (
+        pointer is None or pointer.processing_run_id != processing_run_id
+    ):
+        _LOG.info(
+            "pagewise attach lost ProcessingRun publication CAS for process %s run %s",
+            process_id,
+            processing_run_id,
+        )
+        return 0
     # Mark units complete-ish: stages already recorded per-page; attach
     # itself is recorded by the caller.
-    _ = (DocumentPageRepository, DocumentUnitRepository)
     return 1

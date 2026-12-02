@@ -569,3 +569,22 @@ The disposition is **REQUIRES ARCHITECTURAL REMEDIATION**. This is a review conc
 ### Recommended next action
 
 Complete Phase 0 read-only inventory and obtain owner approval of the target domain contracts before authorizing implementation phases.
+
+## 2026-12-01 — Current-head book creation Phase 0 audit
+
+**Inventory:** `docs/chatgpt/validation/book-creation-phase0-current-head-inventory-20261201.md`
+**Reviewed revision:** `feat/book-redesign` at `4cba83718706c08e3b255ccb355f7f95c92ee512`
+
+The initial adversarial review was checked against the current source. Nineteen of 24 findings are confirmed; P1, P2, P8, D4, and D6 are partially confirmed. No finding is closed. The code has reliable LearningUnit-boundary handling and persisted Study Plan integrity diagnostics, but retains page/heading fallback, no complete source disposition, semantic content loss, unstable hierarchy IDs, non-atomic BookProcess claiming, and inconsistent readiness enforcement across both creation paths.
+
+The configured non-server baseline is 1,818 passed, 6 skipped, 79 deselected, 1 failed, and 14 warnings. The reproducible failure is the existing `a2_p06` render pin (`form_area` emitted versus pinned `paragraph`); OCR model resolution failed in the same execution, but causality is not established. No code or test changes were made. Server-marked database tests and external clients were not inspected/executed because target data safety and external scope are unconfirmed.
+
+The Phase 0 disposition is **PARTIAL/BLOCKED** at the owner-approval boundary. The canonical hierarchy transition, stable identity/student-reference policy, readiness dimensions, external consumer scope, and safe server-test database require owner direction before consequential Phase 1 work. The current prompt explicitly supersedes the earlier warning-only order-fallback rule for readiness: degraded order-only mappings must not satisfy learning readiness; this requirement is recorded but not implemented. The original review/design/remediation/validation documents remain separate and the design remains conceptual; no implementation or qualification is claimed.
+
+### Owner scope update — Phase 0 closed for the authorized scope
+
+The owner confirmed one external consumer, authorized the PostgreSQL Docker instance for server tests, and stated that existing Book data needs no migration. A new empty `book_redesign_test` database was used; the existing populated test database was preserved. The server test population passed `12 passed` in 6.25 seconds. Phase 0 is **COMPLETE** for repository-local discovery and the owner-bounded single-consumer scope; B1–B6 remain `NOT_RUN`, and the default non-server baseline retains the `a2_p06` render-pin failure.
+
+The owner requested persistent connection settings for later runs. They are stored in ignored `.env.book_redesign` with restrictive file permissions; no connection URL or secret is reproduced in this ledger. Subsequent processes must explicitly load that nonstandard environment file.
+
+The Phase 1 domain contract is documented in `docs/chatgpt/designs/canonical-book-domain-and-assembly-architecture.md` §13. It selects revisioned semantic nodes, explicit source dispositions, typed content references, many-to-many LearningUnit mappings, source-node asset references, and revision-specific readiness. No implementation or B1–B6 qualification is claimed yet.
