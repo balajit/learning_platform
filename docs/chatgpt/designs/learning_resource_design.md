@@ -572,7 +572,7 @@ CREATE INDEX ix_lp_resource_classification_revision_created
     ON lp_resource_classification_assertion (resource_revision_id, created_at DESC);
 ~~~
 
-The database enforces vocabulary shape and basic invariants. The service enforces authority, trusted-provider policy, conflict detection, and actor authorization. Preserve assertion history; do not overwrite classification/origin.
+The database enforces vocabulary shape, same-revision supersession, and basic invariants. The service enforces authority, trusted-provider policy, conflict detection, and actor authorization. Assertions are append-only: never update an existing row's classification, origin, status, actor, evidence, or timestamps. A new assertion may supersede a prior assertion by reference; the API derives a superseded indicator by checking whether a later assertion references the row.
 
 ### 5.6 lp_learning_resource_book_projection
 
@@ -664,6 +664,20 @@ ALTER TABLE lp_book_process
                 (authorization_basis = 'EXPLICIT_REQUEST'
                  AND requested_by_sub IS NOT NULL)
             )
+        ),
+    ADD CONSTRAINT ck_lp_book_process_resource_authorization_tuple
+        CHECK (
+            (resource_revision_id IS NULL
+             AND authorization_basis IS NULL
+             AND classification_assertion_id IS NULL
+             AND requested_by_sub IS NULL
+             AND request_reason IS NULL
+             AND authorization_policy_version IS NULL)
+            OR
+            (resource_revision_id IS NOT NULL
+             AND processing_run_id IS NOT NULL
+             AND authorization_basis IS NOT NULL
+             AND authorization_policy_version IS NOT NULL)
         );
 ~~~
 
@@ -887,7 +901,7 @@ async def get_authoritative_assertions(
 ) -> list[ResourceClassificationAssertionRow]: ...
 ~~~
 
-The repository persists assertions; the service decides authority/conflict. Export new repositories from `src/learning_platform/infrastructure/persistence/repositories/__init__.py` where consistent with existing conventions.
+The repository persists assertions; the service decides authority/conflict. It must expose immutable append operations only; do not add update/delete methods for assertion rows. Export new repositories from `src/learning_platform/infrastructure/persistence/repositories/__init__.py` where consistent with existing conventions.
 
 ---
 
@@ -1558,6 +1572,7 @@ If repository conventions use different test directories, follow those conventio
 - Composite FK target `(lp_learning_resource.id, document_id)` is declared unique and rejects mismatched resource/document pairs.
 - ResourceRevision-to-snapshot and BookProcess-to-ResourceRevision composite FKs reject cross-document or cross-run tuples.
 - Classification supersedes FK rejects a target from another ResourceRevision.
+- BookProcess resource authorization tuple check rejects resource-linked attempts missing an exact processing run, authorization basis, or policy version, while preserving legacy rows with all new fields null.
 - Classification history is append-only; replacement creates a new row and leaves prior assertion bytes/status unchanged.
 - Book projection composite FKs reject a BookRevision/BookProcess from a different document or processing run.
 - Migration creates tables/constraints/indexes.
