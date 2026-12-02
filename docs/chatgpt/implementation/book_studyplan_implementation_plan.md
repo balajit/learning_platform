@@ -355,3 +355,58 @@ The work may be reported **COMPLETE** only when:
 - [ ] The recommendations ledger has no unaccounted-for task item.
 
 If any actionable item remains, report **PARTIAL**, **BLOCKED**, or **DEFERRED** with the exact outstanding task and next action.
+
+## 14. D4 — Minimal resource-neutral StudyPlan attachments (PROPOSED; owner confirmation pending)
+
+This proposal is deliberately limited to the requested first slice. It does not create an LMS, a resource-readiness system, an external-media framework, a generalized selector language, or a teacher-authoring subsystem. Existing historical implementation/qualification records in §§1–13 are unchanged.
+
+### Verified current boundary
+
+- `StudyPlan` has ordered Lessons with `unit_id`, title, description, and order. The current Lesson is the plan occurrence of a LearningUnit, not a BookLesson.
+- `StudyPlanRow.document_id` is the current compatibility/provenance anchor and current-plan key. `StudyPlanRepository.replace_for_document()` versions plans and `_semantic_fingerprint()` currently excludes materials.
+- `LearningUnitIdentity` is document-scoped. Existing exact targets include immutable `CanonicalSourceSnapshotRow` and `BookRevision` identities.
+- `StudyPlanResponse` is returned from `/documents/{doc_id}/study-plan` and exposes no attachment list or status. The route checks access to the anchor document only.
+- Canonical source content supports typed Note, Paragraph, Exercise, and Figure nodes. No teacher-authored content endpoint was found.
+- `BookReadinessAssessment` is Book-specific. No `StudyMaterialAttachment` exists.
+- `DocumentRepository.delete_document_cascade()` deletes StudyPlan history, but source inspection found no production call site. It must not be used for reprocessing or retention while attachment history is required.
+
+### Minimum proposed domain contract
+
+Retain the existing StudyPlan and LearningUnit concepts and add one immutable `StudyMaterialAttachment` relation for each StudyPlanVersion/LearningUnit occurrence. A plan may attach material from multiple source documents/resources; one LearningUnit may have multiple attachments; an exact target may be reused across LearningUnits. Keep `StudyPlanRow.document_id` and the current lookup route as compatibility/provenance anchor for the initial slice.
+
+| Attachment field | Minimum contract |
+|---|---|
+| Plan occurrence | Exact StudyPlan version and existing plan item/LearningUnit reference; not a BookLesson ID. |
+| Target | One exact `CanonicalSourceSnapshot` or exact `BookRevision`; do not require D1's future LearningResource table. |
+| Selection | Whole target, or a stable key/identity already supported by that exact revision: Book `stable_key` for a structure/content item, or canonical node UUID present in the exact source snapshot. No arbitrary ranges or universal selector syntax. |
+| Order | Explicit order within the LearningUnit's attachment list. Add a role only if the product needs it; do not predefine a role taxonomy. |
+| Provenance/access | Exact pinned revision identity and creating actor/system; check access to the target, not only the StudyPlan anchor. Initial access is same-owner only. |
+
+**Initial materials:** complete Books via exact BookRevision; Book chapters/sections/excerpts via exact BookRevision plus stable structure/content key; PDFs/documents and worksheets via exact source snapshot, whole or selected canonical node; images/diagrams via a typed Figure node in that snapshot; teacher notes via `CanonicalDocument` typed Note/Paragraph content and an exact snapshot. Reuse existing canonical document identity, typed payloads, immutable snapshots, owner and processing provenance. Do not add media time ranges, external integrations, arbitrary page ranges, or a separate teacher-resource model in this slice.
+
+Attachment changes, target revision changes, or teacher-note changes create a new StudyPlanVersion; source reprocessing cannot redirect an existing attachment. Add attachment meaning to `_semantic_fingerprint()`. Expose the current plan's status as read-only `published`, derived from the current-run/run-artifact selection; do not add a competing mutable status field or draft workflow. Preserve the existing Book-based StudyPlan/BookReadinessAssessment behavior. Attachment integrity is target existence, selector-in-target validation, immutable identity, and owner authorization only; it is not generalized readiness.
+
+### Persistence, API, and security impact
+
+Expected after approval: attachment child persistence under StudyPlan version and plan item; target-specific referential checks; attachment-aware semantic fingerprints; `Lesson`/StudyPlan domain projection; and attachment fields plus read-only derived `published` status in the current StudyPlan API response. The D4 learner presentation includes plan title/description, ordered LearningUnits, and associated materials; preserve existing milestones/checkpoints unchanged for compatibility. The learner can open an attached material through the existing document or Book presentation path. Existing StudyPlan IDs, document-keyed API, BookReadinessAssessment tuple, and legacy plans without attachments remain valid. No attachment is guessed/backfilled for an old plan.
+
+For every attachment, validate the target snapshot/Book revision and selected node/key. Require the target's owning document to match the StudyPlan anchor's `owner_sub` for the first slice; reject absent/unknown owner or cross-owner target unless an existing authorization policy explicitly grants access. Do not treat BookShelf, course membership, or matching titles as access. `authorize_persisted_document_owner()` currently authorizes only the StudyPlan route's document; the implementation must add target-level checks before exposing attachment metadata or content.
+
+### Owner decisions
+
+Confirm: StudyPlans may span resources; multiple attachments per LearningUnit; resource reuse; the listed initial types; exact node selection for non-Book documents versus whole-only; reuse of canonical snapshots for teacher notes; all attachment edits produce a new StudyPlanVersion; status is derived from the run pointer; simple attachment ordering and whether role is needed; same-owner access; and keeping `document_id` as the compatibility/API anchor. No course owner/context, general ResourceRevision, cross-owner sharing, generic readiness, LMS, or teacher-authoring subsystem is proposed.
+
+### D4 acceptance criteria / planned tests
+
+1. StudyPlan exists and is served without a Book.
+2. One LearningUnit attaches a Book section and teacher notes together.
+3. One LearningUnit attaches multiple non-Book snapshots, including PDF/document, worksheet, and image/diagram material where canonical typed nodes exist.
+4. The same exact target can be reused by multiple LearningUnits; each occurrence keeps its own explicit attachment order.
+5. Book selection resolves by exact BookRevision and stable structure/content key; source selection resolves by exact snapshot and node UUID.
+6. Invalid, stale, absent, foreign, or wrong-type target/selector references are rejected.
+7. Teacher-note edits and source reprocessing preserve old target IDs; the updated attachment is in a new StudyPlanVersion.
+8. Existing Book-based plans remain loadable without attachments; BookReadinessAssessment remains Book-specific.
+9. Target-owner mismatch is rejected even when the plan anchor is authorized.
+10. No ResourceReady, workflow assessment, media/external-resource framework, learning objectives/activities, enrollment/progress, adaptation, or comprehensive authoring feature is introduced.
+
+**Status:** PROPOSED / NOT IMPLEMENTED / NOT TESTED. No D4 tests currently exist or are claimed executed. Production, ORM, migration, API behavior, and teacher authoring remain unauthorized until the owner confirms the D4 choices and grants separate implementation authorization.

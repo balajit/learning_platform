@@ -588,3 +588,92 @@ The owner confirmed one external consumer, authorized the PostgreSQL Docker inst
 The owner requested persistent connection settings for later runs. They are stored in ignored `.env.book_redesign` with restrictive file permissions; no connection URL or secret is reproduced in this ledger. Subsequent processes must explicitly load that nonstandard environment file.
 
 The Phase 1 domain contract is documented in `docs/chatgpt/designs/canonical-book-domain-and-assembly-architecture.md` §13. It selects revisioned semantic nodes, explicit source dispositions, typed content references, many-to-many LearningUnit mappings, source-node asset references, and revision-specific readiness. No implementation or B1–B6 qualification is claimed yet.
+
+## 2026-12-02 — D1–D6 owner decision brief — PROPOSED, OWNER CONFIRMATION PENDING
+
+**Repository baseline:** HEAD `d17594b1ba7f75a0b5284bb750332704ee1821dd`, equal to `origin/feat/book-redesign`; working tree clean at inspection. The focused Phase 2 population passed 70 tests with one strict xfail and one warning. P2-05 and P2-12 remain BLOCKED. This brief contains recommendations only; the owner-preferred directions in the prompt are not treated as final approval.
+
+### Current repository facts used for all six recommendations
+
+- `CanonicalDocument`/`lp_documents` are source-document identities with file/transport metadata. No `LearningResource` identity or educational resource-kind classifier is present.
+- Document IDs derive from source path/URL, and `DocumentProcessingRun`, source snapshots, LearningUnit identities, StudyPlans, Book rows, and Book revisions are document-scoped.
+- `BookRow.document_id` is unique; `BookRevisionManifest` contains one `source_document_id`. BookShelf can group course documents but does not state that they comprise one educational work or one continuous book.
+- `LearningUnitIdentity` and `StudyPlanRow` are document-scoped. LearningUnit node references do not qualify an anchor with a second document ID.
+- `DocumentPersister._persist_outputs()` queues BookProcess for each complete document; `BookPipeline.run()` and pagewise `attach_completed_units()` invoke `BookAssembler`. `DocumentProcessingRunArtifactRow` permits a null Book tuple, but a general optional-Book routing gate is not implemented.
+- `BookReadinessAssessment` requires a BookRevision and is keyed to the exact run/Book/StudyPlan/unit-set/rules context. It cannot certify non-Book resource usability.
+- `BookStructureType.PART` exists, but `_TYPE_DEPTH[PART]` is zero and accepted heading planning asserts a numeric reliable level. `BookRevision` validates a BOOK root and referential/coverage invariants, not a PART parent/child matrix.
+- Candidate/source preflight exists, but the assembler has no distinct post-candidate reconciliation pass. `_ordered_nodes()`/`_collect()` deduplicate on node UUID before preflight, and current validators do not prove all content blocks/source occurrences have exactly one appropriate disposition/owner mapping.
+
+### D1 — Learning-resource identity and source-document membership
+
+**Alternatives:** (1) resource equals one document; (2) resource contains multiple documents via one-to-many membership; (3) a collection groups independent resources; (4) explicit many-to-many resource/document membership with optional source-node scope.
+
+**Recommendation:** Separate stable resource identity, immutable resource revision, source-document identity, document run/snapshot, and Book projection identity. Prefer explicit M:N membership edges that pin exact source snapshots and never imply continuity, order, or hierarchy. Start with whole snapshots only; defer node-range membership and collection models until a product requirement exists. A document shared across resources requires explicit owner-approved membership; do not infer it from titles, transient envelopes, or shelf membership.
+
+**Consequences/tests:** Resource and resource-revision IDs must be stable and must not derive from path, title, document, Book, or LearningUnit IDs. Membership changes create a new resource revision; each edge pins exact document/run/snapshot. Qualify multiple snapshots per resource, explicit reuse of one snapshot, reprocessing without historical redirect, and no inferred composition order. Existing Book manifests and LearningUnit source references are single-document; API/client impact and migration/backfill need separate approval.
+
+**Owner confirmation:** M:N cardinality, explicit reuse of a whole source snapshot, whether source-range membership is required now (recommend no), whether any composite-resource order is explicit content, and collection scope (recommend defer).
+
+### D2 — Classification authority and provenance
+
+**Alternatives:** (1) explicit owner/user classification; (2) trusted upstream classification with override; (3) automated classification is authoritative; (4) explicit/trusted authority plus automated candidates.
+
+**Recommendation:** Option 4. Owner assertions or trusted upstream claims are authoritative only under a declared trust policy. Automated classification remains a versioned candidate with evidence/confidence until accepted. Conflicts stay unresolved; reclassification affects a future resource revision and does not rewrite history. Do not infer educational role from file type, source transport, title, page count, TOC, heading patterns, or parser success; do not add a closed local enum before owner-approved vocabulary.
+
+**Consequences/tests:** Retain authority source, actor/provider, classifier/rules version, evidence, and decision provenance. Test explicit/upstream agreement, override, automation candidate accepted/rejected, conflict, and reclassification while preserving prior revisions. New metadata/persistence/API design needs approval.
+
+**Owner confirmation:** Trusted source list, accepting/override roles, controlled vocabulary, and whether classification change creates a resource revision.
+
+### D3 — Optional Book projection and routing
+
+**Alternatives:** (1) Book mandatory; (2) accepted Book classification triggers Book; (3) explicit request triggers Book; (4) optional projection triggered by accepted classification or explicit request.
+
+**Recommendation:** Option 4. Source processing and exact snapshot preservation complete independently. Accepted authoritative Book classification may trigger a published projection only if owner policy enables it; an authorized explicit request may trigger Book analysis. Unknown, conflicting, or accepted non-Book classifications do not auto-enqueue Book work. Provisional diagnostics cannot publish or enqueue agents. Projection failure does not invalidate source processing.
+
+**Consequences/tests:** Change would affect `DocumentPersister`, `BookProcessRepository`/poller, `BookPipeline`, direct `structure.attach_book`, pagewise attach, run artifacts, agent enqueue/workers, and API/client semantics. Test no-Book source completion, explicit/accepted Book triggers, no automatic unknown/conflicting route, projection failure after successful source snapshot, and provisional refusal by agents. For a future multi-document resource, the input boundary is a resource revision. These routing/API changes require approval.
+
+**Owner confirmation:** Accepted Book auto-trigger default, explicit-request policy/roles, unknown/conflicting default (recommend no automatic projection), provisional output policy, and source publication after Book failure.
+
+### D4 — Minimal resource-neutral StudyPlan attachments
+
+**Current facts:** Existing StudyPlan Lessons are ordered and reference a LearningUnit; StudyPlan versions are keyed to `document_id`; the API has no material attachment list or status. Exact immutable CanonicalSourceSnapshots and BookRevisions exist. Canonical source documents support typed Note/Paragraph/Exercise/Figure nodes. No `StudyMaterialAttachment` or teacher-authored content API exists. `delete_document_cascade()` deletes plan history but has no current caller.
+
+**Alternatives:** (1) Book-only material (fails scope); (2) add a new plan/course owner and generic resource framework (unnecessary for initial change); (3) put arbitrary payloads in Lesson metadata (weak integrity); (4) attach exact existing source snapshots or Book revisions while keeping current plan key/API (recommend).
+
+**Recommendation:** Add a minimal immutable attachment relation per StudyPlanVersion/LearningUnit occurrence. Keep `StudyPlanRow.document_id` as provenance/API anchor. Support whole exact BookRevision; Book structure/content selection by exact revision plus stable key; whole exact CanonicalSourceSnapshot; and exact canonical node selection when the UUID exists in that snapshot. PDFs, worksheets, teacher notes, and images/diagrams use existing canonical documents and typed nodes/snapshots. Reuse CanonicalDocument for teacher notes; no teacher-authoring subsystem. Allow multiple attachments per unit and reuse across units, with explicit order. Do not add media time ranges, external sources, arbitrary ranges, generalized selection language, new plan owner, role taxonomy unless needed, generalized readiness, or workflow-assessment infrastructure.
+
+Target or teacher-note changes create a new StudyPlanVersion and affect `_semantic_fingerprint()`. Reprocessing never retargets an old attachment. Keep the existing document route and expose read-only `published` status derived from the run artifact pointer; add no draft/status workflow. Validate exact target/selector and target-level owner access; initial policy is same-owner only. Preserve existing Book plans and `BookReadinessAssessment` semantics.
+
+**Consequences/tests:** Add attachment persistence/API projection and fingerprint coverage; ensure every attachment target owner is checked, not just the plan `doc_id`. Preserve prior plans and attachments; do not use `delete_document_cascade()` for reprocessing. Test the ten D4 acceptance criteria in validation plan §8.7: no-Book plan; mixed Book section/teacher note; multiple non-Book sources; reuse; exact Book key/source node selection; invalid/stale/foreign refs; teacher edits and reprocessing history; existing Book plan compatibility; Book-specific readiness; no added LMS/readiness framework. No implementation or migration is authorized.
+
+**Owner confirmation:** Plan may span resources; multiple attachments/reuse; initial resource and selector list; exact-node selection for non-Book versus whole-only; reuse canonical snapshot for teacher notes; attachment edits create a new version; status derived from current pointer; ordering/role need; same-owner access; retain `document_id` as plan anchor.
+
+### D5 — PART hierarchy and direct content
+
+**Alternatives:** (1) nested PARTs with arbitrary children/content; (2) non-nested grouping-only PARTs with Chapter children; (3) non-nested PARTs with Chapters plus source-backed direct content.
+
+**Recommendation:** Non-nested PART under BOOK with CHAPTER children; direct BOOK chapters remain valid, and mixed direct chapters/PARTs require source evidence. Direct PART content is allowed only as explicit typed `BookContentReference` with exact source lineage. Content-bearing PART needs a source-backed Chapter or approved direct content; childless candidates remain unresolved/degraded. PART is a semantic type, never a numeric heading depth. Non-Book resources do not receive PART nodes.
+
+**Consequences/tests:** The xfail remains strict until P2-05 is authorized and fixed. Its current fixture has no child; if D5 confirms minimum cardinality, keep the exact no-level case but add a source-backed Chapter and a separate childless/unresolved case. Test parent/child types, sibling order, direct Book Chapter, mixed siblings with evidence, direct content, conflicts, and non-Book text named “Part I”. No migration is expected if current type/parent/order fields suffice.
+
+**Owner confirmation:** Non-nested rule, direct-content allowance, minimum child cardinality, and mixed direct Chapter/PART siblings.
+
+### D6 — Independent P2-05 and P2-12 production authorization
+
+**Recommendation:** Authorize each fix separately. P2-05 is limited to semantic PART candidate/parent planning, model parent-child validation, and focused tests. P2-12 is limited to a distinct post-candidate reconciliation/cardinality stage, final source/content/owner validation, and focused tests. Do not bundle a general BookAssembler rewrite, resource classifier, pipeline routing, API, or resource schema into either fix. D1–D4 decisions are not prerequisites for these Book-boundary fixes.
+
+**P2-05 proposed files/symbols:** `src/learning_platform/stages/book_assembler/assembler.py` (`_TYPE_DEPTH`, `_HeadingAnalysis`, `_plan_heading_candidates`, `_analyze_heading`); `src/learning_platform/models/book.py` (`BookRevision.validate_revision_contract` and a parent/child type validator if required); `tests/unit/test_book_structure_phase2.py`, `tests/unit/test_book_domain_models.py`, and existing boundary regressions.
+
+**P2-12 proposed files/symbols:** `src/learning_platform/stages/book_assembler/assembler.py` (`assemble`, `_ordered_nodes`/`_collect`, `_preflight_source_inventory`, new distinct reconciliation function); `src/learning_platform/models/book.py` (`BookSourceDisposition`, `BookRevision.validate_revision_contract`, `BookValidationReport`); `src/learning_platform/services/book_revision_readiness.py` only if reconciled findings must gate readiness; tests in structure, domain, and readiness suites.
+
+**Authorization state:** Decision brief and test specifications are authorized; production changes are not. Existing source-deduplication behavior must be checked before claiming duplicate source-occurrence detection. Existing reports/dispositions should be reused unless an approved acceptance fact cannot be represented without a schema change.
+
+## 2026-12-02 — D1–D6 adversarial package revision — PROPOSED, OWNER CONFIRMATION PENDING
+
+**Current-task baseline:** HEAD remains `d17594b1ba7f75a0b5284bb750332704ee1821dd`, matching `origin/feat/book-redesign`. Unlike the earlier baseline record above, the working tree was already dirty at this task's start in seven documentation files; these were preserved and revised in place. No production code, tests, ORM/schema, migration, API behavior, or database was changed.
+
+**D4 scope correction:** The previous broader material-attachment proposal included new plan ownership, external resources, media ranges, generalized selectors, and workflow readiness. The current owner scope excludes those additions. The minimal proposed attachment targets only exact existing `CanonicalSourceSnapshot` or `BookRevision`, with whole-target references or stable Book keys/exact source-node UUIDs; teacher notes reuse typed canonical document content/snapshots. Keep current document-keyed plan route, verify target owner, include attachments in plan fingerprints, and preserve append-only history. Existing milestones/checkpoints remain unchanged for compatibility. No ResourceReady or workflow assessment is proposed.
+
+**Cross-decision package:** Architecture §15–§16 now contains D1–D6 field-level decision contracts, entity and lifecycle Mermaid diagrams, repository impact inventory, migration/rollout implications, cross-decision analysis, and owner decision register. Review §15 records current-head paths and contradiction resolutions. Validation §§8.6–8.9 records P2-05/P2-12 specifications, D1–D4 proposed test matrices, and current-task test evidence. P2-05/P2-12 remain BLOCKED; the strict PART xfail remains strict. D1–D5 remain proposals; no implementation authorization was inferred.
+
+**Validation evidence:** `snip env PYTHONPATH=src .venv/bin/pytest -o addopts= -q tests/unit/test_book_structure_phase2.py tests/unit/test_book_assembler_boundaries.py tests/unit/test_book_domain_models.py tests/unit/test_book_revision_readiness.py` completed with `70 passed, 1 xfailed, 1 warning` in 0.43 seconds. The xfail is P2-05. Raw `git diff --check` passed. This does not execute or qualify proposed D1–D5 behavior, P2-12 reconciliation, the full default suite, or overall B1–B6. No commit or push was made.

@@ -302,3 +302,121 @@ The recorded implementation behavior and test evidence support P2-01–P2-04, P2
 | Classification, assembly, mapping, persistence, readiness, external vocabulary caveat, tests, and authorization | Added to architecture §14.1/14.5/14.6, review §13.5, and live plan P2-17–P2-22 | No resource enum/entity, classifier, ORM/schema, migration, production code, or new test was introduced. Schema.org/LRMI references are advisory only, not adopted local classification. |
 
 No tests or migrations were run for this documentation-only addendum. The previously recorded **70 passed, 1 strict xfailed** structural suite remains the latest behavioral evidence; it does not verify the new conceptual contract or close P2-05/P2-12. Later phases and overall B1–B6 remain out of scope.
+
+### 8.6 Proposed post-authorization validation design — NOT RUN
+
+**Status:** Test design remains unexecuted; no tests were added or changed by this task. P2-05/P2-12 remain BLOCKED and the strict PART xfail is unchanged. Current-head focused confirmation at `d17594b1ba7f75a0b5284bb750332704ee1821dd`:
+
+| Command | Result | Scope |
+|---|---|---|
+| `snip env PYTHONPATH=src .venv/bin/pytest -o addopts= -q tests/unit/test_book_structure_phase2.py tests/unit/test_book_assembler_boundaries.py tests/unit/test_book_domain_models.py tests/unit/test_book_revision_readiness.py` | 70 passed, 1 xfailed, 1 warning; 0.36s | Confirms current focused Phase 2 baseline at committed HEAD. The strict xfail is P2-05; this run does not qualify P2-12 or overall B1–B6. |
+
+#### P2-05 — PART semantic hierarchy tests
+
+| Test ID | Required case | Acceptance oracle |
+|---|---|---|
+| P2-05-T01 | Exact-TOC PART without numeric heading level | After D5 confirms the minimum-child policy, pair the PART with a supported Chapter; the candidate materializes under BOOK without an invented integer level. Preserve the current strict xfail until an authorized fix passes. |
+| P2-05-T02 | PART with source-backed Chapter children | Parent keys and child types match the approved BOOK→PART→CHAPTER policy; Chapter order is deterministic. |
+| P2-05-T03 | Multiple PARTs and sibling order | PART sibling order follows source/TOC evidence; labels/numbers do not become numeric heading-depth state. |
+| P2-05-T04 | Book without PART and direct Book Chapter | Direct Book chapters remain valid; no synthetic PART is created. |
+| P2-05-T05 | Direct PART content | If approved, typed content references have exact canonical source lineage and explicit ownership evidence; unanchored adjacent prose does not attach by order alone. |
+| P2-05-T06 | Nested PART | Under the proposed initial non-nested policy, reject or preserve unresolved; do not flatten or silently reinterpret. |
+| P2-05-T07 | Conflicting TOC/heading PART parentage | Retain candidate conflict and unresolved status; no parent is guessed. |
+| P2-05-T08 | Non-Book material headed “Part I” | A source heading does not create Book structure without an authorized Book projection. This requires D2/D3 routing and remains untestable in the current Book-only API until authorized. |
+| P2-05-T09 | Childless PART candidate | A PART with no supported Chapter/direct content remains unresolved/degraded and is not promoted to a valid content-bearing group. |
+
+#### P2-12 — Post-candidate reconciliation tests
+
+| Test ID | Required mutation/scenario | Acceptance oracle |
+|---|---|---|
+| P2-12-T01 | Duplicate canonical UUID before `_ordered_nodes()` deduplication | Distinct source occurrences sharing an ID fail with an explicit finding; the same object encountered in flat and nested views is not falsely counted twice. |
+| P2-12-T02 | Complete source conservation | Every manifest source ID has exactly one primary disposition and the disposition/content/owner relationship is internally consistent. |
+| P2-12-T03 | Missing, duplicate, and foreign dispositions | Each mutation is rejected/reported with stable diagnostics and source identity. |
+| P2-12-T04 | Duplicate content assignment and overlapping owner | Duplicate/overlap is detected; multiple owners pass only with explicit shared-content evidence. |
+| P2-12-T05 | Orphaned content block/structure owner | Unreferenced or unowned material is reported and preserved, not silently dropped or accepted as complete. |
+| P2-12-T06 | Invalid source/structure/content references | Foreign and unknown references fail before persistence. |
+| P2-12-T07 | Unexplained exclusion and invalid alias target | Exclusions require reasons; aliases point to included canonical source elements. |
+| P2-12-T08 | Unsupported but preserved content | Typed `UnknownBookContent`, source lineage, and explicit `UNSUPPORTED_PRESERVED` disposition survive reconciliation. |
+| P2-12-T09 | Standalone Book content | Book-root or evidenced `UNSTRUCTURED_CONTENT` references preserve typed content without requiring Chapter/Section/Lesson ownership. |
+| P2-12-T10 | Unresolved beginning/middle/end residual | Content and source locations remain visible with unresolved disposition; no page/adjacency-only semantic owner is assigned. |
+| P2-12-T11 | Partial or equal-overlap LearningUnit mapping | Mapping stays inferred/ambiguous/unmatched; reconciliation does not promote it to satisfy source cardinality or readiness. |
+| P2-12-T12 | Deterministic replay | Same manifest/candidates/configuration yield identical reconciliation findings, dispositions, and stable references. |
+
+**Exact focused command after the authorized tests exist:** `snip env PYTHONPATH=src .venv/bin/pytest -o addopts= -q tests/unit/test_book_structure_phase2.py tests/unit/test_book_domain_models.py tests/unit/test_book_assembler_boundaries.py tests/unit/test_book_revision_readiness.py`. Then run the configured default `snip .venv/bin/pytest -q`; report any known unrelated render-pin failure without rewriting its baseline. No server/PostgreSQL test or migration is required unless the approved implementation changes persistence; if so, use only the already-authorized isolated test databases and obtain any additional migration approval first.
+
+#### D1–D4 resource diversity tests — dependent on owner decisions
+
+Required future scenarios are a source-faithful resource with no Book; multiple exact snapshots in a resource revision; explicit reuse of a snapshot across resource revisions; independent resources never merged by a collection/shelf; old membership retained after reprocessing; authoritative versus candidate/conflicting classification; optional Book routing through both queued and direct/pagewise paths; projection failure leaving source processing intact; and source-snapshot attachment without Book projection. D4 validates only target identity, selector, and access; no generalized readiness/eligibility or Book-present workflow matrix is in scope. No test module path is fixed because D1–D3 persistence/routing choices remain pending. These are future cases, not current implementation coverage.
+
+### 8.7 D4 minimal StudyPlan attachments — PROPOSED, NOT RUN
+
+**Status:** Test design only. No attachment model/table, API response, target access check, authoring path, migration, or production behavior is authorized. D4 is limited to the exact snapshot/Book-revision attachment contract in architecture §15 D4/§16.1 and implementation plan §14. No generalized readiness or workflow eligibility is tested or proposed.
+
+| Test ID | Required scenario | Acceptance oracle |
+|---|---|---|
+| D4-T01 | StudyPlan with no Book | Plan title/description and ordered LearningUnits load and display without BookRevision or BookReadinessAssessment. |
+| D4-T02 | Book section plus teacher note | One LearningUnit occurrence contains an exact BookRevision/stable-key attachment and an exact teacher-note source snapshot; unit is not a BookLesson. |
+| D4-T03 | Multiple non-Book materials | One LearningUnit references separate PDF/document and worksheet snapshots; no Book hierarchy is required. |
+| D4-T04 | Image/diagram material | Attachment selects a typed Figure/canonical node in an exact source snapshot and opens through the existing document presentation path. |
+| D4-T05 | Same material reused | One exact snapshot or BookRevision target is reused by multiple LearningUnits; each occurrence retains its own explicit attachment order. |
+| D4-T06 | Book selected portion | Book section/content selection uses an exact BookRevision and stable key that resolves within that revision; a newer revision does not change it. |
+| D4-T07 | Document selected portion | Selected canonical node UUID exists in the exact CanonicalSourceSnapshot; page number or proximity alone is not treated as an identity. |
+| D4-T08 | Invalid/stale/wrong-kind selection | Missing target, foreign node/key, node absent from snapshot, or Book key paired with source-snapshot target is rejected. |
+| D4-T09 | Teacher note edit and document reprocessing | New target snapshot/teacher content is attached only by creating a new StudyPlanVersion; old version still returns the exact former target. |
+| D4-T10 | Existing Book-based plan compatibility | Legacy plan without attachments remains readable and retains its existing exact BookReadinessAssessment behavior. |
+| D4-T11 | Attachment target owner mismatch | User authorized for the plan anchor cannot expose or attach a target owned by another/unknown owner absent an explicit grant. |
+| D4-T12 | Semantic versioning and order | Added, removed, retargeted, or reordered attachments change semantic fingerprint and append/reuse the correct immutable StudyPlanVersion. |
+| D4-T13 | API presentation/status | Existing document-keyed endpoint returns ordered LearningUnits, attached materials with exact IDs, and read-only `published` status derived from the current run pointer, not a second mutable status. |
+| D4-T14 | Scope guard | No ResourceReady, workflow assessment, media/external-resource framework, LMS objectives/activities/progress, or teacher-authoring subsystem is introduced. |
+
+**Proposed focused command after implementation/tests are separately authorized:** add the new `tests/unit/test_study_material_attachments.py` population and relevant existing `test_repositories.py`, `test_learning_unit_repository_append_only.py`, Book revision repository, and document API populations. The new attachment module does not exist and no D4 test has run. If approved schema changes are made, migration tests require separate authorization and an isolated target. No default-suite or migration result is claimed here.
+
+### 8.8 D1–D3 resource identity, classification, and Book routing — PROPOSED, NOT RUN
+
+These are design acceptance cases only. Resource/classification persistence and routing are not implemented or authorized. No source-ready/Book-readiness equivalence or generalized workflow assessment is implied.
+
+| Test ID | Required scenario | Acceptance oracle |
+|---|---|---|
+| D1-T01 | One resource revision contains multiple documents | Membership manifest pins each exact `(document_id, processing_run_id, snapshot_id)`; no cross-document order/continuity is inferred. |
+| D1-T02 | One exact snapshot is explicitly reused by multiple resource revisions | Each membership edge is explicit, independently owned/authorized, and historically retained. |
+| D1-T03 | Membership changes | New immutable ResourceRevision/manifest is created; the prior membership manifest remains retrievable. |
+| D1-T04 | A member document is reprocessed | New run/snapshot does not redirect an earlier resource-revision edge or attachment. |
+| D1-T05 | Source-range membership is not in the initial slice | Whole-snapshot membership works; a range is not guessed from a title/page/heading and requires a separately approved scope model. |
+| D1-T06 | Envelope, shelf, or collection-like grouping | Transient DocumentEnvelope or BookShelf association does not create one resource, semantic order, continuity, or access grant. |
+| D2-T01 | File extension/transport/title/page count/TOC/heading indicates apparent type | No authoritative educational classification is inferred from those fields. |
+| D2-T02 | Automated classifier emits a candidate | Candidate retains classifier/version, run, evidence/confidence/uncertainty and does not trigger Book projection before authorized acceptance. |
+| D2-T03 | Trusted explicit/upstream assertion | Assertion retains authority, decision ID, actor/system, timestamp, and vocabulary version; authority is accepted only from the configured trust policy. |
+| D2-T04 | Conflicting authoritative claims | Both claims and provenance remain visible; no last-write-wins; no automatic Book routing. |
+| D2-T05 | Authorized candidate acceptance/override | Accepted decision records actor, source, timestamp, vocabulary version, and prior candidate; unauthorized actor is rejected. |
+| D2-T06 | Reclassification | New classification decision is appended without mutating source snapshots or prior resource revisions. |
+| D3-T01 | Complete source processing with unknown/non-Book classification | Exact source snapshot can be published; no BookProcess is automatically created. |
+| D3-T02 | Accepted Book classification with auto-trigger policy enabled | Only the exact accepted classification and processing run request the Book projection. |
+| D3-T03 | Explicit Book projection request | Authorized request is recorded and tied to the exact source run/snapshot. |
+| D3-T04 | Classification conflict or unaccepted candidate | No automatic projection; source processing remains independent. |
+| D3-T05 | Book projection fails after source snapshot succeeds | Source run/snapshot remains available; Book projection failure does not roll back or relabel source processing as failed. |
+| D3-T06 | Provisional/degraded Book result | No agent/workflow job can be authorized by projection existence alone; existing exact current BookReadinessAssessment gates remain required. |
+| D3-T07 | Queue-driven, direct attach, and pagewise paths | All automatic/direct paths apply the same classification/request policy; no bypass path assembles a Book implicitly. |
+
+**Status:** All D1–D3 cases are planned and unexecuted. Test modules and commands will be selected only after the owner confirms the domain/persistence/routing scope. No D1–D3 tests are claimed as current coverage.
+
+### 8.9 D1–D6 owner recommendation package validation — 2026-12-02
+
+**Scope:** Architecture decision preparation and documentation consistency only. All D1–D6 remain PROPOSED; no production implementation, test authoring, API behavior change, ORM/schema change, migration, or database operation was authorized. P2-05/P2-12 remain BLOCKED.
+
+| Criterion | Status | Evidence |
+|---|---|---|
+| PKG-01 — Re-establish repository baseline and existing owner constraints | VERIFIED | HEAD `d17594b1ba7f75a0b5284bb750332704ee1821dd`, matching `origin/feat/book-redesign`; project `AGENTS.md` and `docs/chatgpt/decisions/book_studyplan_owner_decisions.md` inspected. Working tree was already dirty in seven documentation files at task start; no production/test files were dirty. |
+| PKG-02 — Verify D1 repository identities and membership paths | VERIFIED | Inspected source-path identity, document/run/snapshot models/repositories, Book manifest, transient DocumentEnvelope, BookShelf links, and nullable course owner. Detailed paths/findings: review §15.1; architecture §16.4. |
+| PKG-03 — Verify D2 classification fields/authority gap | VERIFIED | Inspected `DocumentMetadata.file_type`, source transport detection and persisted `source_type`; no educational classification authority/history was found. |
+| PKG-04 — Trace D3 every Book route and consumer | VERIFIED | Inspected DocumentPersister queue, BookProcessPoller/BookPipeline, document `attach_book`, pagewise attachment, run artifact null-Book pair, readiness enqueue, agents-only route, and AgentProcessRepository/Poller. |
+| PKG-05 — Verify D4 minimum current StudyPlan, snapshot, Book, API, and access paths | VERIFIED | Inspected StudyPlan/LearningUnit/Book models, source snapshot and run artifact persistence, `_semantic_fingerprint()`, repository versioning, API response/route, owner authorization, typed document nodes, and deletion cascade call sites. |
+| PKG-06 — Verify D5 semantic PART defect and domain gap | VERIFIED | Inspected `_TYPE_DEPTH`, `_plan_heading_candidates()`, `_analyze_heading()`, `BookRevision.validate_revision_contract()`, and strict-xfail fixture. |
+| PKG-07 — Prepare proposed decisions D1–D6 with required owner questions/status/authorization | VERIFIED | Architecture §15–§16.1 and §16.7; adversarial review §14–§15; ideas ledger. No decision is marked approved. |
+| PKG-08 — Add consolidated entity/relationship and lifecycle diagrams | VERIFIED | Architecture §16.2–§16.3 Mermaid diagrams. |
+| PKG-09 — Record repository impact, migration/rollout, security, and cross-decision analysis | VERIFIED | Architecture §16.4–§16.6 and review §15.1–§15.2. |
+| PKG-10 — Prepare separate P2-05 specification | VERIFIED | Remediation plan P2-05 section and validation §§8.6 P2-05-T01–T09. Strict xfail remains unchanged in source. |
+| PKG-11 — Prepare separate P2-12 specification | VERIFIED | Remediation plan P2-12 section and validation §§8.6 P2-12-T01–T12. No reconciliation implementation or test change was made. |
+| PKG-12 — Execute current focused Phase 2 population | VERIFIED | `snip env PYTHONPATH=src .venv/bin/pytest -o addopts= -q tests/unit/test_book_structure_phase2.py tests/unit/test_book_assembler_boundaries.py tests/unit/test_book_domain_models.py tests/unit/test_book_revision_readiness.py` — **70 passed, 1 xfailed, 1 warning in 0.43s**, exit 0. The xfail is P2-05. This is Book Phase 2 baseline evidence only, not validation of D1–D5 or P2-12. |
+| PKG-13 — Documentation diff and scope check | VERIFIED | Raw `git diff --check` passed with no output. `git diff --name-only` lists only the seven authorized documentation/ledger files. |
+
+**Completion summary:** 13/13 documentation/review/validation deliverables verified. D1–D5 owner decisions remain pending confirmation; P2-05 and P2-12 production changes remain blocked for separate authorization. D1–D5 proposed test matrices are NOT RUN because implementation is not authorized. No full default-suite run, migration, API qualification, server/database test, or overall B1–B6 qualification was performed or is claimed. At task end, the working diff contains only documentation files; no commit or push was made.
