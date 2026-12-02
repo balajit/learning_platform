@@ -514,3 +514,58 @@ All 247 source PDFs were identified by file signature, and one deterministic equ
 ## 2026-11-30 — Categorized replacement equation corpus
 
 The historical M6 qualification remains dropped and its 1,986-record fixture remains unchanged. A separate generator, `scripts/generate_equation_corpus.py`, scans the committed 247 local page fixtures and emits 1,601 records from 211 candidate-bearing pages across eight categories: calculus, equality/relation, fraction, inequality, reaction, symbolic expression, trigonometric, and vector. Local source/page/line provenance and exact regeneration are tested in `tests/unit/test_generated_equation_corpus.py`.
+
+## 2026-12-02 — Book creation adversarial review captured
+
+**Review:** `docs/chatgpt/reviews/book-creation-adversarial-review-20261202.md`
+**Design direction:** `docs/chatgpt/designs/canonical-book-domain-and-assembly-architecture.md`
+**Remediation proposal:** `docs/chatgpt/implementation/book-creation-remediation-plan.md`
+**Validation proposal:** `docs/chatgpt/validation/book-creation-validation-plan.md`
+
+### Review disposition
+
+The book creation implementation has a useful asynchronous separation between document processing and book assembly, but the current domain model and assembly strategy conflate source-document structure, semantic book structure, learning-unit structure, and study-plan progression.
+
+The disposition is **REQUIRES ARCHITECTURAL REMEDIATION**. This is a review conclusion, not implementation authorization.
+
+### Findings recorded
+
+| ID | Severity | Area | Finding |
+|---|---|---|---|
+| P1 | P0 | Assembly | Page-first segmentation is used as proxy for semantic structure |
+| P2 | P0 | Assembly | Heading classification relies too heavily on keywords/levels and retains only first chapter/lesson heading per page |
+| P3 | P1 | Ownership | Minimum two-node requirement can reject valid single-node units |
+| P4 | P0 | Ownership | Partial unit coverage can create artificial residual lessons and broken continuity |
+| P5 | P0 | Mapping | Ambiguous source overlap can be followed by order-based fallback mapping |
+| P6 | P0 | Content | Exercises and other semantic types can be downgraded to generic text |
+| P7 | P1 | Assets | Image item can have empty data; base64-in-JSON can duplicate large assets |
+| P8 | P1 | Traceability | No general content relationship contract for cross-node/page content |
+| P9 | P1 | Normalization | Page-chrome removal contains document/publisher-specific patterns |
+| S1 | P0 | Domain | No first-class sections/subsections/parts in book hierarchy |
+| S2 | P0 | Domain | BookLesson conflates book structure with study-plan structure |
+| S3 | P0 | Domain | Physical source pages are children of lessons |
+| S4 | P1 | Domain | First-class learning components and content relationships are incomplete |
+| S5 | P0 | Validation | Permissive defaults and chapter-only check allow incomplete structures |
+| D1 | P1 | Persistence | Full hierarchy replacement risks unstable student-facing references |
+| D2 | P0 | Hydration | Unknown content types can be silently dropped |
+| D3 | P2 | Persistence | Excessive flushes during hierarchical persistence |
+| D4 | P2 | Retrieval | Some retrieval paths risk query amplification |
+| D5 | P1 | Operations | Process-local lock does not establish cross-worker job exclusivity |
+| D6 | P0 | Lifecycle | Book existence/assembly/structural validity/learning readiness are conflated |
+| A1 | P2 | Navigation | No first-class generated table-of-contents contract |
+| A2 | P1 | Provenance | Incomplete versioned reproducibility manifest |
+| A3 | P1 | Operations | Downstream agent process can be enqueued without explicit readiness gate |
+| A4 | P0 | Domain | Source fidelity and educational transformation are not separated |
+
+### Required interpretation
+
+- The review is based on inspected main-path implementation and related domain/persistence/integrity components.
+- Exhaustive test, renderer, API-consumer, schema-impact, and runtime reproduction work remains outstanding.
+- Findings are review recommendations, not implementation authorization.
+- Do not begin schema migrations, API/renderer changes, compatibility branches, or source changes without explicit owner authorization.
+- The design and remediation documents are proposals; acceptance of the review does not imply approval to implement.
+- Keep the engineering recommendations ledger synchronized with status and evidence.
+
+### Recommended next action
+
+Complete Phase 0 read-only inventory and obtain owner approval of the target domain contracts before authorizing implementation phases.
