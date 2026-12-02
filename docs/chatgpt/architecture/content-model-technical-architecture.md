@@ -631,7 +631,7 @@ The following are intentionally surfaced rather than silently assumed:
 6. Which activity types are authorable by humans in the first release versus pipeline-generated only?
 7. Does LP need a public/student-safe content API directly, or will an integrating backend proxy all student-facing reads?
 
-Until confirmed, the implementation should use the conservative defaults in the requirements: one external course mapping per namespace, revision-scoped extraction artifacts, stable unit UUIDs within a revision, and the main backend as the student-facing orchestration boundary.
+Until confirmed, the implementation should use the conservative defaults in the requirements: LP-generated course and content UUIDs, revision-scoped extraction artifacts, stable unit UUIDs within a revision, and the integrating backend as the student-facing orchestration boundary. LP does not persist the integrating backend's course mappings.
 
 
 ## 12. Authoritative service-boundary clarification (2026-12-02)

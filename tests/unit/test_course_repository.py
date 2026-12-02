@@ -24,20 +24,18 @@ async def course_session():
 
 
 @pytest.mark.asyncio
-async def test_external_course_reference_resolves_to_stable_lp_uuid(course_session) -> None:
+async def test_lp_course_round_trip_preserves_lp_generated_uuid(course_session) -> None:
     course_id = uuid4()
     course = CourseRow(
         id=course_id,
         title="Chemistry",
         description="",
-        external_system="host-backend",
-        external_course_id="42",
     )
     repository = CourseRepository(course_session)
     await repository.save(course)
     await course_session.commit()
 
-    resolved = await repository.find_external("host-backend", "42")
+    resolved = await repository.get(course_id)
 
     assert resolved is not None
     assert resolved.id == course_id

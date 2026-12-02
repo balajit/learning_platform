@@ -54,29 +54,24 @@ Acceptance:
 **Goal:** establish the explicit cross-service course contract.
 
 Tasks:
-- [x] Add external course namespace and ID mapping to `lp_courses`.
-- [x] Preserve the existing deterministic integer-to-UUID course identity; backfill explicit external namespace/ID data without re-keying current LP courses.
-- [x] Add stable content-owner subject field where required; retain `owner_id` compatibility.
-- [x] Implement create/get/update course and external mapping repository/service.
-- [x] Validate course external mapping uniqueness.
-- [x] Keep learner enrollment and permissions decisions in the host backend; LP authorizes its own content operations without importing, calling, or querying host-backend code or persistence.
+- [x] Keep `lp_courses` as an LP-owned entity with LP-generated UUID identity only.
+- [x] Remove backend-specific external course mapping from the LP target model; backend context mapping remains backend-owned.
+- [x] Implement LP-local create/get/update/list course repository and API contracts.
+- [x] Keep LP authentication/authorization generic and self-contained; do not require backend JWT claims or backend lookups.
 - [x] Document legacy backend learning tables as migration/cleanup work outside this content-model increment.
 
 Acceptance:
-- [x] Same external course can be resolved idempotently to one LP UUID.
-- [x] Conflicting external mapping returns a validation conflict.
-- [x] No student/profile table or learner-state API is introduced in LP.
+- [x] LP creates and returns stable LP-generated UUID course identities.
+- [x] LP course CRUD uses LP resource identifiers and does not persist backend course identifiers.
+- [x] No student/profile table, backend-specific mapping, backend-claim dependency, or learner-state API is introduced in LP.
 
-### Execution evidence (2026-12-01) — VERIFIED
+### Execution evidence (2026-12-01) — VERIFIED after contract rework
 
-- Added additive Alembic revision `lp010` for nullable `owner_sub`, `external_system`, and `external_course_id` columns plus named uniqueness/index constraints; historical migrations were not edited.
-- Extended `CourseRow` with LP ownership and explicit external identity metadata. Added `CourseRepository` for LP-local CRUD/list and external-reference resolution.
-- Extended the existing course API with LP-owned create/get/update and external-reference resolution routes. Existing list response behavior remains compatible while exposing additive course metadata.
-- Authorization uses the self-contained LP token subject helper and owner checks; no host-backend import, call, persistence query, learner table, or learner-state API was added.
-- Preserved the host integration's deterministic integer-to-UUID compatibility bridge in the architecture/plan; no UUID re-keying was introduced.
-- Tests added for stable external-reference resolution. Full Phase 1 regression result: 177 passed, 1 warning; repository Ruff passed; static migration check passed at `lp010`; ephemeral SQLite Alembic upgrade passed through `lp010`.
-- No downgrade/re-upgrade was run against a persistent database; PostgreSQL qualification remains the previously documented environment-specific deployment gate. The additive migration has a reversible downgrade definition and was statically/upgrade verified.
-- Phase 1 acceptance criteria are verified. Phase 2 has not started.
+- Reworked the initial Phase 1 slice to match the authoritative service-boundary clarification from `main`: no backend-specific external mapping columns, claims, or identifiers are stored in LP.
+- Retained `lp_courses` as an LP-owned canonical entity with LP-generated UUIDs and LP-local CRUD/list repository/API contracts; no migration is required because the un-deployed `lp010` mapping migration was removed.
+- Backend course-context mapping and orchestration remain entirely backend-owned. LP does not import, call, query, or authenticate against the backend as a component.
+- Tests cover LP course UUID round-trip persistence and existing course listing compatibility. Full Phase 1 regression: 177 passed, 1 warning; Ruff passed; static migration check passed at `lp009`; ephemeral SQLite Alembic upgrade passed through `lp009`.
+- Phase 1 acceptance criteria are verified under the revised contract. Phase 2 has not started.
 
 ## Phase 2 — Document revision and node reference integrity
 
