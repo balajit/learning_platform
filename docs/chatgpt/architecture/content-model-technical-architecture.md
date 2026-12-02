@@ -79,13 +79,10 @@ All cross-aggregate references use UUIDs. Database FKs are required for same-dat
 The host backend currently uses integer `courses.id`; LP uses UUID `lp_courses.id`. These are distinct service identities. Do not cast or reinterpret one as the other.
 
 Proposed LP columns:
-- `lp_courses.id UUID`: LP primary key.
-- `lp_courses.external_system VARCHAR(64)`: identity namespace for the integrating backend system.
-- `lp_courses.external_course_id VARCHAR(128)`: external course identifier, e.g. stringified integer ID.
-- Unique constraint on (`external_system`, `external_course_id`).
-- Keep `owner_id` temporarily for compatibility; introduce `owner_sub` as the stable JWT subject for content ownership. Do not treat owner as a learner profile.
+- `lp_courses.id UUID`: LP primary key generated and owned by LP.
+- Keep legacy ownership columns only where required for compatibility; do not add backend-owned identifiers to LP entities.
 
-**Existing compatibility behavior:** the host application currently derives an LP UUID from its integer course ID using the zero-padded UUID form `00000000-0000-0000-0000-{course_id:012d}` (valid input range: 0–999999999999). It uses that UUID when creating the LP course and its bookshelf. This deterministic derivation is not a persisted, namespaced external mapping. Phase 1 must preserve existing LP UUIDs and backfill/store the explicit external namespace and ID rather than re-keying current courses.
+**Existing compatibility behavior:** a host application may already derive or store references to LP UUIDs, but that mapping belongs entirely to the caller. LP does not persist or interpret the caller's course identifiers and must not re-key its own UUIDs.
 
 ### 3.3 Canonical document revision
 
@@ -105,7 +102,7 @@ The following is a logical target schema, not a ready-to-run migration. Existing
 
 | Table | Columns | Constraints / notes |
 |---|---|---|
-| `lp_courses` (existing + extend) | `id UUID PK`, `title`, `description`, `difficulty`, `status`, `owner_id INT NULL`, `owner_sub VARCHAR(255) NULL`, `external_system VARCHAR(64) NULL`, `external_course_id VARCHAR(128) NULL`, timestamps | Unique external-system/course pair when external ID set. Keep compatibility columns during transition. |
+| `lp_courses` (existing + extend) | `id UUID PK`, `title`, `description`, `difficulty`, `status`, legacy ownership compatibility columns where required, timestamps | LP-owned canonical course aggregate; no backend-specific external-ID columns. |
 | `lp_course_units` (proposed) | `course_id UUID FK`, `unit_id UUID FK`, `display_order INT`, `is_required BOOL`, timestamps | PK (`course_id`, `unit_id`); unique (`course_id`, `display_order`). |
 | `lp_book_shelf` (existing) | `id UUID PK`, `course_id UUID FK`, `name`, timestamps | Existing course grouping. |
 | `lp_book_shelf_documents` (existing) | `book_shelf_id UUID FK`, `document_id UUID FK` | Composite PK. |
@@ -634,4 +631,34 @@ The following are intentionally surfaced rather than silently assumed:
 6. Which activity types are authorable by humans in the first release versus pipeline-generated only?
 7. Does LP need a public/student-safe content API directly, or will an integrating backend proxy all student-facing reads?
 
-Until confirmed, the implementation should use the conservative defaults in the requirements: one external course mapping per namespace, revision-scoped extraction artifacts, stable unit UUIDs within a revision, and an integrating backend as the optional student-facing orchestration boundary. LP remains backend-to-backend and does not depend on that backend's persistence.
+Until confirmed, the implementation should use the conservative defaults in the requirements: one external course mapping per namespace, revision-scoped extraction artifacts, stable unit UUIDs within a revision, and the main backend as the student-facing orchestration boundary.
+
+
+## 12. Authoritative service-boundary clarification (2026-12-02)
+
+This section supersedes any earlier wording in this document that suggests LP stores, validates, or depends on identifiers owned by `master-it-backend`.
+
+**LP is an independent component. Its domain, schema, APIs, and runtime must not reference or depend on entities or identifiers owned by another application.** In particular:
+
+- No backend course IDs, user IDs, student IDs, tenant IDs, or other backend-owned identifiers in LP entities or tables.
+- No cross-service foreign keys, backend-specific external-ID mapping columns, or backend-specific domain concepts.
+- No requirement for LP to validate a JWT issued by `master-it-backend` or understand its claims. Authentication at an integration boundary must not introduce a backend dependency into LP's domain. Any future transport/security adapter must remain generic and independently replaceable.
+- LP owns and exposes its own UUID entities and stable content APIs. It knows only LP identities and content.
+- `master-it-backend` is the dependent application. It may store LP UUIDs as references, call LP APIs, and map its own learner/course context to LP content. That mapping and orchestration belong entirely to the backend.
+
+**Dependency direction:** `master-it-backend → LP`; never `LP → master-it-backend`.
+
+### Course identity
+
+An LP Course is a native LP content aggregate with an LP-generated UUID. Remove the proposed `external_system` / `external_course_id` mapping from LP's target model. The backend maintains any mapping between its course records and LP Course UUIDs.
+
+### Flashcards
+
+- LP owns reusable flashcard content/seeds as ordinary LP content, independent of any learner.
+- LP flashcard entities must not contain `student_id`, backend user references, FSRS scheduling fields, review history, or other learner state.
+- The backend owns student-created/personal flashcards, learner edits, assignment/deck state, FSRS scheduling, due dates and review history. It may copy or reference LP flashcard content using LP identifiers.
+- Do not remove the LP flashcard-content concept. Inspect the current runtime model and data before designing any migration from the legacy convenience table.
+
+### Integration contract
+
+The backend calls LP using LP resource identifiers and LP-defined API contracts. Backend-specific authorization, learner resolution, course mapping, progress and personalization are handled by the backend. LP must remain usable by another client without adopting backend-specific entities or claims.

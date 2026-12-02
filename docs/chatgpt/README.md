@@ -13,7 +13,7 @@ implementation/ requirements and coding-agent handoffs
 - `ideas/mastery-learning-tools-frameworks.md` — tools/framework mapping, architecture recommendations, and phased adoption priorities for mastery learning.
 - `reviews/content-model-gap-analysis-20261201.md` — implementation review of LP content models, APIs, ownership boundaries, and gaps.
 - `designs/content-model-requirements.md` — content model functional/non-functional requirements and acceptance criteria.
-- `architecture/content-model-technical-architecture.md` — target components, logical database schema, API contracts, interfaces, validation, and migration approach.
+- `architecture/content-model-technical-architecture.md` — target components, logical database schema, API contracts, interfaces, validation, migration approach, and authoritative one-way LP/backend dependency boundary.
 - `implementation/content-model-implementation-plan.md` — phased coding-agent plan with tasks and acceptance criteria.
 - `reviews/equation-handling-residual-review-20261130.md` — residual EQ-R13–EQ-R19 adversarial review and remediation phases
 - `reviews/equation-handling-commit-review-8259bdc-20261130.md` — adversarial review of commit 8259bdc; EQ-R20–EQ-R23 and closure disposition

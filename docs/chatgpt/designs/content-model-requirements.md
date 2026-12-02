@@ -200,3 +200,18 @@ Priority: **M** = Must for first usable content-model increment; **S** = Should;
 ## 7. Traceability
 
 The implementation gap evidence is in `../reviews/content-model-gap-analysis-20261201.md`. Technical schema, API contracts and interfaces are in `../architecture/content-model-technical-architecture.md`. Phased implementation is in `../implementation/content-model-implementation-plan.md`.
+
+
+## 8. Authoritative service-boundary clarification (2026-12-02)
+
+This section supersedes earlier requirements that call for LP to store a main-backend course identifier, external course mapping, or validate the main-backend JWT.
+
+- LP is an independent component and must not reference entities or identifiers owned by `master-it-backend` or any other external application.
+- LP Course IDs are LP-generated UUIDs. LP does not store backend course IDs or maintain backend-specific external-ID mappings.
+- LP APIs and domain models use LP-owned entities and identifiers only. No backend user/student IDs, backend-specific claims, cross-service foreign keys, or backend-owned concepts may enter the LP schema.
+- The backend depends on LP. It may store LP UUID references, call LP APIs, and maintain all mappings between backend context and LP content on its own side.
+- Authentication/integration adapters must be generic and must not make LP depend on the identity model or token contract of a particular host application.
+- LP owns reusable flashcard content/seeds. LP flashcard content is learner-independent and contains no student ID or scheduling state.
+- The backend owns student-created/personal flashcards, learner-specific edits, decks/assignment, FSRS state, due dates and review history. The backend may reference or copy LP flashcard content by LP UUID.
+
+When requirements elsewhere conflict with this section, this section is authoritative. In particular, revise CM-002/CM-003 and CM-080/CM-081 to conform to this one-way dependency rule before implementation.
