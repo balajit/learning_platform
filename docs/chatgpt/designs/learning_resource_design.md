@@ -768,9 +768,11 @@ File storage and DB are not one transaction. If DB registration fails after file
 
 ### 9.3 Existing process route
 
-Client calls existing `POST /lp/api/documents/{upload_id}/process` using upload_id, not canonical document_id. The route resolves the upload directory, authorizes .owner_sub, resolves file path, and queues processing. The pipeline derives the same canonical document_id from the resolved path.
+The Learning Resource upload flow uses the existing canonical document-processing capability with `upload_id` (not canonical `document_id`) to obtain a published source snapshot. Verify the actual route and worker behavior at implementation HEAD. The route resolves the upload directory, authorizes `.owner_sub`, resolves the file path, and the canonical pipeline derives the same `document_id` from that path.
 
-Add a test proving the new upload response's canonical document_id equals the ID persisted by the pipeline. Do not change the legacy upload endpoint's mandatory Course fields; the new route is the Course-independent upload path.
+The Learning Resource contract depends only on successful canonical source processing and snapshot publication. It must not consume, await, or require any BookProcess/BookRevision result. If the current generic document-processing path has an incidental Book side effect, record it as existing behavior; do not make Learning Resource success depend on it or redesign Book routing in this workstream. Any change needed to separate generic source publication from Book side effects belongs in the later integration design, not as an implicit Learning Resource prerequisite.
+
+Add tests proving the upload response's canonical document_id equals the ID persisted by the pipeline and that ResourceRevision publication succeeds based solely on the exact published source snapshot/run. Do not change the legacy upload endpoint's mandatory Course fields; the new route is the Course-independent upload path.
 
 ### 9.4 ResourceRevision publication hook
 
