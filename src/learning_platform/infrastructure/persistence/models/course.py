@@ -12,7 +12,7 @@ from learning_platform.infrastructure.persistence.models.base import Base
 
 
 class CourseRow(Base):
-    """LP course — mirrors main ``courses`` table in the LP domain."""
+    """Canonical LP-owned course identity and content container."""
 
     __tablename__ = "lp_courses"
     __table_args__ = (

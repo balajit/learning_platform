@@ -1,10 +1,8 @@
-"""JWT authentication — validates tokens issued by the main app.
+"""Self-contained API authentication for backend-to-backend requests.
 
-Both the main app (``src/auth.py``) and this module use the same
-``JWT_SECRET`` environment variable and ``HS256`` algorithm.  The host
-creates tokens via ``src/auth.py:create_token``; the LP only validates
-them.  Keep the two modules in sync: same algorithm, same claim names,
-same error messages.
+LP verifies caller-supplied signed tokens locally using its configured
+credentials. It does not import, call, or query another backend to validate
+identity or authorization.
 """
 
 from __future__ import annotations
