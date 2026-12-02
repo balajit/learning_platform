@@ -292,20 +292,20 @@ The recorded implementation behavior and test evidence support P2-01–P2-04, P2
 
 ### 8.5 Document-diversity and Phase 2 architecture addendum — 2026-12-02
 
-**Status:** Documentation deliverables VERIFIED; production behavior unchanged. The live plan adds P2-17–P2-22 as documentation acceptance criteria and keeps the original production inventory distinct: P2-01–P2-16 has 14 VERIFIED and two BLOCKED; the PART xfail and P2-05/P2-12 statuses are unchanged.
+**Historical status at the documentation-only checkpoint:** Documentation deliverables VERIFIED; production behavior was unchanged at that checkpoint. The live plan added P2-17–P2-22 and recorded 14 VERIFIED production criteria with P2-05/P2-12 BLOCKED. The subsequent owner-authorized R396 implementation supersedes these P2 dispositions; see §9.10.
 
 | Inspection / artifact | Result | Scope and limitation |
 |---|---|---|
 | Read current domain models: `CanonicalDocument`/`DocumentMetadata`, `DocumentNode`, `Book`/`BookRevision`/`BookStructureNode`, `BookSourceDisposition`, `BookLearningUnitMapping`, `LearningUnit`, `StudyPlan`, and `BookReadinessAssessment` | Recorded in architecture §14.1 and review §13.1 | `CanonicalDocument` is generic source structure; no first-class learning-resource identity/type was found. Book revision/readiness remain Book-specific. This is repository inspection, not implementation qualification. |
 | Read current Book assembly paths: `src/learning_platform/pipeline/book_pipeline.py` and `src/learning_platform/pipeline/document/structure.py` pagewise attach | Recorded in architecture §14.1/14.5 and review §13.1/13.5 | Inspected Book workflows create BookRevision; this does not establish that all platform documents are books. No routing changes were made. |
-| Optional TOC, source-faithful generic resources, PART semantics, and residual reconciliation contracts | Added to architecture §14.2–14.4 and review §13.2–13.4 | Design/acceptance statements only. No new behavior is claimed; strict PART xfail remains and residual pass remains absent. |
+| Optional TOC, source-faithful generic resources, PART semantics, and residual reconciliation contracts | Added to architecture §14.2–14.4 and review §13.2–13.4 | At this historical checkpoint these were design/acceptance statements only; R396 later implemented and verified P2-05/P2-12 in §9.10. |
 | Classification, assembly, mapping, persistence, readiness, external vocabulary caveat, tests, and authorization | Added to architecture §14.1/14.5/14.6, review §13.5, and live plan P2-17–P2-22 | No resource enum/entity, classifier, ORM/schema, migration, production code, or new test was introduced. Schema.org/LRMI references are advisory only, not adopted local classification. |
 
-No tests or migrations were run for this documentation-only addendum. The previously recorded **70 passed, 1 strict xfailed** structural suite remains the latest behavioral evidence; it does not verify the new conceptual contract or close P2-05/P2-12. Later phases and overall B1–B6 remain out of scope.
+No tests or migrations were run for this documentation-only addendum. Its **70 passed, 1 strict xfailed** structural suite is historical baseline evidence only; it was superseded by later P2-05/P2-12 focused runs in §9.10. Later phases and overall B1–B6 remain separately qualified.
 
 ### 8.6 Proposed post-authorization validation design — NOT RUN
 
-**Status:** Test design remains unexecuted; no tests were added or changed by this task. P2-05/P2-12 remain BLOCKED and the strict PART xfail is unchanged. Current-head focused confirmation at `d17594b1ba7f75a0b5284bb750332704ee1821dd`:
+**Historical status at `d17594b1ba7f75a0b5284bb750332704ee1821dd`:** This test-design task was unexecuted; it added no tests, recorded P2-05/P2-12 as BLOCKED, and retained the strict PART xfail. Those dispositions were superseded by the authorized R396 remediation in §9.10.
 
 | Command | Result | Scope |
 |---|---|---|
@@ -401,7 +401,7 @@ These are design acceptance cases only. Resource/classification persistence and 
 
 ### 8.9 D1–D6 owner recommendation package validation — 2026-12-02
 
-**Scope:** Architecture decision preparation and documentation consistency only. All D1–D6 remain PROPOSED; no production implementation, test authoring, API behavior change, ORM/schema change, migration, or database operation was authorized. P2-05/P2-12 remain BLOCKED.
+**Historical scope at `d17594b1ba7f75a0b5284bb750332704ee1821dd`:** Architecture decision preparation and documentation consistency only. D1–D6 were then PROPOSED, and P2-05/P2-12 were then BLOCKED; subsequent decisions and authorized implementation are recorded later in this report, including §9.10.
 
 | Criterion | Status | Evidence |
 |---|---|---|
@@ -523,11 +523,11 @@ The remediation ran on `feat/book-redesign`, beginning at clean HEAD `afd3638951
 
 **Additional regressions:** `snip env PYTHONPATH=src .venv/bin/pytest -o addopts= -q tests/unit/test_repositories.py::TestDocumentRepository::test_save_and_find_preserves_nested_tree_for_book_assembly tests/unit/test_pagewise_run_attach.py` — **5 passed, 6 warnings in 1.74s**, exit 0. `snip env PYTHONPATH=src .venv/bin/pytest -o addopts= -q -rs tests/integration/test_pipeline_e2e_book_order.py::test_pipeline_e2e_pdf_elements_order_fidelity_to_book` — **1 skipped in 6.11s**, not a pass; `reportlab` is unavailable. No dependency was installed.
 
-**Lint/diff:** Ruff check on every changed Python file passed; raw `git diff --check` passed. No full default-suite/B1–B6 qualification is claimed.
+**Lint/diff at the R396 checkpoint:** Ruff check on every changed Python file passed; raw `git diff --check` passed. The full default suite was run later during Phase 3 and is recorded in §9.11; overall B1–B6 remains unqualified.
 
 **Fixture adjustments:** The repository round-trip fixture previously claimed one source ID in two different blocks. It now uses distinct synthetic source IDs for its excluded and unknown-preserved cases, retaining its original round-trip assertions. The readiness fixture uses a domain-valid explicit alias to an unsupported-preserved content block, preserving its readiness-blocking oracle. These are directly relevant test-fixture corrections, not weakened assertions.
 
-**Scope/closure:** R396-01–R396-06 VERIFIED. P2-05 and P2-12 are independently VERIFIED. No D1–D4 implementation, new persistence, migrations, public HTTP/API, renderer/UI, or readiness-policy redesign was performed. Remaining limits are the skipped optional PDF integration test, the unrun default suite, and no overall Book redesign/B1–B6 qualification.
+**Scope/closure at R396 completion:** R396-01–R396-06 VERIFIED. P2-05 and P2-12 are independently VERIFIED. No D1–D4 implementation, new persistence, migrations, public HTTP/API, renderer/UI, or readiness-policy redesign was performed. The subsequent Phase 3 execution and current full-suite result are recorded in §9.11; overall Book redesign/B1–B6 qualification remains unclaimed.
 
 ### 9.10 R396-01–R396-06 detailed evidence — VERIFIED
 
@@ -554,4 +554,24 @@ The remediation ran on `feat/book-redesign`, beginning at clean HEAD `afd3638951
 
 **Fixture adjustment:** `tests/unit/test_book_revision_repository.py::_make_revision()` previously assigned one source ID to two separate content blocks. The fixture now uses distinct source IDs for the excluded occurrence and the preserved unknown-content occurrence, retaining its persistence/round-trip assertions without weakening them. `tests/unit/test_book_revision_readiness.py` similarly constructs a domain-valid alias to a preserved unknown block so the existing readiness assertion remains meaningful.
 
-**Scope/closure:** R396-01–R396-06 VERIFIED. P2-05 and P2-12 are independently VERIFIED. No D1–D4 implementation, new persistence, migrations, public HTTP/API, renderer/UI, or readiness-policy redesign was performed. Remaining limits are the skipped optional PDF integration test, the unrun default suite, and no overall Book redesign/B1–B6 qualification.
+**Scope/closure at R396 completion:** R396-01–R396-06 VERIFIED. P2-05 and P2-12 are independently VERIFIED. No D1–D4 implementation, new persistence, migrations, public HTTP/API, renderer/UI, or readiness-policy redesign was performed. Subsequent Phase 3 and full default-suite evidence is recorded in §9.11; overall Book redesign/B1–B6 remains unqualified.
+
+### 9.11 Phase 3 content semantics and asset preservation — VERIFIED
+
+**Authorization and scope:** The owner explicitly authorized Phase 3 and supplied its semantic and asset acceptance requirements. Work reconciles the Phase 3 inventory in `docs/chatgpt/implementation/book-creation-remediation-plan.md`; Phase 4–7 execution remains unauthorized/pending. Existing typed content was retained; no semantic type is inferred from generic callout text. Unsupported canonical types and unknown future discriminators remain explicit.
+
+**Implemented:** Added a canonical `WorkedExample` discriminator and an explicit conversion to `WorkedExampleContent`, preserving Exercise, Question, and Callout as distinct types. Added ordered, source-anchored `BookContentRelationship` records for nested list/form content, explicit list continuation, figure captions, and explicit References/Links targeting figures; domain validation checks target lineage and rejects nested cycles. Relationships are persisted in existing content metadata JSON—no table/migration was added. Future unknown source discriminators hydrate as `UnknownDocumentContent`, then become `UnknownBookContent` with original type/payload, source lineage, and validation/readiness diagnostics.
+
+Book figures now store a `sha256:<digest>` asset identity, source-node occurrence, and exact immutable `source_snapshot_id`; image bytes and arbitrary source URIs/storage keys are not copied into Book JSON. The primary BookPipeline and both pagewise attach paths pass verified image-node inventory from the exact hydrated snapshot. Invalid bytes become `CORRUPT`; absent, external-only, and failed hydration outcomes remain `MISSING`/`UNVERIFIED`, and readiness prevents invalid assets from authorizing publication. `DocumentImageRepository.resolve_book_asset()` checks document, snapshot, node, and digest; callers must authorize document ownership first. The existing document image route is tested to deny before storage lookup. No public Book asset API was added.
+
+**Focused commands/results:**
+
+- `snip env PYTHONPATH=src .venv/bin/pytest -o addopts= -q tests/unit/test_book*.py` — **145 passed, 1 warning in 3.50s**, exit 0.
+- `snip env PYTHONPATH=src .venv/bin/pytest -o addopts= -q tests/unit/test_canonical_source_snapshot_repository.py tests/unit/test_image_pipeline.py tests/unit/test_pagewise_images.py` — **40 passed, 6 warnings in 7.93s**, exit 0.
+- `snip env PYTHONPATH=src .venv/bin/pytest -o addopts= -q tests/unit/test_pipeline_document.py tests/unit/test_pagewise_run_attach.py` — **163 passed, 1 skipped, 6 warnings in 5.64s**, exit 0.
+- Ruff check on every changed Python file — **passed**. `snip git diff --check` — **passed**.
+- `snip env PYTHONPATH=src .venv/bin/pytest -o addopts= -q -rs tests/integration/test_pipeline_e2e_book_order.py::test_pipeline_e2e_pdf_elements_order_fidelity_to_book` — **1 skipped in 5.30s**, not a pass; `reportlab` is unavailable. No dependency was installed.
+
+**Broader qualification and residual:** `snip env PYTHONPATH=src .venv/bin/pytest -q` — **2,063 passed, 10 skipped, 81 deselected, 1 failed in 162.23s**, exit 1. The sole failure is `tests/unit/test_render_pins.py::test_render_pins_match`: `a2_p06` expected `paragraph`, actual `form_area`; this is the same known pre-Phase-3 baseline failure. OCR model download attempts fail because DNS cannot resolve the model host; causality is not asserted. Changed-file Ruff is clean. Overall B1–B6 and Phases 4–7 are not qualified.
+
+**Closure:** All 12 Phase 3 atomic criteria in the remediation-plan inventory are VERIFIED. Phase 3 is complete within its scoped requirements; the broader configured test suite remains PARTIAL solely because of the recorded render-pin baseline failure and skipped optional PDF integration.

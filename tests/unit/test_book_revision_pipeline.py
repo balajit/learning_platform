@@ -500,7 +500,9 @@ async def test_book_pipeline_assembles_exact_processing_run_with_next_revision(
     run_repo = Mock()
     run_repo.find_run = AsyncMock(return_value=run)
     image_repo = Mock()
-    image_repo.hydrate_snapshot_images = AsyncMock(return_value=0)
+    image_repo.hydrate_snapshot_images_with_inventory = AsyncMock(
+        return_value=(0, frozenset())
+    )
     unit_repo = Mock()
     unit_repo.find_by_run = AsyncMock(return_value=[unit])
     assembler = Mock()
@@ -528,7 +530,13 @@ async def test_book_pipeline_assembles_exact_processing_run_with_next_revision(
     )
 
     assert result is assessment
-    assembler.assemble.assert_called_once_with([unit], document, revision_number=3)
+    assembler.assemble.assert_called_once_with(
+        [unit],
+        document,
+        revision_number=3,
+        verified_asset_source_node_ids=set(),
+        source_snapshot_id=snapshot.id,
+    )
     validator.assert_awaited_once_with(
         session,
         revision,
@@ -544,6 +552,57 @@ async def test_book_pipeline_assembles_exact_processing_run_with_next_revision(
 async def test_book_pipeline_refuses_unscoped_legacy_assembly() -> None:
     with pytest.raises(ValueError, match="requires an explicit ProcessingRun identity"):
         await BookPipeline(object()).run(uuid4())
+
+
+@pytest.mark.asyncio
+async def test_book_pipeline_stops_when_snapshot_image_hydration_fails(monkeypatch) -> None:
+    document_id, processing_run_id, document_process_id = uuid4(), uuid4(), uuid4()
+    document = CanonicalDocument(id=document_id, source="synthetic", title="Synthetic")
+    snapshot = SimpleNamespace(id=uuid4())
+    run = SimpleNamespace(
+        document_id=document_id,
+        detail_json={
+            "pipeline_complete": True,
+            "pipeline_stage_outcome": {
+                "status": "complete",
+                "units_completed": True,
+                "required_artifacts": ["source_snapshot", "learning_units"],
+                "artifact_outputs_persisted": ["source_snapshot", "learning_units"],
+            },
+        },
+    )
+    document_repo = Mock()
+    document_repo.load_source_snapshot_by_run = AsyncMock(return_value=document)
+    document_repo.find_source_snapshot_by_run = AsyncMock(return_value=snapshot)
+    image_repo = Mock()
+    image_repo.hydrate_snapshot_images_with_inventory = AsyncMock(
+        side_effect=RuntimeError("image storage read failed")
+    )
+    run_repo = Mock()
+    run_repo.find_run = AsyncMock(return_value=run)
+    assembler = Mock()
+    unit_repo = Mock()
+    book_repo = Mock()
+
+    monkeypatch.setattr(book_pipeline, "BookRepository", lambda _session: book_repo)
+    monkeypatch.setattr(book_pipeline, "DocumentRepository", lambda _session: document_repo)
+    monkeypatch.setattr(book_pipeline, "DocumentImageRepository", lambda _session: image_repo)
+    monkeypatch.setattr(book_pipeline, "LearningUnitRepository", lambda _session: unit_repo)
+    monkeypatch.setattr(book_pipeline, "BookAssembler", lambda: assembler)
+    monkeypatch.setattr(
+        "learning_platform.infrastructure.persistence.repositories.processing_run.ProcessingRunRepository",
+        lambda _session: run_repo,
+    )
+
+    with pytest.raises(RuntimeError, match="image storage read failed"):
+        await BookPipeline(object()).run(
+            document_id,
+            document_process_id=document_process_id,
+            processing_run_id=processing_run_id,
+        )
+
+    assembler.assemble.assert_not_called()
+    unit_repo.find_by_run.assert_not_called()
 
 
 @pytest.mark.asyncio

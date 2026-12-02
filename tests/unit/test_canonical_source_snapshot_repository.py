@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import io
 import uuid
 from unittest.mock import AsyncMock
 
@@ -21,6 +23,7 @@ from learning_platform.infrastructure.persistence.repositories.document import D
 from learning_platform.infrastructure.persistence.repositories.document_image import (
     DocumentImageRepository,
 )
+from learning_platform.models.book import AssetReferenceStatus, BookAssetReference
 from learning_platform.models.document import CanonicalDocument, DocumentNode, Figure
 
 
@@ -120,8 +123,18 @@ async def test_runs_keep_images_separate_and_reconstruct_historical_snapshots(
 
         first_nodes = loaded_first.nodes
         second_nodes = loaded_second.nodes
-        assert await image_repo.hydrate_run_images(doc_id, run_one, first_nodes) == 1
-        assert await image_repo.hydrate_snapshot_images(second_snapshot.id, second_nodes) == 1
+        first_hydrated, first_verified_ids = await image_repo.hydrate_run_images_with_inventory(
+            doc_id, run_one, first_nodes
+        )
+        assert first_hydrated == 1
+        assert first_verified_ids == frozenset({reused_node_id})
+        hydrated_count, verified_node_ids = (
+            await image_repo.hydrate_snapshot_images_with_inventory(
+                second_snapshot.id, second_nodes
+            )
+        )
+        assert hydrated_count == 1
+        assert verified_node_ids == frozenset({reused_node_id})
         assert first_nodes[0].content.image_base64 == first_bytes
         assert second_nodes[0].content.image_base64 == second_bytes
 
@@ -385,3 +398,77 @@ async def test_current_image_lookup_uses_legacy_image_without_run_history(sessio
         assert image.image_data == b"legacy-bytes"
         assert image.processing_run_id is None
         assert image.source_snapshot_id is None
+
+
+@pytest.mark.asyncio
+async def test_book_asset_resolves_by_exact_snapshot_and_content_digest(session_factory) -> None:
+    from PIL import Image
+
+    doc_id, run_one, run_two, node_id = (uuid.uuid4() for _ in range(4))
+    first_buffer, second_buffer = io.BytesIO(), io.BytesIO()
+    Image.new("RGB", (2, 2), (255, 0, 0)).save(first_buffer, format="PNG")
+    Image.new("RGB", (2, 2), (0, 0, 255)).save(second_buffer, format="PNG")
+    first_bytes, second_bytes = first_buffer.getvalue(), second_buffer.getvalue()
+
+    async with session_factory() as session:
+        await _seed_document_and_runs(session, doc_id, [run_one, run_two])
+        document_repo = DocumentRepository(session)
+        image_repo = DocumentImageRepository(session)
+        first_document = _figure_document(node_id, title="First", image=first_bytes)
+        second_document = _figure_document(node_id, title="Second", image=second_bytes)
+        first_snapshot = await document_repo.stage_source_snapshot(
+            doc_id, run_one, first_document, source_archive_id="first-archive", source_type="pdf"
+        )
+        second_snapshot = await document_repo.stage_source_snapshot(
+            doc_id, run_two, second_document, source_archive_id="second-archive", source_type="pdf"
+        )
+        await image_repo.save_for_snapshot(doc_id, run_one, first_snapshot.id, first_document.nodes)
+        await image_repo.save_for_snapshot(doc_id, run_two, second_snapshot.id, second_document.nodes)
+
+        digest = hashlib.sha256(first_bytes).hexdigest()
+        asset = BookAssetReference(
+            asset_id=f"sha256:{digest}",
+            source_node_id=node_id,
+            source_snapshot_id=first_snapshot.id,
+            content_sha256=digest,
+            status=AssetReferenceStatus.AVAILABLE,
+        )
+        resolved = await image_repo.resolve_book_asset(doc_id, asset)
+        assert resolved.image_data == first_bytes
+        assert resolved.source_snapshot_id == first_snapshot.id
+
+        wrong_digest = hashlib.sha256(b"not-the-stored-image").hexdigest()
+        with pytest.raises(ValueError, match="do not match"):
+            await image_repo.resolve_book_asset(
+                doc_id,
+                asset.model_copy(
+                    update={
+                        "asset_id": f"sha256:{wrong_digest}",
+                        "content_sha256": wrong_digest,
+                    }
+                ),
+            )
+
+
+@pytest.mark.asyncio
+async def test_image_route_authorizes_document_before_resolving_storage(monkeypatch) -> None:
+    from fastapi import HTTPException
+
+    from learning_platform.api.routes import documents_read
+
+    doc_id, node_id = uuid.uuid4(), uuid.uuid4()
+    authorize = AsyncMock(side_effect=HTTPException(status_code=403, detail="Forbidden"))
+    storage_lookup = AsyncMock()
+    monkeypatch.setattr(documents_read, "authorize_persisted_document_owner", authorize)
+    monkeypatch.setattr(
+        "learning_platform.infrastructure.persistence.repositories.document_image."
+        "DocumentImageRepository.find_current_by_node_id",
+        storage_lookup,
+    )
+
+    with pytest.raises(HTTPException) as error:
+        await documents_read.get_node_image(doc_id, node_id, session=object(), user={})
+
+    assert error.value.status_code == 403
+    authorize.assert_awaited_once()
+    storage_lookup.assert_not_awaited()

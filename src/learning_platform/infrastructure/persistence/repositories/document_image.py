@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from hashlib import sha256
 from uuid import UUID
 
 from sqlalchemy import select
@@ -15,6 +16,7 @@ from learning_platform.infrastructure.persistence.models.processing_run import (
     DocumentProcessingRunArtifactRow,
     DocumentProcessingRunRow,
 )
+from learning_platform.models.book import AssetReferenceStatus, BookAssetReference
 from learning_platform.models.document import DocumentNode, Figure
 
 _LOG = logging.getLogger(__name__)
@@ -292,6 +294,43 @@ class DocumentImageRepository:
         rows = (await self._session.execute(stmt)).scalars().all()
         return {row.node_id: row for row in rows}
 
+    async def resolve_book_asset(
+        self, document_id: UUID, asset: BookAssetReference
+    ) -> DocumentImageRow:
+        """Resolve an available Book asset through its exact immutable snapshot.
+
+        Callers must authorize access to ``document_id`` before invoking this method.
+        No external URI or caller-provided storage key participates in resolution.
+        """
+        if (
+            asset.status != AssetReferenceStatus.AVAILABLE
+            or asset.source_snapshot_id is None
+            or asset.content_sha256 is None
+        ):
+            raise ValueError("Book asset is not an available snapshot-backed reference")
+
+        snapshot_stmt = select(CanonicalSourceSnapshotRow.id).where(
+            CanonicalSourceSnapshotRow.id == asset.source_snapshot_id,
+            CanonicalSourceSnapshotRow.document_id == document_id,
+        )
+        snapshot_id = (await self._session.execute(snapshot_stmt)).scalar_one_or_none()
+        if snapshot_id is None:
+            raise ValueError("Book asset snapshot does not belong to the requested document")
+
+        image_stmt = select(DocumentImageRow).where(
+            DocumentImageRow.document_id == document_id,
+            DocumentImageRow.source_snapshot_id == snapshot_id,
+            DocumentImageRow.node_id == asset.source_node_id,
+        )
+        image = (await self._session.execute(image_stmt)).scalar_one_or_none()
+        if image is None:
+            raise ValueError("Book asset is missing from its exact source snapshot")
+        if sha256(bytes(image.image_data)).hexdigest() != asset.content_sha256:
+            raise ValueError("Book asset bytes do not match the recorded content digest")
+        if asset.asset_id != f"sha256:{asset.content_sha256}":
+            raise ValueError("Book asset identity does not match its content digest")
+        return image
+
     async def find_all_for_run(
         self, doc_id: UUID, processing_run_id: UUID
     ) -> dict[UUID, DocumentImageRow]:
@@ -321,15 +360,31 @@ class DocumentImageRepository:
         self, source_snapshot_id: UUID, nodes: list[DocumentNode]
     ) -> int:
         """Hydrate nodes only from image assets tied to this exact snapshot."""
+        count, _ = await self.hydrate_snapshot_images_with_inventory(source_snapshot_id, nodes)
+        return count
+
+    async def hydrate_snapshot_images_with_inventory(
+        self, source_snapshot_id: UUID, nodes: list[DocumentNode]
+    ) -> tuple[int, frozenset[UUID]]:
+        """Hydrate from one snapshot and return its persisted figure-node inventory."""
         image_map = await self.find_all_for_snapshot(source_snapshot_id)
-        return self._hydrate_image_map(source_snapshot_id, nodes, image_map)
+        count = self._hydrate_image_map(source_snapshot_id, nodes, image_map)
+        return count, frozenset(image_map)
 
     async def hydrate_run_images(
         self, doc_id: UUID, processing_run_id: UUID, nodes: list[DocumentNode]
     ) -> int:
         """Hydrate nodes only from the snapshot belonging to this exact run."""
+        count, _ = await self.hydrate_run_images_with_inventory(doc_id, processing_run_id, nodes)
+        return count
+
+    async def hydrate_run_images_with_inventory(
+        self, doc_id: UUID, processing_run_id: UUID, nodes: list[DocumentNode]
+    ) -> tuple[int, frozenset[UUID]]:
+        """Hydrate an exact run snapshot and return its persisted figure-node inventory."""
         image_map = await self.find_all_for_run(doc_id, processing_run_id)
-        return self._hydrate_image_map(doc_id, nodes, image_map)
+        count = self._hydrate_image_map(doc_id, nodes, image_map)
+        return count, frozenset(image_map)
 
     @staticmethod
     def _hydrate_image_map(

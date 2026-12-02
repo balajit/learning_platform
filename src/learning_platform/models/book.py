@@ -153,6 +153,18 @@ class AssetReferenceStatus(StrEnum):
     UNVERIFIED = "unverified"
 
 
+class BookContentRelationshipType(StrEnum):
+    NESTED = "nested"
+    CAPTION = "caption"
+    CONTINUATION = "continuation"
+    FIGURE_REFERENCE = "figure_reference"
+
+
+class BookContentRelationshipStatus(StrEnum):
+    RESOLVED = "resolved"
+    UNRESOLVED = "unresolved"
+
+
 class ValidationDiagnostic(BookDomainModel):
     id: UUID = Field(default_factory=uuid4)
     code: str = Field(min_length=1)
@@ -352,12 +364,24 @@ class BookSourceLocation(BookDomainModel):
 
 
 class BookAssetReference(BookDomainModel):
-    """A pointer to canonical image storage; binary payloads are intentionally absent."""
+    """A content-addressed image identity plus its source occurrence; bytes are absent."""
 
     asset_id: str = Field(min_length=1)
     source_node_id: UUID
+    source_snapshot_id: UUID | None = None
     storage_key: str = ""
+    content_sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
     status: AssetReferenceStatus = AssetReferenceStatus.UNVERIFIED
+
+    @model_validator(mode="after")
+    def asset_identity_is_consistent(self) -> BookAssetReference:
+        if self.content_sha256 is not None and self.asset_id != f"sha256:{self.content_sha256}":
+            raise ValueError("asset_id must match the content SHA-256 identity")
+        if self.status == AssetReferenceStatus.AVAILABLE and (
+            self.content_sha256 is None or self.source_snapshot_id is None
+        ):
+            raise ValueError("available assets require a digest and exact source snapshot")
+        return self
 
 
 class BookFigureContent(BookDomainModel):
@@ -381,6 +405,26 @@ class UnknownBookContent(BookDomainModel):
     type: Literal["unknown"] = "unknown"
     original_type: str = Field(min_length=1)
     original_payload: dict[str, Any]
+
+
+class BookContentRelationship(BookDomainModel):
+    """Source-anchored relationship from a content block to another content block."""
+
+    relation: BookContentRelationshipType
+    source_node_id: UUID
+    target_source_node_id: UUID
+    target_content_block_key: str | None = None
+    order: int = Field(ge=0)
+    status: BookContentRelationshipStatus
+    evidence: str = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def target_matches_status(self) -> BookContentRelationship:
+        if (self.status == BookContentRelationshipStatus.RESOLVED) != (
+            self.target_content_block_key is not None
+        ):
+            raise ValueError("resolved content relationships require exactly one target block")
+        return self
 
 
 BookContentPayload = Annotated[
@@ -452,6 +496,7 @@ class BookContentBlock(BookDomainModel):
     source_node_ids: list[UUID] = Field(min_length=1)
     source_locations: list[BookSourceLocation] = Field(default_factory=list)
     transformation_lineage: list[str] = Field(default_factory=list)
+    relationships: list[BookContentRelationship] = Field(default_factory=list)
     metadata: dict[str, Any] = Field(default_factory=dict)
 
     @field_validator("stable_key")
@@ -475,6 +520,18 @@ class BookContentBlock(BookDomainModel):
             raise ValueError(
                 "source locations must reference a source node in the content lineage"
             )
+        relationship_orders: set[tuple[BookContentRelationshipType, UUID, int]] = set()
+        for relationship in self.relationships:
+            if relationship.source_node_id not in lineage:
+                raise ValueError("content relationship source must be in the block lineage")
+            order_key = (
+                relationship.relation,
+                relationship.source_node_id,
+                relationship.order,
+            )
+            if order_key in relationship_orders:
+                raise ValueError("content relationship order must be unique per relation/source")
+            relationship_orders.add(order_key)
         return self
 
 
@@ -720,6 +777,39 @@ class BookRevision(BookDomainModel):
             if isinstance(content.payload, BookFigureContent):
                 if content.payload.asset.source_node_id not in content.source_node_ids:
                     raise ValueError("figure asset source node must be in the content lineage")
+
+        nested_content_graph: dict[str, list[str]] = {}
+        for content in self.content_blocks:
+            for relationship in content.relationships:
+                if relationship.status == BookContentRelationshipStatus.UNRESOLVED:
+                    continue
+                target_key = relationship.target_content_block_key
+                if target_key is None or target_key not in content_by_key:
+                    raise ValueError("resolved content relationship targets unknown content")
+                target = content_by_key[target_key]
+                if relationship.target_source_node_id not in source_ids:
+                    raise ValueError("resolved content relationship target is outside the manifest")
+                if relationship.target_source_node_id not in target.source_node_ids:
+                    raise ValueError("relationship target source must belong to its content block")
+                if relationship.relation == BookContentRelationshipType.NESTED:
+                    nested_content_graph.setdefault(content.stable_key, []).append(target_key)
+
+        visiting_content_keys: set[str] = set()
+        visited_content_keys: set[str] = set()
+
+        def visit_nested_content(content_key: str) -> None:
+            if content_key in visiting_content_keys:
+                raise ValueError("nested content relationships cannot contain cycles")
+            if content_key in visited_content_keys:
+                return
+            visiting_content_keys.add(content_key)
+            for child_key in nested_content_graph.get(content_key, []):
+                visit_nested_content(child_key)
+            visiting_content_keys.remove(content_key)
+            visited_content_keys.add(content_key)
+
+        for content_key in nested_content_graph:
+            visit_nested_content(content_key)
 
         reference_targets: dict[str, list[BookContentReference]] = {}
         reference_ids: set[UUID] = set()

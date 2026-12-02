@@ -451,7 +451,9 @@ class TestBookAssemblerFigureAssetReference:
             BookAssembler,  # noqa: PLC0415
         )
 
-        raw_bytes = b"\x89PNG\r\nFAKE"
+        image_buffer = io.BytesIO()
+        _make_pil_image().save(image_buffer, format="PNG")
+        raw_bytes = image_buffer.getvalue()
         figure = Figure(
             caption_text="fig",
             format="PNG",
@@ -459,13 +461,19 @@ class TestBookAssemblerFigureAssetReference:
             image_base64=raw_bytes,
         )
         node = DocumentNode(id=uuid.uuid4(), content=figure)
+        source_snapshot_id = uuid.uuid4()
 
-        result, unsupported = BookAssembler._content_payload(node)
+        result, unsupported = BookAssembler._content_payload(
+            node,
+            verified_asset_source_node_ids={node.id},
+            source_snapshot_id=source_snapshot_id,
+        )
 
         assert unsupported is False
         assert isinstance(result, BookFigureContent)
-        assert result.asset.asset_id == str(node.id)
+        assert result.asset.asset_id.startswith("sha256:")
         assert result.asset.source_node_id == node.id
+        assert result.asset.source_snapshot_id == source_snapshot_id
         assert result.asset.status == AssetReferenceStatus.AVAILABLE
         assert not hasattr(result, "image_base64")
 

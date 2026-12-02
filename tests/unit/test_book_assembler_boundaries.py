@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from io import BytesIO
 from uuid import UUID, uuid4
 
 from learning_platform.models.book import (
@@ -35,6 +36,7 @@ from learning_platform.models.document import (
     FormAreaBlock,
     Heading,
     HeadingLevel,
+    Link,
     ListBlock,
     ListItem,
     MetadataBlock,
@@ -55,6 +57,7 @@ from learning_platform.models.document import (
     TableRow,
     TextItem,
     TextRun,
+    WorkedExample,
 )
 from learning_platform.models.learning_unit import LearningUnit, NodeRef, UnitType
 from learning_platform.stages.book_assembler.assembler import BookAssembler
@@ -62,6 +65,14 @@ from learning_platform.stages.book_assembler.assembler import BookAssembler
 
 def _styled(text: str) -> StyledText:
     return StyledText(runs=[TextRun(text=text)])
+
+
+def _png_image_bytes() -> bytes:
+    from PIL import Image
+
+    buffer = BytesIO()
+    Image.new("RGB", (2, 2), (25, 50, 75)).save(buffer, format="PNG")
+    return buffer.getvalue()
 
 
 def _node(
@@ -376,10 +387,12 @@ def test_semantic_payloads_keep_types_topology_math_forms_nested_lists_and_asset
     question = _node(
         Question(question_type=QuestionType.FILL_IN_BLANK, text=_styled("Question")), seq=1
     )
-    definition = _node(Definition(term="atom", definition="matter"), seq=2)
-    note = _node(Note(note_type=NoteType.TIP, text=_styled("remember")), seq=3)
-    callout = _node(Callout(title="Example", text=_styled("callout")), seq=4)
-    reference = _node(Reference(label="Source", text="Citation"), seq=5)
+    paragraph = _node(Paragraph(text=_styled("Prose remains a paragraph")), seq=2)
+    heading = _node(Heading(text=_styled("Content heading")), seq=3)
+    definition = _node(Definition(term="atom", definition="matter"), seq=4)
+    note = _node(Note(note_type=NoteType.TIP, text=_styled("remember")), seq=5)
+    callout = _node(Callout(title="Example", text=_styled("callout")), seq=6)
+    reference = _node(Reference(label="Source", text="Citation"), seq=7)
     table = _node(
         TableBlock(
             rows=[
@@ -397,57 +410,115 @@ def test_semantic_payloads_keep_types_topology_math_forms_nested_lists_and_asset
             ],
             caption="Data",
         ),
-        seq=6,
+        seq=8,
     )
-    equation = _node(Equation(latex=r"x^2", mathml="<math/>", label="eq. 1"), seq=7)
-    list_parent = _node(ListBlock(items=[ListItem(text=_styled("parent"))]), seq=8)
-    list_child = _node(ListBlock(items=[ListItem(text=_styled("nested"))]), seq=9)
+    equation = _node(Equation(latex=r"x^2", mathml="<math/>", label="eq. 1"), seq=9)
+    prior_list = _node(ListBlock(items=[ListItem(text=_styled("continued from"))]), seq=10)
+    list_parent = _node(
+        ListBlock(
+            items=[ListItem(text=_styled("parent"))],
+            continues_from_node_id=prior_list.id,
+        ),
+        seq=11,
+    )
+    list_child = _node(ListBlock(items=[ListItem(text=_styled("nested"))]), seq=12)
     list_child.parent_id = list_parent.id
     list_parent.children = [list_child]
-    form = _node(FormAreaBlock(display_hint="word_bank"), seq=10)
+    form = _node(FormAreaBlock(display_hint="word_bank"), seq=13)
     form_child = _node(
         # TextItem is a separate canonical child and remains a separate payload.
         TextItem(text=_styled("choice")),
-        seq=11,
+        seq=14,
     )
     form_child.parent_id = form.id
     form.children = [form_child]
+    image_bytes = _png_image_bytes()
+    caption_node = _node(Paragraph(text=_styled("Linked caption")), seq=16)
     figure = _node(
         Figure(
             image_uri="asset://figure-1",
             storage_key="images/figure-1.png",
             alt_text="diagram",
             caption_text="Figure caption",
-            image_base64=b"do-not-persist",
+            caption_node_id=caption_node.id,
+            image_base64=image_bytes,
+            metadata={"embedded": {"asset_url": "https://untrusted.invalid/image.png"}},
         ),
-        seq=12,
+        seq=15,
     )
-    external_figure = _node(Figure(image_uri="asset://external"), seq=13)
-    missing_figure = _node(Figure(alt_text="No stored asset"), seq=14)
-    code = _node(CodeBlock(code="print(1)", language="python", filename="example.py"), seq=15)
+    reference.content.target_id = figure.id
+    repeated_figure = _node(
+        Figure(alt_text="Repeated occurrence", image_base64=image_bytes), seq=17
+    )
+    external_figure = _node(Figure(image_uri="asset://external"), seq=18)
+    missing_figure = _node(Figure(alt_text="No stored asset"), seq=19)
+    corrupt_figure = _node(Figure(image_base64=b"not-an-image"), seq=20)
+    unverified_image = _node(Figure(image_base64=image_bytes), seq=21)
+    hydration_failed_figure = _node(Figure(alt_text="Stored bytes failed to hydrate"), seq=22)
+    code = _node(CodeBlock(code="print(1)", language="python", filename="example.py"), seq=23)
+    worked_example = _node(
+        WorkedExample(
+            title="Worked example",
+            problem="Find x",
+            solution="x = 2",
+            explanation="Substitute the known values.",
+        ),
+        seq=24,
+    )
+    link = _node(
+        Link(
+            link_type="internal",
+            text=_styled("source link"),
+            target_id=figure.id,
+        ),
+        seq=25,
+    )
     nodes = [
         exercise,
         question,
+        paragraph,
+        heading,
         definition,
         note,
         callout,
         reference,
         table,
         equation,
+        prior_list,
         list_parent,
         form,
         form_child,
         figure,
+        caption_node,
+        repeated_figure,
         external_figure,
         missing_figure,
+        corrupt_figure,
+        unverified_image,
+        hydration_failed_figure,
         code,
+        worked_example,
+        link,
     ]
 
-    revision = BookAssembler().assemble([], _document(nodes))
+    snapshot_id = uuid4()
+    revision = BookAssembler().assemble(
+        [],
+        _document(nodes),
+        verified_asset_source_node_ids={
+            figure.id,
+            repeated_figure.id,
+            corrupt_figure.id,
+            hydration_failed_figure.id,
+        },
+        source_snapshot_id=snapshot_id,
+    )
     payloads = _payload_by_source(revision)
 
     assert payloads[exercise.id].type == "exercise"
     assert payloads[question.id].type == "question"
+    assert payloads[paragraph.id].type == "paragraph"
+    assert payloads[heading.id].type == "heading"
     assert payloads[definition.id].type == "definition"
     assert payloads[note.id].type == "note"
     assert payloads[callout.id].type == "callout"
@@ -463,22 +534,114 @@ def test_semantic_payloads_keep_types_topology_math_forms_nested_lists_and_asset
         for block in revision.content_blocks
         if list_parent.id in block.source_node_ids
     )
+    block_by_source = {
+        source_id: block
+        for block in revision.content_blocks
+        for source_id in block.source_node_ids
+    }
+    list_relations = block_by_source[list_parent.id].relationships
+    assert [(item.relation.value, item.target_source_node_id) for item in list_relations] == [
+        ("nested", list_child.id),
+        ("continuation", prior_list.id),
+    ]
+    assert list_relations[0].target_content_block_key == block_by_source[
+        list_child.id
+    ].stable_key
+    assert block_by_source[form.id].relationships[0].target_source_node_id == form_child.id
     assert payloads[form.id].display_hint == "word_bank"
     assert payloads[form_child.id].type == "text_item"
     figure_payload = payloads[figure.id]
     assert isinstance(figure_payload, BookFigureContent)
-    assert figure_payload.asset.storage_key == "images/figure-1.png"
+    assert figure_payload.asset.storage_key == ""
     assert figure_payload.asset.source_node_id == figure.id
-    assert figure_payload.asset.asset_id == str(figure.id)
+    assert figure_payload.asset.asset_id.startswith("sha256:")
+    assert figure_payload.asset.content_sha256 == figure_payload.asset.asset_id.removeprefix(
+        "sha256:"
+    )
+    assert figure_payload.asset.source_snapshot_id == snapshot_id
     assert figure_payload.asset.status == AssetReferenceStatus.AVAILABLE
-    assert "do-not-persist" not in repr(figure_payload.model_dump(mode="json"))
+    assert "image_base64" not in repr(figure_payload.model_dump(mode="json"))
+    assert "asset://figure-1" not in repr(figure_payload.model_dump(mode="json"))
+    assert "untrusted.invalid" not in repr(figure_payload.model_dump(mode="json"))
+    caption_relation = next(
+        relation
+        for relation in block_by_source[figure.id].relationships
+        if relation.relation.value == "caption"
+    )
+    assert caption_relation.target_content_block_key == block_by_source[caption_node.id].stable_key
+    assert block_by_source[reference.id].relationships[0].relation.value == "figure_reference"
+    assert block_by_source[link.id].relationships[0].relation.value == "figure_reference"
+    repeated_payload = payloads[repeated_figure.id]
+    assert repeated_payload.asset.asset_id == figure_payload.asset.asset_id
+    assert repeated_payload.asset.source_node_id == repeated_figure.id
     external_payload = payloads[external_figure.id]
     missing_payload = payloads[missing_figure.id]
-    assert external_payload.asset.asset_id == str(external_figure.id)
+    assert external_payload.asset.asset_id == f"source-node:{external_figure.id}"
     assert external_payload.asset.status == AssetReferenceStatus.UNVERIFIED
-    assert missing_payload.asset.asset_id == str(missing_figure.id)
+    assert external_payload.asset.storage_key == ""
+    assert missing_payload.asset.asset_id == f"source-node:{missing_figure.id}"
     assert missing_payload.asset.status == AssetReferenceStatus.MISSING
+    assert payloads[corrupt_figure.id].asset.status == AssetReferenceStatus.CORRUPT
+    assert payloads[unverified_image.id].asset.status == AssetReferenceStatus.UNVERIFIED
+    assert payloads[hydration_failed_figure.id].asset.status == AssetReferenceStatus.UNVERIFIED
     assert payloads[code.id].filename == "example.py"
+    assert payloads[worked_example.id].type == "worked_example"
+    assert payloads[worked_example.id].solution == "x = 2"
+    assert payloads[link.id].type == "link"
+
+
+def test_missing_caption_and_list_continuation_targets_are_reported_unresolved() -> None:
+    missing_target = uuid4()
+    figure = _node(Figure(caption_node_id=missing_target), seq=0)
+    continuing_list = _node(
+        ListBlock(continues_from_node_id=missing_target), seq=1
+    )
+
+    revision = BookAssembler().assemble([], _document([figure, continuing_list]))
+    relationships = [
+        relationship
+        for block in revision.content_blocks
+        for relationship in block.relationships
+    ]
+    unresolved = [item for item in relationships if item.status.value == "unresolved"]
+
+    assert {item.relation.value for item in unresolved} == {"caption", "continuation"}
+    assert all(item.target_content_block_key is None for item in unresolved)
+    assert revision.validation_report.status.value == "invalid"
+    assert [item.code for item in revision.validation_report.diagnostics].count(
+        "CONTENT_RELATIONSHIP_UNRESOLVED"
+    ) == 2
+
+
+def test_asset_identity_is_content_addressed_and_readiness_state_affects_fingerprint() -> None:
+    figure = _node(Figure(image_base64=_png_image_bytes()), seq=0)
+    document = _document([figure])
+    first_snapshot_id, second_snapshot_id = uuid4(), uuid4()
+    assembler = BookAssembler()
+
+    first = assembler.assemble(
+        [],
+        document,
+        verified_asset_source_node_ids={figure.id},
+        source_snapshot_id=first_snapshot_id,
+    )
+    same_asset_new_snapshot = assembler.assemble(
+        [],
+        document,
+        verified_asset_source_node_ids={figure.id},
+        source_snapshot_id=second_snapshot_id,
+    )
+    unverified = assembler.assemble([], document, source_snapshot_id=second_snapshot_id)
+
+    first_asset = _payload_by_source(first)[figure.id].asset
+    second_asset = _payload_by_source(same_asset_new_snapshot)[figure.id].asset
+    unverified_asset = _payload_by_source(unverified)[figure.id].asset
+    assert first_asset.asset_id == second_asset.asset_id
+    assert first_asset.source_snapshot_id == first_snapshot_id
+    assert second_asset.source_snapshot_id == second_snapshot_id
+    assert first.revision_fingerprint == same_asset_new_snapshot.revision_fingerprint
+    assert unverified_asset.status == AssetReferenceStatus.UNVERIFIED
+    assert unverified.revision_fingerprint != first.revision_fingerprint
 
 
 def test_lined_field_group_is_explicitly_preserved_as_unknown_content() -> None:
@@ -511,6 +674,42 @@ def test_lined_field_group_is_explicitly_preserved_as_unknown_content() -> None:
     assert payload.original_type == "lined_field_group"
     assert payload.original_payload["headers"] == ["A"]
     assert content_block.source_node_ids == [node.id]
+
+
+def test_unknown_canonical_discriminator_hydrates_and_is_explicitly_preserved() -> None:
+    from learning_platform.models.document import UnknownDocumentContent
+
+    source_id = uuid4()
+    node = DocumentNode.model_validate(
+        {
+            "id": str(source_id),
+            "page": 3,
+            "seq": 9,
+            "content": {
+                "type": "future_interactive_widget",
+                "control": "drag-drop",
+                "choices": ["a", "b"],
+            },
+        }
+    )
+
+    revision = BookAssembler().assemble([], CanonicalDocument(nodes=[node]))
+    block = next(block for block in revision.content_blocks if source_id in block.source_node_ids)
+    disposition = next(item for item in revision.source_dispositions if item.source_node_id == source_id)
+
+    assert isinstance(node.content, UnknownDocumentContent)
+    assert isinstance(block.payload, UnknownBookContent)
+    assert block.payload.original_type == "future_interactive_widget"
+    assert block.payload.original_payload == {
+        "type": "future_interactive_widget",
+        "control": "drag-drop",
+        "choices": ["a", "b"],
+    }
+    assert block.source_node_ids == [source_id]
+    assert disposition.disposition == SourceDispositionType.UNRESOLVED
+    assert "UNKNOWN_CONTENT_UNSUPPORTED" in {
+        diagnostic.code for diagnostic in revision.validation_report.diagnostics
+    }
 
 
 def test_structural_candidates_retain_toc_conflicts_and_decision_status() -> None:

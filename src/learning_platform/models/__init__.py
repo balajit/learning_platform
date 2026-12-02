@@ -15,6 +15,9 @@ from learning_platform.models.book import (
     BookContentBlock,
     BookContentPayload,
     BookContentReference,
+    BookContentRelationship,
+    BookContentRelationshipStatus,
+    BookContentRelationshipType,
     BookFigureContent,
     BookLearningUnitMapping,
     BookReadinessAssessment,
@@ -44,7 +47,13 @@ from learning_platform.models.book import (
     WorkedExampleContent,
 )
 from learning_platform.models.concept import Concept, ConceptMap, ConceptRelationship
-from learning_platform.models.document import CanonicalDocument, DocumentEnvelope, DocumentNode
+from learning_platform.models.document import (
+    CanonicalDocument,
+    DocumentEnvelope,
+    DocumentNode,
+    UnknownDocumentContent,
+    WorkedExample,
+)
 from learning_platform.models.knowledge_graph import GraphEdge, GraphNode, KnowledgeGraph
 from learning_platform.models.learning_unit import (
     LearningUnit,
@@ -73,6 +82,9 @@ __all__ = [
     "BookCandidateDecision",
     "BookContentBlock",
     "BookContentPayload",
+    "BookContentRelationship",
+    "BookContentRelationshipStatus",
+    "BookContentRelationshipType",
     "BookContentReference",
     "BookFigureContent",
     "BookLearningUnitMapping",
@@ -124,7 +136,9 @@ __all__ = [
     "StructuralStatus",
     "Summary",
     "UnknownBookContent",
+    "UnknownDocumentContent",
     "ValidationDiagnostic",
+    "WorkedExample",
     "WorkedExampleContent",
     "build_page_contexts",
 ]

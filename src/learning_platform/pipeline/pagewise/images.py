@@ -132,9 +132,23 @@ async def hydrate_figures(
     processing_run_id: UUID,
 ) -> int:
     """Restore image bytes from one exact run snapshot."""
+    count, _ = await hydrate_figures_with_inventory(
+        session, document_id, nodes, processing_run_id=processing_run_id
+    )
+    return count
+
+
+async def hydrate_figures_with_inventory(
+    session: object,
+    document_id: UUID,
+    nodes: list,
+    *,
+    processing_run_id: UUID,
+) -> tuple[int, frozenset[UUID]]:
+    """Restore from one exact run and return the persisted figure-node inventory."""
     from learning_platform.infrastructure.persistence.repositories.document_image import (
         DocumentImageRepository,
     )
 
     repo = DocumentImageRepository(session)  # type: ignore[arg-type]
-    return await repo.hydrate_run_images(document_id, processing_run_id, nodes)
+    return await repo.hydrate_run_images_with_inventory(document_id, processing_run_id, nodes)

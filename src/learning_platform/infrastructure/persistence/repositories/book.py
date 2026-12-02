@@ -33,6 +33,7 @@ from learning_platform.infrastructure.persistence.models.processing_run import (
 from learning_platform.models.book import (
     BookContentBlock,
     BookContentReference,
+    BookContentRelationship,
     BookLearningUnitMapping,
     BookRevision,
     BookRevisionManifest,
@@ -45,6 +46,7 @@ from learning_platform.models.book import (
 )
 
 _LOG = logging.getLogger(__name__)
+_BOOK_CONTENT_RELATIONSHIPS_KEY = "__book_content_relationships"
 
 
 class BookRepository:
@@ -466,6 +468,8 @@ class BookRepository:
             lineage = sorted(
                 lineage_by_content.get(content.id, []), key=lambda item: item.source_order
             )
+            content_metadata = dict(content.metadata_json or {})
+            relationship_data = content_metadata.pop(_BOOK_CONTENT_RELATIONSHIPS_KEY, [])
             content_blocks.append(
                 BookContentBlock(
                     id=content.id,
@@ -483,7 +487,11 @@ class BookRepository:
                     transformation_lineage=(
                         list(lineage[0].transformation_lineage_json) if lineage else []
                     ),
-                    metadata=content.metadata_json or {},
+                    relationships=[
+                        BookContentRelationship.model_validate(item)
+                        for item in relationship_data
+                    ],
+                    metadata=content_metadata,
                 )
             )
 
@@ -641,13 +649,19 @@ class BookRepository:
     @staticmethod
     def _content_row(block: BookContentBlock, revision_id: UUID) -> BookContentBlockRow:
         payload = block.payload.model_dump(mode="json")
+        metadata = dict(block.metadata)
+        if _BOOK_CONTENT_RELATIONSHIPS_KEY in metadata:
+            raise ValueError("content metadata uses a reserved persistence key")
+        metadata[_BOOK_CONTENT_RELATIONSHIPS_KEY] = [
+            relationship.model_dump(mode="json") for relationship in block.relationships
+        ]
         return BookContentBlockRow(
             id=block.id,
             book_revision_id=revision_id,
             stable_key=block.stable_key,
             content_type=str(payload["type"]),
             payload_json=payload,
-            metadata_json=block.model_dump(mode="json")["metadata"],
+            metadata_json=metadata,
         )
 
     @staticmethod

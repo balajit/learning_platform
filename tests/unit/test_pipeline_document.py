@@ -2254,8 +2254,8 @@ def test_attach_book_stages_exact_run_before_readiness(tmp_path) -> None:
             new=AsyncMock(side_effect=fake_stage),
         ),
         patch(
-            "learning_platform.pipeline.pagewise.images.hydrate_figures",
-            new=AsyncMock(),
+            "learning_platform.pipeline.pagewise.images.hydrate_figures_with_inventory",
+            new=AsyncMock(return_value=(0, frozenset())),
         ),
         patch(
             "learning_platform.services.book_studyplan_integrity.validate_and_record_book_study_plan",
@@ -2422,8 +2422,8 @@ def test_attach_book_certifies_repository_page_evidence(tmp_path) -> None:
             new=AsyncMock(side_effect=fake_stage),
         ),
         patch(
-            "learning_platform.pipeline.pagewise.images.hydrate_figures",
-            new=AsyncMock(),
+            "learning_platform.pipeline.pagewise.images.hydrate_figures_with_inventory",
+            new=AsyncMock(return_value=(0, frozenset())),
         ),
         patch(
             "learning_platform.pipeline.document.structure.verify_completeness",

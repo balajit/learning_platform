@@ -16,6 +16,9 @@ from learning_platform.models.book import (
     BookCandidateDecision,
     BookContentBlock,
     BookContentReference,
+    BookContentRelationship,
+    BookContentRelationshipStatus,
+    BookContentRelationshipType,
     BookFigureContent,
     BookLearningUnitMapping,
     BookReadinessAssessment,
@@ -39,7 +42,7 @@ from learning_platform.models.book import (
     StructuralStatus,
     UnknownBookContent,
 )
-from learning_platform.models.document import Equation, Exercise, Question, TableBlock
+from learning_platform.models.document import Equation, Exercise, Paragraph, Question, TableBlock
 
 
 def _uuid(value: int) -> UUID:
@@ -484,9 +487,11 @@ def test_typed_content_preserves_semantics_and_unknown_payload_round_trips() -> 
     source_ids = [_uuid(value) for value in range(1, 7)]
     figure = BookFigureContent(
         asset=BookAssetReference(
-            asset_id="figure-asset-17",
+            asset_id=f"sha256:{'a' * 64}",
             source_node_id=source_ids[4],
+            source_snapshot_id=_uuid(80),
             storage_key="document-images/figure-17",
+            content_sha256="a" * 64,
             status=AssetReferenceStatus.AVAILABLE,
         ),
         alt_text="A diagram",
@@ -531,7 +536,7 @@ def test_typed_content_preserves_semantics_and_unknown_payload_round_trips() -> 
     assert isinstance(revision.content_blocks[3].payload, Equation)
     parsed_figure = revision.content_blocks[4].payload
     assert isinstance(parsed_figure, BookFigureContent)
-    assert parsed_figure.asset.asset_id == "figure-asset-17"
+    assert parsed_figure.asset.asset_id == f"sha256:{'a' * 64}"
     assert "image_base64" not in parsed_figure.model_dump()
 
     unknown = revision.content_blocks[5].payload
@@ -541,6 +546,54 @@ def test_typed_content_preserves_semantics_and_unknown_payload_round_trips() -> 
     assert isinstance(reparsed.payload, UnknownBookContent)
     assert reparsed.payload.original_type == "vendor_widget_v2"
     assert reparsed.payload.original_payload == payloads[-1]
+
+
+def test_content_relationships_are_source_anchored_and_acyclic() -> None:
+    parent_source, child_source = _uuid(1), _uuid(2)
+    parent_key, child_key = "content/parent", "content/child"
+    parent = BookContentBlock(
+        stable_key=parent_key,
+        payload=Paragraph(),
+        source_node_ids=[parent_source],
+        relationships=[
+            BookContentRelationship(
+                relation=BookContentRelationshipType.NESTED,
+                source_node_id=parent_source,
+                target_source_node_id=child_source,
+                target_content_block_key=child_key,
+                order=0,
+                status=BookContentRelationshipStatus.RESOLVED,
+                evidence="canonical DocumentNode parent-child relationship",
+            )
+        ],
+    )
+    child = BookContentBlock(
+        stable_key=child_key,
+        payload=Paragraph(),
+        source_node_ids=[child_source],
+    )
+    data = _revision_data([parent_source, child_source])
+    data["content_blocks"] = [parent, child]
+    revision = BookRevision.model_validate(data)
+    assert revision.content_blocks[0].relationships[0].target_content_block_key == child_key
+
+    cyclic_child = child.model_copy(
+        update={
+            "relationships": [
+                BookContentRelationship(
+                    relation=BookContentRelationshipType.NESTED,
+                    source_node_id=child_source,
+                    target_source_node_id=parent_source,
+                    target_content_block_key=parent_key,
+                    order=0,
+                    status=BookContentRelationshipStatus.RESOLVED,
+                    evidence="test cycle",
+                )
+            ]
+        }
+    )
+    with pytest.raises(ValidationError, match="cannot contain cycles"):
+        BookRevision.model_validate({**data, "content_blocks": [parent, cyclic_child]})
 
 
 def test_learning_mappings_are_many_to_many_and_order_only_is_not_eligible() -> None:

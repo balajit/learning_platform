@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 from datetime import UTC, datetime
+from io import BytesIO
 from unittest.mock import AsyncMock
 from uuid import UUID, uuid4
 
@@ -51,8 +52,34 @@ from learning_platform.models.book import (
     UnknownBookContent,
     ValidationDiagnostic,
 )
+from learning_platform.models.document import (
+    Callout,
+    CanonicalDocument,
+    CanTableCell,
+    CodeBlock,
+    Definition,
+    DocumentNode,
+    Equation,
+    Exercise,
+    Figure,
+    FormAreaBlock,
+    Heading,
+    LinedFieldGroupBlock,
+    Link,
+    ListBlock,
+    ListItem,
+    MetadataBlock,
+    Note,
+    Question,
+    Reference,
+    TableBlock,
+    TableRow,
+    TextItem,
+    WorkedExample,
+)
 from learning_platform.models.learning_unit import LearningUnit, UnitType
 from learning_platform.models.sequence import Lesson, StudyPlan
+from learning_platform.stages.book_assembler.assembler import BookAssembler
 
 
 @pytest.fixture
@@ -348,6 +375,178 @@ async def test_save_and_reload_revision_preserves_normalized_payloads_and_lineag
         assert book_row is not None
         assert book_row.id == book_id
         assert book_row.book_shelf_id is not None
+
+
+@pytest.mark.asyncio
+async def test_all_supported_content_and_asset_relationships_round_trip(session_factory) -> None:
+    from PIL import Image
+
+    factory, _engine = session_factory
+    document_id = uuid4()
+    image_buffer = BytesIO()
+    Image.new("RGB", (2, 2), (25, 50, 75)).save(image_buffer, format="PNG")
+    image_bytes = image_buffer.getvalue()
+
+    def node(
+        content: object, order: int, *, metadata: dict[str, object] | None = None
+    ) -> DocumentNode:
+        return DocumentNode(
+            id=uuid4(),
+            page=1,
+            seq=order,
+            content=content,  # type: ignore[arg-type]
+            metadata=metadata or {},
+        )
+
+    paragraph = node(Paragraph(), 0)
+    heading = node(Heading(), 1)
+    definition = node(Definition(term="term", definition="meaning"), 2)
+    note = node(Note(), 3)
+    callout = node(Callout(), 4)
+    reference = node(Reference(), 5)
+    exercise = node(Exercise(), 6)
+    question = node(Question(), 7)
+    worked_example = node(WorkedExample(title="Worked", problem="P", solution="S"), 8)
+    table = node(
+        TableBlock(rows=[TableRow(cells=[CanTableCell(row_span=2, col_span=3, header=True)])]),
+        9,
+    )
+    equation = node(Equation(latex=r"x^2", mathml="<math/>", label="eq. 1"), 10)
+    code = node(
+        CodeBlock(code="print(1)", language="python", filename="example.py"),
+        11,
+        metadata={"source_span_id": "listing-1"},
+    )
+    prior_list = node(ListBlock(items=[ListItem()]), 12)
+    nested_list = node(ListBlock(items=[ListItem()]), 14)
+    list_block = node(
+        ListBlock(items=[ListItem()], continues_from_node_id=prior_list.id), 13
+    )
+    nested_list.parent_id = list_block.id
+    list_block.children = [nested_list]
+    form_child = node(TextItem(), 16)
+    form = node(FormAreaBlock(display_hint="word_bank"), 15)
+    form_child.parent_id = form.id
+    form.children = [form_child]
+    caption = node(Paragraph(), 18)
+    figure = node(
+        Figure(
+            image_base64=image_bytes,
+            format="PNG",
+            mimetype="image/png",
+            alt_text="diagram",
+            caption_node_id=caption.id,
+        ),
+        17,
+    )
+    reference.content.target_id = figure.id
+    repeated_figure = node(Figure(image_base64=image_bytes, format="PNG"), 19)
+    unsupported_metadata = node(MetadataBlock(key="visible", value="value"), 20)
+    unsupported_lined_fields = node(LinedFieldGroupBlock(headers=["answer"]), 21)
+    link = node(Link(link_type="internal", target_id=figure.id), 22)
+    unknown_future = DocumentNode.model_validate(
+        {
+            "id": str(uuid4()),
+            "page": 1,
+            "seq": 23,
+            "content": {"type": "future_widget", "payload": {"answer": 42}},
+        }
+    )
+    nodes = [
+        paragraph,
+        heading,
+        definition,
+        note,
+        callout,
+        reference,
+        exercise,
+        question,
+        worked_example,
+        table,
+        equation,
+        code,
+        prior_list,
+        list_block,
+        nested_list,
+        form,
+        form_child,
+        figure,
+        caption,
+        repeated_figure,
+        unsupported_metadata,
+        unsupported_lined_fields,
+        link,
+        unknown_future,
+    ]
+    document = CanonicalDocument(id=document_id, source="synthetic", title="Content round trip", nodes=nodes)
+    source_snapshot_id = uuid4()
+    revision = BookAssembler().assemble(
+        [],
+        document,
+        verified_asset_source_node_ids={figure.id, repeated_figure.id},
+        source_snapshot_id=source_snapshot_id,
+    )
+
+    async with factory() as session:
+        session.add(
+            CanonicalDocumentRow(
+                id=document_id,
+                source="synthetic",
+                title="Content round trip",
+                metadata_json={},
+                nodes_json=[],
+            )
+        )
+        await session.flush()
+        repository = BookRepository(session)
+        await repository.save_revision(revision)
+        await session.commit()
+
+    async with factory() as session:
+        loaded = await BookRepository(session).find_revision_by_id(revision.id)
+        assert loaded is not None
+        expected_by_source = {
+            block.source_node_ids[0]: block for block in revision.content_blocks
+        }
+        loaded_by_source = {block.source_node_ids[0]: block for block in loaded.content_blocks}
+        assert set(loaded_by_source) == set(expected_by_source)
+        for source_id, expected in expected_by_source.items():
+            actual = loaded_by_source[source_id]
+            assert actual.payload.model_dump(mode="json") == expected.payload.model_dump(mode="json")
+            assert [item.model_dump(mode="json") for item in actual.relationships] == [
+                item.model_dump(mode="json") for item in expected.relationships
+            ]
+            assert actual.source_locations == expected.source_locations
+            assert actual.metadata == expected.metadata
+            assert actual.transformation_lineage == expected.transformation_lineage
+        assert loaded_by_source[exercise.id].payload.type == "exercise"
+        assert loaded_by_source[question.id].payload.type == "question"
+        assert loaded_by_source[worked_example.id].payload.type == "worked_example"
+        assert isinstance(loaded_by_source[unsupported_metadata.id].payload, UnknownBookContent)
+        assert isinstance(loaded_by_source[unsupported_lined_fields.id].payload, UnknownBookContent)
+        assert isinstance(loaded_by_source[unknown_future.id].payload, UnknownBookContent)
+        assert loaded_by_source[unknown_future.id].payload.original_type == "future_widget"
+        assert loaded_by_source[unknown_future.id].payload.original_payload == {
+            "type": "future_widget",
+            "payload": {"answer": 42},
+        }
+        assert loaded_by_source[unsupported_metadata.id].payload.original_type == "metadata_block"
+        assert loaded_by_source[unsupported_lined_fields.id].payload.original_type == "lined_field_group"
+        assert (
+            loaded_by_source[figure.id].payload.asset.source_snapshot_id
+            == source_snapshot_id
+        )
+        assert loaded_by_source[figure.id].relationships[0].relation.value == "caption"
+        assert loaded_by_source[reference.id].relationships[0].relation.value == "figure_reference"
+        assert loaded_by_source[link.id].relationships[0].relation.value == "figure_reference"
+        assert {item.relation.value for item in loaded_by_source[list_block.id].relationships} == {
+            "nested",
+            "continuation",
+        }
+        assert loaded_by_source[figure.id].payload.asset.asset_id == loaded_by_source[
+            repeated_figure.id
+        ].payload.asset.asset_id
+        assert "image_base64" not in repr(loaded_by_source[figure.id].model_dump(mode="json"))
 
 
 async def _publish_revision_for_test(session: AsyncSession, revision: BookRevision) -> UUID:

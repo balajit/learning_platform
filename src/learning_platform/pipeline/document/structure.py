@@ -842,7 +842,7 @@ async def attach_book(
     )
     from learning_platform.models.document import CanonicalDocument
     from learning_platform.pipeline.document.units import stabilize_unit_ids
-    from learning_platform.pipeline.pagewise.images import hydrate_figures
+    from learning_platform.pipeline.pagewise.images import hydrate_figures_with_inventory
     from learning_platform.stages.book_assembler.assembler import BookAssembler
 
     node_dicts = layouts_to_nodes(layouts)
@@ -979,7 +979,7 @@ async def attach_book(
 
     (
         processing_run_id,
-        _snapshot,
+        snapshot,
         revision_document,
         run_units,
         process,
@@ -993,7 +993,7 @@ async def attach_book(
         image_path=abs_path,
         image_nodes=node_dicts,
     )
-    await hydrate_figures(
+    _, persisted_image_node_ids = await hydrate_figures_with_inventory(
         session,
         document_id,
         nodes,
@@ -1003,6 +1003,8 @@ async def attach_book(
         run_units,
         revision_document,
         revision_number=await BookRepository(session).next_revision_number(document_id),
+        verified_asset_source_node_ids=set(persisted_image_node_ids),
+        source_snapshot_id=snapshot.id,
     )
     from learning_platform.services.book_studyplan_integrity import (
         validate_and_record_book_study_plan,

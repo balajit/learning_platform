@@ -181,7 +181,7 @@ Preserve semantic content types. At minimum, review and define explicit book-dom
 
 Every content block should carry source lineage and optional transformation lineage.
 
-Binary image content should be stored in asset storage and referenced through a stable asset ID/storage key. Missing assets must be represented as missing/degraded and validated before publication.
+Binary image content remains in the existing snapshot-scoped document-image store. Book payloads carry a content-addressed SHA-256 asset ID, source-node occurrence ID, and exact immutable source-snapshot ID; they do not carry image bytes or copy source URIs/storage paths. Byte resolution must verify the snapshot/document/node tuple and content digest, and callers must perform document-owner authorization before reading. Missing, corrupt, unverified, or failed-hydration assets remain explicit and cannot authorize publication.
 
 ## 9. Lifecycle, revision, and provenance
 
@@ -327,13 +327,13 @@ Each structural/content node has a deterministic `stable_key` derived from docum
 
 ### 13.5 Content, asset, source, and mapping contracts
 
-The content union must preserve paragraphs, headings, definitions, notes, callouts, references, exercises, questions, worked examples, figures, tables/cells/spans/styles, equations including available LaTeX/MathML, code metadata, nested lists, forms, and links. Unknown persisted item discriminators round-trip as an explicit `UnknownContentBlock` with original type/payload and a validation finding; they cannot return `None` or vanish.
+The content union preserves paragraphs, headings, definitions, notes, callouts, references, exercises, questions, worked examples, figures, tables/cells/spans/styles, equations including available LaTeX/MathML, code metadata, nested lists, forms, and links. Exercise and Question are distinct. A source-typed WorkedExample maps to its own Book payload; it is not inferred from generic callout text. Future canonical discriminators hydrate as `UnknownDocumentContent` and map to `UnknownBookContent` with original type/payload and a validation finding; they cannot return `None` or vanish.
 
 Source variants that are not regular teaching content still receive a disposition. `LinedFieldGroupBlock` and visible `MetadataBlock` are unsupported-preserved until a typed payload is justified. `PageBreak`, repeated headers/footers, and source TOCs may be non-content only with an explicit reason/evidence; TOC entries remain available as structural-analysis evidence. Context-dependent blocks are not dropped based solely on discriminator.
 
-Every content block links to one or more canonical source-node IDs and source locations. Every canonical source node has exactly one primary disposition per revision. Structural or unit ambiguity remains `UNRESOLVED`/`AMBIGUOUS`; order-only mapping may be retained as `INFERRED` for presentation but, per the current prompt, never satisfies learning readiness.
+Every content block links to one or more canonical source-node IDs and source locations. Typed `BookContentRelationship` edges preserve canonical parent-to-child nesting, explicit list continuation, figure-caption, and content-to-figure reference relationships. Edges retain source and target source-node anchors, deterministic order, and resolved/unresolved status. A missing explicit target remains unresolved with a validation error; nested cycles are invalid. Every canonical source node has exactly one primary disposition per revision. Structural or unit ambiguity remains `UNRESOLVED`/`AMBIGUOUS`; order-only mapping may be retained as `INFERRED` for presentation but, per the current prompt, never satisfies learning readiness.
 
-Book image payloads contain stable asset/source-node references only. The existing document-image repository resolves bytes at read/render time. Missing/corrupt references remain explicit and block publication when the asset is required by the content policy.
+Book image payloads contain a stable content digest, source-node occurrence, and exact source-snapshot reference only. Repeated occurrences with identical bytes share the content identity while retaining per-occurrence lineage, caption, and alt text. `DocumentImageRepository.resolve_book_asset()` accepts the manifest's source-document ID and an AVAILABLE reference; it verifies the exact snapshot/document/node tuple and content digest. Callers must authorize document ownership before resolution. Missing/corrupt references are explicit; missing/corrupt required assets block publication and unverified assets cannot authorize readiness. No public Book asset endpoint or separate asset table was added.
 
 ### 13.6 Lifecycle and readiness contract
 
@@ -810,7 +810,7 @@ Detailed test IDs and oracles are in `docs/chatgpt/validation/book-creation-vali
 
 ### 16.8 Validation status
 
-This document is a design/decision package, not runtime qualification. Current implementation evidence and actual test execution are recorded in the validation plan. No production, test, API, persistence, migration, or database change is made by this documentation update. The latest known focused Phase 2 result is 70 passed, 1 strict xfailed, 1 warning; current-task revalidation is required before this package is closed. The full default suite is not claimed.
+This document records approved contracts separately from runtime qualification. The Phase 2 result of 70 passed/1 strict xfailed and the D1–D6 recommendation checkpoint are historical; current P2 and Phase 3 implementation evidence is recorded in validation §§9.10–9.11. The configured full suite retains the documented `a2_p06` render-pin baseline failure, and overall B1–B6 remains unqualified.
 
 ## Final owner decisions — D1–D6 (2026-12-02)
 
@@ -874,4 +874,14 @@ Acceptance: inspect original source occurrences before UUID deduplication; disti
 
 ### Approval versus implementation
 
-D1–D5 are approved architecture, not proof of implementation. D1–D4 production changes remain unauthorized under this package. D5 production correction is limited to P2-05. D6 authorizes only P2-05 and P2-12. Neither is claimed implemented or verified by this decision record. Tests and evidence must be reported independently.
+D1–D5 are approved architecture, not proof of implementation. D1–D4 production changes remain unauthorized under this package. D5 production correction was authorized and is verified under P2-05. D6 authorized P2-05 and P2-12 independently; both are implemented and verified in validation §9.10. Phase 3 was subsequently authorized on 2026-12-02 and is implemented/verified in validation §9.11. Phases 4–7 remain pending or not fully qualified; tests and evidence remain scoped independently.
+
+## 17. Phase 3 content and asset implementation result — 2026-12-02
+
+Phase 3 preserves the existing canonical-to-Book boundary without adding persistence tables or public endpoints. The complete canonical discriminator mapping is recorded in `docs/chatgpt/implementation/book-creation-remediation-plan.md` under the Phase 3 live inventory. Supported semantic payloads remain typed through the normalized `BookContentBlock.payload` JSON path; `WorkedExample` is now an explicit canonical discriminator mapped to `WorkedExampleContent`, not inferred from callout text. Unsupported named types and future unknown discriminators preserve their original payload and source lineage with validation findings.
+
+Ordered `BookContentRelationship` records represent source-anchored nested content, list continuation, figure-caption, and explicit content-to-figure reference edges. The relationships persist in the existing Book content metadata JSON and are validated for source lineage, target identity, and nested-cycle rejection. Missing explicit relationship targets remain unresolved with an ERROR finding.
+
+Image bytes remain snapshot-scoped in `lp_document_images`. Book figure payloads carry `sha256:<digest>`, the figure source node, and the exact `source_snapshot_id`; no bytes or arbitrary `image_uri` are copied into Book JSON. The primary Book pipeline and both pagewise attach paths pass the inventory from the exact hydrated snapshot. Corrupt bytes are detected through the existing Pillow decoder; missing/unverified/corrupt states feed readiness. `DocumentImageRepository.resolve_book_asset()` requires exact document/snapshot/node/digest and callers must authorize the document owner before access. No migration, dependency, public route, or storage table was added.
+
+Phase 3 scope tests, the full configured suite result, skipped optional PDF test, and residual baseline status are recorded in `docs/chatgpt/validation/book-creation-validation-plan.md` §9.11. The scoped Phase 3 criteria are VERIFIED; this does not close the Phase 4–7 work or overall B1–B6 qualification.

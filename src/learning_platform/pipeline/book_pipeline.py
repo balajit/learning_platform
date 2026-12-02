@@ -96,7 +96,11 @@ class BookPipeline:
         snapshot = await self._doc_repo.find_source_snapshot_by_run(document_id, processing_run_id)
         if snapshot is None:
             raise ValueError("ProcessingRun has no canonical source snapshot")
-        hydrated = await self._image_repo.hydrate_snapshot_images(snapshot.id, document.nodes)
+        hydrated, persisted_image_node_ids = (
+            await self._image_repo.hydrate_snapshot_images_with_inventory(
+                snapshot.id, document.nodes
+            )
+        )
         units: list[LearningUnit] = await self._unit_repo.find_by_run(processing_run_id)
         _LOG.debug(
             "BookPipeline: document=%s nodes=%d hydrated_images=%d",
@@ -127,7 +131,13 @@ class BookPipeline:
         )
 
         revision_number = await self._book_repo.next_revision_number(document_id)
-        revision = self._assembler.assemble(units, document, revision_number=revision_number)
+        revision = self._assembler.assemble(
+            units,
+            document,
+            revision_number=revision_number,
+            verified_asset_source_node_ids=set(persisted_image_node_ids),
+            source_snapshot_id=snapshot.id,
+        )
         assessment = await validate_and_record_book_study_plan(
             self._session,
             revision,

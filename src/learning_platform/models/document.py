@@ -417,6 +417,7 @@ class ListBlock(BaseModel):
     type: Literal["list"] = "list"
     style: ListStyle = ListStyle.BULLET
     items: list[ListItem] = Field(default_factory=list)
+    continues_from_node_id: UUID | None = None
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -581,6 +582,17 @@ class Exercise(BaseModel):
     solution: str = ""
     explanation: str = ""
     points: float = 0.0
+    metadata: dict[str, Any] = Field(default_factory=dict)
+
+
+class WorkedExample(BaseModel):
+    """A source-typed problem/solution example, distinct from an exercise or callout."""
+
+    type: Literal["worked_example"] = "worked_example"
+    title: str = ""
+    problem: str = ""
+    solution: str = ""
+    explanation: str = ""
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -767,6 +779,57 @@ class Link(BaseModel):
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 
+class UnknownDocumentContent(BaseModel):
+    """Unknown source discriminator retained for an explicit unsupported outcome."""
+
+    type: Literal["unknown"] = "unknown"
+    original_type: str = Field(min_length=1)
+    original_payload: dict[str, Any]
+
+
+_CANONICAL_CONTENT_TYPES = frozenset(
+    {
+        "paragraph",
+        "text_item",
+        "heading",
+        "list",
+        "form_area",
+        "table",
+        "lined_field_group",
+        "figure",
+        "equation",
+        "code_block",
+        "exercise",
+        "worked_example",
+        "question",
+        "definition",
+        "note",
+        "callout",
+        "reference",
+        "metadata_block",
+        "page_break",
+        "page_header",
+        "page_footer",
+        "table_of_contents",
+        "link",
+        "unknown",
+    }
+)
+
+
+def _preserve_unknown_content(value: Any) -> Any:
+    if not isinstance(value, dict):
+        return value
+    discriminator = value.get("type")
+    if not isinstance(discriminator, str) or discriminator in _CANONICAL_CONTENT_TYPES:
+        return value
+    return {
+        "type": "unknown",
+        "original_type": discriminator,
+        "original_payload": value,
+    }
+
+
 ContentBlock = Annotated[
     Paragraph
     | TextItem
@@ -779,6 +842,7 @@ ContentBlock = Annotated[
     | Equation
     | CodeBlock
     | Exercise
+    | WorkedExample
     | Question
     | Definition
     | Note
@@ -789,7 +853,9 @@ ContentBlock = Annotated[
     | PageHeader
     | PageFooter
     | TableOfContents
+    | UnknownDocumentContent
     | Link,
+    BeforeValidator(_preserve_unknown_content),
     Field(discriminator="type"),
 ]
 

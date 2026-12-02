@@ -6,6 +6,7 @@ import hashlib
 import json
 import re
 from dataclasses import dataclass, field, replace
+from io import BytesIO
 from typing import Any
 from uuid import NAMESPACE_URL, UUID, uuid5
 
@@ -15,6 +16,9 @@ from learning_platform.models.book import (
     BookCandidateDecision,
     BookContentBlock,
     BookContentReference,
+    BookContentRelationship,
+    BookContentRelationshipStatus,
+    BookContentRelationshipType,
     BookFigureContent,
     BookLearningUnitMapping,
     BookRevision,
@@ -37,6 +41,7 @@ from learning_platform.models.book import (
     SourceDispositionType,
     UnknownBookContent,
     ValidationDiagnostic,
+    WorkedExampleContent,
 )
 from learning_platform.models.document import (
     Callout,
@@ -57,8 +62,12 @@ from learning_platform.models.document import (
     Question,
     Reference,
     TableBlock,
+    UnknownDocumentContent,
 )
 from learning_platform.models.document import TextItem as CanonicalTextItem
+from learning_platform.models.document import (
+    WorkedExample as CanonicalWorkedExample,
+)
 from learning_platform.models.learning_unit import LearningUnit
 from learning_platform.services.study_plan_eligibility import select_plan_eligible_units
 
@@ -72,6 +81,7 @@ _SUPPORTED_CONTENT_TYPES = (
     Callout,
     Reference,
     Exercise,
+    CanonicalWorkedExample,
     Question,
     TableBlock,
     Equation,
@@ -91,6 +101,9 @@ _LEARNING_UNIT_REFERENCE_FIELDS = (
 )
 _LEADING_NUMBER_RE = re.compile(r"^\s*(\d+(?:\.\d+)*)\s*(?:[.):\-]|\s)")
 _SPACE_RE = re.compile(r"\s+")
+_ASSET_LOCATOR_FIELDS = frozenset(
+    {"image_uri", "image_url", "asset_uri", "asset_url", "storage_key"}
+)
 _KEYWORD_TYPES: tuple[tuple[re.Pattern[str], BookStructureType], ...] = (
     (re.compile(r"^(?:part)\b", re.IGNORECASE), BookStructureType.PART),
     (re.compile(r"^(?:chapter|unit|module)\b", re.IGNORECASE), BookStructureType.CHAPTER),
@@ -180,24 +193,29 @@ class BookAssembler:
         *,
         revision_number: int = 1,
         configuration: dict[str, Any] | None = None,
-        domain_schema_version: str = "1",
+        domain_schema_version: str = "2",
         structural_analyzer_version: str = "1",
-        assembler_version: str = "2",
+        assembler_version: str = "3",
         mapping_version: str = "1",
         normalization_version: str = "1",
-        content_transformation_version: str = "1",
+        content_transformation_version: str = "2",
         source_aliases: list[BookSourceAliasInput | dict[str, Any]] | None = None,
+        verified_asset_source_node_ids: set[UUID] | None = None,
+        source_snapshot_id: UUID | None = None,
     ) -> BookRevision:
         """Assemble a deterministic BookRevision without evaluating learning readiness.
 
         ``source_aliases`` is an explicit, evidence-bearing inventory input. Alias
         relationships are never inferred from matching content or source metadata.
+        ``verified_asset_source_node_ids`` is populated only from the exact persisted
+        source snapshot whose image rows were hydrated for this assembly.
         """
         if revision_number < 1:
             raise ValueError("revision_number must be positive")
 
         source_occurrences = self._source_occurrences(document)
         nodes = self._ordered_nodes(document, source_occurrences)
+        verified_asset_ids = set(verified_asset_source_node_ids or ())
         if not nodes:
             raise ValueError("Book assembly requires at least one canonical source node")
         alias_by_source = self._validate_source_alias_inputs(
@@ -224,6 +242,20 @@ class BookAssembler:
         extraction = document.metadata.extraction
         archive_id = extraction.archive_id if extraction and extraction.archive_id else ""
         archive_id = archive_id or f"unbound:{source_digest}"
+        asset_inventory_payload = [
+            {
+                "page": node.page,
+                "sequence": node.seq,
+                "asset_id": asset_id,
+                "content_sha256": content_sha256,
+                "status": status.value,
+            }
+            for node in nodes
+            if isinstance(node.content, Figure)
+            for asset_id, content_sha256, status in [
+                self._asset_reference_values(node, verified_asset_ids, source_snapshot_id)
+            ]
+        ]
         effective_configuration = configuration or {}
         configuration_digest = self._sha256(effective_configuration)
         version_values = {
@@ -246,6 +278,8 @@ class BookAssembler:
         }
         if alias_inventory_payload:
             fingerprint_payload["source_alias_inventory"] = alias_inventory_payload
+        if asset_inventory_payload:
+            fingerprint_payload["asset_inventory"] = asset_inventory_payload
         fingerprint = self._sha256(fingerprint_payload)
         revision_id = self._uuid("revision", fingerprint)
         book_id = self._uuid("book", document.id)
@@ -480,7 +514,11 @@ class BookAssembler:
                         str(node.id)
                     )
 
-            payload, unsupported = self._content_payload(node)
+            payload, unsupported = self._content_payload(
+                node,
+                verified_asset_source_node_ids=verified_asset_ids,
+                source_snapshot_id=source_snapshot_id,
+            )
             block_key = self._stable_key(
                 "content",
                 document.id,
@@ -501,6 +539,7 @@ class BookAssembler:
                     "canonical_child_node_ids": [str(child.id) for child in node.children],
                     "source_page": node.page,
                     "source_sequence": node.seq,
+                    "canonical_node_metadata": self._without_image_bytes(node.metadata),
                 },
             )
             content_blocks.append(block)
@@ -509,6 +548,94 @@ class BookAssembler:
             if node.id in residual_source_ids and node.page in page_bucket_keys:
                 page_draft = page_drafts[node.page]
                 page_draft.metadata.setdefault("content_block_keys", []).append(block_key)
+
+        source_node_by_id = {node.id: node for node in source_occurrences}
+        for node in source_occurrences:
+            parent_block = content_by_source.get(node.id)
+            if parent_block is None:
+                continue
+            for child_order, child in enumerate(node.children):
+                child_block = content_by_source.get(child.id)
+                if child_block is None:
+                    continue
+                parent_block.relationships.append(
+                    BookContentRelationship(
+                        relation=BookContentRelationshipType.NESTED,
+                        source_node_id=node.id,
+                        target_source_node_id=child.id,
+                        target_content_block_key=child_block.stable_key,
+                        order=child_order,
+                        status=BookContentRelationshipStatus.RESOLVED,
+                        evidence="canonical DocumentNode parent-child relationship",
+                    )
+                )
+            if isinstance(node.content, ListBlock) and node.content.continues_from_node_id:
+                continuation_source_id = node.content.continues_from_node_id
+                continuation_block = content_by_source.get(continuation_source_id)
+                parent_block.relationships.append(
+                    BookContentRelationship(
+                        relation=BookContentRelationshipType.CONTINUATION,
+                        source_node_id=node.id,
+                        target_source_node_id=continuation_source_id,
+                        target_content_block_key=(
+                            continuation_block.stable_key if continuation_block else None
+                        ),
+                        order=0,
+                        status=(
+                            BookContentRelationshipStatus.RESOLVED
+                            if continuation_block is not None
+                            else BookContentRelationshipStatus.UNRESOLVED
+                        ),
+                        evidence="explicit canonical ListBlock.continues_from_node_id",
+                    )
+                )
+            if isinstance(node.content, Figure) and node.content.caption_node_id is not None:
+                caption_source_id = node.content.caption_node_id
+                caption_block = content_by_source.get(caption_source_id)
+                parent_block.relationships.append(
+                    BookContentRelationship(
+                        relation=BookContentRelationshipType.CAPTION,
+                        source_node_id=node.id,
+                        target_source_node_id=caption_source_id,
+                        target_content_block_key=(
+                            caption_block.stable_key if caption_block else None
+                        ),
+                        order=0,
+                        status=(
+                            BookContentRelationshipStatus.RESOLVED
+                            if caption_block is not None
+                            else BookContentRelationshipStatus.UNRESOLVED
+                        ),
+                        evidence="explicit canonical Figure.caption_node_id",
+                    )
+                )
+            target_source_id = (
+                node.content.target_id
+                if isinstance(node.content, (Reference, Link))
+                else None
+            )
+            target_source_node = source_node_by_id.get(target_source_id)
+            if target_source_id is not None and target_source_node is not None and isinstance(
+                target_source_node.content, Figure
+            ):
+                target_block = content_by_source.get(target_source_id)
+                parent_block.relationships.append(
+                    BookContentRelationship(
+                        relation=BookContentRelationshipType.FIGURE_REFERENCE,
+                        source_node_id=node.id,
+                        target_source_node_id=target_source_id,
+                        target_content_block_key=(
+                            target_block.stable_key if target_block else None
+                        ),
+                        order=0,
+                        status=(
+                            BookContentRelationshipStatus.RESOLVED
+                            if target_block is not None
+                            else BookContentRelationshipStatus.UNRESOLVED
+                        ),
+                        evidence=f"explicit canonical {node.content.type}.target_id",
+                    )
+                )
 
         disposition_by_source = {item.source_node_id: item for item in disposition_plans}
         structure_keys = set(structure_by_key)
@@ -604,6 +731,69 @@ class BookAssembler:
             revision_id=revision_id,
             validation_report_id=validation_report_id,
         )
+        unsupported_content_diagnostics = [
+            ValidationDiagnostic(
+                id=self._revision_uuid(
+                    "unsupported-content-finding",
+                    revision_id,
+                    block.stable_key,
+                ),
+                code="UNKNOWN_CONTENT_UNSUPPORTED",
+                severity=DiagnosticSeverity.WARNING,
+                message="Canonical content is retained as an explicit unsupported payload.",
+                entity_key=block.stable_key,
+                details={
+                    "original_type": block.payload.original_type,
+                    "source_node_ids": [str(source_id) for source_id in block.source_node_ids],
+                },
+            )
+            for block in content_blocks
+            if isinstance(block.payload, UnknownBookContent)
+        ]
+        unresolved_relationship_diagnostics = [
+            ValidationDiagnostic(
+                id=self._revision_uuid(
+                    "content-relationship-finding",
+                    revision_id,
+                    f"{block.stable_key}:{relationship.relation.value}:"
+                    f"{relationship.source_node_id}:{relationship.target_source_node_id}",
+                ),
+                code="CONTENT_RELATIONSHIP_UNRESOLVED",
+                severity=DiagnosticSeverity.ERROR,
+                message="An explicit source content relationship has no preserved target block.",
+                entity_key=block.stable_key,
+                details={
+                    "relation": relationship.relation.value,
+                    "source_node_id": str(relationship.source_node_id),
+                    "target_source_node_id": str(relationship.target_source_node_id),
+                },
+            )
+            for block in content_blocks
+            for relationship in block.relationships
+            if relationship.status == BookContentRelationshipStatus.UNRESOLVED
+        ]
+        additional_diagnostics = [
+            *unsupported_content_diagnostics,
+            *unresolved_relationship_diagnostics,
+        ]
+        if additional_diagnostics:
+            report_status = validation_report.status
+            if unresolved_relationship_diagnostics:
+                report_status = BookValidationStatus.INVALID
+            elif (
+                unsupported_content_diagnostics
+                and report_status in {BookValidationStatus.VALID, BookValidationStatus.NOT_RUN}
+            ):
+                report_status = BookValidationStatus.DEGRADED
+            validation_report = validation_report.model_copy(
+                update={
+                    "status": report_status,
+                    "diagnostics": [
+                        *validation_report.diagnostics,
+                        *additional_diagnostics,
+                    ],
+                }
+            )
         manifest = BookRevisionManifest(
             source_document_id=document.id,
             source_digest=source_digest,
@@ -1952,29 +2142,51 @@ class BookAssembler:
         ]
 
     @staticmethod
-    def _content_payload(node: DocumentNode) -> tuple[Any, bool]:
+    def _content_payload(
+        node: DocumentNode,
+        *,
+        verified_asset_source_node_ids: set[UUID] | None = None,
+        source_snapshot_id: UUID | None = None,
+    ) -> tuple[Any, bool]:
         content = node.content
+        if isinstance(content, CanonicalWorkedExample):
+            return (
+                WorkedExampleContent(
+                    title=content.title,
+                    problem=content.problem,
+                    solution=content.solution,
+                    explanation=content.explanation,
+                    metadata=content.metadata,
+                ),
+                False,
+            )
+        if isinstance(content, UnknownDocumentContent):
+            return (
+                UnknownBookContent(
+                    original_type=content.original_type,
+                    original_payload=BookAssembler._without_image_bytes(
+                        content.original_payload
+                    ),
+                ),
+                True,
+            )
         if isinstance(content, Figure):
-            storage_reference = content.storage_key or content.image_uri
-            status = (
-                AssetReferenceStatus.AVAILABLE
-                if content.image_base64 is not None
-                else AssetReferenceStatus.UNVERIFIED
-                if storage_reference
-                else AssetReferenceStatus.MISSING
+            asset_id, content_sha256, status = BookAssembler._asset_reference_values(
+                node, verified_asset_source_node_ids or set(), source_snapshot_id
             )
             return (
                 BookFigureContent(
                     asset=BookAssetReference(
-                        asset_id=str(node.id),
+                        asset_id=asset_id,
                         source_node_id=node.id,
-                        storage_key=storage_reference,
+                        source_snapshot_id=source_snapshot_id,
+                        content_sha256=content_sha256,
                         status=status,
                     ),
                     alt_text=content.alt_text,
                     caption=content.caption_text,
                     metadata={
-                        **BookAssembler._without_image_bytes(content.metadata),
+                        **BookAssembler._without_asset_locators(content.metadata),
                         "mimetype": content.mimetype,
                         "format": content.format,
                         "width": content.width,
@@ -1983,7 +2195,7 @@ class BookAssembler:
                         "caption_node_id": str(content.caption_node_id)
                         if content.caption_node_id
                         else None,
-                        **BookAssembler._without_image_bytes(node.metadata),
+                        **BookAssembler._without_asset_locators(node.metadata),
                     },
                 ),
                 False,
@@ -2000,6 +2212,52 @@ class BookAssembler:
         return UnknownBookContent(original_type=str(original_type), original_payload=payload), True
 
     @staticmethod
+    def _asset_reference_values(
+        node: DocumentNode,
+        verified_asset_source_node_ids: set[UUID],
+        source_snapshot_id: UUID | None,
+    ) -> tuple[str, str | None, AssetReferenceStatus]:
+        if not isinstance(node.content, Figure):
+            raise TypeError("asset references can only be created for Figure source nodes")
+        content = node.content
+        image_bytes = bytes(content.image_base64) if content.image_base64 is not None else None
+        if image_bytes is None:
+            status = (
+                AssetReferenceStatus.UNVERIFIED
+                if (
+                    node.id in verified_asset_source_node_ids
+                    or content.storage_key
+                    or content.image_uri
+                )
+                else AssetReferenceStatus.MISSING
+            )
+            return f"source-node:{node.id}", None, status
+
+        content_sha256 = hashlib.sha256(image_bytes).hexdigest()
+        asset_id = f"sha256:{content_sha256}"
+        if not BookAssembler._image_bytes_are_valid(image_bytes):
+            return asset_id, content_sha256, AssetReferenceStatus.CORRUPT
+        if node.id in verified_asset_source_node_ids and source_snapshot_id is not None:
+            return asset_id, content_sha256, AssetReferenceStatus.AVAILABLE
+        return asset_id, content_sha256, AssetReferenceStatus.UNVERIFIED
+
+    @staticmethod
+    def _image_bytes_are_valid(image_bytes: bytes) -> bool:
+        """Verify decodability without copying image data into Book payloads."""
+        if not image_bytes:
+            return False
+        try:
+            from PIL import Image
+
+            with Image.open(BytesIO(image_bytes)) as image:
+                if (image.format or "").upper() not in {"PNG", "JPEG", "WEBP"}:
+                    return False
+                image.verify()
+        except Exception:  # noqa: BLE001 - malformed/hostile image data is corrupt
+            return False
+        return True
+
+    @staticmethod
     def _without_image_bytes(value: Any) -> Any:
         if isinstance(value, dict):
             return {
@@ -2009,6 +2267,22 @@ class BookAssembler:
             }
         if isinstance(value, list):
             return [BookAssembler._without_image_bytes(item) for item in value]
+        return value
+
+    @staticmethod
+    def _without_asset_locators(value: Any) -> Any:
+        """Keep descriptive metadata but replace caller/source-controlled asset paths."""
+        if isinstance(value, dict):
+            return {
+                key: BookAssembler._without_asset_locators(item)
+                for key, item in value.items()
+                if not (
+                    isinstance(key, str)
+                    and key.casefold() in _ASSET_LOCATOR_FIELDS | {"image_base64"}
+                )
+            }
+        if isinstance(value, list):
+            return [BookAssembler._without_asset_locators(item) for item in value]
         return value
 
     @classmethod
