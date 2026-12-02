@@ -21,13 +21,13 @@ The content model must support future mastery-learning experiences (explanations
 
 ## Non-negotiable service boundary
 
-**Learning Platform owns:** LP courses and external course mappings, source documents/revisions/nodes, LearningUnits and their graph, objectives, concepts/skills and relationships, reusable activity definitions, Book and StudyPlan projections, content authoring/validation/publication APIs.
+**Learning Platform owns:** LP courses (LP-generated UUIDs only), source documents/revisions/nodes, LearningUnits and their graph, objectives, concepts/skills and relationships, reusable activity definitions including learner-independent flashcard content, Book and StudyPlan projections, content authoring/validation/publication APIs.
 
-**master-it-backend owns:** student/user profiles, enrollments, learner attempts/submissions, answers, grades, progress, mastery estimates, notes, personalized flashcards and FSRS scheduling.
+**master-it-backend owns:** student/user profiles, backend course context and all mappings to LP UUIDs, enrollments, learner attempts/submissions, answers, grades, progress, mastery estimates, notes, student-created/personal flashcards, learner-specific flashcard edits and FSRS scheduling.
 
-- Do not add student/profile/enrollment/progress/attempt/mastery/learner-flashcard tables or APIs to LP.
-- LP may validate the host application's signed JWT and use its subject for content ownership/authorization; do not resolve or persist a learner profile.
-- LP course UUIDs and backend integer course IDs are different identities. Use an explicit namespaced external mapping; never coerce or assume equality.
+- Do not add student/profile/enrollment/progress/attempt/mastery/personal-flashcard tables or APIs to LP. Keep LP reusable flashcard content/seeds as learner-independent content; no student ID or FSRS state belongs on those entities.
+- LP is an independent component: it must not store or resolve backend IDs, backend-specific external mappings, backend user/student entities, or backend JWT claims. Keep any authentication adapter generic and replaceable.
+- The backend may store LP UUIDs and must own mappings between its course/learner context and LP content. The dependency is one-way: backend → LP; never LP → backend.
 - Do not migrate or remove legacy learner-state tables in this work.
 
 ## Implementation principles
@@ -121,3 +121,14 @@ Do not begin Phase 1 until the Phase 0 report is complete and its findings are u
 ## Definition of success
 
 The result is a backward-compatible, tested, versioned content model with explicit source provenance and stable pedagogical identities; normalized, validated relationships; measurable objectives; reusable typed activities; reliable authoring/publication APIs; and a strict separation between reusable content in LP and learner state in master-it-backend.
+
+
+## Architecture clarification — 2026-12-02
+
+The one-way service dependency is mandatory and overrides conflicting wording in older design material:
+
+- LP is independent and must not reference any entity, identifier, schema, JWT claim or API owned by `master-it-backend` (or another external application).
+- LP Course UUIDs are native LP identities. Do not add backend course IDs or external mapping columns to LP. The backend stores LP UUID references and owns all mapping/orchestration.
+- LP owns reusable, learner-independent flashcard content. The backend owns student-created flashcards and all learner-specific scheduling/review state.
+- Do not introduce a backend-specific integration dependency in LP. Any transport/security adapter must be generic and replaceable.
+- Audit and reconcile older sections that mention backend JWT validation, `owner_id`/backend user identity, or external course mappings before implementing them. Do not implement those proposals as written.
