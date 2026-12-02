@@ -54,18 +54,29 @@ Acceptance:
 **Goal:** establish the explicit cross-service course contract.
 
 Tasks:
-- [ ] Add external course namespace and ID mapping to `lp_courses`.
-- [ ] Preserve the existing deterministic integer-to-UUID course identity; backfill explicit external namespace/ID data without re-keying current LP courses.
-- [ ] Add stable content-owner subject field where required; retain `owner_id` compatibility.
-- [ ] Implement create/get/update course and external mapping repository/service.
-- [ ] Validate course external mapping uniqueness.
-- [ ] Keep learner enrollment and permissions decisions in the host backend; LP authorizes its own content operations without importing, calling, or querying host-backend code or persistence.
-- [ ] Document legacy backend learning tables as migration/cleanup work outside this content-model increment.
+- [x] Add external course namespace and ID mapping to `lp_courses`.
+- [x] Preserve the existing deterministic integer-to-UUID course identity; backfill explicit external namespace/ID data without re-keying current LP courses.
+- [x] Add stable content-owner subject field where required; retain `owner_id` compatibility.
+- [x] Implement create/get/update course and external mapping repository/service.
+- [x] Validate course external mapping uniqueness.
+- [x] Keep learner enrollment and permissions decisions in the host backend; LP authorizes its own content operations without importing, calling, or querying host-backend code or persistence.
+- [x] Document legacy backend learning tables as migration/cleanup work outside this content-model increment.
 
 Acceptance:
-- [ ] Same external course can be resolved idempotently to one LP UUID.
-- [ ] Conflicting external mapping returns a validation conflict.
-- [ ] No student/profile table or learner-state API is introduced in LP.
+- [x] Same external course can be resolved idempotently to one LP UUID.
+- [x] Conflicting external mapping returns a validation conflict.
+- [x] No student/profile table or learner-state API is introduced in LP.
+
+### Execution evidence (2026-12-01) — VERIFIED
+
+- Added additive Alembic revision `lp010` for nullable `owner_sub`, `external_system`, and `external_course_id` columns plus named uniqueness/index constraints; historical migrations were not edited.
+- Extended `CourseRow` with LP ownership and explicit external identity metadata. Added `CourseRepository` for LP-local CRUD/list and external-reference resolution.
+- Extended the existing course API with LP-owned create/get/update and external-reference resolution routes. Existing list response behavior remains compatible while exposing additive course metadata.
+- Authorization uses the self-contained LP token subject helper and owner checks; no host-backend import, call, persistence query, learner table, or learner-state API was added.
+- Preserved the host integration's deterministic integer-to-UUID compatibility bridge in the architecture/plan; no UUID re-keying was introduced.
+- Tests added for stable external-reference resolution. Full Phase 1 regression result: 177 passed, 1 warning; repository Ruff passed; static migration check passed at `lp010`; ephemeral SQLite Alembic upgrade passed through `lp010`.
+- No downgrade/re-upgrade was run against a persistent database; PostgreSQL qualification remains the previously documented environment-specific deployment gate. The additive migration has a reversible downgrade definition and was statically/upgrade verified.
+- Phase 1 acceptance criteria are verified. Phase 2 has not started.
 
 ## Phase 2 — Document revision and node reference integrity
 

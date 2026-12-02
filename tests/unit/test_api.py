@@ -1143,6 +1143,13 @@ class TestCoursesEndpoint:
                 "description": "Learn Python",
             }
         ]
+        mock_result.scalars.return_value.all.return_value = [
+            {
+                "id": uuid4(),
+                "title": "Python 101",
+                "description": "Learn Python",
+            }
+        ]
 
         async def _mock_session_gen() -> AsyncGenerator[AsyncMock, None]:
             mock_session = AsyncMock()
