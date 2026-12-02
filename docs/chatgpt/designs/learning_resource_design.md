@@ -4,7 +4,8 @@
 **Date:** 2026-12-02  
 **Repository:** `balajit/learning_platform`  
 **Branch:** `feat/learning_resource_design`  
-**Base:** `feat/book-redesign` at `3962264b05824e8698bed27b1629759450321b07`  
+**Branch base:** `feat/book-redesign` at `3962264b05824e8698bed27b1629759450321b07`  
+**Branch ancestry note:** `feat/learning_resource_design` already existed when this task began. The current `feat/book-redesign` head is `afd36389514a7fe3c67f16673cb768a57556cedc`; this design branch is one documentation-only commit behind that head. No rebase or merge is performed by this design update.  
 **Related architecture:** `docs/chatgpt/designs/canonical-book-domain-and-assembly-architecture.md`
 
 ---
@@ -74,6 +75,17 @@ This deliberately replaces the previous design's multi-source resource-container
 ### 1.3 Why CourseLearningResource is a separate entity
 
 A source role is contextual to a Course, not intrinsic to a Learning Resource. University Physics may be the primary textbook in one Course and supplemental reading in another. Therefore, roles such as PRIMARY_TEXTBOOK, REFERENCE_MATERIAL, and INSTRUCTOR_NOTES belong to CourseLearningResource, not to LearningResource, CanonicalDocument, or ResourceRevision.
+
+### 1.4 Relationship to the earlier D1 decision
+
+This corrected design intentionally supersedes the earlier interpretation of D1 that allowed one ResourceRevision to contain many independent canonical source snapshots. That interpretation encoded the incorrect resource-as-container model. The corrected ownership boundaries are:
+
+- Course aggregates Learning Resources through CourseLearningResource.
+- One LearningResource represents one independently identifiable educational material.
+- In v1, one LearningResource attaches to at most one CanonicalDocument.
+- One ResourceRevision pins exactly one immutable CanonicalSourceSnapshot from that document and its exact processing run.
+
+The many-to-many aggregation relationship is Course-to-LearningResource, not ResourceRevision-to-snapshot. This is a deliberate domain correction, not a compatibility mode. The earlier D1 snapshot-membership rule must not be implemented alongside this model. Treat this design as the proposed superseding owner decision before production implementation; do not attempt to preserve both incompatible cardinalities.
 
 ---
 
@@ -242,6 +254,8 @@ Do not repurpose existing `difficulty`, `status`, `number_of_credits`, or `owner
 
 Do not store resource IDs in a JSON array on Course. Use the association table.
 
+Course.subject and Course.level describe the instructional context. LearningResource.subject and LearningResource.intended_level describe the individual material. They are separate owner-maintained values: do not automatically copy, inherit, or synchronize one from the other.
+
 ### 4.2 LearningResource
 
 LearningResource is the stable identity of one educational material, for example University Physics, Instructor Notes — Mechanics Unit, MIT Mechanics Notes, or AP Physics 1 Course Syllabus.
@@ -341,9 +355,9 @@ Classification applies to one exact ResourceRevision and answers whether that re
 
 Values: `BOOK`, `NOT_BOOK`, `UNDETERMINED`.  
 Origins: `OWNER`, `AUTOMATED`, `TRUSTED_UPSTREAM`.  
-Statuses: `CANDIDATE`, `ACCEPTED`, `SUPERSEDED`.
+Persisted statuses: `CANDIDATE`, `ACCEPTED`. Superseded state is derived from later assertions that reference an assertion through `supersedes_id`; do not update an earlier assertion row to mark it superseded.
 
-Confidence never grants authority. Automated classifications remain candidates until accepted by an authorized actor. Upstream classifications are authoritative only under an explicit owner-approved trusted-provider policy. Preserve classifier/provider name and version, actor/role, evidence, confidence, vocabulary identity/version, conflicts, and history.
+Confidence never grants authority. Automated classifications remain candidates until accepted by an authorized actor. Upstream classifications are authoritative only under an explicit owner-approved trusted-provider policy. Preserve classifier/provider name and version, actor/role, evidence, confidence, vocabulary identity/version, conflicts, and history. Assertions are append-only: an owner decision creates a new accepted assertion and may reference the candidate or previous decision it supersedes. Effective-state calculation excludes assertions superseded by a later assertion but retains the original row unchanged. Independent, contradictory accepted assertions that are not explicitly superseded remain a conflict; do not resolve them by timestamp or last-write-wins.
 
 ### 4.6 Book projection
 
@@ -381,6 +395,7 @@ CREATE TABLE lp_learning_resource (
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT uq_lp_learning_resource_document UNIQUE (document_id),
+    CONSTRAINT uq_lp_learning_resource_id_document UNIQUE (id, document_id),
     CONSTRAINT ck_lp_learning_resource_title_nonempty
         CHECK (length(trim(title)) > 0),
     CONSTRAINT fk_lp_learning_resource_document_owner
@@ -429,6 +444,8 @@ CREATE TABLE lp_resource_revision (
     CONSTRAINT uq_lp_resource_revision_exact_snapshot
         UNIQUE (resource_id, canonical_source_snapshot_id),
     CONSTRAINT uq_lp_resource_revision_id_run UNIQUE (id, processing_run_id),
+    CONSTRAINT uq_lp_resource_revision_id_document_run
+        UNIQUE (id, document_id, processing_run_id),
     CONSTRAINT fk_lp_resource_revision_resource_document
         FOREIGN KEY (resource_id, document_id)
         REFERENCES lp_learning_resource (id, document_id)
@@ -505,7 +522,7 @@ CREATE TABLE lp_resource_classification_assertion (
     resource_revision_id UUID NOT NULL,
     classification VARCHAR(24) NOT NULL,
     origin VARCHAR(24) NOT NULL,
-    status VARCHAR(24) NOT NULL,
+    status VARCHAR(16) NOT NULL,
     vocabulary_id VARCHAR(128) NOT NULL,
     vocabulary_version VARCHAR(64) NOT NULL,
     classifier_name VARCHAR(128) NULL,
@@ -523,15 +540,18 @@ CREATE TABLE lp_resource_classification_assertion (
     CONSTRAINT fk_lp_resource_classification_revision
         FOREIGN KEY (resource_revision_id)
         REFERENCES lp_resource_revision (id) ON DELETE RESTRICT,
-    CONSTRAINT fk_lp_resource_classification_supersedes
-        FOREIGN KEY (supersedes_id)
-        REFERENCES lp_resource_classification_assertion (id) ON DELETE RESTRICT,
+    CONSTRAINT uq_lp_resource_classification_id_revision
+        UNIQUE (id, resource_revision_id),
+    CONSTRAINT fk_lp_resource_classification_supersedes_same_revision
+        FOREIGN KEY (supersedes_id, resource_revision_id)
+        REFERENCES lp_resource_classification_assertion (id, resource_revision_id)
+        ON DELETE RESTRICT,
     CONSTRAINT ck_lp_resource_classification_value
         CHECK (classification IN ('BOOK', 'NOT_BOOK', 'UNDETERMINED')),
     CONSTRAINT ck_lp_resource_classification_origin
         CHECK (origin IN ('OWNER', 'AUTOMATED', 'TRUSTED_UPSTREAM')),
     CONSTRAINT ck_lp_resource_classification_status
-        CHECK (status IN ('CANDIDATE', 'ACCEPTED', 'SUPERSEDED')),
+        CHECK (status IN ('CANDIDATE', 'ACCEPTED')),
     CONSTRAINT ck_lp_resource_classification_confidence
         CHECK (confidence IS NULL OR (confidence >= 0 AND confidence <= 1)),
     CONSTRAINT ck_lp_resource_classification_accepted_at
@@ -556,52 +576,100 @@ The database enforces vocabulary shape and basic invariants. The service enforce
 
 ### 5.6 lp_learning_resource_book_projection
 
+This table records a successful projection, not an attempt. It must prove that the BookRevision, BookProcess, and ResourceRevision all refer to the same source document and processing run.
+
 ~~~sql
 CREATE TABLE lp_learning_resource_book_projection (
     id UUID PRIMARY KEY,
     resource_revision_id UUID NOT NULL,
+    document_id UUID NOT NULL,
     processing_run_id UUID NOT NULL,
+    book_process_id UUID NOT NULL,
+    book_id UUID NOT NULL,
     book_revision_id UUID NOT NULL,
     authorization_basis VARCHAR(32) NOT NULL,
     classification_assertion_id UUID NULL,
+    requested_by_sub VARCHAR(255) NULL,
+    request_reason TEXT NULL,
+    authorization_policy_version VARCHAR(64) NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT fk_lp_resource_book_projection_revision_run
-        FOREIGN KEY (resource_revision_id, processing_run_id)
-        REFERENCES lp_resource_revision (id, processing_run_id)
+    CONSTRAINT fk_lp_resource_book_projection_revision_exact
+        FOREIGN KEY (resource_revision_id, document_id, processing_run_id)
+        REFERENCES lp_resource_revision (id, document_id, processing_run_id)
+        ON DELETE RESTRICT,
+    CONSTRAINT fk_lp_resource_book_projection_process_exact
+        FOREIGN KEY (book_process_id, document_id, processing_run_id)
+        REFERENCES lp_book_process (id, document_id, processing_run_id)
         ON DELETE RESTRICT,
     CONSTRAINT fk_lp_resource_book_projection_book_revision
-        FOREIGN KEY (book_revision_id) REFERENCES lp_book_revision (id)
+        FOREIGN KEY (book_revision_id, book_id)
+        REFERENCES lp_book_revision (id, book_id)
         ON DELETE RESTRICT,
-    CONSTRAINT fk_lp_resource_book_projection_classification
-        FOREIGN KEY (classification_assertion_id)
-        REFERENCES lp_resource_classification_assertion (id)
+    CONSTRAINT fk_lp_resource_book_projection_book_document
+        FOREIGN KEY (document_id, book_id)
+        REFERENCES lp_books (document_id, id)
+        ON DELETE RESTRICT,
+    CONSTRAINT fk_lp_resource_book_projection_classification_same_revision
+        FOREIGN KEY (classification_assertion_id, resource_revision_id)
+        REFERENCES lp_resource_classification_assertion (id, resource_revision_id)
         ON DELETE RESTRICT,
     CONSTRAINT ck_lp_resource_book_projection_basis
-        CHECK (authorization_basis IN (
-            'ACCEPTED_BOOK_CLASSIFICATION', 'EXPLICIT_REQUEST'
-        )),
+        CHECK (
+            (authorization_basis = 'ACCEPTED_BOOK_CLASSIFICATION'
+             AND classification_assertion_id IS NOT NULL)
+            OR
+            (authorization_basis = 'EXPLICIT_REQUEST'
+             AND requested_by_sub IS NOT NULL)
+        ),
     CONSTRAINT uq_lp_resource_book_projection_revision
         UNIQUE (resource_revision_id, book_revision_id)
 );
 ~~~
 
-Insert only after BookRevision persistence and exact source validation. Verify BookRow.document_id equals ResourceRevision.document_id.
+Required supporting unique keys are already present in the inspected Book schema or are added in the adjacent table definitions: lp_book_revision(id, book_id), lp_books(document_id, id), lp_resource_revision(id, document_id, processing_run_id), lp_book_process(id, document_id, processing_run_id), and lp_resource_classification_assertion(id, resource_revision_id). Verify exact names/order against the live ORM/migration chain before generating the migration.
+
+Insert only after the exact BookProcess succeeds and the BookRevision is persisted. The composite FKs enforce same document, run, Book, and classification revision; service validation still enforces that the referenced classification is authoritative BOOK when that authorization basis is used.
 
 ### 5.7 Extend lp_book_process
 
-Extend existing `BookProcessRow` / `lp_book_process`:
+Extend existing BookProcessRow / lp_book_process:
 
 ~~~sql
 ALTER TABLE lp_book_process
     ADD COLUMN resource_revision_id UUID NULL,
     ADD COLUMN authorization_basis VARCHAR(32) NULL,
     ADD COLUMN classification_assertion_id UUID NULL,
-    ADD COLUMN requested_by_sub VARCHAR(255) NULL;
+    ADD COLUMN requested_by_sub VARCHAR(255) NULL,
+    ADD COLUMN request_reason TEXT NULL,
+    ADD COLUMN authorization_policy_version VARCHAR(64) NULL;
+
+ALTER TABLE lp_book_process
+    ADD CONSTRAINT uq_lp_book_process_id_document_run
+        UNIQUE (id, document_id, processing_run_id),
+    ADD CONSTRAINT fk_lp_book_process_resource_revision_exact
+        FOREIGN KEY (resource_revision_id, document_id, processing_run_id)
+        REFERENCES lp_resource_revision (id, document_id, processing_run_id)
+        ON DELETE RESTRICT,
+    ADD CONSTRAINT fk_lp_book_process_classification_same_revision
+        FOREIGN KEY (classification_assertion_id, resource_revision_id)
+        REFERENCES lp_resource_classification_assertion (id, resource_revision_id)
+        ON DELETE RESTRICT,
+    ADD CONSTRAINT ck_lp_book_process_authorization_basis
+        CHECK (
+            authorization_basis IS NULL
+            OR (
+                (authorization_basis = 'ACCEPTED_BOOK_CLASSIFICATION'
+                 AND classification_assertion_id IS NOT NULL)
+                OR
+                (authorization_basis = 'EXPLICIT_REQUEST'
+                 AND requested_by_sub IS NOT NULL)
+            )
+        );
 ~~~
 
-Add a composite FK from `(resource_revision_id, processing_run_id)` to `lp_resource_revision(id, processing_run_id)` and an FK from `classification_assertion_id` to the classification assertion table. Check authorization_basis against ACCEPTED_BOOK_CLASSIFICATION and EXPLICIT_REQUEST when non-null.
+The composite unique key is required by the successful-projection table. New resource-triggered attempts populate resource_revision_id, authorization_basis, and authorization_policy_version. An accepted-classification attempt also records classification_assertion_id; an explicit request records requested_by_sub and optional request_reason. Legacy rows remain valid with all new authorization fields null. The existing nullable processing_run_id means the composite FK is inactive for legacy/unbound attempts; resource-triggered Book attempts must always have a non-null exact run.
 
-Legacy rows remain valid with null fields. New resource-triggered Book attempts must populate them. Do not add a duplicate attempt table if existing BookProcess/BookReadinessAssessment already represent attempt status and diagnostics.
+Do not add a duplicate attempt table if existing BookProcess/BookReadinessAssessment already represent attempt status and diagnostics.
 
 ### 5.8 Deletion and ownership
 
@@ -647,7 +715,7 @@ Import/export all five rows for metadata discovery and test schema creation.
 
 **Update:** `src/learning_platform/infrastructure/persistence/models/book_process.py`
 
-Add nullable `resource_revision_id`, `authorization_basis`, `classification_assertion_id`, and `requested_by_sub` with constraints from `5.7.
+Add nullable `resource_revision_id`, `authorization_basis`, `classification_assertion_id`, `requested_by_sub`, `request_reason`, and `authorization_policy_version`, plus the exact composite FKs/unique key/check from §5.7.
 
 Do not add a ResourceRevisionSourceSnapshot ORM model.
 
@@ -683,7 +751,8 @@ Validation:
 - automated assertion always CANDIDATE;
 - accepted assertion requires actor and accepted timestamp;
 - confidence null or in [0,1];
-- supersedes reference must belong to the same ResourceRevision.
+- supersedes reference must belong to the same ResourceRevision;
+- persisted assertions are immutable; superseded is a derived response state, never an UPDATE to an earlier assertion.
 
 ---
 
@@ -942,7 +1011,7 @@ async def list_history(
 ) -> list[ResourceClassificationAssertion]: ...
 ~~~
 
-Owner decisions are authoritative for the exact revision. Automated claims remain candidates. Upstream claims are candidates unless provider trust is explicitly approved. Preserve all provenance and history. Conflicting authoritative assertions return CONFLICT; no last-write-wins. Classification does not carry forward to a new ResourceRevision automatically.
+Owner decisions are authoritative for the exact revision. Automated claims remain candidates. Upstream claims are candidates unless provider trust is explicitly approved. Preserve all provenance and history. Classification assertions are append-only; a replacement decision appends a new assertion with supersedes_id and never mutates the prior row. Effective supersession is derived, not stored by updating status. Conflicting non-superseded authoritative assertions return CONFLICT; no last-write-wins. Classification does not carry forward to a new ResourceRevision automatically.
 
 ### 8.5 BookProjectionAuthorizationPolicy
 
@@ -1390,7 +1459,7 @@ If repository conventions use different test directories, follow those conventio
 ### 15.2 Course and association tests
 
 1. Course may have zero resources.
-2. Course may associate University Physics, Instructor Notes, and MIT Mechanics Notes as three distinct resources.
+2. Course may associate University Physics, Instructor Notes, and MIT Mechanics Notes as three distinct resources, each with its own CanonicalDocument and ResourceRevision history.
 3. One resource may be associated with two Courses.
 4. Same resource may have different roles in different Courses.
 5. Duplicate association rejected.
@@ -1486,6 +1555,11 @@ If repository conventions use different test directories, follow those conventio
 - Null Course owner does not silently grant writes.
 - UUID guessing does not reveal foreign existence.
 - Resource/document owner mismatch blocked in service and DB.
+- Composite FK target `(lp_learning_resource.id, document_id)` is declared unique and rejects mismatched resource/document pairs.
+- ResourceRevision-to-snapshot and BookProcess-to-ResourceRevision composite FKs reject cross-document or cross-run tuples.
+- Classification supersedes FK rejects a target from another ResourceRevision.
+- Classification history is append-only; replacement creates a new row and leaves prior assertion bytes/status unchanged.
+- Book projection composite FKs reject a BookRevision/BookProcess from a different document or processing run.
 - Migration creates tables/constraints/indexes.
 - Existing rows remain readable; no inferred backfill.
 - SQLite schema creation works with repository JSON conventions.
@@ -1494,7 +1568,7 @@ If repository conventions use different test directories, follow those conventio
 
 ### 15.9 Completion gate
 
-Implementation is complete only when Course aggregates independent Learning Resources; CourseLearningResource is the sole association; each resource has at most one document in v1; each ResourceRevision pins one exact snapshot; metadata and Course edits create no ResourceRevision; roles are association-specific; classification is exact-revision/provenance-aware; D3 is enforced at all Book paths; Book projections are single-document and linked to exact ResourceRevision; existing processing history is preserved; focused tests/regressions pass; migration evidence is recorded; no StudyPlan/generalized LMS/multi-source Book scope is introduced.
+Implementation is complete only when Course aggregates independent Learning Resources; CourseLearningResource is the sole association; each resource has at most one document in v1; each ResourceRevision pins one exact snapshot; database composite FKs enforce same-resource/document/run/snapshot identity; metadata and Course edits create no ResourceRevision; roles are association-specific; classification is exact-revision/provenance-aware; D3 is enforced at all Book paths; Book projections are single-document and linked to exact ResourceRevision; existing processing history is preserved; focused tests/regressions pass; migration evidence is recorded; no StudyPlan/generalized LMS/multi-source Book scope is introduced.
 
 ---
 
@@ -1628,6 +1702,7 @@ Final report must include baseline branch/commit, files changed, schema/migratio
 
 1. Course is the logical entity that combines Learning Resources.
 2. LearningResource is one independent educational material, not a bundle.
+3. The earlier ResourceRevision-to-many-snapshots interpretation of D1 is superseded by this corrected one-snapshot-per-revision contract; CourseLearningResource is the aggregation relationship.
 3. Course-to-resource is many-to-many through CourseLearningResource.
 4. Course-specific role lives on CourseLearningResource.
 5. One LearningResource has at most one CanonicalDocument in v1.
