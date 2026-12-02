@@ -191,9 +191,17 @@ async def test_cross_document_revision_binding_rejected_by_fk(tmp_path):
         doc_b, run_b, snap_b = await _seed_published_graph(session, "owner1")
         resource = await repository.create(owner_sub="owner1", title="Mine")
         await repository.attach_document(resource.id, "owner1", doc_a)
+        # Capture the plain id: ORM attribute access after rollback would
+        # trigger implicit IO, which async sessions forbid.
+        resource_id = resource.id
+        # Commit the setup: both invalid attempts below must fail on the
+        # mismatched combination while all referenced rows exist. Without this,
+        # a rollback would remove the seed and any failure would prove only
+        # that missing rows violate foreign keys.
+        await session.commit()
         session.add(
             ResourceRevisionRow(
-                id=uuid4(), resource_id=resource.id, revision_number=1,
+                id=uuid4(), resource_id=resource_id, revision_number=1,
                 document_id=doc_a, processing_run_id=run_b,
                 canonical_source_snapshot_id=snap_b, created_by_sub="owner1",
             )
@@ -203,7 +211,7 @@ async def test_cross_document_revision_binding_rejected_by_fk(tmp_path):
         await session.rollback()
         session.add(
             ResourceRevisionRow(
-                id=uuid4(), resource_id=resource.id, revision_number=1,
+                id=uuid4(), resource_id=resource_id, revision_number=1,
                 document_id=doc_a, processing_run_id=run_a,
                 canonical_source_snapshot_id=snap_b, created_by_sub="owner1",
             )
@@ -211,6 +219,17 @@ async def test_cross_document_revision_binding_rejected_by_fk(tmp_path):
         with pytest.raises(IntegrityError):
             await session.flush()
         await session.rollback()
+        # Positive control: the valid combination succeeds, proving the
+        # referenced rows survived both rollbacks and the rejections above
+        # were on the mismatched combination, not on missing rows.
+        session.add(
+            ResourceRevisionRow(
+                id=uuid4(), resource_id=resource_id, revision_number=1,
+                document_id=doc_a, processing_run_id=run_a,
+                canonical_source_snapshot_id=snap_a, created_by_sub="owner1",
+            )
+        )
+        await session.flush()
     await engine.dispose()
 
 
