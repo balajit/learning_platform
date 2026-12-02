@@ -146,7 +146,7 @@ Never compare these values directly or assume JWT `sub` is the numeric Course ow
 
 ### 2.6 BookShelf is not CourseLearningResource
 
-`BookShelfRow` and `BookShelfDocumentRow` associate a shelf with a Course and documents. They are not LearningResource identities and do not provide resource metadata, classification authority, or ResourceRevision pinning. Do not rename or reuse them for this design.
+`BookShelfRow` and `BookShelfDocumentRow` associate a shelf with a Course and documents. They are not LearningResource identities and do not provide resource metadata, CourseLearningResource role/order, or ResourceRevision pinning. Do not rename or reuse them for this design.
 
 ### 2.7 Migration configuration
 
@@ -785,7 +785,7 @@ Call `LearningResourceService.record_published_snapshot(...)` only after:
 
 Create ResourceRevision in the same transaction as publication where practical. Otherwise use a durable, idempotent post-commit mechanism, not an in-memory callback that can be lost.
 
-Reprocessing with a new published snapshot appends a new ResourceRevision. Old revisions/classifications remain unchanged. Failed or partial runs create no revision and do not replace the last successful revision.
+Reprocessing with a new published snapshot appends a new ResourceRevision. Prior revisions remain immutable. Failed or partial runs create no revision and do not replace the last successful revision.
 
 ---
 
@@ -903,7 +903,7 @@ ResourceRevision publication: insert in the same transaction as successful snaps
 
 Course association: one transaction; authorize Course, owner-scope resource, insert/update/delete association, commit.
 
-Classification decision: append assertion in one transaction. Preserve history; prefer append-only supersession links over mutating old rows. Validate metadata deterministically; this transaction does not establish processing authority.
+Metadata update: one transaction; validate and persist only owner-maintained descriptive fields. It does not create or alter a ResourceRevision.
 
 ### 12.3 Error mapping
 
@@ -979,20 +979,17 @@ Create tests that prove domain boundaries, not merely successful HTTP responses.
 Domain:
 - `tests/unit/test_learning_resource_models.py`
 - `tests/unit/test_course_learning_resource_models.py`
-- `tests/unit/test_resource_classification_models.py`
 
 Persistence:
 - `tests/unit/test_learning_resource_repository.py`
 - `tests/unit/test_course_repository.py`
 - `tests/unit/test_course_learning_resource_repository.py`
-- `tests/unit/test_resource_classification_repository.py`
 - `tests/unit/test_learning_resource_schema.py`
 
 Services:
 - `tests/unit/test_learning_resource_service.py`
 - `tests/unit/test_course_access_policy.py`
 - `tests/unit/test_course_learning_resource_service.py`
-- `tests/unit/test_resource_classification_service.py`
 - `tests/unit/test_book_projection_authorization.py`
 - `tests/unit/test_learning_resource_ingestion_service.py`
 
@@ -1015,7 +1012,7 @@ If repository conventions use different test directories, follow those conventio
 3. One resource may be associated with two Courses.
 4. Same resource may have different roles in different Courses.
 5. Duplicate association rejected.
-6. Removing association does not delete resource/document/snapshots/revisions/classifications/Book.
+6. Removing association does not delete the resource, source document, snapshots, or ResourceRevision history.
 7. Association add/remove/role/order changes do not create ResourceRevision.
 8. Position is persisted only when explicit and must be non-negative.
 9. Course subject/level differ from difficulty.
@@ -1047,7 +1044,7 @@ If repository conventions use different test directories, follow those conventio
 6. Same idempotent snapshot does not duplicate.
 7. Old revision remains unchanged.
 8. Metadata/Course edits create no revision.
-9. Classification on revision N does not authorize N+1.
+9. Reprocessing creates a new ResourceRevision without mutating or retargeting prior revisions.
 10. Current revision derived by revision_number.
 11. Concurrent publication cannot duplicate revision numbers.
 
@@ -1139,7 +1136,6 @@ Add:
 - `src/learning_platform/infrastructure/persistence/repositories/learning_resource.py`
 - `src/learning_platform/infrastructure/persistence/repositories/course.py`
 - `src/learning_platform/infrastructure/persistence/repositories/course_learning_resource.py`
-- `src/learning_platform/infrastructure/persistence/repositories/resource_classification.py`
 
 Update repository __init__.py exports.
 
@@ -1149,7 +1145,6 @@ Add:
 - `src/learning_platform/services/learning_resource_service.py`
 - `src/learning_platform/services/course_access_policy.py`
 - `src/learning_platform/services/course_learning_resource_service.py`
-- `src/learning_platform/services/resource_classification_service.py`
 
 ### Phase 4 — Ingestion
 
