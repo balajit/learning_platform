@@ -124,7 +124,54 @@ def _seed_legacy(engine):
     return {
         "courses": (course_owned, course_orphan),
         "documents": (doc_owned, doc_legacy),
+        "run": run_id,
+        "snapshot": snapshot_id,
+        "artifact": artifact_id,
     }
+
+
+def _row_tuples(connection, sql):
+    return [tuple(row) for row in connection.execute(text(sql))]
+
+
+def _assert_legacy_graph(connection, ids):
+    course_owned, course_orphan = ids["courses"]
+    doc_owned, doc_legacy = ids["documents"]
+    assert _row_tuples(
+        connection,
+        "SELECT id, title, owner_id FROM lp_courses ORDER BY title",
+    ) == [
+        (course_owned.hex, "Mechanics", 42),
+        (course_orphan.hex, "Orphan", None),
+    ]
+    assert _row_tuples(
+        connection,
+        "SELECT id, source, title, owner_sub FROM lp_documents ORDER BY title",
+    ) == [
+        (doc_legacy.hex, "s2", "Legacy Doc", None),
+        (doc_owned.hex, "s1", "Owned Doc", "owner1"),
+    ]
+    run_hex, snap_hex = ids["run"].hex, ids["snapshot"].hex
+    assert _row_tuples(
+        connection,
+        "SELECT id, document_id, run_sequence, status"
+        " FROM lp_document_processing_run",
+    ) == [(run_hex, doc_owned.hex, 1, "published")]
+    assert _row_tuples(
+        connection,
+        "SELECT id, document_id, processing_run_id, source_digest"
+        " FROM lp_canonical_source_snapshot",
+    ) == [(snap_hex, doc_owned.hex, run_hex, "d")]
+    assert _row_tuples(
+        connection,
+        "SELECT document_id, processing_run_id FROM lp_document_current_run",
+    ) == [(doc_owned.hex, run_hex)]
+    assert _row_tuples(
+        connection,
+        "SELECT id, document_id, processing_run_id,"
+        " canonical_source_snapshot_id"
+        " FROM lp_document_processing_run_artifact",
+    ) == [(ids["artifact"].hex, doc_owned.hex, run_hex, snap_hex)]
 
 
 def test_lp015_upgrade_downgrade_preserves_legacy_rows(tmp_path):
@@ -141,8 +188,10 @@ def test_lp015_upgrade_downgrade_preserves_legacy_rows(tmp_path):
         assert inspect(connection).has_table("lp_learning_resource")
         assert inspect(connection).has_table("lp_resource_revision")
         assert inspect(connection).has_table("lp_course_learning_resource")
-        assert connection.execute(text("SELECT count(*) FROM lp_courses")).scalar() == 2
-        assert connection.execute(text("SELECT count(*) FROM lp_documents")).scalar() == 2
+        _assert_legacy_graph(connection, ids)
+        assert connection.execute(
+            text("SELECT count(*) FROM lp_learning_resource")
+        ).scalar() == 0
         assert connection.execute(
             text("SELECT count(*) FROM lp_courses WHERE subject IS NULL")
         ).scalar() == 2
@@ -155,8 +204,7 @@ def test_lp015_upgrade_downgrade_preserves_legacy_rows(tmp_path):
         assert not inspect(connection).has_table("lp_learning_resource")
         assert not inspect(connection).has_table("lp_resource_revision")
         assert not inspect(connection).has_table("lp_course_learning_resource")
-        assert connection.execute(text("SELECT count(*) FROM lp_courses")).scalar() == 2
-        assert connection.execute(text("SELECT count(*) FROM lp_documents")).scalar() == 2
+        _assert_legacy_graph(connection, ids)
         assert connection.execute(
             text("SELECT version_num FROM alembic_version_lp")
         ).scalar() == "lp013"
@@ -164,6 +212,7 @@ def test_lp015_upgrade_downgrade_preserves_legacy_rows(tmp_path):
     _run("upgrade", "head", database_url=database_url)
     with engine.connect() as connection:
         assert inspect(connection).has_table("lp_learning_resource")
+        _assert_legacy_graph(connection, ids)
         assert connection.execute(
             text("SELECT version_num FROM alembic_version_lp")
         ).scalar() == "lp015"

@@ -180,6 +180,41 @@ async def test_mismatched_revision_row_rejected_by_fk(tmp_path):
 
 
 @pytest.mark.asyncio
+async def test_cross_document_revision_binding_rejected_by_fk(tmp_path):
+    """Composite FKs must reject revisions combining valid records from
+    different documents: document A pinned with document B's run/snapshot,
+    and run A paired with document B's snapshot."""
+    engine, factory = await _session_factory(tmp_path)
+    async with factory() as session:
+        repository = LearningResourceRepository(session)
+        doc_a, run_a, snap_a = await _seed_published_graph(session, "owner1")
+        doc_b, run_b, snap_b = await _seed_published_graph(session, "owner1")
+        resource = await repository.create(owner_sub="owner1", title="Mine")
+        await repository.attach_document(resource.id, "owner1", doc_a)
+        session.add(
+            ResourceRevisionRow(
+                id=uuid4(), resource_id=resource.id, revision_number=1,
+                document_id=doc_a, processing_run_id=run_b,
+                canonical_source_snapshot_id=snap_b, created_by_sub="owner1",
+            )
+        )
+        with pytest.raises(IntegrityError):
+            await session.flush()
+        await session.rollback()
+        session.add(
+            ResourceRevisionRow(
+                id=uuid4(), resource_id=resource.id, revision_number=1,
+                document_id=doc_a, processing_run_id=run_a,
+                canonical_source_snapshot_id=snap_b, created_by_sub="owner1",
+            )
+        )
+        with pytest.raises(IntegrityError):
+            await session.flush()
+        await session.rollback()
+    await engine.dispose()
+
+
+@pytest.mark.asyncio
 async def test_duplicate_association_rejected(tmp_path):
     engine, factory = await _session_factory(tmp_path)
     async with factory() as session:
