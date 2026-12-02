@@ -33,7 +33,11 @@ from learning_platform.infrastructure.persistence.models.concept import (
     ConceptRow,
 )
 from learning_platform.infrastructure.persistence.models.course import CourseRow
-from learning_platform.infrastructure.persistence.models.document import CanonicalDocumentRow
+from learning_platform.infrastructure.persistence.models.document import (
+    CanonicalDocumentRow,
+    DocumentNodeRow,
+    DocumentRevisionRow,
+)
 from learning_platform.infrastructure.persistence.models.document_image import DocumentImageRow
 from learning_platform.infrastructure.persistence.models.document_process import DocumentProcessRow
 from learning_platform.infrastructure.persistence.models.document_units import (
@@ -78,6 +82,8 @@ __all__ = [
     "BookShelfDocumentRow",
     "BookShelfRow",
     "CanonicalDocumentRow",
+    "DocumentNodeRow",
+    "DocumentRevisionRow",
     "CheckpointRow",
     "DocumentImageRow",
     "ConceptRelationshipRow",

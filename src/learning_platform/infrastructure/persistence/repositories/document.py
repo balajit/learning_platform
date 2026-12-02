@@ -2,13 +2,20 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
+from datetime import datetime, timezone
 from uuid import UUID
 
 from pydantic import TypeAdapter
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from learning_platform.infrastructure.persistence.models.document import CanonicalDocumentRow
+from learning_platform.infrastructure.persistence.models.document import (
+    CanonicalDocumentRow,
+    DocumentNodeRow,
+    DocumentRevisionRow,
+)
 from learning_platform.infrastructure.persistence.repositories.base import BaseRepository
 from learning_platform.infrastructure.persistence.repositories.document_image import (
     DocumentImageRepository,
@@ -60,6 +67,8 @@ class DocumentRepository(BaseRepository[CanonicalDocumentRow]):
                 existing.owner_sub = owner_sub
             existing.metadata_json = doc.metadata.model_dump()
             existing.nodes_json = self._serialize_nodes(doc.nodes)
+            revision = await self._create_revision(existing, doc.nodes)
+            existing.active_revision_id = revision.id
             await self.save(existing)
             await DocumentImageRepository(self._session).save_for_document(existing.id, doc.nodes)
             return existing.id
@@ -74,8 +83,58 @@ class DocumentRepository(BaseRepository[CanonicalDocumentRow]):
             nodes_json=self._serialize_nodes(doc.nodes),
         )
         await self.save(row)
+        revision = await self._create_revision(row, doc.nodes)
+        row.active_revision_id = revision.id
+        await self.save(row)
         await DocumentImageRepository(self._session).save_for_document(row.id, doc.nodes)
         return row.id
+
+    async def list_revisions(self, doc_id: UUID) -> list[DocumentRevisionRow]:
+        """Return immutable revisions in deterministic revision order."""
+        result = await self._session.execute(
+            select(DocumentRevisionRow)
+            .where(DocumentRevisionRow.document_id == doc_id)
+            .order_by(DocumentRevisionRow.revision_no)
+        )
+        return list(result.scalars().all())
+
+    async def _create_revision(
+        self, document: CanonicalDocumentRow, nodes: list[DocumentNode]
+    ) -> DocumentRevisionRow:
+        latest = await self._session.scalar(
+            select(func.max(DocumentRevisionRow.revision_no)).where(
+                DocumentRevisionRow.document_id == document.id
+            )
+        )
+        canonical = self._serialize_nodes(nodes)
+        payload = json.dumps(canonical, sort_keys=True, separators=(",", ":"))
+        revision = DocumentRevisionRow(
+            document_id=document.id,
+            revision_no=int(latest or 0) + 1,
+            status="published",
+            source_checksum=getattr(document.metadata_json, "get", lambda _: None)("checksum"),
+            content_checksum=hashlib.sha256(payload.encode()).hexdigest(),
+            canonical_document_json={"nodes": canonical},
+            published_at=datetime.now(timezone.utc),
+        )
+        self._session.add(revision)
+        await self._session.flush()
+        for order_index, node in enumerate(nodes):
+            self._session.add(
+                DocumentNodeRow(
+                    revision_id=revision.id,
+                    node_id=node.id,
+                    parent_node_id=node.parent_id,
+                    node_type=str(getattr(node.content, "type", "unknown")),
+                    order_index=order_index,
+                    page_no=node.page,
+                    source_location_json=node.source.model_dump(mode="json"),
+                    bbox_json=node.bbox.model_dump(mode="json"),
+                    style_json=node.style.model_dump(mode="json") if node.style else None,
+                    content_json=node.content.model_dump(mode="json"),
+                )
+            )
+        return revision
 
     async def find_document(self, doc_id: UUID) -> CanonicalDocument | None:
         """Load a ``CanonicalDocument`` by ID."""

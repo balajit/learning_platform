@@ -278,6 +278,23 @@ class TestDocumentRepository:
         assert loaded.source == "updated.pdf"
         assert loaded.title == "Updated"
 
+    async def test_save_document_creates_immutable_revision_and_active_pointer(
+        self, session: AsyncSession
+    ) -> None:
+        doc_id = _make_doc_id()
+        repo = DocumentRepository(session)
+
+        await repo.save_document(_make_document(doc_id), doc_id=doc_id)
+        await repo.save_document(_make_document(doc_id), doc_id=doc_id)
+
+        revisions = await repo.list_revisions(doc_id)
+        row = await session.get(CanonicalDocumentRow, doc_id)
+
+        assert [revision.revision_no for revision in revisions] == [1, 2]
+        assert all(revision.status == "published" for revision in revisions)
+        assert row is not None
+        assert row.active_revision_id == revisions[-1].id
+
     async def test_save_document_merges_with_upload_placeholder_row(
         self, session: AsyncSession
     ) -> None:
