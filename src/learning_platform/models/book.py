@@ -659,7 +659,16 @@ class BookRevision(BookDomainModel):
             entity_ids.append(node.id)
             if not set(node.source_node_ids).issubset(source_ids):
                 raise ValueError("structure node references a source node outside the manifest")
+            if node.type == BookStructureType.PART:
+                if node.content_references:
+                    raise ValueError("PART nodes cannot directly reference content")
+                if not node.children:
+                    raise ValueError("PART nodes require at least one CHAPTER child")
+                if any(child.type != BookStructureType.CHAPTER for child in node.children):
+                    raise ValueError("PART nodes may only have CHAPTER children")
             for child in node.children:
+                if child.type == BookStructureType.PART and node.type != BookStructureType.BOOK:
+                    raise ValueError("PART nodes must be direct children of BOOK")
                 visit_structure(child)
 
         visit_structure(self.root)
@@ -751,6 +760,29 @@ class BookRevision(BookDomainModel):
                 and candidate.resolved_structure_key not in structure_by_key
             ):
                 raise ValueError("candidate resolves to an unknown structural node key")
+
+        root_types = {child.type for child in self.root.children}
+        if BookStructureType.PART in root_types and BookStructureType.CHAPTER in root_types:
+            candidate_by_structure = {
+                candidate.resolved_structure_key: candidate
+                for candidate in self.structural_candidates
+                if candidate.resolved_structure_key is not None
+            }
+            for child in self.root.children:
+                if child.type not in {BookStructureType.PART, BookStructureType.CHAPTER}:
+                    continue
+                sibling_candidate = candidate_by_structure.get(child.stable_key)
+                if (
+                    sibling_candidate is None
+                    or sibling_candidate.decision != BookCandidateDecision.ACCEPTED
+                ):
+                    raise ValueError(
+                        "mixed direct BOOK PART/CHAPTER siblings require accepted source evidence"
+                    )
+                if not sibling_candidate.toc_evidence and not sibling_candidate.numbering_evidence:
+                    raise ValueError(
+                        "mixed direct BOOK PART/CHAPTER siblings require TOC or numbering evidence"
+                    )
 
         for disposition in self.source_dispositions:
             entity_ids.extend(finding.id for finding in disposition.findings)

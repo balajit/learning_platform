@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from typing import cast
 from uuid import UUID
 
 import pytest
@@ -9,7 +10,13 @@ import pytest
 from learning_platform.models.book import (
     AssemblyStatus,
     BookCandidateDecision,
+    BookContentReference,
+    BookRevision,
+    BookSourceDisposition,
+    BookStructureNode,
     BookStructureType,
+    BookValidationReport,
+    BookValidationStatus,
     LearningMappingStatus,
     PublicationStatus,
     SourceDispositionType,
@@ -105,6 +112,35 @@ def _candidate_for(revision: object, node: DocumentNode) -> object:
     )
 
 
+def _reconcile_revision(
+    revision: BookRevision,
+    source_occurrences: list[DocumentNode],
+    **overrides: object,
+) -> BookValidationReport:
+    dispositions = cast(
+        "list[BookSourceDisposition]",
+        overrides.get("dispositions", revision.source_dispositions),
+    )
+    owner_by_source = {
+        item.source_node_id: item.owning_structure_keys[0]
+        for item in dispositions
+        if item.owning_structure_keys
+    }
+    arguments: dict[str, object] = {
+        "source_occurrences": source_occurrences,
+        "dispositions": revision.source_dispositions,
+        "owner_by_source": owner_by_source,
+        "root": revision.root,
+        "content_blocks": revision.content_blocks,
+        "mappings": revision.learning_unit_mappings,
+        "mapping_inventory": revision.manifest.learning_unit_mapping_inventory,
+        "revision_id": revision.id,
+        "validation_report_id": revision.validation_report.id,
+    }
+    arguments.update(overrides)
+    return BookAssembler._reconcile_source_inventory(**arguments)  # type: ignore[arg-type]
+
+
 def test_keyword_only_heading_is_inferred_and_never_materializes_chapter() -> None:
     heading = _heading("Chapter 9: A plausible label", HeadingLevel.CHAPTER, number=10)
     body = _node(Paragraph(text=_styled("Synthetic body text")), number=11, seq=1)
@@ -141,12 +177,50 @@ def test_empty_heading_is_rejected_without_discarding_its_source_content() -> No
     assert any(heading.id in block.source_node_ids for block in revision.content_blocks)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="P2-05 is blocked: accepted PART candidates require unsupported numeric heading depth",
-)
 def test_exact_toc_part_heading_materializes_without_a_numeric_heading_level() -> None:
     part = _node(Heading(text=_styled("Part I: Foundations")), number=13)
+    chapter = _heading(
+        "Chapter 1: Foundational Concepts",
+        HeadingLevel.CHAPTER,
+        number=15,
+        seq=1,
+    )
+    toc = _node(
+        TableOfContents(
+            entries=[
+                TableOfContentsEntry(
+                    label="Part I: Foundations",
+                    page_number=1,
+                    node_id=part.id,
+                    indent_level=0,
+                ),
+                TableOfContentsEntry(
+                    label="Chapter 1: Foundational Concepts",
+                    page_number=1,
+                    node_id=chapter.id,
+                    indent_level=1,
+                ),
+            ]
+        ),
+        number=14,
+        page=0,
+    )
+
+    revision = BookAssembler().assemble([], _document(toc, part, chapter))
+
+    candidate = _candidate_for(revision, part)
+    assert candidate.decision == BookCandidateDecision.ACCEPTED
+    assert revision.root.children[0].type == BookStructureType.PART
+    assert revision.root.children[0].children[0].type == BookStructureType.CHAPTER
+    assert revision.root.children[0].content_references == []
+    assert not any(
+        evidence.kind == "heading_source_anchor" and evidence.details["proposed_level"] is not None
+        for evidence in candidate.layout_evidence
+    )
+
+
+def test_childless_exact_toc_part_candidate_remains_unresolved() -> None:
+    part = _node(Heading(text=_styled("Part I: Foundations")), number=16)
     toc = _node(
         TableOfContents(
             entries=[
@@ -158,15 +232,95 @@ def test_exact_toc_part_heading_materializes_without_a_numeric_heading_level() -
                 )
             ]
         ),
-        number=14,
+        number=17,
         page=0,
     )
 
     revision = BookAssembler().assemble([], _document(toc, part))
 
     candidate = _candidate_for(revision, part)
-    assert candidate.decision == BookCandidateDecision.ACCEPTED
-    assert revision.root.children[0].type == BookStructureType.PART
+    assert candidate.decision == BookCandidateDecision.UNRESOLVED
+    assert candidate.resolved_structure_key is None
+    assert not any(structure.type == BookStructureType.PART for structure in _walk(revision))
+    disposition = next(
+        item for item in revision.source_dispositions if item.source_node_id == part.id
+    )
+    assert disposition.disposition == SourceDispositionType.UNRESOLVED
+    assert revision.validation_report.status == BookValidationStatus.DEGRADED
+    assert "SOURCE_OCCURRENCES_UNRESOLVED" in {
+        diagnostic.code for diagnostic in revision.validation_report.diagnostics
+    }
+
+
+def test_nested_part_candidate_remains_unresolved_instead_of_flattening() -> None:
+    part = _node(Heading(text=_styled("Part I: Foundations")), number=18)
+    chapter = _heading(
+        "Chapter 1: Foundational Concepts",
+        HeadingLevel.CHAPTER,
+        number=19,
+        seq=1,
+    )
+    nested_part = _node(Heading(text=_styled("Part A: Nested Candidate")), number=20, seq=2)
+    nested_chapter = _heading(
+        "Chapter A: Nested Content",
+        HeadingLevel.CHAPTER,
+        number=22,
+        seq=3,
+    )
+    toc = _node(
+        TableOfContents(
+            entries=[
+                TableOfContentsEntry(
+                    label="Part I: Foundations",
+                    page_number=1,
+                    node_id=part.id,
+                    indent_level=0,
+                ),
+                TableOfContentsEntry(
+                    label="Chapter 1: Foundational Concepts",
+                    page_number=1,
+                    node_id=chapter.id,
+                    indent_level=1,
+                ),
+                TableOfContentsEntry(
+                    label="Part A: Nested Candidate",
+                    page_number=1,
+                    node_id=nested_part.id,
+                    indent_level=1,
+                ),
+                TableOfContentsEntry(
+                    label="Chapter A: Nested Content",
+                    page_number=1,
+                    node_id=nested_chapter.id,
+                    indent_level=2,
+                ),
+            ]
+        ),
+        number=23,
+        page=0,
+    )
+
+    revision = BookAssembler().assemble(
+        [], _document(toc, part, chapter, nested_part, nested_chapter)
+    )
+
+    parent_candidate = _candidate_for(revision, part)
+    nested_candidate = _candidate_for(revision, nested_part)
+    nested_chapter_candidate = _candidate_for(revision, nested_chapter)
+    assert parent_candidate.decision == BookCandidateDecision.ACCEPTED
+    assert nested_candidate.decision == BookCandidateDecision.UNRESOLVED
+    assert any("nested PART" in conflict for conflict in nested_candidate.conflicts)
+    assert nested_chapter_candidate.decision == BookCandidateDecision.UNRESOLVED
+    assert any(
+        "unsupported nested PART" in conflict for conflict in nested_chapter_candidate.conflicts
+    )
+    assert [child.type for child in revision.root.children[0].children] == [
+        BookStructureType.CHAPTER
+    ]
+    assert [
+        structure.type for structure in _walk(revision) if structure.type == BookStructureType.PART
+    ] == [BookStructureType.PART]
+    assert BookStructureType.CHAPTER not in {child.type for child in revision.root.children}
 
 
 def test_toc_anchored_front_and_back_matter_headings_keep_semantic_types() -> None:
@@ -505,6 +659,9 @@ def test_residual_partial_unit_coverage_stays_source_mapped_but_not_qualified() 
     assert all(not mapping.eligible_for_learning_readiness for mapping in partial_mappings)
     assert all(mapping.method.value != "order_only" for mapping in revision.learning_unit_mappings)
     assert any(block.source_node_ids == [residual_body.id] for block in revision.content_blocks)
+    report_codes = {diagnostic.code for diagnostic in revision.validation_report.diagnostics}
+    assert "LEARNING_UNIT_MAPPINGS_NON_AUTHORITATIVE" in report_codes
+    assert revision.validation_report.status == BookValidationStatus.DEGRADED
 
 
 def test_source_inventory_preflight_rejects_duplicate_missing_foreign_and_unexplained_exclusion() -> (
@@ -532,4 +689,184 @@ def test_source_inventory_preflight_rejects_duplicate_missing_foreign_and_unexpl
         BookAssembler._validate_source_disposition_inventory(
             [node],
             [_SourceDispositionPlan(node.id, SourceDispositionType.INTENTIONALLY_EXCLUDED)],
+        )
+
+
+def test_source_occurrences_count_flat_and_nested_views_once_by_object_identity() -> None:
+    child = _node(Paragraph(text=_styled("Nested source")), number=82, seq=1)
+    parent = _node(Paragraph(text=_styled("Parent source")), number=83, seq=0)
+    parent.children.append(child)
+    document = _document(parent, child)
+
+    occurrences = BookAssembler._source_occurrences(document)
+    revision = BookAssembler().assemble([], document)
+    reconciliation = next(
+        diagnostic
+        for diagnostic in revision.validation_report.diagnostics
+        if diagnostic.code == "SOURCE_RECONCILIATION_COMPLETE"
+    )
+
+    assert document.nodes[1] is document.nodes[0].children[0]
+    assert len(occurrences) == 2
+    assert reconciliation.details["source_occurrence_count"] == 2
+    assert reconciliation.details["source_disposition_count"] == 2
+    assert len(revision.source_dispositions) == 2
+    assert revision.validation_report.status == BookValidationStatus.DEGRADED
+    replay = BookAssembler().assemble([], document)
+    assert replay.validation_report.model_dump(
+        mode="json"
+    ) == revision.validation_report.model_dump(mode="json")
+
+
+def test_distinct_source_occurrences_sharing_uuid_fail_before_deduplication() -> None:
+    first = _node(Paragraph(text=_styled("First occurrence")), number=84)
+    second = first.model_copy(deep=True)
+    document = _document(first, second)
+
+    with pytest.raises(ValueError, match="distinct canonical source occurrences share node ID"):
+        BookAssembler().assemble([], document)
+
+
+def test_post_candidate_reconciliation_rejects_missing_disposition_duplicate_and_orphan() -> None:
+    first = _node(Paragraph(text=_styled("First source")), number=85)
+    second = _node(Paragraph(text=_styled("Second source")), number=86, seq=1)
+    document = _document(first, second)
+    revision = BookAssembler().assemble([], document)
+    occurrences = BookAssembler._source_occurrences(document)
+
+    with pytest.raises(ValueError, match="dispositions do not reconcile"):
+        _reconcile_revision(
+            revision,
+            occurrences,
+            dispositions=revision.source_dispositions[:-1],
+        )
+
+    duplicate = revision.content_blocks[0].model_copy(
+        update={"id": _id(87), "stable_key": "duplicate-content-assignment"},
+        deep=True,
+    )
+    with pytest.raises(ValueError, match="duplicate content assignments"):
+        _reconcile_revision(
+            revision,
+            occurrences,
+            content_blocks=[*revision.content_blocks, duplicate],
+        )
+
+    root_without_reference = revision.root.model_copy(deep=True)
+    orphaned_key = revision.content_blocks[0].stable_key
+
+    def remove_reference(node: BookStructureNode) -> None:
+        node.content_references = [
+            reference
+            for reference in node.content_references
+            if reference.content_block_key != orphaned_key
+        ]
+        for child_node in node.children:
+            remove_reference(child_node)
+
+    remove_reference(root_without_reference)
+    with pytest.raises(ValueError, match="orphaned content assignment"):
+        _reconcile_revision(revision, occurrences, root=root_without_reference)
+
+
+def test_reconciliation_accepts_explicit_aliases_and_evidenced_shared_references() -> None:
+    target = _node(Paragraph(text=_styled("Canonical target")), number=88)
+    alias = _node(Paragraph(text=_styled("Aliased occurrence")), number=89, seq=1)
+    alias_document = _document(target, alias)
+    alias_revision = BookAssembler().assemble([], alias_document)
+    alias_block = next(
+        block for block in alias_revision.content_blocks if alias.id in block.source_node_ids
+    )
+    alias_root = alias_revision.root.model_copy(deep=True)
+
+    def remove_alias_reference(node: BookStructureNode) -> None:
+        node.content_references = [
+            reference
+            for reference in node.content_references
+            if reference.content_block_key != alias_block.stable_key
+        ]
+        for child_node in node.children:
+            remove_alias_reference(child_node)
+
+    remove_alias_reference(alias_root)
+    alias_disposition = BookSourceDisposition(
+        source_node_id=alias.id,
+        disposition=SourceDispositionType.DUPLICATE_OR_ALIAS,
+        alias_target_source_node_id=target.id,
+    )
+    alias_dispositions = [
+        item for item in alias_revision.source_dispositions if item.source_node_id == target.id
+    ] + [alias_disposition]
+    alias_report = _reconcile_revision(
+        alias_revision,
+        BookAssembler._source_occurrences(alias_document),
+        dispositions=alias_dispositions,
+        root=alias_root,
+        content_blocks=[
+            block
+            for block in alias_revision.content_blocks
+            if block.stable_key != alias_block.stable_key
+        ],
+    )
+    assert alias_report.status == BookValidationStatus.DEGRADED
+
+    shared_source = _node(Paragraph(text=_styled("Shared content")), number=90)
+    shared_document = _document(shared_source)
+    shared_revision = BookAssembler().assemble([], shared_document)
+    shared_block = shared_revision.content_blocks[0]
+    shared_root = shared_revision.root.model_copy(deep=True)
+
+    def add_share_evidence(node: BookStructureNode) -> None:
+        node.content_references = [
+            reference.model_copy(
+                update={"shared_content_evidence": "Owner-authorized shared reference."}
+            )
+            if reference.content_block_key == shared_block.stable_key
+            else reference
+            for reference in node.content_references
+        ]
+        for child_node in node.children:
+            add_share_evidence(child_node)
+
+    add_share_evidence(shared_root)
+    shared_root.children.append(
+        BookStructureNode(
+            stable_key="book/shared-content-reference",
+            type=BookStructureType.CHAPTER,
+            order=len(shared_root.children),
+            content_references=[
+                BookContentReference(
+                    content_block_key=shared_block.stable_key,
+                    order=0,
+                    shared_content_evidence="Owner-authorized shared reference.",
+                )
+            ],
+        )
+    )
+    shared_report = _reconcile_revision(
+        shared_revision,
+        BookAssembler._source_occurrences(shared_document),
+        root=shared_root,
+    )
+    assert shared_report.status == BookValidationStatus.DEGRADED
+
+    unsupported_root = shared_revision.root.model_copy(deep=True)
+    unsupported_root.children.append(
+        BookStructureNode(
+            stable_key="book/unapproved-shared-reference",
+            type=BookStructureType.CHAPTER,
+            order=len(unsupported_root.children),
+            content_references=[
+                BookContentReference(
+                    content_block_key=shared_block.stable_key,
+                    order=0,
+                )
+            ],
+        )
+    )
+    with pytest.raises(ValueError, match="overlapping content assignment lacks evidence"):
+        _reconcile_revision(
+            shared_revision,
+            BookAssembler._source_occurrences(shared_document),
+            root=unsupported_root,
         )

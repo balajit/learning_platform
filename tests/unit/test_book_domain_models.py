@@ -180,6 +180,212 @@ def test_structure_supports_semantic_hierarchy_levels_and_skipped_levels() -> No
     assert revision.root.children[-1].type == BookStructureType.UNSTRUCTURED_CONTENT
 
 
+def test_part_hierarchy_requires_book_parent_and_chapter_children() -> None:
+    childless_part = BookStructureNode(
+        stable_key="book/part-empty",
+        type=BookStructureType.PART,
+        order=0,
+    )
+    with pytest.raises(ValidationError, match="at least one CHAPTER child"):
+        _make_revision(
+            root=BookStructureNode(
+                stable_key="book/root",
+                type=BookStructureType.BOOK,
+                order=0,
+                children=[childless_part],
+            )
+        )
+
+    section = BookStructureNode(
+        stable_key="book/part-1/section-1",
+        type=BookStructureType.SECTION,
+        order=0,
+    )
+    part_with_section = BookStructureNode(
+        stable_key="book/part-1",
+        type=BookStructureType.PART,
+        order=0,
+        children=[section],
+    )
+    with pytest.raises(ValidationError, match="may only have CHAPTER children"):
+        _make_revision(
+            root=BookStructureNode(
+                stable_key="book/root",
+                type=BookStructureType.BOOK,
+                order=0,
+                children=[part_with_section],
+            )
+        )
+
+    chapter = BookStructureNode(
+        stable_key="book/part-1/chapter-1",
+        type=BookStructureType.CHAPTER,
+        order=0,
+        children=[
+            BookStructureNode(
+                stable_key="book/part-1/chapter-1/part-nested",
+                type=BookStructureType.PART,
+                order=0,
+                children=[
+                    BookStructureNode(
+                        stable_key="book/part-1/chapter-1/part-nested/chapter-1",
+                        type=BookStructureType.CHAPTER,
+                        order=0,
+                    )
+                ],
+            )
+        ],
+    )
+    with pytest.raises(ValidationError, match="direct children of BOOK"):
+        _make_revision(
+            root=BookStructureNode(
+                stable_key="book/root",
+                type=BookStructureType.BOOK,
+                order=0,
+                children=[chapter],
+            )
+        )
+
+    part_with_content = BookStructureNode(
+        stable_key="book/part-with-content",
+        type=BookStructureType.PART,
+        order=0,
+        children=[
+            BookStructureNode(
+                stable_key="book/part-with-content/chapter",
+                type=BookStructureType.CHAPTER,
+                order=0,
+            )
+        ],
+        content_references=[BookContentReference(content_block_key="book/content", order=0)],
+    )
+    with pytest.raises(ValidationError, match="PART nodes cannot directly reference content"):
+        _make_revision(
+            root=BookStructureNode(
+                stable_key="book/root",
+                type=BookStructureType.BOOK,
+                order=0,
+                children=[part_with_content],
+            )
+        )
+
+
+def test_direct_book_chapter_remains_valid_without_a_part() -> None:
+    revision = _make_revision(
+        root=BookStructureNode(
+            stable_key="book/root",
+            type=BookStructureType.BOOK,
+            order=0,
+            children=[
+                BookStructureNode(
+                    stable_key="book/chapter-1",
+                    type=BookStructureType.CHAPTER,
+                    order=0,
+                )
+            ],
+        )
+    )
+
+    assert revision.root.children[0].type == BookStructureType.CHAPTER
+
+
+def test_mixed_book_part_and_chapter_siblings_require_source_evidence() -> None:
+    source_ids = [_uuid(1), _uuid(2), _uuid(3)]
+    chapter_in_part = BookStructureNode(
+        stable_key="book/part-1/chapter-1",
+        type=BookStructureType.CHAPTER,
+        order=0,
+        source_node_ids=[source_ids[1]],
+    )
+    part = BookStructureNode(
+        stable_key="book/part-1",
+        type=BookStructureType.PART,
+        order=0,
+        children=[chapter_in_part],
+        source_node_ids=[source_ids[0]],
+    )
+    direct_chapter = BookStructureNode(
+        stable_key="book/chapter-2",
+        type=BookStructureType.CHAPTER,
+        order=1,
+        source_node_ids=[source_ids[2]],
+    )
+    root = BookStructureNode(
+        stable_key="book/root",
+        type=BookStructureType.BOOK,
+        order=0,
+        children=[part, direct_chapter],
+    )
+    candidates = [
+        BookStructuralCandidate(
+            candidate_key=f"candidate:{index}",
+            proposed_type=structure.type,
+            source_node_ids=[source_id],
+            decision=BookCandidateDecision.ACCEPTED,
+            resolved_structure_key=structure.stable_key,
+        )
+        for index, (structure, source_id) in enumerate(
+            ((part, source_ids[0]), (direct_chapter, source_ids[2]))
+        )
+    ]
+    unmodified_manifest = _revision_data(source_ids)["manifest"]
+    assert isinstance(unmodified_manifest, BookRevisionManifest)
+
+    with pytest.raises(ValidationError, match="require TOC or numbering evidence"):
+        _make_revision(
+            root=root,
+            manifest=BookRevisionManifest.model_validate(
+                {
+                    **unmodified_manifest.model_dump(),
+                    "canonical_source_node_ids": source_ids,
+                }
+            ),
+            source_dispositions=[
+                BookSourceDisposition(
+                    source_node_id=source_id,
+                    disposition=SourceDispositionType.INCLUDED,
+                    owning_structure_keys=[root.stable_key],
+                )
+                for source_id in source_ids
+            ],
+            structural_candidates=candidates,
+        )
+
+    evidenced_candidates = [
+        candidate.model_copy(
+            update={
+                "toc_evidence": [
+                    CandidateEvidence(
+                        kind="table_of_contents_entry",
+                        description="Exact source-backed TOC entry.",
+                        source_node_ids=candidate.source_node_ids,
+                    )
+                ]
+            }
+        )
+        for candidate in candidates
+    ]
+    revision_data = _revision_data(source_ids)
+    manifest = revision_data["manifest"]
+    assert isinstance(manifest, BookRevisionManifest)
+    revision = _make_revision(
+        root=root,
+        manifest=manifest,
+        source_dispositions=[
+            BookSourceDisposition(
+                source_node_id=source_id,
+                disposition=SourceDispositionType.INCLUDED,
+                owning_structure_keys=[root.stable_key],
+            )
+            for source_id in source_ids
+        ],
+        structural_candidates=evidenced_candidates,
+    )
+
+    assert revision.root.children[0].type == BookStructureType.PART
+    assert revision.root.children[1].type == BookStructureType.CHAPTER
+
+
 def test_source_dispositions_are_total_and_support_each_contract_status() -> None:
     source_ids = [_uuid(index) for index in range(1, 7)]
     root = BookStructureNode(

@@ -396,11 +396,11 @@ Acceptance:
 
 ## Owner authorization and final scope — 2026-12-02
 
-The owner reviewed Luna's proposals and authorized P2-05 and P2-12 independently. Neither is marked implemented or verified.
+The owner reviewed Luna's proposals and authorized P2-05 and P2-12 independently. Completion evidence is recorded separately below; passing one item does not close the other.
 
 ### P2-05 — semantic PART candidate and parent planning
 
-**Status: AUTHORIZED / NOT_STARTED.**
+**Status: AUTHORIZED / VERIFIED.** Baseline: the original exact-TOC PART regression produced its expected `1 xfailed`. After implementation, its no-numeric-level assertions pass unchanged; only the obsolete `pytest.mark.xfail(strict=True)` marker was removed per explicit user direction. The separate childless case remains unresolved/degraded. Focused P2-05 tests: `6 passed, 1 warning`; relevant Book regression suite: `115 passed, 1 warning`.
 
 Root problem: PART is semantic, but candidate planning currently requires reliable numeric heading level. A valid exact-TOC/source-backed PART may fail or assert. The Book revision validator also needs the approved PART parent/child invariant.
 
@@ -409,13 +409,15 @@ Scope:
 - src/learning_platform/models/book.py: BookRevision.validate_revision_contract() and focused hierarchy validation if required.
 - Tests: tests/unit/test_book_structure_phase2.py, tests/unit/test_book_domain_models.py, directly relevant boundary tests.
 
-Acceptance: exact-TOC/source-backed PART accepted without reliable_level; no artificial numeric depth or assertion; PART non-nested direct BOOK child with at least one CHAPTER; direct BOOK chapters valid; mixed siblings only with evidence; childless PART unresolved/degraded; no direct PART content. Preserve strict xfail's no-numeric-level oracle; its valid PART fixture must include a supported CHAPTER, and a separate childless-PART unresolved test is required. Do not weaken/remove the strict xfail.
+Acceptance: exact-TOC/source-backed PART accepted without reliable_level; no artificial numeric depth or numeric-level assertion; PART non-nested direct BOOK child with at least one CHAPTER; direct BOOK chapters valid; mixed siblings only with evidence; nested PART candidates remain unresolved; childless PART unresolved/degraded; no direct PART content. The original no-numeric-level oracle assertions are unchanged; the former strict-xfail marker was removed only after the valid child-bearing case passed, per the user's explicit resolution. A separate childless-PART unresolved test is present.
+
+Verification: `tests/unit/test_book_structure_phase2.py::test_exact_toc_part_heading_materializes_without_a_numeric_heading_level`, `::test_childless_exact_toc_part_candidate_remains_unresolved`, `::test_nested_part_candidate_remains_unresolved_instead_of_flattening`, and the three focused domain tests — `6 passed, 1 warning`. Full relevant regression command `snip env PYTHONPATH=src .venv/bin/pytest -o addopts= -q tests/unit/test_book*.py` — `115 passed, 1 warning`.
 
 Out of scope: direct PART content, generalized heading rewrite, resource routing, StudyPlan implementation, migrations, unrelated renderer/API/schema changes.
 
 ### P2-12 — post-candidate source reconciliation
 
-**Status: AUTHORIZED / NOT_STARTED.**
+**Status: AUTHORIZED / VERIFIED.** Source inspection confirmed the flat `CanonicalDocument.nodes` plus nested `DocumentNode.children` representation repeats the same node object; distinct objects with the same UUID are now rejected before UUID deduplication. Reconciliation checks every unique source occurrence, disposition, content lineage/reference, structural owner, alias/share evidence, and LearningUnit mapping, recording conservation and degraded findings in the existing `BookValidationReport`. Focused P2-12 tests: `6 passed, 1 warning`; relevant Book regression suite: `115 passed, 1 warning`.
 
 Root problem: _ordered_nodes()/_collect() collects into a UUID-keyed dictionary and returns early for an already-seen ID. Current disposition preflight therefore sees the deduplicated inventory, potentially hiding repeated source occurrences.
 
@@ -429,4 +431,4 @@ Acceptance: inventory original occurrences before UUID deduplication; classify v
 
 Out of scope: broad assembler rewrite, new tables/migrations, generic resource routing, StudyPlan attachments, renderer/API changes, unrelated extraction changes.
 
-Implement and verify the two work items separately. One passing does not close the other. Preserve the strict xfail until the intended valid child-bearing PART case passes. Record exact focused and regression commands/results. No migration or production/shared database operation is authorized. D1–D4 implementation remains unauthorized; D5 correction is limited to P2-05.
+P2-05 and P2-12 were implemented and verified as separate work items with separate focused test commands and evidence. The overall Book regression run is additional evidence, not a substitute for either focused result. No migration or production/shared database operation was performed. D1–D4 implementation remains unauthorized; D5 correction is limited to P2-05.

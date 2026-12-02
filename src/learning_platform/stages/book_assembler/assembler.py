@@ -25,6 +25,7 @@ from learning_platform.models.book import (
     BookStructureNode,
     BookStructureType,
     BookValidationReport,
+    BookValidationStatus,
     CandidateEvidence,
     DiagnosticSeverity,
     EvidenceGrade,
@@ -109,7 +110,6 @@ _KEYWORD_TYPES: tuple[tuple[re.Pattern[str], BookStructureType], ...] = (
     ),
 )
 _TYPE_DEPTH = {
-    BookStructureType.PART: 0,
     BookStructureType.FRONT_MATTER: 1,
     BookStructureType.BACK_MATTER: 1,
     BookStructureType.APPENDIX: 1,
@@ -138,7 +138,7 @@ class _StructureDraft:
 @dataclass(frozen=True)
 class _HeadingAnalysis:
     structure_type: BookStructureType
-    depth: int
+    depth: int | None
     decision: BookCandidateDecision
     confidence: float
     reliable_level: int | None
@@ -189,7 +189,8 @@ class BookAssembler:
         if revision_number < 1:
             raise ValueError("revision_number must be positive")
 
-        nodes = self._ordered_nodes(document)
+        source_occurrences = self._source_occurrences(document)
+        nodes = self._ordered_nodes(document, source_occurrences)
         if not nodes:
             raise ValueError("Book assembly requires at least one canonical source node")
 
@@ -420,14 +421,20 @@ class BookAssembler:
                         source_node_ids=[node.id],
                         id=self._revision_uuid("structure", revision_id, stable_key),
                         metadata={
-                            "heading_level": int(node.level or node.content.level),
                             "source_page": node.page,
                             "number": node.content.number,
                             "candidate_decision": analysis.decision.value,
                         },
                     )
+                    if (
+                        analysis.structure_type != BookStructureType.PART
+                        and analysis.reliable_level is not None
+                    ):
+                        draft.metadata["heading_level"] = analysis.reliable_level
                     parent.children.append(draft)
                     structure_by_key[stable_key] = draft
+                    if analysis.structure_type == BookStructureType.PART:
+                        continue
 
             owner_key = owner_by_source.get(node.id)
             if owner_key is not None:
@@ -555,6 +562,17 @@ class BookAssembler:
         )
 
         validation_report_id = self._revision_uuid("validation-report", revision_id, fingerprint)
+        validation_report = self._reconcile_source_inventory(
+            source_occurrences=source_occurrences,
+            dispositions=dispositions,
+            owner_by_source=owner_by_source,
+            root=root_node,
+            content_blocks=content_blocks,
+            mappings=mappings,
+            mapping_inventory=mapping_inventory,
+            revision_id=revision_id,
+            validation_report_id=validation_report_id,
+        )
         manifest = BookRevisionManifest(
             source_document_id=document.id,
             source_digest=source_digest,
@@ -579,7 +597,7 @@ class BookAssembler:
             revision_number=revision_number,
             revision_fingerprint=fingerprint,
             manifest=manifest,
-            validation_report=BookValidationReport(id=validation_report_id),
+            validation_report=validation_report,
             root=root_node,
             content_blocks=content_blocks,
             structural_candidates=structural_candidates,
@@ -588,19 +606,45 @@ class BookAssembler:
         )
 
     @staticmethod
-    def _ordered_nodes(document: CanonicalDocument) -> list[DocumentNode]:
-        by_id: dict[UUID, DocumentNode] = {}
+    def _source_occurrences(document: CanonicalDocument) -> list[DocumentNode]:
+        """Inventory node objects before collapsing them by their canonical UUID."""
+        occurrences: list[DocumentNode] = []
+        seen_object_ids: set[int] = set()
         for node in document.nodes:
-            BookAssembler._collect(node, by_id)
+            BookAssembler._collect(node, occurrences, seen_object_ids)
+        return occurrences
+
+    @staticmethod
+    def _ordered_nodes(
+        document: CanonicalDocument,
+        source_occurrences: list[DocumentNode] | None = None,
+    ) -> list[DocumentNode]:
+        occurrences = (
+            source_occurrences
+            if source_occurrences is not None
+            else BookAssembler._source_occurrences(document)
+        )
+        by_id: dict[UUID, DocumentNode] = {}
+        for node in occurrences:
+            existing = by_id.get(node.id)
+            if existing is not None and existing is not node:
+                raise ValueError(f"distinct canonical source occurrences share node ID {node.id}")
+            by_id[node.id] = node
         return sorted(by_id.values(), key=lambda node: (node.page, node.seq, str(node.id)))
 
     @staticmethod
-    def _collect(node: DocumentNode, by_id: dict[UUID, DocumentNode]) -> None:
-        if node.id in by_id:
+    def _collect(
+        node: DocumentNode,
+        occurrences: list[DocumentNode],
+        seen_object_ids: set[int],
+    ) -> None:
+        object_id = id(node)
+        if object_id in seen_object_ids:
             return
-        by_id[node.id] = node
+        seen_object_ids.add(object_id)
+        occurrences.append(node)
         for child in node.children:
-            BookAssembler._collect(child, by_id)
+            BookAssembler._collect(child, occurrences, seen_object_ids)
 
     @staticmethod
     def _source_digest(document: CanonicalDocument, nodes: list[DocumentNode]) -> str:
@@ -723,9 +767,14 @@ class BookAssembler:
             )
 
         stack: list[tuple[int, str, str]] = []
+        active_part: tuple[str, str, int | None] | None = None
+        blocked_part_indent: int | None = None
         plans: list[_HeadingPlan] = []
         previous_candidate_was_accepted = False
         for node, analysis in zip(heading_nodes, analyses, strict=True):
+            if not isinstance(node.content, Heading):
+                raise TypeError("heading candidate source must contain Heading content")
+            heading = node.content
             context = [title for _, _, title in stack]
             decision = analysis.decision
             if (
@@ -747,24 +796,120 @@ class BookAssembler:
             else:
                 analysis = replace(analysis, context=context)
 
-            candidate_key = self._stable_key(
-                "candidate", document_id, "heading", [node.id], ""
-            )
+            candidate_key = self._stable_key("candidate", document_id, "heading", [node.id], "")
+            nested_part_rejected = False
+            if blocked_part_indent is not None:
+                candidate_indent = self._exact_toc_indent(analysis)
+                if candidate_indent is None or candidate_indent > blocked_part_indent:
+                    analysis = replace(
+                        analysis,
+                        decision=BookCandidateDecision.UNRESOLVED,
+                        confidence=0.25,
+                        conflicts=[
+                            *analysis.conflicts,
+                            "heading remains unresolved below an unsupported nested PART",
+                        ],
+                    )
+                    decision = BookCandidateDecision.UNRESOLVED
+                    if analysis.structure_type == BookStructureType.PART:
+                        nested_part_rejected = True
+                        if candidate_indent is not None:
+                            blocked_part_indent = candidate_indent
+                else:
+                    blocked_part_indent = None
+            if decision == BookCandidateDecision.ACCEPTED and (
+                analysis.structure_type == BookStructureType.PART
+            ):
+                part_indent = self._exact_toc_indent(analysis)
+                if (
+                    active_part is not None
+                    and active_part[2] is not None
+                    and part_indent is not None
+                    and part_indent > active_part[2]
+                ):
+                    analysis = replace(
+                        analysis,
+                        decision=BookCandidateDecision.UNRESOLVED,
+                        confidence=0.25,
+                        conflicts=[
+                            *analysis.conflicts,
+                            "nested PART candidates are unresolved under the non-nested policy",
+                        ],
+                    )
+                    decision = BookCandidateDecision.UNRESOLVED
+                    nested_part_rejected = True
+                    blocked_part_indent = part_indent
             if decision == BookCandidateDecision.ACCEPTED:
-                assert analysis.reliable_level is not None
-                while stack and stack[-1][0] >= analysis.reliable_level:
-                    stack.pop()
-                parent_key = stack[-1][1] if stack else root_key
-                semantic_key = self._stable_key(
-                    "structure",
-                    document_id,
-                    analysis.structure_type.value,
-                    [node.id],
-                    parent_key,
+                if analysis.structure_type == BookStructureType.PART:
+                    stack.clear()
+                    parent_key = root_key
+                else:
+                    reliable_level = analysis.reliable_level
+                    if reliable_level is None:
+                        raise ValueError(
+                            "accepted non-PART structural candidates require a reliable heading level"
+                        )
+                    chapter_indent = (
+                        self._exact_toc_indent(analysis)
+                        if analysis.structure_type == BookStructureType.CHAPTER
+                        else None
+                    )
+                    if (
+                        active_part is not None
+                        and chapter_indent is not None
+                        and active_part[2] is not None
+                        and chapter_indent > active_part[2]
+                    ):
+                        parent_key = active_part[0]
+                        stack.clear()
+                    elif (
+                        active_part is not None
+                        and not stack
+                        and analysis.structure_type != BookStructureType.CHAPTER
+                    ):
+                        analysis = replace(
+                            analysis,
+                            decision=BookCandidateDecision.UNRESOLVED,
+                            confidence=0.25,
+                            conflicts=[
+                                *analysis.conflicts,
+                                "PART requires a source-backed CHAPTER before nested headings",
+                            ],
+                        )
+                        decision = BookCandidateDecision.UNRESOLVED
+                        parent_key = active_part[0]
+                    else:
+                        while stack and stack[-1][0] >= reliable_level:
+                            stack.pop()
+                        parent_key = stack[-1][1] if stack else root_key
+                semantic_key: str | None = self._stable_key(
+                    "structure", document_id, analysis.structure_type.value, [node.id], parent_key
                 )
-                stack.append((analysis.reliable_level, semantic_key, node.content.text.plain_text.strip()))
-                previous_candidate_was_accepted = True
+                if decision == BookCandidateDecision.ACCEPTED:
+                    assert semantic_key is not None
+                    if analysis.structure_type == BookStructureType.PART:
+                        active_part = (
+                            semantic_key,
+                            heading.text.plain_text.strip(),
+                            self._exact_toc_indent(analysis),
+                        )
+                    else:
+                        assert reliable_level is not None
+                        stack.append(
+                            (
+                                reliable_level,
+                                semantic_key,
+                                heading.text.plain_text.strip(),
+                            )
+                        )
+                    previous_candidate_was_accepted = True
+                else:
+                    semantic_key = None
+                    previous_candidate_was_accepted = False
             else:
+                if analysis.structure_type == BookStructureType.PART and not nested_part_rejected:
+                    active_part = None
+                    stack.clear()
                 parent_key = stack[-1][1] if stack else root_key
                 semantic_key = None
                 previous_candidate_was_accepted = False
@@ -777,7 +922,47 @@ class BookAssembler:
                     semantic_structure_key=semantic_key,
                 )
             )
+
+        supported_part_keys = {
+            plan.parent_structure_key
+            for plan in plans
+            if plan.analysis.decision == BookCandidateDecision.ACCEPTED
+            and plan.analysis.structure_type == BookStructureType.CHAPTER
+            and plan.parent_structure_key != root_key
+        }
+        for index, plan in enumerate(plans):
+            if (
+                plan.analysis.structure_type == BookStructureType.PART
+                and plan.analysis.decision == BookCandidateDecision.ACCEPTED
+                and plan.semantic_structure_key not in supported_part_keys
+            ):
+                analysis = replace(
+                    plan.analysis,
+                    decision=BookCandidateDecision.UNRESOLVED,
+                    confidence=0.25,
+                    conflicts=[
+                        *plan.analysis.conflicts,
+                        "PART candidate has no source-backed CHAPTER child",
+                    ],
+                )
+                plans[index] = replace(
+                    plan,
+                    analysis=analysis,
+                    parent_structure_key=root_key,
+                    semantic_structure_key=None,
+                )
         return plans
+
+    @staticmethod
+    def _exact_toc_indent(analysis: _HeadingAnalysis) -> int | None:
+        if not analysis.exact_toc_anchor:
+            return None
+        indents: list[int] = []
+        for evidence in analysis.toc:
+            indent = evidence.details.get("indent_level")
+            if isinstance(indent, int):
+                indents.append(indent)
+        return min(indents) if indents else None
 
     def _analyze_heading(
         self,
@@ -814,7 +999,11 @@ class BookAssembler:
             or level_type
             or BookStructureType.SECTION
         )
-        depth = _TYPE_DEPTH.get(proposed, max(1, level or 1))
+        depth = (
+            None
+            if proposed == BookStructureType.PART
+            else _TYPE_DEPTH.get(proposed, max(1, level or 1))
+        )
 
         numbering: list[CandidateEvidence] = []
         if number:
@@ -847,7 +1036,12 @@ class BookAssembler:
             )
             if self._normalize(entry.label) != normalized:
                 conflicts.append(f"TOC label {entry.label!r} differs from heading text {text!r}")
-            if level is not None and entry.indent_level + 1 != level:
+            if (
+                level is not None
+                and proposed != BookStructureType.PART
+                and not (proposed == BookStructureType.CHAPTER and entry.indent_level > 0)
+                and entry.indent_level + 1 != level
+            ):
                 conflicts.append(
                     f"heading level {level} differs from TOC indentation depth {entry.indent_level + 1}"
                 )
@@ -1145,6 +1339,339 @@ class BookAssembler:
         ):
             raise ValueError("intentionally excluded source nodes require an explicit reason")
 
+    @classmethod
+    def _reconcile_source_inventory(
+        cls,
+        *,
+        source_occurrences: list[DocumentNode],
+        dispositions: list[BookSourceDisposition],
+        owner_by_source: dict[UUID, str],
+        root: BookStructureNode,
+        content_blocks: list[BookContentBlock],
+        mappings: list[BookLearningUnitMapping],
+        mapping_inventory: list[LearningUnitMappingInput],
+        revision_id: UUID,
+        validation_report_id: UUID,
+    ) -> BookValidationReport:
+        """Reconcile canonical source occurrences with all assembled assignments."""
+        occurrence_ids = [node.id for node in source_occurrences]
+        if len(occurrence_ids) != len(set(occurrence_ids)):
+            raise ValueError("distinct source occurrences share a canonical node ID")
+        source_ids = set(occurrence_ids)
+
+        disposition_by_source: dict[UUID, BookSourceDisposition] = {}
+        for disposition in dispositions:
+            if disposition.source_node_id in disposition_by_source:
+                raise ValueError("source occurrence has duplicate primary dispositions")
+            disposition_by_source[disposition.source_node_id] = disposition
+        if set(disposition_by_source) != source_ids:
+            missing = source_ids - set(disposition_by_source)
+            extra = set(disposition_by_source) - source_ids
+            raise ValueError(
+                "source occurrence dispositions do not reconcile; "
+                f"missing={len(missing)}, extra={len(extra)}"
+            )
+
+        structures_by_key: dict[str, BookStructureNode] = {}
+        anchors_by_source: dict[UUID, set[str]] = {}
+
+        def visit_structure(node: BookStructureNode) -> None:
+            if node.stable_key in structures_by_key:
+                raise ValueError(f"duplicate structure assignment: {node.stable_key}")
+            structures_by_key[node.stable_key] = node
+            for source_id in node.source_node_ids:
+                if source_id not in source_ids:
+                    raise ValueError(
+                        "structure assignment references an unknown source occurrence"
+                    )
+                anchors_by_source.setdefault(source_id, set()).add(node.stable_key)
+            for child in node.children:
+                visit_structure(child)
+
+        visit_structure(root)
+
+        block_by_key: dict[str, BookContentBlock] = {}
+        blocks_by_source: dict[UUID, list[BookContentBlock]] = {}
+        for block in content_blocks:
+            if block.stable_key in block_by_key:
+                raise ValueError(f"duplicate content assignment key: {block.stable_key}")
+            block_by_key[block.stable_key] = block
+            for source_id in block.source_node_ids:
+                if source_id not in source_ids:
+                    raise ValueError("content lineage references an unknown source occurrence")
+                blocks_by_source.setdefault(source_id, []).append(block)
+
+        references_by_block: dict[str, list[tuple[str, BookContentReference]]] = {}
+
+        def visit_references(node: BookStructureNode) -> None:
+            for reference in node.content_references:
+                if reference.content_block_key not in block_by_key:
+                    raise ValueError("structural assignment references an unknown content block")
+                references_by_block.setdefault(reference.content_block_key, []).append(
+                    (node.stable_key, reference)
+                )
+            for child in node.children:
+                visit_references(child)
+
+        visit_references(root)
+        for source_id, blocks in blocks_by_source.items():
+            if len(blocks) > 1:
+                shared_references = [
+                    reference
+                    for block in blocks
+                    for _, reference in references_by_block.get(block.stable_key, [])
+                ]
+                reference_owners = {
+                    structure_key
+                    for block in blocks
+                    for structure_key, _ in references_by_block.get(block.stable_key, [])
+                }
+                if len(reference_owners) < 2 or any(
+                    not reference.shared_content_evidence
+                    or not reference.shared_content_evidence.strip()
+                    for reference in shared_references
+                ):
+                    raise ValueError(
+                        f"source occurrence has duplicate content assignments: {source_id}"
+                    )
+        for block_key in block_by_key:
+            block_references = references_by_block.get(block_key, [])
+            if not block_references:
+                raise ValueError(f"orphaned content assignment: {block_key}")
+            if len(block_references) > 1 and any(
+                not reference.shared_content_evidence
+                or not reference.shared_content_evidence.strip()
+                for _, reference in block_references
+            ):
+                raise ValueError(f"overlapping content assignment lacks evidence: {block_key}")
+
+        declared_owner_sources = {
+            source_id
+            for source_id, disposition in disposition_by_source.items()
+            if disposition.owning_structure_keys
+        }
+        if set(owner_by_source) != declared_owner_sources:
+            raise ValueError("planned owners and source dispositions do not reconcile")
+
+        unresolved_source_ids: list[UUID] = []
+        unsupported_source_ids: list[UUID] = []
+        for source_id in occurrence_ids:
+            disposition = disposition_by_source[source_id]
+            blocks = blocks_by_source.get(source_id, [])
+            anchors = anchors_by_source.get(source_id, set())
+            referenced_owners = {
+                structure_key
+                for block in blocks
+                for structure_key, _ in references_by_block.get(block.stable_key, [])
+            }
+            represented_owners = anchors | referenced_owners
+            declared_owners = set(disposition.owning_structure_keys)
+
+            if disposition.disposition == SourceDispositionType.INCLUDED:
+                if not blocks and not anchors:
+                    raise ValueError(f"included source occurrence has no assignment: {source_id}")
+            elif disposition.disposition in {
+                SourceDispositionType.UNSUPPORTED_PRESERVED,
+                SourceDispositionType.UNRESOLVED,
+            }:
+                if not blocks:
+                    raise ValueError(
+                        f"preserved source occurrence has no content assignment: {source_id}"
+                    )
+            elif disposition.disposition == SourceDispositionType.DUPLICATE_OR_ALIAS:
+                target = disposition.alias_target_source_node_id
+                if target not in source_ids or target == source_id:
+                    raise ValueError(f"invalid source alias assignment: {source_id}")
+                if blocks or anchors or declared_owners:
+                    raise ValueError(
+                        f"alias source occurrence has duplicate materialization: {source_id}"
+                    )
+            elif blocks or anchors or declared_owners:
+                raise ValueError(
+                    f"excluded or non-content source occurrence has an assignment: {source_id}"
+                )
+
+            if disposition.disposition == SourceDispositionType.UNRESOLVED:
+                if declared_owners:
+                    raise ValueError(
+                        f"unresolved source occurrence has a semantic owner: {source_id}"
+                    )
+                unresolved_source_ids.append(source_id)
+            elif disposition.disposition == SourceDispositionType.UNSUPPORTED_PRESERVED:
+                unsupported_source_ids.append(source_id)
+
+            if declared_owners:
+                if not declared_owners.issubset(structures_by_key):
+                    raise ValueError("source disposition references an unknown structural owner")
+                if declared_owners != represented_owners:
+                    raise ValueError(
+                        f"source occurrence owners do not match materialized assignments: {source_id}"
+                    )
+                if owner_by_source[source_id] not in declared_owners:
+                    raise ValueError(f"planned source owner is not declared: {source_id}")
+
+        inventory_by_unit = {item.learning_unit_id: item for item in mapping_inventory}
+        mappings_by_unit: dict[UUID, list[BookLearningUnitMapping]] = {}
+        mapping_targets: set[tuple[UUID, str, str]] = set()
+        non_authoritative_mapping_ids: list[UUID] = []
+        for mapping in mappings:
+            inventory_item = inventory_by_unit.get(mapping.learning_unit_id)
+            if inventory_item is None:
+                raise ValueError("learning-unit mapping has no source inventory entry")
+            if mapping.structural_node_key is not None:
+                target_key = mapping.structural_node_key
+                if target_key not in structures_by_key:
+                    raise ValueError("learning-unit mapping targets an unknown structure")
+                target_kind = "structure"
+                target_source_ids = set(structures_by_key[target_key].source_node_ids)
+            elif mapping.content_block_key is not None:
+                target_key = mapping.content_block_key
+                if target_key not in block_by_key:
+                    raise ValueError("learning-unit mapping targets an unknown content block")
+                target_kind = "content"
+                target_source_ids = set(block_by_key[target_key].source_node_ids)
+            else:
+                raise ValueError("learning-unit mapping has no target")
+            identity = (mapping.learning_unit_id, target_kind, target_key)
+            if identity in mapping_targets:
+                raise ValueError("duplicate learning-unit mapping assignment")
+            mapping_targets.add(identity)
+            if not target_source_ids:
+                raise ValueError("learning-unit mapping target has no source lineage")
+            declared_sources = set(inventory_item.source_node_ids) | set(
+                inventory_item.content_reference_node_ids
+            )
+            if not target_source_ids.intersection(declared_sources):
+                raise ValueError("learning-unit mapping has no matching source assignment")
+            mappings_by_unit.setdefault(mapping.learning_unit_id, []).append(mapping)
+            if not mapping.eligible_for_learning_readiness:
+                non_authoritative_mapping_ids.append(mapping.id)
+
+        missing_mapping_unit_ids = sorted(
+            (
+                unit_id
+                for unit_id, item in inventory_by_unit.items()
+                if (item.source_node_ids or item.content_reference_node_ids)
+                and unit_id not in mappings_by_unit
+            ),
+            key=str,
+        )
+        unresolved_mapping_source_ids = sorted(
+            {
+                source_id
+                for item in mapping_inventory
+                for source_id in [*item.source_node_ids, *item.content_reference_node_ids]
+                if source_id not in source_ids
+            },
+            key=str,
+        )
+
+        disposition_counts: dict[str, int] = {}
+        for disposition in dispositions:
+            disposition_counts[disposition.disposition.value] = (
+                disposition_counts.get(disposition.disposition.value, 0) + 1
+            )
+        diagnostics: list[ValidationDiagnostic] = []
+
+        def add_diagnostic(
+            code: str,
+            message: str,
+            entity_key: str,
+            details: dict[str, Any],
+            severity: DiagnosticSeverity,
+        ) -> None:
+            diagnostics.append(
+                ValidationDiagnostic(
+                    id=cls._revision_uuid(
+                        "reconciliation-diagnostic", revision_id, f"{code}:{entity_key}"
+                    ),
+                    code=code,
+                    severity=severity,
+                    message=message,
+                    entity_key=entity_key,
+                    details=details,
+                )
+            )
+
+        warning = DiagnosticSeverity.WARNING
+        add_diagnostic(
+            "SOURCE_RECONCILIATION_COMPLETE",
+            "Every canonical source occurrence has one reconciled disposition.",
+            "source-inventory",
+            {
+                "source_occurrence_count": len(source_occurrences),
+                "source_disposition_count": len(dispositions),
+                "content_block_count": len(content_blocks),
+                "structural_node_count": len(structures_by_key),
+                "learning_unit_mapping_count": len(mappings),
+                "disposition_counts": disposition_counts,
+            },
+            DiagnosticSeverity.INFO,
+        )
+        if unresolved_source_ids:
+            add_diagnostic(
+                "SOURCE_OCCURRENCES_UNRESOLVED",
+                "Canonical source occurrences are preserved without semantic ownership.",
+                "source-inventory",
+                {
+                    "source_node_ids": [
+                        str(item) for item in sorted(unresolved_source_ids, key=str)
+                    ]
+                },
+                warning,
+            )
+        if unsupported_source_ids:
+            add_diagnostic(
+                "SOURCE_OCCURRENCES_UNSUPPORTED_PRESERVED",
+                "Unsupported canonical source occurrences are retained as typed unknown content.",
+                "source-inventory",
+                {
+                    "source_node_ids": [
+                        str(item) for item in sorted(unsupported_source_ids, key=str)
+                    ]
+                },
+                warning,
+            )
+        if non_authoritative_mapping_ids:
+            add_diagnostic(
+                "LEARNING_UNIT_MAPPINGS_NON_AUTHORITATIVE",
+                "Some LearningUnit mappings remain non-authoritative and are not promoted.",
+                "learning-unit-mappings",
+                {
+                    "mapping_ids": [
+                        str(item) for item in sorted(non_authoritative_mapping_ids, key=str)
+                    ]
+                },
+                warning,
+            )
+        if missing_mapping_unit_ids:
+            add_diagnostic(
+                "LEARNING_UNIT_MAPPINGS_MISSING",
+                "Source-bearing LearningUnits have no materialized mapping.",
+                "learning-unit-mappings",
+                {"learning_unit_ids": [str(item) for item in missing_mapping_unit_ids]},
+                warning,
+            )
+        if unresolved_mapping_source_ids:
+            add_diagnostic(
+                "LEARNING_UNIT_SOURCE_REFERENCES_UNRESOLVED",
+                "LearningUnit source references outside the canonical inventory remain unresolved.",
+                "learning-unit-mappings",
+                {"source_node_ids": [str(item) for item in unresolved_mapping_source_ids]},
+                warning,
+            )
+
+        status = (
+            BookValidationStatus.DEGRADED
+            if any(diagnostic.severity == warning for diagnostic in diagnostics)
+            else BookValidationStatus.VALID
+        )
+        return BookValidationReport(
+            id=validation_report_id,
+            status=status,
+            diagnostics=diagnostics,
+        )
+
     def _preflight_source_inventory(
         self, nodes: list[DocumentNode], heading_plans: list[_HeadingPlan]
     ) -> tuple[dict[UUID, str], list[_SourceDispositionPlan], dict[int, list[DocumentNode]]]:
@@ -1176,6 +1703,8 @@ class BookAssembler:
                     disposition_plans.append(
                         _SourceDispositionPlan(node.id, SourceDispositionType.INCLUDED)
                     )
+                    if heading_plan.analysis.structure_type == BookStructureType.PART:
+                        active_owner = None
                 else:
                     active_owner = None
                     residual_by_page.setdefault(node.page, []).append(node)
@@ -1236,9 +1765,11 @@ class BookAssembler:
         }.get(depth)
 
     @staticmethod
-    def _draft_depth(draft: _StructureDraft) -> int:
+    def _draft_depth(draft: _StructureDraft) -> int | None:
         if draft.type == BookStructureType.BOOK:
             return -1
+        if draft.type == BookStructureType.PART:
+            return None
         return _TYPE_DEPTH.get(draft.type, 1)
 
     @classmethod
