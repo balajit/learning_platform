@@ -4,7 +4,7 @@
 **Date:** 2026-12-02  
 **Repository:** `balajit/learning_platform`  
 **Branch:** `feat/learning_resource_design`  
-**Base:** `feat/book-redesign` at `fb36beb3bedbcb75b3a9fd6a25fb8206561dbc30`  
+**Base:** `feat/book-redesign` at `3962264b05824e8698bed27b1629759450321b07`  
 **Related architecture:** `docs/chatgpt/designs/canonical-book-domain-and-assembly-architecture.md`
 
 ---
