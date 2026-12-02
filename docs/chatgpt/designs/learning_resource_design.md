@@ -1,93 +1,61 @@
 # Learning Resource and Course Aggregation — Detailed Implementation Design
 
-**Status:** Detailed design proposal; owner review required before production implementation  
+**Status:** Detailed v1 design proposal; implementation requires separate owner authorization  
 **Date:** 2026-12-02  
 **Repository:** `balajit/learning_platform`  
 **Branch:** `feat/learning_resource_design`  
-**Branch base:** `feat/book-redesign` at `3962264b05824e8698bed27b1629759450321b07`  
-**Branch ancestry note:** `feat/learning_resource_design` already existed when this task began. The current `feat/book-redesign` head is `afd36389514a7fe3c67f16673cb768a57556cedc`; this design branch is one documentation-only commit behind that head. No rebase or merge is performed by this design update.  
-**Related architecture:** `docs/chatgpt/designs/canonical-book-domain-and-assembly-architecture.md`
+**Scope boundary:** Learning Resource and Course aggregation only. Book processing is a downstream integration and is deliberately excluded from this design.  
+**Related architecture:** `docs/chatgpt/designs/canonical-book-domain-and-assembly-architecture.md` (context only; not a dependency)
 
----
+## 1. Purpose and domain definition
 
-## 1. Purpose and corrected domain definition
+A **LearningResource** is one independently identifiable educational material. A **Course** is the instructional context that may aggregate multiple Learning Resources. The Learning Resource domain must be useful and internally complete without Book creation, Book classification, Book readiness, or Book processing being available.
 
-**A Course is the logical entity that combines Learning Resources. A Learning Resource represents one independently identifiable educational resource.**
-
-A Course is not a Learning Resource. A Learning Resource is not a container for unrelated documents. A Course association does not merge source content or create a revision of any Learning Resource.
-
-Example:
-
-**Course:** AP Physics 1 — Mechanics  
-**Subject:** Physics  
-**Level:** High school
-
-Its associated Learning Resources are separate entities:
-
-1. University Physics
-2. Instructor Notes
-3. MIT Mechanics Notes
-4. Course Syllabus
-
-Each Learning Resource has its own source document, processing runs, canonical snapshots, ResourceRevisions, classification history, and optional Book projection. The Course aggregates the resources; it does not own or combine their content.
+Examples of distinct Learning Resources associated with one Course: University Physics; Instructor Notes — Mechanics; MIT Mechanics Notes; AP Physics 1 Course Syllabus. Each item is a separate LearningResource with its own identity, metadata, source-document association, and source-processing revision history. A Course combines them through an explicit association; it does not combine their source content.
 
 ### 1.1 Domain relationship
 
-~~~text
-Course (AP Physics 1 — Mechanics)
-  |
+```text
+Course
   +-- CourseLearningResource [PRIMARY_TEXTBOOK]
   |      +-- LearningResource: University Physics
-  |             +-- CanonicalDocument
+  |             +-- CanonicalDocument (at most one in v1)
   |             +-- DocumentProcessingRun(s)
   |             +-- CanonicalSourceSnapshot(s)
   |             +-- ResourceRevision(s), one exact snapshot per revision
-  |             +-- ClassificationAssertion(s)
-  |             +-- Optional BookRevision projection(s)
-  |
   +-- CourseLearningResource [INSTRUCTOR_NOTES]
-  |      +-- LearningResource: Instructor Notes
-  |             +-- its own document, runs, snapshots, revisions and Book
-  |
+  |      +-- LearningResource: Instructor Notes — Mechanics
   +-- CourseLearningResource [SUPPLEMENTAL_READING]
          +-- LearningResource: MIT Mechanics Notes
-                +-- its own document, runs, snapshots, revisions and Book
-~~~
+```
+
+There is intentionally no Book entity, Book projection, Book process, or Book readiness object in this domain model.
 
 ### 1.2 Cardinality rules
 
-| Relationship | Initial contract |
+| Relationship | v1 contract |
 |---|---|
 | Course → LearningResource | Many-to-many through CourseLearningResource |
-| LearningResource → Course | Zero or more Courses; a resource can exist independently |
-| LearningResource → CanonicalDocument | Zero or one while draft; exactly one after source attachment |
-| CanonicalDocument → LearningResource | At most one LearningResource in v1 |
+| LearningResource → Course | Zero or more Courses; a resource may exist independently |
+| LearningResource → CanonicalDocument | Zero or one while draft; at most one after attachment |
+| CanonicalDocument → LearningResource | At most one LearningResource |
 | LearningResource → ResourceRevision | One-to-many |
 | ResourceRevision → CanonicalSourceSnapshot | Exactly one exact snapshot |
-| ResourceRevision → ClassificationAssertion | One-to-many append-only assertions |
-| ResourceRevision → BookRevision | Zero or more explicit projection links |
 | CourseLearningResource → source role | One role per Course/resource association |
 
-**One-document-per-resource rule:** In v1, one Learning Resource represents one independently identifiable source material and is associated with one CanonicalDocument. A second independent document (for example, Instructor Notes when University Physics is already registered) must be a second Learning Resource. A ResourceRevision pins one exact snapshot of its resource's document. It never groups unrelated materials.
+One LearningResource represents one independently identifiable source material and is associated with at most one CanonicalDocument in v1. A second independent document is a second LearningResource. A ResourceRevision pins one exact immutable snapshot of the resource's document and its exact processing run. It never groups unrelated materials. Multi-file composition requires a separate owner-approved design.
 
-This deliberately replaces the previous design's multi-source resource-container interpretation. If a future requirement needs one logical resource composed of multiple files that are demonstrably parts of the same work, that requires a separate owner-approved design. Do not silently reintroduce multi-document composition.
+### 1.3 Course-specific association
 
-### 1.3 Why CourseLearningResource is a separate entity
+A source role is contextual to a Course, not intrinsic to a LearningResource. University Physics may be the primary textbook in one Course and supplemental reading in another. Roles and ordering therefore belong on CourseLearningResource.
 
-A source role is contextual to a Course, not intrinsic to a Learning Resource. University Physics may be the primary textbook in one Course and supplemental reading in another. Therefore, roles such as PRIMARY_TEXTBOOK, REFERENCE_MATERIAL, and INSTRUCTOR_NOTES belong to CourseLearningResource, not to LearningResource, CanonicalDocument, or ResourceRevision.
+### 1.4 Relationship to earlier D1–D3 decisions
 
-### 1.4 Relationship to the earlier D1 decision
+The corrected one-document-per-resource model supersedes the earlier D1 interpretation that allowed one ResourceRevision to contain multiple independent canonical source snapshots. That multi-snapshot membership model must not coexist with this v1 design.
 
-This corrected design intentionally supersedes the earlier interpretation of D1 that allowed one ResourceRevision to contain many independent canonical source snapshots. That interpretation encoded the incorrect resource-as-container model. The corrected ownership boundaries are:
+The earlier D1 optional BookRevision linkage is not intrinsic to LearningResource and is deferred. The earlier D2/D3 Book-classification and projection policy is deferred in full. Learning Resource v1 does not determine whether a resource is a Book, authorize Book processing, or create Book projections. Any future Book-specific classification or routing must consume the completed Learning Resource contract.
 
-- Course aggregates Learning Resources through CourseLearningResource.
-- One LearningResource represents one independently identifiable educational material.
-- In v1, one LearningResource attaches to at most one CanonicalDocument.
-- One ResourceRevision pins exactly one immutable CanonicalSourceSnapshot from that document and its exact processing run.
-
-The many-to-many aggregation relationship is Course-to-LearningResource, not ResourceRevision-to-snapshot. This is a deliberate domain correction, not a compatibility mode. The earlier D1 snapshot-membership rule must not be implemented alongside this model. Treat this design as the proposed superseding owner decision before production implementation; do not attempt to preserve both incompatible cardinalities.
-
----
+These are architecture-scope corrections, not compatibility modes. Historical D1–D3 records remain in the decision history but are not implementation instructions for this design.
 
 ## 2. Verified repository facts and current gaps
 
@@ -152,20 +120,13 @@ The new API must return and persist these separately. Never store the upload-dir
 
 The existing upload contract has mandatory Course fields and is deprecated. A Learning Resource must be creatable without a Course. Add a new resource-scoped upload route; do not silently change the legacy endpoint.
 
-### 2.4 Book pipeline
+### 2.4 Downstream Book processing boundary
 
-**Existing files:**
+Book processing is outside the Learning Resource v1 dependency graph. Existing Book pipeline facts may inform a later integration design, but they do not constrain the Learning Resource entity, schema, lifecycle, service, API, or implementation sequence.
 
-- `src/learning_platform/pipeline/book_pipeline.py`
-- `src/learning_platform/infrastructure/persistence/models/book.py`
-- `src/learning_platform/infrastructure/persistence/models/book_revision.py`
-- `src/learning_platform/infrastructure/persistence/models/book_process.py`
-- `src/learning_platform/infrastructure/persistence/models/book_readiness_assessment.py`
-- `src/learning_platform/services/book_studyplan_integrity.py`
+Learning Resource implementation must not invoke/enqueue Book processing; create/update/require BookProcess, BookRevision, or BookReadinessAssessment rows; add Learning Resource fields or authorization columns to Book tables; add Book-specific classification; alter Book readiness/publication/downstream agent eligibility; or require Book success before a source revision is recorded.
 
-`BookPipeline.run(document_id, ..., processing_run_id=...)` requires an explicit processing run, validates the run/document relationship, requires a complete run, loads the exact canonical snapshot, and assembles one Book from one document/run. Preserve this single-document contract. A Course's multiple resources must never be concatenated into one Book.
-
-`BookRevisionRow` is immutable and contains source/configuration/version/readiness information. `BookProcessRow` records document/run-scoped attempts. Link successful Book projections to the exact ResourceRevision without replacing BookRevision or BookReadinessAssessment.
+After Learning Resource v1 is independently implemented and verified, a separate Learning Resource–Book Integration Design may define the handoff. It must consume the completed resource contract rather than feed Book assumptions back into it.
 
 ### 2.5 Authorization gaps that affect the design
 
@@ -197,35 +158,28 @@ Never compare these values directly or assume JWT `sub` is the numeric Course ow
 
 ### 3.1 Goals
 
-1. Reuse existing `lp_courses` as the Course identity.
-2. Allow Courses to aggregate multiple Learning Resources.
-3. Allow one Learning Resource to be reused in multiple Courses.
-4. Represent each independent educational source as its own Learning Resource.
-5. Keep resource metadata mutable and separate from source-content revision history.
-6. Tie each Learning Resource to at most one CanonicalDocument in v1.
-7. Make each ResourceRevision pin one exact canonical source snapshot.
-8. Store Course-specific role/order on CourseLearningResource.
-9. Preserve owner, parser, classifier, and upstream provenance.
-10. Enforce D3 Book projection authorization centrally.
-11. Link a Book projection to the exact ResourceRevision.
-12. Add focused schema, service, API, authorization, and pipeline tests.
+1. Reuse existing `lp_courses` identity.
+2. Allow Courses to aggregate multiple independent Learning Resources.
+3. Allow one Learning Resource to be reused in multiple Courses, subject to v1 ownership policy.
+4. Keep resource metadata mutable and separate from source-content revision history.
+5. Associate each Learning Resource with at most one CanonicalDocument in v1.
+6. Make each ResourceRevision pin one exact canonical source snapshot and processing run.
+7. Store Course-specific role/order on CourseLearningResource.
+8. Preserve source owner, processing-run, snapshot, and publication provenance.
+9. Provide resource creation, metadata management, source ingestion, revision history, Course association, authorization, and inventory APIs.
+10. Verify the Learning Resource lifecycle independently of Book processing.
 
 ### 3.2 Non-goals
 
+- Book classification, Book projection, BookProcess, BookRevision linkage, or Book readiness.
+- Changes to Book pipeline, hierarchy, persistence, poller, pagewise attachment, or downstream agent routing.
 - Generalized LMS, enrollment, attendance, learner progress, grading, or adaptive curriculum.
-- Course CRUD or enrollment.
-- Generic resource type/plugin taxonomy.
-- One Learning Resource composed of multiple independent documents.
-- Multi-source Book concatenation.
-- Page/chapter/range membership across documents.
-- New parser or canonical document format.
-- Book assembler or Book hierarchy redesign.
-- StudyPlan redesign.
-- General resource readiness.
+- Course CRUD or enrollment; generic plugin/resource-type framework.
+- One Learning Resource composed of multiple independent documents; multi-source Book concatenation.
+- Page/chapter/range membership across documents; new parser or canonical document format.
+- StudyPlan redesign; general resource readiness framework.
 - DOI/ISBN/catalog integrations, licensing, or rights management.
 - New user identity store or parallel Course table.
-
----
 
 ## 4. Detailed domain contract
 
@@ -349,21 +303,13 @@ Roles:
 
 One role per Course/resource pair. The same resource can have different roles in different Courses. Role updates change only the association. Position is nullable and non-negative; do not infer order from upload time, UUID, or insertion order.
 
-### 4.5 Classification
+### 4.5 Resource metadata and inventory
 
-Classification applies to one exact ResourceRevision and answers whether that revision is eligible for Book projection. It is not the Course role or a general resource-kind taxonomy.
+LearningResource v1 uses owner-maintained descriptive metadata and CourseLearningResource associations to support inventory. It does not introduce an authority-bearing classification system.
 
-Values: `BOOK`, `NOT_BOOK`, `UNDETERMINED`.  
-Origins: `OWNER`, `AUTOMATED`, `TRUSTED_UPSTREAM`.  
-Persisted statuses: `CANDIDATE`, `ACCEPTED`. Superseded state is derived from later assertions that reference an assertion through `supersedes_id`; do not update an earlier assertion row to mark it superseded.
+Resource metadata includes owner-maintained `title`, `description`, `subject`, `intended_level`, bounded descriptive `tags`, and private `owner_notes`. Tags do not authorize processing, select a pipeline, determine Book eligibility, or imply a controlled taxonomy. Do not infer an authoritative resource kind from file extension, title, transport, page count, TOC, heading patterns, parser success, or automated model output.
 
-Confidence never grants authority. Automated classifications remain candidates until accepted by an authorized actor. Upstream classifications are authoritative only under an explicit owner-approved trusted-provider policy. Preserve classifier/provider name and version, actor/role, evidence, confidence, vocabulary identity/version, conflicts, and history. Assertions are append-only: an owner decision creates a new accepted assertion and may reference the candidate or previous decision it supersedes. Effective-state calculation excludes assertions superseded by a later assertion but retains the original row unchanged. Independent, contradictory accepted assertions that are not explicitly superseded remain a conflict; do not resolve them by timestamp or last-write-wins.
-
-### 4.6 Book projection
-
-A LearningResource is not itself a Book. A Book is an optional projection of one exact ResourceRevision. BookPipeline remains single-document/single-run. Course membership never causes source concatenation.
-
----
+The Course inventory is the set of CourseLearningResource rows and their roles/order, enriched with LearningResource metadata and current source-processing status. This satisfies the v1 inventory requirement. A controlled classification vocabulary, provenance-bearing classification assertions, or automated classification workflow requires a separate domain decision and is deferred.
 
 ## 5. Database schema
 
@@ -514,204 +460,16 @@ CREATE INDEX ix_lp_course_learning_resource_course_position
 
 This is the only place for Course-specific role/order. Removing an association deletes only this row; it must not delete the resource or its source history.
 
-### 5.5 lp_resource_classification_assertion
-
-~~~sql
-CREATE TABLE lp_resource_classification_assertion (
-    id UUID PRIMARY KEY,
-    resource_revision_id UUID NOT NULL,
-    classification VARCHAR(24) NOT NULL,
-    origin VARCHAR(24) NOT NULL,
-    status VARCHAR(16) NOT NULL,
-    vocabulary_id VARCHAR(128) NOT NULL,
-    vocabulary_version VARCHAR(64) NOT NULL,
-    classifier_name VARCHAR(128) NULL,
-    classifier_version VARCHAR(128) NULL,
-    source_provider VARCHAR(128) NULL,
-    confidence NUMERIC(5,4) NULL,
-    rationale TEXT NULL,
-    evidence JSON NOT NULL DEFAULT '{}',
-    actor_sub VARCHAR(255) NOT NULL,
-    actor_role VARCHAR(64) NOT NULL,
-    accepted_by_sub VARCHAR(255) NULL,
-    accepted_at TIMESTAMPTZ NULL,
-    supersedes_id UUID NULL,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT fk_lp_resource_classification_revision
-        FOREIGN KEY (resource_revision_id)
-        REFERENCES lp_resource_revision (id) ON DELETE RESTRICT,
-    CONSTRAINT uq_lp_resource_classification_id_revision
-        UNIQUE (id, resource_revision_id),
-    CONSTRAINT fk_lp_resource_classification_supersedes_same_revision
-        FOREIGN KEY (supersedes_id, resource_revision_id)
-        REFERENCES lp_resource_classification_assertion (id, resource_revision_id)
-        ON DELETE RESTRICT,
-    CONSTRAINT ck_lp_resource_classification_value
-        CHECK (classification IN ('BOOK', 'NOT_BOOK', 'UNDETERMINED')),
-    CONSTRAINT ck_lp_resource_classification_origin
-        CHECK (origin IN ('OWNER', 'AUTOMATED', 'TRUSTED_UPSTREAM')),
-    CONSTRAINT ck_lp_resource_classification_status
-        CHECK (status IN ('CANDIDATE', 'ACCEPTED')),
-    CONSTRAINT ck_lp_resource_classification_confidence
-        CHECK (confidence IS NULL OR (confidence >= 0 AND confidence <= 1)),
-    CONSTRAINT ck_lp_resource_classification_accepted_at
-        CHECK (
-            (status = 'ACCEPTED' AND accepted_at IS NOT NULL
-             AND accepted_by_sub IS NOT NULL)
-            OR status <> 'ACCEPTED'
-        ),
-    CONSTRAINT ck_lp_resource_classification_automated_candidate
-        CHECK (origin <> 'AUTOMATED' OR status = 'CANDIDATE')
-);
-~~~
-
-Index:
-
-~~~sql
-CREATE INDEX ix_lp_resource_classification_revision_created
-    ON lp_resource_classification_assertion (resource_revision_id, created_at DESC);
-~~~
-
-The database enforces vocabulary shape, same-revision supersession, and basic invariants. The service enforces authority, trusted-provider policy, conflict detection, and actor authorization. Assertions are append-only: never update an existing row's classification, origin, status, actor, evidence, or timestamps. A new assertion may supersede a prior assertion by reference; the API derives a superseded indicator by checking whether a later assertion references the row.
-
-### 5.6 lp_learning_resource_book_projection
-
-This table records a successful projection, not an attempt. It must prove that the BookRevision, BookProcess, and ResourceRevision all refer to the same source document and processing run. **Migration ordering:** create this table only after applying the lp_book_process extension in §5.7, because its composite FK targets the unique key added there. Section order is conceptual, not executable migration order.
-
-~~~sql
-CREATE TABLE lp_learning_resource_book_projection (
-    id UUID PRIMARY KEY,
-    resource_revision_id UUID NOT NULL,
-    document_id UUID NOT NULL,
-    processing_run_id UUID NOT NULL,
-    book_process_id UUID NOT NULL,
-    book_id UUID NOT NULL,
-    book_revision_id UUID NOT NULL,
-    readiness_assessment_id UUID NOT NULL,
-    authorization_basis VARCHAR(32) NOT NULL,
-    classification_assertion_id UUID NULL,
-    requested_by_sub VARCHAR(255) NULL,
-    request_reason TEXT NULL,
-    authorization_policy_version VARCHAR(64) NOT NULL,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT fk_lp_resource_book_projection_revision_exact
-        FOREIGN KEY (resource_revision_id, document_id, processing_run_id)
-        REFERENCES lp_resource_revision (id, document_id, processing_run_id)
-        ON DELETE RESTRICT,
-    CONSTRAINT fk_lp_resource_book_projection_process_exact
-        FOREIGN KEY (book_process_id, document_id, processing_run_id)
-        REFERENCES lp_book_process (id, document_id, processing_run_id)
-        ON DELETE RESTRICT,
-    CONSTRAINT fk_lp_resource_book_projection_book_revision
-        FOREIGN KEY (book_revision_id, book_id)
-        REFERENCES lp_book_revision (id, book_id)
-        ON DELETE RESTRICT,
-    CONSTRAINT fk_lp_resource_book_projection_book_document
-        FOREIGN KEY (document_id, book_id)
-        REFERENCES lp_books (document_id, id)
-        ON DELETE RESTRICT,
-    CONSTRAINT fk_lp_resource_book_projection_exact_readiness
-        FOREIGN KEY (readiness_assessment_id, book_revision_id, processing_run_id)
-        REFERENCES lp_book_readiness_assessment (id, book_revision_id, processing_run_id)
-        ON DELETE RESTRICT,
-    CONSTRAINT fk_lp_resource_book_projection_classification_same_revision
-        FOREIGN KEY (classification_assertion_id, resource_revision_id)
-        REFERENCES lp_resource_classification_assertion (id, resource_revision_id)
-        ON DELETE RESTRICT,
-    CONSTRAINT ck_lp_resource_book_projection_basis
-        CHECK (
-            (authorization_basis = 'ACCEPTED_BOOK_CLASSIFICATION'
-             AND classification_assertion_id IS NOT NULL)
-            OR
-            (authorization_basis = 'EXPLICIT_REQUEST'
-             AND requested_by_sub IS NOT NULL)
-        ),
-    CONSTRAINT uq_lp_resource_book_projection_revision
-        UNIQUE (resource_revision_id, book_revision_id)
-);
-~~~
-
-Required supporting unique keys are already present in the inspected Book schema or are added in the adjacent table definitions: lp_book_revision(id, book_id), lp_books(document_id, id), lp_resource_revision(id, document_id, processing_run_id), lp_book_process(id, document_id, processing_run_id), lp_book_readiness_assessment(id, book_revision_id, processing_run_id), and lp_resource_classification_assertion(id, resource_revision_id). Verify exact names/order against the live ORM/migration chain before generating the migration.
-
-Insert only after the exact BookProcess succeeds, the BookRevision is persisted, and the exact BookReadinessAssessment is recorded. The composite FKs tie the ResourceRevision, BookProcess, BookRevision, and readiness assessment to the same document/run and tie the classification assertion to the same ResourceRevision. Service validation still enforces that the referenced classification is authoritative BOOK when that authorization basis is used and that the readiness assessment satisfies the existing downstream eligibility policy.
-
-### 5.7 Extend lp_book_readiness_assessment
-
-The current readiness assessment already records book_revision_id and processing_run_id and has a unique key containing both, but its current key order does not support the projection FK. Add an explicit composite unique key:
-
-~~~sql
-ALTER TABLE lp_book_readiness_assessment
-    ADD CONSTRAINT uq_lp_assessment_id_revision_run
-        UNIQUE (id, book_revision_id, processing_run_id);
-~~~
-
-Resource-linked Book projections require a non-null processing_run_id. Legacy assessments with a null processing_run_id remain valid but cannot qualify a LearningResource projection.
-
-### 5.8 Extend lp_book_process
-
-Extend existing BookProcessRow / lp_book_process:
-
-~~~sql
-ALTER TABLE lp_book_process
-    ADD COLUMN resource_revision_id UUID NULL,
-    ADD COLUMN authorization_basis VARCHAR(32) NULL,
-    ADD COLUMN classification_assertion_id UUID NULL,
-    ADD COLUMN requested_by_sub VARCHAR(255) NULL,
-    ADD COLUMN request_reason TEXT NULL,
-    ADD COLUMN authorization_policy_version VARCHAR(64) NULL;
-
-ALTER TABLE lp_book_process
-    ADD CONSTRAINT uq_lp_book_process_id_document_run
-        UNIQUE (id, document_id, processing_run_id),
-    ADD CONSTRAINT fk_lp_book_process_resource_revision_exact
-        FOREIGN KEY (resource_revision_id, document_id, processing_run_id)
-        REFERENCES lp_resource_revision (id, document_id, processing_run_id)
-        ON DELETE RESTRICT,
-    ADD CONSTRAINT fk_lp_book_process_classification_same_revision
-        FOREIGN KEY (classification_assertion_id, resource_revision_id)
-        REFERENCES lp_resource_classification_assertion (id, resource_revision_id)
-        ON DELETE RESTRICT,
-    ADD CONSTRAINT ck_lp_book_process_authorization_basis
-        CHECK (
-            authorization_basis IS NULL
-            OR (
-                (authorization_basis = 'ACCEPTED_BOOK_CLASSIFICATION'
-                 AND classification_assertion_id IS NOT NULL)
-                OR
-                (authorization_basis = 'EXPLICIT_REQUEST'
-                 AND requested_by_sub IS NOT NULL)
-            )
-        ),
-    ADD CONSTRAINT ck_lp_book_process_resource_authorization_tuple
-        CHECK (
-            (resource_revision_id IS NULL
-             AND authorization_basis IS NULL
-             AND classification_assertion_id IS NULL
-             AND requested_by_sub IS NULL
-             AND request_reason IS NULL
-             AND authorization_policy_version IS NULL)
-            OR
-            (resource_revision_id IS NOT NULL
-             AND processing_run_id IS NOT NULL
-             AND authorization_basis IS NOT NULL
-             AND authorization_policy_version IS NOT NULL)
-        );
-~~~
-
-The composite unique key is required by the successful-projection table. New resource-triggered attempts populate resource_revision_id, authorization_basis, and authorization_policy_version. An accepted-classification attempt also records classification_assertion_id; an explicit request records requested_by_sub and optional request_reason. Legacy rows remain valid with all new authorization fields null. The existing nullable processing_run_id means the composite FK is inactive for legacy/unbound attempts; resource-triggered Book attempts must always have a non-null exact run.
-
-Do not add a duplicate attempt table if existing BookProcess/BookReadinessAssessment already represent attempt status and diagnostics.
-
-### 5.9 Deletion and ownership
+### 5.5 Deletion and ownership
 
 - Resource owner is server-derived.
 - The resource/document composite FK enforces matching owner_sub.
 - Course ownership uses CourseAccessPolicy because Course owner_id is numeric.
 - Course deletion may cascade association rows only if that matches existing Course deletion semantics; never cascade into LearningResource or source data.
 - No LearningResource delete API in v1.
-- Source documents, processing runs, snapshots, resource revisions, classification assertions, and Book revisions use RESTRICT semantics.
+- Source documents, processing runs, snapshots, and ResourceRevisions use RESTRICT semantics.
 
----
+
 
 ## 6. SQLAlchemy models and files
 
@@ -730,66 +488,21 @@ Keep all existing fields and semantics.
 
 **New:** `src/learning_platform/infrastructure/persistence/models/learning_resource.py`
 
-Define:
+Define only `LearningResourceRow`, `ResourceRevisionRow`, and `CourseLearningResourceRow`. Use SQLAlchemy 2 typed mappings, existing `Base` and `JsonType`, named constraints, timezone-aware timestamps, and explicit composite foreign keys.
 
-1. `LearningResourceRow`
-2. `ResourceRevisionRow`
-3. `CourseLearningResourceRow`
-4. `ResourceClassificationAssertionRow`
-5. `LearningResourceBookProjectionRow`
+Update `src/learning_platform/infrastructure/persistence/models/__init__.py` to import/export these three rows for metadata discovery and test schema creation.
 
-Use SQLAlchemy 2 typed mappings, existing `Base` and `JsonType`, named constraints, timezone-aware timestamps, and explicit composite foreign keys. Do not place these models in `models/course.py`.
-
-**Update:** `src/learning_platform/infrastructure/persistence/models/__init__.py`
-
-Import/export all five rows for metadata discovery and test schema creation.
-
-**Update:** `src/learning_platform/infrastructure/persistence/models/book_readiness_assessment.py`
-
-Add `UniqueConstraint("id", "book_revision_id", "processing_run_id", name="uq_lp_assessment_id_revision_run")`.
-
-**Update:** `src/learning_platform/infrastructure/persistence/models/book_process.py`
-
-Add nullable `resource_revision_id`, `authorization_basis`, `classification_assertion_id`, `requested_by_sub`, `request_reason`, and `authorization_policy_version`, plus the exact composite FKs/unique key/check from §5.8.
-
-Do not add a ResourceRevisionSourceSnapshot ORM model.
+Do not modify BookProcess, BookRevision, BookReadinessAssessment, or any Book persistence model for Learning Resource v1. Do not add classification assertion or Book projection ORM models.
 
 ### 6.3 Domain model
 
 **New:** `src/learning_platform/models/learning_resource.py`
 
-Define:
+Define `LearningResource`, `ResourceRevision`, `CourseLearningResource`, and `SourceRole`.
 
-- `LearningResource`
-- `ResourceRevision`
-- `CourseLearningResource`
-- `ResourceClassificationAssertion`
-- `BookProjectionAuthorization`
-- `SourceRole`
-- `BookClassification`
-- `ClassificationOrigin`
-- `ClassificationStatus`
+Validation: title trimmed/non-empty/max 512; description/owner_notes nullable/max 4,000; subject max 128; intended_level max 64; at most 30 tags, each trimmed/non-empty/max 64 and case-insensitively deduplicated; owner_sub non-empty and never client-supplied; revision_number positive; revision pins exactly one document/run/snapshot tuple; Course role belongs to the fixed list; position null or non-negative; metadata edits do not create ResourceRevision; persisted ResourceRevision records are immutable.
 
-Do not add a generic ResourceType enum.
-
-Validation:
-
-- title trimmed, non-empty, max 512;
-- description/owner_notes nullable, max 4,000;
-- subject max 128; intended_level max 64;
-- at most 30 tags, each trimmed/non-empty/max 64 and case-insensitively deduplicated;
-- owner_sub is non-empty and never client-supplied;
-- revision_number positive;
-- revision requires exactly one exact document/run/snapshot tuple;
-- Course role belongs to the fixed list;
-- position null or non-negative;
-- automated assertion always CANDIDATE;
-- accepted assertion requires actor and accepted timestamp;
-- confidence null or in [0,1];
-- supersedes reference must belong to the same ResourceRevision;
-- persisted assertions are immutable; superseded is a derived response state, never an UPDATE to an earlier assertion.
-
----
+Do not add ResourceType, BookClassification, ClassificationOrigin, ClassificationStatus, or BookProjectionAuthorization types.
 
 ## 7. Repository layer
 
@@ -901,31 +614,6 @@ async def list_for_resource(
 
 Duplicate add returns conflict unless an explicit idempotent option is requested. Do not silently overwrite role.
 
-### 7.4 ResourceClassificationRepository
-
-**New:** `src/learning_platform/infrastructure/persistence/repositories/resource_classification.py`
-
-Methods:
-
-~~~python
-async def append_assertion(
-    self, assertion: ResourceClassificationAssertion
-) -> ResourceClassificationAssertionRow: ...
-async def list_for_revision(
-    self, resource_revision_id: UUID
-) -> list[ResourceClassificationAssertionRow]: ...
-async def find_by_id(
-    self, assertion_id: UUID
-) -> ResourceClassificationAssertionRow | None: ...
-async def get_authoritative_assertions(
-    self, resource_revision_id: UUID
-) -> list[ResourceClassificationAssertionRow]: ...
-~~~
-
-The repository persists assertions; the service decides authority/conflict. It must expose immutable append operations only; do not add update/delete methods for assertion rows. Export new repositories from `src/learning_platform/infrastructure/persistence/repositories/__init__.py` where consistent with existing conventions.
-
----
-
 ## 8. Services and methods
 
 ### 8.1 LearningResourceService
@@ -1016,65 +704,7 @@ async def list_resource_courses(
 
 Validate Course manage access and LearningResource ownership before association insert. Adding/removing/updating association does not copy, delete, or revise the resource.
 
-### 8.4 ResourceClassificationService
 
-**New:** `src/learning_platform/services/resource_classification_service.py`
-
-Methods:
-
-~~~python
-async def record_candidate(
-    self, resource_revision_id: UUID, classification: BookClassification,
-    classifier_name: str, classifier_version: str,
-    confidence: float | None, rationale: str | None,
-    evidence: dict[str, object]
-) -> ResourceClassificationAssertion: ...
-async def accept_owner_decision(
-    self, actor: ResourceActor, resource_revision_id: UUID,
-    classification: BookClassification
-) -> ResourceClassificationAssertion: ...
-async def record_trusted_upstream(
-    self, source_provider: str, provider_version: str,
-    resource_revision_id: UUID, classification: BookClassification,
-    evidence: dict[str, object]
-) -> ResourceClassificationAssertion: ...
-async def get_effective_classification(
-    self, resource_revision_id: UUID
-) -> EffectiveClassification: ...
-async def list_history(
-    self, actor: ResourceActor, resource_revision_id: UUID
-) -> list[ResourceClassificationAssertion]: ...
-~~~
-
-Owner decisions are authoritative for the exact revision. Automated claims remain candidates. Upstream claims are candidates unless provider trust is explicitly approved. Preserve all provenance and history. Classification assertions are append-only; a replacement decision appends a new assertion with supersedes_id and never mutates the prior row. Effective supersession is derived, not stored by updating status. Conflicting non-superseded authoritative assertions return CONFLICT; no last-write-wins. Classification does not carry forward to a new ResourceRevision automatically.
-
-### 8.5 BookProjectionAuthorizationPolicy
-
-**New:** `src/learning_platform/services/book_projection_authorization.py`
-
-Methods:
-
-~~~python
-async def authorize_automatic_projection(
-    self, resource_revision_id: UUID
-) -> BookProjectionAuthorization: ...
-async def authorize_explicit_projection(
-    self, actor: ResourceActor, resource_revision_id: UUID,
-    reason: str | None
-) -> BookProjectionAuthorization: ...
-async def verify_before_assembly(
-    self, authorization: BookProjectionAuthorization
-) -> None: ...
-async def verify_before_downstream_enqueue(
-    self, book_revision_id: UUID, processing_run_id: UUID
-) -> None: ...
-~~~
-
-Automatic projection requires one accepted authoritative BOOK assertion for the exact ResourceRevision. It is prohibited for no classification, UNDETERMINED, NOT_BOOK, candidate-only, untrusted upstream, conflicting, or superseded-only states.
-
-An explicit authorized request is an independent authorization basis. It does not change classification authority or bypass Book validation/readiness. Return a typed authorization containing resource revision, document, run, snapshot, basis, classification assertion where applicable, actor for explicit request, and policy version. Never accept a caller-supplied boolean is_book.
-
----
 
 ## 9. Source upload and processing integration
 
@@ -1159,83 +789,11 @@ Reprocessing with a new published snapshot appends a new ResourceRevision. Old r
 
 ---
 
-## 10. Book projection integration
+## 10. Downstream integration boundary
 
-### 10.1 One-resource/one-document projection
+There is no Learning Resource–Book integration implementation in this design. Do not add BookProjectionService, BookProjectionAuthorizationPolicy, projection tables, BookProcess resource columns, Book readiness keys, or Book-specific routes.
 
-Book projection is an optional projection of one ResourceRevision. It is not a Course operation. The BookPipeline continues to consume one exact document and processing run. Course siblings are never concatenated.
-
-### 10.2 New BookProjectionService
-
-**New:** `src/learning_platform/services/book_projection_service.py`
-
-Methods:
-
-~~~python
-async def request_automatic_projection(
-    self, resource_revision_id: UUID
-) -> BookProjectionRequestResult: ...
-async def request_explicit_projection(
-    self, actor: ResourceActor, resource_revision_id: UUID,
-    reason: str | None
-) -> BookProjectionRequestResult: ...
-async def execute_projection(
-    self, book_process_id: UUID
-) -> BookProjectionResult: ...
-async def record_projection_success(
-    self, resource_revision_id: UUID, book_revision_id: UUID,
-    readiness_assessment_id: UUID,
-    authorization: BookProjectionAuthorization
-) -> None: ...
-~~~
-
-The service obtains authorization, resolves exact document/run/snapshot, creates BookProcess with resource_revision_id and authorization provenance, does not enqueue agents, executes through the existing poller, and records the successful ResourceRevision-to-BookRevision link together with the exact BookReadinessAssessment. Before insertion, verify assessment.book_revision_id equals the returned BookRevision and assessment.processing_run_id equals both ResourceRevision.processing_run_id and BookProcess.processing_run_id. Failure leaves source snapshot and ResourceRevision intact.
-
-### 10.3 Gate every Book entry point
-
-Review the actual current callers for:
-
-- DocumentPersister._persist_outputs()
-- BookProcessPoller / BookPipeline.run()
-- direct structure.attach_book()
-- pagewise attach_completed_units()
-- run-artifact publication
-- downstream agent enqueue
-
-D3 behavior:
-
-- source snapshot publication is independent of Book assembly;
-- accepted authoritative BOOK may authorize automatic projection;
-- explicit authorized request may authorize projection;
-- unknown, candidate-only, conflicting, and accepted NOT_BOOK do not auto-trigger;
-- PRIMARY_TEXTBOOK role alone is not authorization;
-- Book failure does not invalidate source publication;
-- failed/provisional/degraded/structurally invalid/not-ready Book cannot authorize downstream agents;
-- consumers continue to require the exact BookRevision and BookReadinessAssessment tuple.
-
-A legacy path with no LearningResource/ResourceRevision must not bypass D3. It remains source-only unless an explicit authorized Book request is recorded through the same policy. Do not grandfather automatic Book creation.
-
-### 10.4 Integration files
-
-Inspect and update only as required:
-
-- `src/learning_platform/pipeline/book_pipeline.py`
-- `src/learning_platform/poller.py` and actual BookProcessPoller implementation
-- `src/learning_platform/infrastructure/persistence/models/book_process.py`
-- `src/learning_platform/infrastructure/persistence/repositories/book_process.py`
-- `src/learning_platform/infrastructure/persistence/models/book_revision.py`
-- `src/learning_platform/infrastructure/persistence/repositories/book.py`
-- `src/learning_platform/services/book_studyplan_integrity.py`
-- `src/learning_platform/services/document_persister.py`
-- `src/learning_platform/pipeline/document/structure.py`
-- `src/learning_platform/pipeline/pagewise/attach.py`
-- `src/learning_platform/infrastructure/persistence/repositories/agent_process.py`
-
-These are integration points, not blanket permission to rewrite.
-
-On successful projection verify BookRow.document_id == ResourceRevision.document_id, processing_run_id matches, run artifact selects the exact snapshot, and BookRevision belongs to that Book. Insert lp_learning_resource_book_projection. Do not add course_id to BookRevision.
-
----
+After Learning Resource v1 has been implemented and independently verified, create a separate design artifact under `docs/chatgpt/designs/`. It must specify exact identity/provenance handoff, transaction and failure semantics, authorization ownership, all Book entry points, and compatibility with existing Book processing. It is not a prerequisite for Learning Resource v1.
 
 ## 11. API contracts and route files
 
@@ -1245,13 +803,13 @@ All endpoints mount under /lp/api.
 
 **New:** `src/learning_platform/api/schemas/learning_resource.py`
 
-Define LearningResourceCreateRequest, LearningResourceMetadataPatchRequest, LearningResourceResponse, LearningResourceDetailResponse, LearningResourceListResponse, ResourceRevisionResponse, ResourceClassificationDecisionRequest, ResourceClassificationAssertionResponse, and LearningResourceUploadResponse.
+Define `LearningResourceCreateRequest`, `LearningResourceMetadataPatchRequest`, `LearningResourceResponse`, `LearningResourceDetailResponse`, `LearningResourceListResponse`, `ResourceRevisionResponse`, and `LearningResourceUploadResponse`.
 
 **New:** `src/learning_platform/api/schemas/course_learning_resource.py`
 
-Define CourseLearningResourceCreateRequest, CourseLearningResourcePatchRequest, CourseLearningResourceResponse, CourseLearningResourceListResponse, and CourseWithLearningResourcesResponse.
+Define `CourseLearningResourceCreateRequest`, `CourseLearningResourcePatchRequest`, `CourseLearningResourceResponse`, `CourseLearningResourceListResponse`, and `CourseWithLearningResourcesResponse`.
 
-Use Pydantic v2 and UUID types. Do not expose owner_sub, owner_id, internal classifier actor IDs, or local storage paths unless an existing API contract requires it.
+Use Pydantic v2 and UUID types. Do not expose owner_sub, owner_id, or local storage paths unless an existing API contract requires it.
 
 ### 11.2 Learning Resource routes
 
@@ -1259,13 +817,10 @@ Use Pydantic v2 and UUID types. Do not expose owner_sub, owner_id, internal clas
 
 - `POST /lp/api/learning-resources` — create metadata only; 201; no Course/document required.
 - `GET /lp/api/learning-resources` — owner-scoped list with optional subject/search/limit/offset.
-- `GET /lp/api/learning-resources/{resource_id}` — metadata, source summary, latest published ResourceRevision, processing state, classification summary, and associated Courses/roles.
-- `PATCH /lp/api/learning-resources/{resource_id}` — update metadata only. Omitted field means unchanged; explicit null clears nullable fields; tags [] clears tags. Never create ResourceRevision.
+- `GET /lp/api/learning-resources/{resource_id}` — metadata, source summary, latest published ResourceRevision, processing state, and associated Courses/roles.
+- `PATCH /lp/api/learning-resources/{resource_id}` — metadata only. Omitted field means unchanged; explicit null clears nullable fields; tags [] clears tags. Never create ResourceRevision.
 - `POST /lp/api/learning-resources/{resource_id}/source` — multipart upload; returns upload_id and canonical document_id.
 - `GET /lp/api/learning-resources/{resource_id}/revisions` — immutable history with exact source/run/snapshot IDs.
-- `GET /lp/api/resource-revisions/{resource_revision_id}/classification` — assertion history and effective authority/conflict state.
-- `POST /lp/api/resource-revisions/{resource_revision_id}/classification-decisions` — request contains classification only; server sets actor/origin/status/timestamps.
-- `POST /lp/api/resource-revisions/{resource_revision_id}/book-projection` — explicit authorized projection request with optional reason.
 
 Create request example:
 
@@ -1278,18 +833,6 @@ Create request example:
   "tags": ["mechanics", "physics", "textbook"],
   "owner_notes": null
 }
-~~~
-
-Classification decision body:
-
-~~~json
-{ "classification": "BOOK" }
-~~~
-
-Explicit projection body:
-
-~~~json
-{ "reason": "Owner explicitly requests a Book projection." }
 ~~~
 
 ### 11.3 Course-resource routes
@@ -1360,7 +903,7 @@ ResourceRevision publication: insert in the same transaction as successful snaps
 
 Course association: one transaction; authorize Course, owner-scope resource, insert/update/delete association, commit.
 
-Classification decision: append assertion in one transaction. Preserve history; prefer append-only supersession links over mutating old rows. Resolve conflicts explicitly.
+Classification decision: append assertion in one transaction. Preserve history; prefer append-only supersession links over mutating old rows. Validate metadata deterministically; this transaction does not establish processing authority.
 
 ### 12.3 Error mapping
 
@@ -1372,8 +915,6 @@ Classification decision: append assertion in one transaction. Preserve history; 
 | Resource already linked to a different document | 409 |
 | Duplicate Course/resource association | 409 |
 | Missing numeric Course owner identity | 403 |
-| Classification conflict | 409 |
-| Book projection unauthorized | 409 |
 | No published ResourceRevision yet | 409 |
 | Internal persistence failure | 500 with correlation ID; no SQL/path leakage |
 
@@ -1381,40 +922,29 @@ Classification decision: append assertion in one transaction. Preserve history; 
 
 ## 13. Migration plan
 
-Proposed migration filename:
+Proposed migration filename: `<configured-alembic-versions-dir>/<revision>_learning_resource_course_associations.py`.
 
-`<configured-alembic-versions-dir>/<revision>_learning_resource_course_associations.py`
+Resolve the directory from actual Alembic configuration first. Repository notes mention root alembic/, but the exact path was not confirmed at this branch reference. Do not create another migration tree.
 
-Resolve the directory from the actual Alembic configuration first. Repository notes mention root alembic/, but the exact path was not confirmed at this branch reference. Do not create another migration tree.
-
-Migration operations (execute in this dependency order):
-
+Migration operations:
 1. Add subject and level to lp_courses.
 2. Add unique (id, owner_sub) to lp_documents.
 3. Create lp_learning_resource, including unique (id, document_id).
 4. Create lp_resource_revision, including unique (id, document_id, processing_run_id).
 5. Create lp_course_learning_resource.
-6. Create lp_resource_classification_assertion, including unique (id, resource_revision_id).
-7. Add the composite unique key to lp_book_readiness_assessment for (id, book_revision_id, processing_run_id).
-8. Extend lp_book_process with resource authorization columns, its composite unique key, and its composite FKs/checks.
-9. Create lp_learning_resource_book_projection last, after every referenced composite unique key exists.
-10. Add the remaining indexes and validate the complete FK graph.
+6. Add remaining indexes and validate the complete Learning Resource FK graph.
 
-**No inferred backfill.** Do not automatically create LearningResources for every existing lp_documents row. Existing docs may lack owner_sub; titles do not prove resource identity; BookShelf/document membership is not CourseLearningResource; existing Book presence does not prove accepted BOOK classification; roles cannot be inferred reliably. Existing documents remain legacy until explicitly registered or separately approved deterministic backfill.
+No inferred backfill. Do not automatically create LearningResources for every existing lp_documents row. Existing docs may lack owner_sub; titles do not prove resource identity; BookShelf/document membership is not CourseLearningResource; roles cannot be inferred reliably. Existing documents remain legacy until explicitly registered or separately approved deterministic backfill.
 
 Use the isolated test DB and repository migration wrapper. Do not apply migrations to production/shared DBs. Do not rewrite documents/snapshots or delete existing Book, BookShelf, StudyPlan, or Course rows. Downgrade must document that it drops new Learning Resource data.
 
----
-
 ## 14. UI behavior
 
-The inspected repository is the FastAPI LP backend. No frontend source path was established, so this section defines screen/API behavior without inventing frontend filenames. Implement UI in the actual frontend repository once its path is identified.
+The inspected repository is the FastAPI LP backend. No frontend source path was established, so this section defines screen/API behavior without inventing frontend filenames.
 
 ### 14.1 Course detail
 
 Show Course title, subject, level, description, and associated resources.
-
-Inventory columns:
 
 | Column | Value |
 |---|---|
@@ -1422,38 +952,23 @@ Inventory columns:
 | Subject | LearningResource.subject |
 | Level | LearningResource.intended_level |
 | Course role | CourseLearningResource.source_role |
-| Processing | exact latest published ResourceRevision/run |
-| Book status | projection status for exact ResourceRevision |
+| Source status | latest published ResourceRevision/run state |
 | Actions | open, change role/order, remove association |
 
 ### 14.2 Learning Resource detail
 
-Show resource metadata separately from parser-observed source metadata:
-
-1. Resource identity and owner metadata.
-2. Source document identity and filename/source label.
-3. Processing history and ResourceRevisions.
-4. Classification assertions and review state.
-5. Optional Book projection and Book readiness.
-6. Courses using this resource, with each Course-specific role.
-
-Never overwrite resource title with parser-observed source title.
+Show resource identity and owner metadata, source document identity and filename/source label, processing history and ResourceRevisions, and Courses using the resource with each Course-specific role. Keep parser-observed metadata separate; never overwrite the owner-maintained resource title. Book state is not part of this detail contract.
 
 ### 14.3 Registration flow
 
 1. Create LearningResource with title and optional metadata.
 2. Upload one source document.
-3. Register canonical document identity and queue processing.
+3. Register canonical document identity and queue existing source processing.
 4. Processing publishes canonical snapshot.
 5. Append ResourceRevision.
-6. Classifier may create candidate.
-7. Owner accepts or changes classification.
-8. Book projection only under D3 authorization.
-9. Associate resource with one or more Courses independently.
+6. Associate resource with one or more Courses independently.
 
-A resource may exist without a Course.
-
----
+A resource may exist without a Course. The flow completes at source publication and ResourceRevision creation; it does not wait for or invoke Book processing.
 
 ## 15. Tests and acceptance criteria
 
@@ -1550,66 +1065,35 @@ If repository conventions use different test directories, follow those conventio
 10. DB failure triggers best-effort upload directory cleanup.
 11. Cleanup failure logged and not reported as successful registration.
 
-### 15.6 Classification tests
+### 15.6 Resource metadata and inventory tests
 
-1. Automated BOOK assertion is CANDIDATE.
-2. Confidence 1.0 grants no authority.
-3. Automated assertion requires classifier/version.
-4. Owner accepts BOOK and accepted owner assertion is recorded.
-5. NOT_BOOK does not delete source.
-6. UNDETERMINED does not authorize Book.
-7. Untrusted upstream remains candidate.
-8. Trusted upstream authoritative only under approved policy.
-9. Reclassification preserves history.
-10. Conflicting authoritative assertions return conflict; no last-write-wins.
-11. Classification applies only to exact ResourceRevision.
-12. Client cannot self-assert origin/status/actor/timestamps.
+1. Tags are descriptive only and never trigger processing.
+2. Tag normalization trims, deduplicates case-insensitively, and enforces count/length limits.
+3. No parser/model output silently overwrites owner-maintained metadata.
+4. Course inventory shows each independent resource with its own metadata and Course-specific role.
+5. A resource can appear in multiple Course inventories with different roles.
+6. Inventory remains available when no Book exists or Book processing is unavailable.
 
-### 15.7 Book projection tests
+### 15.7 Authorization and migration tests
 
-1. Accepted authoritative BOOK authorizes automatic projection.
-2. Explicit authorized request authorizes independently.
-3. Explicit request does not change classification.
-4. Candidate-only BOOK, NOT_BOOK, UNDETERMINED, and conflict block automatic projection.
-5. PRIMARY_TEXTBOOK role alone does not authorize.
-6. BookPipeline receives exact ResourceRevision document/run.
-7. Projection uses one document/snapshot only.
-8. Course siblings are never concatenated.
-9. Failure leaves source snapshot and ResourceRevision intact.
-10. BookRevision linked to exact ResourceRevision.
-11. Existing readiness remains tied to exact BookRevision.
-12. Failed/degraded/ineligible Book cannot enqueue agents.
-13. Direct, poller, pagewise, and downstream entry points cannot bypass policy.
-14. Legacy document without LearningResource does not auto-trigger Book under D3; explicit authorization required.
-
-### 15.8 Authorization and migration tests
-
-- Owner can read/update; other owner cannot.
-- Foreign owner cannot upload, classify, or associate resource.
+- Owner can read/update; another owner cannot.
+- Foreign-owner document cannot be attached.
 - Course owner can manage association; non-owner cannot.
 - owner_sub is never compared directly to numeric CourseRow.owner_id.
 - Missing numeric identity bridge fails closed.
 - Null Course owner does not silently grant writes.
 - UUID guessing does not reveal foreign existence.
-- Resource/document owner mismatch blocked in service and DB.
-- Composite FK target `(lp_learning_resource.id, document_id)` is declared unique and rejects mismatched resource/document pairs.
-- ResourceRevision-to-snapshot and BookProcess-to-ResourceRevision composite FKs reject cross-document or cross-run tuples.
-- Classification supersedes FK rejects a target from another ResourceRevision.
-- BookProcess resource authorization tuple check rejects resource-linked attempts missing an exact processing run, authorization basis, or policy version, while preserving legacy rows with all new fields null.
-- Classification history is append-only; replacement creates a new row and leaves prior assertion bytes/status unchanged.
-- Book projection composite FKs reject a BookRevision/BookProcess from a different document or processing run.
-- Book projection requires a readiness assessment whose book_revision_id and processing_run_id match the exact projection BookRevision and ResourceRevision run.
-- Migration creates tables/constraints/indexes.
-- Existing rows remain readable; no inferred backfill.
+- Resource/document owner mismatch is blocked in service and DB.
+- Composite FK target (lp_learning_resource.id, document_id) is declared unique and rejects mismatched pairs.
+- ResourceRevision-to-snapshot/run/document composite FKs reject cross-document or cross-run tuples.
+- Migration creates tables/constraints/indexes; existing rows remain readable; no inferred backfill.
 - SQLite schema creation works with repository JSON conventions.
 - PostgreSQL verifies composite FKs and migration.
-- Downgrade documented and never applied to production/shared DB.
+- Downgrade is documented and never applied to production/shared DB.
 
-### 15.9 Completion gate
+### 15.8 Completion gate
 
-Implementation is complete only when Course aggregates independent Learning Resources; CourseLearningResource is the sole association; each resource has at most one document in v1; each ResourceRevision pins one exact snapshot; database composite FKs enforce same-resource/document/run/snapshot identity; metadata and Course edits create no ResourceRevision; roles are association-specific; classification is exact-revision/provenance-aware; D3 is enforced at all Book paths; Book projections are single-document and linked to exact ResourceRevision; existing processing history is preserved; focused tests/regressions pass; migration evidence is recorded; no StudyPlan/generalized LMS/multi-source Book scope is introduced.
-
----
+Implementation is complete only when Course aggregates independent Learning Resources; CourseLearningResource is the sole Course association; each resource has at most one document in v1; each ResourceRevision pins one exact snapshot; database composite FKs enforce same-resource/document/run/snapshot identity; metadata and Course edits create no ResourceRevision; roles are association-specific; source publication and revision history work independently of Book processing; existing processing history is preserved; focused tests/regressions pass; migration evidence is recorded; no StudyPlan/generalized LMS/multi-source-resource scope is introduced. No Book behavior is part of this completion gate.
 
 ## 16. Implementation sequence and file inventory
 
@@ -1686,22 +1170,9 @@ Update:
 - `src/learning_platform/api/routes/courses.py`
 - `src/learning_platform/api/app.py`
 
-### Phase 6 — Book integration
 
-Add:
-- `src/learning_platform/services/book_projection_authorization.py`
-- `src/learning_platform/services/book_projection_service.py`
 
-Update only necessary seams in:
-- `src/learning_platform/services/document_persister.py`
-- `src/learning_platform/infrastructure/persistence/models/book_process.py`
-- `src/learning_platform/infrastructure/persistence/repositories/book_process.py`
-- `src/learning_platform/pipeline/book_pipeline.py`
-- actual BookProcessPoller
-- direct/pagewise Book attach paths
-- downstream agent enqueue paths
-
-### Phase 7 — Verification
+### Phase 6 — Verification
 
 Run focused domain, schema, repository, service, API, authorization, publication, and Book-policy tests; relevant document/processing/Book/poller regressions; applicable non-server suite; isolated PostgreSQL migration and server tests. Record exact commands, counts, skipped/xfail, environment, migration revision, and commit SHA. Collected-only tests are not passing evidence.
 
@@ -1709,49 +1180,44 @@ Run focused domain, schema, repository, service, API, authorization, publication
 
 ## 17. Coding-agent constraints
 
-This document is a detailed design proposal, not production implementation authorization.
+This document is a detailed Learning Resource v1 design proposal, not production implementation authorization.
 
 Before editing: read AGENTS.md, confirm branch/clean tree, verify each repository fact, confirm Alembic path and Course identity mapping, compare current code with named methods/routes, and report mismatches.
 
 During implementation:
-
-- Do not create a second Course table.
-- Do not model Course as LearningResource.
-- Do not place multiple independent documents in one LearningResource.
-- Do not add ResourceRevisionSourceSnapshot M:N.
+- Do not create a second Course table or model Course as LearningResource.
+- Do not place multiple independent documents in one LearningResource or add ResourceRevisionSourceSnapshot M:N.
 - Do not put source role on LearningResource or ResourceRevision.
 - Do not create ResourceRevision for metadata or Course association edits.
 - Do not overwrite owner metadata with parser metadata.
-- Do not infer owner, Course access, or classification authority.
-- Do not compare numeric owner_id with JWT sub.
-- Do not bypass D3 through legacy/direct/poller/pagewise/downstream paths.
-- Do not concatenate Course resources into one Book.
+- Do not infer owner or Course access; never compare numeric owner_id with JWT sub.
+- Do not introduce Book classification, Book projection, or Book authorization.
+- Do not invoke, enqueue, or wait for Book processing.
+- Do not modify BookProcess, BookRevision, BookReadinessAssessment, Book poller, Book assembler, pagewise Book attachment, or downstream agent routing.
+- Do not concatenate Course resources into one source document or Book.
 - Do not change StudyPlan semantics.
 - Do not weaken tests or add unrelated cleanup/dependencies.
 - Do not apply production/shared migrations.
 - Do not commit/push implementation without separate owner approval.
 
-Final report must include baseline branch/commit, files changed, schema/migration revision, Course identity bridge evidence, upload_id/document_id proof, exact ResourceRevision snapshot proof, metadata/association no-revision proof, classification/D3 evidence, tests, migration environment, deviations and risks.
-
----
+Final report must include baseline branch/commit, files changed, schema/migration revision, Course identity bridge evidence, upload_id/document_id proof, exact ResourceRevision snapshot proof, metadata/association no-revision proof, tests, migration environment, deviations and risks. Explicitly confirm that Book processing was not invoked or changed.
 
 ## 18. Decisions and deferred questions
 
 ### Fixed by this design
 
-1. Course is the logical entity that combines Learning Resources.
+1. Course aggregates independent Learning Resources.
 2. LearningResource is one independent educational material, not a bundle.
-3. The earlier ResourceRevision-to-many-snapshots interpretation of D1 is superseded by this corrected one-snapshot-per-revision contract; CourseLearningResource is the aggregation relationship.
-3. Course-to-resource is many-to-many through CourseLearningResource.
-4. Course-specific role lives on CourseLearningResource.
-5. One LearningResource has at most one CanonicalDocument in v1.
-6. One ResourceRevision pins exactly one exact CanonicalSourceSnapshot.
-7. Resource metadata is mutable and does not create ResourceRevision.
-8. Course association changes do not create ResourceRevision.
-9. New published source snapshot creates a new ResourceRevision.
-10. Classification applies to exact ResourceRevision.
-11. Book projection is optional and D3-authorized.
-12. Course resources are never concatenated into one Book.
+3. The earlier ResourceRevision-to-many-snapshots interpretation of D1 is superseded by one exact snapshot per ResourceRevision.
+4. Course-to-resource is many-to-many through CourseLearningResource.
+5. Course-specific role/order lives on CourseLearningResource.
+6. One LearningResource has at most one CanonicalDocument in v1.
+7. One ResourceRevision pins exactly one CanonicalSourceSnapshot and its processing run.
+8. Resource metadata is mutable and does not create ResourceRevision.
+9. Course association changes do not create ResourceRevision.
+10. A newly published source snapshot creates a new ResourceRevision.
+11. Learning Resource v1 has descriptive tags, not an authority-bearing classification workflow.
+12. Learning Resource lifecycle completion does not depend on Book processing.
 
 ### Deferred; coding agent must not invent
 
@@ -1764,8 +1230,13 @@ Final report must include baseline branch/commit, files changed, schema/migratio
 7. Multiple roles for one Course/resource association.
 8. Course-specific visibility beyond owner access.
 9. External URL ingestion without an existing safe contract.
-10. Classification carry-forward across revisions.
-11. Resource deletion/retention.
+10. Classification vocabulary, assertion provenance, authority, and carry-forward rules.
+11. LearningResource deletion/retention.
 12. Course revision history.
+13. Learning Resource–Book integration, including Book classification, projection triggers, BookProcess/BookRevision linkage, Book readiness, and downstream agent gating.
 
-These boundaries keep the initial implementation focused on Course aggregation over independent Learning Resources, with exact source provenance and optional per-resource Book projection.
+### Required next design, after v1 completion
+
+Create a separate Learning Resource–Book integration design only after Learning Resource v1 has been implemented and independently verified. It may consume resource ID, ResourceRevision ID, document ID, processing-run ID, and exact canonical snapshot ID. It must not redefine Learning Resource ownership, metadata, lifecycle, or revision semantics.
+
+These boundaries keep v1 focused on independent Learning Resource identity, source provenance, Course aggregation, and inventory. Learning Resource remains valid and useful if Book processing does not exist, is unavailable, fails, or is replaced.
