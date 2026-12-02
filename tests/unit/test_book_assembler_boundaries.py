@@ -12,11 +12,22 @@ from learning_platform.models.book import (
     BookCandidateDecision,
     BookFigureContent,
     BookLearningUnitMapping,
+    BookSemanticRelationshipStatus,
+    BookSemanticRelationshipType,
     BookStructureType,
     LearningMappingMethod,
     LearningMappingStatus,
     SourceDispositionType,
     UnknownBookContent,
+)
+from learning_platform.models.concept import (
+    Concept,
+    ConceptCategory,
+    ConceptMap,
+    ConceptRelationship,
+    ConceptVersionBinding,
+    RelationType,
+    concept_version_digest,
 )
 from learning_platform.models.document import (
     AnswerOption,
@@ -260,6 +271,169 @@ def test_multiple_headings_on_one_page_and_cross_page_content_build_nested_hiera
     assert revision.structural_candidates[2].resolved_structure_key == subsection_node.stable_key
     assert revision.structural_candidates[3].resolved_structure_key == second_section.stable_key
     assert revision.structural_candidates[1].neighboring_hierarchy == ["Chapter 1: Foundations"]
+
+
+def test_book_hierarchy_is_independent_of_learning_unit_order() -> None:
+    chapter = _heading("1 Foundations", HeadingLevel.CHAPTER, number="1", seq=0)
+    section = _heading("1.1 Matter", HeadingLevel.SECTION, number="1.1", seq=1)
+    first_content = _node(Paragraph(text=_styled("first")), seq=2)
+    second_content = _node(Paragraph(text=_styled("second")), seq=3)
+    document = _document([chapter, section, first_content, second_content])
+    first_unit = LearningUnit(
+        unit_type=UnitType.TOPIC,
+        title="First topic",
+        source_node_ids=[first_content.id],
+    )
+    second_unit = LearningUnit(
+        unit_type=UnitType.TOPIC,
+        title="Second topic",
+        source_node_ids=[second_content.id],
+    )
+
+    first_revision = BookAssembler().assemble([first_unit, second_unit], document)
+    reversed_plan_revision = BookAssembler().assemble([second_unit, first_unit], document)
+
+    assert first_revision.root.model_dump(mode="json") == reversed_plan_revision.root.model_dump(
+        mode="json"
+    )
+    assert [node.stable_key for node in _structures(first_revision)] == [
+        node.stable_key for node in _structures(reversed_plan_revision)
+    ]
+    assert {mapping.learning_unit_id for mapping in first_revision.learning_unit_mappings} == {
+        first_unit.id,
+        second_unit.id,
+    }
+
+
+def test_revision_owned_semantic_relationships_preserve_types_evidence_and_run_bindings() -> None:
+    first_source = _node(Paragraph(text=_styled("force")), seq=0)
+    second_source = _node(Paragraph(text=_styled("acceleration uses force")), seq=1)
+    document = _document([first_source, second_source])
+    first_unit = LearningUnit(
+        unit_type=UnitType.TOPIC,
+        title="Force",
+        learning_objectives=["Explain force"],
+        source_node_ids=[first_source.id],
+    )
+    second_unit = LearningUnit(
+        unit_type=UnitType.TOPIC,
+        title="Acceleration",
+        learning_objectives=["Explain acceleration"],
+        prerequisite_ids=[first_unit.id],
+        source_node_ids=[second_source.id],
+    )
+    prerequisite_concept = Concept(
+        id=UUID("11111111-1111-4111-8111-111111111111"),
+        name="force",
+        category=ConceptCategory.CONCEPT,
+        source_node_ids=[first_source.id],
+    )
+    dependent_concept = Concept(
+        id=UUID("22222222-2222-4222-8222-222222222222"),
+        name="acceleration",
+        category=ConceptCategory.CONCEPT,
+        source_node_ids=[second_source.id],
+    )
+    concept_map = ConceptMap(
+        concepts=[prerequisite_concept, dependent_concept],
+        relationships=[
+            ConceptRelationship(
+                source_id=prerequisite_concept.id,
+                target_id=dependent_concept.id,
+                relation_type=RelationType.PREREQUISITE,
+                weight=0.6,
+                metadata={
+                    "evidence_kind": "named_concept_in_dependent_source_nodes",
+                    "evidence_source_node_ids": [str(second_source.id)],
+                    "direction": "prerequisite_to_dependent",
+                },
+            )
+        ],
+    )
+    run_id = uuid4()
+    bindings = {
+        concept.id: ConceptVersionBinding(
+            semantic_id=concept.id,
+            storage_id=uuid4(),
+            processing_run_id=run_id,
+            version_digest=concept_version_digest(concept),
+        )
+        for concept in concept_map.concepts
+    }
+
+    revision = BookAssembler().assemble(
+        [first_unit, second_unit],
+        document,
+        concept_map=concept_map,
+        concept_version_bindings=bindings,
+        processing_run_id=run_id,
+    )
+
+    by_type = {
+        relation_type: [
+            relationship
+            for relationship in revision.semantic_relationships
+            if relationship.type == relation_type
+        ]
+        for relation_type in {item.type for item in revision.semantic_relationships}
+    }
+    assert len(by_type[BookSemanticRelationshipType.SUPPORTS_OBJECTIVE]) == 2
+    assert len(by_type[BookSemanticRelationshipType.COVERS_CONCEPT]) == 2
+    unit_prerequisite = by_type[BookSemanticRelationshipType.LEARNING_UNIT_PREREQUISITE_OF]
+    assert len(unit_prerequisite) == 1
+    assert unit_prerequisite[0].prerequisite_learning_unit_id == first_unit.id
+    assert unit_prerequisite[0].dependent_learning_unit_id == second_unit.id
+    assert unit_prerequisite[0].eligible_for_downstream
+    concept_prerequisite = by_type[BookSemanticRelationshipType.CONCEPT_PREREQUISITE_OF]
+    assert len(concept_prerequisite) == 1
+    assert concept_prerequisite[0].prerequisite_concept.semantic_id == prerequisite_concept.id
+    assert concept_prerequisite[0].dependent_concept.semantic_id == dependent_concept.id
+    assert concept_prerequisite[0].status == BookSemanticRelationshipStatus.INFERRED
+    assert not concept_prerequisite[0].eligible_for_downstream
+    assert all(
+        relationship.processing_run_id == run_id
+        for relationship in revision.semantic_relationships
+    )
+    assert revision.manifest.semantic_relationship_version == 1
+    assert revision.manifest.semantic_relationship_digest != "0" * 64
+    assert len(revision.manifest.semantic_relationship_binding_digest) == 64
+
+    replay = BookAssembler().assemble(
+        [first_unit, second_unit],
+        document,
+        concept_map=concept_map,
+        concept_version_bindings=bindings,
+        processing_run_id=run_id,
+    )
+    assert replay.revision_fingerprint == revision.revision_fingerprint
+    assert replay.semantic_relationships == revision.semantic_relationships
+
+    other_run_id = uuid4()
+    other_bindings = {
+        concept.id: ConceptVersionBinding(
+            semantic_id=concept.id,
+            storage_id=uuid4(),
+            processing_run_id=other_run_id,
+            version_digest=concept_version_digest(concept),
+        )
+        for concept in concept_map.concepts
+    }
+    other_run_revision = BookAssembler().assemble(
+        [first_unit, second_unit],
+        document,
+        concept_map=concept_map,
+        concept_version_bindings=other_bindings,
+        processing_run_id=other_run_id,
+    )
+    assert (
+        other_run_revision.manifest.semantic_relationship_digest
+        == revision.manifest.semantic_relationship_digest
+    )
+    assert (
+        other_run_revision.manifest.semantic_relationship_binding_digest
+        != revision.manifest.semantic_relationship_binding_digest
+    )
+    assert other_run_revision.revision_fingerprint != revision.revision_fingerprint
 
 
 def test_keyword_only_heading_remains_inferred_without_corroborating_evidence() -> None:

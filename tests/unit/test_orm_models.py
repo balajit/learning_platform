@@ -61,6 +61,7 @@ class TestBase:
             "lp_book_process",
             "lp_book_readiness_assessment",
             "lp_book_revision",
+            "lp_book_semantic_relationship",
             "lp_book_shelf",
             "lp_book_shelf_documents",
             "lp_book_source_disposition",
@@ -104,7 +105,7 @@ class TestBase:
         assert table_names == expected
 
     def test_total_table_count(self) -> None:
-        assert len(Base.metadata.tables) == 51
+        assert len(Base.metadata.tables) == 52
 
 
 class TestCourseRow:

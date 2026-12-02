@@ -210,6 +210,7 @@ async def test_upstream_sweep_from_revision_content(graph_service, graph_session
         "lp_book_content_reference",
         "lp_book_content_source_lineage",
         "lp_book_learning_unit_mapping",
+        "lp_book_semantic_relationship",
     }
 
 

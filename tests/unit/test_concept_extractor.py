@@ -346,6 +346,34 @@ class TestConceptExtractor:
         relate_to = [r for r in rels if r.relation_type == RelationType.RELATES_TO]
         assert len(relate_to) >= 1
 
+    def test_prerequisite_candidate_records_direction_and_source_mention_evidence(self) -> None:
+        earlier_node = _para("Force is introduced.")
+        later_node = _para("Acceleration depends on force.")
+        document = _doc(earlier_node, later_node)
+        prerequisite = Concept(
+            name="force",
+            category=ConceptCategory.CONCEPT,
+            source_node_ids=[earlier_node.id],
+        )
+        dependent = Concept(
+            name="acceleration",
+            category=ConceptCategory.CONCEPT,
+            source_node_ids=[later_node.id],
+        )
+
+        relationships = ConceptExtractor._detect_prerequisites(
+            [prerequisite, dependent], document
+        )
+        relation = next(
+            item for item in relationships if item.relation_type == RelationType.PREREQUISITE
+        )
+
+        assert relation.source_id == prerequisite.id
+        assert relation.target_id == dependent.id
+        assert relation.metadata["direction"] == "prerequisite_to_dependent"
+        assert relation.metadata["evidence_source_node_ids"] == [str(later_node.id)]
+        assert relation.metadata["matched_prerequisite_terms"] == ["force"]
+
     def test_unit_mapping(self) -> None:
         nid = uuid4()
         c = Concept(

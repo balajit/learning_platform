@@ -8,6 +8,7 @@ from datetime import datetime
 from sqlalchemy import (
     CheckConstraint,
     DateTime,
+    Float,
     ForeignKey,
     ForeignKeyConstraint,
     Index,
@@ -21,6 +22,10 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column
 
 from learning_platform.infrastructure.persistence.models.base import Base, JsonType
+from learning_platform.models.book import (
+    EMPTY_SEMANTIC_RELATIONSHIP_BINDING_DIGEST,
+    EMPTY_SEMANTIC_RELATIONSHIP_DIGEST,
+)
 
 
 class BookRevisionRow(Base):
@@ -33,6 +38,18 @@ class BookRevisionRow(Base):
             "book_id", "revision_fingerprint", name="uq_lp_book_revision_fingerprint"
         ),
         UniqueConstraint("id", "book_id", name="uq_lp_book_revision_id_book"),
+        CheckConstraint(
+            "length(semantic_relationship_digest) = 64",
+            name="ck_lp_book_revision_semantic_relationship_digest_length",
+        ),
+        CheckConstraint(
+            "length(semantic_relationship_binding_digest) = 64",
+            name="ck_lp_book_revision_semantic_relationship_binding_digest_length",
+        ),
+        CheckConstraint(
+            "semantic_relationship_version IN (0, 1)",
+            name="ck_lp_book_revision_semantic_relationship_version",
+        ),
         Index(
             "uq_lp_book_revision_current_per_book",
             "book_id",
@@ -61,6 +78,21 @@ class BookRevisionRow(Base):
         JsonType, name="eligible_learning_unit_ids", nullable=False
     )
     learning_unit_mapping_digest: Mapped[str] = mapped_column(String(64), nullable=False)
+    semantic_relationship_digest: Mapped[str] = mapped_column(
+        String(64),
+        nullable=False,
+        default=EMPTY_SEMANTIC_RELATIONSHIP_DIGEST,
+        server_default=text(f"'{EMPTY_SEMANTIC_RELATIONSHIP_DIGEST}'"),
+    )
+    semantic_relationship_binding_digest: Mapped[str] = mapped_column(
+        String(64),
+        nullable=False,
+        default=EMPTY_SEMANTIC_RELATIONSHIP_BINDING_DIGEST,
+        server_default=text(f"'{EMPTY_SEMANTIC_RELATIONSHIP_BINDING_DIGEST}'"),
+    )
+    semantic_relationship_version: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default=text("0")
+    )
     canonical_source_node_ids_json: Mapped[list[str]] = mapped_column(
         JsonType, name="canonical_source_node_ids", nullable=False
     )
@@ -382,6 +414,251 @@ class BookLearningUnitMappingRow(Base):
     confidence: Mapped[float | None] = mapped_column(nullable=True)
     candidate_alternatives_json: Mapped[list[str]] = mapped_column(
         JsonType, nullable=False, default=list
+    )
+    findings_json: Mapped[list[dict[str, object]]] = mapped_column(
+        JsonType, nullable=False, default=list
+    )
+
+
+class BookSemanticRelationshipRow(Base):
+    """Finite typed semantic edge owned by one exact Book revision and run."""
+
+    __tablename__ = "lp_book_semantic_relationship"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["book_revision_id", "book_id"],
+            ["lp_book_revision.id", "lp_book_revision.book_id"],
+            name="fk_lp_book_semantic_relationship_revision_book",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["source_document_id", "book_id"],
+            ["lp_books.document_id", "lp_books.id"],
+            name="fk_lp_book_semantic_relationship_document_book",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["source_document_id", "processing_run_id"],
+            ["lp_document_processing_run.document_id", "lp_document_processing_run.id"],
+            name="fk_lp_book_semantic_relationship_run_document",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["book_revision_id", "structure_node_key"],
+            ["lp_book_structure_node.book_revision_id", "lp_book_structure_node.stable_key"],
+            name="fk_lp_book_semantic_relationship_structure_revision",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["book_revision_id", "content_block_key"],
+            ["lp_book_content_block.book_revision_id", "lp_book_content_block.stable_key"],
+            name="fk_lp_book_semantic_relationship_content_revision",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["source_document_id", "learning_unit_identity_id"],
+            ["lp_learning_unit_identity.document_id", "lp_learning_unit_identity.id"],
+            name="fk_lp_book_semantic_relationship_learning_unit",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["source_document_id", "prerequisite_learning_unit_identity_id"],
+            ["lp_learning_unit_identity.document_id", "lp_learning_unit_identity.id"],
+            name="fk_lp_book_semantic_relationship_prerequisite_unit",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["source_document_id", "dependent_learning_unit_identity_id"],
+            ["lp_learning_unit_identity.document_id", "lp_learning_unit_identity.id"],
+            name="fk_lp_book_semantic_relationship_dependent_unit",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["concept_storage_id", "processing_run_id"],
+            ["lp_concepts.id", "lp_concepts.processing_run_id"],
+            name="fk_lp_book_semantic_relationship_concept_version",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            [
+                "prerequisite_concept_storage_id",
+                "processing_run_id",
+            ],
+            ["lp_concepts.id", "lp_concepts.processing_run_id"],
+            name="fk_lp_book_semantic_relationship_prerequisite_concept_version",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            [
+                "dependent_concept_storage_id",
+                "processing_run_id",
+            ],
+            ["lp_concepts.id", "lp_concepts.processing_run_id"],
+            name="fk_lp_book_semantic_relationship_dependent_concept_version",
+            ondelete="RESTRICT",
+        ),
+        CheckConstraint(
+            "relationship_type IN ('supports_objective','covers_concept',"
+            "'learning_unit_prerequisite_of','concept_prerequisite_of')",
+            name="ck_lp_book_semantic_relationship_type",
+        ),
+        CheckConstraint(
+            "status IN ('accepted','inferred','unresolved')",
+            name="ck_lp_book_semantic_relationship_status",
+        ),
+        CheckConstraint(
+            "confidence IS NULL OR (confidence >= 0.0 AND confidence <= 1.0)",
+            name="ck_lp_book_semantic_relationship_confidence",
+        ),
+        CheckConstraint(
+            "length(edge_key) = 64",
+            name="ck_lp_book_semantic_relationship_edge_key_length",
+        ),
+        CheckConstraint(
+            "((book_target_kind = 'structure' AND book_target_key IS NOT NULL "
+            "AND content_block_key IS NULL "
+            "AND (structure_node_key IS NOT NULL OR status = 'unresolved')) OR "
+            "(book_target_kind = 'content' AND book_target_key IS NOT NULL "
+            "AND structure_node_key IS NULL "
+            "AND (content_block_key IS NOT NULL OR status = 'unresolved')) OR "
+            "(book_target_kind IS NULL AND book_target_key IS NULL "
+            "AND structure_node_key IS NULL AND content_block_key IS NULL))",
+            name="ck_lp_book_semantic_relationship_book_target",
+        ),
+        CheckConstraint(
+            "(structure_node_key IS NULL OR structure_node_key = book_target_key) AND "
+            "(content_block_key IS NULL OR content_block_key = book_target_key)",
+            name="ck_lp_book_semantic_relationship_target_key_matches_fk",
+        ),
+        CheckConstraint(
+            "(concept_storage_id IS NULL OR concept_version_digest IS NOT NULL) AND "
+            "(prerequisite_concept_storage_id IS NULL "
+            "OR prerequisite_concept_version_digest IS NOT NULL) AND "
+            "(dependent_concept_storage_id IS NULL "
+            "OR dependent_concept_version_digest IS NOT NULL) AND "
+            "(learning_unit_identity_id IS NULL OR learning_unit_identity_id = learning_unit_id) AND "
+            "(prerequisite_learning_unit_identity_id IS NULL OR "
+            "prerequisite_learning_unit_identity_id = prerequisite_learning_unit_id) AND "
+            "(dependent_learning_unit_identity_id IS NULL OR "
+            "dependent_learning_unit_identity_id = dependent_learning_unit_id)",
+            name="ck_lp_book_semantic_relationship_endpoint_bindings",
+        ),
+        CheckConstraint(
+            "(relationship_type = 'supports_objective' AND book_target_kind IS NOT NULL "
+            "AND book_target_key IS NOT NULL "
+            "AND learning_unit_id IS NOT NULL AND objective_text IS NOT NULL "
+            "AND prerequisite_learning_unit_id IS NULL AND dependent_learning_unit_id IS NULL "
+            "AND prerequisite_learning_unit_identity_id IS NULL "
+            "AND dependent_learning_unit_identity_id IS NULL "
+            "AND concept_semantic_id IS NULL AND concept_storage_id IS NULL "
+            "AND concept_version_digest IS NULL "
+            "AND prerequisite_concept_semantic_id IS NULL "
+            "AND prerequisite_concept_storage_id IS NULL "
+            "AND prerequisite_concept_version_digest IS NULL "
+            "AND dependent_concept_semantic_id IS NULL "
+            "AND dependent_concept_storage_id IS NULL "
+            "AND dependent_concept_version_digest IS NULL "
+            "AND (status = 'unresolved' OR "
+            "(learning_unit_identity_id IS NOT NULL AND "
+            "((book_target_kind = 'structure' AND structure_node_key IS NOT NULL) OR "
+            "(book_target_kind = 'content' AND content_block_key IS NOT NULL))))) OR "
+            "(relationship_type = 'covers_concept' AND book_target_kind IS NOT NULL "
+            "AND book_target_key IS NOT NULL "
+            "AND concept_semantic_id IS NOT NULL AND learning_unit_id IS NULL "
+            "AND learning_unit_identity_id IS NULL "
+            "AND objective_text IS NULL AND prerequisite_learning_unit_id IS NULL "
+            "AND dependent_learning_unit_id IS NULL AND prerequisite_concept_semantic_id IS NULL "
+            "AND prerequisite_learning_unit_identity_id IS NULL "
+            "AND dependent_learning_unit_identity_id IS NULL "
+            "AND prerequisite_concept_storage_id IS NULL "
+            "AND prerequisite_concept_version_digest IS NULL "
+            "AND dependent_concept_semantic_id IS NULL "
+            "AND dependent_concept_storage_id IS NULL "
+            "AND dependent_concept_version_digest IS NULL "
+            "AND (status = 'unresolved' OR (concept_storage_id IS NOT NULL AND "
+            "((book_target_kind = 'structure' AND structure_node_key IS NOT NULL) OR "
+            "(book_target_kind = 'content' AND content_block_key IS NOT NULL))))) OR "
+            "(relationship_type = 'learning_unit_prerequisite_of' "
+            "AND book_target_kind IS NULL AND learning_unit_id IS NULL "
+            "AND book_target_key IS NULL AND structure_node_key IS NULL "
+            "AND content_block_key IS NULL AND learning_unit_identity_id IS NULL "
+            "AND objective_text IS NULL AND prerequisite_learning_unit_id IS NOT NULL "
+            "AND dependent_learning_unit_id IS NOT NULL "
+            "AND prerequisite_learning_unit_id != dependent_learning_unit_id "
+            "AND concept_semantic_id IS NULL AND concept_storage_id IS NULL "
+            "AND concept_version_digest IS NULL "
+            "AND prerequisite_concept_semantic_id IS NULL "
+            "AND prerequisite_concept_storage_id IS NULL "
+            "AND prerequisite_concept_version_digest IS NULL "
+            "AND dependent_concept_semantic_id IS NULL "
+            "AND dependent_concept_storage_id IS NULL "
+            "AND dependent_concept_version_digest IS NULL "
+            "AND (status = 'unresolved' OR "
+            "(prerequisite_learning_unit_identity_id IS NOT NULL AND "
+            "dependent_learning_unit_identity_id IS NOT NULL))) OR "
+            "(relationship_type = 'concept_prerequisite_of' AND book_target_kind IS NULL "
+            "AND book_target_key IS NULL AND structure_node_key IS NULL "
+            "AND content_block_key IS NULL AND learning_unit_identity_id IS NULL "
+            "AND learning_unit_id IS NULL AND objective_text IS NULL "
+            "AND prerequisite_learning_unit_id IS NULL AND dependent_learning_unit_id IS NULL "
+            "AND prerequisite_learning_unit_identity_id IS NULL "
+            "AND dependent_learning_unit_identity_id IS NULL "
+            "AND prerequisite_concept_semantic_id IS NOT NULL "
+            "AND dependent_concept_semantic_id IS NOT NULL "
+            "AND prerequisite_concept_semantic_id != dependent_concept_semantic_id "
+            "AND concept_semantic_id IS NULL AND concept_storage_id IS NULL "
+            "AND concept_version_digest IS NULL "
+            "AND (status = 'unresolved' OR "
+            "(prerequisite_concept_storage_id IS NOT NULL "
+            "AND dependent_concept_storage_id IS NOT NULL)))",
+            name="ck_lp_book_semantic_relationship_endpoint_matrix",
+        ),
+        UniqueConstraint(
+            "book_revision_id",
+            "edge_key",
+            name="uq_lp_book_semantic_relationship_edge_key",
+        ),
+        Index("ix_lp_book_semantic_relationship_run", "processing_run_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    book_revision_id: Mapped[uuid.UUID] = mapped_column(nullable=False, index=True)
+    book_id: Mapped[uuid.UUID] = mapped_column(nullable=False)
+    source_document_id: Mapped[uuid.UUID] = mapped_column(nullable=False)
+    processing_run_id: Mapped[uuid.UUID] = mapped_column(nullable=False, index=True)
+    edge_key: Mapped[str] = mapped_column(String(64), nullable=False)
+    relationship_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
+    book_target_kind: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    book_target_key: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    structure_node_key: Mapped[str | None] = mapped_column(String(512), nullable=True, index=True)
+    content_block_key: Mapped[str | None] = mapped_column(String(512), nullable=True, index=True)
+    learning_unit_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True, index=True)
+    learning_unit_identity_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True, index=True)
+    objective_text: Mapped[str | None] = mapped_column(Text, nullable=True)
+    prerequisite_learning_unit_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
+    prerequisite_learning_unit_identity_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
+    dependent_learning_unit_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
+    dependent_learning_unit_identity_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
+    concept_semantic_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
+    concept_storage_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
+    concept_version_digest: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    prerequisite_concept_semantic_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
+    prerequisite_concept_storage_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
+    prerequisite_concept_version_digest: Mapped[str | None] = mapped_column(
+        String(64), nullable=True
+    )
+    dependent_concept_semantic_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
+    dependent_concept_storage_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
+    dependent_concept_version_digest: Mapped[str | None] = mapped_column(
+        String(64), nullable=True
+    )
+    evidence_json: Mapped[list[dict[str, object]]] = mapped_column(
+        JsonType, nullable=False, default=list
+    )
+    provenance_json: Mapped[dict[str, object]] = mapped_column(
+        JsonType, nullable=False, default=dict
     )
     findings_json: Mapped[list[dict[str, object]]] = mapped_column(
         JsonType, nullable=False, default=list

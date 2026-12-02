@@ -10,6 +10,8 @@ CONCEPT, SKILL, VOCABULARY, PROCESS, FACT, RULE, FORMULA, DEFINITION.
 
 from __future__ import annotations
 
+import hashlib
+import json
 from enum import StrEnum
 from typing import Any
 from uuid import UUID, uuid4
@@ -99,6 +101,42 @@ class Concept(BaseModel):
     description: str | None = None
 
 
+def concept_version_digest(concept: Concept) -> str:
+    """Digest the Concept fields persisted in one immutable run-version row.
+
+    ``description`` and ``page_number`` are not columns in ``ConceptRow`` and
+    therefore are intentionally excluded; this digest must match the exact
+    persisted Concept version that a Book relationship references.
+    """
+    payload = {
+        "semantic_id": str(concept.id),
+        "name": concept.name,
+        "category": concept.category.value,
+        "importance": concept.importance,
+        "mention_count": concept.mention_count,
+        "aliases": concept.aliases,
+        "source_node_ids": [str(value) for value in concept.source_node_ids],
+        "source_unit_ids": [str(value) for value in concept.source_unit_ids],
+        "metadata": concept.metadata,
+    }
+    canonical = json.dumps(
+        payload,
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    ).encode("utf-8")
+    return hashlib.sha256(canonical).hexdigest()
+
+
+class ConceptVersionBinding(BaseModel):
+    """Transient pointer from a Concept semantic ID to one exact run-version row."""
+
+    semantic_id: UUID
+    storage_id: UUID
+    processing_run_id: UUID
+    version_digest: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+
 # TODO: Need to update infrastructure with Row and repository
 class ConceptDescription(BaseModel):
     concept_id: UUID
@@ -116,8 +154,9 @@ class ConceptDescription(BaseModel):
 class ConceptRelationship(BaseModel):
     """A directed relationship between two concepts.
 
-    ``source_id`` depends on / relates to ``target_id`` according to
-    ``relation_type``.
+    For ``PREREQUISITE``, ``source_id`` is the prerequisite and ``target_id``
+    is the concept that depends on it. Evidence and derivation details belong
+    in ``metadata`` and must not be inferred from ordering alone.
     """
 
     source_id: UUID

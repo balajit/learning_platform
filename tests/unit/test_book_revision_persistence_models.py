@@ -25,6 +25,7 @@ def test_revisioned_book_tables_are_registered_without_retired_authority() -> No
         "lp_book_source_disposition",
         "lp_book_source_disposition_owner",
         "lp_book_learning_unit_mapping",
+        "lp_book_semantic_relationship",
         "lp_pipeline_logs",
     }
     retired_tables = {
@@ -52,10 +53,35 @@ def test_revision_tables_have_revision_scoped_constraints() -> None:
         "readiness_diagnostics_json",
         "eligible_learning_unit_ids",
         "learning_unit_mapping_digest",
+        "semantic_relationship_digest",
+        "semantic_relationship_binding_digest",
+        "semantic_relationship_version",
         "is_current",
     } <= set(revision.c.keys())
     assert revision.c.eligible_learning_unit_ids.nullable is False
     assert revision.c.learning_unit_mapping_digest.type.length == 64
+    assert revision.c.semantic_relationship_digest.type.length == 64
+    assert revision.c.semantic_relationship_binding_digest.type.length == 64
+
+    semantic_relationships = Base.metadata.tables["lp_book_semantic_relationship"]
+    assert any(
+        constraint.name == "ck_lp_book_semantic_relationship_endpoint_matrix"
+        for constraint in semantic_relationships.constraints
+    )
+    assert any(
+        constraint.name == "uq_lp_book_semantic_relationship_edge_key"
+        for constraint in semantic_relationships.constraints
+    )
+    concept_fk = next(
+        constraint
+        for constraint in semantic_relationships.constraints
+        if constraint.name == "fk_lp_book_semantic_relationship_concept_version"
+    )
+    assert [element.parent.name for element in concept_fk.elements] == [
+        "concept_storage_id",
+        "processing_run_id",
+    ]
+    assert [element.column.name for element in concept_fk.elements] == ["id", "processing_run_id"]
     assert any(
         constraint.name == "uq_lp_book_revision_current_per_book"
         for constraint in revision.indexes

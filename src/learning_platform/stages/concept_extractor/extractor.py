@@ -25,6 +25,7 @@ import re
 import time
 from collections.abc import Sequence
 from typing import TYPE_CHECKING
+from uuid import UUID
 
 from learning_platform.models.annotation import Annotation
 from learning_platform.models.concept import (
@@ -542,11 +543,19 @@ class ConceptExtractor:
                 # *named* in the later concept's evidence (not merely
                 # co-occurring — that is RELATES_TO's job).
                 earlier, later = (b, a) if first_b < first_a else (a, b)
-                patterns = [rf"\b{re.escape(term.lower())}\b" for term in _names(earlier)]
-                evidence = " ".join(
-                    lowered_text.get(str(nid), "") for nid in later.source_node_ids
-                )
-                if not any(re.search(pat, evidence) for pat in patterns):
+                terms = _names(earlier)
+                patterns = [(term, re.compile(rf"\b{re.escape(term.lower())}\b")) for term in terms]
+                matched_nodes: list[UUID] = []
+                matched_terms: set[str] = set()
+                for source_node_id in later.source_node_ids:
+                    evidence_text = lowered_text.get(str(source_node_id), "")
+                    node_matches = [
+                        term for term, pattern in patterns if pattern.search(evidence_text)
+                    ]
+                    if node_matches:
+                        matched_nodes.append(source_node_id)
+                        matched_terms.update(node_matches)
+                if not matched_nodes:
                     continue
                 edge_key = (str(earlier.id), str(later.id), RelationType.PREREQUISITE)
                 if edge_key in seen_edges:
@@ -558,6 +567,18 @@ class ConceptExtractor:
                         target_id=later.id,
                         relation_type=RelationType.PREREQUISITE,
                         weight=0.6,
+                        metadata={
+                            "evidence_kind": "named_concept_in_dependent_source_nodes",
+                            "evidence_source_node_ids": [
+                                str(source_id) for source_id in sorted(matched_nodes, key=str)
+                            ],
+                            "matched_prerequisite_terms": sorted(
+                                matched_terms, key=lambda value: value.casefold()
+                            ),
+                            "prerequisite_semantic_id": str(earlier.id),
+                            "dependent_semantic_id": str(later.id),
+                            "direction": "prerequisite_to_dependent",
+                        },
                     )
                 )
         return relationships

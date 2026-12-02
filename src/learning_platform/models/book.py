@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Annotated, Any, Literal
@@ -48,6 +50,24 @@ class BookDomainModel(BaseModel):
 _BOOK_ASSET_LOCATOR_FIELDS = frozenset(
     {"image_base64", "image_uri", "image_url", "asset_uri", "asset_url", "storage_key"}
 )
+
+SEMANTIC_RELATIONSHIP_SCHEMA_VERSION = 1
+
+
+def _canonical_digest(payload: Any) -> str:
+    encoded = json.dumps(
+        payload,
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    ).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+
+
+EMPTY_SEMANTIC_RELATIONSHIP_DIGEST = _canonical_digest(
+    {"schema_version": SEMANTIC_RELATIONSHIP_SCHEMA_VERSION, "relationships": []}
+)
+EMPTY_SEMANTIC_RELATIONSHIP_BINDING_DIGEST = EMPTY_SEMANTIC_RELATIONSHIP_DIGEST
 
 
 def sanitize_book_asset_locators(value: Any) -> Any:
@@ -188,6 +208,24 @@ class BookContentRelationshipStatus(StrEnum):
     UNRESOLVED = "unresolved"
 
 
+class BookSemanticRelationshipType(StrEnum):
+    SUPPORTS_OBJECTIVE = "supports_objective"
+    COVERS_CONCEPT = "covers_concept"
+    LEARNING_UNIT_PREREQUISITE_OF = "learning_unit_prerequisite_of"
+    CONCEPT_PREREQUISITE_OF = "concept_prerequisite_of"
+
+
+class BookSemanticRelationshipStatus(StrEnum):
+    ACCEPTED = "accepted"
+    INFERRED = "inferred"
+    UNRESOLVED = "unresolved"
+
+
+class BookSemanticTargetKind(StrEnum):
+    STRUCTURE = "structure"
+    CONTENT = "content"
+
+
 class ValidationDiagnostic(BookDomainModel):
     id: UUID = Field(default_factory=uuid4)
     code: str = Field(min_length=1)
@@ -308,6 +346,14 @@ class BookRevisionManifest(BookDomainModel):
     configuration_digest: str = Field(pattern=r"^[0-9a-fA-F]{64}$")
     revision_fingerprint: str = Field(pattern=r"^[0-9a-fA-F]{64}$")
     learning_unit_mapping_digest: str = Field(pattern=r"^[0-9a-fA-F]{64}$")
+    semantic_relationship_digest: str = Field(
+    default=EMPTY_SEMANTIC_RELATIONSHIP_DIGEST, pattern=r"^[0-9a-f]{64}$"
+    )
+    semantic_relationship_binding_digest: str = Field(
+        default=EMPTY_SEMANTIC_RELATIONSHIP_BINDING_DIGEST,
+        pattern=r"^[0-9a-f]{64}$",
+    )
+    semantic_relationship_version: Literal[0, 1] = 0
     learning_unit_mapping_inventory: list[LearningUnitMappingInput] = Field(default_factory=list)
     eligible_learning_unit_ids: list[UUID] = Field(default_factory=list)
     validation_report_id: UUID
@@ -384,6 +430,284 @@ class BookStructureNode(BookDomainModel):
 class BookSourceLocation(BookDomainModel):
     source_node_id: UUID
     location: SourceLocation
+
+
+class BookSemanticTarget(BookDomainModel):
+    """Revision-local Book target for an objective or concept relationship."""
+
+    kind: BookSemanticTargetKind
+    stable_key: str = Field(min_length=1)
+
+
+class BookConceptEndpoint(BookDomainModel):
+    """Concept semantic identity plus its exact persisted version binding."""
+
+    semantic_id: UUID
+    version_digest: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+    storage_id: UUID | None = None
+    processing_run_id: UUID | None = None
+
+    @model_validator(mode="after")
+    def endpoint_binding_is_atomic(self) -> BookConceptEndpoint:
+        if (self.storage_id is None) != (self.processing_run_id is None):
+            raise ValueError(
+                "Concept storage IDs and producing ProcessingRun IDs must be supplied together"
+            )
+        if self.storage_id is not None and self.version_digest is None:
+            raise ValueError("a bound Concept endpoint requires its semantic version digest")
+        return self
+
+
+class BookSemanticRelationshipEvidence(BookDomainModel):
+    """Canonical source evidence supporting one revision-owned semantic edge."""
+
+    kind: str = Field(min_length=1)
+    source_node_ids: list[UUID] = Field(default_factory=list)
+    source_locations: list[BookSourceLocation] = Field(default_factory=list)
+    reference: str | None = None
+    details: dict[str, Any] = Field(default_factory=dict)
+
+    @field_validator("source_node_ids")
+    @classmethod
+    def source_ids_are_unique(cls, value: list[UUID]) -> list[UUID]:
+        if len(value) != len(set(value)):
+            raise ValueError("relationship evidence source IDs must be unique")
+        return value
+
+    @model_validator(mode="after")
+    def locations_match_evidence_sources(self) -> BookSemanticRelationshipEvidence:
+        source_ids = set(self.source_node_ids)
+        if any(location.source_node_id not in source_ids for location in self.source_locations):
+            raise ValueError("relationship source locations must match evidence source IDs")
+        return self
+
+
+class BookSemanticRelationship(BookDomainModel):
+    """Finite, typed, evidence-bearing semantic relationship owned by one revision."""
+
+    id: UUID = Field(default_factory=uuid4)
+    type: BookSemanticRelationshipType
+    status: BookSemanticRelationshipStatus
+    confidence: float | None = Field(default=None, ge=0.0, le=1.0)
+    processing_run_id: UUID | None = None
+    book_target: BookSemanticTarget | None = None
+    learning_unit_id: UUID | None = None
+    objective_text: str | None = None
+    prerequisite_learning_unit_id: UUID | None = None
+    dependent_learning_unit_id: UUID | None = None
+    concept: BookConceptEndpoint | None = None
+    prerequisite_concept: BookConceptEndpoint | None = None
+    dependent_concept: BookConceptEndpoint | None = None
+    evidence: list[BookSemanticRelationshipEvidence] = Field(default_factory=list)
+    provenance: dict[str, Any] = Field(default_factory=dict)
+    findings: list[ValidationDiagnostic] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def endpoint_matrix_is_valid(self) -> BookSemanticRelationship:
+        has_unit = self.learning_unit_id is not None
+        has_objective = self.objective_text is not None
+        has_unit_prerequisite = self.prerequisite_learning_unit_id is not None
+        has_unit_dependent = self.dependent_learning_unit_id is not None
+        has_concept = self.concept is not None
+        has_concept_prerequisite = self.prerequisite_concept is not None
+        has_concept_dependent = self.dependent_concept is not None
+
+        if self.type == BookSemanticRelationshipType.SUPPORTS_OBJECTIVE:
+            valid = (
+                self.book_target is not None
+                and has_unit
+                and has_objective
+                and bool(self.objective_text and self.objective_text.strip())
+                and not any(
+                    (
+                        has_unit_prerequisite,
+                        has_unit_dependent,
+                        has_concept,
+                        has_concept_prerequisite,
+                        has_concept_dependent,
+                    )
+                )
+            )
+        elif self.type == BookSemanticRelationshipType.COVERS_CONCEPT:
+            valid = (
+                self.book_target is not None
+                and has_concept
+                and not any(
+                    (
+                        has_unit,
+                        has_objective,
+                        has_unit_prerequisite,
+                        has_unit_dependent,
+                        has_concept_prerequisite,
+                        has_concept_dependent,
+                    )
+                )
+            )
+        elif self.type == BookSemanticRelationshipType.LEARNING_UNIT_PREREQUISITE_OF:
+            valid = (
+                self.book_target is None
+                and has_unit_prerequisite
+                and has_unit_dependent
+                and self.prerequisite_learning_unit_id != self.dependent_learning_unit_id
+                and not any((has_unit, has_objective, has_concept, has_concept_prerequisite, has_concept_dependent))
+            )
+        else:
+            valid = (
+                self.book_target is None
+                and has_concept_prerequisite
+                and has_concept_dependent
+                and self.prerequisite_concept.semantic_id != self.dependent_concept.semantic_id
+                and not any((has_unit, has_objective, has_unit_prerequisite, has_unit_dependent, has_concept))
+            )
+        if not valid:
+            raise ValueError("semantic relationship endpoints do not match its finite type")
+
+        concept_endpoints = [
+            endpoint
+            for endpoint in (
+                self.concept,
+                self.prerequisite_concept,
+                self.dependent_concept,
+            )
+            if endpoint is not None
+        ]
+        if any(
+            endpoint.processing_run_id is not None
+            and endpoint.processing_run_id != self.processing_run_id
+            for endpoint in concept_endpoints
+        ):
+            raise ValueError("Concept endpoints must use the relationship's exact ProcessingRun")
+        if self.status != BookSemanticRelationshipStatus.UNRESOLVED and not self.evidence:
+            raise ValueError("accepted or inferred semantic relationships require evidence")
+        if (
+            self.status != BookSemanticRelationshipStatus.UNRESOLVED
+            and self.processing_run_id is None
+        ):
+            raise ValueError("accepted or inferred semantic relationships require run provenance")
+        if self.status != BookSemanticRelationshipStatus.UNRESOLVED and any(
+            endpoint.version_digest is None for endpoint in concept_endpoints
+        ):
+            raise ValueError("resolved Concept relationships require endpoint version digests")
+        if self.status in {
+            BookSemanticRelationshipStatus.ACCEPTED,
+            BookSemanticRelationshipStatus.INFERRED,
+        } and any(endpoint.storage_id is None for endpoint in concept_endpoints):
+            raise ValueError("resolved Concept relationships require exact storage bindings")
+        return self
+
+    @property
+    def eligible_for_downstream(self) -> bool:
+        """Only accepted relationships may be consumed as authoritative semantics."""
+        return self.status == BookSemanticRelationshipStatus.ACCEPTED and bool(self.evidence)
+
+
+def semantic_relationship_identity_payload(
+    relationship: BookSemanticRelationship,
+) -> dict[str, Any]:
+    """Return the finite logical endpoint key, excluding evidence and status."""
+    payload: dict[str, Any] = {"type": relationship.type.value}
+    if relationship.book_target is not None:
+        payload["book_target"] = relationship.book_target.model_dump(mode="json")
+    if relationship.learning_unit_id is not None:
+        payload["learning_unit_id"] = str(relationship.learning_unit_id)
+    if relationship.objective_text is not None:
+        payload["objective_text"] = relationship.objective_text
+    if relationship.prerequisite_learning_unit_id is not None:
+        payload["prerequisite_learning_unit_id"] = str(
+            relationship.prerequisite_learning_unit_id
+        )
+    if relationship.dependent_learning_unit_id is not None:
+        payload["dependent_learning_unit_id"] = str(relationship.dependent_learning_unit_id)
+    for field_name in ("concept", "prerequisite_concept", "dependent_concept"):
+        endpoint = getattr(relationship, field_name)
+        if endpoint is not None:
+            payload[field_name] = {
+                "semantic_id": str(endpoint.semantic_id),
+                "version_digest": endpoint.version_digest,
+            }
+    return payload
+
+
+def semantic_relationship_edge_key(relationship: BookSemanticRelationship) -> str:
+    return _canonical_digest(semantic_relationship_identity_payload(relationship))
+
+
+def semantic_relationship_digest(
+    relationships: list[BookSemanticRelationship],
+) -> str:
+    """Hash semantic endpoints, evidence, status, confidence and derivation provenance."""
+    payloads: list[dict[str, Any]] = []
+    for relationship in relationships:
+        evidence = [item.model_dump(mode="json") for item in relationship.evidence]
+        evidence.sort(key=lambda item: json.dumps(item, ensure_ascii=False, sort_keys=True))
+        payloads.append(
+            {
+                **semantic_relationship_identity_payload(relationship),
+                "status": relationship.status.value,
+                "confidence": relationship.confidence,
+                "evidence": evidence,
+                "provenance": relationship.provenance,
+                "findings": [
+                    {
+                        "code": item.code,
+                        "severity": item.severity.value,
+                        "message": item.message,
+                        "entity_key": item.entity_key,
+                        "details": item.details,
+                    }
+                    for item in relationship.findings
+                ],
+            }
+        )
+    payloads.sort(key=lambda item: json.dumps(item, ensure_ascii=False, sort_keys=True))
+    return _canonical_digest(
+        {
+            "schema_version": SEMANTIC_RELATIONSHIP_SCHEMA_VERSION,
+            "relationships": payloads,
+        }
+    )
+
+
+def semantic_relationship_binding_digest(
+    relationships: list[BookSemanticRelationship],
+) -> str:
+    """Hash exact Concept storage-row and ProcessingRun bindings."""
+    payloads = []
+    for relationship in relationships:
+        endpoints = []
+        for field_name in ("concept", "prerequisite_concept", "dependent_concept"):
+            endpoint = getattr(relationship, field_name)
+            if endpoint is not None:
+                endpoints.append(
+                    {
+                        "field": field_name,
+                        "semantic_id": str(endpoint.semantic_id),
+                        "storage_id": str(endpoint.storage_id) if endpoint.storage_id else None,
+                        "processing_run_id": (
+                            str(endpoint.processing_run_id)
+                            if endpoint.processing_run_id
+                            else None
+                        ),
+                    }
+                )
+        payloads.append(
+            {
+                "edge_key": semantic_relationship_edge_key(relationship),
+                "processing_run_id": (
+                    str(relationship.processing_run_id)
+                    if relationship.processing_run_id
+                    else None
+                ),
+                "concept_endpoints": endpoints,
+            }
+        )
+    payloads.sort(key=lambda item: json.dumps(item, ensure_ascii=False, sort_keys=True))
+    return _canonical_digest(
+        {
+            "schema_version": SEMANTIC_RELATIONSHIP_SCHEMA_VERSION,
+            "relationships": payloads,
+        }
+    )
 
 
 class BookAssetReference(BookDomainModel):
@@ -779,6 +1103,7 @@ class BookRevision(BookDomainModel):
     structural_candidates: list[BookStructuralCandidate] = Field(default_factory=list)
     source_dispositions: list[BookSourceDisposition] = Field(default_factory=list)
     learning_unit_mappings: list[BookLearningUnitMapping] = Field(default_factory=list)
+    semantic_relationships: list[BookSemanticRelationship] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def validate_revision_contract(self) -> BookRevision:
@@ -788,6 +1113,15 @@ class BookRevision(BookDomainModel):
             raise ValueError("revision fingerprint must match the manifest")
         if self.validation_report.id != self.manifest.validation_report_id:
             raise ValueError("validation report ID must match the manifest")
+        semantic_digest = semantic_relationship_digest(self.semantic_relationships)
+        binding_digest = semantic_relationship_binding_digest(self.semantic_relationships)
+        if (
+            semantic_digest != self.manifest.semantic_relationship_digest
+            or binding_digest != self.manifest.semantic_relationship_binding_digest
+        ):
+            raise ValueError("semantic relationship digest does not match revision relationships")
+        if self.manifest.semantic_relationship_version == 0 and self.semantic_relationships:
+            raise ValueError("legacy relationship version 0 cannot contain semantic relationships")
 
         source_ids = set(self.manifest.canonical_source_node_ids)
         structure_by_key: dict[str, BookStructureNode] = {}
@@ -1115,6 +1449,94 @@ class BookRevision(BookDomainModel):
                 and mapping.content_block_key not in content_by_key
             ):
                 raise ValueError("learning-unit mapping targets an unknown content key")
+
+        relationship_keys: set[str] = set()
+        relationship_run_ids = {
+            relationship.processing_run_id
+            for relationship in self.semantic_relationships
+            if relationship.processing_run_id is not None
+        }
+        if len(relationship_run_ids) > 1:
+            raise ValueError("semantic relationships in one revision must share one ProcessingRun")
+        eligible_unit_ids = set(self.manifest.eligible_learning_unit_ids)
+        learning_prerequisites: dict[UUID, set[UUID]] = {}
+        concept_prerequisites: dict[UUID, set[UUID]] = {}
+        for relationship in self.semantic_relationships:
+            entity_ids.append(relationship.id)
+            entity_ids.extend(finding.id for finding in relationship.findings)
+            relationship_key = semantic_relationship_edge_key(relationship)
+            if relationship_key in relationship_keys:
+                raise ValueError("duplicate semantic relationship endpoints")
+            relationship_keys.add(relationship_key)
+            if relationship.book_target is not None:
+                known_targets = (
+                    structure_by_key
+                    if relationship.book_target.kind == BookSemanticTargetKind.STRUCTURE
+                    else content_by_key
+                )
+                if (
+                    relationship.book_target.stable_key not in known_targets
+                    and relationship.status != BookSemanticRelationshipStatus.UNRESOLVED
+                ):
+                    raise ValueError("semantic relationship targets an unknown revision-local key")
+            endpoint_units = [
+                endpoint
+                for endpoint in (
+                    relationship.learning_unit_id,
+                    relationship.prerequisite_learning_unit_id,
+                    relationship.dependent_learning_unit_id,
+                )
+                if endpoint is not None
+            ]
+            if (
+                relationship.status != BookSemanticRelationshipStatus.UNRESOLVED
+                and any(endpoint not in eligible_unit_ids for endpoint in endpoint_units)
+            ):
+                raise ValueError(
+                    "resolved semantic relationship LearningUnits must be eligible revision identities"
+                )
+            for evidence in relationship.evidence:
+                if not set(evidence.source_node_ids).issubset(source_ids):
+                    raise ValueError("semantic relationship evidence references a foreign source node")
+            if (
+                relationship.type == BookSemanticRelationshipType.LEARNING_UNIT_PREREQUISITE_OF
+                and relationship.status != BookSemanticRelationshipStatus.UNRESOLVED
+            ):
+                assert relationship.prerequisite_learning_unit_id is not None
+                assert relationship.dependent_learning_unit_id is not None
+                learning_prerequisites.setdefault(
+                    relationship.prerequisite_learning_unit_id, set()
+                ).add(relationship.dependent_learning_unit_id)
+            elif (
+                relationship.type == BookSemanticRelationshipType.CONCEPT_PREREQUISITE_OF
+                and relationship.status != BookSemanticRelationshipStatus.UNRESOLVED
+            ):
+                assert relationship.prerequisite_concept is not None
+                assert relationship.dependent_concept is not None
+                concept_prerequisites.setdefault(
+                    relationship.prerequisite_concept.semantic_id, set()
+                ).add(relationship.dependent_concept.semantic_id)
+
+        def validate_prerequisite_graph(graph: dict[UUID, set[UUID]]) -> None:
+            visiting: set[UUID] = set()
+            visited: set[UUID] = set()
+
+            def visit(identifier: UUID) -> None:
+                if identifier in visiting:
+                    raise ValueError("prerequisite relationships cannot contain cycles")
+                if identifier in visited:
+                    return
+                visiting.add(identifier)
+                for dependent in graph.get(identifier, set()):
+                    visit(dependent)
+                visiting.remove(identifier)
+                visited.add(identifier)
+
+            for identifier in graph:
+                visit(identifier)
+
+        validate_prerequisite_graph(learning_prerequisites)
+        validate_prerequisite_graph(concept_prerequisites)
 
         if len(entity_ids) != len(set(entity_ids)):
             raise ValueError("revision entity IDs must be unique")

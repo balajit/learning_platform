@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING
 from learning_platform.infrastructure.persistence.repositories.book import (
     BookRepository,
 )
+from learning_platform.infrastructure.persistence.repositories.concept import ConceptRepository
 from learning_platform.infrastructure.persistence.repositories.document import (
     DocumentRepository,
 )
@@ -102,6 +103,11 @@ class BookPipeline:
             )
         )
         units: list[LearningUnit] = await self._unit_repo.find_by_run(processing_run_id)
+        concept_map, concept_version_bindings = (
+            await ConceptRepository(self._session).find_by_run_with_version_bindings(
+                document_id, processing_run_id
+            )
+        )
         _LOG.debug(
             "BookPipeline: document=%s nodes=%d hydrated_images=%d",
             document_id,
@@ -137,6 +143,9 @@ class BookPipeline:
             revision_number=revision_number,
             verified_asset_source_node_ids=set(persisted_image_node_ids),
             source_snapshot_id=snapshot.id,
+            concept_map=concept_map,
+            concept_version_bindings=concept_version_bindings,
+            processing_run_id=processing_run_id,
         )
         assessment = await validate_and_record_book_study_plan(
             self._session,

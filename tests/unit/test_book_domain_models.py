@@ -14,6 +14,7 @@ from learning_platform.models.book import (
     Book,
     BookAssetReference,
     BookCandidateDecision,
+    BookConceptEndpoint,
     BookContentBlock,
     BookContentReference,
     BookContentRelationship,
@@ -25,6 +26,12 @@ from learning_platform.models.book import (
     BookRevision,
     BookRevisionManifest,
     BookRevisionReadiness,
+    BookSemanticRelationship,
+    BookSemanticRelationshipEvidence,
+    BookSemanticRelationshipStatus,
+    BookSemanticRelationshipType,
+    BookSemanticTarget,
+    BookSemanticTargetKind,
     BookSourceAliasInput,
     BookSourceDisposition,
     BookStructuralCandidate,
@@ -41,6 +48,8 @@ from learning_platform.models.book import (
     SourceFidelityStatus,
     StructuralStatus,
     UnknownBookContent,
+    semantic_relationship_binding_digest,
+    semantic_relationship_digest,
 )
 from learning_platform.models.document import (
     Equation,
@@ -117,6 +126,165 @@ def _manifest_with_eligible_units(unit_ids: list[UUID]) -> BookRevisionManifest:
     return BookRevisionManifest.model_validate(
         {**manifest.model_dump(), "eligible_learning_unit_ids": unit_ids}
     )
+
+
+def _revision_with_semantic_relationships(
+    relationships: list[BookSemanticRelationship], eligible_unit_ids: list[UUID]
+) -> BookRevision:
+    data = _revision_data()
+    base_manifest = data["manifest"]
+    assert isinstance(base_manifest, BookRevisionManifest)
+    manifest = BookRevisionManifest.model_validate(
+        {
+            **base_manifest.model_dump(mode="python"),
+            "eligible_learning_unit_ids": eligible_unit_ids,
+            "semantic_relationship_version": 1,
+            "semantic_relationship_digest": semantic_relationship_digest(relationships),
+            "semantic_relationship_binding_digest": semantic_relationship_binding_digest(
+                relationships
+            ),
+        }
+    )
+    data.update(manifest=manifest, semantic_relationships=relationships)
+    return BookRevision.model_validate(data)
+
+
+def _semantic_evidence(source_id: UUID = _uuid(1)) -> BookSemanticRelationshipEvidence:
+    return BookSemanticRelationshipEvidence(
+        kind="canonical_source_anchor",
+        source_node_ids=[source_id],
+        reference=str(source_id),
+    )
+
+
+def test_semantic_relationship_types_require_typed_evidence_and_authority_status() -> None:
+    run_id = _uuid(70)
+    unit_id = _uuid(60)
+    accepted = BookSemanticRelationship(
+        type=BookSemanticRelationshipType.SUPPORTS_OBJECTIVE,
+        status=BookSemanticRelationshipStatus.ACCEPTED,
+        confidence=0.9,
+        processing_run_id=run_id,
+        book_target=BookSemanticTarget(
+            kind=BookSemanticTargetKind.STRUCTURE,
+            stable_key="book/root",
+        ),
+        learning_unit_id=unit_id,
+        objective_text="Explain the source concept",
+        evidence=[_semantic_evidence()],
+    )
+    inferred = accepted.model_copy(update={"status": BookSemanticRelationshipStatus.INFERRED})
+
+    assert accepted.eligible_for_downstream
+    assert not inferred.eligible_for_downstream
+    assert semantic_relationship_digest([accepted]) == semantic_relationship_digest(
+        [accepted.model_copy(update={"id": _uuid(71)})]
+    )
+    assert semantic_relationship_digest([accepted]) != semantic_relationship_digest([inferred])
+    changed_evidence = accepted.model_copy(
+        update={
+            "evidence": [
+                _semantic_evidence().model_copy(update={"reference": "different-source-proof"})
+            ]
+        }
+    )
+    assert semantic_relationship_digest([accepted]) != semantic_relationship_digest(
+        [changed_evidence]
+    )
+    other_run = accepted.model_copy(update={"processing_run_id": _uuid(72)})
+    assert semantic_relationship_digest([accepted]) == semantic_relationship_digest([other_run])
+    assert semantic_relationship_binding_digest([accepted]) != semantic_relationship_binding_digest(
+        [other_run]
+    )
+
+    with pytest.raises(ValidationError, match="finite type"):
+        BookSemanticRelationship(
+            type=BookSemanticRelationshipType.SUPPORTS_OBJECTIVE,
+            status=BookSemanticRelationshipStatus.ACCEPTED,
+            processing_run_id=run_id,
+            book_target=BookSemanticTarget(
+                kind=BookSemanticTargetKind.CONTENT,
+                stable_key="content/one",
+            ),
+            learning_unit_id=unit_id,
+            objective_text="Objective",
+            prerequisite_learning_unit_id=_uuid(61),
+            evidence=[_semantic_evidence()],
+        )
+
+
+def test_concept_relationship_requires_exact_run_storage_binding() -> None:
+    run_id = _uuid(80)
+    endpoint = BookConceptEndpoint(
+        semantic_id=_uuid(81),
+        version_digest="a" * 64,
+        storage_id=_uuid(82),
+        processing_run_id=run_id,
+    )
+    relationship = BookSemanticRelationship(
+        type=BookSemanticRelationshipType.COVERS_CONCEPT,
+        status=BookSemanticRelationshipStatus.ACCEPTED,
+        processing_run_id=run_id,
+        book_target=BookSemanticTarget(
+            kind=BookSemanticTargetKind.CONTENT,
+            stable_key="content/one",
+        ),
+        concept=endpoint,
+        evidence=[_semantic_evidence()],
+    )
+    assert relationship.eligible_for_downstream
+    with pytest.raises(ValidationError, match="exact ProcessingRun"):
+        BookSemanticRelationship(
+            type=BookSemanticRelationshipType.COVERS_CONCEPT,
+            status=BookSemanticRelationshipStatus.ACCEPTED,
+            processing_run_id=_uuid(83),
+            book_target=relationship.book_target,
+            concept=endpoint,
+            evidence=[_semantic_evidence()],
+        )
+
+
+def test_revision_rejects_prerequisite_cycles_and_relationship_digest_mismatch() -> None:
+    first_unit, second_unit = _uuid(90), _uuid(91)
+    first_edge = BookSemanticRelationship(
+        type=BookSemanticRelationshipType.LEARNING_UNIT_PREREQUISITE_OF,
+        status=BookSemanticRelationshipStatus.ACCEPTED,
+        processing_run_id=_uuid(92),
+        prerequisite_learning_unit_id=first_unit,
+        dependent_learning_unit_id=second_unit,
+        evidence=[_semantic_evidence()],
+    )
+    reverse_edge = first_edge.model_copy(
+        update={
+            "id": _uuid(93),
+            "prerequisite_learning_unit_id": second_unit,
+            "dependent_learning_unit_id": first_unit,
+        }
+    )
+    with pytest.raises(ValidationError, match="cannot contain cycles"):
+        _revision_with_semantic_relationships(
+            [first_edge, reverse_edge], [first_unit, second_unit]
+        )
+    with pytest.raises(ValidationError, match="duplicate semantic relationship endpoints"):
+        _revision_with_semantic_relationships(
+            [first_edge, first_edge.model_copy(update={"id": _uuid(94)})],
+            [first_unit, second_unit],
+        )
+
+    valid_revision = _revision_with_semantic_relationships([first_edge], [first_unit, second_unit])
+    bad_manifest = BookRevisionManifest.model_validate(
+        {
+            **valid_revision.manifest.model_dump(mode="python"),
+            "semantic_relationship_digest": "f" * 64,
+        }
+    )
+    with pytest.raises(ValidationError, match="digest does not match"):
+        BookRevision.model_validate(
+            {
+                **valid_revision.model_dump(mode="python"),
+                "manifest": bad_manifest,
+            }
+        )
 
 
 def test_structure_supports_semantic_hierarchy_levels_and_skipped_levels() -> None:

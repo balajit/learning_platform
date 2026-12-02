@@ -20,30 +20,45 @@ from learning_platform.infrastructure.persistence.models.book_revision import (
     BookContentSourceLineageRow,
     BookLearningUnitMappingRow,
     BookRevisionRow,
+    BookSemanticRelationshipRow,
     BookSourceDispositionOwnerRow,
     BookSourceDispositionRow,
     BookStructuralCandidateRow,
     BookStructureNodeRow,
 )
+from learning_platform.infrastructure.persistence.models.concept import ConceptRow
 from learning_platform.infrastructure.persistence.models.document import CanonicalDocumentRow
 from learning_platform.infrastructure.persistence.models.processing_run import (
     DocumentCurrentRunRow,
     DocumentProcessingRunArtifactRow,
+    DocumentProcessingRunRow,
+    LearningUnitIdentityRow,
 )
+from learning_platform.infrastructure.persistence.repositories.concept import ConceptRepository
 from learning_platform.models.book import (
+    BookConceptEndpoint,
     BookContentBlock,
     BookContentReference,
     BookContentRelationship,
     BookLearningUnitMapping,
     BookRevision,
     BookRevisionManifest,
+    BookSemanticRelationship,
+    BookSemanticRelationshipEvidence,
+    BookSemanticRelationshipStatus,
+    BookSemanticTarget,
+    BookSemanticTargetKind,
     BookSourceDisposition,
     BookSourceLocation,
     BookStructuralCandidate,
     BookStructureNode,
     BookValidationReport,
     SourceLocation,
+    semantic_relationship_binding_digest,
+    semantic_relationship_digest,
+    semantic_relationship_edge_key,
 )
+from learning_platform.models.concept import concept_version_digest
 
 _LOG = logging.getLogger(__name__)
 _BOOK_CONTENT_RELATIONSHIPS_KEY = "__book_content_relationships"
@@ -69,6 +84,13 @@ class BookRepository:
         Revisions are staged append-only; selecting one as current is a separate
         publication operation. This method never commits or rolls back.
         """
+        if (
+            semantic_relationship_digest(revision.semantic_relationships)
+            != revision.manifest.semantic_relationship_digest
+            or semantic_relationship_binding_digest(revision.semantic_relationships)
+            != revision.manifest.semantic_relationship_binding_digest
+        ):
+            raise ValueError("BookRevision semantic relationship digests failed verification")
         document_id = revision.manifest.source_document_id
         await self._lock_document_row(document_id)
         book_row = await self._find_book_row(document_id, for_update=True)
@@ -95,6 +117,17 @@ class BookRepository:
         )
         existing = existing_result.scalars().first()
         if existing is not None:
+            if (
+                existing.semantic_relationship_version
+                != revision.manifest.semantic_relationship_version
+                or existing.semantic_relationship_digest
+                != revision.manifest.semantic_relationship_digest
+                or existing.semantic_relationship_binding_digest
+                != revision.manifest.semantic_relationship_binding_digest
+            ):
+                raise ValueError(
+                    "matching Book revision fingerprint has different semantic relationship digests"
+                )
             return await self._load_revision(existing)
 
         next_revision_number = await self._next_revision_number_for_book(revision.book_id)
@@ -124,6 +157,9 @@ class BookRepository:
                 str(unit_id) for unit_id in manifest.eligible_learning_unit_ids
             ],
             learning_unit_mapping_digest=manifest.learning_unit_mapping_digest,
+            semantic_relationship_digest=manifest.semantic_relationship_digest,
+            semantic_relationship_binding_digest=manifest.semantic_relationship_binding_digest,
+            semantic_relationship_version=manifest.semantic_relationship_version,
             canonical_source_node_ids_json=[
                 str(source_id) for source_id in manifest.canonical_source_node_ids
             ],
@@ -201,6 +237,14 @@ class BookRepository:
             for mapping in revision.learning_unit_mappings
         ]
         self._session.add_all([*reference_rows, *lineage_rows, *owner_rows, *mapping_rows])
+        await self._session.flush()
+        semantic_relationship_rows = await self._semantic_relationship_rows(
+            revision,
+            source_document_id=document_id,
+            structure_ids=structure_ids,
+            content_ids=content_ids,
+        )
+        self._session.add_all(semantic_relationship_rows)
         await self._session.flush()
         return revision.model_copy(update={"is_current": False})
 
@@ -335,6 +379,11 @@ class BookRepository:
     async def _load_revision(self, row: BookRevisionRow) -> BookRevision:
         """Hydrate one revision with a fixed set of bounded child-table queries."""
         revision_id = row.id
+        document_id = await self._session.scalar(
+            select(BookRow.document_id).where(BookRow.id == row.book_id)
+        )
+        if document_id is None:
+            raise ValueError(f"revision {revision_id} references a missing Book row")
         node_rows = list(
             (
                 await self._session.execute(
@@ -423,6 +472,34 @@ class BookRepository:
             .scalars()
             .all()
         )
+        semantic_relationship_rows = list(
+            (
+                await self._session.execute(
+                    select(BookSemanticRelationshipRow)
+                    .where(BookSemanticRelationshipRow.book_revision_id == revision_id)
+                    .order_by(BookSemanticRelationshipRow.edge_key)
+                )
+            )
+            .scalars()
+            .all()
+        )
+
+        concept_storage_ids = {
+            concept_storage_id
+            for relationship in semantic_relationship_rows
+            for concept_storage_id in (
+                relationship.concept_storage_id,
+                relationship.prerequisite_concept_storage_id,
+                relationship.dependent_concept_storage_id,
+            )
+            if concept_storage_id is not None
+        }
+        concept_rows_by_id: dict[UUID, ConceptRow] = {}
+        if concept_storage_ids:
+            result = await self._session.execute(
+                select(ConceptRow).where(ConceptRow.id.in_(concept_storage_ids))
+            )
+            concept_rows_by_id = {concept.id: concept for concept in result.scalars().all()}
 
         content_key_by_id = {content.id: content.stable_key for content in content_rows}
         references_by_node: dict[UUID, list[BookContentReference]] = defaultdict(list)
@@ -570,12 +647,162 @@ class BookRepository:
             for mapping in sorted(mapping_rows, key=lambda item: str(item.id))
         ]
 
-        document_result = await self._session.execute(
-            select(BookRow.document_id).where(BookRow.id == row.book_id)
-        )
-        document_id = document_result.scalar_one_or_none()
-        if document_id is None:
-            raise ValueError(f"revision {revision_id} references a missing Book row")
+        def concept_endpoint(
+            relationship_row: BookSemanticRelationshipRow,
+            semantic_id: UUID | None,
+            storage_id: UUID | None,
+            version_digest: str | None,
+        ) -> BookConceptEndpoint | None:
+            if semantic_id is None:
+                if storage_id is not None or version_digest is not None:
+                    raise ValueError("persisted Concept endpoint has incomplete semantic identity")
+                return None
+            if storage_id is None:
+                if version_digest is not None and len(version_digest) != 64:
+                    raise ValueError("unresolved Concept endpoint version digest is malformed")
+                return BookConceptEndpoint(
+                    semantic_id=semantic_id,
+                    version_digest=version_digest,
+                )
+            concept_row = concept_rows_by_id.get(storage_id)
+            if concept_row is None:
+                raise ValueError("semantic relationship references a missing Concept storage row")
+            if (
+                concept_row.document_id != document_id
+                or concept_row.processing_run_id != relationship_row.processing_run_id
+                or concept_row.semantic_id != semantic_id
+            ):
+                raise ValueError(
+                    "semantic relationship Concept endpoint does not match its exact row/run identity"
+                )
+            if (
+                version_digest is None
+                or concept_version_digest(ConceptRepository._to_concept(concept_row))
+                != version_digest
+            ):
+                raise ValueError("semantic relationship Concept endpoint version digest mismatch")
+            return BookConceptEndpoint(
+                semantic_id=semantic_id,
+                version_digest=version_digest,
+                storage_id=storage_id,
+                processing_run_id=relationship_row.processing_run_id,
+            )
+
+        semantic_relationships: list[BookSemanticRelationship] = []
+        for relationship_row in semantic_relationship_rows:
+            if relationship_row.source_document_id != document_id:
+                raise ValueError("semantic relationship belongs to a foreign source document")
+            if relationship_row.book_id != row.book_id:
+                raise ValueError("semantic relationship belongs to a foreign Book")
+            unit_bindings = (
+                (relationship_row.learning_unit_id, relationship_row.learning_unit_identity_id),
+                (
+                    relationship_row.prerequisite_learning_unit_id,
+                    relationship_row.prerequisite_learning_unit_identity_id,
+                ),
+                (
+                    relationship_row.dependent_learning_unit_id,
+                    relationship_row.dependent_learning_unit_identity_id,
+                ),
+            )
+            for semantic_unit_id, identity_row_id in unit_bindings:
+                if identity_row_id is not None and identity_row_id != semantic_unit_id:
+                    raise ValueError("semantic relationship LearningUnit identity binding mismatch")
+                if (
+                    semantic_unit_id is not None
+                    and identity_row_id is None
+                    and relationship_row.status
+                    != BookSemanticRelationshipStatus.UNRESOLVED.value
+                ):
+                    raise ValueError("resolved semantic relationship has no LearningUnit FK")
+            if relationship_row.book_target_kind == "structure":
+                if relationship_row.book_target_key is None:
+                    raise ValueError("semantic relationship is missing its structure target key")
+                if relationship_row.structure_node_key is not None and (
+                    relationship_row.structure_node_key != relationship_row.book_target_key
+                    or relationship_row.structure_node_key not in node_key_by_id.values()
+                ):
+                    raise ValueError("semantic relationship structure FK/key mismatch")
+                if (
+                    relationship_row.structure_node_key is None
+                    and relationship_row.status != BookSemanticRelationshipStatus.UNRESOLVED.value
+                ):
+                    raise ValueError("resolved semantic relationship has no structure FK")
+                target = BookSemanticTarget(
+                    kind=BookSemanticTargetKind.STRUCTURE,
+                    stable_key=relationship_row.book_target_key,
+                )
+            elif relationship_row.book_target_kind == "content":
+                if relationship_row.book_target_key is None:
+                    raise ValueError("semantic relationship is missing its content target key")
+                if relationship_row.content_block_key is not None and (
+                    relationship_row.content_block_key != relationship_row.book_target_key
+                    or relationship_row.content_block_key not in content_key_by_id.values()
+                ):
+                    raise ValueError("semantic relationship content FK/key mismatch")
+                if (
+                    relationship_row.content_block_key is None
+                    and relationship_row.status != BookSemanticRelationshipStatus.UNRESOLVED.value
+                ):
+                    raise ValueError("resolved semantic relationship has no content FK")
+                target = BookSemanticTarget(
+                    kind=BookSemanticTargetKind.CONTENT,
+                    stable_key=relationship_row.book_target_key,
+                )
+            elif relationship_row.book_target_kind is None:
+                target = None
+            else:
+                raise ValueError("semantic relationship has an unknown Book target kind")
+
+            semantic_relationships.append(
+                BookSemanticRelationship(
+                    id=relationship_row.id,
+                    type=relationship_row.relationship_type,
+                    status=relationship_row.status,
+                    confidence=relationship_row.confidence,
+                    processing_run_id=relationship_row.processing_run_id,
+                    book_target=target,
+                    learning_unit_id=relationship_row.learning_unit_id,
+                    objective_text=relationship_row.objective_text,
+                    prerequisite_learning_unit_id=(
+                        relationship_row.prerequisite_learning_unit_id
+                    ),
+                    dependent_learning_unit_id=relationship_row.dependent_learning_unit_id,
+                    concept=concept_endpoint(
+                        relationship_row,
+                        relationship_row.concept_semantic_id,
+                        relationship_row.concept_storage_id,
+                        relationship_row.concept_version_digest,
+                    ),
+                    prerequisite_concept=concept_endpoint(
+                        relationship_row,
+                        relationship_row.prerequisite_concept_semantic_id,
+                        relationship_row.prerequisite_concept_storage_id,
+                        relationship_row.prerequisite_concept_version_digest,
+                    ),
+                    dependent_concept=concept_endpoint(
+                        relationship_row,
+                        relationship_row.dependent_concept_semantic_id,
+                        relationship_row.dependent_concept_storage_id,
+                        relationship_row.dependent_concept_version_digest,
+                    ),
+                    evidence=[
+                        BookSemanticRelationshipEvidence.model_validate(item)
+                        for item in relationship_row.evidence_json
+                    ],
+                    provenance=relationship_row.provenance_json or {},
+                    findings=relationship_row.findings_json or [],
+                )
+            )
+
+        if (
+            semantic_relationship_digest(semantic_relationships)
+            != row.semantic_relationship_digest
+            or semantic_relationship_binding_digest(semantic_relationships)
+            != row.semantic_relationship_binding_digest
+        ):
+            raise ValueError("persisted semantic relationship digest verification failed")
+
         created_at = row.created_at
         if created_at.tzinfo is None:
             created_at = created_at.replace(tzinfo=UTC)
@@ -594,6 +821,9 @@ class BookRepository:
             content_transformation_version=row.content_transformation_version,
             configuration_digest=row.configuration_digest,
             learning_unit_mapping_digest=row.learning_unit_mapping_digest,
+            semantic_relationship_digest=row.semantic_relationship_digest,
+            semantic_relationship_binding_digest=row.semantic_relationship_binding_digest,
+            semantic_relationship_version=row.semantic_relationship_version,
             eligible_learning_unit_ids=[
                 UUID(value) for value in row.eligible_learning_unit_ids_json
             ],
@@ -614,6 +844,7 @@ class BookRepository:
             structural_candidates=candidates,
             source_dispositions=dispositions,
             learning_unit_mappings=mappings,
+            semantic_relationships=semantic_relationships,
         )
 
     @staticmethod
@@ -754,6 +985,203 @@ class BookRepository:
             candidate_alternatives_json=[str(value) for value in mapping.candidate_alternatives],
             findings_json=[item.model_dump(mode="json") for item in mapping.findings],
         )
+
+    async def _semantic_relationship_rows(
+        self,
+        revision: BookRevision,
+        *,
+        source_document_id: UUID,
+        structure_ids: dict[str, UUID],
+        content_ids: dict[str, UUID],
+    ) -> list[BookSemanticRelationshipRow]:
+        relationships = revision.semantic_relationships
+        if not relationships:
+            return []
+
+        run_ids = {item.processing_run_id for item in relationships}
+        if None in run_ids or len(run_ids) != 1:
+            raise ValueError("persisted semantic relationships require one exact ProcessingRun")
+        processing_run_id = next(iter(run_ids))
+        run = await self._session.get(DocumentProcessingRunRow, processing_run_id)
+        if run is None or run.document_id != source_document_id:
+            raise ValueError("semantic relationships require a same-document ProcessingRun")
+
+        concept_storage_ids = {
+            endpoint.storage_id
+            for relationship in relationships
+            for endpoint in (
+                relationship.concept,
+                relationship.prerequisite_concept,
+                relationship.dependent_concept,
+            )
+            if endpoint is not None and endpoint.storage_id is not None
+        }
+        concept_rows: dict[UUID, ConceptRow] = {}
+        if concept_storage_ids:
+            result = await self._session.execute(
+                select(ConceptRow).where(ConceptRow.id.in_(concept_storage_ids))
+            )
+            concept_rows = {row.id: row for row in result.scalars().all()}
+
+        unit_identity_ids = {
+            unit_id
+            for relationship in relationships
+            for unit_id in (
+                relationship.learning_unit_id,
+                relationship.prerequisite_learning_unit_id,
+                relationship.dependent_learning_unit_id,
+            )
+            if unit_id is not None
+        }
+        unit_identities: dict[UUID, UUID] = {}
+        if unit_identity_ids:
+            result = await self._session.execute(
+                select(LearningUnitIdentityRow).where(
+                    LearningUnitIdentityRow.id.in_(unit_identity_ids)
+                )
+            )
+            unit_identities = {
+                identity.id: identity.document_id for identity in result.scalars().all()
+            }
+
+        def verify_concept_endpoint(endpoint: BookConceptEndpoint | None) -> None:
+            if endpoint is None or endpoint.storage_id is None:
+                return
+            row = concept_rows.get(endpoint.storage_id)
+            if row is None:
+                raise ValueError("semantic relationship references a missing Concept storage row")
+            if (
+                row.document_id != source_document_id
+                or row.processing_run_id != processing_run_id
+                or row.semantic_id != endpoint.semantic_id
+                or concept_version_digest(ConceptRepository._to_concept(row))
+                != endpoint.version_digest
+            ):
+                raise ValueError(
+                    "semantic relationship Concept endpoint does not match its exact row/run version"
+                )
+
+        rows: list[BookSemanticRelationshipRow] = []
+        for relationship in relationships:
+            if relationship.processing_run_id != processing_run_id:
+                raise ValueError("all semantic relationships must belong to one ProcessingRun")
+            verify_concept_endpoint(relationship.concept)
+            verify_concept_endpoint(relationship.prerequisite_concept)
+            verify_concept_endpoint(relationship.dependent_concept)
+
+            def identity_binding(unit_id: UUID | None) -> UUID | None:
+                if unit_id is None:
+                    return None
+                identity_document_id = unit_identities.get(unit_id)
+                if identity_document_id == source_document_id:
+                    return unit_id
+                if relationship.status != BookSemanticRelationshipStatus.UNRESOLVED:
+                    raise ValueError(
+                        "resolved semantic relationship references a missing or foreign LearningUnit identity"
+                    )
+                return None
+
+            if relationship.book_target is None:
+                book_target_key = None
+                structure_node_key = None
+                content_block_key = None
+                book_target_kind = None
+            elif relationship.book_target.kind == BookSemanticTargetKind.STRUCTURE:
+                book_target_key = relationship.book_target.stable_key
+                structure_node_key = book_target_key if book_target_key in structure_ids else None
+                content_block_key = None
+                book_target_kind = "structure"
+                if structure_node_key is None and (
+                    relationship.status != BookSemanticRelationshipStatus.UNRESOLVED
+                ):
+                    raise ValueError("semantic relationship structure target is not in this revision")
+            else:
+                book_target_key = relationship.book_target.stable_key
+                structure_node_key = None
+                content_block_key = book_target_key if book_target_key in content_ids else None
+                book_target_kind = "content"
+                if content_block_key is None and (
+                    relationship.status != BookSemanticRelationshipStatus.UNRESOLVED
+                ):
+                    raise ValueError("semantic relationship content target is not in this revision")
+
+            rows.append(
+                BookSemanticRelationshipRow(
+                    id=relationship.id,
+                    book_revision_id=revision.id,
+                    book_id=revision.book_id,
+                    source_document_id=source_document_id,
+                    processing_run_id=processing_run_id,
+                    edge_key=semantic_relationship_edge_key(relationship),
+                    relationship_type=relationship.type.value,
+                    status=relationship.status.value,
+                    confidence=relationship.confidence,
+                    book_target_kind=book_target_kind,
+                    book_target_key=book_target_key,
+                    structure_node_key=structure_node_key,
+                    content_block_key=content_block_key,
+                    learning_unit_id=relationship.learning_unit_id,
+                    learning_unit_identity_id=identity_binding(relationship.learning_unit_id),
+                    objective_text=relationship.objective_text,
+                    prerequisite_learning_unit_id=relationship.prerequisite_learning_unit_id,
+                    prerequisite_learning_unit_identity_id=identity_binding(
+                        relationship.prerequisite_learning_unit_id
+                    ),
+                    dependent_learning_unit_id=relationship.dependent_learning_unit_id,
+                    dependent_learning_unit_identity_id=identity_binding(
+                        relationship.dependent_learning_unit_id
+                    ),
+                    concept_semantic_id=(
+                        relationship.concept.semantic_id
+                        if relationship.concept is not None
+                        else None
+                    ),
+                    concept_storage_id=(
+                        relationship.concept.storage_id
+                        if relationship.concept is not None
+                        else None
+                    ),
+                    concept_version_digest=(
+                        relationship.concept.version_digest
+                        if relationship.concept is not None
+                        else None
+                    ),
+                    prerequisite_concept_semantic_id=(
+                        relationship.prerequisite_concept.semantic_id
+                        if relationship.prerequisite_concept is not None
+                        else None
+                    ),
+                    prerequisite_concept_storage_id=(
+                        relationship.prerequisite_concept.storage_id
+                        if relationship.prerequisite_concept is not None
+                        else None
+                    ),
+                    prerequisite_concept_version_digest=(
+                        relationship.prerequisite_concept.version_digest
+                        if relationship.prerequisite_concept is not None
+                        else None
+                    ),
+                    dependent_concept_semantic_id=(
+                        relationship.dependent_concept.semantic_id
+                        if relationship.dependent_concept is not None
+                        else None
+                    ),
+                    dependent_concept_storage_id=(
+                        relationship.dependent_concept.storage_id
+                        if relationship.dependent_concept is not None
+                        else None
+                    ),
+                    dependent_concept_version_digest=(
+                        relationship.dependent_concept.version_digest
+                        if relationship.dependent_concept is not None
+                        else None
+                    ),
+                    evidence_json=[item.model_dump(mode="json") for item in relationship.evidence],
+                    provenance_json=relationship.provenance,
+                    findings_json=[item.model_dump(mode="json") for item in relationship.findings],
+                )
+            )
+        return rows
 
     # ------------------------------------------------------------------
     # Shelf associations

@@ -20,7 +20,9 @@ from learning_platform.models.concept import (
     ConceptCategory,
     ConceptMap,
     ConceptRelationship,
+    ConceptVersionBinding,
     RelationType,
+    concept_version_digest,
 )
 
 
@@ -187,6 +189,31 @@ class ConceptRepository(BaseRepository[ConceptRow]):
     async def find_by_run(self, document_id: UUID, processing_run_id: UUID) -> ConceptMap:
         """Load concepts and relationships belonging to one processing run."""
         return await self._find_for_run(document_id, processing_run_id)
+
+    async def find_by_run_with_version_bindings(
+        self, document_id: UUID, processing_run_id: UUID
+    ) -> tuple[ConceptMap, dict[UUID, ConceptVersionBinding]]:
+        """Load a run's semantic Concepts and exact immutable storage-row bindings."""
+        concept_map = await self._find_for_run(document_id, processing_run_id)
+        result = await self._session.execute(
+            select(ConceptRow).where(
+                ConceptRow.document_id == document_id,
+                ConceptRow.processing_run_id == processing_run_id,
+            )
+        )
+        bindings: dict[UUID, ConceptVersionBinding] = {}
+        for row in result.scalars().all():
+            concept = self._to_concept(row)
+            binding = ConceptVersionBinding(
+                semantic_id=concept.id,
+                storage_id=row.id,
+                processing_run_id=processing_run_id,
+                version_digest=concept_version_digest(concept),
+            )
+            if binding.semantic_id in bindings:
+                raise ValueError("a ProcessingRun contains duplicate Concept semantic identities")
+            bindings[binding.semantic_id] = binding
+        return concept_map, bindings
 
     async def _current_run_id(self, document_id: UUID) -> UUID | None:
         result = await self._session.execute(

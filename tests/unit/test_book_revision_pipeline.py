@@ -505,6 +505,9 @@ async def test_book_pipeline_assembles_exact_processing_run_with_next_revision(
     )
     unit_repo = Mock()
     unit_repo.find_by_run = AsyncMock(return_value=[unit])
+    concept_map = SimpleNamespace(concepts=[], relationships=[])
+    concept_repo = Mock()
+    concept_repo.find_by_run_with_version_bindings = AsyncMock(return_value=(concept_map, {}))
     assembler = Mock()
     assembler.assemble.return_value = revision
     validator = AsyncMock(return_value=assessment)
@@ -513,6 +516,7 @@ async def test_book_pipeline_assembles_exact_processing_run_with_next_revision(
     monkeypatch.setattr(book_pipeline, "DocumentRepository", lambda _session: document_repo)
     monkeypatch.setattr(book_pipeline, "DocumentImageRepository", lambda _session: image_repo)
     monkeypatch.setattr(book_pipeline, "LearningUnitRepository", lambda _session: unit_repo)
+    monkeypatch.setattr(book_pipeline, "ConceptRepository", lambda _session: concept_repo)
     monkeypatch.setattr(
         "learning_platform.infrastructure.persistence.repositories.processing_run.ProcessingRunRepository",
         lambda _session: run_repo,
@@ -536,6 +540,9 @@ async def test_book_pipeline_assembles_exact_processing_run_with_next_revision(
         revision_number=3,
         verified_asset_source_node_ids=set(),
         source_snapshot_id=snapshot.id,
+        concept_map=concept_map,
+        concept_version_bindings={},
+        processing_run_id=processing_run_id,
     )
     validator.assert_awaited_once_with(
         session,
