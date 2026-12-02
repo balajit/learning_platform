@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from uuid import UUID
+from uuid import NAMESPACE_URL, UUID, uuid5
 
 from pydantic import TypeAdapter
 from sqlalchemy import delete, select
@@ -17,6 +17,10 @@ from learning_platform.infrastructure.persistence.models.learning_unit import (
     LearningUnitNodeRow,
     LearningUnitPrerequisiteRow,
     LearningUnitRow,
+)
+from learning_platform.infrastructure.persistence.models.objective import (
+    LearningObjectiveRow,
+    LearningUnitObjectiveRow,
 )
 from learning_platform.infrastructure.persistence.repositories.base import BaseRepository
 from learning_platform.models.learning_unit import (
@@ -96,7 +100,42 @@ class LearningUnitRepository(BaseRepository[LearningUnitRow]):
         revision_id = await self._revision_for_document(document_id)
         if revision_id is not None:
             await self._save_associations(units, revision_id)
+            await self._save_objectives(units, revision_id)
         return [r.id for r in rows]
+
+    async def _save_objectives(self, units: list[LearningUnit], revision_id: UUID) -> None:
+        objective_rows: dict[UUID, LearningObjectiveRow] = {}
+        associations: list[LearningUnitObjectiveRow] = []
+        for unit in units:
+            seen_objectives: set[UUID] = set()
+            for statement in unit.learning_objectives:
+                normalized = statement.strip()
+                if not normalized:
+                    continue
+                objective_id = uuid5(NAMESPACE_URL, f"lp-objective:{revision_id}:{normalized}")
+                if objective_id in seen_objectives:
+                    continue
+                seen_objectives.add(objective_id)
+                objective_rows.setdefault(
+                    objective_id,
+                    LearningObjectiveRow(
+                        id=objective_id,
+                        revision_id=revision_id,
+                        statement=normalized,
+                        status="draft",
+                        origin="pipeline",
+                    ),
+                )
+                associations.append(
+                    LearningUnitObjectiveRow(
+                        unit_id=unit.id,
+                        objective_id=objective_id,
+                        display_order=len(seen_objectives) - 1,
+                    )
+                )
+        if objective_rows:
+            self._session.add_all(list(objective_rows.values()))
+            self._session.add_all(associations)
 
     async def _revision_for_document(self, document_id: UUID) -> UUID | None:
         document = await self._session.get(CanonicalDocumentRow, document_id)

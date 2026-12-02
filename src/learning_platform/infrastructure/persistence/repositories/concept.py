@@ -8,8 +8,14 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from learning_platform.infrastructure.persistence.models.concept import (
+    ConceptNodeRow,
     ConceptRelationshipRow,
     ConceptRow,
+    LearningUnitConceptRow,
+)
+from learning_platform.infrastructure.persistence.models.document import (
+    CanonicalDocumentRow,
+    DocumentRevisionRow,
 )
 from learning_platform.infrastructure.persistence.repositories.base import BaseRepository
 from learning_platform.models.concept import (
@@ -39,10 +45,46 @@ class ConceptRepository(BaseRepository[ConceptRow]):
             self._rel_repo._relationship_to_row(rel, document_id)
             for rel in concept_map.relationships
         ]
+        revision_id = await self._revision_for_document(document_id)
+        if revision_id is not None:
+            for concept in concept_map.concepts:
+                concept_rows[concept_map.concepts.index(concept)].revision_id = revision_id
+            for rel in relationship_rows:
+                rel.revision_id = revision_id
         if concept_rows:
             await self.save_all(concept_rows)
         if relationship_rows:
             await self._rel_repo.save_all(relationship_rows)
+        if revision_id is not None:
+            self._session.add_all(
+                [
+                    ConceptNodeRow(
+                        concept_id=concept.id,
+                        revision_id=revision_id,
+                        node_id=node_id,
+                    )
+                    for concept in concept_map.concepts
+                    for node_id in concept.source_node_ids
+                ]
+            )
+            self._session.add_all(
+                [
+                    LearningUnitConceptRow(unit_id=unit_id, concept_id=concept.id)
+                    for concept in concept_map.concepts
+                    for unit_id in concept.source_unit_ids
+                ]
+            )
+
+    async def _revision_for_document(self, document_id: UUID) -> UUID | None:
+        document = await self._session.get(CanonicalDocumentRow, document_id)
+        if document is not None and document.active_revision_id is not None:
+            return document.active_revision_id
+        return await self._session.scalar(
+            select(DocumentRevisionRow.id)
+            .where(DocumentRevisionRow.document_id == document_id)
+            .order_by(DocumentRevisionRow.revision_no.desc())
+            .limit(1)
+        )
 
     async def delete_map_by_document(self, document_id: UUID) -> None:
         """Delete all concepts and relationships for a document (replace-safe)."""
@@ -93,6 +135,7 @@ class ConceptRepository(BaseRepository[ConceptRow]):
             source_node_ids_json=[str(uid) for uid in concept.source_node_ids],
             source_unit_ids_json=[str(uid) for uid in concept.source_unit_ids],
             metadata_json=concept.metadata,
+            revision_id=None,
         )
 
 
@@ -116,6 +159,7 @@ class ConceptRelationshipRepository(BaseRepository[ConceptRelationshipRow]):
             relation_type=rel.relation_type.value,
             weight=rel.weight,
             metadata_json=rel.metadata,
+            revision_id=None,
         )
 
     async def _save_relationship(self, rel: ConceptRelationship, document_id: UUID) -> UUID:

@@ -18,6 +18,7 @@ from learning_platform.infrastructure.persistence.models.course import CourseRow
 from learning_platform.infrastructure.persistence.models.document import (
     CanonicalDocumentRow,
 )
+from learning_platform.infrastructure.persistence.models.objective import LearningObjectiveRow
 from learning_platform.infrastructure.persistence.models.sequence import (
     CheckpointRow,
     LessonRow,
@@ -614,6 +615,21 @@ class TestReviewerRunRepositories:
 
 
 class TestLearningUnitRepository:
+    async def test_objective_strings_get_stable_revision_scoped_ids(
+        self, session: AsyncSession
+    ) -> None:
+        doc_id = _make_doc_id()
+        await DocumentRepository(session).save_document(_make_document(doc_id), doc_id=doc_id)
+        unit = _make_unit(doc_id, learning_objectives=["Explain atoms", "Explain atoms"])
+
+        await LearningUnitRepository(session).save_all_units([unit], doc_id)
+        objectives = list((await session.scalars(select(LearningObjectiveRow))).all())
+
+        assert len(objectives) == 1
+        assert objectives[0].statement == "Explain atoms"
+        assert objectives[0].status == "draft"
+        assert objectives[0].origin == "pipeline"
+
     async def test_save_and_find(self, session: AsyncSession) -> None:
         doc_id = _make_doc_id()
         unit = _make_unit(doc_id, title="Hello Unit")

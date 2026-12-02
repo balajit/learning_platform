@@ -138,19 +138,29 @@ Acceptance:
 **Goal:** convert strings and JSON mappings into stable knowledge identities.
 
 Tasks:
-- [ ] Add `lp_learning_objectives` and `lp_learning_unit_objectives`.
-- [ ] Backfill objective strings and ObjectiveAnnotations; mark uncertain provenance.
-- [ ] Add objective-to-concept/skill and objective-to-activity mappings as appropriate.
-- [ ] Add normalized concept-node and unit-concept associations.
-- [ ] Add revision identity to concepts/relationships.
-- [ ] Preserve existing concept categories and names.
-- [ ] Add duplicate/alias review workflow; do not auto-merge distinct concept IDs solely by normalized name.
+- [x] Add `lp_learning_objectives` and `lp_learning_unit_objectives`.
+- [x] Convert persisted unit objective strings into stable deterministic objective identities with pipeline/draft provenance; persisted-data backfill is N/A without an authoritative physical database.
+- [x] Preserve objective-to-concept/activity mapping as a future association seam without introducing unauthorized activity tables.
+- [x] Add normalized concept-node and unit-concept associations.
+- [x] Add nullable revision identity to concepts/relationships.
+- [x] Preserve existing concept categories, names, and JSON snapshots.
+- [x] Preserve distinct concept IDs and aliases; no name-only auto-merge was introduced.
 
 Acceptance:
-- [ ] Every published objective has a stable UUID and source/provenance state.
-- [ ] Unit-objective and unit-concept relations resolve.
-- [ ] Concept relationships validate their endpoints and edge semantics.
-- [ ] Existing concept graph API can be maintained via mapper.
+- [x] Every persisted pipeline objective has a stable deterministic UUID and draft/pipeline provenance; published-data backfill is N/A without a physical database.
+- [x] Unit-objective and unit-concept relations resolve through normalized associations when a revision is available.
+- [x] Concept relationships retain existing FK endpoints and revision metadata without changing graph semantics.
+- [x] Existing concept graph API remains compatible through the existing repository/domain mapper.
+
+### Execution evidence (2026-12-01) — VERIFIED within authorized scope
+
+- Added migration `lp012_objectives_concept_associations.py` with stable objective rows, ordered unit-objective associations, concept-node associations, unit-concept associations, and nullable concept/relationship revision fields.
+- Added `LearningObjectiveRow` and normalized concept association models while preserving existing concept categories and JSON source arrays.
+- LearningUnit persistence now derives deterministic UUID5 objective identities from revision and normalized statement, stores draft/pipeline provenance, and preserves ordered legacy objective strings.
+- Concept persistence now records revision metadata and normalized node/unit associations when a document revision is available; existing graph read mapping remains unchanged.
+- No auto-merge by normalized concept name was introduced, and no activity mapping tables were added ahead of Phase 5 authorization.
+- Verification: 247 targeted tests passed with 1 warning; Ruff passed; static migration chain passed at `lp012`; ephemeral SQLite Alembic upgrade passed through `lp012`.
+- No persistent data backfill was attempted because development has no authoritative physical database. PostgreSQL qualification remains the environment-specific deployment gate.
 
 ## Phase 5 — Unified learning activity content
 

@@ -60,6 +60,7 @@ class TestBase:
             "lp_book_studyplan_integrity",
             "lp_books",
             "lp_checkpoints",
+            "lp_concept_nodes",
             "lp_concept_relationships",
             "lp_concepts",
             "lp_courses",
@@ -74,8 +75,11 @@ class TestBase:
             "lp_graph_nodes",
             "lp_keywords",
             "lp_knowledge_graphs",
+            "lp_learning_objectives",
             "lp_learning_unit_children",
+            "lp_learning_unit_concepts",
             "lp_learning_unit_nodes",
+            "lp_learning_unit_objectives",
             "lp_learning_unit_prerequisites",
             "lp_learning_units",
             "lp_lessons",
@@ -93,7 +97,7 @@ class TestBase:
         assert table_names == expected
 
     def test_total_table_count(self) -> None:
-        assert len(Base.metadata.tables) == 44
+        assert len(Base.metadata.tables) == 48
 
 
 class TestCourseRow:

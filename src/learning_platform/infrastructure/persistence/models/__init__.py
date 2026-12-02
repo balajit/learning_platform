@@ -29,8 +29,10 @@ from learning_platform.infrastructure.persistence.models.book_studyplan_integrit
     BookStudyPlanIntegrityRow,
 )
 from learning_platform.infrastructure.persistence.models.concept import (
+    ConceptNodeRow,
     ConceptRelationshipRow,
     ConceptRow,
+    LearningUnitConceptRow,
 )
 from learning_platform.infrastructure.persistence.models.course import CourseRow
 from learning_platform.infrastructure.persistence.models.document import (
@@ -55,6 +57,10 @@ from learning_platform.infrastructure.persistence.models.learning_unit import (
     LearningUnitNodeRow,
     LearningUnitPrerequisiteRow,
     LearningUnitRow,
+)
+from learning_platform.infrastructure.persistence.models.objective import (
+    LearningObjectiveRow,
+    LearningUnitObjectiveRow,
 )
 from learning_platform.infrastructure.persistence.models.pipeline_log import PipelineLogRow
 from learning_platform.infrastructure.persistence.models.reviewer_run import (
@@ -93,6 +99,8 @@ __all__ = [
     "DocumentImageRow",
     "ConceptRelationshipRow",
     "ConceptRow",
+    "ConceptNodeRow",
+    "LearningUnitConceptRow",
     "CourseRow",
     "DocumentPageRow",
     "DocumentProcessRow",
@@ -105,6 +113,8 @@ __all__ = [
     "LearningUnitChildRow",
     "LearningUnitNodeRow",
     "LearningUnitPrerequisiteRow",
+    "LearningObjectiveRow",
+    "LearningUnitObjectiveRow",
     "LessonRow",
     "MilestoneRow",
     "PipelineLogRow",
