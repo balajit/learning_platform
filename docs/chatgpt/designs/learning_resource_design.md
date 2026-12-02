@@ -576,7 +576,7 @@ The database enforces vocabulary shape, same-revision supersession, and basic in
 
 ### 5.6 lp_learning_resource_book_projection
 
-This table records a successful projection, not an attempt. It must prove that the BookRevision, BookProcess, and ResourceRevision all refer to the same source document and processing run.
+This table records a successful projection, not an attempt. It must prove that the BookRevision, BookProcess, and ResourceRevision all refer to the same source document and processing run. **Migration ordering:** create this table only after applying the lp_book_process extension in §5.7, because its composite FK targets the unique key added there. Section order is conceptual, not executable migration order.
 
 ~~~sql
 CREATE TABLE lp_learning_resource_book_projection (
@@ -1365,17 +1365,17 @@ Proposed migration filename:
 
 Resolve the directory from the actual Alembic configuration first. Repository notes mention root alembic/, but the exact path was not confirmed at this branch reference. Do not create another migration tree.
 
-Migration operations:
+Migration operations (execute in this dependency order):
 
 1. Add subject and level to lp_courses.
 2. Add unique (id, owner_sub) to lp_documents.
-3. Create lp_learning_resource.
-4. Create lp_resource_revision.
+3. Create lp_learning_resource, including unique (id, document_id).
+4. Create lp_resource_revision, including unique (id, document_id, processing_run_id).
 5. Create lp_course_learning_resource.
-6. Create lp_resource_classification_assertion.
-7. Create lp_learning_resource_book_projection.
-8. Add nullable resource authorization columns to lp_book_process.
-9. Add all FKs, checks, unique constraints, and indexes.
+6. Create lp_resource_classification_assertion, including unique (id, resource_revision_id).
+7. Extend lp_book_process with resource authorization columns, its composite unique key, and its composite FKs/checks.
+8. Create lp_learning_resource_book_projection last, after every referenced composite unique key exists.
+9. Add the remaining indexes and validate the complete FK graph.
 
 **No inferred backfill.** Do not automatically create LearningResources for every existing lp_documents row. Existing docs may lack owner_sub; titles do not prove resource identity; BookShelf/document membership is not CourseLearningResource; existing Book presence does not prove accepted BOOK classification; roles cannot be inferred reliably. Existing documents remain legacy until explicitly registered or separately approved deterministic backfill.
 
