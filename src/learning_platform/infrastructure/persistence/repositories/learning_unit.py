@@ -5,10 +5,19 @@ from __future__ import annotations
 from uuid import UUID
 
 from pydantic import TypeAdapter
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from learning_platform.infrastructure.persistence.models.learning_unit import LearningUnitRow
+from learning_platform.infrastructure.persistence.models.document import (
+    CanonicalDocumentRow,
+    DocumentRevisionRow,
+)
+from learning_platform.infrastructure.persistence.models.learning_unit import (
+    LearningUnitChildRow,
+    LearningUnitNodeRow,
+    LearningUnitPrerequisiteRow,
+    LearningUnitRow,
+)
 from learning_platform.infrastructure.persistence.repositories.base import BaseRepository
 from learning_platform.models.learning_unit import (
     Difficulty,
@@ -57,6 +66,7 @@ class LearningUnitRepository(BaseRepository[LearningUnitRow]):
 
     async def save_all_units(self, units: list[LearningUnit], document_id: UUID) -> list[UUID]:
         """Bulk persist learning units."""
+        self._validate_graph(units)
         rows = [
             LearningUnitRow(
                 id=u.id,
@@ -83,7 +93,94 @@ class LearningUnitRepository(BaseRepository[LearningUnitRow]):
             for u in units
         ]
         await self.save_all(rows)
+        revision_id = await self._revision_for_document(document_id)
+        if revision_id is not None:
+            await self._save_associations(units, revision_id)
         return [r.id for r in rows]
+
+    async def _revision_for_document(self, document_id: UUID) -> UUID | None:
+        document = await self._session.get(CanonicalDocumentRow, document_id)
+        if document is not None and document.active_revision_id is not None:
+            return document.active_revision_id
+        return await self._session.scalar(
+            select(DocumentRevisionRow.id)
+            .where(DocumentRevisionRow.document_id == document_id)
+            .order_by(DocumentRevisionRow.revision_no.desc())
+            .limit(1)
+        )
+
+    async def _save_associations(
+        self, units: list[LearningUnit], revision_id: UUID
+    ) -> None:
+        unit_ids = [unit.id for unit in units]
+        await self._session.execute(
+            delete(LearningUnitChildRow).where(LearningUnitChildRow.parent_unit_id.in_(unit_ids))
+        )
+        await self._session.execute(
+            delete(LearningUnitNodeRow).where(LearningUnitNodeRow.unit_id.in_(unit_ids))
+        )
+        await self._session.execute(
+            delete(LearningUnitPrerequisiteRow).where(LearningUnitPrerequisiteRow.unit_id.in_(unit_ids))
+        )
+        unit_set = set(unit_ids)
+        children: list[LearningUnitChildRow] = []
+        nodes: list[LearningUnitNodeRow] = []
+        prerequisites: list[LearningUnitPrerequisiteRow] = []
+        for unit in units:
+            for order, child_id in enumerate(unit.children_ids):
+                if child_id in unit_set:
+                    children.append(
+                        LearningUnitChildRow(
+                            parent_unit_id=unit.id, child_unit_id=child_id, display_order=order
+                        )
+                    )
+            for order, node_id in enumerate(unit.source_node_ids):
+                nodes.append(
+                    LearningUnitNodeRow(
+                        unit_id=unit.id,
+                        revision_id=revision_id,
+                        node_id=node_id,
+                        display_order=order,
+                    )
+                )
+            for prerequisite_id in unit.prerequisite_ids:
+                if prerequisite_id in unit_set:
+                    prerequisites.append(
+                        LearningUnitPrerequisiteRow(
+                            unit_id=unit.id, prerequisite_unit_id=prerequisite_id
+                        )
+                    )
+        self._session.add_all([*children, *nodes, *prerequisites])
+
+    @staticmethod
+    def _validate_graph(units: list[LearningUnit]) -> None:
+        by_id = {unit.id: unit for unit in units}
+        for unit in units:
+            if unit.parent_id == unit.id:
+                raise ValueError("LearningUnit cannot parent itself")
+            if unit.parent_id is not None and unit.parent_id not in by_id:
+                raise ValueError("LearningUnit parent must belong to the same document revision")
+            if any(child_id == unit.id for child_id in unit.children_ids):
+                raise ValueError("LearningUnit cannot contain itself")
+            if any(prerequisite_id == unit.id for prerequisite_id in unit.prerequisite_ids):
+                raise ValueError("LearningUnit cannot require itself")
+        adjacency = {unit.id: set(unit.prerequisite_ids) & by_id.keys() for unit in units}
+        visiting: set[UUID] = set()
+        visited: set[UUID] = set()
+
+        def visit(unit_id: UUID) -> None:
+            if unit_id in visiting:
+                raise ValueError("LearningUnit prerequisite graph contains a cycle")
+            if unit_id in visited:
+                return
+            visiting.add(unit_id)
+            for prerequisite_id in adjacency[unit_id]:
+                visit(prerequisite_id)
+            visiting.remove(unit_id)
+            visited.add(unit_id)
+
+        for unit_id in adjacency:
+            visit(unit_id)
 
     async def find_by_document(self, document_id: UUID) -> list[LearningUnit]:
         """Return all learning units for a given document."""

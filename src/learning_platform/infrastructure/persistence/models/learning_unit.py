@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import ForeignKey, String, Text
+from sqlalchemy import ForeignKey, ForeignKeyConstraint, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from learning_platform.infrastructure.persistence.models.base import Base, JsonType
@@ -18,6 +18,9 @@ class LearningUnitRow(Base):
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     document_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("lp_documents.id", ondelete="CASCADE"), index=True
+    )
+    revision_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("lp_document_revisions.id", ondelete="SET NULL"), nullable=True, index=True
     )
     unit_type: Mapped[str] = mapped_column(String(32))
     title: Mapped[str] = mapped_column(String(512), default="")
@@ -64,3 +67,54 @@ class LearningUnitRow(Base):
     metadata_json: Mapped[dict[str, object] | None] = mapped_column(
         JsonType, name="metadata", nullable=True
     )
+
+
+class LearningUnitChildRow(Base):
+    """Ordered, normalized parent-child membership."""
+
+    __tablename__ = "lp_learning_unit_children"
+    __table_args__ = (UniqueConstraint("parent_unit_id", "display_order", name="uq_lp_unit_child_order"),)
+
+    parent_unit_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("lp_learning_units.id", ondelete="CASCADE"), primary_key=True
+    )
+    child_unit_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("lp_learning_units.id", ondelete="CASCADE"), primary_key=True
+    )
+    display_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+
+class LearningUnitNodeRow(Base):
+    """Normalized source-node references scoped to a document revision."""
+
+    __tablename__ = "lp_learning_unit_nodes"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["revision_id", "node_id"],
+            ["lp_document_nodes.revision_id", "lp_document_nodes.node_id"],
+            ondelete="CASCADE",
+        ),
+    )
+
+    unit_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("lp_learning_units.id", ondelete="CASCADE"), primary_key=True
+    )
+    revision_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    node_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    reference_role: Mapped[str] = mapped_column(String(32), primary_key=True, default="primary")
+    display_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+
+class LearningUnitPrerequisiteRow(Base):
+    """Normalized directed prerequisite edge between learning units."""
+
+    __tablename__ = "lp_learning_unit_prerequisites"
+
+    unit_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("lp_learning_units.id", ondelete="CASCADE"), primary_key=True
+    )
+    prerequisite_unit_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("lp_learning_units.id", ondelete="CASCADE"), primary_key=True
+    )
+    relationship_type: Mapped[str] = mapped_column(String(32), nullable=False, default="required")
+    weight: Mapped[float] = mapped_column(nullable=False, default=1.0)

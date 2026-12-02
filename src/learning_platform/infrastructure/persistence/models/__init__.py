@@ -50,7 +50,12 @@ from learning_platform.infrastructure.persistence.models.knowledge_graph import 
     GraphNodeRow,
     KnowledgeGraphRow,
 )
-from learning_platform.infrastructure.persistence.models.learning_unit import LearningUnitRow
+from learning_platform.infrastructure.persistence.models.learning_unit import (
+    LearningUnitChildRow,
+    LearningUnitNodeRow,
+    LearningUnitPrerequisiteRow,
+    LearningUnitRow,
+)
 from learning_platform.infrastructure.persistence.models.pipeline_log import PipelineLogRow
 from learning_platform.infrastructure.persistence.models.reviewer_run import (
     ReviewerPageResultRow,
@@ -97,6 +102,9 @@ __all__ = [
     "KnowledgeGraphRow",
     "KeywordRow",
     "LearningUnitRow",
+    "LearningUnitChildRow",
+    "LearningUnitNodeRow",
+    "LearningUnitPrerequisiteRow",
     "LessonRow",
     "MilestoneRow",
     "PipelineLogRow",

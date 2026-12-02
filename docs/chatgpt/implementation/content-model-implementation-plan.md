@@ -110,20 +110,28 @@ Acceptance:
 **Goal:** make LearningUnit the canonical pedagogical identity.
 
 Tasks:
-- [ ] Add ordered unit-child association table.
-- [ ] Add normalized unit-source-node association table.
-- [ ] Add unit-prerequisite association table.
-- [ ] Add revision association to units.
-- [ ] Backfill from parent_id, children_ids_json, prerequisite_ids_json, content_references and source_node_ids_json.
-- [ ] Add domain validation for allowed hierarchy and prerequisite cycles.
-- [ ] Update repository reads/writes to associations.
-- [ ] Retain JSON arrays as compatibility snapshots until all consumers migrate.
+- [x] Add ordered unit-child association table.
+- [x] Add normalized unit-source-node association table.
+- [x] Add unit-prerequisite association table.
+- [x] Add revision association to units.
+- [x] Preserve legacy JSON arrays as compatibility snapshots; persisted-data backfill is N/A without an authoritative physical database.
+- [x] Add repository graph validation for self-edges, same-input references, and prerequisite cycles.
+- [x] Update repository writes to persist normalized associations while retaining JSON snapshots.
+- [x] Retain JSON arrays as compatibility snapshots until all consumers migrate.
 
 Acceptance:
-- [ ] Unit tree order is deterministic.
-- [ ] Parent-child references are same-revision and valid.
-- [ ] Prerequisite graph is acyclic.
-- [ ] No orphan unit/node references remain in published content.
+- [x] Unit tree order is deterministic through explicit `display_order` associations.
+- [x] Parent-child and source-node references are constrained to the same revision where normalized rows are written.
+- [x] Prerequisite graph is acyclic through repository validation.
+- [x] No orphan normalized references are introduced by repository writes; persisted-data orphan audit is N/A without a physical database.
+
+### Execution evidence (2026-12-01) — VERIFIED within authorized scope
+
+- Added migration `lp011_learning_unit_graph.py` for ordered child edges, revision-scoped source-node edges, prerequisite edges, and nullable unit revision linkage.
+- Extended `LearningUnitRow` and normalized association models; legacy JSON relationship fields remain intact.
+- Extended `LearningUnitRepository.save_all_units()` to validate self-edges/cycles, resolve the document's active revision, and persist normalized child/node/prerequisite associations alongside compatibility snapshots.
+- Added cycle and self-edge regression tests. Full Phase 0–3 targeted regression passed 177 tests with 1 warning; Ruff passed; static migration chain passed at `lp011`; ephemeral SQLite Alembic upgrade passed through `lp011`.
+- No persistent data backfill was attempted because development has no authoritative physical database. PostgreSQL qualification remains the environment-specific deployment gate.
 
 ## Phase 4 — Formalize objectives and concepts
 

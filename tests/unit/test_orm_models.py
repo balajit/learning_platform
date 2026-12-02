@@ -74,6 +74,9 @@ class TestBase:
             "lp_graph_nodes",
             "lp_keywords",
             "lp_knowledge_graphs",
+            "lp_learning_unit_children",
+            "lp_learning_unit_nodes",
+            "lp_learning_unit_prerequisites",
             "lp_learning_units",
             "lp_lessons",
             "lp_milestones",
@@ -90,7 +93,7 @@ class TestBase:
         assert table_names == expected
 
     def test_total_table_count(self) -> None:
-        assert len(Base.metadata.tables) == 41
+        assert len(Base.metadata.tables) == 44
 
 
 class TestCourseRow:
