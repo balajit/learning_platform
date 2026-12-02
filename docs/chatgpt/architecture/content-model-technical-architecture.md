@@ -629,3 +629,33 @@ The following are intentionally surfaced rather than silently assumed:
 7. Does LP need a public/student-safe content API directly, or will the main backend proxy all student-facing reads?
 
 Until confirmed, the implementation should use the conservative defaults in the requirements: one external course mapping per namespace, revision-scoped extraction artifacts, stable unit UUIDs within a revision, and the main backend as the student-facing orchestration boundary.
+
+
+## 12. Authoritative service-boundary clarification (2026-12-02)
+
+This section supersedes any earlier wording in this document that suggests LP stores, validates, or depends on identifiers owned by `master-it-backend`.
+
+**LP is an independent component. Its domain, schema, APIs, and runtime must not reference or depend on entities or identifiers owned by another application.** In particular:
+
+- No backend course IDs, user IDs, student IDs, tenant IDs, or other backend-owned identifiers in LP entities or tables.
+- No cross-service foreign keys, backend-specific external-ID mapping columns, or backend-specific domain concepts.
+- No requirement for LP to validate a JWT issued by `master-it-backend` or understand its claims. Authentication at an integration boundary must not introduce a backend dependency into LP's domain. Any future transport/security adapter must remain generic and independently replaceable.
+- LP owns and exposes its own UUID entities and stable content APIs. It knows only LP identities and content.
+- `master-it-backend` is the dependent application. It may store LP UUIDs as references, call LP APIs, and map its own learner/course context to LP content. That mapping and orchestration belong entirely to the backend.
+
+**Dependency direction:** `master-it-backend → LP`; never `LP → master-it-backend`.
+
+### Course identity
+
+An LP Course is a native LP content aggregate with an LP-generated UUID. Remove the proposed `external_system` / `external_course_id` mapping from LP's target model. The backend maintains any mapping between its course records and LP Course UUIDs.
+
+### Flashcards
+
+- LP owns reusable flashcard content/seeds as ordinary LP content, independent of any learner.
+- LP flashcard entities must not contain `student_id`, backend user references, FSRS scheduling fields, review history, or other learner state.
+- The backend owns student-created/personal flashcards, learner edits, assignment/deck state, FSRS scheduling, due dates and review history. It may copy or reference LP flashcard content using LP identifiers.
+- Do not remove the LP flashcard-content concept. Inspect the current runtime model and data before designing any migration from the legacy convenience table.
+
+### Integration contract
+
+The backend calls LP using LP resource identifiers and LP-defined API contracts. Backend-specific authorization, learner resolution, course mapping, progress and personalization are handled by the backend. LP must remain usable by another client without adopting backend-specific entities or claims.
