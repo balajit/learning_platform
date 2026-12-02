@@ -990,7 +990,6 @@ Services:
 - `tests/unit/test_learning_resource_service.py`
 - `tests/unit/test_course_access_policy.py`
 - `tests/unit/test_course_learning_resource_service.py`
-- `tests/unit/test_book_projection_authorization.py`
 - `tests/unit/test_learning_resource_ingestion_service.py`
 
 API:
@@ -1000,7 +999,6 @@ API:
 
 Integration:
 - `tests/integration/test_resource_revision_publication.py`
-- `tests/integration/test_learning_resource_book_projection.py`
 - `tests/integration/test_learning_resource_legacy_document_isolation.py`
 
 If repository conventions use different test directories, follow those conventions while retaining these test groups. Do not create duplicate packages just to match illustrative paths.
@@ -1101,14 +1099,11 @@ Read AGENTS.md and inspect:
 - `src/learning_platform/infrastructure/persistence/models/course.py`
 - `src/learning_platform/infrastructure/persistence/models/document.py`
 - `src/learning_platform/infrastructure/persistence/models/processing_run.py`
-- `src/learning_platform/infrastructure/persistence/models/book_process.py`
-- `src/learning_platform/infrastructure/persistence/models/book_revision.py`
 - `src/learning_platform/infrastructure/persistence/repositories/document.py`
 - `src/learning_platform/api/routes/courses.py`
 - `src/learning_platform/api/routes/documents_write.py`
 - `src/learning_platform/api/routes/documents_common.py`
 - `src/learning_platform/core/source_identity.py`
-- `src/learning_platform/pipeline/book_pipeline.py`
 - `src/learning_platform/api/app.py`
 - actual Alembic config/migrations
 - host Course ownership and JWT identity mapping
@@ -1121,7 +1116,6 @@ Stop and ask owner before schema implementation if Course source-of-truth, numer
 
 Update:
 - `src/learning_platform/infrastructure/persistence/models/course.py`
-- `src/learning_platform/infrastructure/persistence/models/book_process.py`
 - `src/learning_platform/infrastructure/persistence/models/document.py` only if needed for owner composite uniqueness
 - `src/learning_platform/infrastructure/persistence/models/__init__.py`
 
@@ -1169,7 +1163,7 @@ Update:
 
 ### Phase 6 — Verification
 
-Run focused domain, schema, repository, service, API, authorization, publication, and Book-policy tests; relevant document/processing/Book/poller regressions; applicable non-server suite; isolated PostgreSQL migration and server tests. Record exact commands, counts, skipped/xfail, environment, migration revision, and commit SHA. Collected-only tests are not passing evidence.
+Run focused Learning Resource domain, schema, repository, service, API, authorization, and source-publication tests; relevant document/processing regressions; applicable non-server suite; and isolated PostgreSQL migration/server tests. Record exact commands, counts, skipped/xfail, environment, migration revision, and commit SHA. Collected-only tests are not passing evidence.
 
 ---
 
