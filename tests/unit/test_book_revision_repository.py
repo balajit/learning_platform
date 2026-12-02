@@ -424,6 +424,9 @@ async def test_all_supported_content_and_asset_relationships_round_trip(session_
     )
     nested_list.parent_id = list_block.id
     list_block.children = [nested_list]
+    flat_parent = node(ListBlock(items=[ListItem()]), 26)
+    flat_child = node(ListBlock(items=[ListItem()]), 27)
+    flat_child.parent_id = flat_parent.id
     form_child = node(TextItem(), 16)
     form = node(FormAreaBlock(display_hint="word_bank"), 15)
     form_child.parent_id = form.id
@@ -452,6 +455,9 @@ async def test_all_supported_content_and_asset_relationships_round_trip(session_
             "content": {"type": "future_widget", "payload": {"answer": 42}},
         }
     )
+    missing_reference_target, missing_link_target = uuid4(), uuid4()
+    dangling_reference = node(Reference(target_id=missing_reference_target), 24)
+    dangling_link = node(Link(link_type="internal", target_id=missing_link_target), 25)
     nodes = [
         paragraph,
         heading,
@@ -468,6 +474,8 @@ async def test_all_supported_content_and_asset_relationships_round_trip(session_
         prior_list,
         list_block,
         nested_list,
+        flat_parent,
+        flat_child,
         form,
         form_child,
         figure,
@@ -477,6 +485,8 @@ async def test_all_supported_content_and_asset_relationships_round_trip(session_
         unsupported_lined_fields,
         link,
         unknown_future,
+        dangling_reference,
+        dangling_link,
     ]
     document = CanonicalDocument(id=document_id, source="synthetic", title="Content round trip", nodes=nodes)
     source_snapshot_id = uuid4()
@@ -530,6 +540,18 @@ async def test_all_supported_content_and_asset_relationships_round_trip(session_
             "type": "future_widget",
             "payload": {"answer": 42},
         }
+        assert loaded_by_source[dangling_reference.id].payload.target_id == missing_reference_target
+        assert loaded_by_source[dangling_link.id].payload.target_id == missing_link_target
+        assert loaded.validation_report.status.value == "invalid"
+        dangling_target_findings = [
+            item
+            for item in loaded.validation_report.diagnostics
+            if item.code == "CONTENT_REFERENCE_TARGET_UNRESOLVED"
+        ]
+        assert {item.details["target_source_node_id"] for item in dangling_target_findings} == {
+            str(missing_reference_target),
+            str(missing_link_target),
+        }
         assert loaded_by_source[unsupported_metadata.id].payload.original_type == "metadata_block"
         assert loaded_by_source[unsupported_lined_fields.id].payload.original_type == "lined_field_group"
         assert (
@@ -543,6 +565,22 @@ async def test_all_supported_content_and_asset_relationships_round_trip(session_
             "nested",
             "continuation",
         }
+        assert [
+            (item.target_source_node_id, item.order)
+            for item in loaded_by_source[flat_parent.id].relationships
+        ] == [(flat_child.id, 0)]
+        from learning_platform.services.book_revision_readiness import (
+            validate_book_revision_readiness,
+        )
+
+        readiness = validate_book_revision_readiness(
+            loaded,
+            processing_run_id=uuid4(),
+            study_plan_version_id=uuid4(),
+            study_plan_unit_ids=[],
+            eligible_learning_unit_ids=[],
+        )
+        assert readiness.readiness.learning_readiness.value != "ready"
         assert loaded_by_source[figure.id].payload.asset.asset_id == loaded_by_source[
             repeated_figure.id
         ].payload.asset.asset_id

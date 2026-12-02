@@ -5,6 +5,8 @@ from __future__ import annotations
 from io import BytesIO
 from uuid import UUID, uuid4
 
+import pytest
+
 from learning_platform.models.book import (
     AssetReferenceStatus,
     BookCandidateDecision,
@@ -442,7 +444,13 @@ def test_semantic_payloads_keep_types_topology_math_forms_nested_lists_and_asset
             caption_text="Figure caption",
             caption_node_id=caption_node.id,
             image_base64=image_bytes,
-            metadata={"embedded": {"asset_url": "https://untrusted.invalid/image.png"}},
+            metadata={
+                "embedded": {
+                    "ASSET_URL": "https://untrusted.invalid/image.png",
+                    "IMAGE_BASE64": "binary bytes",
+                    "description": "retain image note",
+                }
+            },
         ),
         seq=15,
     )
@@ -473,6 +481,8 @@ def test_semantic_payloads_keep_types_topology_math_forms_nested_lists_and_asset
         ),
         seq=25,
     )
+    nonfigure_reference = _node(Reference(target_id=paragraph.id), seq=26)
+    null_reference = _node(Link(link_type="internal"), seq=27)
     nodes = [
         exercise,
         question,
@@ -499,6 +509,8 @@ def test_semantic_payloads_keep_types_topology_math_forms_nested_lists_and_asset
         code,
         worked_example,
         link,
+        nonfigure_reference,
+        null_reference,
     ]
 
     snapshot_id = uuid4()
@@ -552,7 +564,6 @@ def test_semantic_payloads_keep_types_topology_math_forms_nested_lists_and_asset
     assert payloads[form_child.id].type == "text_item"
     figure_payload = payloads[figure.id]
     assert isinstance(figure_payload, BookFigureContent)
-    assert figure_payload.asset.storage_key == ""
     assert figure_payload.asset.source_node_id == figure.id
     assert figure_payload.asset.asset_id.startswith("sha256:")
     assert figure_payload.asset.content_sha256 == figure_payload.asset.asset_id.removeprefix(
@@ -561,6 +572,7 @@ def test_semantic_payloads_keep_types_topology_math_forms_nested_lists_and_asset
     assert figure_payload.asset.source_snapshot_id == snapshot_id
     assert figure_payload.asset.status == AssetReferenceStatus.AVAILABLE
     assert "image_base64" not in repr(figure_payload.model_dump(mode="json"))
+    assert "storage_key" not in figure_payload.model_dump(mode="json")
     assert "asset://figure-1" not in repr(figure_payload.model_dump(mode="json"))
     assert "untrusted.invalid" not in repr(figure_payload.model_dump(mode="json"))
     caption_relation = next(
@@ -571,6 +583,8 @@ def test_semantic_payloads_keep_types_topology_math_forms_nested_lists_and_asset
     assert caption_relation.target_content_block_key == block_by_source[caption_node.id].stable_key
     assert block_by_source[reference.id].relationships[0].relation.value == "figure_reference"
     assert block_by_source[link.id].relationships[0].relation.value == "figure_reference"
+    assert block_by_source[nonfigure_reference.id].relationships == []
+    assert block_by_source[null_reference.id].relationships == []
     repeated_payload = payloads[repeated_figure.id]
     assert repeated_payload.asset.asset_id == figure_payload.asset.asset_id
     assert repeated_payload.asset.source_node_id == repeated_figure.id
@@ -578,7 +592,7 @@ def test_semantic_payloads_keep_types_topology_math_forms_nested_lists_and_asset
     missing_payload = payloads[missing_figure.id]
     assert external_payload.asset.asset_id == f"source-node:{external_figure.id}"
     assert external_payload.asset.status == AssetReferenceStatus.UNVERIFIED
-    assert external_payload.asset.storage_key == ""
+    assert "storage_key" not in external_payload.model_dump(mode="json")
     assert missing_payload.asset.asset_id == f"source-node:{missing_figure.id}"
     assert missing_payload.asset.status == AssetReferenceStatus.MISSING
     assert payloads[corrupt_figure.id].asset.status == AssetReferenceStatus.CORRUPT
@@ -596,8 +610,12 @@ def test_missing_caption_and_list_continuation_targets_are_reported_unresolved()
     continuing_list = _node(
         ListBlock(continues_from_node_id=missing_target), seq=1
     )
+    dangling_reference = _node(Reference(target_id=missing_target), seq=2)
+    dangling_link = _node(Link(link_type="internal", target_id=missing_target), seq=3)
 
-    revision = BookAssembler().assemble([], _document([figure, continuing_list]))
+    revision = BookAssembler().assemble(
+        [], _document([figure, continuing_list, dangling_reference, dangling_link])
+    )
     relationships = [
         relationship
         for block in revision.content_blocks
@@ -611,6 +629,27 @@ def test_missing_caption_and_list_continuation_targets_are_reported_unresolved()
     assert [item.code for item in revision.validation_report.diagnostics].count(
         "CONTENT_RELATIONSHIP_UNRESOLVED"
     ) == 2
+    assert [item.code for item in revision.validation_report.diagnostics].count(
+        "CONTENT_REFERENCE_TARGET_UNRESOLVED"
+    ) == 2
+    from learning_platform.services.book_revision_readiness import (
+        validate_book_revision_readiness,
+    )
+
+    assessment = validate_book_revision_readiness(
+        revision,
+        processing_run_id=uuid4(),
+        study_plan_version_id=uuid4(),
+        study_plan_unit_ids=[],
+        eligible_learning_unit_ids=[],
+    )
+    reference_blocking_findings = [
+        diagnostic.details.get("diagnostic_code")
+        for diagnostic in assessment.readiness.diagnostics
+        if diagnostic.code == "VALIDATION_REPORT_HAS_ERRORS"
+    ]
+    assert reference_blocking_findings.count("CONTENT_REFERENCE_TARGET_UNRESOLVED") == 2
+    assert assessment.readiness.learning_readiness.value != "ready"
 
 
 def test_asset_identity_is_content_addressed_and_readiness_state_affects_fingerprint() -> None:
@@ -642,6 +681,95 @@ def test_asset_identity_is_content_addressed_and_readiness_state_affects_fingerp
     assert first.revision_fingerprint == same_asset_new_snapshot.revision_fingerprint
     assert unverified_asset.status == AssetReferenceStatus.UNVERIFIED
     assert unverified.revision_fingerprint != first.revision_fingerprint
+
+
+def test_parent_id_only_and_hybrid_hierarchies_produce_deterministic_nested_edges() -> None:
+    flat_parent = _node(ListBlock(items=[ListItem(text=_styled("parent"))]), seq=0)
+    flat_first = _node(ListBlock(items=[ListItem(text=_styled("first"))]), seq=1)
+    flat_second = _node(TextItem(text=_styled("second")), seq=2)
+    flat_first.parent_id = flat_parent.id
+    flat_second.parent_id = flat_parent.id
+    flat_document = _document([flat_parent, flat_first, flat_second])
+
+    flat_revision = BookAssembler().assemble([], flat_document)
+    flat_parent_block = next(
+        block for block in flat_revision.content_blocks if flat_parent.id in block.source_node_ids
+    )
+    assert [item.target_source_node_id for item in flat_parent_block.relationships] == [
+        flat_first.id,
+        flat_second.id,
+    ]
+    assert [item.order for item in flat_parent_block.relationships] == [0, 1]
+    assert flat_parent.children == []
+
+    nested_parent = _node(
+        ListBlock(items=[ListItem(text=_styled("parent"))]), seq=0, node_id=flat_parent.id
+    )
+    nested_first = _node(ListBlock(items=[ListItem(text=_styled("first"))]), seq=1, node_id=flat_first.id)
+    nested_second = _node(TextItem(text=_styled("second")), seq=2, node_id=flat_second.id)
+    nested_parent.children = [nested_first, nested_second]
+    nested_revision = BookAssembler().assemble([], _document([nested_parent]))
+    nested_parent_block = next(
+        block
+        for block in nested_revision.content_blocks
+        if nested_parent.id in block.source_node_ids
+    )
+    assert [
+        (item.target_source_node_id, item.order)
+        for item in nested_parent_block.relationships
+    ] == [
+        (item.target_source_node_id, item.order)
+        for item in flat_parent_block.relationships
+    ]
+
+    hybrid_parent = _node(ListBlock(items=[ListItem(text=_styled("parent"))]), seq=0)
+    explicit_child = _node(ListBlock(items=[ListItem(text=_styled("tree-first"))]), seq=1)
+    flat_only_child = _node(ListBlock(items=[ListItem(text=_styled("flat-second"))]), seq=2)
+    explicit_child.parent_id = hybrid_parent.id
+    hybrid_parent.children = [explicit_child]
+    flat_only_child.parent_id = hybrid_parent.id
+    hybrid_revision = BookAssembler().assemble(
+        [], _document([hybrid_parent, flat_only_child, explicit_child])
+    )
+    hybrid_parent_block = next(
+        block
+        for block in hybrid_revision.content_blocks
+        if hybrid_parent.id in block.source_node_ids
+    )
+    assert [item.target_source_node_id for item in hybrid_parent_block.relationships] == [
+        explicit_child.id,
+        flat_only_child.id,
+    ]
+    assert [item.order for item in hybrid_parent_block.relationships] == [0, 1]
+    assert hybrid_parent.children == [explicit_child]
+
+
+def test_conflicting_duplicate_self_and_cyclic_parent_declarations_fail_closed() -> None:
+    first_parent = _node(ListBlock(), seq=0)
+    second_parent = _node(ListBlock(), seq=1)
+    conflicting_child = _node(ListBlock(), seq=2)
+    conflicting_child.parent_id = second_parent.id
+    first_parent.children = [conflicting_child]
+    with pytest.raises(ValueError, match="declarations conflict"):
+        BookAssembler().assemble([], _document([first_parent, second_parent, conflicting_child]))
+
+    duplicate_parent = _node(ListBlock(), seq=0)
+    duplicate_child = _node(ListBlock(), seq=1)
+    duplicate_parent.children = [duplicate_child, duplicate_child]
+    with pytest.raises(ValueError, match="duplicate child edge"):
+        BookAssembler().assemble([], _document([duplicate_parent]))
+
+    self_parent = _node(ListBlock(), seq=0)
+    self_parent.parent_id = self_parent.id
+    with pytest.raises(ValueError, match="own parent"):
+        BookAssembler().assemble([], _document([self_parent]))
+
+    cycle_one = _node(ListBlock(), seq=0)
+    cycle_two = _node(ListBlock(), seq=1)
+    cycle_one.parent_id = cycle_two.id
+    cycle_two.parent_id = cycle_one.id
+    with pytest.raises(ValueError, match="cannot contain cycles"):
+        BookAssembler().assemble([], _document([cycle_one, cycle_two]))
 
 
 def test_lined_field_group_is_explicitly_preserved_as_unknown_content() -> None:
@@ -689,7 +817,24 @@ def test_unknown_canonical_discriminator_hydrates_and_is_explicitly_preserved() 
                 "type": "future_interactive_widget",
                 "control": "drag-drop",
                 "choices": ["a", "b"],
+                "image_uri": "asset://future-widget",
+                "metadata": {
+                    "ASSET_URL": "https://source.invalid/widget.png",
+                    "description": "retain metadata",
+                    "items": [
+                        {
+                            "Storage_Key": "private/source/path",
+                            "IMAGE_BASE64": "binary bytes",
+                            "label": "retain label",
+                        }
+                    ],
+                },
             },
+                "metadata": {
+                    "Storage_Key": "private/node/path",
+                    "IMAGE_URI": "asset://node-metadata",
+                    "source_role": "interactive",
+                },
         }
     )
 
@@ -704,8 +849,13 @@ def test_unknown_canonical_discriminator_hydrates_and_is_explicitly_preserved() 
         "type": "future_interactive_widget",
         "control": "drag-drop",
         "choices": ["a", "b"],
+        "metadata": {
+            "description": "retain metadata",
+            "items": [{"label": "retain label"}],
+        },
     }
     assert block.source_node_ids == [source_id]
+    assert block.metadata["canonical_node_metadata"] == {"source_role": "interactive"}
     assert disposition.disposition == SourceDispositionType.UNRESOLVED
     assert "UNKNOWN_CONTENT_UNSUPPORTED" in {
         diagnostic.code for diagnostic in revision.validation_report.diagnostics

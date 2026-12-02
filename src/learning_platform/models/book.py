@@ -45,6 +45,29 @@ class BookDomainModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+_BOOK_ASSET_LOCATOR_FIELDS = frozenset(
+    {"image_base64", "image_uri", "image_url", "asset_uri", "asset_url", "storage_key"}
+)
+
+
+def sanitize_book_asset_locators(value: Any) -> Any:
+    """Recursively remove source-controlled asset bytes and locator fields."""
+    if isinstance(value, dict):
+        return {
+            key: sanitize_book_asset_locators(item)
+            for key, item in value.items()
+            if not (
+                isinstance(key, str)
+                and key.casefold() in _BOOK_ASSET_LOCATOR_FIELDS
+            )
+        }
+    if isinstance(value, list):
+        return [sanitize_book_asset_locators(item) for item in value]
+    if isinstance(value, tuple):
+        return tuple(sanitize_book_asset_locators(item) for item in value)
+    return value
+
+
 class BookStructureType(StrEnum):
     BOOK = "book"
     PART = "part"
@@ -369,9 +392,19 @@ class BookAssetReference(BookDomainModel):
     asset_id: str = Field(min_length=1)
     source_node_id: UUID
     source_snapshot_id: UUID | None = None
-    storage_key: str = ""
     content_sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
     status: AssetReferenceStatus = AssetReferenceStatus.UNVERIFIED
+
+    @model_validator(mode="before")
+    @classmethod
+    def reject_caller_supplied_storage_locator(cls, value: Any) -> Any:
+        if isinstance(value, dict) and any(
+            isinstance(key, str) and key.casefold() == "storage_key" for key in value
+        ):
+            raise ValueError(
+                "Book asset references use exact snapshot/source IDs, not storage_key"
+            )
+        return value
 
     @model_validator(mode="after")
     def asset_identity_is_consistent(self) -> BookAssetReference:
@@ -401,10 +434,40 @@ class WorkedExampleContent(BookDomainModel):
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 
+def is_book_caption_content(payload: Any) -> bool:
+    """Whether a typed Book payload can safely represent a source figure caption."""
+    return isinstance(
+        payload,
+        (
+            Paragraph,
+            CanonicalTextItem,
+            Heading,
+            Definition,
+            Note,
+            Callout,
+            Reference,
+            Exercise,
+            Question,
+            WorkedExampleContent,
+            CodeBlock,
+            Link,
+        ),
+    )
+
+
 class UnknownBookContent(BookDomainModel):
     type: Literal["unknown"] = "unknown"
     original_type: str = Field(min_length=1)
     original_payload: dict[str, Any]
+
+    @model_validator(mode="before")
+    @classmethod
+    def strip_asset_locators_from_preserved_content(cls, value: Any) -> Any:
+        if not isinstance(value, dict) or "original_payload" not in value:
+            return value
+        sanitized = dict(value)
+        sanitized["original_payload"] = sanitize_book_asset_locators(value["original_payload"])
+        return sanitized
 
 
 class BookContentRelationship(BookDomainModel):
@@ -781,18 +844,82 @@ class BookRevision(BookDomainModel):
         nested_content_graph: dict[str, list[str]] = {}
         for content in self.content_blocks:
             for relationship in content.relationships:
-                if relationship.status == BookContentRelationshipStatus.UNRESOLVED:
-                    continue
-                target_key = relationship.target_content_block_key
-                if target_key is None or target_key not in content_by_key:
-                    raise ValueError("resolved content relationship targets unknown content")
-                target = content_by_key[target_key]
-                if relationship.target_source_node_id not in source_ids:
-                    raise ValueError("resolved content relationship target is outside the manifest")
-                if relationship.target_source_node_id not in target.source_node_ids:
-                    raise ValueError("relationship target source must belong to its content block")
+                source_payload = content.payload
+                target: BookContentBlock | None = None
                 if relationship.relation == BookContentRelationshipType.NESTED:
-                    nested_content_graph.setdefault(content.stable_key, []).append(target_key)
+                    canonical_children = content.metadata.get("canonical_child_node_ids")
+                    if isinstance(canonical_children, (list, tuple)) and str(
+                        relationship.target_source_node_id
+                    ) not in {str(source_id) for source_id in canonical_children}:
+                        raise ValueError(
+                            "nested relationship contradicts canonical child-node evidence"
+                        )
+                target_key = relationship.target_content_block_key
+                if relationship.status == BookContentRelationshipStatus.RESOLVED:
+                    if target_key is None or target_key not in content_by_key:
+                        raise ValueError("resolved content relationship targets unknown content")
+                    target = content_by_key[target_key]
+                    if relationship.target_source_node_id not in source_ids:
+                        raise ValueError(
+                            "resolved content relationship target is outside the manifest"
+                        )
+                    if relationship.target_source_node_id not in target.source_node_ids:
+                        raise ValueError(
+                            "relationship target source must belong to its content block"
+                        )
+
+                if relationship.relation == BookContentRelationshipType.CONTINUATION:
+                    if (
+                        not isinstance(source_payload, ListBlock)
+                        or source_payload.continues_from_node_id
+                        != relationship.target_source_node_id
+                    ):
+                        raise ValueError(
+                            "continuation relationship must match an explicit ListBlock target"
+                        )
+                    if target is not None and not isinstance(target.payload, ListBlock):
+                        raise ValueError("continuation relationship targets must be ListBlock content")
+                elif relationship.relation == BookContentRelationshipType.FIGURE_REFERENCE:
+                    if not isinstance(source_payload, (Reference, Link)) or (
+                        source_payload.target_id != relationship.target_source_node_id
+                    ):
+                        raise ValueError(
+                            "figure-reference relationship must match an explicit Reference/Link target"
+                        )
+                    if target is not None and (
+                        not isinstance(target.payload, BookFigureContent)
+                        or target.payload.asset.source_node_id
+                        != relationship.target_source_node_id
+                    ):
+                        raise ValueError("figure-reference relationships must target Figure content")
+                elif relationship.relation == BookContentRelationshipType.CAPTION:
+                    if not isinstance(source_payload, BookFigureContent):
+                        raise ValueError("caption relationships must originate from Figure content")
+                    caption_source_id = source_payload.metadata.get("caption_node_id")
+                    if caption_source_id is None or str(caption_source_id) != str(
+                        relationship.target_source_node_id
+                    ):
+                        raise ValueError(
+                            "caption relationship must match the Figure caption-node anchor"
+                        )
+                    if target is not None and not is_book_caption_content(target.payload):
+                        raise ValueError("caption target must use an allowed text-bearing content type")
+                elif relationship.relation == BookContentRelationshipType.NESTED:
+                    if (
+                        target is not None
+                        and isinstance(target.metadata.get("canonical_node_metadata"), dict)
+                    ):
+                        child_parent_id = target.metadata["canonical_node_metadata"].get(
+                            "parent_id"
+                        )
+                        if child_parent_id is not None and str(child_parent_id) != str(
+                            relationship.source_node_id
+                        ):
+                            raise ValueError(
+                                "nested relationship contradicts canonical parent-node evidence"
+                            )
+                    if target is not None and target_key is not None:
+                        nested_content_graph.setdefault(content.stable_key, []).append(target_key)
 
         visiting_content_keys: set[str] = set()
         visited_content_keys: set[str] = set()

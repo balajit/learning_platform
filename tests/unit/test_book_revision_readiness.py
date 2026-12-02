@@ -176,7 +176,6 @@ def _figure(asset_status: AssetReferenceStatus) -> BookContentBlock:
             asset=BookAssetReference(
                 asset_id="asset-1",
                 source_node_id=_uuid(1),
-                storage_key="images/asset-1",
                 status=asset_status,
             ),
             alt_text="Diagram",

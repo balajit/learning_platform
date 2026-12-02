@@ -42,7 +42,15 @@ from learning_platform.models.book import (
     StructuralStatus,
     UnknownBookContent,
 )
-from learning_platform.models.document import Equation, Exercise, Paragraph, Question, TableBlock
+from learning_platform.models.document import (
+    Equation,
+    Exercise,
+    ListBlock,
+    Paragraph,
+    Question,
+    Reference,
+    TableBlock,
+)
 
 
 def _uuid(value: int) -> UUID:
@@ -490,7 +498,6 @@ def test_typed_content_preserves_semantics_and_unknown_payload_round_trips() -> 
             asset_id=f"sha256:{'a' * 64}",
             source_node_id=source_ids[4],
             source_snapshot_id=_uuid(80),
-            storage_key="document-images/figure-17",
             content_sha256="a" * 64,
             status=AssetReferenceStatus.AVAILABLE,
         ),
@@ -548,6 +555,72 @@ def test_typed_content_preserves_semantics_and_unknown_payload_round_trips() -> 
     assert reparsed.payload.original_payload == payloads[-1]
 
 
+def test_unknown_book_content_recursively_strips_asset_locators_only() -> None:
+    original_payload = {
+        "type": "vendor_widget",
+        "image_uri": "asset://source-image",
+        "description": "retain this description",
+        "children": [
+            {
+                "ASSET_URL": "https://source.invalid/image.png",
+                "label": "keep this label",
+                "Nested": {
+                    "Storage_Key": "private/source/path",
+                    "IMAGE_BASE64": "binary bytes",
+                    "value": "retain this value",
+                },
+            }
+        ],
+    }
+
+    unknown = UnknownBookContent(
+        original_type="vendor_widget",
+        original_payload=original_payload,
+    )
+
+    assert unknown.original_payload == {
+        "type": "vendor_widget",
+        "description": "retain this description",
+        "children": [
+            {
+                "label": "keep this label",
+                "Nested": {"value": "retain this value"},
+            }
+        ],
+    }
+
+
+def test_book_asset_reference_rejects_legacy_storage_locator() -> None:
+    with pytest.raises(ValidationError, match="storage_key"):
+        BookAssetReference.model_validate(
+            {
+                "asset_id": "sha256:" + "a" * 64,
+                "source_node_id": str(_uuid(1)),
+                "source_snapshot_id": str(_uuid(2)),
+                "content_sha256": "a" * 64,
+                "status": AssetReferenceStatus.AVAILABLE.value,
+                "storage_key": "caller-controlled/path",
+            }
+        )
+
+    with pytest.raises(ValidationError, match="storage_key"):
+        BookContentBlock.model_validate(
+            {
+                "stable_key": "content/legacy-figure",
+                "source_node_ids": [str(_uuid(1))],
+                "payload": {
+                    "type": "figure",
+                    "asset": {
+                        "asset_id": str(_uuid(1)),
+                        "source_node_id": str(_uuid(1)),
+                        "storage_key": "legacy/path",
+                        "status": "available",
+                    },
+                },
+            }
+        )
+
+
 def test_content_relationships_are_source_anchored_and_acyclic() -> None:
     parent_source, child_source = _uuid(1), _uuid(2)
     parent_key, child_key = "content/parent", "content/child"
@@ -594,6 +667,118 @@ def test_content_relationships_are_source_anchored_and_acyclic() -> None:
     )
     with pytest.raises(ValidationError, match="cannot contain cycles"):
         BookRevision.model_validate({**data, "content_blocks": [parent, cyclic_child]})
+
+
+def test_revision_rejects_incompatible_content_relationship_endpoints() -> None:
+    source_id, target_id = _uuid(1), _uuid(2)
+    target_key = "content/target"
+
+    def figure(source_node_id: UUID) -> BookFigureContent:
+        return BookFigureContent(
+            asset=BookAssetReference(
+                asset_id=f"source-node:{source_node_id}",
+                source_node_id=source_node_id,
+                status=AssetReferenceStatus.MISSING,
+            )
+        )
+
+    cases = [
+        (
+            BookContentRelationshipType.CONTINUATION,
+            Paragraph(),
+            ListBlock(),
+            {},
+        ),
+        (
+            BookContentRelationshipType.CONTINUATION,
+            ListBlock(continues_from_node_id=target_id),
+            Paragraph(),
+            {},
+        ),
+        (
+            BookContentRelationshipType.FIGURE_REFERENCE,
+            Paragraph(),
+            figure(target_id),
+            {},
+        ),
+        (
+            BookContentRelationshipType.FIGURE_REFERENCE,
+            Reference(target_id=target_id),
+            Paragraph(),
+            {},
+        ),
+        (
+            BookContentRelationshipType.CAPTION,
+            Paragraph(),
+            Paragraph(),
+            {},
+        ),
+        (
+            BookContentRelationshipType.CAPTION,
+            figure(source_id).model_copy(update={"metadata": {"caption_node_id": str(target_id)}}),
+            Equation(),
+            {},
+        ),
+        (
+            BookContentRelationshipType.NESTED,
+            Paragraph(),
+            Paragraph(),
+            {"canonical_child_node_ids": []},
+        ),
+    ]
+
+    for relation_type, source_payload, target_payload, source_metadata in cases:
+        relationship = BookContentRelationship(
+            relation=relation_type,
+            source_node_id=source_id,
+            target_source_node_id=target_id,
+            target_content_block_key=target_key,
+            order=0,
+            status=BookContentRelationshipStatus.RESOLVED,
+            evidence="direct domain-invariant test",
+        )
+        source_block = BookContentBlock(
+            stable_key="content/source",
+            payload=source_payload,
+            source_node_ids=[source_id],
+            relationships=[relationship],
+            metadata=source_metadata,
+        )
+        target_block = BookContentBlock(
+            stable_key=target_key,
+            payload=target_payload,
+            source_node_ids=[target_id],
+        )
+        data = _revision_data([source_id, target_id])
+
+        with pytest.raises(ValidationError):
+            BookRevision.model_validate({**data, "content_blocks": [source_block, target_block]})
+
+    nested_evidence = BookContentRelationship(
+        relation=BookContentRelationshipType.NESTED,
+        source_node_id=source_id,
+        target_source_node_id=target_id,
+        target_content_block_key=target_key,
+        order=0,
+        status=BookContentRelationshipStatus.RESOLVED,
+        evidence="canonical child list",
+    )
+    parent_block = BookContentBlock(
+        stable_key="content/parent-evidence",
+        payload=Paragraph(),
+        source_node_ids=[source_id],
+        relationships=[nested_evidence],
+        metadata={"canonical_child_node_ids": [str(target_id)]},
+    )
+    child_block = BookContentBlock(
+        stable_key=target_key,
+        payload=Paragraph(),
+        source_node_ids=[target_id],
+        metadata={"canonical_node_metadata": {"parent_id": str(_uuid(3))}},
+    )
+    data = _revision_data([source_id, target_id])
+    with pytest.raises(ValidationError, match="parent-node evidence"):
+        BookRevision.model_validate({**data, "content_blocks": [parent_block, child_block]})
 
 
 def test_learning_mappings_are_many_to_many_and_order_only_is_not_eligible() -> None:

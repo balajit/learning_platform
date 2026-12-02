@@ -42,6 +42,8 @@ from learning_platform.models.book import (
     UnknownBookContent,
     ValidationDiagnostic,
     WorkedExampleContent,
+    is_book_caption_content,
+    sanitize_book_asset_locators,
 )
 from learning_platform.models.document import (
     Callout,
@@ -101,9 +103,6 @@ _LEARNING_UNIT_REFERENCE_FIELDS = (
 )
 _LEADING_NUMBER_RE = re.compile(r"^\s*(\d+(?:\.\d+)*)\s*(?:[.):\-]|\s)")
 _SPACE_RE = re.compile(r"\s+")
-_ASSET_LOCATOR_FIELDS = frozenset(
-    {"image_uri", "image_url", "asset_uri", "asset_url", "storage_key"}
-)
 _KEYWORD_TYPES: tuple[tuple[re.Pattern[str], BookStructureType], ...] = (
     (re.compile(r"^(?:part)\b", re.IGNORECASE), BookStructureType.PART),
     (re.compile(r"^(?:chapter|unit|module)\b", re.IGNORECASE), BookStructureType.CHAPTER),
@@ -215,6 +214,13 @@ class BookAssembler:
 
         source_occurrences = self._source_occurrences(document)
         nodes = self._ordered_nodes(document, source_occurrences)
+        canonical_child_edges = self._canonical_child_edges(source_occurrences)
+        canonical_children_by_parent: dict[UUID, list[UUID]] = {}
+        for parent_source_id, child_source_id, child_order in canonical_child_edges:
+            children = canonical_children_by_parent.setdefault(parent_source_id, [])
+            if len(children) != child_order:
+                raise ValueError("canonical child edge orders must be contiguous and deterministic")
+            children.append(child_source_id)
         verified_asset_ids = set(verified_asset_source_node_ids or ())
         if not nodes:
             raise ValueError("Book assembly requires at least one canonical source node")
@@ -536,10 +542,12 @@ class BookAssembler:
                 ],
                 transformation_lineage=["canonical_source_preserved"],
                 metadata={
-                    "canonical_child_node_ids": [str(child.id) for child in node.children],
+                    "canonical_child_node_ids": [
+                        str(child_id) for child_id in canonical_children_by_parent.get(node.id, [])
+                    ],
                     "source_page": node.page,
                     "source_sequence": node.seq,
-                    "canonical_node_metadata": self._without_image_bytes(node.metadata),
+                    "canonical_node_metadata": sanitize_book_asset_locators(node.metadata),
                 },
             )
             content_blocks.append(block)
@@ -550,19 +558,22 @@ class BookAssembler:
                 page_draft.metadata.setdefault("content_block_keys", []).append(block_key)
 
         source_node_by_id = {node.id: node for node in source_occurrences}
+        unresolved_internal_references: list[tuple[str, UUID, UUID, str]] = []
         for node in source_occurrences:
             parent_block = content_by_source.get(node.id)
             if parent_block is None:
                 continue
-            for child_order, child in enumerate(node.children):
-                child_block = content_by_source.get(child.id)
+            for child_order, child_source_id in enumerate(
+                canonical_children_by_parent.get(node.id, [])
+            ):
+                child_block = content_by_source.get(child_source_id)
                 if child_block is None:
                     continue
                 parent_block.relationships.append(
                     BookContentRelationship(
                         relation=BookContentRelationshipType.NESTED,
                         source_node_id=node.id,
-                        target_source_node_id=child.id,
+                        target_source_node_id=child_source_id,
                         target_content_block_key=child_block.stable_key,
                         order=child_order,
                         status=BookContentRelationshipStatus.RESOLVED,
@@ -592,6 +603,10 @@ class BookAssembler:
             if isinstance(node.content, Figure) and node.content.caption_node_id is not None:
                 caption_source_id = node.content.caption_node_id
                 caption_block = content_by_source.get(caption_source_id)
+                if caption_block is not None and not is_book_caption_content(
+                    caption_block.payload
+                ):
+                    caption_block = None
                 parent_block.relationships.append(
                     BookContentRelationship(
                         relation=BookContentRelationshipType.CAPTION,
@@ -615,8 +630,19 @@ class BookAssembler:
                 else None
             )
             target_source_node = source_node_by_id.get(target_source_id)
-            if target_source_id is not None and target_source_node is not None and isinstance(
-                target_source_node.content, Figure
+            if target_source_id is not None and target_source_node is None:
+                unresolved_internal_references.append(
+                    (
+                        parent_block.stable_key,
+                        node.id,
+                        target_source_id,
+                        node.content.type,
+                    )
+                )
+            elif (
+                target_source_id is not None
+                and target_source_node is not None
+                and isinstance(target_source_node.content, Figure)
             ):
                 target_block = content_by_source.get(target_source_id)
                 parent_block.relationships.append(
@@ -750,6 +776,26 @@ class BookAssembler:
             for block in content_blocks
             if isinstance(block.payload, UnknownBookContent)
         ]
+        unresolved_internal_reference_diagnostics = [
+            ValidationDiagnostic(
+                id=self._revision_uuid(
+                    "unresolved-internal-reference-finding",
+                    revision_id,
+                    f"{source_key}:{source_id}:{target_source_id}",
+                ),
+                code="CONTENT_REFERENCE_TARGET_UNRESOLVED",
+                severity=DiagnosticSeverity.ERROR,
+                message="An explicit Reference/Link target is absent from the source inventory.",
+                entity_key=source_key,
+                details={
+                    "source_node_id": str(source_id),
+                    "target_source_node_id": str(target_source_id),
+                    "source_content_type": source_content_type,
+                },
+            )
+            for source_key, source_id, target_source_id, source_content_type
+            in unresolved_internal_references
+        ]
         unresolved_relationship_diagnostics = [
             ValidationDiagnostic(
                 id=self._revision_uuid(
@@ -774,11 +820,12 @@ class BookAssembler:
         ]
         additional_diagnostics = [
             *unsupported_content_diagnostics,
+            *unresolved_internal_reference_diagnostics,
             *unresolved_relationship_diagnostics,
         ]
         if additional_diagnostics:
             report_status = validation_report.status
-            if unresolved_relationship_diagnostics:
+            if unresolved_relationship_diagnostics or unresolved_internal_reference_diagnostics:
                 report_status = BookValidationStatus.INVALID
             elif (
                 unsupported_content_diagnostics
@@ -881,6 +928,92 @@ class BookAssembler:
                 raise ValueError(f"distinct canonical source occurrences share node ID {node.id}")
             by_id[node.id] = node
         return sorted(by_id.values(), key=lambda node: (node.page, node.seq, str(node.id)))
+
+    @staticmethod
+    def _canonical_child_edges(
+        source_occurrences: list[DocumentNode],
+    ) -> list[tuple[UUID, UUID, int]]:
+        """Normalize nested and flat parent links without mutating the source document.
+
+        Explicit ``children`` order wins for edges it declares. Additional flat
+        ``parent_id``-only children follow in canonical source-occurrence order.
+        A duplicate declaration of the same edge is reconciled once; conflicting
+        parents, duplicate child entries, self-parenting, and cycles fail closed.
+        """
+        node_by_id = {node.id: node for node in source_occurrences}
+        if len(node_by_id) != len(source_occurrences):
+            raise ValueError("canonical parent-child graph requires unique source node IDs")
+
+        explicit_children: dict[UUID, list[UUID]] = {}
+        explicit_parent_by_child: dict[UUID, UUID] = {}
+        parent_id_children: dict[UUID, list[UUID]] = {}
+
+        for parent in source_occurrences:
+            child_ids: list[UUID] = []
+            seen_child_ids: set[UUID] = set()
+            for child in parent.children:
+                if child.id not in node_by_id or node_by_id[child.id] is not child:
+                    raise ValueError("canonical child reference is outside the source inventory")
+                if child.id == parent.id:
+                    raise ValueError("canonical nodes cannot be their own parent")
+                if child.id in seen_child_ids:
+                    raise ValueError("canonical parent contains a duplicate child edge")
+                seen_child_ids.add(child.id)
+                if child.parent_id is not None and child.parent_id != parent.id:
+                    raise ValueError("canonical children and parent_id declarations conflict")
+                prior_parent = explicit_parent_by_child.get(child.id)
+                if prior_parent is not None and prior_parent != parent.id:
+                    raise ValueError("canonical child is declared under multiple parents")
+                explicit_parent_by_child[child.id] = parent.id
+                child_ids.append(child.id)
+            explicit_children[parent.id] = child_ids
+
+        for child in source_occurrences:
+            parent_id = child.parent_id
+            if parent_id is None:
+                continue
+            if parent_id not in node_by_id:
+                raise ValueError("canonical parent_id references a node outside the source inventory")
+            if parent_id == child.id:
+                raise ValueError("canonical nodes cannot be their own parent")
+            explicit_parent = explicit_parent_by_child.get(child.id)
+            if explicit_parent is not None and explicit_parent != parent_id:
+                raise ValueError("canonical children and parent_id declarations conflict")
+            parent_id_children.setdefault(parent_id, []).append(child.id)
+
+        children_by_parent: dict[UUID, list[UUID]] = {}
+        for parent in source_occurrences:
+            declared_children = explicit_children[parent.id]
+            declared_child_ids = set(declared_children)
+            flat_only_children = [
+                child_id
+                for child_id in parent_id_children.get(parent.id, [])
+                if child_id not in declared_child_ids
+            ]
+            children_by_parent[parent.id] = [*declared_children, *flat_only_children]
+
+        visiting: set[UUID] = set()
+        visited: set[UUID] = set()
+
+        def visit(source_id: UUID) -> None:
+            if source_id in visiting:
+                raise ValueError("canonical parent-child relationships cannot contain cycles")
+            if source_id in visited:
+                return
+            visiting.add(source_id)
+            for child_id in children_by_parent.get(source_id, []):
+                visit(child_id)
+            visiting.remove(source_id)
+            visited.add(source_id)
+
+        for source_id in node_by_id:
+            visit(source_id)
+
+        return [
+            (parent_id, child_id, child_order)
+            for parent_id in (node.id for node in source_occurrences)
+            for child_order, child_id in enumerate(children_by_parent[parent_id])
+        ]
 
     @staticmethod
     def _collect(
@@ -2164,7 +2297,7 @@ class BookAssembler:
             return (
                 UnknownBookContent(
                     original_type=content.original_type,
-                    original_payload=BookAssembler._without_image_bytes(
+                    original_payload=sanitize_book_asset_locators(
                         content.original_payload
                     ),
                 ),
@@ -2186,7 +2319,7 @@ class BookAssembler:
                     alt_text=content.alt_text,
                     caption=content.caption_text,
                     metadata={
-                        **BookAssembler._without_asset_locators(content.metadata),
+                        **sanitize_book_asset_locators(content.metadata),
                         "mimetype": content.mimetype,
                         "format": content.format,
                         "width": content.width,
@@ -2195,7 +2328,7 @@ class BookAssembler:
                         "caption_node_id": str(content.caption_node_id)
                         if content.caption_node_id
                         else None,
-                        **BookAssembler._without_asset_locators(node.metadata),
+                        **sanitize_book_asset_locators(node.metadata),
                     },
                 ),
                 False,
@@ -2208,7 +2341,7 @@ class BookAssembler:
             if hasattr(content, "model_dump")
             else {"repr": repr(content)}
         )
-        payload = BookAssembler._without_image_bytes(payload)
+        payload = sanitize_book_asset_locators(payload)
         return UnknownBookContent(original_type=str(original_type), original_payload=payload), True
 
     @staticmethod
@@ -2256,34 +2389,6 @@ class BookAssembler:
         except Exception:  # noqa: BLE001 - malformed/hostile image data is corrupt
             return False
         return True
-
-    @staticmethod
-    def _without_image_bytes(value: Any) -> Any:
-        if isinstance(value, dict):
-            return {
-                key: BookAssembler._without_image_bytes(item)
-                for key, item in value.items()
-                if key != "image_base64"
-            }
-        if isinstance(value, list):
-            return [BookAssembler._without_image_bytes(item) for item in value]
-        return value
-
-    @staticmethod
-    def _without_asset_locators(value: Any) -> Any:
-        """Keep descriptive metadata but replace caller/source-controlled asset paths."""
-        if isinstance(value, dict):
-            return {
-                key: BookAssembler._without_asset_locators(item)
-                for key, item in value.items()
-                if not (
-                    isinstance(key, str)
-                    and key.casefold() in _ASSET_LOCATOR_FIELDS | {"image_base64"}
-                )
-            }
-        if isinstance(value, list):
-            return [BookAssembler._without_asset_locators(item) for item in value]
-        return value
 
     @classmethod
     def _disposition(
