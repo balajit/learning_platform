@@ -393,3 +393,40 @@ Acceptance:
 - Do not treat warnings as proof of correctness.
 - Do not downgrade ambiguous content/mappings to success.
 - Every phase must update the engineering recommendations ledger, this plan, validation evidence, and the ChatGPT idea ledger as applicable.
+
+## Owner authorization and final scope — 2026-12-02
+
+The owner reviewed Luna's proposals and authorized P2-05 and P2-12 independently. Neither is marked implemented or verified.
+
+### P2-05 — semantic PART candidate and parent planning
+
+**Status: AUTHORIZED / NOT_STARTED.**
+
+Root problem: PART is semantic, but candidate planning currently requires reliable numeric heading level. A valid exact-TOC/source-backed PART may fail or assert. The Book revision validator also needs the approved PART parent/child invariant.
+
+Scope:
+- src/learning_platform/stages/book_assembler/assembler.py: _TYPE_DEPTH, _HeadingAnalysis, _plan_heading_candidates, _analyze_heading, narrowly necessary PART parent planning.
+- src/learning_platform/models/book.py: BookRevision.validate_revision_contract() and focused hierarchy validation if required.
+- Tests: tests/unit/test_book_structure_phase2.py, tests/unit/test_book_domain_models.py, directly relevant boundary tests.
+
+Acceptance: exact-TOC/source-backed PART accepted without reliable_level; no artificial numeric depth or assertion; PART non-nested direct BOOK child with at least one CHAPTER; direct BOOK chapters valid; mixed siblings only with evidence; childless PART unresolved/degraded; no direct PART content. Preserve strict xfail's no-numeric-level oracle; its valid PART fixture must include a supported CHAPTER, and a separate childless-PART unresolved test is required. Do not weaken/remove the strict xfail.
+
+Out of scope: direct PART content, generalized heading rewrite, resource routing, StudyPlan implementation, migrations, unrelated renderer/API/schema changes.
+
+### P2-12 — post-candidate source reconciliation
+
+**Status: AUTHORIZED / NOT_STARTED.**
+
+Root problem: _ordered_nodes()/_collect() collects into a UUID-keyed dictionary and returns early for an already-seen ID. Current disposition preflight therefore sees the deduplicated inventory, potentially hiding repeated source occurrences.
+
+Scope:
+- assembler.py: assemble(), _ordered_nodes()/_collect(), _preflight_source_inventory(), distinct reconciliation pass after candidate analysis and before publication.
+- book.py: BookSourceDisposition, BookRevision.validate_revision_contract(), BookValidationReport.
+- book_revision_readiness.py only if findings must feed existing readiness.
+- Focused source-coverage/domain/readiness tests, independent of P2-05.
+
+Acceptance: inventory original occurrences before UUID deduplication; classify valid aliases/shared references versus conflicting duplicate identities; reconcile occurrence inventory, source identities, dispositions, content lineage, structural owners, and LearningUnit mappings; detect missing/duplicate/overlapping/orphaned/invalid/unexplained assignments; preserve standalone material without invented hierarchy; unresolved mappings remain non-authoritative; prefer existing disposition/report persistence. No new table or migration without renewed owner approval.
+
+Out of scope: broad assembler rewrite, new tables/migrations, generic resource routing, StudyPlan attachments, renderer/API changes, unrelated extraction changes.
+
+Implement and verify the two work items separately. One passing does not close the other. Preserve the strict xfail until the intended valid child-bearing PART case passes. Record exact focused and regression commands/results. No migration or production/shared database operation is authorized. D1–D4 implementation remains unauthorized; D5 correction is limited to P2-05.

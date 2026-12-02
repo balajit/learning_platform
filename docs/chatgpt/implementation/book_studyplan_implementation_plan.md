@@ -410,3 +410,21 @@ Confirm: StudyPlans may span resources; multiple attachments per LearningUnit; r
 10. No ResourceReady, workflow assessment, media/external-resource framework, learning objectives/activities, enrollment/progress, adaptation, or comprehensive authoring feature is introduced.
 
 **Status:** PROPOSED / NOT IMPLEMENTED / NOT TESTED. No D4 tests currently exist or are claimed executed. Production, ORM, migration, API behavior, and teacher authoring remain unauthorized until the owner confirms the D4 choices and grants separate implementation authorization.
+
+## Owner scope correction — D4 minimal resource-neutral StudyPlan (2026-12-02)
+
+**Precedence:** This owner-approved direction supersedes broader proposed StudyPlan/resource-management scope in earlier sections. Preserve earlier material as historical exploration, not current implementation authorization. Governing principle: **make StudyPlan resource-neutral, not feature-complete**.
+
+Initial contract: StudyPlan has title, description, status, and ordered LearningUnits. Each LearningUnit has title, description, explicit sequence, and attached materials. A StudyMaterialAttachment identifies an exact target, whole-target reference or stable selection supported by existing source identity, and explicit order within the unit.
+
+A unit may have multiple attachments; material may be reused across units. Materials may include Book/Book section or excerpt where supported, PDF/document, teacher notes, worksheet, image/diagram. Teacher notes use existing canonical document/snapshot ingestion. Do not create teacher-authoring infrastructure unless repository evidence proves the existing path cannot provide identity, revision, provenance, and access; seek owner approval before expanding.
+
+Attachments pin an immutable source snapshot or exact BookRevision; reprocessing/editing cannot redirect historical references. Retain document_id as initial API/provenance anchor, not identity of every attachment. Initial access is same-owner only. Whole-target is default; stable existing source keys only where durable/verifiable. No generalized selector language or role taxonomy.
+
+Learner view: plan title/description, ordered units with title/description, attached materials. Read-only status may derive from current published run/artifact pointer; no second mutable publication lifecycle. Target, pinned revision, selection, and order enter semantic fingerprint/version identity when attachments are implemented. Preserve existing Book-based plans.
+
+Out of scope: generalized LMS, enrollment, progress, adaptive learning, mastery/competency, objectives, activity/assessment frameworks, AI sequencing, external-resource/media-library framework, generalized teacher authoring, generalized selectors, universal readiness, ResourceReady. BookReadinessAssessment remains Book-specific.
+
+Repository baseline: StudyPlan persistence/API is document-keyed (StudyPlanRow.document_id, StudyPlanResponse.doc_id, view_study_plan(doc_id, ...)); semantic fingerprint has no attachment data. The approved attachment model/resource-neutral API does not yet exist.
+
+**Authorization:** D4 architecture is approved. D4 production implementation, schema migration, and API changes are not authorized by this package. P2-05 and P2-12 are the only production implementation items authorized in D1–D6.

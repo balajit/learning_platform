@@ -420,3 +420,23 @@ These are design acceptance cases only. Resource/classification persistence and 
 | PKG-13 — Documentation diff and scope check | VERIFIED | Raw `git diff --check` passed with no output. `git diff --name-only` lists only the seven authorized documentation/ledger files. |
 
 **Completion summary:** 13/13 documentation/review/validation deliverables verified. D1–D5 owner decisions remain pending confirmation; P2-05 and P2-12 production changes remain blocked for separate authorization. D1–D5 proposed test matrices are NOT RUN because implementation is not authorized. No full default-suite run, migration, API qualification, server/database test, or overall B1–B6 qualification was performed or is claimed. At task end, the working diff contains only documentation files; no commit or push was made.
+
+## 9. Owner decisions and validation status — 2026-12-02
+
+Owner approved D1–D5 as architectural directions and authorized P2-05/P2-12 independently. This supersedes corresponding open proposal questions. It is not implementation or test evidence. D1–D4 production implementation is not authorized; P2-05 and P2-12 are the only authorized production work items.
+
+- **D1 — APPROVED architecture:** distinct LearningResource, ResourceRevision, source document, run, snapshot, optional Book projection; explicit many-to-many exact-snapshot membership; whole snapshot only initially; reuse allowed; explicit order only for ordered composition; defer ranges/collections.
+- **D2 — APPROVED architecture:** owner classification authoritative; upstream only under explicit trust policy; automated candidate until accepted; preserve provenance/conflicts/history; no closed enum/last-write-wins.
+- **D3 — APPROVED architecture:** accepted authoritative BOOK classification or authorized explicit request only; unknown/conflicting/non-Book/candidate-only do not auto-project; source publication independent of Book failure; all background/direct/pagewise paths share policy; Book readiness gates downstream.
+- **D4 — APPROVED architecture:** minimal StudyPlan title/description/status and ordered LearningUnits; multiple material attachments and reuse; exact immutable snapshot/BookRevision; whole target first, stable existing selections only; teacher notes through canonical document path; document_id initial anchor; same-owner access. No LMS, authoring, media/external-resource framework, generalized selectors/readiness, or ResourceReady.
+- **D5 — APPROVED architecture:** non-nested PART under BOOK with one or more CHAPTER children; direct BOOK chapters valid; mixed siblings only with evidence; no numeric depth; childless unresolved/degraded; no direct PART content.
+- **P2-05 — AUTHORIZED / NOT VERIFIED:** exact-TOC/source-backed PART without numeric level; no artificial depth/assertion; domain enforces parent/child/cardinality; strict no-numeric-level xfail oracle retained with supported child-bearing fixture; separate childless-PART unresolved test.
+- **P2-12 — AUTHORIZED / NOT VERIFIED:** occurrence-first reconciliation before UUID deduplication; classify duplicate/alias; reconcile source inventory, dispositions, lineage, owners, standalone/unresolved content, mappings; detect missing/duplicate/overlap/orphan/invalid/unexplained assignments; prefer existing persistence; no new table/migration without renewed approval. Keep tests independent from P2-05.
+
+### 9.3 Status at this documentation update
+
+Owner decision package: DOCUMENTED. D1–D5 implementation: NOT AUTHORIZED / NOT VERIFIED. P2-05: AUTHORIZED / NOT RUN / NOT VERIFIED. P2-12: AUTHORIZED / NOT RUN / NOT VERIFIED. Tests for this documentation update: NOT RUN. Production code changed: NONE. Migrations/deployment: NONE.
+
+Earlier Phase 2 results (including previously recorded 70 passed, 1 xfailed checkpoint) remain historical evidence only; they do not qualify these decisions, P2-05/P2-12, or this update. The earlier d17594b no-commit statement describes its historical checkpoint, not later documentation commit 045f1f19 or this update.
+
+Each P2 item requires its own implementation diff, exact focused test commands/results, relevant regression evidence, and acceptance-criterion disposition. Code inspection or documentation is insufficient. Timeout, skipped test, strict xfail, or partial run is not a pass. Overall Book redesign remains unqualified until other gates and review limitations are resolved.

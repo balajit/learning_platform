@@ -811,3 +811,67 @@ Detailed test IDs and oracles are in `docs/chatgpt/validation/book-creation-vali
 ### 16.8 Validation status
 
 This document is a design/decision package, not runtime qualification. Current implementation evidence and actual test execution are recorded in the validation plan. No production, test, API, persistence, migration, or database change is made by this documentation update. The latest known focused Phase 2 result is 70 passed, 1 strict xfailed, 1 warning; current-task revalidation is required before this package is closed. The full default suite is not claimed.
+
+## Final owner decisions — D1–D6 (2026-12-02)
+
+**Authority:** These are the owner's decisions after review of Luna's proposals. They supersede conflicting proposals and open confirmation questions. D1–D5 are architectural approvals, not proof of implementation. D6 authorizes only P2-05 and P2-12 within their separate scopes.
+
+### D1 — Resource identity and membership: APPROVED
+
+Keep LearningResource, ResourceRevision, source document, DocumentProcessingRun, canonical source snapshot, and optional BookRevision as distinct identities. Use explicit many-to-many membership from ResourceRevision to exact source snapshots. Every membership pins the exact document, run, and snapshot; never resolve through a mutable latest pointer. A snapshot may be reused by multiple resource revisions. Membership changes create a new ResourceRevision and do not rewrite history.
+
+Initial membership is whole-snapshot only. Defer source-range membership and collections. If composition is genuinely ordered, membership carries explicit order; otherwise do not manufacture order. Never infer order from insertion time or IDs. Membership alone implies neither semantic continuity, Book structure, ownership transfer, nor learner sequence. This is a target contract, not a claim that these entities/tables already exist.
+
+### D2 — Classification authority: APPROVED
+
+An explicit classification by the resource owner is authoritative. An upstream assertion is authoritative only if that source is explicitly trusted under an owner-approved policy. No provider is trusted merely because it supplies metadata. Automated classification remains a versioned candidate until accepted by an authorized actor.
+
+Preserve source/classifier identity and version, actor/role, evidence, confidence where available, vocabulary identity/version, conflicts, and history. Do not infer educational kind from extension, MIME type, page count, TOC, headings, or exercises. Do not resolve competing authoritative claims with last-write-wins. Reclassification appends a decision and preserves earlier history. Do not introduce a closed local resource-type enum in this initial scope.
+
+### D3 — Optional Book projection: APPROVED
+
+Source ingestion, extraction, canonicalization, source-fidelity validation, and immutable snapshot publication are independent of Book assembly. Trigger a Book projection only from accepted authoritative BOOK classification or an explicit request by an authorized actor. Unknown, candidate-only, conflicting, and accepted non-Book classifications do not auto-trigger Book work. An explicit request does not make classification authoritative or bypass Book validation/readiness.
+
+Book assembly failure does not invalidate a successful source run or its valid canonical snapshot. Record projection failure/degraded state separately. Provisional, degraded, or structurally invalid Books cannot authorize downstream agents. Consumers pin the exact BookRevision and require the existing Book-specific readiness/eligibility result for the exact context.
+
+One policy must cover every entry point: DocumentPersister._persist_outputs(), BookProcessPoller/BookPipeline, direct structure.attach_book(), pagewise attach_completed_units(), run-artifact publication, and downstream agent enqueue. No direct/pagewise bypass is permitted.
+
+### D4 — Minimal resource-neutral StudyPlan: APPROVED
+
+The initial contract is deliberately small:
+- StudyPlan: title, description, status, ordered LearningUnits.
+- LearningUnit: title, description, explicit sequence, attached materials.
+- StudyMaterialAttachment: exact target identity, whole-target reference or stable selection only where existing source identity supports it, and explicit order within its LearningUnit.
+
+A unit may have multiple attachments; a material may be reused across units. Materials may include a Book, supported Book section/excerpt, PDF/document, teacher notes, worksheet, or image/diagram. Teacher notes use the existing canonical document/snapshot ingestion path. Create a separate teacher-authored resource abstraction only if repository evidence proves the existing path cannot provide identity, revision, provenance, and access; stop for owner approval before expanding.
+
+Attachments pin an immutable source snapshot or exact BookRevision; never follow a mutable latest pointer. Reprocessing/editing cannot silently redirect historical attachments. Retain document_id as the initial API/provenance anchor, not as the identity of every attachment. Initial access is same-owner only. Whole-target references are the default; stable existing source keys may be used only where durable and verifiable. Do not create a generalized selector language or role taxonomy.
+
+Learner-facing presentation is StudyPlan title/description, ordered LearningUnits with title/description, and attached materials. A read-only status may be derived from the current published run/artifact pointer; do not create a second mutable publication lifecycle. Attachment target, pinned revision, selection, and order must participate in semantic version/fingerprint identity when attachments are implemented. Preserve existing Book-based plans.
+
+Explicitly out of scope: generalized LMS, enrollment, progress tracking, adaptive learning, objectives/competency/mastery, activity/assessment frameworks, AI sequencing, generalized teacher authoring, external-resource/media-library frameworks, generalized readiness, and ResourceReady. BookReadinessAssessment remains Book-specific. D4 architecture approval does not authorize production implementation or migrations.
+
+### D5 — PART semantics: APPROVED
+
+PART is a semantic type, not numeric heading depth. Initially PART is a non-nested direct child of BOOK and has one or more CHAPTER children. Direct BOOK→CHAPTER remains valid. Mixed direct BOOK chapters and BOOK parts are allowed only when source/TOC evidence supports that grouping. A childless PART candidate remains unresolved/degraded and is not materialized as a valid PART. Direct content references under PART are not permitted initially; do not add a direct-content exception or new content-reference mechanism to solve P2-05.
+
+### D6 — P2-05 and P2-12: BOTH AUTHORIZED INDEPENDENTLY
+
+**P2-05 — semantic PART candidate/parent planning.** Authorized files:
+- src/learning_platform/stages/book_assembler/assembler.py: _TYPE_DEPTH, _HeadingAnalysis, _plan_heading_candidates, _analyze_heading, and narrowly necessary PART parent planning.
+- src/learning_platform/models/book.py: BookRevision.validate_revision_contract() and focused hierarchy validation if needed.
+- Focused tests in tests/unit/test_book_structure_phase2.py, tests/unit/test_book_domain_models.py, and directly relevant boundary tests.
+
+Acceptance: exact-TOC/source-backed PART accepted without numeric level; no artificial depth; no assertion because valid PART lacks reliable_level; PART is non-nested BOOK child with at least one CHAPTER; direct BOOK chapters remain valid; mixed siblings require evidence; childless PART remains unresolved/degraded; no direct PART content. Preserve the strict xfail's no-numeric-level oracle. Its valid PART fixture must include a supported CHAPTER; add a separate childless-PART unresolved test. Do not weaken/remove the strict xfail.
+
+**P2-12 — post-candidate source reconciliation.** Authorized files:
+- assembler.py: assemble(), _ordered_nodes()/_collect(), _preflight_source_inventory(), and a distinct reconciliation pass after candidate analysis and before publication.
+- book.py: BookSourceDisposition, BookRevision.validate_revision_contract(), BookValidationReport.
+- book_revision_readiness.py only if findings must flow into existing readiness.
+- Focused source-coverage/domain/readiness tests, independent of P2-05.
+
+Acceptance: inspect original source occurrences before UUID deduplication; distinguish valid aliases/shared references from conflicting duplicate identities; reconcile source inventory, dispositions, content lineage, structural owners, standalone/unresolved content, and LearningUnit mappings; detect missing, duplicate, overlapping, orphaned, invalid, and unexplained assignments; preserve legitimate standalone content without manufacturing hierarchy; unresolved mappings never become authoritative through order/proximity; prefer existing report/disposition persistence. No new table or migration without returning for owner approval.
+
+### Approval versus implementation
+
+D1–D5 are approved architecture, not proof of implementation. D1–D4 production changes remain unauthorized under this package. D5 production correction is limited to P2-05. D6 authorizes only P2-05 and P2-12. Neither is claimed implemented or verified by this decision record. Tests and evidence must be reported independently.

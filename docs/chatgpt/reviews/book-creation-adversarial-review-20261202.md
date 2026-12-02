@@ -594,3 +594,20 @@ At HEAD `d17594b1ba7f75a0b5284bb750332704ee1821dd`, the focused Phase 2 command 
 D1–D5 remain **PROPOSED**. Owner confirmation is required for the exact questions in architecture §15 and register §16.7. P2-05 and P2-12 remain **BLOCKED** pending separate production authorization. The current task authorizes this decision package and validation only; it does not authorize implementation of any decision, tests, route behavior, ORM/schema, migration, or database operation.
 
 The focused Phase 2 suite must be rerun on the current working tree before final package closure. Expected scope is the existing structural population only; it does not qualify the proposed D1–D5 behavior, P2-12 reconciliation, the full default suite, or overall B1–B6.
+
+## 10. Owner disposition and final decision record — 2026-12-02
+
+The owner reviewed Luna's proposals. These dispositions supersede outstanding confirmation questions; original findings and review limitations remain.
+
+| Decision | Owner disposition | Review interpretation |
+|---|---|---|
+| D1 | APPROVED. Distinct resource/revision, source document, run, snapshot, optional Book identities; explicit many-to-many membership pins exact whole snapshots initially; reuse allowed; order only for ordered composition; defer ranges/collections. | Architecture target; current persistence does not implement it. |
+| D2 | APPROVED. Owner assertion authoritative; upstream only under explicit trust policy; automated candidates until accepted; preserve provenance/conflicts/history. | No classification from file/TOC inference; implementation outstanding. |
+| D3 | APPROVED. Optional projection only after accepted authoritative BOOK classification or authorized request; unknown/conflicting/non-Book/candidate-only do not auto-project; source snapshot survives Book failure; all paths share policy. | Book existence is not readiness; Book-specific readiness gates agents. |
+| D4 | APPROVED. Minimal resource-neutral StudyPlan with multiple attachments/reuse, exact immutable snapshot/BookRevision pins, whole target first, stable existing selection only, teacher notes through canonical document path, document_id anchor, same-owner access. | No LMS, authoring/media/external-resource framework, generalized selectors/readiness, or ResourceReady. Implementation not authorized. |
+| D5 | APPROVED. Non-nested PART under BOOK with one or more CHAPTER children; direct BOOK chapters valid; mixed siblings only with evidence; no numeric depth; childless unresolved/degraded; no direct PART content initially. | Production correction authorized only through P2-05. |
+| D6 | BOTH AUTHORIZED INDEPENDENTLY. P2-05 and P2-12 within architecture/remediation scopes. | Separate implementation and evidence required. |
+
+D1–D5 approval is architecture, not implementation/migration/deployment/test evidence. Only P2-05 and P2-12 are authorized production work items. D4 remains minimal; BookReadinessAssessment remains Book-specific; no ResourceReady. P2-05 retains strict no-numeric-level xfail oracle and separately tests childless PART. P2-12 inspects occurrences before UUID deduplication and reconciles dispositions/lineage/ownership/mappings. No new persistence schema without renewed approval. Neither P2 item closes the other.
+
+Code inspection confirmed _ordered_nodes() collects through _collect() into a UUID-keyed dictionary and _collect() returns when an ID already exists; disposition preflight therefore sees deduplicated inventory, motivating P2-12. BookStructureNode validates child order and prevents nested BOOK roots, but inspected BookRevision.validate_revision_contract() does not enforce the approved PART parent/child matrix. StudyPlan persistence/API remains document-keyed and its semantic fingerprint has no attachment input. These are code-inspection findings, not runtime reproduction. No tests were run for this review. Prior Phase 2 evidence remains historical and does not qualify P2-05/P2-12 or D1–D5 implementation. Preserve outstanding consumer audit, runtime reproduction, broader regression, and rollout evidence; overall Book redesign remains unqualified.
