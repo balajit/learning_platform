@@ -1,0 +1,173 @@
+"""SQLite migration rehearsal for lp015 (Phase 1, B2).
+
+Runs the real Alembic chain on a disposable SQLite file: upgrade to the
+parent revision, seed legacy rows, upgrade through lp015, downgrade, and
+re-upgrade — asserting object creation/removal and legacy-row preservation
+at each step. PostgreSQL execution evidence lives in the validation report
+(docs/chatgpt/validation/learning_resource_phase1_validation.md, V10-V12);
+this test guards operation ordering and downgrade completeness in CI.
+"""
+
+import os
+import subprocess
+import uuid
+from pathlib import Path
+
+from sqlalchemy import create_engine, inspect, text
+
+ROOT = Path(__file__).parents[2]
+ALEMBIC = [
+    "alembic",
+    "-c",
+    str(ROOT / "alembic.lp.ini"),
+]
+
+
+def _run(*args, database_url):
+    env = dict(os.environ, DATABASE_URL=database_url)
+    completed = subprocess.run(
+        [*ALEMBIC, *args], cwd=ROOT, env=env, capture_output=True, text=True,
+        timeout=600,
+    )
+    assert completed.returncode == 0, (
+        f"alembic {' '.join(args)} failed:\n{completed.stdout}\n{completed.stderr}"
+    )
+    return completed
+
+
+def _create_host_stubs(engine):
+    """The LP chain assumes host-schema tables (pre-existing lp001/lp013
+    property, unrelated to Phase 1): FK targets and preflight integrity
+    checks reference users/sections, which do not exist in a bare test DB."""
+    from sqlalchemy.orm import Session
+
+    with Session(engine) as session:
+        session.execute(text("CREATE TABLE users (id INTEGER PRIMARY KEY)"))
+        session.execute(text("CREATE TABLE sections (id INTEGER PRIMARY KEY)"))
+        session.commit()
+
+
+def _seed_legacy(engine):
+    """Insert legacy rows with raw lp013-era SQL: the ORM models already carry
+    the lp015 columns, so ORM inserts would reference nonexistent columns.
+    Timestamps are supplied explicitly because the baseline migrations use
+    PG-style server_default=text("now()"), which SQLite cannot evaluate."""
+    from datetime import datetime
+
+    from sqlalchemy.orm import Session
+
+    now = datetime.now().isoformat()
+    course_owned, course_orphan = uuid.uuid4(), uuid.uuid4()
+    doc_owned, doc_legacy = uuid.uuid4(), uuid.uuid4()
+    run_id, snapshot_id, artifact_id = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+    with Session(engine) as session:
+        session.execute(
+            text(
+                "INSERT INTO lp_courses (id, title, description, number_of_credits,"
+                " difficulty, status, owner_id, created_at)"
+                " VALUES (:id, :title, :description, 3, 'beginner', 'COMING_SOON',"
+                " :owner, :now)"
+            ),
+            [
+                {"id": course_owned.hex, "title": "Mechanics",
+                 "description": "d", "owner": 42, "now": now},
+                {"id": course_orphan.hex, "title": "Orphan",
+                 "description": "d", "owner": None, "now": now},
+            ],
+        )
+        session.execute(
+            text(
+                "INSERT INTO lp_documents (id, source, title, owner_sub, created_at)"
+                " VALUES (:id, :source, :title, :owner, :now)"
+            ),
+            [
+                {"id": doc_owned.hex, "source": "s1",
+                 "title": "Owned Doc", "owner": "owner1", "now": now},
+                {"id": doc_legacy.hex, "source": "s2",
+                 "title": "Legacy Doc", "owner": None, "now": now},
+            ],
+        )
+        session.execute(
+            text(
+                "INSERT INTO lp_document_processing_run (id, document_id,"
+                " run_sequence, status, provenance_json, detail_json, created_at)"
+                " VALUES (:id, :doc, 1, 'published', '{}', '{}', :now)"
+            ),
+            {"id": run_id.hex, "doc": doc_owned.hex, "now": now},
+        )
+        session.execute(
+            text(
+                "INSERT INTO lp_canonical_source_snapshot (id, document_id,"
+                " processing_run_id, source, title, source_digest, created_at)"
+                " VALUES (:id, :doc, :run, 's', 't', 'd', :now)"
+            ),
+            {"id": snapshot_id.hex, "doc": doc_owned.hex, "run": run_id.hex,
+             "now": now},
+        )
+        session.execute(
+            text(
+                "INSERT INTO lp_document_current_run (document_id, processing_run_id,"
+                " published_at) VALUES (:doc, :run, :now)"
+            ),
+            {"doc": doc_owned.hex, "run": run_id.hex, "now": now},
+        )
+        session.execute(
+            text(
+                "INSERT INTO lp_document_processing_run_artifact (id, document_id,"
+                " processing_run_id, canonical_source_snapshot_id, selected_at)"
+                " VALUES (:id, :doc, :run, :snap, :now)"
+            ),
+            {"id": artifact_id.hex, "doc": doc_owned.hex,
+             "run": run_id.hex, "snap": snapshot_id.hex, "now": now},
+        )
+        session.commit()
+    return {
+        "courses": (course_owned, course_orphan),
+        "documents": (doc_owned, doc_legacy),
+    }
+
+
+def test_lp015_upgrade_downgrade_preserves_legacy_rows(tmp_path):
+    database_url = f"sqlite+aiosqlite:///{tmp_path / 'lp015.db'}"
+    sync_url = f"sqlite:///{tmp_path / 'lp015.db'}"
+
+    engine = create_engine(sync_url)
+    _create_host_stubs(engine)
+    _run("upgrade", "lp013", database_url=database_url)
+    ids = _seed_legacy(engine)
+
+    _run("upgrade", "head", database_url=database_url)
+    with engine.connect() as connection:
+        assert inspect(connection).has_table("lp_learning_resource")
+        assert inspect(connection).has_table("lp_resource_revision")
+        assert inspect(connection).has_table("lp_course_learning_resource")
+        assert connection.execute(text("SELECT count(*) FROM lp_courses")).scalar() == 2
+        assert connection.execute(text("SELECT count(*) FROM lp_documents")).scalar() == 2
+        assert connection.execute(
+            text("SELECT count(*) FROM lp_courses WHERE subject IS NULL")
+        ).scalar() == 2
+        assert connection.execute(
+            text("SELECT version_num FROM alembic_version_lp")
+        ).scalar() == "lp015"
+
+    _run("downgrade", "lp013", database_url=database_url)
+    with engine.connect() as connection:
+        assert not inspect(connection).has_table("lp_learning_resource")
+        assert not inspect(connection).has_table("lp_resource_revision")
+        assert not inspect(connection).has_table("lp_course_learning_resource")
+        assert connection.execute(text("SELECT count(*) FROM lp_courses")).scalar() == 2
+        assert connection.execute(text("SELECT count(*) FROM lp_documents")).scalar() == 2
+        assert connection.execute(
+            text("SELECT version_num FROM alembic_version_lp")
+        ).scalar() == "lp013"
+
+    _run("upgrade", "head", database_url=database_url)
+    with engine.connect() as connection:
+        assert inspect(connection).has_table("lp_learning_resource")
+        assert connection.execute(
+            text("SELECT version_num FROM alembic_version_lp")
+        ).scalar() == "lp015"
+        assert connection.execute(text("SELECT count(*) FROM lp_courses")).scalar() == 2
+
+    assert ids["courses"][0] != ids["courses"][1]
+    engine.dispose()

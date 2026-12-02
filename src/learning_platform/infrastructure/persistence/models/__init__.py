@@ -55,7 +55,9 @@ from learning_platform.infrastructure.persistence.models.knowledge_graph import 
     KnowledgeGraphRow,
 )
 from learning_platform.infrastructure.persistence.models.learning_resource import (
-    CourseLearningResourceRow, LearningResourceRow, ResourceRevisionRow,
+    CourseLearningResourceRow,
+    LearningResourceRow,
+    ResourceRevisionRow,
 )
 from learning_platform.infrastructure.persistence.models.learning_unit import LearningUnitRow
 from learning_platform.infrastructure.persistence.models.pipeline_log import PipelineLogRow

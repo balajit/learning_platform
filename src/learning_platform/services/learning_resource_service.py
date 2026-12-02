@@ -6,7 +6,8 @@ from uuid import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from learning_platform.infrastructure.persistence.models.learning_resource import (
-    LearningResourceRow, ResourceRevisionRow,
+    LearningResourceRow,
+    ResourceRevisionRow,
 )
 from learning_platform.infrastructure.persistence.repositories.learning_resource import (
     LearningResourceRepository,

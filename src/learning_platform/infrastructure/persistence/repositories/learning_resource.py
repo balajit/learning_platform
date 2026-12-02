@@ -8,11 +8,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from learning_platform.infrastructure.persistence.models.document import CanonicalDocumentRow
 from learning_platform.infrastructure.persistence.models.learning_resource import (
-    LearningResourceRow, ResourceRevisionRow,
+    LearningResourceRow,
+    ResourceRevisionRow,
 )
 from learning_platform.infrastructure.persistence.models.processing_run import (
-    CanonicalSourceSnapshotRow, DocumentCurrentRunRow,
-    DocumentProcessingRunArtifactRow, DocumentProcessingRunRow,
+    CanonicalSourceSnapshotRow,
+    DocumentCurrentRunRow,
+    DocumentProcessingRunArtifactRow,
+    DocumentProcessingRunRow,
 )
 from learning_platform.infrastructure.persistence.repositories.base import BaseRepository
 from learning_platform.models.learning_resource import ResourceMetadataPatch

@@ -47,7 +47,11 @@ from learning_platform.models.concept import Concept, ConceptMap, ConceptRelatio
 from learning_platform.models.document import CanonicalDocument, DocumentEnvelope, DocumentNode
 from learning_platform.models.knowledge_graph import GraphEdge, GraphNode, KnowledgeGraph
 from learning_platform.models.learning_resource import (
-    CourseLearningResource, LearningResource, ResourceMetadataPatch, ResourceRevision, SourceRole,
+    CourseLearningResource,
+    LearningResource,
+    ResourceMetadataPatch,
+    ResourceRevision,
+    SourceRole,
 )
 from learning_platform.models.learning_unit import (
     LearningUnit,

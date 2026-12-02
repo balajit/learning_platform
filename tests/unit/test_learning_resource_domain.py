@@ -5,7 +5,10 @@ import pytest
 from pydantic import ValidationError
 
 from learning_platform.models.learning_resource import (
-    LearningResource, ResourceMetadataPatch, ResourceRevision, SourceRole,
+    LearningResource,
+    ResourceMetadataPatch,
+    ResourceRevision,
+    SourceRole,
 )
 
 

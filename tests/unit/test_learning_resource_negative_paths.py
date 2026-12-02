@@ -1,0 +1,282 @@
+"""Negative-path persistence coverage for Learning Resource v1 (Phase 1, B2).
+
+SQLite with FK enforcement (PRAGMA foreign_keys=ON per connection) so that
+composite-FK and unique-constraint violations surface like they do on
+PostgreSQL. Happy-path coverage lives in test_learning_resource_persistence.py.
+"""
+
+from uuid import uuid4
+
+import pytest
+from sqlalchemy import event, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+from learning_platform.infrastructure.persistence.models import Base
+from learning_platform.infrastructure.persistence.models.course import CourseRow
+from learning_platform.infrastructure.persistence.models.document import CanonicalDocumentRow
+from learning_platform.infrastructure.persistence.models.learning_resource import (
+    CourseLearningResourceRow,
+    ResourceRevisionRow,
+)
+from learning_platform.infrastructure.persistence.models.processing_run import (
+    CanonicalSourceSnapshotRow,
+    DocumentCurrentRunRow,
+    DocumentProcessingRunArtifactRow,
+    DocumentProcessingRunRow,
+)
+from learning_platform.infrastructure.persistence.repositories.course_learning_resource import (
+    CourseLearningResourceRepository,
+)
+from learning_platform.infrastructure.persistence.repositories.learning_resource import (
+    LearningResourceRepository,
+)
+from learning_platform.models.learning_resource import ResourceMetadataPatch, SourceRole
+from learning_platform.services.learning_resource_service import LearningResourceService
+
+
+def _fk_engine(path):
+    engine = create_async_engine(f"sqlite+aiosqlite:///{path}")
+
+    @event.listens_for(engine.sync_engine, "connect")
+    def _pragma(dbapi_conn, _record):
+        cursor = dbapi_conn.cursor()
+        cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.close()
+
+    return engine
+
+
+async def _session_factory(tmp_path):
+    engine = _fk_engine(tmp_path / "negative.db")
+    async with engine.begin() as connection:
+        await connection.run_sync(Base.metadata.create_all)
+    return engine, async_sessionmaker(engine, expire_on_commit=False)
+
+
+async def _seed_document(session, owner_sub="owner1"):
+    document = CanonicalDocumentRow(
+        id=uuid4(), source="seed", title="Seed Doc", owner_sub=owner_sub
+    )
+    session.add(document)
+    await session.flush()
+    return document.id
+
+
+async def _seed_published_graph(session, owner_sub="owner1"):
+    """Canonical document with one published run, snapshot, current pointer, artifact.
+
+    Flushes in dependency stages (run, then snapshot/pointer, then artifact):
+    the pre-existing processing-run models carry a self-referential FK that
+    defeats single-flush unit-of-work ordering when FKs are enforced.
+    """
+    document_id = await _seed_document(session, owner_sub)
+    run_id, snapshot_id = uuid4(), uuid4()
+    session.add(
+        DocumentProcessingRunRow(
+            id=run_id, document_id=document_id, run_sequence=1, status="published",
+            provenance_json={}, detail_json={},
+        )
+    )
+    await session.flush()
+    session.add(
+        CanonicalSourceSnapshotRow(
+            id=snapshot_id, document_id=document_id, processing_run_id=run_id,
+            source="s", title="t", source_digest="d",
+        )
+    )
+    session.add(DocumentCurrentRunRow(document_id=document_id, processing_run_id=run_id))
+    await session.flush()
+    session.add(
+        DocumentProcessingRunArtifactRow(
+            id=uuid4(), document_id=document_id, processing_run_id=run_id,
+            canonical_source_snapshot_id=snapshot_id,
+        )
+    )
+    await session.flush()
+    return document_id, run_id, snapshot_id
+
+
+@pytest.mark.asyncio
+async def test_duplicate_document_attach_rejected(tmp_path):
+    engine, factory = await _session_factory(tmp_path)
+    async with factory() as session:
+        repository = LearningResourceRepository(session)
+        document_id = await _seed_document(session)
+        first = await repository.create(owner_sub="owner1", title="First")
+        await repository.attach_document(first.id, "owner1", document_id)
+        await session.commit()
+        second = await repository.create(owner_sub="owner1", title="Second")
+        await session.commit()
+        with pytest.raises(IntegrityError):
+            await repository.attach_document(second.id, "owner1", document_id)
+        await session.rollback()
+    await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_cross_owner_document_attach_rejected(tmp_path):
+    engine, factory = await _session_factory(tmp_path)
+    async with factory() as session:
+        repository = LearningResourceRepository(session)
+        foreign_id = await _seed_document(session, owner_sub="owner2")
+        resource = await repository.create(owner_sub="owner1", title="Mine")
+        with pytest.raises(ValueError, match="different owner"):
+            await repository.attach_document(resource.id, "owner1", foreign_id)
+        await session.rollback()
+    await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_null_owner_document_attach_rejected(tmp_path):
+    """Legacy documents without owner_sub can never satisfy the owner-matching FK."""
+    engine, factory = await _session_factory(tmp_path)
+    async with factory() as session:
+        repository = LearningResourceRepository(session)
+        legacy_id = await _seed_document(session, owner_sub=None)
+        resource = await repository.create(owner_sub="owner1", title="Mine")
+        with pytest.raises(ValueError, match="missing or has a different owner"):
+            await repository.attach_document(resource.id, "owner1", legacy_id)
+        await session.rollback()
+    await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_reattach_different_document_rejected(tmp_path):
+    """v1 immutability: an attached resource cannot be re-pointed at another document."""
+    engine, factory = await _session_factory(tmp_path)
+    async with factory() as session:
+        repository = LearningResourceRepository(session)
+        first_id = await _seed_document(session)
+        second_id = await _seed_document(session)
+        resource = await repository.create(owner_sub="owner1", title="Mine")
+        await repository.attach_document(resource.id, "owner1", first_id)
+        with pytest.raises(ValueError, match="cannot replace"):
+            await repository.attach_document(resource.id, "owner1", second_id)
+        await session.rollback()
+    await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_mismatched_revision_row_rejected_by_fk(tmp_path):
+    """Raw revision rows pinning another document's snapshot die at the composite FK."""
+    engine, factory = await _session_factory(tmp_path)
+    async with factory() as session:
+        repository = LearningResourceRepository(session)
+        document_id = await _seed_document(session)
+        resource = await repository.create(owner_sub="owner1", title="Mine")
+        await repository.attach_document(resource.id, "owner1", document_id)
+        session.add(
+            ResourceRevisionRow(
+                id=uuid4(), resource_id=resource.id, revision_number=1,
+                document_id=uuid4(), processing_run_id=uuid4(),
+                canonical_source_snapshot_id=uuid4(), created_by_sub="owner1",
+            )
+        )
+        with pytest.raises(IntegrityError):
+            await session.flush()
+        await session.rollback()
+    await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_duplicate_association_rejected(tmp_path):
+    engine, factory = await _session_factory(tmp_path)
+    async with factory() as session:
+        associations = CourseLearningResourceRepository(session)
+        course = CourseRow(id=uuid4(), title="Mechanics", description="")
+        session.add(course)
+        resources = LearningResourceRepository(session)
+        resource = await resources.create(owner_sub="owner1", title="Physics")
+        await associations.add(
+            course.id, resource.id, SourceRole.PRIMARY_TEXTBOOK, 0, None, "owner1"
+        )
+        with pytest.raises(ValueError, match="already associated"):
+            await associations.add(
+                course.id, resource.id, SourceRole.OTHER, 1, None, "owner1"
+            )
+        await session.rollback()
+    await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_ghost_course_association_rejected_by_fk(tmp_path):
+    engine, factory = await _session_factory(tmp_path)
+    async with factory() as session:
+        resources = LearningResourceRepository(session)
+        resource = await resources.create(owner_sub="owner1", title="Physics")
+        session.add(
+            CourseLearningResourceRow(
+                course_id=uuid4(), learning_resource_id=resource.id,
+                source_role=SourceRole.OTHER.value, created_by_sub="owner1",
+            )
+        )
+        with pytest.raises(IntegrityError):
+            await session.flush()
+        await session.rollback()
+    await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_record_published_snapshot_success_and_idempotent(tmp_path):
+    engine, factory = await _session_factory(tmp_path)
+    async with factory() as session:
+        service = LearningResourceService(session)
+        document_id, run_id, snapshot_id = await _seed_published_graph(session)
+        resource = await service.create_resource(owner_sub="owner1", title="Physics")
+        await service.attach_document(resource.id, "owner1", document_id)
+        first = await service.record_published_snapshot(
+            resource.id, document_id, run_id, snapshot_id, "owner1"
+        )
+        assert first.revision_number == 1
+        second = await service.record_published_snapshot(
+            resource.id, document_id, run_id, snapshot_id, "owner1"
+        )
+        assert second.id == first.id
+        assert second.revision_number == 1
+        await session.commit()
+    await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_record_published_snapshot_mismatch_rejected(tmp_path):
+    engine, factory = await _session_factory(tmp_path)
+    async with factory() as session:
+        service = LearningResourceService(session)
+        document_id, run_id, _snapshot_id = await _seed_published_graph(session)
+        resource = await service.create_resource(owner_sub="owner1", title="Physics")
+        await service.attach_document(resource.id, "owner1", document_id)
+        with pytest.raises(ValueError, match="does not select"):
+            await service.record_published_snapshot(
+                resource.id, document_id, run_id, uuid4(), "owner1"
+            )
+        await session.rollback()
+    await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_metadata_update_creates_no_revision(tmp_path):
+    """Metadata edits change the resource row only; revision history stays empty."""
+    engine, factory = await _session_factory(tmp_path)
+    async with factory() as session:
+        repository = LearningResourceRepository(session)
+        document_id = await _seed_document(session)
+        resource = await repository.create(owner_sub="owner1", title="Physics")
+        await repository.attach_document(resource.id, "owner1", document_id)
+        await repository.update_metadata(
+            resource.id, "owner1", ResourceMetadataPatch(subject="Physics")
+        )
+        assert resource.subject == "Physics"
+        revisions = await repository.list_revisions(resource.id)
+        assert revisions == []
+        current = await repository.get_current_revision(resource.id)
+        assert current is None
+        rows = (
+            await session.execute(
+                select(ResourceRevisionRow).where(
+                    ResourceRevisionRow.resource_id == resource.id
+                )
+            )
+        ).scalars().all()
+        assert rows == []
+    await engine.dispose()
