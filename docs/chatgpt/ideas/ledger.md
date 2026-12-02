@@ -702,3 +702,16 @@ D1–D5 approval does not imply implementation, migration, deployment, or qualif
 **P2-12 — VERIFIED independently:** unique source-node object occurrences are enumerated before UUID ordering/deduplication; repeated appearances of the same object in flat/nested representations count once; distinct objects sharing a UUID fail explicitly. The post-candidate reconciliation validates exact disposition coverage, source/content/structure ownership and references, aliases/shared references, and LearningUnit targets/mappings. Existing `BookValidationReport` records deterministic conservation and degraded/unresolved findings; no persistence schema or migration was added.
 
 **Focused evidence:** P2-05 selection in validation §9.5 — `6 passed, 1 warning`; P2-12 selection in §9.6 — `6 passed, 1 warning`. **Relevant regression:** `snip env PYTHONPATH=src .venv/bin/pytest -o addopts= -q tests/unit/test_book*.py` — `115 passed, 1 warning in 2.91s`. Ruff lint passed. An initial P2-12 test run failed because the new report invocation omitted `mapping_inventory`; the wiring was corrected, then the five-test rerun and final six-test selection passed. No full default-suite/B1–B6 qualification, migration, database operation, commit, or push is claimed. D1–D4 implementation remains unauthorized.
+
+
+## Owner architecture correction — Learning Resource v1 precedes Book integration (2026-12-02)
+
+This owner direction supersedes the Book-coupled portions of the earlier D1–D3 proposals for the Learning Resource v1 workstream. Preserve the historical D1–D6 entries as decision history; do not treat their former Book linkage/classification/projection proposals as instructions for Learning Resource implementation.
+
+- **Learning Resource boundary:** one LearningResource represents one independently identifiable educational material. In v1 it has at most one CanonicalDocument. Each ResourceRevision pins exactly one immutable CanonicalSourceSnapshot and its exact processing run.
+- **Course boundary:** Course aggregates independent LearningResources through CourseLearningResource. Course-specific role/order is on that association, never on LearningResource or ResourceRevision.
+- **Classification boundary:** v1 includes descriptive owner-maintained metadata/tags and inventory. It does not include an authority-bearing classification assertion model, Book/NOT_BOOK vocabulary, trusted-provider policy, or automated classification workflow.
+- **Book boundary:** no Book projection table/service, BookProcess extension, BookRevision linkage, BookReadinessAssessment change, Book pipeline routing, or downstream-agent gate is part of Learning Resource v1. The prior D1 optional BookRevision linkage and D2/D3 Book-classification/projection policy are deferred.
+- **Sequence:** first finalize, implement, and independently verify Learning Resource v1. Only then create a separate Learning Resource–Book Integration Design that consumes the completed resource/revision/document/run/snapshot identities. It must not feed Book-specific assumptions back into Learning Resource ownership, metadata, or lifecycle.
+
+The canonical implementation design is `docs/chatgpt/designs/learning_resource_design.md`. This is a documentation/decision update only; no production code, schema, migrations, tests, or runtime behavior were changed or verified by this update.
