@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import logging
 from collections import defaultdict
+from collections.abc import AsyncIterable, AsyncIterator, Iterable, Iterator
 from datetime import UTC
+from itertools import chain, islice
 from uuid import UUID
 
 from sqlalchemy import func, select
@@ -71,6 +73,7 @@ from learning_platform.models.source_snapshot import (
 
 _LOG = logging.getLogger(__name__)
 _BOOK_CONTENT_RELATIONSHIPS_KEY = "__book_content_relationships"
+_BOOK_ROW_BATCH_SIZE = 250
 
 
 class BookRepository:
@@ -220,43 +223,40 @@ class BookRepository:
         self._session.add(self._structure_row(root_node, revision.id, None))
         await self._session.flush()
         if len(structure_nodes) > 1:
-            self._session.add_all(
-                [
-                    self._structure_row(node, revision.id, parent_id)
-                    for node, parent_id in structure_nodes[1:]
-                ]
+            await self._add_rows_in_batches(
+                self._structure_row(node, revision.id, parent_id)
+                for node, parent_id in structure_nodes[1:]
             )
-            await self._session.flush()
 
         content_ids = {block.stable_key: block.id for block in revision.content_blocks}
-        content_rows = [self._content_row(block, revision.id) for block in revision.content_blocks]
-        candidate_rows = [
-            self._candidate_row(candidate, revision.id)
-            for candidate in revision.structural_candidates
-        ]
-        disposition_rows = [
-            self._disposition_row(disposition, revision.id)
-            for disposition in revision.source_dispositions
-        ]
-        self._session.add_all([*content_rows, *candidate_rows, *disposition_rows])
-        await self._session.flush()
-
-        reference_rows: list[BookContentReferenceRow] = []
-        for node, _ in structure_nodes:
-            reference_rows.extend(
-                BookContentReferenceRow(
-                    id=reference.id,
-                    book_revision_id=revision.id,
-                    structure_node_id=node.id,
-                    content_block_id=content_ids[reference.content_block_key],
-                    order=reference.order,
-                    shared_content_evidence=reference.shared_content_evidence,
-                )
-                for reference in node.content_references
+        await self._add_rows_in_batches(
+            chain(
+                (self._content_row(block, revision.id) for block in revision.content_blocks),
+                (
+                    self._candidate_row(candidate, revision.id)
+                    for candidate in revision.structural_candidates
+                ),
+                (
+                    self._disposition_row(disposition, revision.id)
+                    for disposition in revision.source_dispositions
+                ),
             )
-        lineage_rows = self._lineage_rows(revision)
+        )
+
+        references = (
+            BookContentReferenceRow(
+                id=reference.id,
+                book_revision_id=revision.id,
+                structure_node_id=node.id,
+                content_block_id=content_ids[reference.content_block_key],
+                order=reference.order,
+                shared_content_evidence=reference.shared_content_evidence,
+            )
+            for node, _ in structure_nodes
+            for reference in node.content_references
+        )
         disposition_ids = {item.source_node_id: item.id for item in revision.source_dispositions}
-        owner_rows = [
+        owner_rows = (
             BookSourceDispositionOwnerRow(
                 book_revision_id=revision.id,
                 source_disposition_id=disposition_ids[disposition.source_node_id],
@@ -265,22 +265,42 @@ class BookRepository:
             )
             for disposition in revision.source_dispositions
             for owner_order, structure_key in enumerate(disposition.owning_structure_keys)
-        ]
-        mapping_rows = [
+        )
+        mapping_rows = (
             self._mapping_row(mapping, revision.id, structure_ids, content_ids)
             for mapping in revision.learning_unit_mappings
-        ]
-        self._session.add_all([*reference_rows, *lineage_rows, *owner_rows, *mapping_rows])
-        await self._session.flush()
-        semantic_relationship_rows = await self._semantic_relationship_rows(
-            revision,
-            source_document_id=document_id,
-            structure_ids=structure_ids,
-            content_ids=content_ids,
         )
-        self._session.add_all(semantic_relationship_rows)
-        await self._session.flush()
+        await self._add_rows_in_batches(
+            chain(references, self._lineage_rows(revision), owner_rows, mapping_rows)
+        )
+        await self._add_async_rows_in_batches(
+            self._semantic_relationship_rows(
+                revision,
+                source_document_id=document_id,
+                structure_ids=structure_ids,
+                content_ids=content_ids,
+            )
+        )
         return revision.model_copy(update={"is_current": False})
+
+    async def _add_rows_in_batches(self, rows: Iterable[object]) -> None:
+        """Flush child rows in bounded batches without taking transaction ownership."""
+        iterator = iter(rows)
+        while batch := list(islice(iterator, _BOOK_ROW_BATCH_SIZE)):
+            self._session.add_all(batch)
+            await self._session.flush()
+
+    async def _add_async_rows_in_batches(self, rows: AsyncIterable[object]) -> None:
+        batch: list[object] = []
+        async for row in rows:
+            batch.append(row)
+            if len(batch) == _BOOK_ROW_BATCH_SIZE:
+                self._session.add_all(batch)
+                await self._session.flush()
+                batch.clear()
+        if batch:
+            self._session.add_all(batch)
+            await self._session.flush()
 
     async def _verify_source_provenance(
         self,
@@ -1045,25 +1065,21 @@ class BookRepository:
         )
 
     @staticmethod
-    def _lineage_rows(revision: BookRevision) -> list[BookContentSourceLineageRow]:
-        lineage_rows: list[BookContentSourceLineageRow] = []
+    def _lineage_rows(revision: BookRevision) -> Iterator[BookContentSourceLineageRow]:
         for block in revision.content_blocks:
             location_by_source = {
                 location.source_node_id: location.location.model_dump(mode="json")
                 for location in block.source_locations
             }
             for source_order, source_id in enumerate(block.source_node_ids):
-                lineage_rows.append(
-                    BookContentSourceLineageRow(
-                        book_revision_id=revision.id,
-                        content_block_id=block.id,
-                        source_node_id=source_id,
-                        source_order=source_order,
-                        source_location_json=location_by_source.get(source_id),
-                        transformation_lineage_json=list(block.transformation_lineage),
-                    )
+                yield BookContentSourceLineageRow(
+                    book_revision_id=revision.id,
+                    content_block_id=block.id,
+                    source_node_id=source_id,
+                    source_order=source_order,
+                    source_location_json=location_by_source.get(source_id),
+                    transformation_lineage_json=list(block.transformation_lineage),
                 )
-        return lineage_rows
 
     @staticmethod
     def _candidate_row(
@@ -1142,10 +1158,10 @@ class BookRepository:
         source_document_id: UUID,
         structure_ids: dict[str, UUID],
         content_ids: dict[str, UUID],
-    ) -> list[BookSemanticRelationshipRow]:
+    ) -> AsyncIterator[BookSemanticRelationshipRow]:
         relationships = revision.semantic_relationships
         if not relationships:
-            return []
+            return
 
         if revision.manifest.source_provenance_version != 1:
             raise ValueError("new semantic relationships require exact revision source provenance")
@@ -1223,7 +1239,6 @@ class BookRepository:
                     "semantic relationship Concept endpoint does not match its exact row/run version"
                 )
 
-        rows: list[BookSemanticRelationshipRow] = []
         for relationship in relationships:
             if relationship.processing_run_id != processing_run_id:
                 raise ValueError("all semantic relationships must belong to one ProcessingRun")
@@ -1271,85 +1286,78 @@ class BookRepository:
                         "semantic relationship content target is not in this revision"
                     )
 
-            rows.append(
-                BookSemanticRelationshipRow(
-                    id=relationship.id,
-                    book_revision_id=revision.id,
-                    book_id=revision.book_id,
-                    source_document_id=source_document_id,
-                    processing_run_id=processing_run_id,
-                    revision_processing_run_id=revision_run_id,
-                    source_provenance_version=1,
-                    edge_key=semantic_relationship_edge_key(relationship),
-                    relationship_type=relationship.type.value,
-                    status=relationship.status.value,
-                    confidence=relationship.confidence,
-                    book_target_kind=book_target_kind,
-                    book_target_key=book_target_key,
-                    structure_node_key=structure_node_key,
-                    content_block_key=content_block_key,
-                    learning_unit_id=relationship.learning_unit_id,
-                    learning_unit_identity_id=identity_binding(relationship.learning_unit_id),
-                    objective_text=relationship.objective_text,
-                    prerequisite_learning_unit_id=relationship.prerequisite_learning_unit_id,
-                    prerequisite_learning_unit_identity_id=identity_binding(
-                        relationship.prerequisite_learning_unit_id
-                    ),
-                    dependent_learning_unit_id=relationship.dependent_learning_unit_id,
-                    dependent_learning_unit_identity_id=identity_binding(
-                        relationship.dependent_learning_unit_id
-                    ),
-                    concept_semantic_id=(
-                        relationship.concept.semantic_id
-                        if relationship.concept is not None
-                        else None
-                    ),
-                    concept_storage_id=(
-                        relationship.concept.storage_id
-                        if relationship.concept is not None
-                        else None
-                    ),
-                    concept_version_digest=(
-                        relationship.concept.version_digest
-                        if relationship.concept is not None
-                        else None
-                    ),
-                    prerequisite_concept_semantic_id=(
-                        relationship.prerequisite_concept.semantic_id
-                        if relationship.prerequisite_concept is not None
-                        else None
-                    ),
-                    prerequisite_concept_storage_id=(
-                        relationship.prerequisite_concept.storage_id
-                        if relationship.prerequisite_concept is not None
-                        else None
-                    ),
-                    prerequisite_concept_version_digest=(
-                        relationship.prerequisite_concept.version_digest
-                        if relationship.prerequisite_concept is not None
-                        else None
-                    ),
-                    dependent_concept_semantic_id=(
-                        relationship.dependent_concept.semantic_id
-                        if relationship.dependent_concept is not None
-                        else None
-                    ),
-                    dependent_concept_storage_id=(
-                        relationship.dependent_concept.storage_id
-                        if relationship.dependent_concept is not None
-                        else None
-                    ),
-                    dependent_concept_version_digest=(
-                        relationship.dependent_concept.version_digest
-                        if relationship.dependent_concept is not None
-                        else None
-                    ),
-                    evidence_json=[item.model_dump(mode="json") for item in relationship.evidence],
-                    provenance_json=relationship.provenance,
-                    findings_json=[item.model_dump(mode="json") for item in relationship.findings],
-                )
+            yield BookSemanticRelationshipRow(
+                id=relationship.id,
+                book_revision_id=revision.id,
+                book_id=revision.book_id,
+                source_document_id=source_document_id,
+                processing_run_id=processing_run_id,
+                revision_processing_run_id=revision_run_id,
+                source_provenance_version=1,
+                edge_key=semantic_relationship_edge_key(relationship),
+                relationship_type=relationship.type.value,
+                status=relationship.status.value,
+                confidence=relationship.confidence,
+                book_target_kind=book_target_kind,
+                book_target_key=book_target_key,
+                structure_node_key=structure_node_key,
+                content_block_key=content_block_key,
+                learning_unit_id=relationship.learning_unit_id,
+                learning_unit_identity_id=identity_binding(relationship.learning_unit_id),
+                objective_text=relationship.objective_text,
+                prerequisite_learning_unit_id=relationship.prerequisite_learning_unit_id,
+                prerequisite_learning_unit_identity_id=identity_binding(
+                    relationship.prerequisite_learning_unit_id
+                ),
+                dependent_learning_unit_id=relationship.dependent_learning_unit_id,
+                dependent_learning_unit_identity_id=identity_binding(
+                    relationship.dependent_learning_unit_id
+                ),
+                concept_semantic_id=(
+                    relationship.concept.semantic_id if relationship.concept is not None else None
+                ),
+                concept_storage_id=(
+                    relationship.concept.storage_id if relationship.concept is not None else None
+                ),
+                concept_version_digest=(
+                    relationship.concept.version_digest
+                    if relationship.concept is not None
+                    else None
+                ),
+                prerequisite_concept_semantic_id=(
+                    relationship.prerequisite_concept.semantic_id
+                    if relationship.prerequisite_concept is not None
+                    else None
+                ),
+                prerequisite_concept_storage_id=(
+                    relationship.prerequisite_concept.storage_id
+                    if relationship.prerequisite_concept is not None
+                    else None
+                ),
+                prerequisite_concept_version_digest=(
+                    relationship.prerequisite_concept.version_digest
+                    if relationship.prerequisite_concept is not None
+                    else None
+                ),
+                dependent_concept_semantic_id=(
+                    relationship.dependent_concept.semantic_id
+                    if relationship.dependent_concept is not None
+                    else None
+                ),
+                dependent_concept_storage_id=(
+                    relationship.dependent_concept.storage_id
+                    if relationship.dependent_concept is not None
+                    else None
+                ),
+                dependent_concept_version_digest=(
+                    relationship.dependent_concept.version_digest
+                    if relationship.dependent_concept is not None
+                    else None
+                ),
+                evidence_json=[item.model_dump(mode="json") for item in relationship.evidence],
+                provenance_json=relationship.provenance,
+                findings_json=[item.model_dump(mode="json") for item in relationship.findings],
             )
-        return rows
 
     async def _verify_semantic_evidence_bindings(
         self,

@@ -187,6 +187,101 @@ async def test_pagewise_rerun_retains_source_images_and_unit_versions(
 
 
 @pytest.mark.asyncio
+async def test_book_revision_replays_from_persisted_run_inputs(session_factory, tmp_path) -> None:
+    from learning_platform.infrastructure.persistence.repositories.book import BookRepository
+    from learning_platform.infrastructure.persistence.repositories.book_readiness_assessment import (
+        BookReadinessAssessmentRepository,
+    )
+    from learning_platform.infrastructure.persistence.repositories.concept import ConceptRepository
+    from learning_platform.infrastructure.persistence.repositories.document import (
+        DocumentRepository,
+    )
+    from learning_platform.infrastructure.persistence.repositories.document_image import (
+        DocumentImageRepository,
+    )
+    from learning_platform.infrastructure.persistence.repositories.learning_unit import (
+        LearningUnitRepository,
+    )
+    from learning_platform.models.book import BookSourceProvenance
+    from learning_platform.pipeline.document.structure import attach_book
+    from learning_platform.stages.book_assembler.assembler import BookAssembler
+
+    source_path = tmp_path / "persisted-replay.pdf"
+    source = _write_pdf(source_path, "Replay from persisted source")
+    async with session_factory() as session:
+        process = await _create_process(session, source)
+        document_id = process.document_id
+        processing_run_id = process.processing_run_id
+        assert document_id is not None and processing_run_id is not None
+
+        assert (
+            await attach_book(
+                session,
+                process.id,
+                document_id,
+                [_layout("Replay from persisted source")],
+                source,
+            )
+            == 1
+        )
+        await session.commit()
+
+        documents = DocumentRepository(session)
+        snapshot = await documents.find_source_snapshot_by_run(document_id, processing_run_id)
+        source_document = await documents.load_source_snapshot_by_run(
+            document_id, processing_run_id
+        )
+        units = await LearningUnitRepository(session).find_by_run(processing_run_id)
+        concept_map, concept_bindings = await ConceptRepository(
+            session
+        ).find_by_run_with_version_bindings(document_id, processing_run_id)
+        assert snapshot is not None
+        assert source_document is not None
+        assert units
+
+        artifact = await BookReadinessAssessmentRepository(session).find_run_artifact(
+            processing_run_id
+        )
+        assert artifact is not None and artifact.book_revision_id is not None
+        persisted_revision = await BookRepository(session).find_revision_by_id(
+            artifact.book_revision_id
+        )
+        assert persisted_revision is not None
+
+        image_rows = await DocumentImageRepository(session).find_all_for_snapshot(snapshot.id)
+        source_path.unlink()
+        replayed_revision = BookAssembler().assemble(
+            units,
+            source_document,
+            revision_number=persisted_revision.revision_number,
+            verified_asset_source_node_ids=set(image_rows),
+            source_snapshot_id=snapshot.id,
+            source_provenance=BookSourceProvenance(
+                source_document_id=snapshot.document_id,
+                processing_run_id=snapshot.processing_run_id,
+                source_snapshot_id=snapshot.id,
+                source_snapshot_digest=snapshot.source_digest,
+                source_type=snapshot.source_type,
+                source_archive_id=snapshot.source_archive_id,
+            ),
+            concept_map=concept_map,
+            concept_version_bindings=concept_bindings,
+            processing_run_id=processing_run_id,
+        )
+
+        assert replayed_revision.id == persisted_revision.id
+        assert replayed_revision.revision_fingerprint == persisted_revision.revision_fingerprint
+        assert replayed_revision.manifest.configuration_digest == (
+            persisted_revision.manifest.configuration_digest
+        )
+        assert [item.stable_key for item in replayed_revision.content_blocks] == [
+            item.stable_key for item in persisted_revision.content_blocks
+        ]
+        reused_revision = await BookRepository(session).save_revision(replayed_revision)
+        assert reused_revision.id == persisted_revision.id
+
+
+@pytest.mark.asyncio
 async def test_pagewise_stale_and_failed_attach_never_publish(session_factory, tmp_path) -> None:
     from unittest.mock import patch
 

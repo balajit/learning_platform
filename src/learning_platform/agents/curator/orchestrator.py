@@ -41,6 +41,7 @@ from learning_platform.models.agent_pipeline import (
     QuizQuestion,
     SummaryItem,
 )
+from learning_platform.models.book import UnknownBookContent
 
 if TYPE_CHECKING:
     from langchain_core.language_models import BaseChatModel
@@ -229,6 +230,8 @@ class CuratorAgent:
     @staticmethod
     def _content_text(block: BookContentBlock) -> str:
         """Extract user-facing text fields from a typed semantic content payload."""
+        if isinstance(block.payload, UnknownBookContent):
+            return ""
         text_fields = {
             "text",
             "content",
@@ -278,17 +281,22 @@ class CuratorAgent:
     @classmethod
     def _extract_node_text(
         cls, node: BookStructureNode, content_by_key: dict[str, BookContentBlock]
-    ) -> str:
-        """Extract content attached to a mapped node and its descendant nodes."""
+    ) -> tuple[str, int]:
+        """Extract supported text and count preserved unknown content in a node subtree."""
         parts: list[str] = []
         seen_content: set[str] = set()
+        unsupported_content_count = 0
 
         def visit(current: BookStructureNode) -> None:
+            nonlocal unsupported_content_count
             for reference in sorted(current.content_references, key=lambda item: item.order):
                 key = reference.content_block_key
                 block = content_by_key.get(key)
                 if block is not None and key not in seen_content:
                     seen_content.add(key)
+                    if isinstance(block.payload, UnknownBookContent):
+                        unsupported_content_count += 1
+                        continue
                     text = cls._content_text(block)
                     if text:
                         parts.append(text)
@@ -296,7 +304,7 @@ class CuratorAgent:
                 visit(child)
 
         visit(node)
-        return "\n".join(parts)
+        return "\n".join(parts), unsupported_content_count
 
     @staticmethod
     async def _load_key_concepts(
@@ -426,14 +434,36 @@ class CuratorAgent:
                     )
                     await session.flush()
 
-                node_text = self._extract_node_text(node, content_by_key)
+                node_text, unsupported_content_count = self._extract_node_text(
+                    node, content_by_key
+                )
                 if not node_text.strip():
+                    if unsupported_content_count:
+                        error_message = (
+                            "Mapped node contains only unsupported preserved content; "
+                            "learning agents were not run."
+                        )
+                        await progress_repo.mark_failed(
+                            progress,
+                            sorted(ALL_AGENT_TYPES),
+                            error_message,
+                        )
+                        await session.flush()
+                        state["failed_nodes"].append(node_key)
+                        continue
                     _LOG.info(
                         "CuratorAgent: mapped node %s has no text, marking completed", node_key
                     )
                     await progress_repo.mark_completed(progress)
                     await session.flush()
                     continue
+
+                if unsupported_content_count:
+                    node_text += (
+                        "\n\n[Note: "
+                        f"{unsupported_content_count} unsupported preserved content item(s) "
+                        "were omitted from learning-agent input.]"
+                    )
 
                 try:
                     await self._run_sub_agents(

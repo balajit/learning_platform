@@ -27,6 +27,7 @@ from learning_platform.models.document import (
     TableOfContents,
     TableOfContentsEntry,
     TextRun,
+    UnknownDocumentContent,
 )
 from learning_platform.models.source_snapshot import canonical_source_snapshot_digest_for_document
 from learning_platform.services.book_navigation_projection import (
@@ -106,6 +107,39 @@ def _assemble_exact_revision(document: CanonicalDocument) -> BookRevision:
         source_snapshot_id=provenance.source_snapshot_id,
         source_provenance=provenance,
     )
+
+
+def test_unknown_content_projects_as_an_explicit_navigation_target() -> None:
+    document_id = uuid4()
+    source_id = uuid4()
+    document = CanonicalDocument(
+        id=document_id,
+        source="synthetic-navigation.pdf",
+        title="Unknown content fixture",
+        nodes=[
+            _node(
+                UnknownDocumentContent(
+                    original_type="future_widget",
+                    original_payload={"text": "preserved but unsupported"},
+                ),
+                node_id=source_id,
+                page=1,
+                seq=0,
+            )
+        ],
+    )
+
+    revision = _assemble_exact_revision(document)
+    unknown_block = next(
+        block for block in revision.content_blocks if block.payload.type == "unknown"
+    )
+    projection = project_book_navigation(revision)
+    target = next(
+        item for item in projection.targets if item.stable_key == unknown_block.stable_key
+    )
+
+    assert target.semantic_type == "unknown"
+    assert target.source_node_ids == (source_id,)
 
 
 def test_projection_is_deterministic_and_uses_only_resolved_revision_hierarchy() -> None:

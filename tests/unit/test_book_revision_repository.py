@@ -4,19 +4,25 @@ from __future__ import annotations
 
 import hashlib
 import json
+import time
+import tracemalloc
 from datetime import UTC, datetime
 from io import BytesIO
 from unittest.mock import AsyncMock
 from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 
 import pytest
-from sqlalchemy import event, select
+from sqlalchemy import event, func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from learning_platform.infrastructure.persistence.models import Base
 from learning_platform.infrastructure.persistence.models.agent_process import AgentProcessRow
 from learning_platform.infrastructure.persistence.models.book import BookRow
-from learning_platform.infrastructure.persistence.models.book_revision import BookRevisionRow
+from learning_platform.infrastructure.persistence.models.book_revision import (
+    BookContentBlockRow,
+    BookRevisionRow,
+    BookStructureNodeRow,
+)
 from learning_platform.infrastructure.persistence.models.document import CanonicalDocumentRow
 from learning_platform.infrastructure.persistence.models.learning_unit import LearningUnitRow
 from learning_platform.infrastructure.persistence.models.processing_run import (
@@ -24,7 +30,10 @@ from learning_platform.infrastructure.persistence.models.processing_run import (
     DocumentProcessingRunArtifactRow,
     LearningUnitIdentityRow,
 )
-from learning_platform.infrastructure.persistence.repositories.book import BookRepository
+from learning_platform.infrastructure.persistence.repositories.book import (
+    _BOOK_ROW_BATCH_SIZE,
+    BookRepository,
+)
 from learning_platform.infrastructure.persistence.repositories.concept import ConceptRepository
 from learning_platform.infrastructure.persistence.repositories.document import DocumentRepository
 from learning_platform.infrastructure.persistence.repositories.processing_run import (
@@ -479,6 +488,103 @@ async def test_repository_hydration_rejects_tampered_source_snapshot_digest(
     async with factory() as session:
         with pytest.raises(ValueError, match="source snapshot digest verification failed"):
             await BookRepository(session).find_revision_by_id(saved.id)
+
+
+@pytest.mark.asyncio
+async def test_save_revision_bounds_pending_rows_for_synthetic_per_book_scale(
+    session_factory,
+) -> None:
+    factory, _engine = session_factory
+    async with factory() as session:
+        document_id, book_id, unit_ids, source_provenance = await _seed_document_and_units(session)
+        revision = _make_revision(
+            document_id,
+            book_id,
+            unit_ids,
+            source_provenance=source_provenance,
+        )
+        source_node_id = revision.content_blocks[0].source_node_ids[0]
+        content_blocks = list(revision.content_blocks)
+        content_references = list(revision.root.content_references)
+        structure_children = list(revision.root.children)
+        extra_count = (_BOOK_ROW_BATCH_SIZE * 2) + 17
+        for index in range(extra_count):
+            stable_key = f"content:scale:{index}"
+            content_blocks.append(
+                BookContentBlock(
+                    id=uuid4(),
+                    stable_key=stable_key,
+                    payload=Paragraph(),
+                    source_node_ids=[source_node_id],
+                    transformation_lineage=["synthetic-scale"],
+                )
+            )
+            content_references.append(
+                BookContentReference(
+                    content_block_key=stable_key,
+                    order=len(content_references),
+                )
+            )
+            structure_children.append(
+                BookStructureNode(
+                    id=uuid4(),
+                    stable_key=f"chapter:scale:{index}",
+                    type=BookStructureType.CHAPTER,
+                    title=f"Synthetic Chapter {index}",
+                    order=len(structure_children),
+                    source_node_ids=[source_node_id],
+                )
+            )
+        revision = revision.model_copy(
+            update={
+                "content_blocks": content_blocks,
+                "root": revision.root.model_copy(
+                    update={
+                        "children": structure_children,
+                        "content_references": content_references,
+                    }
+                ),
+            }
+        )
+
+        max_pending_rows = 0
+
+        def track_pending_rows(sync_session, _flush_context, _instances) -> None:
+            nonlocal max_pending_rows
+            max_pending_rows = max(max_pending_rows, len(sync_session.new))
+
+        event.listen(session.sync_session, "before_flush", track_pending_rows)
+        tracemalloc.start()
+        started_at = time.perf_counter()
+        try:
+            await BookRepository(session).save_revision(revision)
+            elapsed_seconds = time.perf_counter() - started_at
+            _current_bytes, peak_traced_bytes = tracemalloc.get_traced_memory()
+            persisted_content_count = await session.scalar(
+                select(func.count())
+                .select_from(BookContentBlockRow)
+                .where(BookContentBlockRow.book_revision_id == revision.id)
+            )
+            persisted_structure_count = await session.scalar(
+                select(func.count())
+                .select_from(BookStructureNodeRow)
+                .where(BookStructureNodeRow.book_revision_id == revision.id)
+            )
+        finally:
+            tracemalloc.stop()
+            event.remove(session.sync_session, "before_flush", track_pending_rows)
+
+        assert persisted_content_count == len(content_blocks)
+        assert persisted_structure_count == len(structure_children) + 1
+        assert max_pending_rows <= _BOOK_ROW_BATCH_SIZE
+        print(
+            "synthetic per-Book persistence: "
+            f"content_rows={persisted_content_count}, "
+            f"structure_rows={persisted_structure_count}, "
+            f"max_pending_rows={max_pending_rows}, "
+            f"elapsed_seconds={elapsed_seconds:.4f}, "
+            f"peak_traced_bytes={peak_traced_bytes}"
+        )
 
 
 @pytest.mark.asyncio

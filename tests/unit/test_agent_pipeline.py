@@ -40,6 +40,7 @@ from learning_platform.models.book import (
     LearningMappingStatus,
     Paragraph,
     SourceDispositionType,
+    UnknownBookContent,
 )
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
@@ -163,6 +164,167 @@ def test_curator_only_selects_manifest_eligible_and_evidence_supported_nodes() -
     )
 
     assert [node.stable_key for node in CuratorAgent._eligible_nodes(revision)] == ["book/node-0"]
+
+
+def test_curator_omits_unknown_payload_and_reports_its_count() -> None:
+    from learning_platform.agents.curator.orchestrator import CuratorAgent
+
+    revision = _make_revision()
+    supported = revision.content_blocks[0]
+    unknown = supported.model_copy(
+        update={
+            "stable_key": "content/unknown",
+            "payload": UnknownBookContent(
+                original_type="future_widget",
+                original_payload={"text": "unreviewed content"},
+            ),
+        }
+    )
+    node = revision.root.children[0].model_copy(
+        update={
+            "content_references": [
+                BookContentReference(content_block_key=unknown.stable_key, order=0),
+                BookContentReference(content_block_key=supported.stable_key, order=1),
+            ]
+        }
+    )
+
+    text, unsupported_count = CuratorAgent._extract_node_text(
+        node, {unknown.stable_key: unknown, supported.stable_key: supported}
+    )
+
+    assert text == "Content for node 0."
+    assert "unreviewed content" not in text
+    assert unsupported_count == 1
+
+
+@pytest.mark.asyncio
+async def test_curator_labels_unknown_content_omitted_from_mixed_agent_input(monkeypatch) -> None:
+    from importlib import import_module
+
+    from learning_platform.agents.curator.orchestrator import CuratorAgent
+
+    agent_lesson_completion = import_module(
+        "learning_platform.infrastructure.persistence.repositories.agent_lesson_completions"
+    )
+    agent_lesson_progress = import_module(
+        "learning_platform.infrastructure.persistence.repositories.agent_lesson_progress"
+    )
+    all_agent_types = agent_lesson_progress.ALL_AGENT_TYPES
+    revision = _make_revision()
+    supported = revision.content_blocks[0]
+    unknown = supported.model_copy(
+        update={
+            "stable_key": "content/unknown",
+            "payload": UnknownBookContent(
+                original_type="future_widget",
+                original_payload={"text": "unreviewed content"},
+            ),
+        }
+    )
+    node = revision.root.children[0].model_copy(
+        update={
+            "content_references": [
+                BookContentReference(content_block_key=unknown.stable_key, order=0),
+                BookContentReference(content_block_key=supported.stable_key, order=1),
+            ]
+        }
+    )
+    root = revision.root.model_copy(update={"children": [node]})
+    revision = revision.model_copy(update={"root": root, "content_blocks": [unknown, supported]})
+
+    progress = MagicMock(status="pending")
+    progress_repository = MagicMock()
+    progress_repository.find = AsyncMock(return_value=None)
+    progress_repository.create = AsyncMock(return_value=progress)
+    progress_repository.mark_completed = AsyncMock()
+    progress_repository.mark_failed = AsyncMock()
+    completion_repository = MagicMock()
+    completion_repository.find_completed_agents = AsyncMock(return_value=all_agent_types)
+    monkeypatch.setattr(
+        agent_lesson_progress,
+        "AgentLessonProgressRepository",
+        lambda _session: progress_repository,
+    )
+    monkeypatch.setattr(
+        agent_lesson_completion,
+        "AgentLessonCompletionRepository",
+        lambda _session: completion_repository,
+    )
+
+    agent = CuratorAgent()
+    monkeypatch.setattr(agent, "_load_key_concepts", AsyncMock(return_value=[]))
+    agent._run_sub_agents = AsyncMock()
+    session = MagicMock()
+    session.flush = AsyncMock()
+
+    await agent.run_pipeline(revision, revision.manifest.source_document_id, uuid4(), session)
+
+    node_text = agent._run_sub_agents.await_args.kwargs["node_text"]
+    assert "Content for node 0." in node_text
+    assert "unreviewed content" not in node_text
+    assert "1 unsupported preserved content item(s) were omitted" in node_text
+
+
+@pytest.mark.asyncio
+async def test_curator_fails_unknown_only_node_instead_of_marking_it_completed(
+    monkeypatch,
+) -> None:
+    from importlib import import_module
+
+    from learning_platform.agents.curator.orchestrator import CuratorAgent
+    from learning_platform.pipeline.agent_pipeline import AgentPipelinePartialFailureError
+
+    agent_lesson_completion = import_module(
+        "learning_platform.infrastructure.persistence.repositories.agent_lesson_completions"
+    )
+    agent_lesson_progress = import_module(
+        "learning_platform.infrastructure.persistence.repositories.agent_lesson_progress"
+    )
+    ALL_AGENT_TYPES = agent_lesson_progress.ALL_AGENT_TYPES
+
+    revision = _make_revision()
+    unknown = revision.content_blocks[0].model_copy(
+        update={
+            "payload": UnknownBookContent(
+                original_type="future_widget",
+                original_payload={"text": "unreviewed content"},
+            )
+        }
+    )
+    revision = revision.model_copy(update={"content_blocks": [unknown]})
+
+    progress = MagicMock(status="pending")
+    progress_repository = MagicMock()
+    progress_repository.find = AsyncMock(return_value=None)
+    progress_repository.create = AsyncMock(return_value=progress)
+    progress_repository.mark_failed = AsyncMock()
+    progress_repository.mark_completed = AsyncMock()
+    monkeypatch.setattr(
+        agent_lesson_progress,
+        "AgentLessonProgressRepository",
+        lambda _session: progress_repository,
+    )
+    monkeypatch.setattr(
+        agent_lesson_completion,
+        "AgentLessonCompletionRepository",
+        lambda _session: MagicMock(),
+    )
+
+    agent = CuratorAgent()
+    monkeypatch.setattr(agent, "_load_key_concepts", AsyncMock(return_value=[]))
+    session = MagicMock()
+    session.flush = AsyncMock()
+
+    with pytest.raises(AgentPipelinePartialFailureError, match=r"1 Book node\(s\) failed"):
+        await agent.run_pipeline(revision, revision.manifest.source_document_id, uuid4(), session)
+
+    progress_repository.mark_failed.assert_awaited_once_with(
+        progress,
+        sorted(ALL_AGENT_TYPES),
+        "Mapped node contains only unsupported preserved content; learning agents were not run.",
+    )
+    progress_repository.mark_completed.assert_not_awaited()
 
 
 # ── AgentPipeline ─────────────────────────────────────────────────────────────
@@ -481,9 +643,7 @@ class TestAgentPipelineOutputRepository:
                 "document_id": document_id,
             }
         }
-        revision_id = session.info["learning_platform.agent_execution_scope"][
-            "book_revision_id"
-        ]
+        revision_id = session.info["learning_platform.agent_execution_scope"]["book_revision_id"]
         session.execute = AsyncMock(return_value=MagicMock())
         session.execute.return_value.scalars.return_value.all.return_value = []
         session.flush = AsyncMock()
