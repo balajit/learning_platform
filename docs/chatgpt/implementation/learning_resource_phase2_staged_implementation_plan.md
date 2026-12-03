@@ -1,0 +1,406 @@
+# Learning Resources Phase 2 — Staged Implementation Plan
+
+**Status:** Implementation roadmap; documentation only  
+**Date:** 2026-12-03  
+**Target repository:** `balajit/learning_platform`  
+**Target branch:** `feat/learning_resource_design`  
+**Design authority:** [Learning Resource Phase 2 Authentication, Authorization, API, and Document Lifecycle Integration](../designs/learning_resource_phase2_auth_integration_design.md)  
+**Last inspected branch baseline:** `114ed35113acdd0f2bfe30cc5c60fb6ca0becb6e`  
+**Related host repository:** `balajit/master-it-backend`, branch `main`  
+**Scope:** Learning Resource Phase 2 only. Book integration remains explicitly out of scope.
+
+---
+
+## 1. Purpose and delivery model
+
+This plan decomposes Phase 2 into independently reviewable stages. The objective is to make Learning Resources safely usable by authenticated platform users, connect resource-scoped source processing to canonical snapshot publication, and provide a controlled migration from document-centric routes.
+
+The implementation must follow the approved design document. This plan is an execution sequence and handoff contract; it does not silently resolve the blocking decisions in that design.
+
+### Responsibility legend
+
+- **[LUNA — CERTIFY]** Luna performs a read-only, evidence-based certification of the stage's prerequisites/design/implementation boundary. Luna must not modify source code during a certification task.
+- **[LUNA — IMPLEMENT]** Luna performs implementation only when a later, explicit task delegates that implementation to Luna. This plan does not itself authorize Luna to change code.
+- **[LUNA — TEST]** Luna executes the named tests in its available environment and reports exact commands, commit SHA, environment, and results. A test is not considered executed merely because it is listed or inferred.
+- **[CHATGPT — DESIGN/IMPLEMENT/REVIEW]** ChatGPT owns the technical design, implementation, and adversarial review unless the user explicitly delegates a bounded implementation task to Luna.
+- **[USER GATE]** The user reviews the stage evidence and explicitly authorizes progression/implementation where required.
+
+**Default stage workflow:** ChatGPT defines the bounded stage contract → Luna certifies the current baseline and contract read-only → blockers are resolved → user authorizes implementation → ChatGPT implements → Luna executes the agreed tests and reports evidence → ChatGPT independently reviews the exact commit → user approves the next stage.
+
+Luna's certification is an independent challenge/evidence activity, not a substitute for the user's authorization. A design approval, certification, or request to prepare a plan is not implementation authorization.
+
+## 2. Global invariants and scope controls
+
+These apply to every stage:
+
+1. `master-it-backend` remains authoritative for authentication, active sessions, host user identity, roles, permissions, and host Course ownership.
+2. Learning Platform must not treat JWT signature/expiry validation alone as proof that the host session remains active.
+3. LP must fail closed if its host-supplied principal resolver is absent or invalid; no signature-only fallback is allowed on protected routes.
+4. Host integer user IDs, host integer Course IDs, LP Course UUIDs, and LP string ownership subjects are distinct identifiers. Any mapping must be explicit and evidenced.
+5. Learning Resource ownership and Course management are separate authorization decisions. Association management requires both the LR-owner and Course-manager checks for v1.
+6. Missing or ambiguous ownership metadata is deny/quarantine, never allow-by-default.
+7. ResourceRevision is created only for a successfully published canonical snapshot and must pin the exact document/run/snapshot tuple. Duplicate publication delivery must be idempotent.
+8. Phase 1 services remain the application-service foundation. Routes must not bypass them by writing directly to repositories.
+9. Existing Book behavior must remain independent. No Book integration, Book readiness dependency, Book revision linkage, Book routing, or Book pipeline change is included.
+10. Existing document upload/process/read routes are deprecated in stages; they are not removed in this plan.
+11. No automatic Learning Resource backfill from existing documents and no inferred ownership migration.
+12. Do not add schema/migration changes until Stage 0 establishes their necessity and the user approves the specific change.
+13. Preserve request-scoped transaction ownership and existing service transaction conventions.
+14. No secrets, bearer tokens, session IDs, source bytes, or private document text in logs.
+15. Each stage must have a bounded file/package scope, negative-path tests, explicit acceptance criteria, and a recorded commit SHA.
+
+## 3. Stage 0 — Current-head readiness and prerequisite certification
+
+**Type:** Read-only investigation; no production code changes  
+**Lead:** [LUNA — CERTIFY]  
+**Review:** [CHATGPT — CHALLENGE]  
+**Gate:** [USER GATE] before Stage 1 implementation
+
+### Objective
+
+Certify that the Phase 2 design still matches the current branch after the Book redesign and migration-chain changes. The previous design was authored against an earlier Phase 1 baseline; the current branch must be treated as authoritative.
+
+### Luna work items
+
+- [LUNA — CERTIFY] Record the exact branch HEAD and verify the working target is `feat/learning_resource_design`.
+- [LUNA — CERTIFY] Reconcile the current Alembic graph, including Book redesign migrations and the Learning Resource migration now numbered `lp017`. Identify the true head, parent chain, duplicate/branched revisions, and any stale references to the former LR migration number.
+- [LUNA — CERTIFY] Trace host Course provisioning/mirroring and determine whether a durable host integer Course ID ↔ LP Course UUID mapping already exists. Identify the source of truth and uniqueness guarantees.
+- [LUNA — CERTIFY] Inventory `owner_sub`, `created_by_sub`, upload `.owner_sub` markers, persisted document ownership, and NULL/ambiguous cases. Report coverage with counts/queries where available; do not infer ownership.
+- [LUNA — CERTIFY] Trace canonical document, processing run, and snapshot persistence through the exact successful-publication boundary. Identify transaction boundaries, callbacks/events, retry behavior, and whether ResourceRevision creation can be atomic or needs a durable outbox/reconciliation path.
+- [LUNA — CERTIFY] Trace host authentication/session resolution and the mounted LP app startup path in both repositories. Identify the exact point where the host resolver can be injected and the current LP auth dependency consumers.
+- [LUNA — CERTIFY] Inventory every document upload/process/enrich/read route, effective externally visible mounted path, router prefix composition, and first-party caller. Distinguish Book-shelf/Book-only behavior from candidate LR legacy routes.
+- [LUNA — CERTIFY] Identify legacy orphan-document cases and present safe disposition choices; do not choose a policy on the user's behalf.
+- [LUNA — CERTIFY] Reconcile all eight design blocking decisions in Section 16 of the design document. Mark each as resolved with evidence, unresolved, or requiring a user decision.
+- [LUNA — CERTIFY] Propose any required schema or cross-repository change as a separate, bounded recommendation. Do not implement it.
+
+### Required deliverable
+
+Create `docs/chatgpt/reviews/learning_resource_phase2_stage0_readiness.md` containing:
+- exact branch and commit SHA;
+- inspected repositories, files, and relevant symbols;
+- current migration graph and actual LR migration revision;
+- Course identity mapping evidence;
+- ownership coverage and ambiguous-record disposition proposal;
+- exact publication callback/transaction analysis;
+- auth injection path and mounted-route path analysis;
+- route/client inventory;
+- design blocking-decision matrix;
+- findings with severity, evidence, recommendation, and whether user decision is required;
+- explicit result: `CERTIFIED`, `CONDITIONALLY CERTIFIED`, or `NOT CERTIFIED`;
+- tests actually run (if any), exact commands, environment, and results; otherwise state that no tests were run.
+
+### Acceptance criteria
+
+Stage 0 is complete only when every Stage 1 prerequisite is evidenced, every unresolved design question is explicit, and no implementation assumption is hidden in the report. Any unresolved Course mapping or host resolver integration blocker must be addressed before the affected implementation stage begins.
+
+## 4. Stage 1 — Host authentication and principal integration
+
+**Type:** First implementation stage  
+**Lead:** [CHATGPT — DESIGN/IMPLEMENT/REVIEW]  
+**Independent check:** [LUNA — CERTIFY], then [LUNA — TEST]  
+**Gate:** [USER GATE] after Stage 0 and before code changes
+
+### Objective
+
+Make every protected LP request depend on the host's authoritative active-session resolution, with one typed principal contract and no independent LP authentication authority.
+
+### Bounded implementation scope
+
+Expected areas (confirm against Stage 0 before editing):
+- `master-it-backend`: host app startup/mount wiring and a narrow adapter that exposes the already authenticated host user/session as the LP principal.
+- `learning_platform/src/learning_platform/api/auth.py`: replace signature-only authentication on protected LP routes with injected resolver consumption.
+- A small principal/resolver contract module in LP (for example `api/principal.py`) if existing conventions do not provide an appropriate location.
+- `learning_platform/src/learning_platform/api/app.py` and host mount/startup integration as needed.
+- Focused auth and route regression tests in both repositories.
+
+Do not add LR authorization policies or new LR routes in this stage.
+
+### Required behavior
+
+- Define a typed immutable principal containing at minimum authoritative host user ID, canonical LP ownership subject, current roles/permissions, and session identity as needed by the adapter.
+- Host resolver extracts bearer credentials, validates token, resolves active `sid` through the existing host session store, checks expiry/revocation, and obtains current DB-backed roles/permissions.
+- Host injects/configures the resolver on the mounted LP application before serving requests.
+- LP protected dependencies require the configured resolver and return a controlled server configuration failure if absent/malformed. No local JWT decode fallback.
+- Never trust caller-supplied identity headers, body/query owner fields, JWT role claims, or unvalidated `sub` for principal authority.
+- Derive the LP ownership subject from the authoritative host user identity only after Stage 0 confirms compatibility with persisted Phase 1 values.
+- Preserve public/health endpoints only where intentionally public and explicitly inventoried.
+
+### Luna certification and test items
+
+- [LUNA — CERTIFY] Before implementation, challenge the principal contract, host/LP trust boundary, resolver injection lifecycle, error semantics, compatibility impact on every existing protected route, and test matrix.
+- [LUNA — TEST] After implementation, execute tests for active session, missing/deleted session, expired host session with still-valid JWT, revoked session, invalid signature/algorithm, missing resolver, malformed resolver, role/permission refresh, and protected-route regression.
+- [LUNA — TEST] Confirm no protected route retains the old signature-only fallback; use source search plus route-level tests.
+- [LUNA — CERTIFY] Review the exact implementation commit for fail-closed behavior, dependency override/test isolation, and no accidental host auth redesign.
+
+### Acceptance criteria
+
+All protected LP endpoints require an active host session. Revocation/expiry takes effect immediately on the next request. Missing resolver fails closed. Roles/permissions come from host resolution. No protected LP path silently falls back to local JWT validation. Existing intended public endpoints and unrelated Book behavior remain intact.
+
+## 5. Stage 2 — Learning Resource and Course authorization policies
+
+**Type:** Authorization implementation  
+**Lead:** [CHATGPT — DESIGN/IMPLEMENT/REVIEW]  
+**Independent check:** [LUNA — CERTIFY], [LUNA — TEST]  
+**Gate:** [USER GATE] after Stage 1 acceptance
+
+### Objective
+
+Implement explicit policies without conflating Learning Resource ownership, Course management, and association authority.
+
+### Required behavior
+
+- LR owner policy: create assigns owner from principal; only owner can read/update/upload/process/retry/read revisions in v1.
+- Course manager policy delegates to authoritative host authorization behavior and uses the Stage 0 verified Course mapping.
+- Association policy requires both LR-owner authorization and Course-manager authorization to add/update an association; removal requires Course-manager authorization and removes only the association.
+- Learner enrollment does not grant management authority.
+- Admin access follows host policy only where explicitly applicable; no blanket admin bypass for LR ownership is inferred.
+- Missing/ambiguous owner identity and missing Course mapping fail closed.
+- Authorization checks occur before writes and are enforced on reads as well as writes.
+- Avoid a generic policy framework or a second user/identity subsystem.
+
+### Luna work items
+
+- [LUNA — CERTIFY] Review policy truth tables and adversarial cases before implementation, including cross-owner association, Course owner attaching another user's resource, LR owner attaching to unrelated Course, learner enrollment, admin, missing owner, missing mapping, and existence leakage.
+- [LUNA — TEST] Execute unit and API/service tests for allow/deny matrix and verify denied requests make no persistence changes.
+- [LUNA — CERTIFY] Review all routes/services for authorization bypasses and ensure policy checks cannot be skipped by direct route paths.
+
+### Acceptance criteria
+
+Every LR and association operation has a named policy and negative tests. Course and LR authority remain independent. No missing-owner allow path exists. Failed authorization causes no write. Mapping lookup is authoritative and tested.
+
+## 6. Stage 3 — Learning Resource APIs and Course association APIs
+
+**Type:** API implementation  
+**Lead:** [CHATGPT — DESIGN/IMPLEMENT/REVIEW]  
+**Independent check:** [LUNA — CERTIFY], [LUNA — TEST]  
+**Gate:** [USER GATE] after Stage 2 acceptance
+
+### Objective
+
+Expose the Phase 1 services through authenticated, schema-validated APIs with stable error and transaction contracts.
+
+### Required API surface
+
+Learning Resource:
+- create metadata-only resource;
+- get resource;
+- patch metadata;
+- list revisions;
+- get revision provenance.
+
+Course association:
+- list associated resources under the explicitly approved Course read policy;
+- associate an existing LR;
+- update association role/order/notes;
+- remove association only (never delete LR or revisions).
+
+Source upload and processing endpoints are deliberately deferred to Stage 5.
+
+### Required behavior
+
+- Use principal-derived ownership/actor values; reject or ignore no caller-supplied authority fields—prefer schemas that do not expose them.
+- Reuse Phase 1 application services; no direct repository writes from routes.
+- Request handlers own transaction boundaries consistent with current service contracts.
+- PATCH distinguishes omitted fields from explicit null for supported clear operations.
+- Use stable 401/403/404/409/422/5xx behavior and avoid resource/course existence leaks where required.
+- Confirm and correct effective mounted route prefixes without breaking existing external URLs; treat route-prefix changes as compatibility-sensitive.
+- Define Course read policy before exposing list results. Do not infer enrolled learner access without a user decision.
+
+### Luna work items
+
+- [LUNA — CERTIFY] Review endpoint contracts, schemas, OpenAPI, transaction handling, error semantics, and compatibility before implementation.
+- [LUNA — TEST] Test schema validation, owner isolation, not-found behavior, PATCH omitted-vs-null, revision immutability, association invariants, and Course read policy.
+- [LUNA — CERTIFY] Verify routes invoke services and policies rather than repositories directly, and no delete endpoint or Book coupling was introduced.
+
+### Acceptance criteria
+
+Only approved APIs exist; schemas do not accept authority fields; service contracts are preserved; transaction boundaries are tested; all reads and writes are authorized; route prefixes are externally correct and documented.
+
+## 7. Stage 4 — Resource-scoped source upload and processing lifecycle
+
+**Type:** Lifecycle implementation  
+**Lead:** [CHATGPT — DESIGN/IMPLEMENT/REVIEW]  
+**Independent check:** [LUNA — CERTIFY], [LUNA — TEST]  
+**Gate:** [USER GATE] after Stage 3 acceptance
+
+### Objective
+
+Make source upload and processing a Learning Resource operation rather than an unowned/document-centric operation.
+
+### Required behavior
+
+- Upload source against an existing authorized resource.
+- Validate filename, content type, size, file signature/content, storage path, and safe-storage behavior using existing platform controls.
+- Attach exactly one canonical document to the LR in v1.
+- A second independent source document requires a separate LR.
+- Carry immutable server-created resource/document correlation into asynchronous processing; do not rely on request context after enqueue.
+- Provide processing status and retry semantics mapped to actual pipeline state.
+- Support idempotency keys or equivalent deduplication for client retries.
+- Prevent concurrent replacement/attachment races and unsupported concurrent active processing.
+- Make upload persistence plus enqueue recoverable if either side fails.
+- Preserve the last successfully published revision while a replacement is pending, unless the user explicitly decides otherwise.
+- Return no filesystem paths or internal storage tokens.
+
+### Luna work items
+
+- [LUNA — CERTIFY] Before implementation, challenge upload lifecycle state transitions, storage security, idempotency scope, concurrency control, enqueue failure recovery, replacement behavior, and background correlation.
+- [LUNA — TEST] Execute upload tests for size/type/signature/path rejection, duplicate idempotency key, conflicting payload with same key, duplicate request, concurrent upload/replacement, enqueue failure, retry, and unauthorized access.
+- [LUNA — CERTIFY] Review that processing is resource-correlated, no owner/actor/provenance comes from the client, and existing document pipeline semantics remain intact.
+
+### Acceptance criteria
+
+Upload creates/attaches one valid document to an authorized resource, processing is retry-safe and recoverable, concurrent replacement cannot corrupt resource state, and no ResourceRevision is created merely because upload/enqueue returned successfully.
+
+## 8. Stage 5 — Canonical snapshot publication and ResourceRevision integration
+
+**Type:** Provenance integration  
+**Lead:** [CHATGPT — DESIGN/IMPLEMENT/REVIEW]  
+**Independent check:** [LUNA — CERTIFY], [LUNA — TEST]  
+**Gate:** [USER GATE] after Stage 4 acceptance
+
+### Objective
+
+Create an immutable ResourceRevision only when the exact canonical snapshot has been durably published.
+
+### Required behavior
+
+- Hook at the durable canonical snapshot publication boundary identified in Stage 0.
+- Construct the revision from server-side exact identifiers: resource ID, canonical document ID, processing run ID, and snapshot ID.
+- Validate that the document belongs to the resource and that run/snapshot/document provenance matches the Phase 1 relational invariants.
+- Duplicate hook delivery for the same exact published snapshot must be idempotent.
+- A later successfully published snapshot creates a new ResourceRevision.
+- Failed/partial processing must not create a revision.
+- If atomic same-transaction persistence is not possible, use an existing durable outbox/event/retry facility or introduce a narrowly scoped durable mechanism only after design approval.
+- Provide reconciliation detection for published snapshots missing a matching revision; any repair must be idempotent and auditable.
+- No Book service, Book readiness, Book revision, or Book pipeline dependency.
+
+### Luna work items
+
+- [LUNA — CERTIFY] Review the publication boundary, transaction/outbox choice, exact tuple validation, uniqueness/idempotency strategy, retry and reconciliation design before implementation.
+- [LUNA — TEST] Test wrong document/run/snapshot combinations, duplicate delivery, new snapshot delivery, failed publication, crash/partial failure between snapshot and revision, retry/reconciliation, and transaction rollback.
+- [LUNA — CERTIFY] Verify every created ResourceRevision traces to one durable published snapshot and no Book dependency was introduced.
+
+### Acceptance criteria
+
+Every successful published LR source snapshot maps to exactly one ResourceRevision. No failed, unpublished, or mismatched snapshot produces a revision. Duplicate deliveries are harmless; missing publication records are detectable and recoverable.
+
+## 9. Stage 6 — Legacy document route deprecation and client migration
+
+**Type:** Compatibility and rollout  
+**Lead:** [CHATGPT — DESIGN/IMPLEMENT/REVIEW]  
+**Independent check:** [LUNA — CERTIFY], [LUNA — TEST]  
+**Gate:** [USER GATE] before any deprecation metadata/header rollout
+
+### Objective
+
+Move consumers from legacy document-centric routes to resource-scoped APIs without a flag-day migration or accidental removal of Book/document capabilities.
+
+### Required behavior
+
+- Use Stage 0 route and consumer inventory as baseline.
+- Mark only applicable legacy LR upload/process/enrich/read routes as deprecated after equivalent resource-scoped capabilities exist.
+- Add OpenAPI deprecation metadata and appropriate `Deprecation`, `Sunset`, and `Link` headers where supported by platform conventions.
+- Emit structured route-usage telemetry without sensitive payloads.
+- Migrate first-party clients/workflows and document replacement routes.
+- Maintain legacy endpoints during an announced transition window.
+- Legacy endpoints must not bypass the new principal/authorization boundary.
+- A legacy document with no verified LR mapping must not be silently assigned to the caller.
+- Preserve `POST /documents/book-shelf`, Book-only agent behavior, and unrelated canonical document/read/export/image capabilities.
+- Do not remove routes or set a sunset date in this stage. Removal requires a separate user-approved release decision based on telemetry and consumer evidence.
+
+### Luna work items
+
+- [LUNA — CERTIFY] Verify exact route classification and consumer mapping; challenge any route proposed for deprecation that also serves Book or non-LR workflows.
+- [LUNA — TEST] Verify OpenAPI deprecation flags, headers, telemetry privacy, compatibility behavior, authorization parity, and continued availability of legacy routes.
+- [LUNA — CERTIFY] Confirm no route was removed and no Book-shelf/Book-only capability was changed.
+
+### Acceptance criteria
+
+Applicable legacy routes are observably deprecated, clients have a documented replacement path, authorization is not weakened during transition, and all legacy routes remain available until separately approved sunset.
+
+## 10. Stage 7 — Adversarial acceptance and release readiness
+
+**Type:** Cross-stage qualification  
+**Lead:** [CHATGPT — REVIEW]  
+**Independent check:** [LUNA — CERTIFY], [LUNA — TEST]  
+**Gate:** [USER GATE] before release or sunset planning
+
+### Luna work items
+
+- [LUNA — TEST] Execute the relevant full test suites across both repositories, including PostgreSQL integration tests and migration upgrade/downgrade checks for any approved migration.
+- [LUNA — TEST] Execute end-to-end authenticated workflows: create resource, upload, process, publish, create/read revision, associate with Course, deny unauthorized actors, and retry idempotently.
+- [LUNA — TEST] Execute host session revocation/expiry scenarios against mounted LP endpoints.
+- [LUNA — TEST] Execute Book regression workflows and verify no Book integration dependency.
+- [LUNA — CERTIFY] Perform final source audit for signature-only auth paths, missing-owner allow paths, authorization bypasses, caller-supplied authority fields, route-prefix mistakes, provenance mismatch, duplicate revision creation, and legacy route regressions.
+- [LUNA — CERTIFY] Produce a final evidence report tied to exact repository SHAs, test commands, environment, outputs, and unresolved risks.
+
+### ChatGPT review items
+
+- Independently compare implementation against the approved design and each stage's acceptance criteria.
+- Challenge test coverage and fixtures, including whether negative tests prove the intended failure rather than failing for unrelated reasons.
+- Verify the final commit diff and all cross-repository contracts.
+- Classify findings by severity and identify what remains unverified.
+
+### Acceptance criteria
+
+Phase 2 is accepted only when:
+- host session revocation/expiry is effective on LP endpoints;
+- host identity and Course mapping are authoritative and tested;
+- every LR and association operation has explicit authorization tests;
+- upload, processing, publication, and revision provenance work end-to-end;
+- each published LR snapshot has exactly one ResourceRevision;
+- legacy route deprecation is documented and observable without premature removal;
+- Book workflows remain unaffected;
+- relevant PostgreSQL and regression suites pass;
+- no critical/high authorization or provenance finding remains unresolved;
+- evidence is tied to exact commits and actual test execution.
+
+## 11. Stage 8 — Sunset decision (separate release decision)
+
+**Type:** Optional future release action; not part of initial Phase 2 implementation  
+**Lead:** [USER GATE]  
+**Support:** [LUNA — CERTIFY], [CHATGPT — REVIEW]
+
+- [LUNA — CERTIFY] Provide legacy route usage telemetry, consumer inventory, first-party migration evidence, compatibility risks, and proposed sunset options.
+- [CHATGPT — REVIEW] Assess whether replacement parity, security, and operational readiness are demonstrated.
+- [USER GATE] Select the deprecation window and approve a concrete sunset date or decide to retain compatibility routes.
+- No route removal, data deletion, or forced migration is authorized by this plan.
+
+## 12. Cross-repository change coordination
+
+Stage 1 is expected to require coordinated changes in both `learning_platform` and `master-it-backend`. Later stages may require host Course mapping integration depending on Stage 0 findings.
+
+- Do not assume a change in one repository is complete because the other repository compiles.
+- Record the compatible host and LP commit SHAs for every integration milestone.
+- Keep PR/commit sequencing explicit. If one repository must land before the other, document the safe intermediate behavior.
+- No shared secret, token format, login provider, or host session model redesign is in scope.
+- No commit or push should be made to either repository without the user's explicit authorization for that implementation increment.
+
+## 13. Stage handoff and certification report contract
+
+For each stage, Luna's certification report must include:
+
+1. Stage number/name and certification purpose (pre-implementation or post-implementation).
+2. Exact repository, branch, and commit SHA(s).
+3. Files, symbols, routes, migrations, and tests inspected.
+4. Design requirements checked, with requirement-to-evidence traceability.
+5. Findings with severity, concrete evidence, impact, and recommended disposition.
+6. Tests actually executed: exact commands, environment, count, pass/fail, and relevant output. Separate these from static inspection and tests reported by another agent.
+7. Tests not executed and why.
+8. Cross-repository compatibility status.
+9. Outstanding assumptions, user decisions, and blockers.
+10. One disposition: `CERTIFIED`, `CONDITIONALLY CERTIFIED`, or `NOT CERTIFIED`.
+
+A stage is not certified by a generic statement that the code "looks good." Every critical acceptance criterion must be tied to evidence. Conditional certification must enumerate conditions and identify who owns each closure action.
+
+## 14. Immediate next actions
+
+1. **[LUNA — CERTIFY]** Perform Stage 0 read-only readiness certification against the latest `feat/learning_resource_design` HEAD and current `master-it-backend/main`.
+2. **[LUNA — DELIVER]** Commit or otherwise provide the Stage 0 report at `docs/chatgpt/reviews/learning_resource_phase2_stage0_readiness.md` only if separately authorized to write that report; otherwise return it for review.
+3. **[CHATGPT — CHALLENGE]** Adversarially review Luna's Stage 0 report against source and current commits; do not accept unsupported assumptions.
+4. **[USER GATE]** Resolve/accept Stage 0 blockers and authorize Stage 1 implementation scope.
+5. **[CHATGPT — IMPLEMENT]** Implement Stage 1 only after explicit authorization, coordinating both repositories as approved.
+6. **[LUNA — TEST/CERTIFY]** Execute Stage 1 tests and certify the exact resulting commit(s).
+7. **[CHATGPT — REVIEW]** Independently review Stage 1 before asking the user to authorize Stage 2.
+
+**Current execution state:** Stage 0 not yet certified. No Phase 2 implementation is authorized by this plan. The next action is Luna's read-only Stage 0 certification.
