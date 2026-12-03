@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from io import BytesIO
+from pathlib import Path
 from uuid import UUID, uuid5
 
 import pytest
 from PIL import Image
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
+from learning_platform.capabilities.reviewer_render.service import ReviewerRenderService
 from learning_platform.infrastructure.persistence.models import Base
 from learning_platform.infrastructure.persistence.models.document import CanonicalDocumentRow
 from learning_platform.infrastructure.persistence.models.learning_unit import LearningUnitRow
@@ -58,6 +61,7 @@ from learning_platform.models.document import (
 )
 from learning_platform.models.learning_unit import LearningUnit, UnitType
 from learning_platform.models.source_snapshot import canonical_source_snapshot_digest_for_document
+from learning_platform.services.book_navigation_projection import project_book_navigation
 from learning_platform.services.book_revision_readiness import validate_book_revision_readiness
 from learning_platform.stages.book_assembler.assembler import BookAssembler
 
@@ -1306,3 +1310,629 @@ async def test_phase6_fixture_round_trips_normalized_persistence(fixture_input) 
             )
     finally:
         await engine.dispose()
+
+
+_REVIEW_PACKET_PATH = (
+    Path(__file__).resolve().parents[2]
+    / "docs/chatgpt/validation/human-review/book-qualification-review-packet-20261202.md"
+)
+_HUMAN_REVIEW_UNAVAILABLE_CASES = frozenset({"Q6-F03", "Q6-F13", "Q6-F14", "Q6-F15"})
+
+
+def _review_fence(text: str) -> str:
+    fence = "````" if "```" in text else "```"
+    return f"{fence}text\n{text}\n{fence}"
+
+
+def _source_artifact_availability(
+    *, source_artifact: str | None, expected_author_outline: str | None
+) -> str:
+    source_status = (
+        f"Available: `{source_artifact}`"
+        if source_artifact
+        else "UNAVAILABLE: no original PDF or external source artifact is included."
+    )
+    outline_status = (
+        f"Available: `{expected_author_outline}`"
+        if expected_author_outline
+        else (
+            "UNAVAILABLE: no independently authored expected outline was supplied. "
+            "The automated fixture hierarchy oracle below is not an author outline."
+        )
+    )
+    return f"- Original source artifact: {source_status}\n- Author-provided expected outline: {outline_status}"
+
+
+def _json_text(value: object) -> str:
+    return json.dumps(value, ensure_ascii=False, sort_keys=True, indent=2, default=str)
+
+
+def _format_source_payload(payload: object) -> str:
+    if isinstance(payload, Figure):
+        return "\n".join(
+            [
+                "Synthetic source figure",
+                f"Alt text: {payload.alt_text or '[not supplied]'}",
+                f"Inline caption: {payload.caption_text or '[not supplied]'}",
+                f"Separate caption node: {payload.caption_node_id or '[not supplied]'}",
+                f"Synthetic image bytes present: {payload.image_base64 is not None}",
+                "Original image artifact: unavailable",
+            ]
+        )
+    return ReviewerRenderService._format_payload(payload)
+
+
+def _review_fixture_revision(
+    fixture: BookQualificationFixture,
+) -> tuple[BookRevision, object]:
+    run_id = _id(fixture.fixture_id, "review-packet-run")
+    snapshot_id = _id(fixture.fixture_id, "review-packet-snapshot")
+    provenance = BookSourceProvenance(
+        source_document_id=fixture.document.id,
+        processing_run_id=run_id,
+        source_snapshot_id=snapshot_id,
+        source_snapshot_digest=fixture.source_digest,
+        source_type=None,
+        source_archive_id=None,
+    )
+    revision = BookAssembler().assemble(
+        list(fixture.units),
+        fixture.document,
+        source_snapshot_id=snapshot_id,
+        source_provenance=provenance,
+        processing_run_id=run_id,
+        verified_asset_source_node_ids=set(fixture.verified_asset_node_ids),
+    )
+    assessment = validate_book_revision_readiness(
+        revision,
+        processing_run_id=run_id,
+        study_plan_version_id=_id(fixture.fixture_id, "review-packet-plan"),
+        study_plan_unit_ids=[unit.id for unit in fixture.units],
+        eligible_learning_unit_ids=revision.manifest.eligible_learning_unit_ids,
+        assembly_status=AssemblyStatus.ASSEMBLED,
+    )
+    return revision, assessment
+
+
+def _render_expected_hierarchy(fixture_id: str) -> str:
+    hierarchy = _FIXTURE_ORACLES[fixture_id]["hierarchy"]
+    return "\n".join(
+        f"{index}. parent=`{parent or '[book root]'}`; type=`{node_type}`; "
+        f"order={order}; title={title!r}"
+        for index, (parent, node_type, title, order) in enumerate(hierarchy, start=1)
+    )
+
+
+def _render_generated_hierarchy(root: BookStructureNode, label_by_id: dict[UUID, str]) -> str:
+    rows: list[str] = []
+
+    def visit(node: BookStructureNode, parent_key: str | None, depth: int) -> None:
+        source_labels = [
+            label_by_id.get(source_id, f"unlisted:{source_id}")
+            for source_id in node.source_node_ids
+        ]
+        rows.append(
+            f"{'  ' * depth}- order={node.order}; type=`{node.type.value}`; "
+            f"title={node.title!r}; stable_key=`{node.stable_key}`; "
+            f"parent=`{parent_key or '[book root]'}`; source_labels={source_labels!r}; "
+            f"source_node_ids={[str(value) for value in node.source_node_ids]!r}"
+        )
+        for child in node.children:
+            visit(child, node.stable_key, depth + 1)
+
+    visit(root, None, 0)
+    return "\n".join(rows)
+
+
+def _render_review_record(fixture: BookQualificationFixture) -> str:
+    return "\n".join(
+        [
+            "#### Durable human-review record (blank until a reviewer completes it)",
+            "",
+            f"- Fixture ID: `{fixture.fixture_id}`",
+            f"- Fixture source digest: `{fixture.source_digest}`",
+            "- Reviewer name and educational designation: (record here)",
+            "- Subject expertise and intended learner-level/curriculum context: (record here or `not supplied`)",
+            "- Review date (ISO 8601): (record here)",
+            "- Source artifact actually examined or `unavailable`: (record here)",
+            "- Human-authored expected-outline reference or `unavailable`: (record here)",
+            "- Narrative learner walkthrough and rationale (not only a checklist): (record here)",
+            "- Expected-versus-observed mismatches (quote expected and observed behavior): (record here)",
+            "- Source references for each observation (page, source label/UUID, location): (record here)",
+            "- Educational impact and severity: (record here)",
+            "- Degraded/ambiguous behavior communication assessment: (record here)",
+            "- Reviewer disagreement or unresolved interpretation log: (append; do not overwrite)",
+            "- Owner disposition for blocking findings/disagreements: (record separately; do not infer)",
+            "- Verdict (select exactly one after review): `acceptable` / `needs remediation` / `unable to assess`",
+            "",
+        ]
+    )
+
+
+def _render_review_fixture(item: _FixtureInput) -> str:
+    fixture = _build_fixture(item)
+    revision, assessment = _review_fixture_revision(fixture)
+    expected = _FIXTURE_ORACLES[fixture.fixture_id]
+    renderer = ReviewerRenderService()
+    page_projections = renderer.project_revision_pages(revision)
+    label_by_id = {node_id: label for label, node_id in fixture.node_labels.items()}
+    node_by_id = {node.id: node for node in fixture.document.nodes}
+    source_nodes_by_page: dict[int, list[DocumentNode]] = {}
+    for node in fixture.document.nodes:
+        if node.page > 0:
+            source_nodes_by_page.setdefault(node.page, []).append(node)
+    for nodes in source_nodes_by_page.values():
+        nodes.sort(key=lambda node: (node.seq, str(node.id)))
+
+    rows = [
+        f"### {fixture.fixture_id} — {item.title}",
+        "",
+        f"- Synthetic source identity: `{fixture.source_identity}`",
+        f"- Canonical source digest: `{fixture.source_digest}`",
+        f"- Fixture source document ID: `{fixture.document.id}`",
+        f"- Automated expected readiness: `{expected['readiness']}`",
+        f"- Assembled revision readiness: `{assessment.readiness.learning_readiness.value}`",
+        (
+            "- Case disposition: **blocked uncertainty case; do not promote to READY.**"
+            if fixture.fixture_id in _HUMAN_REVIEW_UNAVAILABLE_CASES
+            else "- Case disposition: human review is pending; this packet does not set readiness."
+        ),
+        "",
+        "#### Source and outline availability",
+        "",
+        _source_artifact_availability(source_artifact=None, expected_author_outline=None),
+        "- Available source representation: synthetic `CanonicalDocument` nodes listed below; this is not an original artifact.",
+        "- Source-faithfulness limitation: a reviewer may assess the synthetic representation, but it cannot establish fidelity to an unavailable original source.",
+        "",
+        "#### Source TOC evidence (if present; synthetic input only)",
+        "",
+    ]
+
+    toc_nodes = [
+        node for node in fixture.document.nodes if isinstance(node.content, TableOfContents)
+    ]
+    if not toc_nodes:
+        rows.append("No TOC is present in this fixture; no author outline is supplied.")
+    else:
+        for toc_node in toc_nodes:
+            rows.append(f"Synthetic TOC node `{toc_node.id}` (source page {toc_node.page}):")
+            for order, entry in enumerate(toc_node.content.entries):
+                target_label = label_by_id.get(entry.node_id, "unmatched")
+                rows.append(
+                    f"- TOC order={order}; indent={entry.indent_level}; page={entry.page_number}; "
+                    f"label={entry.label!r}; target_label=`{target_label}`; "
+                    f"target_node_id=`{entry.node_id}`"
+                )
+
+    rows.extend(
+        [
+            "",
+            "#### Expected automated hierarchy versus generated Book hierarchy",
+            "",
+            "Expected hierarchy below is the fixed test oracle, not a human-authored outline.",
+            "",
+            "**Expected hierarchy oracle:**",
+            "",
+            _review_fence(_render_expected_hierarchy(fixture.fixture_id)),
+            "",
+            "**Generated Book hierarchy/order:**",
+            "",
+            _review_fence(_render_generated_hierarchy(revision.root, label_by_id)),
+            "",
+            "#### Expected dispositions versus assembled dispositions",
+            "",
+            "| Source label | Source node ID | Expected disposition | Assembled disposition | Reason | Owning structure keys |",
+            "|---|---|---|---|---|---|",
+        ]
+    )
+    expected_dispositions = dict(expected["dispositions"])
+    actual_dispositions = {item.source_node_id: item for item in revision.source_dispositions}
+    for label, source_id in sorted(fixture.node_labels.items()):
+        actual = actual_dispositions.get(source_id)
+        rows.append(
+            f"| `{label}` | `{source_id}` | `{expected_dispositions.get(label, 'missing oracle')}` | "
+            f"`{actual.disposition.value if actual else 'missing'}` | "
+            f"{(actual.reason or '') if actual else ''} | "
+            f"{', '.join(actual.owning_structure_keys) if actual else ''} |"
+        )
+
+    rows.extend(
+        [
+            "",
+            "#### Expected source inventory",
+            "",
+            "| Source label | Source node ID | Page | Sequence | Parent source node | Content type | Source location |",
+            "|---|---|---:|---:|---|---|---|",
+        ]
+    )
+    for label, source_id in sorted(fixture.node_labels.items()):
+        node = node_by_id.get(source_id)
+        if node is None:
+            rows.append(
+                f"| `{label}` | `{source_id}` | unavailable | unavailable | unavailable | "
+                "unlisted LearningUnit source reference | unavailable |"
+            )
+            continue
+        parent_label = label_by_id.get(node.parent_id, "") if node.parent_id else ""
+        location = node.source
+        rows.append(
+            f"| `{label}` | `{node.id}` | {node.page} | {node.seq} | "
+            f"{f'`{parent_label}`' if parent_label else '—'} | `{node.content.type}` | "
+            f"`{location.file}` page={location.page} offset={location.offset} length={location.length} |"
+        )
+
+    rows.extend(["", "#### Canonical source content by source page", ""])
+    for page_number, nodes in sorted(source_nodes_by_page.items()):
+        rows.extend([f"**Source page {page_number}:**", ""])
+        for node in nodes:
+            label = label_by_id.get(node.id, "unlabelled")
+            parent_label = label_by_id.get(node.parent_id, "") if node.parent_id else ""
+            rows.extend(
+                [
+                    f"- Source node `{label}` / `{node.id}`; seq={node.seq}; "
+                    f"parent={f'`{parent_label}`' if parent_label else '—'}; "
+                    f"location=`{node.source.file}` page={node.source.page} "
+                    f"offset={node.source.offset} length={node.source.length}:",
+                    "",
+                    _review_fence(_format_source_payload(node.content)),
+                    "",
+                ]
+            )
+    non_page_nodes = [node for node in fixture.document.nodes if node.page <= 0]
+    if non_page_nodes:
+        rows.extend(["**Non-page source structures:**", ""])
+        for node in non_page_nodes:
+            label = label_by_id.get(node.id, "unlabelled")
+            rows.extend(
+                [
+                    f"- `{label}` / `{node.id}`; source page={node.page}; "
+                    f"location=`{node.source.file}` page={node.source.page}:",
+                    "",
+                    _review_fence(_format_source_payload(node.content)),
+                    "",
+                ]
+            )
+
+    actual_content_types = sorted(
+        (label_by_id[source_id], block.payload.type)
+        for block in revision.content_blocks
+        for source_id in block.source_node_ids
+        if source_id in label_by_id
+    )
+    expected_content_types = dict(expected["content_types"])
+    actual_content_type_by_label = dict(actual_content_types)
+    rows.extend(
+        [
+            "#### Expected content types versus generated content types",
+            "",
+            "These types compare the synthetic fixture oracle with the assembled revision; they are not independent source-fidelity judgments.",
+            "",
+            "| Source label | Expected type | Generated type |",
+            "|---|---|---|",
+        ]
+    )
+    for label in sorted(set(expected_content_types) | set(actual_content_type_by_label)):
+        rows.append(
+            f"| `{label}` | `{expected_content_types.get(label, 'not expected')}` | "
+            f"`{actual_content_type_by_label.get(label, 'not generated')}` |"
+        )
+
+    rows.extend(["", "#### Generated Book content by source page", ""])
+    if not page_projections:
+        rows.append("No generated content slices have a positive source-page location.")
+    for page_number, projection in sorted(page_projections.items()):
+        rows.extend([f"**Generated output for source page {page_number}:**", ""])
+        for content_slice in projection.slices:
+            source_labels = [
+                label_by_id.get(source_id, f"unlisted:{source_id}")
+                for source_id in content_slice.source_node_ids
+            ]
+            rows.extend(
+                [
+                    f"- Stable content reference `{content_slice.content_block_key}`; "
+                    f"payload type `{content_slice.payload.type}`; "
+                    f"source labels={source_labels!r}; "
+                    f"source node IDs={[str(value) for value in content_slice.source_node_ids]!r}.",
+                    "",
+                    _review_fence(ReviewerRenderService._format_content_slice(content_slice)),
+                    "",
+                ]
+            )
+
+    rows.extend(
+        [
+            "#### LearningUnit mappings and evidence",
+            "",
+            "**Automated expected mapping oracle (not human-authored evidence):**",
+            "",
+            "| LearningUnit | Expected status | Expected method | Expected target |",
+            "|---|---|---|---|",
+        ]
+    )
+    for unit_label, status, method, target in expected["mappings"]:
+        rows.append(f"| `{unit_label}` | `{status}` | `{method}` | `{target}` |")
+    if not expected["mappings"]:
+        rows.append("| — | no mapping oracle | — | — |")
+    rows.extend(["", "**Generated mappings and source evidence:**", ""])
+    unit_by_id = {unit.id: unit for unit in fixture.units}
+    for mapping in revision.learning_unit_mappings:
+        unit = unit_by_id.get(mapping.learning_unit_id)
+        unit_label = unit.title if unit is not None else f"unlisted:{mapping.learning_unit_id}"
+        target = mapping.structural_node_key or mapping.content_block_key or "[missing target]"
+        evidence = _json_text([item.model_dump(mode="json") for item in mapping.evidence])
+        findings = _json_text([item.model_dump(mode="json") for item in mapping.findings])
+        rows.extend(
+            [
+                f"**LearningUnit `{unit_label}` / `{mapping.learning_unit_id}`:** "
+                f"status=`{mapping.status.value}`; method=`{mapping.method.value}`; "
+                f"target=`{target}`; confidence={mapping.confidence!r}; "
+                f"readiness_eligible={mapping.eligible_for_learning_readiness}.",
+                "",
+                "Evidence:",
+                "",
+                _review_fence(evidence),
+                "",
+                "Mapping findings:",
+                "",
+                _review_fence(findings),
+                "",
+            ]
+        )
+    if not revision.learning_unit_mappings:
+        rows.append("No LearningUnit mappings are generated for this fixture.")
+
+    navigation = project_book_navigation(revision)
+    rows.extend(
+        [
+            "",
+            "#### Navigation projection",
+            "",
+            "| Target key | Kind/type | Title | Source labels/IDs | Pages |",
+            "|---|---|---|---|---|",
+        ]
+    )
+    for target in navigation.targets:
+        target_labels = [
+            label_by_id.get(source_id, f"unlisted:{source_id}")
+            for source_id in target.source_node_ids
+        ]
+        rows.append(
+            f"| `{target.stable_key}` | `{target.kind.value}/{target.semantic_type}` | "
+            f"{target.title!r} | {target_labels!r} / "
+            f"{[str(value) for value in target.source_node_ids]!r} | {target.page_numbers!r} |"
+        )
+    rows.extend(["", "**Ordered placements:**", ""])
+    for placement in navigation.placements:
+        rows.append(
+            f"- target=`{placement.target_key}` parent=`{placement.parent_key or '[root]'}` "
+            f"order={placement.order} depth={placement.depth}"
+        )
+    rows.extend(["", "**Navigation links and issues:**", ""])
+    if not navigation.links and not navigation.issues:
+        rows.append("No links or navigation issues are emitted for this fixture.")
+    for link in navigation.links:
+        rows.append(
+            f"- link origin={link.origin.value} kind={link.kind.value} status={link.status.value} "
+            f"source=`{link.source_key}` target=`{link.target_key or '[unresolved]'}` "
+            f"source_node_id=`{link.source_target_node_id}` label={link.label!r} "
+            f"diagnostic={link.diagnostic_code or '—'}"
+        )
+    for issue in navigation.issues:
+        rows.append(
+            f"- issue `{issue.code}` entity=`{issue.entity_key}`: {issue.message} "
+            f"details={_json_text(issue.details)}"
+        )
+
+    asset_rows = [
+        block for block in revision.content_blocks if isinstance(block.payload, BookFigureContent)
+    ]
+    rows.extend(
+        [
+            "",
+            "#### Assets and degraded indicators",
+            "",
+            "Original source-image bytes are not part of BookFigureContent; inspect only evidence actually available in this synthetic fixture.",
+            "",
+            "**Automated expected asset oracle (not independent source evidence):**",
+            "",
+            _review_fence(_json_text(expected["assets"])),
+            "",
+            "**Generated asset references and indicators:**",
+            "",
+            "| Source label | Source node ID | Asset ID | SHA-256 | Snapshot ID | Status | Alt text | Caption |",
+            "|---|---|---|---|---|---|---|---|",
+        ]
+    )
+    for block in asset_rows:
+        payload = block.payload
+        asset = payload.asset
+        source_label = label_by_id.get(asset.source_node_id, f"unlisted:{asset.source_node_id}")
+        rows.append(
+            f"| `{source_label}` | `{asset.source_node_id}` | `{asset.asset_id}` | "
+            f"`{asset.content_sha256 or 'unavailable'}` | `{asset.source_snapshot_id or 'unavailable'}` | "
+            f"**{asset.status.value}** | {payload.alt_text!r} | {payload.caption!r} |"
+        )
+    if not asset_rows:
+        rows.append("| — | — | no figure assets | — | — | — | — | — |")
+    rows.extend(
+        [
+            "",
+            "#### Readiness and validation diagnostics",
+            "",
+            f"- Expected readiness oracle: `{expected['readiness']}`",
+            f"- Assembled readiness: `{assessment.readiness.learning_readiness.value}`",
+            "- Readiness diagnostics:",
+            "",
+            _review_fence(
+                _json_text(
+                    [item.model_dump(mode="json") for item in assessment.readiness.diagnostics]
+                )
+            ),
+            "",
+            "- Revision validation diagnostics:",
+            "",
+            _review_fence(
+                _json_text(
+                    [
+                        item.model_dump(mode="json")
+                        for item in revision.validation_report.diagnostics
+                    ]
+                )
+            ),
+            "",
+            "#### Review questions for this fixture",
+            "",
+            f"Assess whether the generated result for **{item.title}** is educationally coherent and navigable given the source representation above. Compare each page-level output to its source-node evidence; distinguish oracle agreement from author/source fidelity. Describe a learner-goal walkthrough: how would a learner move through the structure, locate this content, and connect examples/exercises to the material? Explain confusion, continuity, or pedagogical impact in prose rather than checking automated assertions. The intended learner level/curriculum is not supplied; state any context you assume or mark appropriateness `unable to assess`. For blocked cases, assess whether the uncertainty and limitation are communicated accurately and whether blocked status is preserved.",
+            "",
+            _render_review_record(fixture),
+        ]
+    )
+    return "\n".join(rows)
+
+
+def build_phase6_human_review_packet() -> str:
+    """Render a source-aware packet without claiming human review or source fidelity."""
+    sections = [
+        "# Phase 6 Book Qualification — Human Review Packet",
+        "",
+        "**Packet status:** Review not performed. **B6 remains BLOCKED.**",
+        "**Fixture baseline:** committed Phase 6 fixture corpus at `b4683dd`; packet renderer and tests are added on the working tree derived from that commit.",
+        "**Purpose:** Give a designated educational reviewer a traceable source-to-generated-Book comparison. This packet does not certify source fidelity, educational usability, or readiness.",
+        "",
+        "## Critical evidence limitation",
+        "",
+        "All Q6-F01–F15 inputs are synthetic `CanonicalDocument` fixtures assembled in `tests/unit/test_book_qualification_fixtures.py`. The repository does not include original PDFs/source artifacts, independently authored expected outlines, or a specified intended learner level/curriculum for these fixtures. The fixture hierarchy oracle is automated test data, not independent human-authored evidence. Reviewers may assess the synthetic content and whether degraded states are communicated, but must use `unable to assess` where source comparison or pedagogical context is insufficient. Synthetic fixtures alone cannot establish source fidelity or close B6.",
+        "",
+        "## Review dimensions",
+        "",
+        "For representative content, assess (1) structure/order against source evidence and any separately supplied author outline, (2) learner navigation and findability, (3) LearningUnit mapping targets and evidence, (4) content-type and asset fidelity, (5) educational coherence and suitability for the stated learner level, and (6) whether ambiguous, unresolved, missing, or corrupt cases are visibly and correctly degraded. Include a narrative learner-goal walkthrough and rationale, not just a checklist of automated assertions. Record mismatches with source page, source-node label/UUID, generated stable key, and educational impact. Do not silently rewrite automated oracles; preserve disagreements for owner disposition.",
+        "",
+        "## Reading the packet",
+        "",
+        "Each fixture separates the automated expected hierarchy oracle from the generated Book hierarchy, then shows source nodes and generated content grouped by source page. Navigation targets/placements, source-node mappings, evidence, assets, readiness diagnostics, and blank durable review-record fields follow. `Source label` is a fixture-local alias for the exact UUID; `fixture://...` identifies the synthetic input, not a retrievable original file.",
+        "",
+        "## Fixture index",
+        "",
+        "| Fixture | Archetype | Expected readiness | Human-review scope | Source/author outline |",
+        "|---|---|---|---|---|",
+    ]
+    for item in _fixture_inputs():
+        fixture_id = item.fixture_id
+        expected_readiness = _FIXTURE_ORACLES[fixture_id]["readiness"].upper()
+        review_scope = (
+            "Assess uncertainty/degraded-state communication; do not promote to READY"
+            if fixture_id in _HUMAN_REVIEW_UNAVAILABLE_CASES
+            else "Assess generated content/navigation; source fidelity unavailable"
+        )
+        sections.append(
+            f"| `{fixture_id}` | {item.title} | **{expected_readiness}** | "
+            f"{review_scope} | Unavailable |"
+        )
+    sections.extend(["", "## Fixture review records", ""])
+    sections.extend(_render_review_fixture(item) for item in _fixture_inputs())
+    sections.extend(
+        [
+            "## B6 gate rule",
+            "",
+            "B6 remains BLOCKED until an owner-designated human reviewer completes representative content review and every blocking finding is resolved or explicitly dispositioned by the owner. An `unable to assess` verdict is valid review evidence but does not pass B6. Do not mark B6 PASS based solely on packet generation, fixture oracles, rendering, or synthetic content.",
+            "",
+        ]
+    )
+    return "\n".join(sections)
+
+
+def test_phase6_human_review_packet_matches_generated_fixture_evidence() -> None:
+    assert _REVIEW_PACKET_PATH.is_file()
+    assert _REVIEW_PACKET_PATH.read_text(encoding="utf-8") == build_phase6_human_review_packet()
+
+
+def test_phase6_human_review_packet_index_lists_all_fixtures_and_blocked_cases() -> None:
+    packet = build_phase6_human_review_packet()
+    index = packet.split("## Fixture index", maxsplit=1)[1].split(
+        "## Fixture review records", maxsplit=1
+    )[0]
+    for item in _fixture_inputs():
+        assert f"`{item.fixture_id}`" in index
+    for fixture_id in _HUMAN_REVIEW_UNAVAILABLE_CASES:
+        assert "do not promote to READY" in index
+        assert f"`{fixture_id}`" in index
+
+
+def test_phase6_human_review_packet_records_missing_source_and_outline_without_fabrication() -> (
+    None
+):
+    limitation = _source_artifact_availability(source_artifact=None, expected_author_outline=None)
+    assert "UNAVAILABLE" in limitation
+    assert "no original PDF" in limitation
+    assert "no independently authored expected outline" in limitation
+    assert "automated fixture hierarchy oracle" in limitation
+
+
+def test_phase6_human_review_packet_preserves_expected_and_observed_outputs_with_traceability() -> (
+    None
+):
+    item = next(value for value in _fixture_inputs() if value.fixture_id == "Q6-F05")
+    fixture = _build_fixture(item)
+    revision, _assessment = _review_fixture_revision(fixture)
+    packet_section = _render_review_fixture(item)
+    assert "Expected hierarchy oracle" in packet_section
+    assert "Expected content types versus generated content types" in packet_section
+    assert "Generated Book hierarchy/order" in packet_section
+    assert "Canonical source content by source page" in packet_section
+    assert "Generated Book content by source page" in packet_section
+    assert "Automated expected mapping oracle" in packet_section
+    assert "page=2 offset=0 length=5" in packet_section
+    assert str(fixture.node_labels["body_b"]) in packet_section
+    assert any(block.stable_key in packet_section for block in revision.content_blocks)
+    assert "Structural reference:" in packet_section
+
+
+def test_phase6_human_review_record_template_has_all_required_fields() -> None:
+    fixture = _build_fixture(
+        next(value for value in _fixture_inputs() if value.fixture_id == "Q6-F01")
+    )
+    record = _render_review_record(fixture)
+    for required in (
+        "Reviewer name and educational designation",
+        "Subject expertise and intended learner-level/curriculum context",
+        "Review date (ISO 8601)",
+        "Narrative learner walkthrough and rationale",
+        "Fixture ID",
+        "Fixture source digest",
+        "Expected-versus-observed mismatches",
+        "Source references for each observation",
+        "Educational impact and severity",
+        "Reviewer disagreement or unresolved interpretation log",
+        "`acceptable` / `needs remediation` / `unable to assess`",
+    ):
+        assert required in record
+
+
+@pytest.mark.parametrize("fixture_id", sorted(_HUMAN_REVIEW_UNAVAILABLE_CASES))
+def test_phase6_human_review_packet_keeps_uncertainty_cases_blocked(fixture_id: str) -> None:
+    item = next(value for value in _fixture_inputs() if value.fixture_id == fixture_id)
+    fixture = _build_fixture(item)
+    _revision, assessment = _review_fixture_revision(fixture)
+    packet_section = _render_review_fixture(item)
+    assert _FIXTURE_ORACLES[fixture_id]["readiness"] == "blocked"
+    assert assessment.readiness.learning_readiness.value == "blocked"
+    assert "blocked uncertainty case; do not promote to READY" in packet_section
+
+
+def test_phase6_human_review_packet_surfaces_asset_and_mapping_uncertainty() -> None:
+    fixture_by_id = {item.fixture_id: item for item in _fixture_inputs()}
+    image_heavy = _render_review_fixture(fixture_by_id["Q6-F10"])
+    corrupt_assets = _render_review_fixture(fixture_by_id["Q6-F13"])
+    ambiguous_mapping = _render_review_fixture(fixture_by_id["Q6-F14"])
+    unresolved_ownership = _render_review_fixture(fixture_by_id["Q6-F15"])
+
+    assert "Asset status: available" in image_heavy
+    assert "Automated expected asset oracle" in image_heavy
+    assert "Asset status: missing" in corrupt_assets
+    assert "Asset status: corrupt" in corrupt_assets
+    assert "Automated expected mapping oracle" in ambiguous_mapping
+    assert "status=`ambiguous`" in ambiguous_mapping
+    assert "readiness_eligible=False" in ambiguous_mapping
+    assert "`unresolved`" in unresolved_ownership
+    assert "status=`inferred`" in unresolved_ownership
+    assert "readiness_eligible=False" in unresolved_ownership
