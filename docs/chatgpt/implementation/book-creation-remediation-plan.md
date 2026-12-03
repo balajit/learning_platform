@@ -1,6 +1,8 @@
 # Book Creation Remediation Plan
 
 **Status:** Phases 0–5 are complete within their scoped criteria, including BC15282-01–05 and A6975BE-01–05; Phase 6 P6-01–P6-06 and the owner-revised B6 full-platform-behavior gate are PASS within the recorded test scope; educational human review remains deferred and outside B6; Phase 7 remains pending; no production-capacity, educational-suitability, source-fidelity, or overall B1–B6 claim is made
+
+**Review remediation status (2026-12-03):** Agent poller shutdown now explicitly cancels and awaits both operation and heartbeat tasks. Lease transitions use the database UTC clock when no deterministic test clock is supplied. The B1 status below is limited to synthetic source accounting; authentic source fidelity remains not assessed.
 **Date:** 2026-12-03
 **Review:** `docs/chatgpt/reviews/book-creation-adversarial-review-20261202.md`
 **Design:** `docs/chatgpt/designs/canonical-book-domain-and-assembly-architecture.md`
@@ -545,7 +547,7 @@ Every fixture records source identity/digest, expected canonical source-node inv
 | Performance/query-count | VERIFIED (scoped) | The Phase 6 synthetic per-Book sweep passes at 0/519/1519 content and structure rows, records elapsed time and traced peak memory, and bounds pending ORM rows at 250; normalized hydration remains 14 SELECTs. This is a local SQLite synthetic check, not a production-capacity claim; broader real-corpus/production capacity analysis remains outside B6. Evidence: `b6-scale-focused-final-candidate.txt` and `b6-performance-and-hydration-tests.txt`. |
 | API/renderer/consumer | VERIFIED (in-repository scope) | Three exact agents-only API cases plus Reviewer rendering/agent tests pass; no external consumer was audited. |
 | Human educational review | DEFERRED (owner decision; outside revised B6 gate) | The owner deferred this review to platform testing on 2026-12-03. No human review has occurred; the packet's fixture records remain blank. Synthetic fixtures still cannot establish source fidelity or pedagogy, and the revised B6 gate does not make those claims. |
-| B1 — Source fidelity | PASS | 15/15 fixtures assert total source disposition and content/assets; normalized persistence preserves the expected source-linked output. |
+| B1 — Synthetic source accounting | PASS within synthetic fixture scope; authentic source fidelity NOT ASSESSED | 15/15 synthetic fixtures assert total source disposition and content/assets; normalized persistence preserves the expected source-linked output. The corpus has no authentic source artifacts or independently authored outlines, so this does not establish source fidelity. |
 | B2 — Structural correctness | PASS | 15/15 semantic hierarchy/order oracles match exactly; no discrepancy was hidden as a production change. |
 | B3 — Learning mapping | PASS | Supported, exact, inferred, and ambiguous mapping cases match their oracles; ambiguous/unsupported cases remain non-ready. |
 | B4 — Persistence and revision | PASS | All 15 fixtures round-trip through normalized SQLite persistence with exact source provenance and canonical semantic digest; existing idempotency/replay tests pass. |

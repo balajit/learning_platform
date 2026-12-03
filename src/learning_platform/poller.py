@@ -1081,13 +1081,12 @@ class AgentProcessPoller:
         )
 
         recovered = 0
-        now = datetime.now(timezone.utc).replace(tzinfo=None)
         async with self._session_factory() as session:
             repo = AgentProcessRepository(session)
-            expired = await repo.find_expired_processing(now=now)
+            expired = await repo.find_expired_processing()
             for row in expired:
                 reclaimed = await repo.reclaim_expired_processing(
-                    row, "Recovered expired agent_process lease", now=now
+                    row, "Recovered expired agent_process lease"
                 )
                 recovered += int(reclaimed)
             if recovered:
@@ -1136,10 +1135,18 @@ class AgentProcessPoller:
                 )
             await operation_task
         finally:
+            # These tasks are siblings, not structured children: cancelling this
+            # wrapper does not cancel the operation task automatically.  Own both
+            # lifecycles explicitly so shutdown cannot leave an LLM call running
+            # after its lease heartbeat has stopped.
+            if not operation_task.done():
+                operation_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await operation_task
             stop_heartbeat.set()
             if not heartbeat_task.done():
                 heartbeat_task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
+            with contextlib.suppress(asyncio.CancelledError, Exception):
                 await heartbeat_task
 
     async def _renew_lease_until_stopped(
@@ -1165,15 +1172,14 @@ class AgentProcessPoller:
             except TimeoutError:
                 pass
 
-            now = datetime.now(timezone.utc).replace(tzinfo=None)
             async with self._session_factory() as session:
                 repo = AgentProcessRepository(session)
+                now = await repo.database_now()
                 renewed = await repo.renew_claim(
                     process_id,
                     lease_owner_id,
                     lease_token,
                     now + lease_ttl,
-                    now=now,
                 )
                 if not renewed:
                     raise AgentProcessLeaseLostError(
@@ -1250,14 +1256,13 @@ class AgentProcessPoller:
                 )
                 return
 
-            now = datetime.now(timezone.utc).replace(tzinfo=None)
             lease_token = uuid4()
+            now = await repo.database_now()
             if not await repo.claim_pending(
                 proc,
                 self._worker_id,
                 lease_token,
                 now + self._lease_ttl,
-                now=now,
             ):
                 return
             await session.commit()

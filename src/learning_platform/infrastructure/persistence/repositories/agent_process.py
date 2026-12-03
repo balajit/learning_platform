@@ -4,7 +4,7 @@ import logging
 from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 
 from learning_platform.infrastructure.persistence.models.agent_process import AgentProcessRow
@@ -46,6 +46,27 @@ class AgentProcessActiveConflictError(RuntimeError):
 
 class AgentProcessRepository(BaseRepository[AgentProcessRow]):
     model_class = AgentProcessRow
+
+    async def database_now(self) -> datetime:
+        """Return the database server's UTC lease clock.
+
+        Lease decisions must not depend on the wall clock of whichever worker
+        happens to execute a transition.  SQLite and PostgreSQL both expose
+        ``CURRENT_TIMESTAMP`` as a UTC timestamp; SQLAlchemy normalizes the
+        result to the model's timezone-naive UTC representation.
+        """
+        dialect = self._session.bind.dialect.name if self._session.bind is not None else ""
+        clock = (
+            func.strftime("%Y-%m-%d %H:%M:%f", "now")
+            if dialect == "sqlite"
+            else func.current_timestamp()
+        )
+        value = (await self._session.execute(select(clock))).scalar_one()
+        if isinstance(value, str):
+            value = datetime.fromisoformat(value)
+        if value.tzinfo is not None:
+            value = value.astimezone(timezone.utc).replace(tzinfo=None)
+        return value
 
     async def require_ready_current_assessment(
         self,
@@ -346,7 +367,7 @@ class AgentProcessRepository(BaseRepository[AgentProcessRow]):
         now: datetime | None = None,
     ) -> bool:
         """Atomically claim one pending job with a new fenced lease."""
-        now = now or datetime.now(timezone.utc).replace(tzinfo=None)
+        now = now or await self.database_now()
         result = await self._session.execute(
             update(AgentProcessRow)
             .where(
@@ -383,7 +404,7 @@ class AgentProcessRepository(BaseRepository[AgentProcessRow]):
         now: datetime | None = None,
     ) -> bool:
         """Extend a still-live lease only for its exact owner and token."""
-        now = now or datetime.now(timezone.utc).replace(tzinfo=None)
+        now = now or await self.database_now()
         result = await self._session.execute(
             update(AgentProcessRow)
             .where(
@@ -419,7 +440,7 @@ class AgentProcessRepository(BaseRepository[AgentProcessRow]):
         now: datetime | None = None,
     ) -> bool:
         """Complete only the current, unexpired lease; safe to share output transaction."""
-        now = now or datetime.now(timezone.utc).replace(tzinfo=None)
+        now = now or await self.database_now()
         result = await self._session.execute(
             update(AgentProcessRow)
             .where(
@@ -448,7 +469,7 @@ class AgentProcessRepository(BaseRepository[AgentProcessRow]):
         now: datetime | None = None,
     ) -> bool:
         """Fail only the current, unexpired lease."""
-        now = now or datetime.now(timezone.utc).replace(tzinfo=None)
+        now = now or await self.database_now()
         result = await self._session.execute(
             update(AgentProcessRow)
             .where(
@@ -478,7 +499,7 @@ class AgentProcessRepository(BaseRepository[AgentProcessRow]):
         now: datetime | None = None,
     ) -> bool:
         """Return a current lease to pending and release ownership atomically."""
-        now = now or datetime.now(timezone.utc).replace(tzinfo=None)
+        now = now or await self.database_now()
         result = await self._session.execute(
             update(AgentProcessRow)
             .where(
@@ -503,7 +524,7 @@ class AgentProcessRepository(BaseRepository[AgentProcessRow]):
     async def find_expired_processing(
         self, now: datetime | None = None, limit: int = 100
     ) -> list[AgentProcessRow]:
-        now = now or datetime.now(timezone.utc).replace(tzinfo=None)
+        now = now or await self.database_now()
         stmt = (
             select(AgentProcessRow)
             .where(
@@ -522,7 +543,7 @@ class AgentProcessRepository(BaseRepository[AgentProcessRow]):
         now: datetime | None = None,
     ) -> bool:
         """Reclaim only the exact persisted lease after its expiry."""
-        now = now or datetime.now(timezone.utc).replace(tzinfo=None)
+        now = now or await self.database_now()
         if row.lease_owner_id is None or row.lease_token is None:
             raise AgentProcessLeaseLostError(
                 f"Processing agent process {row.id} has no lease identity"

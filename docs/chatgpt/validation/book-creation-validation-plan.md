@@ -150,8 +150,8 @@ Metrics must not hide unresolved/unsupported cases in aggregate success rates.
 
 ## 6. Qualification gates
 
-### Gate B1 — Source fidelity
-Pass only when all supported source nodes have a valid disposition, supported content survives conversion, and no unknown item is silently dropped.
+### Gate B1 — Source accounting and fidelity
+The synthetic source-accounting sub-gate passes only when all supported fixture source nodes have a valid disposition, supported content survives conversion, and no unknown item is silently dropped. Authentic source fidelity remains NOT ASSESSED unless independent source artifacts and expected outlines are available; synthetic fixture oracles cannot establish it.
 
 ### Gate B2 — Structural correctness
 Pass only when expected hierarchy matches the fixture oracle or discrepancies are explicitly adjudicated as unresolved/degraded.
@@ -724,7 +724,7 @@ The original `tests/server/test_processing_run_concurrency.py` fixture called `B
 
 **Known regression residual and recovery:** `uv run --offline --no-sync pytest -q --tb=short tests/unit/test_book_assembler_boundaries.py::test_fingerprint_and_logical_keys_are_deterministic_for_same_bound_input` — **1 failed, 1 warning in 0.32s**, exit 1. The test stops at `BookAssembler.assemble()` because its input supplies non-empty configuration, which the current persisted-replay contract rejects. No product behavior or expected output was changed. The test was excluded from the scoped regression count above and remains OPEN for a separate decision on aligning the fixture to the supported empty configuration or authorizing a durable configuration contract.
 
-**Historical independent gate disposition (before owner revision on 2026-12-03):** B1 — Source fidelity: **PASS**; B2 — Structural correctness: **PASS**; B3 — Learning mapping: **PASS**; B4 — Persistence and revision: **PASS**; B5 — Operational readiness: **BLOCKED**; B6 — Educational usability: **BLOCKED** under the original human-review criterion. B1–B4 are supported by the 15/15 exact fixture and normalized SQLite hydration corpus plus the linked worker/consumer evidence. The PostgreSQL same-document publication CAS passed but does not demonstrate PostgreSQL AgentProcess claim contention, lease/recovery, or one-active-job-per-revision. B5 cannot pass because P6-02 lease/recovery and P6-04 active-job-per-revision uniqueness remain unimplemented and separately gated; no process-local substitute was introduced. The broader fixture/resource-scale sweep is still outstanding. This is the historical disposition; the owner-revised B6 gate and current status are recorded in §9.21. These independent statuses do not imply production readiness or overall qualification.
+**Historical independent gate disposition (before owner revision on 2026-12-03):** B1 — synthetic source accounting: **PASS within synthetic fixture scope; authentic source fidelity NOT ASSESSED**; B2 — Structural correctness: **PASS**; B3 — Learning mapping: **PASS**; B4 — Persistence and revision: **PASS**; B5 — Operational readiness: **BLOCKED**; B6 — Educational usability: **BLOCKED** under the original human-review criterion. The 15/15 fixture and normalized SQLite hydration corpus support source accounting, not comparison to an authentic source or independent outline. These independent statuses do not imply production readiness or overall qualification.
 
 **Raw evidence paths and SHA-256:**
 

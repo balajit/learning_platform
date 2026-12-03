@@ -620,6 +620,37 @@ class TestAgentProcessRepository:
         assert cancelled.is_set()
 
     @pytest.mark.asyncio
+    async def test_agent_process_poller_shutdown_cancels_and_awaits_operation(
+        self, agent_session_factory
+    ) -> None:
+        from learning_platform.poller import AgentProcessPoller
+
+        poller = AgentProcessPoller(
+            agent_session_factory,
+            lease_ttl=timedelta(seconds=1),
+            lease_renew_interval=timedelta(milliseconds=5),
+        )
+        started = asyncio.Event()
+        cancelled = asyncio.Event()
+
+        async def blocked_operation() -> None:
+            started.set()
+            try:
+                await asyncio.Future()
+            finally:
+                cancelled.set()
+
+        wrapper = asyncio.create_task(
+            poller._run_with_lease_heartbeat(blocked_operation(), uuid4(), uuid4())
+        )
+        await started.wait()
+        wrapper.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await wrapper
+
+        assert cancelled.is_set()
+
+    @pytest.mark.asyncio
     async def test_duplicate_delivery_reuses_same_readiness_job(
         self, agent_session_factory
     ) -> None:
