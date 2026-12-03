@@ -1827,7 +1827,7 @@ def build_phase6_human_review_packet() -> str:
         "# Phase 6 Book Qualification — Human Review Packet",
         "",
         "**Packet status:** Review not performed. **B6 remains BLOCKED.**",
-        "**Fixture baseline:** committed Phase 6 corpus at `b4683dd`; this reviewer-guide update is on an uncommitted working tree based on `64affe4`.",
+        "**Fixture baseline:** committed Phase 6 corpus at `b4683dd`; reviewer-guide update committed as `e93a2ab` (parent `64affe4`).",
         "**Purpose:** Give a designated educational reviewer a traceable source-to-generated-Book comparison. This packet does not certify source fidelity, educational usability, or readiness.",
         "",
         "## Critical evidence limitation",
@@ -1903,6 +1903,15 @@ def build_phase6_human_review_packet() -> str:
 def test_phase6_human_review_packet_matches_generated_fixture_evidence() -> None:
     assert _REVIEW_PACKET_PATH.is_file()
     assert _REVIEW_PACKET_PATH.read_text(encoding="utf-8") == build_phase6_human_review_packet()
+
+
+def test_phase6_human_review_packet_provenance_names_committed_guide_revision() -> None:
+    metadata = build_phase6_human_review_packet().split(
+        "## Critical evidence limitation", maxsplit=1
+    )[0]
+
+    assert "reviewer-guide update committed as `e93a2ab` (parent `64affe4`)" in metadata
+    assert "uncommitted working tree" not in metadata
 
 
 def test_phase6_human_review_packet_index_lists_all_fixtures_and_blocked_cases() -> None:

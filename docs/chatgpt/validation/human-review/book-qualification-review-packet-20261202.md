@@ -1,7 +1,7 @@
 # Phase 6 Book Qualification — Human Review Packet
 
 **Packet status:** Review not performed. **B6 remains BLOCKED.**
-**Fixture baseline:** committed Phase 6 corpus at `b4683dd`; this reviewer-guide update is on an uncommitted working tree based on `64affe4`.
+**Fixture baseline:** committed Phase 6 corpus at `b4683dd`; reviewer-guide update committed as `e93a2ab` (parent `64affe4`).
 **Purpose:** Give a designated educational reviewer a traceable source-to-generated-Book comparison. This packet does not certify source fidelity, educational usability, or readiness.
 
 ## Critical evidence limitation
