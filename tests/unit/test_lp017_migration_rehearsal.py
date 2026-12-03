@@ -1,7 +1,7 @@
-"""SQLite migration rehearsal for lp015 (Phase 1, B2).
+"""SQLite migration rehearsal for lp017 (Phase 1, B2).
 
 Runs the real Alembic chain on a disposable SQLite file: upgrade to the
-parent revision, seed legacy rows, upgrade through lp015, downgrade, and
+parent revision, seed legacy rows, upgrade through lp017, downgrade, and
 re-upgrade — asserting object creation/removal and legacy-row preservation
 at each step. PostgreSQL execution evidence lives in the validation report
 (docs/chatgpt/validation/learning_resource_phase1_validation.md, V10-V12);
@@ -49,7 +49,7 @@ def _create_host_stubs(engine):
 
 def _seed_legacy(engine):
     """Insert legacy rows with raw lp013-era SQL: the ORM models already carry
-    the lp015 columns, so ORM inserts would reference nonexistent columns.
+    the lp017 columns, so ORM inserts would reference nonexistent columns.
     Timestamps are supplied explicitly because the baseline migrations use
     PG-style server_default=text("now()"), which SQLite cannot evaluate."""
     from datetime import datetime
@@ -174,9 +174,9 @@ def _assert_legacy_graph(connection, ids):
     ) == [(ids["artifact"].hex, doc_owned.hex, run_hex, snap_hex)]
 
 
-def test_lp015_upgrade_downgrade_preserves_legacy_rows(tmp_path):
-    database_url = f"sqlite+aiosqlite:///{tmp_path / 'lp015.db'}"
-    sync_url = f"sqlite:///{tmp_path / 'lp015.db'}"
+def test_lp017_upgrade_downgrade_preserves_legacy_rows(tmp_path):
+    database_url = f"sqlite+aiosqlite:///{tmp_path / 'lp017.db'}"
+    sync_url = f"sqlite:///{tmp_path / 'lp017.db'}"
 
     engine = create_engine(sync_url)
     _create_host_stubs(engine)
@@ -197,7 +197,7 @@ def test_lp015_upgrade_downgrade_preserves_legacy_rows(tmp_path):
         ).scalar() == 2
         assert connection.execute(
             text("SELECT version_num FROM alembic_version_lp")
-        ).scalar() == "lp015"
+        ).scalar() == "lp017"
 
     _run("downgrade", "lp013", database_url=database_url)
     with engine.connect() as connection:
@@ -215,7 +215,7 @@ def test_lp015_upgrade_downgrade_preserves_legacy_rows(tmp_path):
         _assert_legacy_graph(connection, ids)
         assert connection.execute(
             text("SELECT version_num FROM alembic_version_lp")
-        ).scalar() == "lp015"
+        ).scalar() == "lp017"
         assert connection.execute(text("SELECT count(*) FROM lp_courses")).scalar() == 2
 
     assert ids["courses"][0] != ids["courses"][1]

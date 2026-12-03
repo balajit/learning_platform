@@ -1,7 +1,7 @@
 """Create independent Learning Resource and Course association persistence.
 
-Revision ID: lp015
-Revises: lp013
+Revision ID: lp017
+Revises: lp016
 
 Phase 1 only: no identity mapping, access policy, API routes, or Book integration.
 No existing Learning Resource rows are inferred or backfilled.
@@ -13,8 +13,8 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "lp015"
-down_revision: str | Sequence[str] | None = "lp013"
+revision: str = "lp017"
+down_revision: str | Sequence[str] | None = "lp016"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
