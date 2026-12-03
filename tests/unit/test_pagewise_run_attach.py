@@ -202,7 +202,10 @@ async def test_book_revision_replays_from_persisted_run_inputs(session_factory, 
     from learning_platform.infrastructure.persistence.repositories.learning_unit import (
         LearningUnitRepository,
     )
-    from learning_platform.models.book import BookSourceProvenance
+    from learning_platform.models.book import (
+        EMPTY_BOOK_ASSEMBLY_CONFIGURATION_DIGEST,
+        BookSourceProvenance,
+    )
     from learning_platform.pipeline.document.structure import attach_book
     from learning_platform.stages.book_assembler.assembler import BookAssembler
 
@@ -250,6 +253,19 @@ async def test_book_revision_replays_from_persisted_run_inputs(session_factory, 
 
         image_rows = await DocumentImageRepository(session).find_all_for_snapshot(snapshot.id)
         source_path.unlink()
+        assert (
+            persisted_revision.manifest.configuration_digest
+            == EMPTY_BOOK_ASSEMBLY_CONFIGURATION_DIGEST
+        )
+        with pytest.raises(
+            ValueError,
+            match="non-empty Book assembly configuration is unsupported for persisted replay",
+        ):
+            BookAssembler().assemble(
+                units,
+                source_document,
+                configuration={"experimental_option": True},
+            )
         replayed_revision = BookAssembler().assemble(
             units,
             source_document,
@@ -274,9 +290,26 @@ async def test_book_revision_replays_from_persisted_run_inputs(session_factory, 
         assert replayed_revision.manifest.configuration_digest == (
             persisted_revision.manifest.configuration_digest
         )
+        assert replayed_revision.canonical_semantic_output() == (
+            persisted_revision.canonical_semantic_output()
+        )
+        assert replayed_revision.canonical_semantic_output_digest() == (
+            persisted_revision.canonical_semantic_output_digest()
+        )
         assert [item.stable_key for item in replayed_revision.content_blocks] == [
             item.stable_key for item in persisted_revision.content_blocks
         ]
+        modified_output = replayed_revision.model_copy(
+            update={
+                "root": replayed_revision.root.model_copy(
+                    update={"title": "Semantically modified title"}
+                )
+            }
+        )
+        with pytest.raises(AssertionError):
+            assert replayed_revision.canonical_semantic_output_digest() == (
+                modified_output.canonical_semantic_output_digest()
+            )
         reused_revision = await BookRepository(session).save_revision(replayed_revision)
         assert reused_revision.id == persisted_revision.id
 

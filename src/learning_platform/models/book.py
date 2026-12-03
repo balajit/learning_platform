@@ -39,7 +39,7 @@ from learning_platform.models.document import (
 from learning_platform.models.document import (
     TextItem as CanonicalTextItem,
 )
-from learning_platform.models.learning_unit import UnitType
+from learning_platform.models.learning_unit import LearningUnit, UnitType
 
 
 class BookDomainModel(BaseModel):
@@ -82,6 +82,15 @@ EMPTY_SEMANTIC_RELATIONSHIP_BINDING_DIGEST = EMPTY_SEMANTIC_RELATIONSHIP_DIGEST
 EMPTY_SEMANTIC_RELATIONSHIP_DIGEST_V2 = _canonical_digest(
     {"schema_version": SEMANTIC_RELATIONSHIP_SCHEMA_VERSION, "relationships": []}
 )
+EMPTY_BOOK_ASSEMBLY_CONFIGURATION_DIGEST = _canonical_digest({})
+
+
+def require_replayable_book_configuration_digest(configuration_digest: str) -> None:
+    """Reject revisions whose effective configuration is not persisted for replay."""
+    if configuration_digest.lower() != EMPTY_BOOK_ASSEMBLY_CONFIGURATION_DIGEST:
+        raise ValueError(
+            "non-empty Book assembly configuration is unsupported for persisted replay"
+        )
 
 
 def sanitize_book_asset_locators(value: Any) -> Any:
@@ -332,6 +341,31 @@ class LearningUnitMappingInput(BookDomainModel):
     source_node_ids: list[UUID] = Field(default_factory=list)
     content_reference_node_ids: list[UUID] = Field(default_factory=list)
 
+    @classmethod
+    def from_learning_unit(cls, unit: LearningUnit) -> LearningUnitMappingInput:
+        reference_fields = (
+            "content_references",
+            "definitions",
+            "examples",
+            "figures",
+            "tables",
+            "equations",
+            "exercises",
+        )
+        content_reference_ids = {
+            reference.node_id
+            for field_name in reference_fields
+            for reference in getattr(unit, field_name, [])
+        }
+        return cls(
+            learning_unit_id=unit.id,
+            unit_type=unit.unit_type,
+            parent_id=unit.parent_id,
+            children_ids=sorted(set(unit.children_ids), key=str),
+            source_node_ids=sorted(set(unit.source_node_ids), key=str),
+            content_reference_node_ids=sorted(content_reference_ids, key=str),
+        )
+
     @model_validator(mode="after")
     def reference_ids_are_unique(self) -> LearningUnitMappingInput:
         for field_name in ("children_ids", "source_node_ids", "content_reference_node_ids"):
@@ -339,6 +373,13 @@ class LearningUnitMappingInput(BookDomainModel):
             if len(values) != len(set(values)):
                 raise ValueError(f"{field_name} must not contain duplicate IDs")
         return self
+
+
+def canonical_learning_unit_mapping_inventory_digest(
+    inventory: list[LearningUnitMappingInput],
+) -> str:
+    ordered_inventory = sorted(inventory, key=lambda item: str(item.learning_unit_id))
+    return _canonical_digest([item.model_dump(mode="json") for item in ordered_inventory])
 
 
 class BookSourceProvenance(BookDomainModel):
@@ -1242,6 +1283,46 @@ class BookRevision(BookDomainModel):
     source_dispositions: list[BookSourceDisposition] = Field(default_factory=list)
     learning_unit_mappings: list[BookLearningUnitMapping] = Field(default_factory=list)
     semantic_relationships: list[BookSemanticRelationship] = Field(default_factory=list)
+
+    def canonical_semantic_output(self) -> dict[str, Any]:
+        """Return the complete semantic revision, excluding volatile lifecycle values.
+
+        ``manifest.created_at`` and ``validation_report.validated_at`` describe when
+        assembly/validation ran, while ``is_current`` is a mutable publication pointer.
+        These fields do not alter semantic assembly output. Candidate order is normalized
+        by candidate key; content, disposition, mapping, and relationship collections are
+        normalized by their stable identities because none defines sequence semantics.
+        Explicit hierarchy/reference order remains unchanged. All other fields, including
+        provenance, versions, evidence, and endpoint bindings, remain in the comparison.
+        """
+        payload = self.model_dump(
+            mode="json",
+            exclude={
+                "manifest": {"created_at"},
+                "validation_report": {"validated_at"},
+                "is_current": True,
+            },
+        )
+        payload["structural_candidates"] = sorted(
+            payload["structural_candidates"], key=lambda candidate: candidate["candidate_key"]
+        )
+        payload["content_blocks"] = sorted(
+            payload["content_blocks"], key=lambda block: block["stable_key"]
+        )
+        payload["source_dispositions"] = sorted(
+            payload["source_dispositions"], key=lambda item: item["source_node_id"]
+        )
+        payload["learning_unit_mappings"] = sorted(
+            payload["learning_unit_mappings"], key=lambda mapping: mapping["id"]
+        )
+        payload["semantic_relationships"] = sorted(
+            payload["semantic_relationships"], key=lambda relationship: relationship["id"]
+        )
+        return payload
+
+    def canonical_semantic_output_digest(self) -> str:
+        """Digest the full canonical semantic output for replay equivalence checks."""
+        return _canonical_digest(self.canonical_semantic_output())
 
     @model_validator(mode="after")
     def validate_revision_contract(self) -> BookRevision:

@@ -55,6 +55,7 @@ from learning_platform.models.book import (
     UnknownBookContent,
     ValidationDiagnostic,
     WorkedExampleContent,
+    canonical_learning_unit_mapping_inventory_digest,
     is_book_caption_content,
     sanitize_book_asset_locators,
     semantic_relationship_binding_digest,
@@ -244,6 +245,10 @@ class BookAssembler:
         """
         if revision_number < 1:
             raise ValueError("revision_number must be positive")
+        if configuration:
+            raise ValueError(
+                "non-empty Book assembly configuration is unsupported for persisted replay"
+            )
 
         if source_provenance is None:
             if processing_run_id is not None or source_snapshot_id is not None:
@@ -297,7 +302,7 @@ class BookAssembler:
         source_digest = self._source_digest(document, nodes)
         mapping_inventory = self._learning_unit_mapping_inventory(units)
         mapping_inventory_payload = [item.model_dump(mode="json") for item in mapping_inventory]
-        mapping_digest = self._sha256(mapping_inventory_payload)
+        mapping_digest = canonical_learning_unit_mapping_inventory_digest(mapping_inventory)
         eligible_units, _ = select_plan_eligible_units(
             units,
             unit_type=lambda unit: unit.unit_type.value,
@@ -328,7 +333,7 @@ class BookAssembler:
                 self._asset_reference_values(node, verified_asset_ids, source_snapshot_id)
             ]
         ]
-        effective_configuration = configuration or {}
+        effective_configuration: dict[str, Any] = {}
         configuration_digest = self._sha256(effective_configuration)
         version_values = {
             "domain_schema_version": domain_schema_version,
@@ -3098,23 +3103,7 @@ class BookAssembler:
         if len(unit_ids) != len(set(unit_ids)):
             raise ValueError("LearningUnit IDs must be unique for Book mapping")
 
-        inventory: list[LearningUnitMappingInput] = []
-        for unit in units:
-            content_reference_ids = {
-                reference.node_id
-                for field_name in _LEARNING_UNIT_REFERENCE_FIELDS
-                for reference in getattr(unit, field_name, [])
-            }
-            inventory.append(
-                LearningUnitMappingInput(
-                    learning_unit_id=unit.id,
-                    unit_type=unit.unit_type,
-                    parent_id=unit.parent_id,
-                    children_ids=sorted(set(unit.children_ids), key=str),
-                    source_node_ids=sorted(set(unit.source_node_ids), key=str),
-                    content_reference_node_ids=sorted(content_reference_ids, key=str),
-                )
-            )
+        inventory = [LearningUnitMappingInput.from_learning_unit(unit) for unit in units]
         return sorted(inventory, key=lambda item: str(item.learning_unit_id))
 
     def _map_learning_units(

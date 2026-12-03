@@ -61,7 +61,10 @@ from learning_platform.models.book import (
     BookValidationReport,
     ConceptPrerequisiteEvidenceClaim,
     CoversConceptEvidenceClaim,
+    LearningUnitMappingInput,
     SourceLocation,
+    canonical_learning_unit_mapping_inventory_digest,
+    require_replayable_book_configuration_digest,
     semantic_relationship_binding_digest,
     semantic_relationship_digest,
     semantic_relationship_edge_key,
@@ -96,6 +99,7 @@ class BookRepository:
         Revisions are staged append-only; selecting one as current is a separate
         publication operation. This method never commits or rolls back.
         """
+        require_replayable_book_configuration_digest(revision.manifest.configuration_digest)
         if (
             semantic_relationship_digest(
                 revision.semantic_relationships,
@@ -496,6 +500,7 @@ class BookRepository:
 
     async def _load_revision(self, row: BookRevisionRow) -> BookRevision:
         """Hydrate one revision with a fixed set of bounded child-table queries."""
+        require_replayable_book_configuration_digest(row.configuration_digest)
         revision_id = row.id
         document_id = await self._session.scalar(
             select(BookRow.document_id).where(BookRow.id == row.book_id)
@@ -968,6 +973,26 @@ class BookRepository:
         ):
             raise ValueError("persisted semantic relationship digest verification failed")
 
+        mapping_inventory: list[LearningUnitMappingInput] = []
+        if row.processing_run_id is not None:
+            from learning_platform.infrastructure.persistence.repositories.learning_unit import (
+                LearningUnitRepository,
+            )
+
+            run_units = await LearningUnitRepository(self._session).find_by_run(
+                row.processing_run_id
+            )
+            mapping_inventory = [
+                LearningUnitMappingInput.from_learning_unit(unit) for unit in run_units
+            ]
+            if (
+                canonical_learning_unit_mapping_inventory_digest(mapping_inventory)
+                != row.learning_unit_mapping_digest
+            ):
+                raise ValueError(
+                    "persisted LearningUnit mapping inventory digest verification failed"
+                )
+
         created_at = row.created_at
         if created_at.tzinfo is None:
             created_at = created_at.replace(tzinfo=UTC)
@@ -990,6 +1015,7 @@ class BookRepository:
             content_transformation_version=row.content_transformation_version,
             configuration_digest=row.configuration_digest,
             learning_unit_mapping_digest=row.learning_unit_mapping_digest,
+            learning_unit_mapping_inventory=mapping_inventory,
             semantic_relationship_digest=row.semantic_relationship_digest,
             semantic_relationship_binding_digest=row.semantic_relationship_binding_digest,
             semantic_relationship_version=row.semantic_relationship_version,
