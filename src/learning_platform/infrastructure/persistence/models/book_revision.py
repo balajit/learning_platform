@@ -24,7 +24,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from learning_platform.infrastructure.persistence.models.base import Base, JsonType
 from learning_platform.models.book import (
     EMPTY_SEMANTIC_RELATIONSHIP_BINDING_DIGEST,
-    EMPTY_SEMANTIC_RELATIONSHIP_DIGEST,
+    EMPTY_SEMANTIC_RELATIONSHIP_DIGEST_V2,
 )
 
 
@@ -38,6 +38,48 @@ class BookRevisionRow(Base):
             "book_id", "revision_fingerprint", name="uq_lp_book_revision_fingerprint"
         ),
         UniqueConstraint("id", "book_id", name="uq_lp_book_revision_id_book"),
+        UniqueConstraint(
+            "id",
+            "book_id",
+            "source_document_id",
+            "processing_run_id",
+            name="uq_lp_book_revision_source_run_identity",
+        ),
+        ForeignKeyConstraint(
+            ["source_document_id", "book_id"],
+            ["lp_books.document_id", "lp_books.id"],
+            name="fk_lp_book_revision_source_document_book",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["source_document_id", "processing_run_id"],
+            ["lp_document_processing_run.document_id", "lp_document_processing_run.id"],
+            name="fk_lp_book_revision_source_run_document",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["processing_run_id", "source_document_id", "source_snapshot_id"],
+            [
+                "lp_canonical_source_snapshot.processing_run_id",
+                "lp_canonical_source_snapshot.document_id",
+                "lp_canonical_source_snapshot.id",
+            ],
+            name="fk_lp_book_revision_source_snapshot_run_document",
+            ondelete="RESTRICT",
+        ),
+        CheckConstraint(
+            "source_provenance_version IN (0, 1)",
+            name="ck_lp_book_revision_source_provenance_version",
+        ),
+        CheckConstraint(
+            "(source_provenance_version = 0 AND source_document_id IS NULL "
+            "AND processing_run_id IS NULL AND source_snapshot_id IS NULL "
+            "AND source_snapshot_digest IS NULL) OR "
+            "(source_provenance_version = 1 AND source_document_id IS NOT NULL "
+            "AND processing_run_id IS NOT NULL AND source_snapshot_id IS NOT NULL "
+            "AND length(source_snapshot_digest) = 64)",
+            name="ck_lp_book_revision_source_provenance_matrix",
+        ),
         CheckConstraint(
             "length(semantic_relationship_digest) = 64",
             name="ck_lp_book_revision_semantic_relationship_digest_length",
@@ -47,7 +89,7 @@ class BookRevisionRow(Base):
             name="ck_lp_book_revision_semantic_relationship_binding_digest_length",
         ),
         CheckConstraint(
-            "semantic_relationship_version IN (0, 1)",
+            "semantic_relationship_version IN (0, 1, 2)",
             name="ck_lp_book_revision_semantic_relationship_version",
         ),
         Index(
@@ -62,6 +104,13 @@ class BookRevisionRow(Base):
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     book_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("lp_books.id", ondelete="RESTRICT"), nullable=False, index=True
+    )
+    source_document_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True, index=True)
+    processing_run_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True, index=True)
+    source_snapshot_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True, index=True)
+    source_snapshot_digest: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    source_provenance_version: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=1, server_default=text("1")
     )
     revision_number: Mapped[int] = mapped_column(Integer, nullable=False)
     revision_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
@@ -81,8 +130,8 @@ class BookRevisionRow(Base):
     semantic_relationship_digest: Mapped[str] = mapped_column(
         String(64),
         nullable=False,
-        default=EMPTY_SEMANTIC_RELATIONSHIP_DIGEST,
-        server_default=text(f"'{EMPTY_SEMANTIC_RELATIONSHIP_DIGEST}'"),
+        default=EMPTY_SEMANTIC_RELATIONSHIP_DIGEST_V2,
+        server_default=text(f"'{EMPTY_SEMANTIC_RELATIONSHIP_DIGEST_V2}'"),
     )
     semantic_relationship_binding_digest: Mapped[str] = mapped_column(
         String(64),
@@ -91,7 +140,7 @@ class BookRevisionRow(Base):
         server_default=text(f"'{EMPTY_SEMANTIC_RELATIONSHIP_BINDING_DIGEST}'"),
     )
     semantic_relationship_version: Mapped[int] = mapped_column(
-        Integer, nullable=False, default=0, server_default=text("0")
+        Integer, nullable=False, default=2, server_default=text("2")
     )
     canonical_source_node_ids_json: Mapped[list[str]] = mapped_column(
         JsonType, name="canonical_source_node_ids", nullable=False
@@ -444,6 +493,22 @@ class BookSemanticRelationshipRow(Base):
             ondelete="RESTRICT",
         ),
         ForeignKeyConstraint(
+            [
+                "book_revision_id",
+                "book_id",
+                "source_document_id",
+                "revision_processing_run_id",
+            ],
+            [
+                "lp_book_revision.id",
+                "lp_book_revision.book_id",
+                "lp_book_revision.source_document_id",
+                "lp_book_revision.processing_run_id",
+            ],
+            name="fk_lp_book_semantic_relationship_revision_source_run",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
             ["book_revision_id", "structure_node_key"],
             ["lp_book_structure_node.book_revision_id", "lp_book_structure_node.stable_key"],
             name="fk_lp_book_semantic_relationship_structure_revision",
@@ -513,6 +578,16 @@ class BookSemanticRelationshipRow(Base):
         CheckConstraint(
             "length(edge_key) = 64",
             name="ck_lp_book_semantic_relationship_edge_key_length",
+        ),
+        CheckConstraint(
+            "source_provenance_version IN (0, 1)",
+            name="ck_lp_book_semantic_relationship_source_provenance_version",
+        ),
+        CheckConstraint(
+            "(source_provenance_version = 0 AND revision_processing_run_id IS NULL) OR "
+            "(source_provenance_version = 1 AND revision_processing_run_id IS NOT NULL "
+            "AND revision_processing_run_id = processing_run_id)",
+            name="ck_lp_book_semantic_relationship_revision_run_match",
         ),
         CheckConstraint(
             "((book_target_kind = 'structure' AND book_target_key IS NOT NULL "
@@ -626,6 +701,10 @@ class BookSemanticRelationshipRow(Base):
     book_id: Mapped[uuid.UUID] = mapped_column(nullable=False)
     source_document_id: Mapped[uuid.UUID] = mapped_column(nullable=False)
     processing_run_id: Mapped[uuid.UUID] = mapped_column(nullable=False, index=True)
+    revision_processing_run_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True, index=True)
+    source_provenance_version: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=1, server_default=text("1")
+    )
     edge_key: Mapped[str] = mapped_column(String(64), nullable=False)
     relationship_type: Mapped[str] = mapped_column(String(64), nullable=False)
     status: Mapped[str] = mapped_column(String(16), nullable=False)
@@ -651,9 +730,7 @@ class BookSemanticRelationshipRow(Base):
     )
     dependent_concept_semantic_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
     dependent_concept_storage_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
-    dependent_concept_version_digest: Mapped[str | None] = mapped_column(
-        String(64), nullable=True
-    )
+    dependent_concept_version_digest: Mapped[str | None] = mapped_column(String(64), nullable=True)
     evidence_json: Mapped[list[dict[str, object]]] = mapped_column(
         JsonType, nullable=False, default=list
     )

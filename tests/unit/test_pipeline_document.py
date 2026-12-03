@@ -2225,12 +2225,26 @@ def test_attach_book_stages_exact_run_before_readiness(tmp_path) -> None:
     processing_run_id = uuid4()
 
     async def fake_stage(_session, _process_id, _document_id, document, units, **kwargs):
+        from learning_platform.models.source_snapshot import (
+            canonical_source_snapshot_digest_for_document,
+        )
+
         calls.append("stage_run")
         staged_documents.append(document)
         assert kwargs["source_archive_id"] == document.metadata.extraction.archive_id
+        snapshot_id = uuid4()
         return (
             processing_run_id,
-            SimpleNamespace(id=uuid4(), source_digest="snapshot-digest"),
+            SimpleNamespace(
+                id=snapshot_id,
+                document_id=_document_id,
+                processing_run_id=processing_run_id,
+                source_digest=canonical_source_snapshot_digest_for_document(
+                    document, source_type=None
+                ),
+                source_type=None,
+                source_archive_id=document.metadata.extraction.archive_id,
+            ),
             document,
             units,
             SimpleNamespace(run_agents=False),
@@ -2398,10 +2412,24 @@ def test_attach_book_certifies_repository_page_evidence(tmp_path) -> None:
     processing_run_id = uuid4()
 
     async def fake_stage(_session, _process_id, _document_id, document, units, **_kwargs):
+        from learning_platform.models.source_snapshot import (
+            canonical_source_snapshot_digest_for_document,
+        )
+
         staged_documents.append(document)
+        snapshot_id = uuid4()
         return (
             processing_run_id,
-            SimpleNamespace(id=uuid4(), source_digest="snapshot-digest"),
+            SimpleNamespace(
+                id=snapshot_id,
+                document_id=_document_id,
+                processing_run_id=processing_run_id,
+                source_digest=canonical_source_snapshot_digest_for_document(
+                    document, source_type=None
+                ),
+                source_type=None,
+                source_archive_id=document.metadata.extraction.archive_id,
+            ),
             document,
             units,
             SimpleNamespace(run_agents=False),

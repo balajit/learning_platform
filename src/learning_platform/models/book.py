@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Annotated, Any, Literal
@@ -50,8 +51,18 @@ class BookDomainModel(BaseModel):
 _BOOK_ASSET_LOCATOR_FIELDS = frozenset(
     {"image_base64", "image_uri", "image_url", "asset_uri", "asset_url", "storage_key"}
 )
+_LEADING_HEADING_NUMBER_RE = re.compile(r"^\s*(\d+(?:\.\d+)*)\s*(?:[.):\-]|\s)")
+_CANDIDATE_COMPARISON_EVIDENCE_KINDS = frozenset(
+    {
+        "same_level_typography_comparison",
+        "distinctive_relative_typography",
+        "repeated_page_edge_heading",
+    }
+)
 
-SEMANTIC_RELATIONSHIP_SCHEMA_VERSION = 1
+SEMANTIC_RELATIONSHIP_LEGACY_SCHEMA_VERSION = 1
+SEMANTIC_RELATIONSHIP_SCHEMA_VERSION = 2
+SEMANTIC_RELATIONSHIP_BINDING_SCHEMA_VERSION = 1
 
 
 def _canonical_digest(payload: Any) -> str:
@@ -65,9 +76,12 @@ def _canonical_digest(payload: Any) -> str:
 
 
 EMPTY_SEMANTIC_RELATIONSHIP_DIGEST = _canonical_digest(
-    {"schema_version": SEMANTIC_RELATIONSHIP_SCHEMA_VERSION, "relationships": []}
+    {"schema_version": SEMANTIC_RELATIONSHIP_LEGACY_SCHEMA_VERSION, "relationships": []}
 )
 EMPTY_SEMANTIC_RELATIONSHIP_BINDING_DIGEST = EMPTY_SEMANTIC_RELATIONSHIP_DIGEST
+EMPTY_SEMANTIC_RELATIONSHIP_DIGEST_V2 = _canonical_digest(
+    {"schema_version": SEMANTIC_RELATIONSHIP_SCHEMA_VERSION, "relationships": []}
+)
 
 
 def sanitize_book_asset_locators(value: Any) -> Any:
@@ -76,10 +90,7 @@ def sanitize_book_asset_locators(value: Any) -> Any:
         return {
             key: sanitize_book_asset_locators(item)
             for key, item in value.items()
-            if not (
-                isinstance(key, str)
-                and key.casefold() in _BOOK_ASSET_LOCATOR_FIELDS
-            )
+            if not (isinstance(key, str) and key.casefold() in _BOOK_ASSET_LOCATOR_FIELDS)
         }
     if isinstance(value, list):
         return [sanitize_book_asset_locators(item) for item in value]
@@ -330,10 +341,25 @@ class LearningUnitMappingInput(BookDomainModel):
         return self
 
 
+class BookSourceProvenance(BookDomainModel):
+    """Exact immutable source snapshot and its producing ProcessingRun."""
+
+    source_document_id: UUID
+    processing_run_id: UUID
+    source_snapshot_id: UUID
+    source_snapshot_digest: str = Field(pattern=r"^[0-9a-fA-F]{64}$")
+    source_type: str | None = None
+    source_archive_id: str | None = None
+
+
 class BookRevisionManifest(BookDomainModel):
     """Immutable source and algorithm identity used to reproduce a revision."""
 
     source_document_id: UUID
+    source_provenance_version: Literal[0, 1] = 0
+    processing_run_id: UUID | None = None
+    source_snapshot_id: UUID | None = None
+    source_snapshot_digest: str | None = Field(default=None, pattern=r"^[0-9a-fA-F]{64}$")
     source_digest: str = Field(pattern=r"^[0-9a-fA-F]{64}$")
     source_archive_id: str = Field(min_length=1)
     canonical_source_node_ids: list[UUID] = Field(min_length=1)
@@ -347,13 +373,13 @@ class BookRevisionManifest(BookDomainModel):
     revision_fingerprint: str = Field(pattern=r"^[0-9a-fA-F]{64}$")
     learning_unit_mapping_digest: str = Field(pattern=r"^[0-9a-fA-F]{64}$")
     semantic_relationship_digest: str = Field(
-    default=EMPTY_SEMANTIC_RELATIONSHIP_DIGEST, pattern=r"^[0-9a-f]{64}$"
+        default=EMPTY_SEMANTIC_RELATIONSHIP_DIGEST, pattern=r"^[0-9a-f]{64}$"
     )
     semantic_relationship_binding_digest: str = Field(
         default=EMPTY_SEMANTIC_RELATIONSHIP_BINDING_DIGEST,
         pattern=r"^[0-9a-f]{64}$",
     )
-    semantic_relationship_version: Literal[0, 1] = 0
+    semantic_relationship_version: Literal[0, 1, 2] = 0
     learning_unit_mapping_inventory: list[LearningUnitMappingInput] = Field(default_factory=list)
     eligible_learning_unit_ids: list[UUID] = Field(default_factory=list)
     validation_report_id: UUID
@@ -388,6 +414,17 @@ class BookRevisionManifest(BookDomainModel):
         inventory_ids = {item.learning_unit_id for item in self.learning_unit_mapping_inventory}
         if inventory_ids and not set(self.eligible_learning_unit_ids).issubset(inventory_ids):
             raise ValueError("eligible LearningUnit IDs must be present in the mapping inventory")
+        provenance = (
+            self.processing_run_id,
+            self.source_snapshot_id,
+            self.source_snapshot_digest,
+        )
+        if self.source_provenance_version == 0 and any(value is not None for value in provenance):
+            raise ValueError("legacy source provenance version 0 cannot claim run or snapshot IDs")
+        if self.source_provenance_version == 1 and any(value is None for value in provenance):
+            raise ValueError(
+                "source provenance version 1 requires an exact run and snapshot digest"
+            )
         return self
 
 
@@ -439,6 +476,44 @@ class BookSemanticTarget(BookDomainModel):
     stable_key: str = Field(min_length=1)
 
 
+class SupportsObjectiveEvidenceClaim(BookDomainModel):
+    relationship_type: Literal[BookSemanticRelationshipType.SUPPORTS_OBJECTIVE]
+    learning_unit_id: UUID
+    objective_text: str = Field(min_length=1)
+    book_target: BookSemanticTarget
+
+
+class CoversConceptEvidenceClaim(BookDomainModel):
+    relationship_type: Literal[BookSemanticRelationshipType.COVERS_CONCEPT]
+    concept_semantic_id: UUID
+    book_target: BookSemanticTarget
+
+
+class LearningUnitPrerequisiteEvidenceClaim(BookDomainModel):
+    relationship_type: Literal[BookSemanticRelationshipType.LEARNING_UNIT_PREREQUISITE_OF]
+    prerequisite_learning_unit_id: UUID
+    dependent_learning_unit_id: UUID
+    declaration_source: Literal["LearningUnit.prerequisite_ids"]
+
+
+class ConceptPrerequisiteEvidenceClaim(BookDomainModel):
+    relationship_type: Literal[BookSemanticRelationshipType.CONCEPT_PREREQUISITE_OF]
+    prerequisite_concept_semantic_id: UUID
+    dependent_concept_semantic_id: UUID
+    relationship_source_id: UUID
+    relationship_target_id: UUID
+    relationship_type_claim: Literal["prerequisite"] = "prerequisite"
+
+
+BookSemanticEvidenceClaim = Annotated[
+    SupportsObjectiveEvidenceClaim
+    | CoversConceptEvidenceClaim
+    | LearningUnitPrerequisiteEvidenceClaim
+    | ConceptPrerequisiteEvidenceClaim,
+    Field(discriminator="relationship_type"),
+]
+
+
 class BookConceptEndpoint(BookDomainModel):
     """Concept semantic identity plus its exact persisted version binding."""
 
@@ -462,6 +537,7 @@ class BookSemanticRelationshipEvidence(BookDomainModel):
     """Canonical source evidence supporting one revision-owned semantic edge."""
 
     kind: str = Field(min_length=1)
+    claim: BookSemanticEvidenceClaim | None = None
     source_node_ids: list[UUID] = Field(default_factory=list)
     source_locations: list[BookSourceLocation] = Field(default_factory=list)
     reference: str | None = None
@@ -489,7 +565,7 @@ class BookSemanticRelationship(BookDomainModel):
     type: BookSemanticRelationshipType
     status: BookSemanticRelationshipStatus
     confidence: float | None = Field(default=None, ge=0.0, le=1.0)
-    processing_run_id: UUID | None = None
+    processing_run_id: UUID
     book_target: BookSemanticTarget | None = None
     learning_unit_id: UUID | None = None
     objective_text: str | None = None
@@ -549,7 +625,15 @@ class BookSemanticRelationship(BookDomainModel):
                 and has_unit_prerequisite
                 and has_unit_dependent
                 and self.prerequisite_learning_unit_id != self.dependent_learning_unit_id
-                and not any((has_unit, has_objective, has_concept, has_concept_prerequisite, has_concept_dependent))
+                and not any(
+                    (
+                        has_unit,
+                        has_objective,
+                        has_concept,
+                        has_concept_prerequisite,
+                        has_concept_dependent,
+                    )
+                )
             )
         else:
             valid = (
@@ -557,7 +641,15 @@ class BookSemanticRelationship(BookDomainModel):
                 and has_concept_prerequisite
                 and has_concept_dependent
                 and self.prerequisite_concept.semantic_id != self.dependent_concept.semantic_id
-                and not any((has_unit, has_objective, has_unit_prerequisite, has_unit_dependent, has_concept))
+                and not any(
+                    (
+                        has_unit,
+                        has_objective,
+                        has_unit_prerequisite,
+                        has_unit_dependent,
+                        has_concept,
+                    )
+                )
             )
         if not valid:
             raise ValueError("semantic relationship endpoints do not match its finite type")
@@ -579,11 +671,40 @@ class BookSemanticRelationship(BookDomainModel):
             raise ValueError("Concept endpoints must use the relationship's exact ProcessingRun")
         if self.status != BookSemanticRelationshipStatus.UNRESOLVED and not self.evidence:
             raise ValueError("accepted or inferred semantic relationships require evidence")
-        if (
-            self.status != BookSemanticRelationshipStatus.UNRESOLVED
-            and self.processing_run_id is None
-        ):
-            raise ValueError("accepted or inferred semantic relationships require run provenance")
+        for item in self.evidence:
+            claim = item.claim
+            if claim is None:
+                continue  # LP014 evidence remains readable but is non-authorizing.
+            if claim.relationship_type != self.type:
+                raise ValueError("semantic evidence claim type does not match its relationship")
+            if isinstance(claim, SupportsObjectiveEvidenceClaim) and (
+                claim.learning_unit_id != self.learning_unit_id
+                or claim.objective_text != self.objective_text
+                or claim.book_target != self.book_target
+            ):
+                raise ValueError("objective evidence claim does not match relationship endpoints")
+            if isinstance(claim, CoversConceptEvidenceClaim) and (
+                self.concept is None
+                or claim.concept_semantic_id != self.concept.semantic_id
+                or claim.book_target != self.book_target
+            ):
+                raise ValueError("Concept coverage evidence claim does not match endpoints")
+            if isinstance(claim, LearningUnitPrerequisiteEvidenceClaim) and (
+                claim.prerequisite_learning_unit_id != self.prerequisite_learning_unit_id
+                or claim.dependent_learning_unit_id != self.dependent_learning_unit_id
+            ):
+                raise ValueError(
+                    "LearningUnit prerequisite evidence claim does not match endpoints"
+                )
+            if isinstance(claim, ConceptPrerequisiteEvidenceClaim) and (
+                self.prerequisite_concept is None
+                or self.dependent_concept is None
+                or claim.prerequisite_concept_semantic_id != self.prerequisite_concept.semantic_id
+                or claim.dependent_concept_semantic_id != self.dependent_concept.semantic_id
+                or claim.relationship_source_id != self.prerequisite_concept.semantic_id
+                or claim.relationship_target_id != self.dependent_concept.semantic_id
+            ):
+                raise ValueError("Concept prerequisite evidence claim does not match endpoints")
         if self.status != BookSemanticRelationshipStatus.UNRESOLVED and any(
             endpoint.version_digest is None for endpoint in concept_endpoints
         ):
@@ -598,7 +719,11 @@ class BookSemanticRelationship(BookDomainModel):
     @property
     def eligible_for_downstream(self) -> bool:
         """Only accepted relationships may be consumed as authoritative semantics."""
-        return self.status == BookSemanticRelationshipStatus.ACCEPTED and bool(self.evidence)
+        return (
+            self.status == BookSemanticRelationshipStatus.ACCEPTED
+            and bool(self.evidence)
+            and all(item.claim is not None for item in self.evidence)
+        )
 
 
 def semantic_relationship_identity_payload(
@@ -613,9 +738,7 @@ def semantic_relationship_identity_payload(
     if relationship.objective_text is not None:
         payload["objective_text"] = relationship.objective_text
     if relationship.prerequisite_learning_unit_id is not None:
-        payload["prerequisite_learning_unit_id"] = str(
-            relationship.prerequisite_learning_unit_id
-        )
+        payload["prerequisite_learning_unit_id"] = str(relationship.prerequisite_learning_unit_id)
     if relationship.dependent_learning_unit_id is not None:
         payload["dependent_learning_unit_id"] = str(relationship.dependent_learning_unit_id)
     for field_name in ("concept", "prerequisite_concept", "dependent_concept"):
@@ -634,11 +757,28 @@ def semantic_relationship_edge_key(relationship: BookSemanticRelationship) -> st
 
 def semantic_relationship_digest(
     relationships: list[BookSemanticRelationship],
+    *,
+    schema_version: int = SEMANTIC_RELATIONSHIP_SCHEMA_VERSION,
 ) -> str:
     """Hash semantic endpoints, evidence, status, confidence and derivation provenance."""
+    digest_schema_version = (
+        SEMANTIC_RELATIONSHIP_LEGACY_SCHEMA_VERSION
+        if schema_version in {0, SEMANTIC_RELATIONSHIP_LEGACY_SCHEMA_VERSION}
+        else schema_version
+    )
+    if digest_schema_version not in {
+        SEMANTIC_RELATIONSHIP_LEGACY_SCHEMA_VERSION,
+        SEMANTIC_RELATIONSHIP_SCHEMA_VERSION,
+    }:
+        raise ValueError(f"unsupported semantic relationship digest version: {schema_version}")
     payloads: list[dict[str, Any]] = []
     for relationship in relationships:
-        evidence = [item.model_dump(mode="json") for item in relationship.evidence]
+        evidence = [
+            item.model_dump(mode="json", exclude={"claim"})
+            if digest_schema_version == SEMANTIC_RELATIONSHIP_LEGACY_SCHEMA_VERSION
+            else item.model_dump(mode="json")
+            for item in relationship.evidence
+        ]
         evidence.sort(key=lambda item: json.dumps(item, ensure_ascii=False, sort_keys=True))
         payloads.append(
             {
@@ -662,7 +802,7 @@ def semantic_relationship_digest(
     payloads.sort(key=lambda item: json.dumps(item, ensure_ascii=False, sort_keys=True))
     return _canonical_digest(
         {
-            "schema_version": SEMANTIC_RELATIONSHIP_SCHEMA_VERSION,
+            "schema_version": digest_schema_version,
             "relationships": payloads,
         }
     )
@@ -684,9 +824,7 @@ def semantic_relationship_binding_digest(
                         "semantic_id": str(endpoint.semantic_id),
                         "storage_id": str(endpoint.storage_id) if endpoint.storage_id else None,
                         "processing_run_id": (
-                            str(endpoint.processing_run_id)
-                            if endpoint.processing_run_id
-                            else None
+                            str(endpoint.processing_run_id) if endpoint.processing_run_id else None
                         ),
                     }
                 )
@@ -694,9 +832,7 @@ def semantic_relationship_binding_digest(
             {
                 "edge_key": semantic_relationship_edge_key(relationship),
                 "processing_run_id": (
-                    str(relationship.processing_run_id)
-                    if relationship.processing_run_id
-                    else None
+                    str(relationship.processing_run_id) if relationship.processing_run_id else None
                 ),
                 "concept_endpoints": endpoints,
             }
@@ -704,7 +840,7 @@ def semantic_relationship_binding_digest(
     payloads.sort(key=lambda item: json.dumps(item, ensure_ascii=False, sort_keys=True))
     return _canonical_digest(
         {
-            "schema_version": SEMANTIC_RELATIONSHIP_SCHEMA_VERSION,
+            "schema_version": SEMANTIC_RELATIONSHIP_BINDING_SCHEMA_VERSION,
             "relationships": payloads,
         }
     )
@@ -983,7 +1119,9 @@ class BookStructuralCandidate(BookDomainModel):
         if self.decision in materialized_decisions and self.resolved_structure_key is None:
             raise ValueError("accepted or inferred candidates require a resolved structure key")
         if self.decision not in materialized_decisions and self.resolved_structure_key is not None:
-            raise ValueError("rejected or unresolved candidates cannot claim a resolved structure key")
+            raise ValueError(
+                "rejected or unresolved candidates cannot claim a resolved structure key"
+            )
         return self
 
 
@@ -1113,7 +1251,10 @@ class BookRevision(BookDomainModel):
             raise ValueError("revision fingerprint must match the manifest")
         if self.validation_report.id != self.manifest.validation_report_id:
             raise ValueError("validation report ID must match the manifest")
-        semantic_digest = semantic_relationship_digest(self.semantic_relationships)
+        semantic_digest = semantic_relationship_digest(
+            self.semantic_relationships,
+            schema_version=self.manifest.semantic_relationship_version,
+        )
         binding_digest = semantic_relationship_binding_digest(self.semantic_relationships)
         if (
             semantic_digest != self.manifest.semantic_relationship_digest
@@ -1122,6 +1263,30 @@ class BookRevision(BookDomainModel):
             raise ValueError("semantic relationship digest does not match revision relationships")
         if self.manifest.semantic_relationship_version == 0 and self.semantic_relationships:
             raise ValueError("legacy relationship version 0 cannot contain semantic relationships")
+        if self.manifest.semantic_relationship_version == 1 and any(
+            evidence.claim is not None
+            for relationship in self.semantic_relationships
+            for evidence in relationship.evidence
+        ):
+            raise ValueError("legacy semantic relationship version 1 cannot contain typed claims")
+        if self.manifest.semantic_relationship_version == 2:
+            if self.manifest.source_provenance_version != 1:
+                raise ValueError("typed semantic relationships require exact source provenance")
+            if any(
+                evidence.claim is None
+                for relationship in self.semantic_relationships
+                for evidence in relationship.evidence
+            ):
+                raise ValueError("semantic relationship version 2 requires typed evidence claims")
+        if self.manifest.source_provenance_version == 1 and (
+            self.manifest.semantic_relationship_version != 2
+        ):
+            raise ValueError("exact source provenance requires semantic relationship version 2")
+        if self.manifest.source_provenance_version == 1 and any(
+            relationship.processing_run_id != self.manifest.processing_run_id
+            for relationship in self.semantic_relationships
+        ):
+            raise ValueError("semantic relationships must use the revision's exact ProcessingRun")
 
         source_ids = set(self.manifest.canonical_source_node_ids)
         structure_by_key: dict[str, BookStructureNode] = {}
@@ -1212,7 +1377,9 @@ class BookRevision(BookDomainModel):
                             "continuation relationship must match an explicit ListBlock target"
                         )
                     if target is not None and not isinstance(target.payload, ListBlock):
-                        raise ValueError("continuation relationship targets must be ListBlock content")
+                        raise ValueError(
+                            "continuation relationship targets must be ListBlock content"
+                        )
                 elif relationship.relation == BookContentRelationshipType.FIGURE_REFERENCE:
                     if not isinstance(source_payload, (Reference, Link)) or (
                         source_payload.target_id != relationship.target_source_node_id
@@ -1225,10 +1392,14 @@ class BookRevision(BookDomainModel):
                         or target.payload.asset.source_node_id
                         != relationship.target_source_node_id
                     ):
-                        raise ValueError("figure-reference relationships must target Figure content")
+                        raise ValueError(
+                            "figure-reference relationships must target Figure content"
+                        )
                 elif relationship.relation == BookContentRelationshipType.CAPTION:
                     if not isinstance(source_payload, BookFigureContent):
-                        raise ValueError("caption relationships must originate from Figure content")
+                        raise ValueError(
+                            "caption relationships must originate from Figure content"
+                        )
                     caption_source_id = source_payload.metadata.get("caption_node_id")
                     if caption_source_id is None or str(caption_source_id) != str(
                         relationship.target_source_node_id
@@ -1237,11 +1408,12 @@ class BookRevision(BookDomainModel):
                             "caption relationship must match the Figure caption-node anchor"
                         )
                     if target is not None and not is_book_caption_content(target.payload):
-                        raise ValueError("caption target must use an allowed text-bearing content type")
+                        raise ValueError(
+                            "caption target must use an allowed text-bearing content type"
+                        )
                 elif relationship.relation == BookContentRelationshipType.NESTED:
-                    if (
-                        target is not None
-                        and isinstance(target.metadata.get("canonical_node_metadata"), dict)
+                    if target is not None and isinstance(
+                        target.metadata.get("canonical_node_metadata"), dict
                     ):
                         child_parent_id = target.metadata["canonical_node_metadata"].get(
                             "parent_id"
@@ -1374,11 +1546,92 @@ class BookRevision(BookDomainModel):
                 raise ValueError(
                     "candidate evidence references a source node outside the manifest"
                 )
+            if self.manifest.source_provenance_version == 1:
+                candidate_source_ids = set(candidate.source_node_ids)
+                for evidence in candidate_evidence:
+                    evidence_source_ids = set(evidence.source_node_ids)
+                    if not evidence_source_ids.issubset(candidate_source_ids):
+                        if evidence.kind == "table_of_contents_entry":
+                            anchor = evidence.details.get("anchor_node_id")
+                            if anchor not in {
+                                str(source_id) for source_id in candidate_source_ids
+                            }:
+                                raise ValueError(
+                                    "TOC comparison evidence must identify the candidate's exact heading anchor"
+                                )
+                        elif evidence.kind in _CANDIDATE_COMPARISON_EVIDENCE_KINDS:
+                            declared = evidence.details.get("comparison_source_node_ids")
+                            if (
+                                evidence.details.get("multi_node_comparison") != evidence.kind
+                                or not isinstance(declared, list)
+                                or set(declared)
+                                != {str(source_id) for source_id in evidence_source_ids}
+                                or not candidate_source_ids.issubset(evidence_source_ids)
+                            ):
+                                raise ValueError(
+                                    "multi-node candidate evidence must declare its exact comparison anchors"
+                                )
+                        else:
+                            raise ValueError(
+                                "candidate evidence anchors must belong to the exact candidate"
+                            )
+                    if evidence.kind != "heading_numbering":
+                        continue
+                    anchor_value = evidence.details.get("anchor_node_id")
+                    heading_text = evidence.details.get("heading_text")
+                    number = evidence.details.get("number")
+                    if (
+                        not isinstance(anchor_value, str)
+                        or not isinstance(number, str)
+                        or not number.strip()
+                        or evidence.grade != EvidenceGrade.HIGH
+                        or len(evidence_source_ids) != 1
+                        or anchor_value != str(next(iter(evidence_source_ids)))
+                        or anchor_value
+                        not in {str(source_id) for source_id in candidate_source_ids}
+                        or heading_text != candidate.heading_text.strip()
+                    ):
+                        raise ValueError(
+                            "heading numbering evidence must identify its exact candidate heading"
+                        )
+                    anchor_id = UUID(anchor_value)
+                    block_key = content_block_by_source.get(anchor_id)
+                    heading_block = (
+                        content_by_key.get(block_key) if block_key is not None else None
+                    )
+                    if heading_block is None or not isinstance(heading_block.payload, Heading):
+                        raise ValueError(
+                            "heading numbering evidence must resolve to its canonical Heading payload"
+                        )
+                    source_heading_text = heading_block.payload.text.plain_text.strip()
+                    source_number = heading_block.payload.number.strip()
+                    if not source_number:
+                        match = _LEADING_HEADING_NUMBER_RE.match(source_heading_text)
+                        source_number = match.group(1) if match is not None else ""
+                    if (
+                        source_heading_text != candidate.heading_text.strip()
+                        or number.strip() != source_number
+                        or evidence.details.get("depth") != len(source_number.split("."))
+                    ):
+                        raise ValueError(
+                            "heading numbering evidence disagrees with its canonical source Heading"
+                        )
             if (
                 candidate.resolved_structure_key is not None
                 and candidate.resolved_structure_key not in structure_by_key
             ):
                 raise ValueError("candidate resolves to an unknown structural node key")
+            if (
+                self.manifest.source_provenance_version == 1
+                and candidate.decision == BookCandidateDecision.ACCEPTED
+                and candidate.resolved_structure_key is not None
+                and not set(candidate.source_node_ids).issubset(
+                    structure_by_key[candidate.resolved_structure_key].source_node_ids
+                )
+            ):
+                raise ValueError(
+                    "accepted candidate source anchors must belong to its resolved structure"
+                )
 
         root_types = {child.type for child in self.root.children}
         if BookStructureType.PART in root_types and BookStructureType.CHAPTER in root_types:
@@ -1458,6 +1711,10 @@ class BookRevision(BookDomainModel):
         }
         if len(relationship_run_ids) > 1:
             raise ValueError("semantic relationships in one revision must share one ProcessingRun")
+        if self.manifest.source_provenance_version == 1 and any(
+            run_id != self.manifest.processing_run_id for run_id in relationship_run_ids
+        ):
+            raise ValueError("semantic relationship run must match exact revision source run")
         eligible_unit_ids = set(self.manifest.eligible_learning_unit_ids)
         learning_prerequisites: dict[UUID, set[UUID]] = {}
         concept_prerequisites: dict[UUID, set[UUID]] = {}
@@ -1488,16 +1745,104 @@ class BookRevision(BookDomainModel):
                 )
                 if endpoint is not None
             ]
-            if (
-                relationship.status != BookSemanticRelationshipStatus.UNRESOLVED
-                and any(endpoint not in eligible_unit_ids for endpoint in endpoint_units)
+            if relationship.status != BookSemanticRelationshipStatus.UNRESOLVED and any(
+                endpoint not in eligible_unit_ids for endpoint in endpoint_units
             ):
                 raise ValueError(
                     "resolved semantic relationship LearningUnits must be eligible revision identities"
                 )
             for evidence in relationship.evidence:
                 if not set(evidence.source_node_ids).issubset(source_ids):
-                    raise ValueError("semantic relationship evidence references a foreign source node")
+                    raise ValueError(
+                        "semantic relationship evidence references a foreign source node"
+                    )
+                claim = evidence.claim
+                if self.manifest.semantic_relationship_version != 2 or claim is None:
+                    continue
+                if isinstance(claim, SupportsObjectiveEvidenceClaim):
+                    if relationship.book_target is None:
+                        raise ValueError("objective evidence requires its exact Book target")
+                    target_key = relationship.book_target.stable_key
+                    mapping_matches = []
+                    for mapping in self.learning_unit_mappings:
+                        mapping_target_key = (
+                            mapping.structural_node_key
+                            if relationship.book_target.kind == BookSemanticTargetKind.STRUCTURE
+                            else mapping.content_block_key
+                        )
+                        if (
+                            mapping.learning_unit_id == claim.learning_unit_id
+                            and mapping_target_key == target_key
+                        ):
+                            mapped_source_ids: set[UUID] = set()
+                            for mapping_evidence in mapping.evidence:
+                                try:
+                                    anchor = UUID(mapping_evidence.reference)
+                                except (TypeError, ValueError):
+                                    continue
+                                if anchor in source_ids:
+                                    mapped_source_ids.add(anchor)
+                            if mapped_source_ids == set(evidence.source_node_ids):
+                                mapping_matches.append(mapping)
+                    if len(mapping_matches) != 1:
+                        raise ValueError(
+                            "objective evidence must match one exact LearningUnit mapping and its source anchors"
+                        )
+                    mapping_status = mapping_matches[0].status
+                    if relationship.status == BookSemanticRelationshipStatus.ACCEPTED and (
+                        mapping_status
+                        not in {
+                            LearningMappingStatus.EXACT,
+                            LearningMappingStatus.SUPPORTED,
+                        }
+                        or not evidence.source_node_ids
+                    ):
+                        raise ValueError(
+                            "accepted objective support requires an exact source-anchored mapping"
+                        )
+                    if (
+                        mapping_status == LearningMappingStatus.INFERRED
+                        and relationship.status != BookSemanticRelationshipStatus.INFERRED
+                    ):
+                        raise ValueError(
+                            "inferred mapping evidence cannot support an accepted objective"
+                        )
+                elif isinstance(claim, CoversConceptEvidenceClaim):
+                    if relationship.book_target is None:
+                        raise ValueError(
+                            "Concept coverage evidence requires its exact Book target"
+                        )
+                    target_nodes = (
+                        structure_by_key[relationship.book_target.stable_key].source_node_ids
+                        if relationship.book_target.kind == BookSemanticTargetKind.STRUCTURE
+                        and relationship.book_target.stable_key in structure_by_key
+                        else content_by_key[relationship.book_target.stable_key].source_node_ids
+                        if relationship.book_target.kind == BookSemanticTargetKind.CONTENT
+                        and relationship.book_target.stable_key in content_by_key
+                        else []
+                    )
+                    if target_nodes and (
+                        not evidence.source_node_ids
+                        or not set(evidence.source_node_ids).issubset(set(target_nodes))
+                    ):
+                        raise ValueError(
+                            "Concept coverage evidence anchors must overlap the exact Book target lineage"
+                        )
+                    if (
+                        not target_nodes
+                        and relationship.status != BookSemanticRelationshipStatus.UNRESOLVED
+                    ):
+                        raise ValueError(
+                            "resolved Concept coverage requires a revision-local target"
+                        )
+                elif isinstance(claim, ConceptPrerequisiteEvidenceClaim):
+                    if (
+                        relationship.status != BookSemanticRelationshipStatus.UNRESOLVED
+                        and not evidence.source_node_ids
+                    ):
+                        raise ValueError(
+                            "Concept prerequisite evidence requires exact source-mention anchors"
+                        )
             if (
                 relationship.type == BookSemanticRelationshipType.LEARNING_UNIT_PREREQUISITE_OF
                 and relationship.status != BookSemanticRelationshipStatus.UNRESOLVED

@@ -25,6 +25,7 @@ from learning_platform.infrastructure.persistence.repositories.document_image im
 from learning_platform.infrastructure.persistence.repositories.learning_unit import (
     LearningUnitRepository,
 )
+from learning_platform.models.book import BookSourceProvenance
 from learning_platform.stages.book_assembler.assembler import BookAssembler
 
 if TYPE_CHECKING:
@@ -97,17 +98,16 @@ class BookPipeline:
         snapshot = await self._doc_repo.find_source_snapshot_by_run(document_id, processing_run_id)
         if snapshot is None:
             raise ValueError("ProcessingRun has no canonical source snapshot")
-        hydrated, persisted_image_node_ids = (
-            await self._image_repo.hydrate_snapshot_images_with_inventory(
-                snapshot.id, document.nodes
-            )
+        (
+            hydrated,
+            persisted_image_node_ids,
+        ) = await self._image_repo.hydrate_snapshot_images_with_inventory(
+            snapshot.id, document.nodes
         )
         units: list[LearningUnit] = await self._unit_repo.find_by_run(processing_run_id)
-        concept_map, concept_version_bindings = (
-            await ConceptRepository(self._session).find_by_run_with_version_bindings(
-                document_id, processing_run_id
-            )
-        )
+        concept_map, concept_version_bindings = await ConceptRepository(
+            self._session
+        ).find_by_run_with_version_bindings(document_id, processing_run_id)
         _LOG.debug(
             "BookPipeline: document=%s nodes=%d hydrated_images=%d",
             document_id,
@@ -143,6 +143,14 @@ class BookPipeline:
             revision_number=revision_number,
             verified_asset_source_node_ids=set(persisted_image_node_ids),
             source_snapshot_id=snapshot.id,
+            source_provenance=BookSourceProvenance(
+                source_document_id=snapshot.document_id,
+                processing_run_id=snapshot.processing_run_id,
+                source_snapshot_id=snapshot.id,
+                source_snapshot_digest=snapshot.source_digest,
+                source_type=snapshot.source_type,
+                source_archive_id=snapshot.source_archive_id,
+            ),
             concept_map=concept_map,
             concept_version_bindings=concept_version_bindings,
             processing_run_id=processing_run_id,

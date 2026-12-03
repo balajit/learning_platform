@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
-import json
 from uuid import UUID
 
 from pydantic import TypeAdapter
@@ -22,6 +20,7 @@ from learning_platform.infrastructure.persistence.repositories.document_image im
     DocumentImageRepository,
 )
 from learning_platform.models.document import CanonicalDocument, DocumentMetadata, DocumentNode
+from learning_platform.models.source_snapshot import canonical_source_snapshot_digest
 
 _NODE_LIST_ADAPTER: TypeAdapter[list[DocumentNode]] = TypeAdapter(list[DocumentNode])
 
@@ -152,9 +151,7 @@ class DocumentRepository(BaseRepository[CanonicalDocumentRow]):
         )
         artifact = (await self._session.execute(artifact_stmt)).scalar_one_or_none()
         if artifact is None:
-            raise ValueError(
-                f"Processing run {processing_run_id} has no selected artifact"
-            )
+            raise ValueError(f"Processing run {processing_run_id} has no selected artifact")
 
         snapshot_stmt = select(CanonicalSourceSnapshotRow).where(
             CanonicalSourceSnapshotRow.id == artifact.canonical_source_snapshot_id,
@@ -190,8 +187,8 @@ class DocumentRepository(BaseRepository[CanonicalDocumentRow]):
         run_stmt = (
             select(DocumentProcessingRunRow)
             .where(
-            DocumentProcessingRunRow.document_id == doc_id,
-            DocumentProcessingRunRow.id == processing_run_id,
+                DocumentProcessingRunRow.document_id == doc_id,
+                DocumentProcessingRunRow.id == processing_run_id,
             )
             .with_for_update()
         )
@@ -208,20 +205,13 @@ class DocumentRepository(BaseRepository[CanonicalDocumentRow]):
 
         metadata_json = doc.metadata.model_dump(mode="json")
         nodes_json = self._serialize_nodes(doc.nodes)
-        digest_payload = {
-            "source": doc.source,
-            "source_type": inferred_type,
-            "title": doc.title,
-            "metadata": metadata_json,
-            "nodes": nodes_json,
-        }
-        digest_bytes = json.dumps(
-            digest_payload,
-            sort_keys=True,
-            separators=(",", ":"),
-            ensure_ascii=False,
-        ).encode("utf-8")
-        source_digest = hashlib.sha256(digest_bytes).hexdigest()
+        source_digest = canonical_source_snapshot_digest(
+            source=doc.source,
+            source_type=inferred_type,
+            title=doc.title,
+            metadata=metadata_json,
+            nodes=nodes_json,
+        )
 
         existing_stmt = select(CanonicalSourceSnapshotRow).where(
             CanonicalSourceSnapshotRow.document_id == doc_id,
@@ -279,9 +269,7 @@ class DocumentRepository(BaseRepository[CanonicalDocumentRow]):
         )
         return (await self._session.execute(stmt)).scalar_one_or_none()
 
-    async def find_source_snapshot(
-        self, snapshot_id: UUID
-    ) -> CanonicalSourceSnapshotRow | None:
+    async def find_source_snapshot(self, snapshot_id: UUID) -> CanonicalSourceSnapshotRow | None:
         """Find an immutable canonical snapshot by its snapshot ID."""
         stmt = select(CanonicalSourceSnapshotRow).where(
             CanonicalSourceSnapshotRow.id == snapshot_id
@@ -414,7 +402,9 @@ class DocumentRepository(BaseRepository[CanonicalDocumentRow]):
         """Reconstruct a ``CanonicalDocument`` from a persisted row."""
         nodes = _NODE_LIST_ADAPTER.validate_python(row.nodes_json or [])
         meta = DocumentMetadata.model_validate(row.metadata_json or {})
+        document_id = row.document_id if isinstance(row, CanonicalSourceSnapshotRow) else row.id
         doc = CanonicalDocument(
+            id=document_id,
             source=row.source,
             title=row.title,
             metadata=meta,

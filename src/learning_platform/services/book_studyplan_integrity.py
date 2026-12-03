@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 import logging
 from typing import TYPE_CHECKING
 from uuid import UUID
 
+from learning_platform.models.source_snapshot import canonical_source_snapshot_digest
 from learning_platform.services.book_revision_readiness import (
     BOOK_READINESS_RULES_VERSION,
     study_plan_unit_set_digest,
@@ -25,20 +25,13 @@ _LOG = logging.getLogger(__name__)
 
 
 def _canonical_snapshot_digest(snapshot: object) -> str:
-    payload = {
-        "source": snapshot.source,
-        "source_type": snapshot.source_type,
-        "title": snapshot.title,
-        "metadata": snapshot.metadata_json,
-        "nodes": snapshot.nodes_json,
-    }
-    digest_bytes = json.dumps(
-        payload,
-        sort_keys=True,
-        separators=(",", ":"),
-        ensure_ascii=False,
-    ).encode("utf-8")
-    return hashlib.sha256(digest_bytes).hexdigest()
+    return canonical_source_snapshot_digest(
+        source=snapshot.source,
+        source_type=snapshot.source_type,
+        title=snapshot.title,
+        metadata=snapshot.metadata_json or {},
+        nodes=snapshot.nodes_json or [],
+    )
 
 
 def _snapshot_raw_source_digest(snapshot: object) -> str | None:

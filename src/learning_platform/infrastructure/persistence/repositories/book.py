@@ -26,9 +26,13 @@ from learning_platform.infrastructure.persistence.models.book_revision import (
     BookStructuralCandidateRow,
     BookStructureNodeRow,
 )
-from learning_platform.infrastructure.persistence.models.concept import ConceptRow
+from learning_platform.infrastructure.persistence.models.concept import (
+    ConceptRelationshipRow,
+    ConceptRow,
+)
 from learning_platform.infrastructure.persistence.models.document import CanonicalDocumentRow
 from learning_platform.infrastructure.persistence.models.processing_run import (
+    CanonicalSourceSnapshotRow,
     DocumentCurrentRunRow,
     DocumentProcessingRunArtifactRow,
     DocumentProcessingRunRow,
@@ -53,12 +57,17 @@ from learning_platform.models.book import (
     BookStructuralCandidate,
     BookStructureNode,
     BookValidationReport,
+    ConceptPrerequisiteEvidenceClaim,
+    CoversConceptEvidenceClaim,
     SourceLocation,
     semantic_relationship_binding_digest,
     semantic_relationship_digest,
     semantic_relationship_edge_key,
 )
-from learning_platform.models.concept import concept_version_digest
+from learning_platform.models.concept import RelationType, concept_version_digest
+from learning_platform.models.source_snapshot import (
+    canonical_source_snapshot_digest,
+)
 
 _LOG = logging.getLogger(__name__)
 _BOOK_CONTENT_RELATIONSHIPS_KEY = "__book_content_relationships"
@@ -85,7 +94,10 @@ class BookRepository:
         publication operation. This method never commits or rolls back.
         """
         if (
-            semantic_relationship_digest(revision.semantic_relationships)
+            semantic_relationship_digest(
+                revision.semantic_relationships,
+                schema_version=revision.manifest.semantic_relationship_version,
+            )
             != revision.manifest.semantic_relationship_digest
             or semantic_relationship_binding_digest(revision.semantic_relationships)
             != revision.manifest.semantic_relationship_binding_digest
@@ -93,21 +105,6 @@ class BookRepository:
             raise ValueError("BookRevision semantic relationship digests failed verification")
         document_id = revision.manifest.source_document_id
         await self._lock_document_row(document_id)
-        book_row = await self._find_book_row(document_id, for_update=True)
-        if book_row is None:
-            book_row = BookRow(
-                id=revision.book_id,
-                document_id=document_id,
-                book_shelf_id=shelf_id,
-                title=revision.root.title,
-            )
-            self._session.add(book_row)
-            await self._session.flush()
-        elif book_row.id != revision.book_id:
-            raise ValueError(
-                "revision book_id does not match the Book row for its source document"
-            )
-
         fingerprint = revision.revision_fingerprint.lower()
         existing_result = await self._session.execute(
             select(BookRevisionRow).where(
@@ -124,11 +121,43 @@ class BookRepository:
                 != revision.manifest.semantic_relationship_digest
                 or existing.semantic_relationship_binding_digest
                 != revision.manifest.semantic_relationship_binding_digest
+                or existing.source_provenance_version
+                != revision.manifest.source_provenance_version
+                or existing.processing_run_id != revision.manifest.processing_run_id
+                or existing.source_snapshot_id != revision.manifest.source_snapshot_id
+                or existing.source_snapshot_digest != revision.manifest.source_snapshot_digest
             ):
                 raise ValueError(
-                    "matching Book revision fingerprint has different semantic relationship digests"
+                    "matching Book revision fingerprint has different relationship/source provenance"
                 )
             return await self._load_revision(existing)
+
+        if revision.manifest.source_provenance_version != 1:
+            raise ValueError("persisting a new BookRevision requires exact source provenance")
+        await self._verify_source_provenance(
+            source_document_id=revision.manifest.source_document_id,
+            source_digest=revision.manifest.source_digest,
+            source_archive_id=revision.manifest.source_archive_id,
+            source_provenance_version=revision.manifest.source_provenance_version,
+            processing_run_id=revision.manifest.processing_run_id,
+            source_snapshot_id=revision.manifest.source_snapshot_id,
+            source_snapshot_digest=revision.manifest.source_snapshot_digest,
+        )
+
+        book_row = await self._find_book_row(document_id, for_update=True)
+        if book_row is None:
+            book_row = BookRow(
+                id=revision.book_id,
+                document_id=document_id,
+                book_shelf_id=shelf_id,
+                title=revision.root.title,
+            )
+            self._session.add(book_row)
+            await self._session.flush()
+        elif book_row.id != revision.book_id:
+            raise ValueError(
+                "revision book_id does not match the Book row for its source document"
+            )
 
         next_revision_number = await self._next_revision_number_for_book(revision.book_id)
         revision = revision.model_copy(update={"revision_number": next_revision_number})
@@ -142,6 +171,11 @@ class BookRepository:
         revision_row = BookRevisionRow(
             id=revision.id,
             book_id=revision.book_id,
+            source_document_id=manifest.source_document_id,
+            processing_run_id=manifest.processing_run_id,
+            source_snapshot_id=manifest.source_snapshot_id,
+            source_snapshot_digest=manifest.source_snapshot_digest,
+            source_provenance_version=manifest.source_provenance_version,
             revision_number=revision.revision_number,
             revision_fingerprint=fingerprint,
             source_digest=manifest.source_digest,
@@ -248,6 +282,66 @@ class BookRepository:
         await self._session.flush()
         return revision.model_copy(update={"is_current": False})
 
+    async def _verify_source_provenance(
+        self,
+        *,
+        source_document_id: UUID,
+        source_digest: str,
+        source_archive_id: str,
+        source_provenance_version: int,
+        processing_run_id: UUID | None,
+        source_snapshot_id: UUID | None,
+        source_snapshot_digest: str | None,
+    ) -> None:
+        if source_provenance_version != 1:
+            raise ValueError("new BookRevision persistence requires provenance version 1")
+        if (
+            processing_run_id is None
+            or source_snapshot_id is None
+            or source_snapshot_digest is None
+        ):
+            raise ValueError("BookRevision source provenance is incomplete")
+        run = await self._session.get(DocumentProcessingRunRow, processing_run_id)
+        snapshot = await self._session.get(CanonicalSourceSnapshotRow, source_snapshot_id)
+        if run is None or run.document_id != source_document_id:
+            raise ValueError(
+                "BookRevision ProcessingRun is missing or belongs to another document"
+            )
+        if (
+            snapshot is None
+            or snapshot.id != source_snapshot_id
+            or snapshot.document_id != source_document_id
+            or snapshot.processing_run_id != processing_run_id
+        ):
+            raise ValueError(
+                "BookRevision snapshot is not the exact snapshot for its ProcessingRun"
+            )
+        snapshot_digest = canonical_source_snapshot_digest(
+            source=snapshot.source,
+            source_type=snapshot.source_type,
+            title=snapshot.title,
+            metadata=snapshot.metadata_json or {},
+            nodes=snapshot.nodes_json or [],
+        )
+        if (
+            snapshot_digest != snapshot.source_digest
+            or snapshot_digest != source_snapshot_digest.lower()
+        ):
+            raise ValueError("BookRevision source snapshot digest verification failed")
+        if (
+            snapshot.source_archive_id is not None
+            and snapshot.source_archive_id != source_archive_id
+        ):
+            raise ValueError("BookRevision source archive does not match its exact snapshot")
+        metadata = snapshot.metadata_json or {}
+        extraction = metadata.get("extraction") if isinstance(metadata, dict) else None
+        raw_source_digest = (
+            extraction.get("source_sha256") if isinstance(extraction, dict) else None
+        )
+        if isinstance(raw_source_digest, str) and len(raw_source_digest) == 64:
+            if raw_source_digest.lower() != source_digest.lower():
+                raise ValueError("BookRevision raw source digest does not match its snapshot")
+
     async def find_current_revision_by_document(self, document_id: UUID) -> BookRevision | None:
         """Load the revision selected by the document's published run pointer."""
         pointer = await self._session.get(DocumentCurrentRunRow, document_id)
@@ -306,11 +400,7 @@ class BookRepository:
             if artifact is not None
             else None
         )
-        if (
-            artifact is None
-            or pointer is None
-            or pointer.processing_run_id != processing_run_id
-        ):
+        if artifact is None or pointer is None or pointer.processing_run_id != processing_run_id:
             raise ValueError("ProcessingRun must be the document's published current run")
 
         if artifact.book_id is None and artifact.book_revision_id is None:
@@ -320,13 +410,17 @@ class BookRepository:
             if book is None:
                 return
             current_rows = (
-                await self._session.execute(
-                    select(BookRevisionRow).where(
-                        BookRevisionRow.book_id == book.id,
-                        BookRevisionRow.is_current.is_(True),
+                (
+                    await self._session.execute(
+                        select(BookRevisionRow).where(
+                            BookRevisionRow.book_id == book.id,
+                            BookRevisionRow.is_current.is_(True),
+                        )
                     )
                 )
-            ).scalars().all()
+                .scalars()
+                .all()
+            )
             for row in current_rows:
                 row.is_current = False
             if current_rows:
@@ -338,13 +432,17 @@ class BookRepository:
             raise ValueError("Published ProcessingRun must select a Book revision")
 
         current_rows = (
-            await self._session.execute(
-                select(BookRevisionRow).where(
-                    BookRevisionRow.book_id == selected.book_id,
-                    BookRevisionRow.is_current.is_(True),
+            (
+                await self._session.execute(
+                    select(BookRevisionRow).where(
+                        BookRevisionRow.book_id == selected.book_id,
+                        BookRevisionRow.is_current.is_(True),
+                    )
                 )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
         for row in current_rows:
             if row.id != selected.id:
                 row.is_current = False
@@ -384,6 +482,31 @@ class BookRepository:
         )
         if document_id is None:
             raise ValueError(f"revision {revision_id} references a missing Book row")
+        if row.source_provenance_version == 0:
+            if any(
+                value is not None
+                for value in (
+                    row.source_document_id,
+                    row.processing_run_id,
+                    row.source_snapshot_id,
+                    row.source_snapshot_digest,
+                )
+            ):
+                raise ValueError("legacy revision has partial source provenance fields")
+        elif row.source_provenance_version == 1:
+            if row.source_document_id != document_id:
+                raise ValueError("revision source document does not match its Book")
+            await self._verify_source_provenance(
+                source_document_id=row.source_document_id,
+                source_digest=row.source_digest,
+                source_archive_id=row.source_archive_id,
+                source_provenance_version=row.source_provenance_version,
+                processing_run_id=row.processing_run_id,
+                source_snapshot_id=row.source_snapshot_id,
+                source_snapshot_digest=row.source_snapshot_digest,
+            )
+        else:
+            raise ValueError("revision has an unsupported source provenance version")
         node_rows = list(
             (
                 await self._session.execute(
@@ -483,6 +606,16 @@ class BookRepository:
             .scalars()
             .all()
         )
+        if any(
+            item.source_provenance_version != row.source_provenance_version
+            or (
+                row.source_provenance_version == 1
+                and item.revision_processing_run_id != row.processing_run_id
+            )
+            or (row.source_provenance_version == 0 and item.revision_processing_run_id is not None)
+            for item in semantic_relationship_rows
+        ):
+            raise ValueError("semantic edge source provenance does not match its revision")
 
         concept_storage_ids = {
             concept_storage_id
@@ -565,8 +698,7 @@ class BookRepository:
                         list(lineage[0].transformation_lineage_json) if lineage else []
                     ),
                     relationships=[
-                        BookContentRelationship.model_validate(item)
-                        for item in relationship_data
+                        BookContentRelationship.model_validate(item) for item in relationship_data
                     ],
                     metadata=content_metadata,
                 )
@@ -707,12 +839,13 @@ class BookRepository:
             )
             for semantic_unit_id, identity_row_id in unit_bindings:
                 if identity_row_id is not None and identity_row_id != semantic_unit_id:
-                    raise ValueError("semantic relationship LearningUnit identity binding mismatch")
+                    raise ValueError(
+                        "semantic relationship LearningUnit identity binding mismatch"
+                    )
                 if (
                     semantic_unit_id is not None
                     and identity_row_id is None
-                    and relationship_row.status
-                    != BookSemanticRelationshipStatus.UNRESOLVED.value
+                    and relationship_row.status != BookSemanticRelationshipStatus.UNRESOLVED.value
                 ):
                     raise ValueError("resolved semantic relationship has no LearningUnit FK")
             if relationship_row.book_target_kind == "structure":
@@ -764,9 +897,7 @@ class BookRepository:
                     book_target=target,
                     learning_unit_id=relationship_row.learning_unit_id,
                     objective_text=relationship_row.objective_text,
-                    prerequisite_learning_unit_id=(
-                        relationship_row.prerequisite_learning_unit_id
-                    ),
+                    prerequisite_learning_unit_id=(relationship_row.prerequisite_learning_unit_id),
                     dependent_learning_unit_id=relationship_row.dependent_learning_unit_id,
                     concept=concept_endpoint(
                         relationship_row,
@@ -795,8 +926,22 @@ class BookRepository:
                 )
             )
 
+        if row.semantic_relationship_version == 2:
+            if row.processing_run_id is None:
+                raise ValueError("typed semantic relationships require the revision's exact run")
+            await self._verify_semantic_evidence_bindings(
+                semantic_relationships,
+                source_document_id=document_id,
+                processing_run_id=row.processing_run_id,
+                root=root,
+                content_blocks=content_blocks,
+            )
+
         if (
-            semantic_relationship_digest(semantic_relationships)
+            semantic_relationship_digest(
+                semantic_relationships,
+                schema_version=row.semantic_relationship_version,
+            )
             != row.semantic_relationship_digest
             or semantic_relationship_binding_digest(semantic_relationships)
             != row.semantic_relationship_binding_digest
@@ -808,6 +953,10 @@ class BookRepository:
             created_at = created_at.replace(tzinfo=UTC)
         manifest = BookRevisionManifest(
             source_document_id=document_id,
+            source_provenance_version=row.source_provenance_version,
+            processing_run_id=row.processing_run_id,
+            source_snapshot_id=row.source_snapshot_id,
+            source_snapshot_digest=row.source_snapshot_digest,
             source_digest=row.source_digest,
             source_archive_id=row.source_archive_id,
             canonical_source_node_ids=[
@@ -998,9 +1147,14 @@ class BookRepository:
         if not relationships:
             return []
 
+        if revision.manifest.source_provenance_version != 1:
+            raise ValueError("new semantic relationships require exact revision source provenance")
+        revision_run_id = revision.manifest.processing_run_id
+        if revision_run_id is None:
+            raise ValueError("semantic relationships require the revision's exact ProcessingRun")
         run_ids = {item.processing_run_id for item in relationships}
-        if None in run_ids or len(run_ids) != 1:
-            raise ValueError("persisted semantic relationships require one exact ProcessingRun")
+        if run_ids != {revision_run_id}:
+            raise ValueError("semantic relationships must use the revision's exact ProcessingRun")
         processing_run_id = next(iter(run_ids))
         run = await self._session.get(DocumentProcessingRunRow, processing_run_id)
         if run is None or run.document_id != source_document_id:
@@ -1043,6 +1197,14 @@ class BookRepository:
             unit_identities = {
                 identity.id: identity.document_id for identity in result.scalars().all()
             }
+
+        await self._verify_semantic_evidence_bindings(
+            relationships,
+            source_document_id=source_document_id,
+            processing_run_id=processing_run_id,
+            root=revision.root,
+            content_blocks=revision.content_blocks,
+        )
 
         def verify_concept_endpoint(endpoint: BookConceptEndpoint | None) -> None:
             if endpoint is None or endpoint.storage_id is None:
@@ -1094,7 +1256,9 @@ class BookRepository:
                 if structure_node_key is None and (
                     relationship.status != BookSemanticRelationshipStatus.UNRESOLVED
                 ):
-                    raise ValueError("semantic relationship structure target is not in this revision")
+                    raise ValueError(
+                        "semantic relationship structure target is not in this revision"
+                    )
             else:
                 book_target_key = relationship.book_target.stable_key
                 structure_node_key = None
@@ -1103,7 +1267,9 @@ class BookRepository:
                 if content_block_key is None and (
                     relationship.status != BookSemanticRelationshipStatus.UNRESOLVED
                 ):
-                    raise ValueError("semantic relationship content target is not in this revision")
+                    raise ValueError(
+                        "semantic relationship content target is not in this revision"
+                    )
 
             rows.append(
                 BookSemanticRelationshipRow(
@@ -1112,6 +1278,8 @@ class BookRepository:
                     book_id=revision.book_id,
                     source_document_id=source_document_id,
                     processing_run_id=processing_run_id,
+                    revision_processing_run_id=revision_run_id,
+                    source_provenance_version=1,
                     edge_key=semantic_relationship_edge_key(relationship),
                     relationship_type=relationship.type.value,
                     status=relationship.status.value,
@@ -1182,6 +1350,128 @@ class BookRepository:
                 )
             )
         return rows
+
+    async def _verify_semantic_evidence_bindings(
+        self,
+        relationships: list[BookSemanticRelationship],
+        *,
+        source_document_id: UUID,
+        processing_run_id: UUID,
+        root: BookStructureNode,
+        content_blocks: list[BookContentBlock],
+    ) -> None:
+        semantic_ids = {
+            endpoint.semantic_id
+            for relationship in relationships
+            for endpoint in (
+                relationship.concept,
+                relationship.prerequisite_concept,
+                relationship.dependent_concept,
+            )
+            if endpoint is not None
+        }
+        concept_rows_by_semantic: dict[UUID, ConceptRow] = {}
+        if semantic_ids:
+            result = await self._session.execute(
+                select(ConceptRow).where(
+                    ConceptRow.document_id == source_document_id,
+                    ConceptRow.processing_run_id == processing_run_id,
+                    ConceptRow.semantic_id.in_(semantic_ids),
+                )
+            )
+            for row in result.scalars().all():
+                if row.semantic_id in concept_rows_by_semantic:
+                    raise ValueError("exact ProcessingRun has duplicate Concept semantic versions")
+                concept_rows_by_semantic[row.semantic_id] = row
+
+        source_ids_by_target: dict[str, set[UUID]] = {}
+        for node, _parent_id in self._walk_structure(root):
+            source_ids_by_target[node.stable_key] = set(node.source_node_ids)
+        for block in content_blocks:
+            source_ids_by_target[block.stable_key] = set(block.source_node_ids)
+
+        concept_storage_ids = {row.id for row in concept_rows_by_semantic.values()}
+        concept_relationships_by_pair: dict[tuple[UUID, UUID], list[ConceptRelationshipRow]] = {}
+        if concept_storage_ids:
+            result = await self._session.execute(
+                select(ConceptRelationshipRow).where(
+                    ConceptRelationshipRow.document_id == source_document_id,
+                    ConceptRelationshipRow.processing_run_id == processing_run_id,
+                    ConceptRelationshipRow.relation_type == RelationType.PREREQUISITE.value,
+                    ConceptRelationshipRow.source_concept_id.in_(concept_storage_ids),
+                    ConceptRelationshipRow.target_concept_id.in_(concept_storage_ids),
+                )
+            )
+            for row in result.scalars().all():
+                concept_relationships_by_pair.setdefault(
+                    (row.source_concept_id, row.target_concept_id), []
+                ).append(row)
+
+        for relationship in relationships:
+            for evidence in relationship.evidence:
+                claim = evidence.claim
+                if isinstance(claim, CoversConceptEvidenceClaim):
+                    concept_row = concept_rows_by_semantic.get(claim.concept_semantic_id)
+                    target_source_ids = (
+                        source_ids_by_target.get(relationship.book_target.stable_key)
+                        if relationship.book_target is not None
+                        else None
+                    )
+                    if concept_row is None:
+                        if relationship.status != BookSemanticRelationshipStatus.UNRESOLVED:
+                            raise ValueError(
+                                "resolved Concept coverage requires its exact persisted Concept version"
+                            )
+                        continue
+                    if relationship.concept is None or (
+                        relationship.concept.storage_id is not None
+                        and relationship.concept.storage_id != concept_row.id
+                    ):
+                        raise ValueError(
+                            "Concept coverage evidence is not bound to its exact version"
+                        )
+                    concept_source_ids = {
+                        UUID(str(value)) for value in (concept_row.source_node_ids_json or [])
+                    }
+                    if target_source_ids is not None:
+                        expected_sources = concept_source_ids & target_source_ids
+                        if set(evidence.source_node_ids) != expected_sources:
+                            raise ValueError(
+                                "Concept coverage evidence anchors do not match the exact Concept version/target overlap"
+                            )
+                elif isinstance(claim, ConceptPrerequisiteEvidenceClaim):
+                    prerequisite = concept_rows_by_semantic.get(
+                        claim.prerequisite_concept_semantic_id
+                    )
+                    dependent = concept_rows_by_semantic.get(claim.dependent_concept_semantic_id)
+                    pair_rows = (
+                        concept_relationships_by_pair.get((prerequisite.id, dependent.id), [])
+                        if prerequisite is not None and dependent is not None
+                        else []
+                    )
+                    if len(pair_rows) > 1:
+                        raise ValueError("run-scoped Concept prerequisite evidence is ambiguous")
+                    if not pair_rows:
+                        if (
+                            relationship.status != BookSemanticRelationshipStatus.UNRESOLVED
+                            or evidence.source_node_ids
+                        ):
+                            raise ValueError(
+                                "Concept prerequisite evidence has no matching run-scoped ConceptRelationship"
+                            )
+                        continue
+                    metadata = pair_rows[0].metadata_json or {}
+                    raw_source_ids = metadata.get("evidence_source_node_ids", [])
+                    try:
+                        persisted_source_ids = {UUID(str(value)) for value in raw_source_ids}
+                    except (TypeError, ValueError) as error:
+                        raise ValueError(
+                            "persisted ConceptRelationship evidence source IDs are malformed"
+                        ) from error
+                    if set(evidence.source_node_ids) != persisted_source_ids:
+                        raise ValueError(
+                            "Concept prerequisite evidence anchors do not match the exact run-scoped ConceptRelationship"
+                        )
 
     # ------------------------------------------------------------------
     # Shelf associations

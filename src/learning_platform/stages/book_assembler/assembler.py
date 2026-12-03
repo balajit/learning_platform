@@ -24,6 +24,7 @@ from learning_platform.models.book import (
     BookLearningUnitMapping,
     BookRevision,
     BookRevisionManifest,
+    BookSemanticEvidenceClaim,
     BookSemanticRelationship,
     BookSemanticRelationshipEvidence,
     BookSemanticRelationshipStatus,
@@ -33,19 +34,24 @@ from learning_platform.models.book import (
     BookSourceAliasInput,
     BookSourceDisposition,
     BookSourceLocation,
+    BookSourceProvenance,
     BookStructuralCandidate,
     BookStructureNode,
     BookStructureType,
     BookValidationReport,
     BookValidationStatus,
     CandidateEvidence,
+    ConceptPrerequisiteEvidenceClaim,
+    CoversConceptEvidenceClaim,
     DiagnosticSeverity,
     EvidenceGrade,
     LearningMappingEvidence,
     LearningMappingMethod,
     LearningMappingStatus,
     LearningUnitMappingInput,
+    LearningUnitPrerequisiteEvidenceClaim,
     SourceDispositionType,
+    SupportsObjectiveEvidenceClaim,
     UnknownBookContent,
     ValidationDiagnostic,
     WorkedExampleContent,
@@ -87,6 +93,10 @@ from learning_platform.models.document import (
     WorkedExample as CanonicalWorkedExample,
 )
 from learning_platform.models.learning_unit import LearningUnit
+from learning_platform.models.source_snapshot import (
+    book_source_digest,
+    canonical_source_snapshot_digest_for_document,
+)
 from learning_platform.services.study_plan_eligibility import select_plan_eligible_units
 
 _NON_CONTENT_TYPES = frozenset({"page_break", "page_header", "page_footer", "table_of_contents"})
@@ -217,6 +227,7 @@ class BookAssembler:
         source_aliases: list[BookSourceAliasInput | dict[str, Any]] | None = None,
         verified_asset_source_node_ids: set[UUID] | None = None,
         source_snapshot_id: UUID | None = None,
+        source_provenance: BookSourceProvenance | None = None,
         concept_map: ConceptMap | None = None,
         concept_version_bindings: dict[UUID, ConceptVersionBinding] | None = None,
         processing_run_id: UUID | None = None,
@@ -234,6 +245,31 @@ class BookAssembler:
         if revision_number < 1:
             raise ValueError("revision_number must be positive")
 
+        if source_provenance is None:
+            if processing_run_id is not None or source_snapshot_id is not None:
+                raise ValueError(
+                    "ProcessingRun and source snapshot IDs require exact source provenance"
+                )
+        else:
+            if source_provenance.source_document_id != document.id:
+                raise ValueError("source snapshot provenance belongs to another document")
+            if processing_run_id is not None and (
+                processing_run_id != source_provenance.processing_run_id
+            ):
+                raise ValueError("source snapshot provenance does not match the ProcessingRun")
+            if source_snapshot_id is not None and (
+                source_snapshot_id != source_provenance.source_snapshot_id
+            ):
+                raise ValueError("source snapshot provenance does not match the supplied snapshot")
+            actual_snapshot_digest = canonical_source_snapshot_digest_for_document(
+                document,
+                source_type=source_provenance.source_type,
+            )
+            if actual_snapshot_digest != source_provenance.source_snapshot_digest.lower():
+                raise ValueError("canonical document content does not match its source snapshot")
+            processing_run_id = source_provenance.processing_run_id
+            source_snapshot_id = source_provenance.source_snapshot_id
+
         source_occurrences = self._source_occurrences(document)
         nodes = self._ordered_nodes(document, source_occurrences)
         canonical_child_edges = self._canonical_child_edges(source_occurrences)
@@ -241,7 +277,9 @@ class BookAssembler:
         for parent_source_id, child_source_id, child_order in canonical_child_edges:
             children = canonical_children_by_parent.setdefault(parent_source_id, [])
             if len(children) != child_order:
-                raise ValueError("canonical child edge orders must be contiguous and deterministic")
+                raise ValueError(
+                    "canonical child edge orders must be contiguous and deterministic"
+                )
             children.append(child_source_id)
         verified_asset_ids = set(verified_asset_source_node_ids or ())
         if not nodes:
@@ -270,6 +308,12 @@ class BookAssembler:
         extraction = document.metadata.extraction
         archive_id = extraction.archive_id if extraction and extraction.archive_id else ""
         archive_id = archive_id or f"unbound:{source_digest}"
+        if (
+            source_provenance is not None
+            and source_provenance.source_archive_id is not None
+            and archive_id != source_provenance.source_archive_id
+        ):
+            raise ValueError("canonical document archive does not match its source snapshot")
         asset_inventory_payload = [
             {
                 "page": node.page,
@@ -294,8 +338,9 @@ class BookAssembler:
             "normalization_version": normalization_version,
             "content_transformation_version": content_transformation_version,
         }
+        semantic_version = 2 if source_provenance is not None else 1
         fingerprint_relationship_digests = _relationship_digests or (
-            semantic_relationship_digest([]),
+            semantic_relationship_digest([], schema_version=semantic_version),
             semantic_relationship_binding_digest([]),
         )
         fingerprint_payload = {
@@ -305,12 +350,20 @@ class BookAssembler:
             "learning_unit_mapping_digest": mapping_digest,
             "learning_unit_mapping_inventory": mapping_inventory_payload,
             "eligible_learning_unit_ids": [str(unit_id) for unit_id in eligible_unit_ids],
-            "semantic_relationship_version": 1,
+            "semantic_relationship_version": semantic_version,
             "semantic_relationship_digest": fingerprint_relationship_digests[0],
             "semantic_relationship_binding_digest": fingerprint_relationship_digests[1],
             **version_values,
             "configuration_digest": configuration_digest,
         }
+        if source_provenance is not None:
+            fingerprint_payload["source_provenance"] = {
+                "version": 1,
+                "source_document_id": str(source_provenance.source_document_id),
+                "processing_run_id": str(source_provenance.processing_run_id),
+                "source_snapshot_id": str(source_provenance.source_snapshot_id),
+                "source_snapshot_digest": source_provenance.source_snapshot_digest.lower(),
+            }
         if alias_inventory_payload:
             fingerprint_payload["source_alias_inventory"] = alias_inventory_payload
         if asset_inventory_payload:
@@ -375,8 +428,7 @@ class BookAssembler:
             for page, page_nodes in sorted(residual_by_page.items())
         }
         structural_candidates = [
-            self._heading_candidate(revision_id, plan, page_bucket_keys)
-            for plan in heading_plans
+            self._heading_candidate(revision_id, plan, page_bucket_keys) for plan in heading_plans
         ]
         page_candidate_keys: dict[int, str] = {}
         for page, page_nodes in sorted(residual_by_page.items()):
@@ -654,9 +706,7 @@ class BookAssembler:
                     )
                 )
             target_source_id = (
-                node.content.target_id
-                if isinstance(node.content, (Reference, Link))
-                else None
+                node.content.target_id if isinstance(node.content, (Reference, Link)) else None
             )
             target_source_node = source_node_by_id.get(target_source_id)
             if target_source_id is not None and target_source_node is None:
@@ -786,7 +836,7 @@ class BookAssembler:
             revision_id=revision_id,
         )
         actual_relationship_digests = (
-            semantic_relationship_digest(semantic_relationships),
+            semantic_relationship_digest(semantic_relationships, schema_version=semantic_version),
             semantic_relationship_binding_digest(semantic_relationships),
         )
         if actual_relationship_digests != fingerprint_relationship_digests:
@@ -808,6 +858,7 @@ class BookAssembler:
                 source_aliases=source_aliases,
                 verified_asset_source_node_ids=verified_asset_source_node_ids,
                 source_snapshot_id=source_snapshot_id,
+                source_provenance=source_provenance,
                 concept_map=concept_map,
                 concept_version_bindings=concept_version_bindings,
                 processing_run_id=processing_run_id,
@@ -862,8 +913,7 @@ class BookAssembler:
                     "source_content_type": source_content_type,
                 },
             )
-            for source_key, source_id, target_source_id, source_content_type
-            in unresolved_internal_references
+            for source_key, source_id, target_source_id, source_content_type in unresolved_internal_references
         ]
         unresolved_relationship_diagnostics = [
             ValidationDiagnostic(
@@ -940,9 +990,8 @@ class BookAssembler:
             if unresolved_relationship_diagnostics or unresolved_internal_reference_diagnostics:
                 report_status = BookValidationStatus.INVALID
             elif (
-                (unsupported_content_diagnostics or semantic_relationship_diagnostics)
-                and report_status in {BookValidationStatus.VALID, BookValidationStatus.NOT_RUN}
-            ):
+                unsupported_content_diagnostics or semantic_relationship_diagnostics
+            ) and report_status in {BookValidationStatus.VALID, BookValidationStatus.NOT_RUN}:
                 report_status = BookValidationStatus.DEGRADED
             validation_report = validation_report.model_copy(
                 update={
@@ -955,6 +1004,18 @@ class BookAssembler:
             )
         manifest = BookRevisionManifest(
             source_document_id=document.id,
+            source_provenance_version=1 if source_provenance is not None else 0,
+            processing_run_id=(
+                source_provenance.processing_run_id if source_provenance is not None else None
+            ),
+            source_snapshot_id=(
+                source_provenance.source_snapshot_id if source_provenance is not None else None
+            ),
+            source_snapshot_digest=(
+                source_provenance.source_snapshot_digest.lower()
+                if source_provenance is not None
+                else None
+            ),
             source_digest=source_digest,
             source_archive_id=archive_id,
             canonical_source_node_ids=[node.id for node in nodes],
@@ -969,7 +1030,7 @@ class BookAssembler:
             learning_unit_mapping_digest=mapping_digest,
             semantic_relationship_digest=actual_relationship_digests[0],
             semantic_relationship_binding_digest=actual_relationship_digests[1],
-            semantic_relationship_version=1,
+            semantic_relationship_version=semantic_version,
             learning_unit_mapping_inventory=mapping_inventory,
             eligible_learning_unit_ids=eligible_unit_ids,
             validation_report_id=validation_report_id,
@@ -1089,7 +1150,9 @@ class BookAssembler:
             if parent_id is None:
                 continue
             if parent_id not in node_by_id:
-                raise ValueError("canonical parent_id references a node outside the source inventory")
+                raise ValueError(
+                    "canonical parent_id references a node outside the source inventory"
+                )
             if parent_id == child.id:
                 raise ValueError("canonical nodes cannot be their own parent")
             explicit_parent = explicit_parent_by_child.get(child.id)
@@ -1147,17 +1210,7 @@ class BookAssembler:
 
     @staticmethod
     def _source_digest(document: CanonicalDocument, nodes: list[DocumentNode]) -> str:
-        extraction = document.metadata.extraction
-        if extraction and re.fullmatch(r"[0-9a-fA-F]{64}", extraction.source_sha256 or ""):
-            return extraction.source_sha256.lower()
-        if re.fullmatch(r"[0-9a-fA-F]{64}", document.metadata.checksum or ""):
-            return document.metadata.checksum.lower()
-        source = {
-            "document_id": str(document.id),
-            "source": document.source,
-            "nodes": [node.model_dump(mode="json", exclude={"children"}) for node in nodes],
-        }
-        return BookAssembler._sha256(source)
+        return book_source_digest(document, nodes)
 
     @staticmethod
     def _sha256(value: Any) -> str:
@@ -1250,8 +1303,12 @@ class BookAssembler:
                     source_node_ids=[node.id, *peer_ids],
                     grade=EvidenceGrade.MEDIUM,
                     details={
+                        "multi_node_comparison": "same_level_typography_comparison",
                         "heading_level": analysis.reliable_level,
                         "source_node_ids": [str(source_id) for source_id in [node.id, *peer_ids]],
+                        "comparison_source_node_ids": [
+                            str(source_id) for source_id in [node.id, *peer_ids]
+                        ],
                         "style": own_style,
                         "peer_styles": [self._layout_values(peer) for peer in disagreeing],
                     },
@@ -1538,11 +1595,7 @@ class BookAssembler:
             1 + min((entry.indent_level for _, entry in matched_toc), default=99)
         )
         proposed = (
-            keyword_type
-            or number_type
-            or toc_type
-            or level_type
-            or BookStructureType.SECTION
+            keyword_type or number_type or toc_type or level_type or BookStructureType.SECTION
         )
         depth = (
             None
@@ -1558,7 +1611,12 @@ class BookAssembler:
                     description=f"Heading number {number!r} indicates hierarchy depth {number_depth}.",
                     source_node_ids=[node.id],
                     grade=EvidenceGrade.HIGH,
-                    details={"number": number, "depth": number_depth},
+                    details={
+                        "number": number,
+                        "depth": number_depth,
+                        "anchor_node_id": str(node.id),
+                        "heading_text": text,
+                    },
                 )
             )
         toc: list[CandidateEvidence] = []
@@ -1591,9 +1649,7 @@ class BookAssembler:
                     f"heading level {level} differs from TOC indentation depth {entry.indent_level + 1}"
                 )
         if number_depth is not None and level is not None and number_depth != level:
-            conflicts.append(
-                f"heading level {level} differs from numbering depth {number_depth}"
-            )
+            conflicts.append(f"heading level {level} differs from numbering depth {number_depth}")
         if keyword_type is not None and level is not None:
             keyword_depth = _TYPE_DEPTH.get(keyword_type)
             if keyword_depth is not None and keyword_depth != level:
@@ -1659,10 +1715,15 @@ class BookAssembler:
                     source_node_ids=[node.id, *(peer.id for peer in distinctive_peers)],
                     grade=EvidenceGrade.MEDIUM,
                     details={
+                        "multi_node_comparison": "distinctive_relative_typography",
                         "comparison_scope": "same_page" if same_page_peers else "document",
                         "heading_style": layout_values,
                         "peer_styles": [self._layout_values(peer) for peer in distinctive_peers],
                         "peer_source_node_ids": [str(peer.id) for peer in distinctive_peers],
+                        "comparison_source_node_ids": [
+                            str(source_id)
+                            for source_id in [node.id, *(peer.id for peer in distinctive_peers)]
+                        ],
                     },
                 )
             )
@@ -1693,8 +1754,10 @@ class BookAssembler:
                     source_node_ids=[node.id, peer.id],
                     grade=EvidenceGrade.MEDIUM,
                     details={
+                        "multi_node_comparison": "repeated_page_edge_heading",
                         "edge": edge,
                         "source_pages": [node.page, peer.page],
+                        "comparison_source_node_ids": [str(node.id), str(peer.id)],
                         "reading_order_sequences": [node.seq, peer.seq],
                         "positions": [
                             {
@@ -1707,9 +1770,7 @@ class BookAssembler:
                     },
                 )
             )
-            conflicts.append(
-                "heading text repeats at the same page-edge reading-order position"
-            )
+            conflicts.append("heading text repeats at the same page-edge reading-order position")
 
         exact_toc_anchor = any(
             entry.node_id == node.id and self._normalize(entry.label) == normalized
@@ -2413,9 +2474,7 @@ class BookAssembler:
             return (
                 UnknownBookContent(
                     original_type=content.original_type,
-                    original_payload=sanitize_book_asset_locators(
-                        content.original_payload
-                    ),
+                    original_payload=sanitize_book_asset_locators(content.original_payload),
                 ),
                 True,
             )
@@ -2596,7 +2655,9 @@ class BookAssembler:
         source_ids = set(node_by_id)
         unit_by_id = {unit.id: unit for unit in units}
         eligible_ids = set(eligible_learning_unit_ids)
-        concepts = {concept.id: concept for concept in (concept_map.concepts if concept_map else [])}
+        concepts = {
+            concept.id: concept for concept in (concept_map.concepts if concept_map else [])
+        }
         if concept_map is not None and len(concepts) != len(concept_map.concepts):
             raise ValueError("ConceptMap contains duplicate semantic IDs")
         for semantic_id, binding in concept_version_bindings.items():
@@ -2614,6 +2675,7 @@ class BookAssembler:
             kind: str,
             source_node_ids: set[UUID] | list[UUID],
             *,
+            claim: BookSemanticEvidenceClaim,
             reference: str | None = None,
             details: dict[str, Any] | None = None,
         ) -> list[BookSemanticRelationshipEvidence]:
@@ -2626,6 +2688,7 @@ class BookAssembler:
             return [
                 BookSemanticRelationshipEvidence(
                     kind=kind,
+                    claim=claim,
                     source_node_ids=anchored,
                     source_locations=locations,
                     reference=reference,
@@ -2637,7 +2700,9 @@ class BookAssembler:
             edge_key: str, code: str, message: str, details: dict[str, Any]
         ) -> ValidationDiagnostic:
             return ValidationDiagnostic(
-                id=cls._revision_uuid("semantic-relationship-finding", revision_id, f"{edge_key}:{code}"),
+                id=cls._revision_uuid(
+                    "semantic-relationship-finding", revision_id, f"{edge_key}:{code}"
+                ),
                 code=code,
                 severity=DiagnosticSeverity.WARNING,
                 message=message,
@@ -2715,6 +2780,12 @@ class BookAssembler:
                     evidence=evidence(
                         "learning_unit_objective_source_mapping",
                         mapping_source_ids,
+                        claim=SupportsObjectiveEvidenceClaim(
+                            relationship_type=BookSemanticRelationshipType.SUPPORTS_OBJECTIVE,
+                            learning_unit_id=mapping.learning_unit_id,
+                            objective_text=objective_text,
+                            book_target=target,
+                        ),
                         reference=str(mapping.learning_unit_id),
                         details={"mapping_status": mapping.status.value},
                     ),
@@ -2763,6 +2834,14 @@ class BookAssembler:
                     evidence=evidence(
                         "explicit_learning_unit_prerequisite_ids",
                         source_ids,
+                        claim=LearningUnitPrerequisiteEvidenceClaim(
+                            relationship_type=(
+                                BookSemanticRelationshipType.LEARNING_UNIT_PREREQUISITE_OF
+                            ),
+                            prerequisite_learning_unit_id=prerequisite_id,
+                            dependent_learning_unit_id=dependent.id,
+                            declaration_source="LearningUnit.prerequisite_ids",
+                        ),
                         reference=str(dependent.id),
                         details={"declared_prerequisite_id": str(prerequisite_id)},
                     ),
@@ -2832,6 +2911,11 @@ class BookAssembler:
                         evidence=evidence(
                             "concept_canonical_source_node_overlap",
                             overlap,
+                            claim=CoversConceptEvidenceClaim(
+                                relationship_type=BookSemanticRelationshipType.COVERS_CONCEPT,
+                                concept_semantic_id=concept.id,
+                                book_target=target,
+                            ),
                             reference=str(concept.id),
                             details={"concept_category": concept.category.value},
                         ),
@@ -2889,6 +2973,15 @@ class BookAssembler:
                     evidence=evidence(
                         "concept_prerequisite_source_mention",
                         evidence_ids,
+                        claim=ConceptPrerequisiteEvidenceClaim(
+                            relationship_type=(
+                                BookSemanticRelationshipType.CONCEPT_PREREQUISITE_OF
+                            ),
+                            prerequisite_concept_semantic_id=concept_relation.source_id,
+                            dependent_concept_semantic_id=concept_relation.target_id,
+                            relationship_source_id=concept_relation.source_id,
+                            relationship_target_id=concept_relation.target_id,
+                        ),
                         reference=str(concept_relation.source_id),
                         details={
                             "dependent_concept_id": str(concept_relation.target_id),
@@ -2906,9 +2999,7 @@ class BookAssembler:
                                     "CONCEPT_PREREQUISITE_UNRESOLVED",
                                     "A concept prerequisite lacks exact same-run Concept versions or source mention evidence.",
                                     {
-                                        "prerequisite_concept_id": str(
-                                            concept_relation.source_id
-                                        ),
+                                        "prerequisite_concept_id": str(concept_relation.source_id),
                                         "dependent_concept_id": str(concept_relation.target_id),
                                     },
                                 )
@@ -2937,9 +3028,7 @@ class BookAssembler:
                 for item in [*existing.evidence, *relationship.evidence]
             }
             merged_findings = {
-                json.dumps(
-                    item.model_dump(mode="json", exclude={"id"}), sort_keys=True
-                ): item
+                json.dumps(item.model_dump(mode="json", exclude={"id"}), sort_keys=True): item
                 for item in [*existing.findings, *relationship.findings]
             }
             derivations = {

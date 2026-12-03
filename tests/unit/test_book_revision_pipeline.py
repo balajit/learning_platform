@@ -40,6 +40,7 @@ from learning_platform.models.book import (
     BookRevision,
     BookRevisionManifest,
     BookSourceDisposition,
+    BookSourceProvenance,
     BookStructureNode,
     BookStructureType,
     BookValidationReport,
@@ -47,10 +48,15 @@ from learning_platform.models.book import (
     LearningMappingMethod,
     LearningMappingStatus,
     SourceDispositionType,
+    semantic_relationship_digest,
 )
 from learning_platform.models.document import CanonicalDocument
 from learning_platform.models.learning_unit import LearningUnit, UnitType
 from learning_platform.models.sequence import Lesson, StudyPlan
+from learning_platform.models.source_snapshot import (
+    canonical_source_snapshot_digest,
+    canonical_source_snapshot_digest_for_document,
+)
 from learning_platform.pipeline import book_pipeline
 from learning_platform.pipeline.book_pipeline import BookPipeline
 from learning_platform.services.book_studyplan_integrity import (
@@ -483,7 +489,14 @@ async def test_book_pipeline_assembles_exact_processing_run_with_next_revision(
     repo.next_revision_number = AsyncMock(return_value=3)
     document_repo = Mock()
     document_repo.load_source_snapshot_by_run = AsyncMock(return_value=document)
-    snapshot = SimpleNamespace(id=uuid4())
+    snapshot = SimpleNamespace(
+        id=uuid4(),
+        document_id=revision.manifest.source_document_id,
+        processing_run_id=processing_run_id,
+        source_digest=canonical_source_snapshot_digest_for_document(document, source_type=None),
+        source_type=None,
+        source_archive_id=None,
+    )
     document_repo.find_source_snapshot_by_run = AsyncMock(return_value=snapshot)
     run = SimpleNamespace(
         document_id=revision.manifest.source_document_id,
@@ -500,9 +513,7 @@ async def test_book_pipeline_assembles_exact_processing_run_with_next_revision(
     run_repo = Mock()
     run_repo.find_run = AsyncMock(return_value=run)
     image_repo = Mock()
-    image_repo.hydrate_snapshot_images_with_inventory = AsyncMock(
-        return_value=(0, frozenset())
-    )
+    image_repo.hydrate_snapshot_images_with_inventory = AsyncMock(return_value=(0, frozenset()))
     unit_repo = Mock()
     unit_repo.find_by_run = AsyncMock(return_value=[unit])
     concept_map = SimpleNamespace(concepts=[], relationships=[])
@@ -540,6 +551,14 @@ async def test_book_pipeline_assembles_exact_processing_run_with_next_revision(
         revision_number=3,
         verified_asset_source_node_ids=set(),
         source_snapshot_id=snapshot.id,
+        source_provenance=BookSourceProvenance(
+            source_document_id=snapshot.document_id,
+            processing_run_id=snapshot.processing_run_id,
+            source_snapshot_id=snapshot.id,
+            source_snapshot_digest=snapshot.source_digest,
+            source_type=snapshot.source_type,
+            source_archive_id=snapshot.source_archive_id,
+        ),
         concept_map=concept_map,
         concept_version_bindings={},
         processing_run_id=processing_run_id,
@@ -635,11 +654,54 @@ async def test_caller_rollback_reverts_revision_and_legacy_assessment(monkeypatc
                     id=revision.manifest.source_document_id,
                     source="synthetic",
                     title="Synthetic",
+                    metadata_json={
+                        "extraction": {
+                            "source_sha256": revision.manifest.source_digest,
+                            "archive_id": "archive",
+                        }
+                    },
+                    nodes_json=[],
                 )
             )
             await session.flush()
             processing_run = await ProcessingRunRepository(session).create_run(
                 revision.manifest.source_document_id
+            )
+            source_metadata = {
+                "extraction": {
+                    "source_sha256": revision.manifest.source_digest,
+                    "archive_id": "archive",
+                }
+            }
+            source_snapshot_digest = canonical_source_snapshot_digest(
+                source="synthetic",
+                source_type=None,
+                title="Synthetic",
+                metadata=source_metadata,
+                nodes=[],
+            )
+            snapshot = await ProcessingRunRepository(session).create_source_snapshot(
+                processing_run.id,
+                source="synthetic",
+                title="Synthetic",
+                source_digest=source_snapshot_digest,
+                metadata_json=source_metadata,
+                nodes_json=[],
+                source_archive_id="archive",
+            )
+            manifest = BookRevisionManifest.model_validate(
+                {
+                    **revision.manifest.model_dump(mode="python"),
+                    "source_provenance_version": 1,
+                    "processing_run_id": processing_run.id,
+                    "source_snapshot_id": snapshot.id,
+                    "source_snapshot_digest": source_snapshot_digest,
+                    "semantic_relationship_version": 2,
+                    "semantic_relationship_digest": semantic_relationship_digest([]),
+                }
+            )
+            revision = BookRevision.model_validate(
+                {**revision.model_dump(mode="python"), "manifest": manifest}
             )
             session.add(
                 LearningUnitIdentityRow(

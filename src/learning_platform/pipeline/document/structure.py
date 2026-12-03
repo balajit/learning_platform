@@ -840,6 +840,7 @@ async def attach_book(
     from learning_platform.infrastructure.persistence.repositories.processing_run import (
         ProcessingRunRepository,
     )
+    from learning_platform.models.book import BookSourceProvenance
     from learning_platform.models.document import CanonicalDocument
     from learning_platform.pipeline.document.units import stabilize_unit_ids
     from learning_platform.pipeline.pagewise.images import hydrate_figures_with_inventory
@@ -993,6 +994,9 @@ async def attach_book(
         image_path=abs_path,
         image_nodes=node_dicts,
     )
+    # Image hydration annotates shared Figure models with decoded dimensions;
+    # assembly must use the exact pre-hydration source snapshot payload.
+    revision_document = revision_document.model_copy(deep=True)
     _, persisted_image_node_ids = await hydrate_figures_with_inventory(
         session,
         document_id,
@@ -1005,6 +1009,15 @@ async def attach_book(
         revision_number=await BookRepository(session).next_revision_number(document_id),
         verified_asset_source_node_ids=set(persisted_image_node_ids),
         source_snapshot_id=snapshot.id,
+        processing_run_id=processing_run_id,
+        source_provenance=BookSourceProvenance(
+            source_document_id=snapshot.document_id,
+            processing_run_id=snapshot.processing_run_id,
+            source_snapshot_id=snapshot.id,
+            source_snapshot_digest=snapshot.source_digest,
+            source_type=snapshot.source_type,
+            source_archive_id=snapshot.source_archive_id,
+        ),
     )
     from learning_platform.services.book_studyplan_integrity import (
         validate_and_record_book_study_plan,

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from enum import StrEnum
 from typing import Literal
 from uuid import UUID
@@ -22,6 +23,8 @@ from learning_platform.models.book import (
     ValidationDiagnostic,
 )
 from learning_platform.models.document import Heading, Link, Reference
+
+_LEADING_HEADING_NUMBER_RE = re.compile(r"^\s*(\d+(?:\.\d+)*)\s*(?:[.):\-]|\s)")
 
 
 class BookNavigationTargetKind(StrEnum):
@@ -135,9 +138,13 @@ class BookNavigationProjection(BaseModel):
             raise ValueError("navigation targets must belong to the projected BookRevision")
         for placement in self.placements:
             if placement.target_key not in known_targets:
-                raise ValueError("navigation placement target must exist in the projected revision")
+                raise ValueError(
+                    "navigation placement target must exist in the projected revision"
+                )
             if placement.parent_key is not None and placement.parent_key not in known_targets:
-                raise ValueError("navigation placement parent must exist in the projected revision")
+                raise ValueError(
+                    "navigation placement parent must exist in the projected revision"
+                )
         for link in self.links:
             if link.book_revision_id != self.book_revision_id:
                 raise ValueError("navigation links must belong to the projected BookRevision")
@@ -147,13 +154,18 @@ class BookNavigationProjection(BaseModel):
                 if link.target_key not in known_targets or link.diagnostic_code is not None:
                     raise ValueError("resolved navigation links require an exact local target")
             elif link.target_key is not None or link.diagnostic_code is None:
-                raise ValueError("unresolved navigation links must retain a diagnostic, not a target")
+                raise ValueError(
+                    "unresolved navigation links must retain a diagnostic, not a target"
+                )
             if link.origin == BookNavigationLinkOrigin.GENERATED and (
                 link.kind != BookNavigationLinkKind.PARENT
                 or link.status != BookNavigationLinkStatus.RESOLVED
             ):
                 raise ValueError("generated navigation links must be resolved parent links")
-            if link.origin == BookNavigationLinkOrigin.SOURCE and link.kind == BookNavigationLinkKind.PARENT:
+            if (
+                link.origin == BookNavigationLinkOrigin.SOURCE
+                and link.kind == BookNavigationLinkKind.PARENT
+            ):
                 raise ValueError("source-authored links cannot use the generated parent relation")
         return self
 
@@ -163,6 +175,11 @@ def project_book_navigation(revision: BookRevision) -> BookNavigationProjection:
 
     revision_id = revision.id
     content_by_key = {block.stable_key: block for block in revision.content_blocks}
+    content_by_source = {
+        source_id: block
+        for block in revision.content_blocks
+        for source_id in block.source_node_ids
+    }
     candidates_by_key: dict[str, list[BookStructuralCandidate]] = {}
     for candidate in revision.structural_candidates:
         if candidate.resolved_structure_key is not None:
@@ -185,7 +202,12 @@ def project_book_navigation(revision: BookRevision) -> BookNavigationProjection:
                 source_anchor_targets.setdefault(source_node_id, set()).add(target.stable_key)
 
     def visit_structure(node: BookStructureNode, parent_key: str | None, depth: int) -> None:
-        number = _accepted_source_number(node, candidates_by_key.get(node.stable_key, []), issues)
+        number = _accepted_source_number(
+            node,
+            candidates_by_key.get(node.stable_key, []),
+            content_by_source,
+            issues,
+        )
         page_numbers = _structure_page_numbers(node)
         target = BookNavigationTarget(
             book_revision_id=revision_id,
@@ -199,7 +221,8 @@ def project_book_navigation(revision: BookRevision) -> BookNavigationProjection:
         )
         add_target(
             target,
-            source_anchor=node.type not in {
+            source_anchor=node.type
+            not in {
                 BookStructureType.BOOK,
                 BookStructureType.UNSTRUCTURED_CONTENT,
             },
@@ -213,7 +236,9 @@ def project_book_navigation(revision: BookRevision) -> BookNavigationProjection:
             )
         )
 
-        for reference in sorted(node.content_references, key=lambda item: (item.order, item.content_block_key)):
+        for reference in sorted(
+            node.content_references, key=lambda item: (item.order, item.content_block_key)
+        ):
             block = content_by_key.get(reference.content_block_key)
             if block is None:
                 # BookRevision validation rejects this state; keep the projection defensive.
@@ -242,7 +267,10 @@ def project_book_navigation(revision: BookRevision) -> BookNavigationProjection:
     visit_structure(revision.root, None, 0)
 
     for candidate in sorted(revision.structural_candidates, key=lambda item: item.candidate_key):
-        if candidate.decision in {BookCandidateDecision.UNRESOLVED, BookCandidateDecision.REJECTED}:
+        if candidate.decision in {
+            BookCandidateDecision.UNRESOLVED,
+            BookCandidateDecision.REJECTED,
+        }:
             issues.append(
                 BookNavigationIssue(
                     code=f"STRUCTURAL_CANDIDATE_{candidate.decision.value.upper()}",
@@ -250,7 +278,9 @@ def project_book_navigation(revision: BookRevision) -> BookNavigationProjection:
                     message="Candidate is retained as diagnostic evidence, not an authoritative target.",
                     details={
                         "proposed_type": candidate.proposed_type.value,
-                        "source_node_ids": [str(source_id) for source_id in candidate.source_node_ids],
+                        "source_node_ids": [
+                            str(source_id) for source_id in candidate.source_node_ids
+                        ],
                     },
                     findings=tuple(candidate.findings),
                 )
@@ -270,7 +300,9 @@ def project_book_navigation(revision: BookRevision) -> BookNavigationProjection:
         issues,
     )
     targets = tuple(targets_by_key[key] for key in sorted(targets_by_key))
-    issue_values = tuple(sorted(issues, key=lambda issue: (issue.entity_key, issue.code, issue.message)))
+    issue_values = tuple(
+        sorted(issues, key=lambda issue: (issue.entity_key, issue.code, issue.message))
+    )
     return BookNavigationProjection(
         book_revision_id=revision_id,
         source_document_id=revision.manifest.source_document_id,
@@ -296,9 +328,7 @@ def _content_target(revision_id: UUID, block: BookContentBlock) -> BookNavigatio
             ),
         )
     )
-    pages = {
-        location.location.page for location in locations if location.location.page > 0
-    }
+    pages = {location.location.page for location in locations if location.location.page > 0}
     if not pages:
         pages = _metadata_pages(block.metadata)
     title = (
@@ -340,11 +370,23 @@ def _metadata_pages(metadata: dict[str, object]) -> set[int]:
 def _accepted_source_number(
     node: BookStructureNode,
     candidates: list[BookStructuralCandidate],
+    content_by_source: dict[UUID, BookContentBlock],
     issues: list[BookNavigationIssue],
 ) -> BookNavigationNumber | None:
     evidence_by_value: dict[str, CandidateEvidence] = {}
     for candidate in sorted(candidates, key=lambda item: item.candidate_key):
         if candidate.decision != BookCandidateDecision.ACCEPTED:
+            continue
+        candidate_source_ids = set(candidate.source_node_ids)
+        if not candidate_source_ids.issubset(set(node.source_node_ids)):
+            issues.append(
+                BookNavigationIssue(
+                    code="NUMBERING_CANDIDATE_STRUCTURE_MISMATCH",
+                    entity_key=node.stable_key,
+                    message="Accepted numbering candidate is not anchored to this structure node.",
+                    details={"candidate_key": candidate.candidate_key},
+                )
+            )
             continue
         for evidence in sorted(
             candidate.numbering_evidence,
@@ -353,13 +395,53 @@ def _accepted_source_number(
             ),
         ):
             value = evidence.details.get("number")
-            if (
-                evidence.kind == "heading_numbering"
-                and evidence.grade == EvidenceGrade.HIGH
-                and isinstance(value, str)
-                and value.strip()
-            ):
-                evidence_by_value.setdefault(value.strip(), evidence)
+            if evidence.kind != "heading_numbering":
+                continue
+            anchor_value = evidence.details.get("anchor_node_id")
+            heading_text = evidence.details.get("heading_text")
+            mismatch = (
+                not isinstance(anchor_value, str)
+                or not isinstance(value, str)
+                or not value.strip()
+                or evidence.grade != EvidenceGrade.HIGH
+                or len(evidence.source_node_ids) != 1
+                or anchor_value != str(evidence.source_node_ids[0])
+                or anchor_value not in {str(source_id) for source_id in candidate_source_ids}
+                or heading_text != candidate.heading_text.strip()
+            )
+            source_node_id: UUID | None = None
+            source_block: BookContentBlock | None = None
+            if not mismatch:
+                source_node_id = evidence.source_node_ids[0]
+                source_block = content_by_source.get(source_node_id)
+                mismatch = (
+                    source_block is None
+                    or not isinstance(source_block.payload, Heading)
+                    or source_block.payload.text.plain_text.strip()
+                    != candidate.heading_text.strip()
+                )
+            if not mismatch and source_block is not None:
+                heading_number = source_block.payload.number.strip()
+                if not heading_number:
+                    match = _LEADING_HEADING_NUMBER_RE.match(
+                        source_block.payload.text.plain_text.strip()
+                    )
+                    heading_number = match.group(1) if match is not None else ""
+                mismatch = value.strip() != heading_number or evidence.details.get("depth") != len(
+                    heading_number.split(".")
+                )
+            if mismatch:
+                issues.append(
+                    BookNavigationIssue(
+                        code="NUMBERING_EVIDENCE_ANCHOR_MISMATCH",
+                        entity_key=node.stable_key,
+                        message="Numbering evidence is not bound to the exact accepted heading and was ignored.",
+                        details={"candidate_key": candidate.candidate_key},
+                    )
+                )
+                continue
+            assert isinstance(value, str)
+            evidence_by_value.setdefault(value.strip(), evidence)
     if len(evidence_by_value) > 1:
         issues.append(
             BookNavigationIssue(
@@ -492,7 +574,10 @@ def _append_source_link(
             if targets_by_key[key].kind == BookNavigationTargetKind.CONTENT
             and targets_by_key[key].semantic_type == "heading"
         }
-        if len(structural_targets) == 1 and targets == structural_targets | duplicate_heading_targets:
+        if (
+            len(structural_targets) == 1
+            and targets == structural_targets | duplicate_heading_targets
+        ):
             targets = structural_targets
     if len(targets) != 1:
         code = "SOURCE_TARGET_MISSING" if not targets else "SOURCE_TARGET_AMBIGUOUS"

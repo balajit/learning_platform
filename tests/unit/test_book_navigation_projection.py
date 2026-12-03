@@ -10,6 +10,7 @@ from pydantic import ValidationError
 from learning_platform.models.book import (
     BookCandidateDecision,
     BookRevision,
+    BookSourceProvenance,
     BookStructuralCandidate,
     BookStructureType,
 )
@@ -27,6 +28,7 @@ from learning_platform.models.document import (
     TableOfContentsEntry,
     TextRun,
 )
+from learning_platform.models.source_snapshot import canonical_source_snapshot_digest_for_document
 from learning_platform.services.book_navigation_projection import (
     BookNavigationLinkKind,
     BookNavigationLinkOrigin,
@@ -82,6 +84,27 @@ def _chapter_document(
         source="synthetic-navigation.pdf",
         title="Navigation fixture",
         nodes=[toc, heading],
+    )
+
+
+def _assemble_exact_revision(document: CanonicalDocument) -> BookRevision:
+    run_id = uuid4()
+    provenance = BookSourceProvenance(
+        source_document_id=document.id,
+        processing_run_id=run_id,
+        source_snapshot_id=uuid4(),
+        source_snapshot_digest=canonical_source_snapshot_digest_for_document(
+            document, source_type=None
+        ),
+        source_type=None,
+        source_archive_id=None,
+    )
+    return BookAssembler().assemble(
+        [],
+        document,
+        processing_run_id=run_id,
+        source_snapshot_id=provenance.source_snapshot_id,
+        source_provenance=provenance,
     )
 
 
@@ -208,6 +231,137 @@ def test_projection_does_not_synthesize_a_number_from_hierarchy_order() -> None:
     assert chapter.number is None
 
 
+def test_misattributed_heading_number_evidence_is_rejected_and_defensively_ignored() -> None:
+    document = _chapter_document(
+        title="Introduction", number="1", document_id=uuid4(), heading_id=uuid4()
+    )
+    revision = _assemble_exact_revision(document)
+    candidate = next(
+        item for item in revision.structural_candidates if item.resolved_structure_key is not None
+    )
+    heading_id = candidate.source_node_ids[0]
+    toc_id = next(node.id for node in document.nodes if isinstance(node.content, TableOfContents))
+    evidence = candidate.numbering_evidence[0]
+
+    evidence_from_other_heading = evidence.model_copy(update={"source_node_ids": [toc_id]})
+    bad_source_candidate = candidate.model_copy(
+        update={"numbering_evidence": [evidence_from_other_heading]}
+    )
+    bad_source_data = revision.model_dump(mode="python")
+    bad_source_data["structural_candidates"] = [bad_source_candidate]
+    with pytest.raises(ValidationError, match="candidate evidence anchors"):
+        BookRevision.model_validate(bad_source_data)
+
+    mismatched_anchor = evidence.model_copy(
+        update={"details": {**evidence.details, "anchor_node_id": str(toc_id)}}
+    )
+    bad_anchor_candidate = candidate.model_copy(update={"numbering_evidence": [mismatched_anchor]})
+    bad_anchor_data = revision.model_dump(mode="python")
+    bad_anchor_data["structural_candidates"] = [bad_anchor_candidate]
+    with pytest.raises(ValidationError, match="exact candidate heading"):
+        BookRevision.model_validate(bad_anchor_data)
+
+    target_key = candidate.resolved_structure_key
+    changed_children = [
+        child.model_copy(update={"source_node_ids": [toc_id]})
+        if child.stable_key == target_key
+        else child
+        for child in revision.root.children
+    ]
+    bad_structure_data = revision.model_dump(mode="python")
+    bad_structure_data["root"] = revision.root.model_copy(update={"children": changed_children})
+    with pytest.raises(ValidationError, match="accepted candidate source anchors"):
+        BookRevision.model_validate(bad_structure_data)
+
+    ignored_candidate = candidate.model_copy(update={"numbering_evidence": [mismatched_anchor]})
+    ignored_revision = revision.model_copy(update={"structural_candidates": [ignored_candidate]})
+    projection = project_book_navigation(ignored_revision)
+    chapter = next(
+        target
+        for target in projection.targets
+        if target.semantic_type == BookStructureType.CHAPTER.value
+    )
+    assert chapter.number is None
+    assert any(issue.code == "NUMBERING_EVIDENCE_ANCHOR_MISMATCH" for issue in projection.issues)
+    assert heading_id in candidate.source_node_ids
+
+
+def test_conflicting_valid_accepted_source_numbers_remain_ambiguous() -> None:
+    document_id, first_heading_id, second_heading_id = uuid4(), uuid4(), uuid4()
+    first_heading = _node(
+        Heading(level=HeadingLevel.CHAPTER, number="1", text=_styled("1 Chapter A")),
+        node_id=first_heading_id,
+        page=1,
+        seq=1,
+    )
+    second_heading = _node(
+        Heading(level=HeadingLevel.CHAPTER, number="2", text=_styled("2 Chapter B")),
+        node_id=second_heading_id,
+        page=2,
+        seq=2,
+    )
+    toc = _node(
+        TableOfContents(
+            entries=[
+                TableOfContentsEntry(
+                    label="1 Chapter A", page_number=1, node_id=first_heading_id, indent_level=0
+                ),
+                TableOfContentsEntry(
+                    label="2 Chapter B", page_number=2, node_id=second_heading_id, indent_level=0
+                ),
+            ]
+        ),
+        node_id=uuid4(),
+        page=1,
+        seq=0,
+    )
+    revision = _assemble_exact_revision(
+        CanonicalDocument(
+            id=document_id,
+            source="synthetic-navigation.pdf",
+            title="Conflicting number fixture",
+            nodes=[toc, first_heading, second_heading],
+        )
+    )
+    first_candidate = next(
+        candidate
+        for candidate in revision.structural_candidates
+        if candidate.heading_text == "1 Chapter A"
+    )
+    second_candidate = next(
+        candidate
+        for candidate in revision.structural_candidates
+        if candidate.heading_text == "2 Chapter B"
+    )
+    assert first_candidate.resolved_structure_key is not None
+    first_key = first_candidate.resolved_structure_key
+    candidates = [
+        first_candidate,
+        second_candidate.model_copy(update={"resolved_structure_key": first_key}),
+    ]
+    merged_sources = [first_heading_id, second_heading_id]
+    merged_children = [
+        child.model_copy(update={"source_node_ids": merged_sources})
+        if child.stable_key == first_key
+        else child
+        for child in revision.root.children
+    ]
+    conflict_revision = revision.model_copy(
+        update={
+            "root": revision.root.model_copy(update={"children": merged_children}),
+            "structural_candidates": candidates,
+        }
+    )
+
+    projection = project_book_navigation(conflict_revision)
+    first_target = next(target for target in projection.targets if target.stable_key == first_key)
+    assert first_target.number is None
+    assert any(
+        issue.code == "AMBIGUOUS_NUMBERING_EVIDENCE" and issue.entity_key == first_key
+        for issue in projection.issues
+    )
+
+
 def test_internal_and_cross_references_resolve_only_to_exact_local_anchors() -> None:
     document_id = uuid4()
     heading_id = uuid4()
@@ -326,9 +480,7 @@ def test_internal_and_cross_references_resolve_only_to_exact_local_anchors() -> 
         link for link in source_links if link.kind == BookNavigationLinkKind.UNSUPPORTED_LINK
     )
     unresolved_unsupported_reference = next(
-        link
-        for link in source_links
-        if link.kind == BookNavigationLinkKind.UNSUPPORTED_REFERENCE
+        link for link in source_links if link.kind == BookNavigationLinkKind.UNSUPPORTED_REFERENCE
     )
 
     assert resolved_cross.target_key == chapter_target.stable_key
@@ -349,7 +501,9 @@ def test_internal_and_cross_references_resolve_only_to_exact_local_anchors() -> 
 
 
 def test_part_and_direct_chapter_projection_preserves_resolved_hierarchy() -> None:
-    part_id, part_chapter_id, direct_chapter_id, unresolved_heading_id = (uuid4() for _ in range(4))
+    part_id, part_chapter_id, direct_chapter_id, unresolved_heading_id = (
+        uuid4() for _ in range(4)
+    )
     toc = _node(
         TableOfContents(
             entries=[
@@ -447,12 +601,12 @@ def test_part_and_direct_chapter_projection_preserves_resolved_hierarchy() -> No
     assert placement_by_target[part_chapter_target.stable_key].parent_key == part_target.stable_key
     assert direct_chapter_target.semantic_type == BookStructureType.CHAPTER.value
     assert direct_chapter_target.page_numbers == (2,)
-    assert placement_by_target[direct_chapter_target.stable_key].parent_key == revision.root.stable_key
-    assert unresolved_heading_id not in target_by_source
-    assert any(
-        issue.code == "STRUCTURAL_CANDIDATE_UNRESOLVED"
-        for issue in projection.issues
+    assert (
+        placement_by_target[direct_chapter_target.stable_key].parent_key
+        == revision.root.stable_key
     )
+    assert unresolved_heading_id not in target_by_source
+    assert any(issue.code == "STRUCTURAL_CANDIDATE_UNRESOLVED" for issue in projection.issues)
 
 
 def test_ambiguous_source_anchor_remains_unresolved() -> None:
@@ -500,9 +654,7 @@ def test_ambiguous_source_anchor_remains_unresolved() -> None:
 
     projection = project_book_navigation(ambiguous_revision)
     ambiguous_link = next(
-        link
-        for link in projection.links
-        if link.kind == BookNavigationLinkKind.CROSS_REFERENCE
+        link for link in projection.links if link.kind == BookNavigationLinkKind.CROSS_REFERENCE
     )
 
     assert ambiguous_link.status == BookNavigationLinkStatus.UNRESOLVED

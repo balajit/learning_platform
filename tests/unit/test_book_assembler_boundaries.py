@@ -6,19 +6,23 @@ from io import BytesIO
 from uuid import UUID, uuid4
 
 import pytest
+from pydantic import ValidationError
 
 from learning_platform.models.book import (
     AssetReferenceStatus,
     BookCandidateDecision,
     BookFigureContent,
     BookLearningUnitMapping,
+    BookRevision,
     BookSemanticRelationshipStatus,
     BookSemanticRelationshipType,
+    BookSourceProvenance,
     BookStructureType,
     LearningMappingMethod,
     LearningMappingStatus,
     SourceDispositionType,
     UnknownBookContent,
+    semantic_relationship_digest,
 )
 from learning_platform.models.concept import (
     Concept,
@@ -73,6 +77,7 @@ from learning_platform.models.document import (
     WorkedExample,
 )
 from learning_platform.models.learning_unit import LearningUnit, NodeRef, UnitType
+from learning_platform.models.source_snapshot import canonical_source_snapshot_digest_for_document
 from learning_platform.stages.book_assembler.assembler import BookAssembler
 
 
@@ -123,6 +128,26 @@ def _document(nodes: list[DocumentNode], *, doc_id: UUID | None = None) -> Canon
         source="source.pdf",
         title="Evidence Book",
         nodes=nodes,
+    )
+
+
+def _source_provenance(
+    document: CanonicalDocument,
+    *,
+    processing_run_id: UUID | None = None,
+    source_snapshot_id: UUID | None = None,
+) -> BookSourceProvenance:
+    extraction = document.metadata.extraction
+    return BookSourceProvenance(
+        source_document_id=document.id,
+        processing_run_id=processing_run_id or uuid4(),
+        source_snapshot_id=source_snapshot_id or uuid4(),
+        source_snapshot_digest=canonical_source_snapshot_digest_for_document(
+            document,
+            source_type=None,
+        ),
+        source_type=None,
+        source_archive_id=extraction.archive_id if extraction is not None else None,
     )
 
 
@@ -360,6 +385,7 @@ def test_revision_owned_semantic_relationships_preserve_types_evidence_and_run_b
         )
         for concept in concept_map.concepts
     }
+    source_provenance = _source_provenance(document, processing_run_id=run_id)
 
     revision = BookAssembler().assemble(
         [first_unit, second_unit],
@@ -367,6 +393,8 @@ def test_revision_owned_semantic_relationships_preserve_types_evidence_and_run_b
         concept_map=concept_map,
         concept_version_bindings=bindings,
         processing_run_id=run_id,
+        source_snapshot_id=source_provenance.source_snapshot_id,
+        source_provenance=source_provenance,
     )
 
     by_type = {
@@ -394,9 +422,47 @@ def test_revision_owned_semantic_relationships_preserve_types_evidence_and_run_b
         relationship.processing_run_id == run_id
         for relationship in revision.semantic_relationships
     )
-    assert revision.manifest.semantic_relationship_version == 1
+    assert revision.manifest.semantic_relationship_version == 2
     assert revision.manifest.semantic_relationship_digest != "0" * 64
     assert len(revision.manifest.semantic_relationship_binding_digest) == 64
+
+    objective_edge = next(
+        relationship
+        for relationship in revision.semantic_relationships
+        if relationship.type == BookSemanticRelationshipType.SUPPORTS_OBJECTIVE
+    )
+    unrelated_source_id = next(
+        source.id
+        for source in (first_source, second_source)
+        if source.id not in objective_edge.evidence[0].source_node_ids
+    )
+    corrupted_objective_edge = objective_edge.model_copy(
+        update={
+            "evidence": [
+                objective_edge.evidence[0].model_copy(
+                    update={"source_node_ids": [unrelated_source_id]}
+                )
+            ]
+        }
+    )
+    corrupted_relationships = [
+        corrupted_objective_edge if item.id == objective_edge.id else item
+        for item in revision.semantic_relationships
+    ]
+    corrupted_manifest = revision.manifest.model_copy(
+        update={
+            "semantic_relationship_digest": semantic_relationship_digest(
+                corrupted_relationships, schema_version=2
+            )
+        }
+    )
+    corrupted_revision_data = revision.model_dump(mode="python")
+    corrupted_revision_data.update(
+        manifest=corrupted_manifest,
+        semantic_relationships=corrupted_relationships,
+    )
+    with pytest.raises(ValidationError, match="exact LearningUnit mapping"):
+        BookRevision.model_validate(corrupted_revision_data)
 
     replay = BookAssembler().assemble(
         [first_unit, second_unit],
@@ -404,6 +470,8 @@ def test_revision_owned_semantic_relationships_preserve_types_evidence_and_run_b
         concept_map=concept_map,
         concept_version_bindings=bindings,
         processing_run_id=run_id,
+        source_snapshot_id=source_provenance.source_snapshot_id,
+        source_provenance=source_provenance,
     )
     assert replay.revision_fingerprint == revision.revision_fingerprint
     assert replay.semantic_relationships == revision.semantic_relationships
@@ -418,12 +486,15 @@ def test_revision_owned_semantic_relationships_preserve_types_evidence_and_run_b
         )
         for concept in concept_map.concepts
     }
+    other_source_provenance = _source_provenance(document, processing_run_id=other_run_id)
     other_run_revision = BookAssembler().assemble(
         [first_unit, second_unit],
         document,
         concept_map=concept_map,
         concept_version_bindings=other_bindings,
         processing_run_id=other_run_id,
+        source_snapshot_id=other_source_provenance.source_snapshot_id,
+        source_provenance=other_source_provenance,
     )
     assert (
         other_run_revision.manifest.semantic_relationship_digest
@@ -434,6 +505,28 @@ def test_revision_owned_semantic_relationships_preserve_types_evidence_and_run_b
         != revision.manifest.semantic_relationship_binding_digest
     )
     assert other_run_revision.revision_fingerprint != revision.revision_fingerprint
+
+    with pytest.raises(ValueError, match="exact ProcessingRun"):
+        BookAssembler().assemble(
+            [first_unit, second_unit],
+            document,
+            concept_map=concept_map,
+            concept_version_bindings=other_bindings,
+            processing_run_id=run_id,
+            source_snapshot_id=source_provenance.source_snapshot_id,
+            source_provenance=source_provenance,
+        )
+
+    other_document = document.model_copy(update={"id": uuid4()})
+    foreign_provenance = _source_provenance(other_document, processing_run_id=run_id)
+    with pytest.raises(ValueError, match="another document"):
+        BookAssembler().assemble(
+            [first_unit, second_unit],
+            document,
+            processing_run_id=run_id,
+            source_snapshot_id=foreign_provenance.source_snapshot_id,
+            source_provenance=foreign_provenance,
+        )
 
 
 def test_keyword_only_heading_remains_inferred_without_corroborating_evidence() -> None:
@@ -687,17 +780,19 @@ def test_semantic_payloads_keep_types_topology_math_forms_nested_lists_and_asset
         null_reference,
     ]
 
-    snapshot_id = uuid4()
+    document = _document(nodes)
+    source_provenance = _source_provenance(document)
     revision = BookAssembler().assemble(
         [],
-        _document(nodes),
+        document,
         verified_asset_source_node_ids={
             figure.id,
             repeated_figure.id,
             corrupt_figure.id,
             hydration_failed_figure.id,
         },
-        source_snapshot_id=snapshot_id,
+        source_snapshot_id=source_provenance.source_snapshot_id,
+        source_provenance=source_provenance,
     )
     payloads = _payload_by_source(revision)
 
@@ -730,9 +825,7 @@ def test_semantic_payloads_keep_types_topology_math_forms_nested_lists_and_asset
         ("nested", list_child.id),
         ("continuation", prior_list.id),
     ]
-    assert list_relations[0].target_content_block_key == block_by_source[
-        list_child.id
-    ].stable_key
+    assert list_relations[0].target_content_block_key == block_by_source[list_child.id].stable_key
     assert block_by_source[form.id].relationships[0].target_source_node_id == form_child.id
     assert payloads[form.id].display_hint == "word_bank"
     assert payloads[form_child.id].type == "text_item"
@@ -743,7 +836,7 @@ def test_semantic_payloads_keep_types_topology_math_forms_nested_lists_and_asset
     assert figure_payload.asset.content_sha256 == figure_payload.asset.asset_id.removeprefix(
         "sha256:"
     )
-    assert figure_payload.asset.source_snapshot_id == snapshot_id
+    assert figure_payload.asset.source_snapshot_id == source_provenance.source_snapshot_id
     assert figure_payload.asset.status == AssetReferenceStatus.AVAILABLE
     assert "image_base64" not in repr(figure_payload.model_dump(mode="json"))
     assert "storage_key" not in figure_payload.model_dump(mode="json")
@@ -781,9 +874,7 @@ def test_semantic_payloads_keep_types_topology_math_forms_nested_lists_and_asset
 def test_missing_caption_and_list_continuation_targets_are_reported_unresolved() -> None:
     missing_target = uuid4()
     figure = _node(Figure(caption_node_id=missing_target), seq=0)
-    continuing_list = _node(
-        ListBlock(continues_from_node_id=missing_target), seq=1
-    )
+    continuing_list = _node(ListBlock(continues_from_node_id=missing_target), seq=1)
     dangling_reference = _node(Reference(target_id=missing_target), seq=2)
     dangling_link = _node(Link(link_type="internal", target_id=missing_target), seq=3)
 
@@ -791,9 +882,7 @@ def test_missing_caption_and_list_continuation_targets_are_reported_unresolved()
         [], _document([figure, continuing_list, dangling_reference, dangling_link])
     )
     relationships = [
-        relationship
-        for block in revision.content_blocks
-        for relationship in block.relationships
+        relationship for block in revision.content_blocks for relationship in block.relationships
     ]
     unresolved = [item for item in relationships if item.status.value == "unresolved"]
 
@@ -829,30 +918,41 @@ def test_missing_caption_and_list_continuation_targets_are_reported_unresolved()
 def test_asset_identity_is_content_addressed_and_readiness_state_affects_fingerprint() -> None:
     figure = _node(Figure(image_base64=_png_image_bytes()), seq=0)
     document = _document([figure])
-    first_snapshot_id, second_snapshot_id = uuid4(), uuid4()
+    first_provenance = _source_provenance(document)
+    second_provenance = _source_provenance(document)
     assembler = BookAssembler()
 
     first = assembler.assemble(
         [],
         document,
         verified_asset_source_node_ids={figure.id},
-        source_snapshot_id=first_snapshot_id,
+        source_snapshot_id=first_provenance.source_snapshot_id,
+        source_provenance=first_provenance,
+        processing_run_id=first_provenance.processing_run_id,
     )
     same_asset_new_snapshot = assembler.assemble(
         [],
         document,
         verified_asset_source_node_ids={figure.id},
-        source_snapshot_id=second_snapshot_id,
+        source_snapshot_id=second_provenance.source_snapshot_id,
+        source_provenance=second_provenance,
+        processing_run_id=second_provenance.processing_run_id,
     )
-    unverified = assembler.assemble([], document, source_snapshot_id=second_snapshot_id)
+    unverified = assembler.assemble(
+        [],
+        document,
+        source_snapshot_id=second_provenance.source_snapshot_id,
+        source_provenance=second_provenance,
+        processing_run_id=second_provenance.processing_run_id,
+    )
 
     first_asset = _payload_by_source(first)[figure.id].asset
     second_asset = _payload_by_source(same_asset_new_snapshot)[figure.id].asset
     unverified_asset = _payload_by_source(unverified)[figure.id].asset
     assert first_asset.asset_id == second_asset.asset_id
-    assert first_asset.source_snapshot_id == first_snapshot_id
-    assert second_asset.source_snapshot_id == second_snapshot_id
-    assert first.revision_fingerprint == same_asset_new_snapshot.revision_fingerprint
+    assert first_asset.source_snapshot_id == first_provenance.source_snapshot_id
+    assert second_asset.source_snapshot_id == second_provenance.source_snapshot_id
+    assert first.revision_fingerprint != same_asset_new_snapshot.revision_fingerprint
     assert unverified_asset.status == AssetReferenceStatus.UNVERIFIED
     assert unverified.revision_fingerprint != first.revision_fingerprint
 
@@ -879,7 +979,9 @@ def test_parent_id_only_and_hybrid_hierarchies_produce_deterministic_nested_edge
     nested_parent = _node(
         ListBlock(items=[ListItem(text=_styled("parent"))]), seq=0, node_id=flat_parent.id
     )
-    nested_first = _node(ListBlock(items=[ListItem(text=_styled("first"))]), seq=1, node_id=flat_first.id)
+    nested_first = _node(
+        ListBlock(items=[ListItem(text=_styled("first"))]), seq=1, node_id=flat_first.id
+    )
     nested_second = _node(TextItem(text=_styled("second")), seq=2, node_id=flat_second.id)
     nested_parent.children = [nested_first, nested_second]
     nested_revision = BookAssembler().assemble([], _document([nested_parent]))
@@ -889,12 +991,8 @@ def test_parent_id_only_and_hybrid_hierarchies_produce_deterministic_nested_edge
         if nested_parent.id in block.source_node_ids
     )
     assert [
-        (item.target_source_node_id, item.order)
-        for item in nested_parent_block.relationships
-    ] == [
-        (item.target_source_node_id, item.order)
-        for item in flat_parent_block.relationships
-    ]
+        (item.target_source_node_id, item.order) for item in nested_parent_block.relationships
+    ] == [(item.target_source_node_id, item.order) for item in flat_parent_block.relationships]
 
     hybrid_parent = _node(ListBlock(items=[ListItem(text=_styled("parent"))]), seq=0)
     explicit_child = _node(ListBlock(items=[ListItem(text=_styled("tree-first"))]), seq=1)
@@ -1004,17 +1102,19 @@ def test_unknown_canonical_discriminator_hydrates_and_is_explicitly_preserved() 
                     ],
                 },
             },
-                "metadata": {
-                    "Storage_Key": "private/node/path",
-                    "IMAGE_URI": "asset://node-metadata",
-                    "source_role": "interactive",
-                },
+            "metadata": {
+                "Storage_Key": "private/node/path",
+                "IMAGE_URI": "asset://node-metadata",
+                "source_role": "interactive",
+            },
         }
     )
 
     revision = BookAssembler().assemble([], CanonicalDocument(nodes=[node]))
     block = next(block for block in revision.content_blocks if source_id in block.source_node_ids)
-    disposition = next(item for item in revision.source_dispositions if item.source_node_id == source_id)
+    disposition = next(
+        item for item in revision.source_dispositions if item.source_node_id == source_id
+    )
 
     assert isinstance(node.content, UnknownDocumentContent)
     assert isinstance(block.payload, UnknownBookContent)

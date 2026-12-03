@@ -160,6 +160,7 @@ def test_revision_manifest_learning_unit_inventory_round_trips_on_sqlite() -> No
                     revision_fingerprint="b" * 64,
                     source_digest="c" * 64,
                     source_archive_id="test-archive",
+                    source_provenance_version=0,
                     domain_schema_version="1",
                     structural_analyzer_version="1",
                     assembler_version="1",

@@ -1,7 +1,8 @@
-"""PostgreSQL qualification for exact-run Book semantic Concept bindings."""
+"""PostgreSQL qualification for LP015 Book revision and semantic-edge provenance."""
 
 from __future__ import annotations
 
+import os
 from uuid import uuid4
 
 import pytest
@@ -10,7 +11,7 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
-from learning_platform.config import get_settings
+from learning_platform.config import Settings
 from learning_platform.infrastructure.persistence.engine import create_engine
 from learning_platform.infrastructure.persistence.models.book_revision import (
     BookSemanticRelationshipRow,
@@ -21,9 +22,11 @@ from learning_platform.infrastructure.persistence.models.processing_run import (
 )
 from learning_platform.infrastructure.persistence.repositories.book import BookRepository
 from learning_platform.infrastructure.persistence.repositories.concept import ConceptRepository
+from learning_platform.infrastructure.persistence.repositories.document import DocumentRepository
 from learning_platform.infrastructure.persistence.repositories.processing_run import (
     ProcessingRunRepository,
 )
+from learning_platform.models.book import BookSourceProvenance
 from learning_platform.models.concept import Concept, ConceptCategory, ConceptMap
 from learning_platform.models.document import CanonicalDocument, DocumentNode, Paragraph
 from learning_platform.models.learning_unit import LearningUnit, UnitType
@@ -34,11 +37,14 @@ pytestmark = pytest.mark.server
 
 @pytest.fixture
 async def migration_session_factory():
-    settings = get_settings()
+    database_url = os.environ.get("DATABASE_URL", "")
+    if not database_url:
+        raise RuntimeError("DATABASE_URL must be explicitly configured for LP015 qualification")
+    settings = Settings(_env_file=None, database_url=database_url, environment="test")
     database = make_url(settings.database_url).database
     if database != "book_redesign_migration_test":
         raise RuntimeError(
-            "LP014 PostgreSQL qualification is restricted to the dedicated "
+            "LP015 PostgreSQL qualification is restricted to the dedicated "
             "book_redesign_migration_test database"
         )
     engine = create_engine(settings)
@@ -48,12 +54,14 @@ async def migration_session_factory():
 
 
 @pytest.mark.asyncio
-async def test_lp014_postgres_roundtrip_and_rejects_cross_run_concept_storage(
+async def test_lp015_postgres_roundtrip_and_rejects_cross_run_concept_storage(
     migration_session_factory,
 ) -> None:
     async with migration_session_factory() as session:
+        current_database = await session.scalar(text("SELECT current_database()"))
+        assert current_database == "book_redesign_migration_test"
         current_head = await session.scalar(text("SELECT version_num FROM alembic_version_lp"))
-        assert current_head == "lp014"
+        assert current_head == "lp015"
 
         document_id = uuid4()
         source_node_id = uuid4()
@@ -62,7 +70,7 @@ async def test_lp014_postgres_roundtrip_and_rejects_cross_run_concept_storage(
         document = CanonicalDocument(
             id=document_id,
             source="synthetic-postgresql",
-            title="LP014 FK qualification",
+            title="LP015 FK qualification",
             nodes=[
                 DocumentNode(
                     id=source_node_id,
@@ -101,6 +109,19 @@ async def test_lp014_postgres_roundtrip_and_rejects_cross_run_concept_storage(
             )
             await session.flush()
             run = await ProcessingRunRepository(session).create_run(document_id)
+            snapshot = await DocumentRepository(session).stage_source_snapshot(
+                document_id,
+                run.id,
+                document,
+            )
+            source_provenance = BookSourceProvenance(
+                source_document_id=document_id,
+                processing_run_id=run.id,
+                source_snapshot_id=snapshot.id,
+                source_snapshot_digest=snapshot.source_digest,
+                source_type=snapshot.source_type,
+                source_archive_id=snapshot.source_archive_id,
+            )
             session.add(LearningUnitIdentityRow(id=unit_id, document_id=document_id))
             await session.flush()
 
@@ -108,8 +129,8 @@ async def test_lp014_postgres_roundtrip_and_rejects_cross_run_concept_storage(
             await concept_repository.save_concept_map(
                 concept_map, document_id, processing_run_id=run.id
             )
-            loaded_concepts, bindings = (
-                await concept_repository.find_by_run_with_version_bindings(document_id, run.id)
+            loaded_concepts, bindings = await concept_repository.find_by_run_with_version_bindings(
+                document_id, run.id
             )
             revision = BookAssembler().assemble(
                 [unit],
@@ -117,6 +138,8 @@ async def test_lp014_postgres_roundtrip_and_rejects_cross_run_concept_storage(
                 concept_map=loaded_concepts,
                 concept_version_bindings=bindings,
                 processing_run_id=run.id,
+                source_snapshot_id=snapshot.id,
+                source_provenance=source_provenance,
             )
             repository = BookRepository(session)
             saved = await repository.save_revision(revision)
@@ -124,9 +147,7 @@ async def test_lp014_postgres_roundtrip_and_rejects_cross_run_concept_storage(
             assert loaded is not None
             assert loaded.semantic_relationships == revision.semantic_relationships
             concept_edges = [
-                edge
-                for edge in loaded.semantic_relationships
-                if edge.concept is not None
+                edge for edge in loaded.semantic_relationships if edge.concept is not None
             ]
             assert concept_edges
             assert all(edge.concept.processing_run_id == run.id for edge in concept_edges)
@@ -140,6 +161,8 @@ async def test_lp014_postgres_roundtrip_and_rejects_cross_run_concept_storage(
                 book_id=loaded.book_id,
                 source_document_id=document_id,
                 processing_run_id=other_run.id,
+                revision_processing_run_id=loaded.manifest.processing_run_id,
+                source_provenance_version=1,
                 edge_key="f" * 64,
                 relationship_type=edge.type.value,
                 status=edge.status.value,

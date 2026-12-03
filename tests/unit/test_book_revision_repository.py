@@ -7,7 +7,7 @@ import json
 from datetime import UTC, datetime
 from io import BytesIO
 from unittest.mock import AsyncMock
-from uuid import UUID, uuid4
+from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 
 import pytest
 from sqlalchemy import event, select
@@ -26,6 +26,7 @@ from learning_platform.infrastructure.persistence.models.processing_run import (
 )
 from learning_platform.infrastructure.persistence.repositories.book import BookRepository
 from learning_platform.infrastructure.persistence.repositories.concept import ConceptRepository
+from learning_platform.infrastructure.persistence.repositories.document import DocumentRepository
 from learning_platform.infrastructure.persistence.repositories.processing_run import (
     ProcessingRunRepository,
 )
@@ -41,6 +42,7 @@ from learning_platform.models.book import (
     BookSemanticRelationshipType,
     BookSourceDisposition,
     BookSourceLocation,
+    BookSourceProvenance,
     BookStructuralCandidate,
     BookStructureNode,
     BookStructureType,
@@ -56,6 +58,8 @@ from learning_platform.models.book import (
     SourceDispositionType,
     UnknownBookContent,
     ValidationDiagnostic,
+    semantic_relationship_binding_digest,
+    semantic_relationship_digest,
 )
 from learning_platform.models.concept import (
     Concept,
@@ -94,6 +98,9 @@ from learning_platform.models.document import (
 )
 from learning_platform.models.learning_unit import LearningUnit, UnitType
 from learning_platform.models.sequence import Lesson, StudyPlan
+from learning_platform.models.source_snapshot import (
+    book_source_digest_for_document,
+)
 from learning_platform.services.book_navigation_projection import project_book_navigation
 from learning_platform.stages.book_assembler.assembler import BookAssembler
 
@@ -129,19 +136,57 @@ def _diagnostic(code: str) -> ValidationDiagnostic:
     )
 
 
+def _fixture_source_ids(document_id: UUID) -> tuple[UUID, UUID, UUID]:
+    return tuple(
+        uuid5(NAMESPACE_URL, f"book-repository-source:{document_id}:{index}") for index in range(3)
+    )
+
+
+def _fixture_source_document(document_id: UUID) -> CanonicalDocument:
+    nodes = [
+        DocumentNode(
+            id=source_id,
+            page=page,
+            seq=index,
+            source=SourceLocation(file="source.pdf", page=page, offset=index * 10, length=5),
+            content=Paragraph(text=StyledText(runs=[TextRun(text=f"source {index}")])),
+        )
+        for index, (source_id, page) in enumerate(
+            zip(_fixture_source_ids(document_id), (2, 1, 3), strict=True)
+        )
+    ]
+    return CanonicalDocument(
+        id=document_id,
+        source="synthetic",
+        title="Synthetic",
+        metadata={
+            "extraction": {
+                "source_sha256": _fingerprint(f"source:{document_id}"),
+                "archive_id": "archive-1",
+            }
+        },
+        nodes=nodes,
+    )
+
+
 def _make_revision(
     document_id: UUID,
     book_id: UUID,
     learning_unit_ids: tuple[UUID, UUID],
     *,
+    source_provenance: BookSourceProvenance,
     revision_number: int = 1,
     fingerprint: str | None = None,
 ) -> BookRevision:
-    source_one, source_two, source_three = uuid4(), uuid4(), uuid4()
+    source_one, source_two, source_three = _fixture_source_ids(document_id)
     node_id, child_id = uuid4(), uuid4()
     first_content_id, second_content_id = uuid4(), uuid4()
     first_key, second_key = "content:worked-example", "content:future-type"
-    fingerprint = fingerprint or _fingerprint(f"revision-{revision_number}")
+    source_digest = book_source_digest_for_document(_fixture_source_document(document_id))
+    fingerprint = fingerprint or _fingerprint(
+        f"revision-{revision_number}:{source_provenance.processing_run_id}:"
+        f"{source_provenance.source_snapshot_id}:{source_provenance.source_snapshot_digest}"
+    )
     report_id = uuid4()
 
     first_content = BookContentBlock(
@@ -267,8 +312,12 @@ def _make_revision(
         revision_fingerprint=fingerprint,
         manifest=BookRevisionManifest(
             source_document_id=document_id,
-            source_digest=_fingerprint("source"),
-            source_archive_id="archive-1",
+            source_provenance_version=1,
+            processing_run_id=source_provenance.processing_run_id,
+            source_snapshot_id=source_provenance.source_snapshot_id,
+            source_snapshot_digest=source_provenance.source_snapshot_digest,
+            source_digest=source_digest,
+            source_archive_id=source_provenance.source_archive_id or f"unbound:{source_digest}",
             canonical_source_node_ids=[source_one, source_two, source_three],
             domain_schema_version="book-v1",
             structural_analyzer_version="structure-v2",
@@ -278,6 +327,9 @@ def _make_revision(
             content_transformation_version="content-v6",
             configuration_digest=_fingerprint("configuration"),
             learning_unit_mapping_digest=_fingerprint("unit-mappings"),
+            semantic_relationship_digest=semantic_relationship_digest([], schema_version=2),
+            semantic_relationship_binding_digest=semantic_relationship_binding_digest([]),
+            semantic_relationship_version=2,
             eligible_learning_unit_ids=list(learning_unit_ids),
             revision_fingerprint=fingerprint,
             validation_report_id=report_id,
@@ -296,12 +348,26 @@ def _make_revision(
     )
 
 
-async def _seed_document_and_units(session: AsyncSession) -> tuple[UUID, UUID, tuple[UUID, UUID]]:
-    document_id = uuid4()
+async def _seed_document_and_units(
+    session: AsyncSession,
+    *,
+    source_document: CanonicalDocument | None = None,
+    learning_unit_ids: tuple[UUID, UUID] | None = None,
+) -> tuple[UUID, UUID, tuple[UUID, UUID], BookSourceProvenance]:
+    document_id = source_document.id if source_document is not None else uuid4()
+    source_document = source_document or _fixture_source_document(document_id)
     book_id = uuid4()
-    learning_unit_ids = (uuid4(), uuid4())
+    learning_unit_ids = learning_unit_ids or (uuid4(), uuid4())
     identity_ids = learning_unit_ids
-    session.add(CanonicalDocumentRow(id=document_id, source="synthetic", title="Synthetic"))
+    session.add(
+        CanonicalDocumentRow(
+            id=document_id,
+            source=source_document.source,
+            title=source_document.title,
+            metadata_json=source_document.metadata.model_dump(mode="json"),
+            nodes_json=DocumentRepository._serialize_nodes(source_document.nodes),
+        )
+    )
     session.add_all(
         [
             LearningUnitIdentityRow(id=identity_id, document_id=document_id)
@@ -327,7 +393,92 @@ async def _seed_document_and_units(session: AsyncSession) -> tuple[UUID, UUID, t
         ]
     )
     await session.flush()
-    return document_id, book_id, learning_unit_ids
+    snapshot = await DocumentRepository(session).stage_source_snapshot(
+        document_id,
+        processing_run.id,
+        source_document,
+        source_archive_id=(
+            source_document.metadata.extraction.archive_id
+            if source_document.metadata.extraction is not None
+            else None
+        ),
+    )
+    provenance = BookSourceProvenance(
+        source_document_id=document_id,
+        processing_run_id=processing_run.id,
+        source_snapshot_id=snapshot.id,
+        source_snapshot_digest=snapshot.source_digest,
+        source_type=snapshot.source_type,
+        source_archive_id=snapshot.source_archive_id,
+    )
+    return document_id, book_id, learning_unit_ids, provenance
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("mismatch", "message"),
+    [
+        ("run", "ProcessingRun is missing or belongs to another document"),
+        ("snapshot", "not the exact snapshot for its ProcessingRun"),
+    ],
+)
+async def test_repository_rejects_source_run_or_snapshot_from_another_document(
+    session_factory, mismatch, message
+) -> None:
+    factory, _engine = session_factory
+    async with factory() as session:
+        document_a, book_a, units_a, provenance_a = await _seed_document_and_units(session)
+        _document_b, _book_b, _units_b, provenance_b = await _seed_document_and_units(session)
+        provenance = (
+            provenance_b
+            if mismatch == "run"
+            else BookSourceProvenance(
+                source_document_id=document_a,
+                processing_run_id=provenance_a.processing_run_id,
+                source_snapshot_id=provenance_b.source_snapshot_id,
+                source_snapshot_digest=provenance_b.source_snapshot_digest,
+                source_type=provenance_b.source_type,
+                source_archive_id=provenance_b.source_archive_id,
+            )
+        )
+        revision = _make_revision(
+            document_a,
+            book_a,
+            units_a,
+            source_provenance=provenance,
+        )
+
+        with pytest.raises(ValueError, match=message):
+            await BookRepository(session).save_revision(revision)
+
+        await session.rollback()
+
+
+@pytest.mark.asyncio
+async def test_repository_hydration_rejects_tampered_source_snapshot_digest(
+    session_factory,
+) -> None:
+    factory, _engine = session_factory
+    async with factory() as session:
+        document_id, book_id, unit_ids, provenance = await _seed_document_and_units(session)
+        revision = _make_revision(
+            document_id,
+            book_id,
+            unit_ids,
+            source_provenance=provenance,
+        )
+        saved = await BookRepository(session).save_revision(revision)
+        await session.commit()
+
+    async with factory() as session:
+        snapshot = await session.get(CanonicalSourceSnapshotRow, provenance.source_snapshot_id)
+        assert snapshot is not None
+        snapshot.source_digest = "f" * 64
+        await session.commit()
+
+    async with factory() as session:
+        with pytest.raises(ValueError, match="source snapshot digest verification failed"):
+            await BookRepository(session).find_revision_by_id(saved.id)
 
 
 @pytest.mark.asyncio
@@ -336,8 +487,13 @@ async def test_save_and_reload_revision_preserves_normalized_payloads_and_lineag
 ) -> None:
     factory, engine = session_factory
     async with factory() as session:
-        document_id, book_id, unit_ids = await _seed_document_and_units(session)
-        revision = _make_revision(document_id, book_id, unit_ids)
+        document_id, book_id, unit_ids, source_provenance = await _seed_document_and_units(session)
+        revision = _make_revision(
+            document_id,
+            book_id,
+            unit_ids,
+            source_provenance=source_provenance,
+        )
         repository = BookRepository(session)
         saved = await repository.save_revision(revision, shelf_id=uuid4())
 
@@ -368,7 +524,7 @@ async def test_save_and_reload_revision_preserves_normalized_payloads_and_lineag
                 expected_dump["learning_unit_mappings"], key=lambda mapping: mapping["id"]
             )
             assert loaded_dump == expected_dump
-            assert statement_count == 11
+            assert statement_count == 13
             assert isinstance(loaded.content_blocks[1].payload, UnknownBookContent)
             assert (
                 loaded.content_blocks[0].source_node_ids
@@ -398,25 +554,25 @@ async def test_many_to_many_assembler_mappings_are_order_independent_and_round_t
     session_factory,
 ) -> None:
     factory, _engine = session_factory
+    source_nodes = [
+        DocumentNode(
+            id=uuid4(),
+            page=page,
+            seq=index,
+            source=SourceLocation(file="many-to-many.pdf", page=page, offset=index * 10, length=5),
+            content=Paragraph(text=StyledText(runs=[TextRun(text=f"evidence {index}")])),
+        )
+        for index, page in enumerate((1, 2, 2))
+    ]
+    document = CanonicalDocument(
+        id=uuid4(),
+        source="synthetic-many-to-many",
+        title="Mapping round trip",
+        nodes=source_nodes,
+    )
     async with factory() as session:
-        document_id, _book_id, unit_ids = await _seed_document_and_units(session)
-        source_nodes = [
-            DocumentNode(
-                id=uuid4(),
-                page=page,
-                seq=index,
-                source=SourceLocation(
-                    file="many-to-many.pdf", page=page, offset=index * 10, length=5
-                ),
-                content=Paragraph(text=StyledText(runs=[TextRun(text=f"evidence {index}")])),
-            )
-            for index, page in enumerate((1, 2, 2))
-        ]
-        document = CanonicalDocument(
-            id=document_id,
-            source="synthetic-many-to-many",
-            title="Mapping round trip",
-            nodes=source_nodes,
+        document_id, _book_id, unit_ids, source_provenance = await _seed_document_and_units(
+            session, source_document=document
         )
         first_unit = LearningUnit(
             id=unit_ids[0],
@@ -449,10 +605,18 @@ async def test_many_to_many_assembler_mappings_are_order_independent_and_round_t
             lessons=[Lesson(unit_id=second_unit.id), Lesson(unit_id=first_unit.id)]
         )
         first_revision = BookAssembler().assemble(
-            [unit_by_id[lesson.unit_id] for lesson in first_plan.lessons], document
+            [unit_by_id[lesson.unit_id] for lesson in first_plan.lessons],
+            document,
+            source_snapshot_id=source_provenance.source_snapshot_id,
+            source_provenance=source_provenance,
+            processing_run_id=source_provenance.processing_run_id,
         )
         reordered_revision = BookAssembler().assemble(
-            [unit_by_id[lesson.unit_id] for lesson in reversed_plan.lessons], document
+            [unit_by_id[lesson.unit_id] for lesson in reversed_plan.lessons],
+            document,
+            source_snapshot_id=source_provenance.source_snapshot_id,
+            source_provenance=source_provenance,
+            processing_run_id=source_provenance.processing_run_id,
         )
         expected_edges = edge_set(first_revision)
         expected_projection = project_book_navigation(first_revision)
@@ -485,9 +649,7 @@ async def test_many_to_many_assembler_mappings_are_order_independent_and_round_t
         hydrated_projection = project_book_navigation(hydrated)
         assert hydrated_projection == expected_projection
         content_targets = [
-            target
-            for target in hydrated_projection.targets
-            if target.kind.value == "content"
+            target for target in hydrated_projection.targets if target.kind.value == "content"
         ]
         assert {page for target in content_targets for page in target.page_numbers} == {1, 2}
         assert all(
@@ -505,8 +667,10 @@ async def test_navigation_projection_round_trips_multi_page_content_locations(
 ) -> None:
     factory, _engine = session_factory
     async with factory() as session:
-        document_id, book_id, unit_ids = await _seed_document_and_units(session)
-        base_revision = _make_revision(document_id, book_id, unit_ids)
+        document_id, book_id, unit_ids, source_provenance = await _seed_document_and_units(session)
+        base_revision = _make_revision(
+            document_id, book_id, unit_ids, source_provenance=source_provenance
+        )
         source_one, source_two, _source_three = base_revision.manifest.canonical_source_node_ids
         spanning_block = base_revision.content_blocks[0].model_copy(
             update={
@@ -514,11 +678,15 @@ async def test_navigation_projection_round_trips_multi_page_content_locations(
                 "source_locations": [
                     BookSourceLocation(
                         source_node_id=source_one,
-                        location=SourceLocation(file="synthetic.pdf", page=2, offset=10, length=20),
+                        location=SourceLocation(
+                            file="synthetic.pdf", page=2, offset=10, length=20
+                        ),
                     ),
                     BookSourceLocation(
                         source_node_id=source_two,
-                        location=SourceLocation(file="synthetic.pdf", page=3, offset=40, length=25),
+                        location=SourceLocation(
+                            file="synthetic.pdf", page=3, offset=40, length=25
+                        ),
                     ),
                 ],
             }
@@ -616,9 +784,7 @@ async def test_all_supported_content_and_asset_relationships_round_trip(session_
     )
     prior_list = node(ListBlock(items=[ListItem()]), 12)
     nested_list = node(ListBlock(items=[ListItem()]), 14)
-    list_block = node(
-        ListBlock(items=[ListItem()], continues_from_node_id=prior_list.id), 13
-    )
+    list_block = node(ListBlock(items=[ListItem()], continues_from_node_id=prior_list.id), 13)
     nested_list.parent_id = list_block.id
     list_block.children = [nested_list]
     flat_parent = node(ListBlock(items=[ListItem()]), 26)
@@ -685,26 +851,22 @@ async def test_all_supported_content_and_asset_relationships_round_trip(session_
         dangling_reference,
         dangling_link,
     ]
-    document = CanonicalDocument(id=document_id, source="synthetic", title="Content round trip", nodes=nodes)
-    source_snapshot_id = uuid4()
-    revision = BookAssembler().assemble(
-        [],
-        document,
-        verified_asset_source_node_ids={figure.id, repeated_figure.id},
-        source_snapshot_id=source_snapshot_id,
+    document = CanonicalDocument(
+        id=document_id, source="synthetic", title="Content round trip", nodes=nodes
     )
 
     async with factory() as session:
-        session.add(
-            CanonicalDocumentRow(
-                id=document_id,
-                source="synthetic",
-                title="Content round trip",
-                metadata_json={},
-                nodes_json=[],
-            )
+        document_id, _book_id, _unit_ids, source_provenance = await _seed_document_and_units(
+            session, source_document=document
         )
-        await session.flush()
+        revision = BookAssembler().assemble(
+            [],
+            document,
+            verified_asset_source_node_ids={figure.id, repeated_figure.id},
+            source_snapshot_id=source_provenance.source_snapshot_id,
+            source_provenance=source_provenance,
+            processing_run_id=source_provenance.processing_run_id,
+        )
         repository = BookRepository(session)
         await repository.save_revision(revision)
         await session.commit()
@@ -712,14 +874,14 @@ async def test_all_supported_content_and_asset_relationships_round_trip(session_
     async with factory() as session:
         loaded = await BookRepository(session).find_revision_by_id(revision.id)
         assert loaded is not None
-        expected_by_source = {
-            block.source_node_ids[0]: block for block in revision.content_blocks
-        }
+        expected_by_source = {block.source_node_ids[0]: block for block in revision.content_blocks}
         loaded_by_source = {block.source_node_ids[0]: block for block in loaded.content_blocks}
         assert set(loaded_by_source) == set(expected_by_source)
         for source_id, expected in expected_by_source.items():
             actual = loaded_by_source[source_id]
-            assert actual.payload.model_dump(mode="json") == expected.payload.model_dump(mode="json")
+            assert actual.payload.model_dump(mode="json") == expected.payload.model_dump(
+                mode="json"
+            )
             assert [item.model_dump(mode="json") for item in actual.relationships] == [
                 item.model_dump(mode="json") for item in expected.relationships
             ]
@@ -730,14 +892,18 @@ async def test_all_supported_content_and_asset_relationships_round_trip(session_
         assert loaded_by_source[question.id].payload.type == "question"
         assert loaded_by_source[worked_example.id].payload.type == "worked_example"
         assert isinstance(loaded_by_source[unsupported_metadata.id].payload, UnknownBookContent)
-        assert isinstance(loaded_by_source[unsupported_lined_fields.id].payload, UnknownBookContent)
+        assert isinstance(
+            loaded_by_source[unsupported_lined_fields.id].payload, UnknownBookContent
+        )
         assert isinstance(loaded_by_source[unknown_future.id].payload, UnknownBookContent)
         assert loaded_by_source[unknown_future.id].payload.original_type == "future_widget"
         assert loaded_by_source[unknown_future.id].payload.original_payload == {
             "type": "future_widget",
             "payload": {"answer": 42},
         }
-        assert loaded_by_source[dangling_reference.id].payload.target_id == missing_reference_target
+        assert (
+            loaded_by_source[dangling_reference.id].payload.target_id == missing_reference_target
+        )
         assert loaded_by_source[dangling_link.id].payload.target_id == missing_link_target
         assert loaded.validation_report.status.value == "invalid"
         dangling_target_findings = [
@@ -750,10 +916,13 @@ async def test_all_supported_content_and_asset_relationships_round_trip(session_
             str(missing_link_target),
         }
         assert loaded_by_source[unsupported_metadata.id].payload.original_type == "metadata_block"
-        assert loaded_by_source[unsupported_lined_fields.id].payload.original_type == "lined_field_group"
+        assert (
+            loaded_by_source[unsupported_lined_fields.id].payload.original_type
+            == "lined_field_group"
+        )
         assert (
             loaded_by_source[figure.id].payload.asset.source_snapshot_id
-            == source_snapshot_id
+            == source_provenance.source_snapshot_id
         )
         assert loaded_by_source[figure.id].relationships[0].relation.value == "caption"
         assert loaded_by_source[reference.id].relationships[0].relation.value == "figure_reference"
@@ -778,9 +947,10 @@ async def test_all_supported_content_and_asset_relationships_round_trip(session_
             eligible_learning_unit_ids=[],
         )
         assert readiness.readiness.learning_readiness.value != "ready"
-        assert loaded_by_source[figure.id].payload.asset.asset_id == loaded_by_source[
-            repeated_figure.id
-        ].payload.asset.asset_id
+        assert (
+            loaded_by_source[figure.id].payload.asset.asset_id
+            == loaded_by_source[repeated_figure.id].payload.asset.asset_id
+        )
         assert "image_base64" not in repr(loaded_by_source[figure.id].model_dump(mode="json"))
 
 
@@ -858,39 +1028,28 @@ async def test_semantic_relationship_round_trip_pins_exact_concept_rows_per_run(
     )
 
     async with factory() as session:
-        session.add(
-            CanonicalDocumentRow(
-                id=document_id,
-                source="synthetic",
-                title=document.title,
-                metadata_json={},
-                nodes_json=[],
-            )
+        document_id, _book_id, _unit_ids, first_provenance = await _seed_document_and_units(
+            session,
+            source_document=document,
+            learning_unit_ids=(first_unit_id, second_unit_id),
         )
-        await session.flush()
-        first_run = await ProcessingRunRepository(session).create_run(document_id)
-        session.add_all(
-            [
-                LearningUnitIdentityRow(id=unit.id, document_id=document_id)
-                for unit in units
-            ]
-        )
-        await session.flush()
+        first_run_id = first_provenance.processing_run_id
         concept_repository = ConceptRepository(session)
         await concept_repository.save_concept_map(
-            concept_map, document_id, processing_run_id=first_run.id
+            concept_map, document_id, processing_run_id=first_run_id
         )
-        first_concept_map, first_bindings = (
-            await concept_repository.find_by_run_with_version_bindings(
-                document_id, first_run.id
-            )
-        )
+        (
+            first_concept_map,
+            first_bindings,
+        ) = await concept_repository.find_by_run_with_version_bindings(document_id, first_run_id)
         first_revision = BookAssembler().assemble(
             units,
             document,
             concept_map=first_concept_map,
             concept_version_bindings=first_bindings,
-            processing_run_id=first_run.id,
+            processing_run_id=first_run_id,
+            source_snapshot_id=first_provenance.source_snapshot_id,
+            source_provenance=first_provenance,
         )
         first_saved = await BookRepository(session).save_revision(first_revision)
         await session.commit()
@@ -926,28 +1085,30 @@ async def test_semantic_relationship_round_trip_pins_exact_concept_rows_per_run(
         ]
         assert first_concept_endpoints
         assert {endpoint.processing_run_id for endpoint in first_concept_endpoints} == {
-            first_run.id
+            first_run_id
         }
         first_storage_ids = {endpoint.storage_id for endpoint in first_concept_endpoints}
         assert first_storage_ids == {binding.storage_id for binding in first_bindings.values()}
 
     async with factory() as session:
-        second_run = await ProcessingRunRepository(session).create_run(document_id)
+        second_provenance = await _stage_source_provenance(session, document)
+        second_run_id = second_provenance.processing_run_id
         concept_repository = ConceptRepository(session)
         await concept_repository.save_concept_map(
-            concept_map, document_id, processing_run_id=second_run.id
+            concept_map, document_id, processing_run_id=second_run_id
         )
-        second_concept_map, second_bindings = (
-            await concept_repository.find_by_run_with_version_bindings(
-                document_id, second_run.id
-            )
-        )
+        (
+            second_concept_map,
+            second_bindings,
+        ) = await concept_repository.find_by_run_with_version_bindings(document_id, second_run_id)
         second_revision = BookAssembler().assemble(
             units,
             document,
             concept_map=second_concept_map,
             concept_version_bindings=second_bindings,
-            processing_run_id=second_run.id,
+            processing_run_id=second_run_id,
+            source_snapshot_id=second_provenance.source_snapshot_id,
+            source_provenance=second_provenance,
         )
         assert (
             second_revision.manifest.semantic_relationship_digest
@@ -968,7 +1129,9 @@ async def test_semantic_relationship_round_trip_pins_exact_concept_rows_per_run(
         document,
         concept_map=second_concept_map,
         concept_version_bindings={},
-        processing_run_id=second_run.id,
+        processing_run_id=second_run_id,
+        source_snapshot_id=second_provenance.source_snapshot_id,
+        source_provenance=second_provenance,
         configuration={"test": "unbound-concept-endpoints"},
     )
     unresolved_concept_edges = [
@@ -1044,7 +1207,7 @@ async def test_semantic_relationship_round_trip_pins_exact_concept_rows_per_run(
                 relationship.dependent_concept,
             )
             if endpoint is not None and endpoint.storage_id is not None
-        } == {first_run.id}
+        } == {first_run_id}
         assert {
             endpoint.processing_run_id
             for relationship in reloaded_second.semantic_relationships
@@ -1054,7 +1217,52 @@ async def test_semantic_relationship_round_trip_pins_exact_concept_rows_per_run(
                 relationship.dependent_concept,
             )
             if endpoint is not None and endpoint.storage_id is not None
-        } == {second_run.id}
+        } == {second_run_id}
+
+    anchor_source_candidate = BookAssembler().assemble(
+        units,
+        document,
+        concept_map=second_concept_map,
+        concept_version_bindings=second_bindings,
+        processing_run_id=second_run_id,
+        source_snapshot_id=second_provenance.source_snapshot_id,
+        source_provenance=second_provenance,
+        configuration={"test": "wrong-concept-relationship-source-anchor"},
+    )
+    concept_prerequisite = next(
+        relationship
+        for relationship in anchor_source_candidate.semantic_relationships
+        if relationship.type == BookSemanticRelationshipType.CONCEPT_PREREQUISITE_OF
+    )
+    corrupted_evidence = concept_prerequisite.evidence[0].model_copy(
+        update={"source_node_ids": [first_source.id]}
+    )
+    corrupted_relationship = concept_prerequisite.model_copy(
+        update={"evidence": [corrupted_evidence]}
+    )
+    corrupted_relationships = [
+        corrupted_relationship if item.id == concept_prerequisite.id else item
+        for item in anchor_source_candidate.semantic_relationships
+    ]
+    corrupted_manifest = BookRevisionManifest.model_validate(
+        {
+            **anchor_source_candidate.manifest.model_dump(mode="python"),
+            "semantic_relationship_digest": semantic_relationship_digest(
+                corrupted_relationships, schema_version=2
+            ),
+        }
+    )
+    corrupted_anchor_candidate = BookRevision.model_validate(
+        {
+            **anchor_source_candidate.model_dump(mode="python"),
+            "manifest": corrupted_manifest,
+            "semantic_relationships": corrupted_relationships,
+        }
+    )
+    async with factory() as session:
+        with pytest.raises(ValueError, match="anchors do not match the exact run-scoped"):
+            await BookRepository(session).save_revision(corrupted_anchor_candidate)
+        await session.rollback()
 
     bad_bindings = {
         semantic_id: binding.model_copy(update={"storage_id": uuid4()})
@@ -1065,10 +1273,12 @@ async def test_semantic_relationship_round_trip_pins_exact_concept_rows_per_run(
         document,
         concept_map=second_concept_map,
         concept_version_bindings=bad_bindings,
-        processing_run_id=second_run.id,
+        processing_run_id=second_run_id,
+        source_snapshot_id=second_provenance.source_snapshot_id,
+        source_provenance=second_provenance,
     )
     async with factory() as session:
-        with pytest.raises(ValueError, match="missing Concept storage row"):
+        with pytest.raises(ValueError, match="exact version"):
             await BookRepository(session).save_revision(bad_candidate)
         await session.rollback()
 
@@ -1087,18 +1297,18 @@ async def test_semantic_relationship_round_trip_pins_exact_concept_rows_per_run(
         document,
         concept_map=second_concept_map,
         concept_version_bindings=swapped_bindings,
-        processing_run_id=second_run.id,
+        processing_run_id=second_run_id,
+        source_snapshot_id=second_provenance.source_snapshot_id,
+        source_provenance=second_provenance,
         configuration={"test": "wrong-semantic-storage-binding"},
     )
     async with factory() as session:
-        with pytest.raises(ValueError, match="exact row/run version"):
+        with pytest.raises(ValueError, match="exact version"):
             await BookRepository(session).save_revision(bad_semantic_binding_candidate)
         await session.rollback()
     async with factory() as session:
         assert (
-            await BookRepository(session).find_revision_by_id(
-                bad_semantic_binding_candidate.id
-            )
+            await BookRepository(session).find_revision_by_id(bad_semantic_binding_candidate.id)
             is None
         )
 
@@ -1122,24 +1332,49 @@ async def test_semantic_relationship_round_trip_pins_exact_concept_rows_per_run(
 
 async def _publish_revision_for_test(session: AsyncSession, revision: BookRevision) -> UUID:
     run_repository = ProcessingRunRepository(session)
-    run = await run_repository.create_run(revision.manifest.source_document_id)
-    await run_repository.transition_run(run.id, "running")
-    snapshot = await run_repository.create_source_snapshot(
-        run.id,
-        source="synthetic publication source",
-        title=revision.root.title,
-        source_digest=revision.manifest.source_digest,
-        source_archive_id=revision.manifest.source_archive_id,
-    )
+    run_id = revision.manifest.processing_run_id
+    snapshot_id = revision.manifest.source_snapshot_id
+    assert run_id is not None and snapshot_id is not None
+    run = await run_repository.find_run(run_id)
+    assert run is not None
+    if run.status == "queued":
+        await run_repository.transition_run(run.id, "running")
     await run_repository.select_artifact(
         run.id,
-        snapshot.id,
+        snapshot_id,
         book_id=revision.book_id,
         book_revision_id=revision.id,
     )
-    await run_repository.transition_run(run.id, "completed")
+    if run.status != "completed":
+        await run_repository.transition_run(run.id, "completed")
     assert await run_repository.publish_run(revision.manifest.source_document_id, run.id)
     return run.id
+
+
+async def _stage_source_provenance(
+    session: AsyncSession,
+    document: CanonicalDocument,
+) -> BookSourceProvenance:
+    run = await ProcessingRunRepository(session).create_run(document.id)
+    source_archive_id = (
+        document.metadata.extraction.archive_id
+        if document.metadata.extraction is not None
+        else None
+    )
+    snapshot = await DocumentRepository(session).stage_source_snapshot(
+        document.id,
+        run.id,
+        document,
+        source_archive_id=source_archive_id,
+    )
+    return BookSourceProvenance(
+        source_document_id=document.id,
+        processing_run_id=run.id,
+        source_snapshot_id=snapshot.id,
+        source_snapshot_digest=snapshot.source_digest,
+        source_type=snapshot.source_type,
+        source_archive_id=snapshot.source_archive_id,
+    )
 
 
 async def _stage_no_book_run_for_test(session: AsyncSession, document_id: UUID) -> UUID:
@@ -1161,9 +1396,9 @@ async def _stage_no_book_run_for_test(session: AsyncSession, document_id: UUID) 
 async def test_staged_revisions_remain_append_only_until_run_publication(session_factory) -> None:
     factory, _engine = session_factory
     async with factory() as session:
-        document_id, book_id, unit_ids = await _seed_document_and_units(session)
+        document_id, book_id, unit_ids, source_provenance = await _seed_document_and_units(session)
         repository = BookRepository(session)
-        first = _make_revision(document_id, book_id, unit_ids)
+        first = _make_revision(document_id, book_id, unit_ids, source_provenance=source_provenance)
         saved_first = await repository.save_revision(first)
         assert not saved_first.is_current
         assert await repository.next_revision_number(document_id) == 2
@@ -1173,6 +1408,7 @@ async def test_staged_revisions_remain_append_only_until_run_publication(session
             document_id,
             book_id,
             unit_ids,
+            source_provenance=source_provenance,
             revision_number=99,
             fingerprint=first.revision_fingerprint,
         )
@@ -1195,12 +1431,15 @@ async def test_staged_revisions_remain_append_only_until_run_publication(session
         assert selected_first is not None and selected_first.id == first.id
         assert selected_first.is_current
 
+        second_provenance = await _stage_source_provenance(
+            session, _fixture_source_document(document_id)
+        )
         second = _make_revision(
             document_id,
             book_id,
             unit_ids,
+            source_provenance=second_provenance,
             revision_number=99,
-            fingerprint=_fingerprint("revision-2"),
         )
         saved_second = await repository.save_revision(second)
         assert not saved_second.is_current
@@ -1227,9 +1466,11 @@ async def test_staged_revisions_remain_append_only_until_run_publication(session
 async def test_no_book_publication_clears_legacy_current_marker_after_cas(session_factory) -> None:
     factory, _engine = session_factory
     async with factory() as session:
-        document_id, book_id, unit_ids = await _seed_document_and_units(session)
+        document_id, book_id, unit_ids, source_provenance = await _seed_document_and_units(session)
         repository = BookRepository(session)
-        revision = await repository.save_revision(_make_revision(document_id, book_id, unit_ids))
+        revision = await repository.save_revision(
+            _make_revision(document_id, book_id, unit_ids, source_provenance=source_provenance)
+        )
         await _publish_revision_for_test(session, revision)
         before_publication = await repository.find_revision_by_id(revision.id)
         assert before_publication is not None and before_publication.is_current
@@ -1256,8 +1497,10 @@ async def test_no_book_publication_clears_legacy_current_marker_after_cas(sessio
 async def test_save_revision_does_not_commit_and_caller_can_rollback(session_factory) -> None:
     factory, _engine = session_factory
     async with factory() as session:
-        document_id, book_id, unit_ids = await _seed_document_and_units(session)
-        revision = _make_revision(document_id, book_id, unit_ids)
+        document_id, book_id, unit_ids, source_provenance = await _seed_document_and_units(session)
+        revision = _make_revision(
+            document_id, book_id, unit_ids, source_provenance=source_provenance
+        )
         await BookRepository(session).save_revision(revision)
         assert session.in_transaction()
         await session.rollback()
@@ -1267,8 +1510,13 @@ async def test_save_revision_does_not_commit_and_caller_can_rollback(session_fac
         assert await BookRepository(session).find_revision_by_id(revision.id) is None
 
 
-def _ready_revision(document_id: UUID, book_id: UUID, unit_ids: tuple[UUID, UUID]) -> BookRevision:
-    revision = _make_revision(document_id, book_id, unit_ids)
+def _ready_revision(
+    document_id: UUID,
+    book_id: UUID,
+    unit_ids: tuple[UUID, UUID],
+    source_provenance: BookSourceProvenance,
+) -> BookRevision:
+    revision = _make_revision(document_id, book_id, unit_ids, source_provenance=source_provenance)
     return revision.model_copy(
         update={
             "is_current": True,
@@ -1325,13 +1573,13 @@ async def test_non_ready_revision_is_persisted_without_agent_enqueue(
     monkeypatch.setattr(AgentProcessRepository, "create_entry", enqueue)
     monkeypatch.setattr(PipelineRunRecorder, "record_book_event", AsyncMock())
     async with factory() as session:
-        document_id, book_id, unit_ids = await _seed_document_and_units(session)
+        document_id, book_id, unit_ids, source_provenance = await _seed_document_and_units(session)
         if plan_kind == "missing":
             plan = None
         else:
             plan = StudyPlan(lessons=[Lesson(unit_id=unit_ids[0], title="Only one unit")])
             await StudyPlanRepository(session).save_plan(plan, document_id)
-        revision = _ready_revision(document_id, book_id, unit_ids)
+        revision = _ready_revision(document_id, book_id, unit_ids, source_provenance)
         saved = await validate_and_record_book_study_plan(
             session,
             revision,
@@ -1368,7 +1616,7 @@ async def test_study_plan_change_persists_a_new_assessment_without_new_book_revi
     monkeypatch.setattr(PipelineRunRecorder, "record_book_event", AsyncMock())
 
     async with factory() as session:
-        document_id, book_id, unit_ids = await _seed_document_and_units(session)
+        document_id, book_id, unit_ids, source_provenance = await _seed_document_and_units(session)
         plan = StudyPlan(
             lessons=[
                 Lesson(unit_id=unit_id, title=f"Plan unit {index}")
@@ -1376,7 +1624,7 @@ async def test_study_plan_change_persists_a_new_assessment_without_new_book_revi
             ]
         )
         await StudyPlanRepository(session).save_plan(plan, document_id)
-        revision = _ready_revision(document_id, book_id, unit_ids)
+        revision = _ready_revision(document_id, book_id, unit_ids, source_provenance)
         process_id = uuid4()
         first = await validate_and_record_book_study_plan(
             session,
@@ -1466,7 +1714,7 @@ async def _stage_candidate_run(
         "source_type": None,
         "title": revision.root.title,
         "metadata": metadata_json,
-        "nodes": None,
+        "nodes": [],
     }
     snapshot_digest = hashlib.sha256(
         json.dumps(
@@ -1511,10 +1759,10 @@ async def test_same_revision_and_plan_are_run_scoped_and_stale_ready_run_is_reje
     factory, _engine = session_factory
     monkeypatch.setattr(PipelineRunRecorder, "record_book_event", AsyncMock())
     async with factory() as session:
-        document_id, book_id, unit_ids = await _seed_document_and_units(session)
+        document_id, book_id, unit_ids, source_provenance = await _seed_document_and_units(session)
         plan = StudyPlan(lessons=[Lesson(unit_id=unit_id) for unit_id in unit_ids])
         await StudyPlanRepository(session).save_plan(plan, document_id)
-        revision = _ready_revision(document_id, book_id, unit_ids)
+        revision = _ready_revision(document_id, book_id, unit_ids, source_provenance)
         pagewise_artifacts = ["source_snapshot", "learning_units", "study_plan"]
         winner = await _stage_candidate_run(
             session,
@@ -1598,10 +1846,10 @@ async def test_readiness_rejects_snapshot_digest_mismatch(
     factory, _engine = session_factory
     monkeypatch.setattr(PipelineRunRecorder, "record_book_event", AsyncMock())
     async with factory() as session:
-        document_id, book_id, unit_ids = await _seed_document_and_units(session)
+        document_id, book_id, unit_ids, source_provenance = await _seed_document_and_units(session)
         plan = StudyPlan(lessons=[Lesson(unit_id=unit_id) for unit_id in unit_ids])
         await StudyPlanRepository(session).save_plan(plan, document_id)
-        revision = _ready_revision(document_id, book_id, unit_ids)
+        revision = _ready_revision(document_id, book_id, unit_ids, source_provenance)
         run = await _stage_candidate_run(session, revision, plan)
         artifact = await session.scalar(
             select(DocumentProcessingRunArtifactRow).where(
@@ -1646,10 +1894,10 @@ async def test_complete_blocked_candidate_publishes_without_agent_enqueue(
     factory, _engine = session_factory
     monkeypatch.setattr(PipelineRunRecorder, "record_book_event", AsyncMock())
     async with factory() as session:
-        document_id, book_id, unit_ids = await _seed_document_and_units(session)
+        document_id, book_id, unit_ids, source_provenance = await _seed_document_and_units(session)
         plan = StudyPlan(lessons=[Lesson(unit_id=unit_ids[0])])
         await StudyPlanRepository(session).save_plan(plan, document_id)
-        revision = _ready_revision(document_id, book_id, unit_ids)
+        revision = _ready_revision(document_id, book_id, unit_ids, source_provenance)
         run = await _stage_candidate_run(session, revision, plan)
 
         assessment = await validate_and_record_book_study_plan(
@@ -1684,10 +1932,10 @@ async def test_incomplete_candidate_does_not_replace_current_run_or_enqueue(
     factory, _engine = session_factory
     monkeypatch.setattr(PipelineRunRecorder, "record_book_event", AsyncMock())
     async with factory() as session:
-        document_id, book_id, unit_ids = await _seed_document_and_units(session)
+        document_id, book_id, unit_ids, source_provenance = await _seed_document_and_units(session)
         plan = StudyPlan(lessons=[Lesson(unit_id=unit_id) for unit_id in unit_ids])
         await StudyPlanRepository(session).save_plan(plan, document_id)
-        revision = _ready_revision(document_id, book_id, unit_ids)
+        revision = _ready_revision(document_id, book_id, unit_ids, source_provenance)
         current_run = await _stage_candidate_run(session, revision, plan)
         await validate_and_record_book_study_plan(
             session,

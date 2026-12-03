@@ -30,11 +30,32 @@ async def _seed_revisioned_book(session: AsyncSession) -> dict[str, str]:
     from learning_platform.infrastructure.persistence.repositories.processing_run import (
         ProcessingRunRepository,
     )
+    from learning_platform.models.source_snapshot import canonical_source_snapshot_digest
 
     document_id = uuid.uuid4()
     document = CanonicalDocumentRow(id=document_id, source="uploads/test.pdf", title="Doc")
     session.add(document)
     await session.flush()
+
+    run_repository = ProcessingRunRepository(session)
+    run = await run_repository.create_run(document_id)
+    snapshot_digest = canonical_source_snapshot_digest(
+        source=document.source,
+        source_type=None,
+        title=document.title,
+        metadata={},
+        nodes=[],
+    )
+    snapshot = await run_repository.create_source_snapshot(
+        run.id,
+        source=document.source,
+        source_type=None,
+        title=document.title,
+        source_digest=snapshot_digest,
+        metadata_json={},
+        nodes_json=[],
+        source_archive_id="archive-1",
+    )
 
     book = BookRow(id=uuid.uuid4(), document_id=document_id, title="Doc")
     session.add(book)
@@ -44,6 +65,11 @@ async def _seed_revisioned_book(session: AsyncSession) -> dict[str, str]:
     revision = BookRevisionRow(
         id=uuid.uuid4(),
         book_id=book.id,
+        source_document_id=document_id,
+        processing_run_id=run.id,
+        source_snapshot_id=snapshot.id,
+        source_snapshot_digest=snapshot_digest,
+        source_provenance_version=1,
         revision_number=1,
         revision_fingerprint="a" * 64,
         source_digest="b" * 64,

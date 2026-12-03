@@ -79,7 +79,7 @@ def main() -> None:
         type=Path,
         default=Path("alembic.lp/versions"),
     )
-    parser.add_argument("--expected-head", default="lp014")
+    parser.add_argument("--expected-head", default="lp015")
     args = parser.parse_args()
     head = validate_chain(args.directory, args.expected_head)
     print(f"lp_migration_chain=valid head={head}")
