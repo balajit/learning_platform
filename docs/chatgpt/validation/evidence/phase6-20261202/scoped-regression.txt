@@ -1,0 +1,25 @@
+........................................................................ [ 17%]
+........................................................................ [ 34%]
+........................................................................ [ 52%]
+..............................................s......................... [ 69%]
+........................................................................ [ 87%]
+.....................................................                    [100%]
+=============================== warnings summary ===============================
+src/learning_platform/agentic_ops/mcp_server/__init__.py:12
+  /Users/rthumm200/workspace/apps/master-it-base/spcl/learning_platform/src/learning_platform/agentic_ops/mcp_server/__init__.py:12: UserWarning: FastMCP import failed (cannot import name 'request_ctx' from 'mcp.server.lowlevel.server' (/Users/rthumm200/workspace/apps/master-it-base/spcl/learning_platform/.venv/lib/python3.13/site-packages/mcp/server/lowlevel/server.py)), falling back to mcp.server.MCPServer
+    from learning_platform.agentic_ops.mcp_server.reporting_server import (
+
+tests/unit/test_pipeline_document.py::test_segment_groups_lines_and_bullets
+tests/unit/test_pipeline_document.py::test_segment_groups_lines_and_bullets
+  <frozen importlib._bootstrap>:488: DeprecationWarning: builtin type SwigPyPacked has no __module__ attribute
+
+tests/unit/test_pipeline_document.py::test_segment_groups_lines_and_bullets
+tests/unit/test_pipeline_document.py::test_segment_groups_lines_and_bullets
+  <frozen importlib._bootstrap>:488: DeprecationWarning: builtin type SwigPyObject has no __module__ attribute
+
+tests/unit/test_pipeline_document.py::test_segment_groups_lines_and_bullets
+  <frozen importlib._bootstrap>:488: DeprecationWarning: builtin type swigvarlink has no __module__ attribute
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+412 passed, 1 skipped, 1 deselected, 6 warnings in 15.14s
+<sys>:0: DeprecationWarning: builtin type swigvarlink has no __module__ attribute

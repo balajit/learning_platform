@@ -1,0 +1,17 @@
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+INFO  [alembic.runtime.migration] Running upgrade  -> lp001, Baseline: all LP tables (squashed)
+INFO  [alembic.runtime.migration] Running upgrade lp001 -> lp002, Add query-path indexes on agent output tables; widen pipeline log output.
+INFO  [alembic.runtime.migration] Running upgrade lp002 -> lp003, Targeted reprocessing request columns on lp_document_process.
+INFO  [alembic.runtime.migration] Running upgrade lp003 -> lp004, Pipeline2 unit/page tracking tables.
+INFO  [alembic.runtime.migration] Running upgrade lp004 -> lp005, Pipeline2 unit concepts/bookmark columns.
+INFO  [alembic.runtime.migration] Running upgrade lp005 -> lp006, Process-level agent opt-in flag.
+INFO  [alembic.runtime.migration] Running upgrade lp006 -> lp007, Practice questions: 4 types (MCQ, fill-in-blank, short answer, essay).
+INFO  [alembic.runtime.migration] Running upgrade lp007 -> lp008, Enforce one current Study Plan per document.
+INFO  [alembic.runtime.migration] Running upgrade lp008 -> lp009, Persist Book/Study Plan integrity and readiness results.
+INFO  [alembic.runtime.migration] Running upgrade lp009 -> lp010, Add revisioned canonical Book persistence.
+INFO  [alembic.runtime.migration] Running upgrade lp010 -> lp011, Persist an optional resolved structure key on Book candidates.
+INFO  [alembic.runtime.migration] Running upgrade lp011 -> lp012, Persist immutable StudyPlan versions and Book readiness assessments.
+INFO  [alembic.runtime.migration] Running upgrade lp012 -> lp013, Add durable processing runs and append-only artifact provenance.
+INFO  [alembic.runtime.migration] Running upgrade lp013 -> lp014, Persist immutable, run-pinned semantic relationships on Book revisions.
+INFO  [alembic.runtime.migration] Running upgrade lp014 -> lp015, Bind Book revisions and semantic edges to their exact source snapshot/run.

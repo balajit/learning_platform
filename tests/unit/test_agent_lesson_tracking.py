@@ -2,18 +2,34 @@
 
 from __future__ import annotations
 
+import asyncio
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
 import pytest
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from learning_platform.infrastructure.persistence.models.agent_process import AgentProcessRow
 from learning_platform.models.book import LearningReadinessStatus
 
 
-def _set_execution_scope(
-    session, process_id, revision_id, run_id=None, document_id=None
-) -> None:
+@pytest.fixture
+async def agent_session_factory(tmp_path):
+    from learning_platform.infrastructure.persistence.models import Base
+
+    engine = create_async_engine(
+        f"sqlite+aiosqlite:///{tmp_path / 'agent-process.db'}",
+        connect_args={"timeout": 10},
+    )
+    async with engine.begin() as connection:
+        await connection.run_sync(Base.metadata.create_all)
+    factory = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+    yield factory
+    await engine.dispose()
+
+
+def _set_execution_scope(session, process_id, revision_id, run_id=None, document_id=None) -> None:
     session.info = {
         "learning_platform.agent_execution_scope": {
             "agent_process_id": process_id,
@@ -251,6 +267,84 @@ class TestAgentProcessRepository:
         assert row.status == "pending"
         session.flush.assert_not_called()
 
+    @pytest.mark.asyncio
+    async def test_concurrent_workers_claim_one_pending_job_once(
+        self, agent_session_factory
+    ) -> None:
+        from learning_platform.infrastructure.persistence.repositories.agent_process import (
+            AgentProcessRepository,
+        )
+
+        row = AgentProcessRow(
+            document_id=uuid4(),
+            book_revision_id=uuid4(),
+            study_plan_version_id=uuid4(),
+            readiness_assessment_id=uuid4(),
+            processing_run_id=uuid4(),
+            status="pending",
+        )
+        async with agent_session_factory() as session:
+            session.add(row)
+            await session.commit()
+            row_id = row.id
+
+        claim_barrier = asyncio.Barrier(2)
+
+        async def claim_as_worker() -> bool:
+            async with agent_session_factory() as session:
+                candidate = await session.get(AgentProcessRow, row_id)
+                assert candidate is not None and candidate.status == "pending"
+                await claim_barrier.wait()
+                claimed = await AgentProcessRepository(session).claim_pending(candidate)
+                await session.commit()
+                return claimed
+
+        claim_results = await asyncio.gather(claim_as_worker(), claim_as_worker())
+        assert sorted(claim_results) == [False, True]
+
+        async with agent_session_factory() as session:
+            claimed_row = await session.get(AgentProcessRow, row_id)
+            assert claimed_row is not None and claimed_row.status == "processing"
+
+    @pytest.mark.asyncio
+    async def test_duplicate_delivery_reuses_same_readiness_job(
+        self, agent_session_factory
+    ) -> None:
+        from learning_platform.infrastructure.persistence.repositories.agent_process import (
+            AgentProcessRepository,
+        )
+
+        document_id, run_id, revision_id, plan_id, assessment_id = (uuid4() for _ in range(5))
+        revision = MagicMock(id=revision_id)
+        assessment = MagicMock(
+            id=assessment_id,
+            processing_run_id=run_id,
+            study_plan_version_id=plan_id,
+        )
+        async with agent_session_factory() as session:
+            repository = AgentProcessRepository(session)
+            repository.require_ready_current_assessment = AsyncMock(
+                return_value=(revision, assessment)
+            )
+            first = await repository.create_entry(
+                document_id,
+                processing_run_id=run_id,
+                book_revision_id=revision_id,
+                study_plan_version_id=plan_id,
+                readiness_assessment_id=assessment_id,
+            )
+            duplicate = await repository.create_entry(
+                document_id,
+                processing_run_id=run_id,
+                book_revision_id=revision_id,
+                study_plan_version_id=plan_id,
+                readiness_assessment_id=assessment_id,
+            )
+            row_count = await session.scalar(select(func.count()).select_from(AgentProcessRow))
+
+        assert duplicate.id == first.id
+        assert row_count == 1
+
 
 class TestAgentLessonProgressRepository:
     @pytest.mark.asyncio
@@ -418,9 +512,10 @@ class TestAgentLessonCompletionRepository:
         assert row.book_revision_id == revision_id
         assert row.book_structure_node_key == "book/section-1"
         assert row.agent_process_id == process_id
-        assert row.processing_run_id == session.info[
-            "learning_platform.agent_execution_scope"
-        ]["processing_run_id"]
+        assert (
+            row.processing_run_id
+            == session.info["learning_platform.agent_execution_scope"]["processing_run_id"]
+        )
         session.flush.assert_awaited_once()
 
     @pytest.mark.asyncio

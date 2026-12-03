@@ -1,0 +1,17 @@
+F                                                                        [100%]
+=================================== FAILURES ===================================
+___ test_fingerprint_and_logical_keys_are_deterministic_for_same_bound_input ___
+tests/unit/test_book_assembler_boundaries.py:1348: in test_fingerprint_and_logical_keys_are_deterministic_for_same_bound_input
+    first = BookAssembler().assemble(
+src/learning_platform/stages/book_assembler/assembler.py:249: in assemble
+    raise ValueError(
+E   ValueError: non-empty Book assembly configuration is unsupported for persisted replay
+=============================== warnings summary ===============================
+src/learning_platform/agentic_ops/mcp_server/__init__.py:12
+  /Users/rthumm200/workspace/apps/master-it-base/spcl/learning_platform/src/learning_platform/agentic_ops/mcp_server/__init__.py:12: UserWarning: FastMCP import failed (cannot import name 'request_ctx' from 'mcp.server.lowlevel.server' (/Users/rthumm200/workspace/apps/master-it-base/spcl/learning_platform/.venv/lib/python3.13/site-packages/mcp/server/lowlevel/server.py)), falling back to mcp.server.MCPServer
+    from learning_platform.agentic_ops.mcp_server.reporting_server import (
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/unit/test_book_assembler_boundaries.py::test_fingerprint_and_logical_keys_are_deterministic_for_same_bound_input
+1 failed, 1 warning in 0.32s

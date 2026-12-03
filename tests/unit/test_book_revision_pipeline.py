@@ -36,6 +36,7 @@ from learning_platform.infrastructure.persistence.repositories.processing_run im
 )
 from learning_platform.infrastructure.persistence.repositories.sequence import StudyPlanRepository
 from learning_platform.models.book import (
+    EMPTY_BOOK_ASSEMBLY_CONFIGURATION_DIGEST,
     BookLearningUnitMapping,
     BookRevision,
     BookRevisionManifest,
@@ -134,7 +135,7 @@ def _revision(*, order_only: bool = False) -> tuple[BookRevision, LearningUnit, 
             mapping_version="1",
             normalization_version="1",
             content_transformation_version="1",
-            configuration_digest=_digest("config"),
+            configuration_digest=EMPTY_BOOK_ASSEMBLY_CONFIGURATION_DIGEST,
             revision_fingerprint=fingerprint,
             learning_unit_mapping_digest=_digest("mapping"),
             learning_unit_mapping_inventory=[],
@@ -272,6 +273,152 @@ async def test_blocked_or_unavailable_revision_is_retained_without_enqueue(
     assert saved.readiness.learning_readiness.value == expected_status
     assert saved.legacy_non_authorizing
     assert not saved.authorization_eligible
+    AgentProcessRepository.create_entry.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_ready_validation_only_persists_assessment_without_agent_enqueue(
+    monkeypatch,
+) -> None:
+    from learning_platform.infrastructure.persistence.models.processing_run import (
+        CanonicalSourceSnapshotRow,
+        DocumentProcessingRunRow,
+    )
+    from learning_platform.models.book import LearningReadinessStatus
+    from learning_platform.models.source_snapshot import canonical_source_snapshot_digest
+
+    revision, unit, plan = _revision()
+    processing_run_id = uuid4()
+    snapshot_id = uuid4()
+    raw_source_digest = _digest("validation-only-source")
+    metadata = {
+        "extraction": {
+            "archive_id": "validation-only-archive",
+            "source_sha256": raw_source_digest,
+        }
+    }
+    document = CanonicalDocument(
+        id=revision.manifest.source_document_id,
+        source="synthetic",
+        title="Synthetic",
+        metadata=metadata,
+    )
+    metadata_json = document.metadata.model_dump(mode="json")
+    snapshot_digest = canonical_source_snapshot_digest(
+        source=document.source,
+        source_type=None,
+        title=document.title,
+        metadata=metadata_json,
+        nodes=[],
+    )
+    manifest = revision.manifest.model_copy(
+        update={
+            "source_provenance_version": 1,
+            "processing_run_id": processing_run_id,
+            "source_snapshot_id": snapshot_id,
+            "source_snapshot_digest": snapshot_digest,
+            "source_digest": raw_source_digest,
+            "source_archive_id": "validation-only-archive",
+        }
+    )
+    revision = revision.model_copy(update={"manifest": manifest})
+    snapshot = SimpleNamespace(
+        id=snapshot_id,
+        document_id=revision.manifest.source_document_id,
+        processing_run_id=processing_run_id,
+        source=document.source,
+        source_type=None,
+        title=document.title,
+        metadata_json=metadata_json,
+        nodes_json=[],
+        source_digest=snapshot_digest,
+        source_archive_id="validation-only-archive",
+    )
+    artifact = SimpleNamespace(
+        document_id=revision.manifest.source_document_id,
+        book_id=revision.book_id,
+        book_revision_id=revision.id,
+        study_plan_version_id=plan.id,
+        canonical_source_snapshot_id=snapshot_id,
+        processing_run_id=processing_run_id,
+    )
+    run = SimpleNamespace(
+        document_id=revision.manifest.source_document_id,
+        status="running",
+        detail_json={
+            "pipeline_complete": True,
+            "pipeline_stage_outcome": {
+                "status": "complete",
+                "units_completed": True,
+                "required_artifacts": ["source_snapshot", "learning_units"],
+                "artifact_outputs_persisted": ["source_snapshot", "learning_units"],
+            },
+        },
+    )
+    session = SimpleNamespace()
+
+    async def get_row(model, _row_id):
+        if model is DocumentProcessingRunRow:
+            return run
+        if model is CanonicalSourceSnapshotRow:
+            return snapshot
+        raise AssertionError(f"unexpected session.get model: {model}")
+
+    session.get = AsyncMock(side_effect=get_row)
+    book_repository = SimpleNamespace(
+        save_revision=AsyncMock(return_value=revision),
+        mark_current_revision_for_run=AsyncMock(),
+    )
+    assessment_repository = SimpleNamespace(
+        find_run_artifact=AsyncMock(return_value=artifact),
+        find_by_key=AsyncMock(return_value=None),
+        save_assessment=AsyncMock(side_effect=lambda assessment: assessment),
+        seal_candidate_artifact=AsyncMock(),
+        find_current_run_artifact=AsyncMock(return_value=artifact),
+    )
+    run_repository = SimpleNamespace(
+        find_run=AsyncMock(return_value=run),
+        transition_run=AsyncMock(),
+        publish_run=AsyncMock(return_value=True),
+        find_current_pointer=AsyncMock(
+            return_value=SimpleNamespace(processing_run_id=processing_run_id)
+        ),
+    )
+    monkeypatch.setattr(
+        "learning_platform.infrastructure.persistence.repositories.book.BookRepository",
+        lambda _session: book_repository,
+    )
+    monkeypatch.setattr(
+        "learning_platform.infrastructure.persistence.repositories.book_readiness_assessment.BookReadinessAssessmentRepository",
+        lambda _session: assessment_repository,
+    )
+    monkeypatch.setattr(
+        "learning_platform.infrastructure.persistence.repositories.sequence.StudyPlanRepository",
+        lambda _session: SimpleNamespace(find_by_version=AsyncMock(return_value=plan)),
+    )
+    monkeypatch.setattr(
+        "learning_platform.infrastructure.persistence.repositories.processing_run.ProcessingRunRepository",
+        lambda _session: run_repository,
+    )
+    monkeypatch.setattr(AgentProcessRepository, "create_entry", AsyncMock())
+    monkeypatch.setattr(PipelineRunRecorder, "record_book_event", AsyncMock())
+
+    assessment = await validate_and_record_book_study_plan(
+        session,
+        revision,
+        [unit],
+        source_label="synthetic",
+        processing_run_id=processing_run_id,
+        enqueue_agent=False,
+    )
+
+    assert assessment.readiness.learning_readiness == LearningReadinessStatus.READY
+    assert assessment.authorization_eligible
+    assert assessment.processing_run_id == processing_run_id
+    assert assessment.book_revision_id == revision.id
+    book_repository.save_revision.assert_awaited_once_with(revision)
+    assessment_repository.save_assessment.assert_awaited_once()
+    assessment_repository.seal_candidate_artifact.assert_awaited_once()
     AgentProcessRepository.create_entry.assert_not_awaited()
 
 

@@ -1,6 +1,6 @@
 # Book Creation Validation Plan
 
-**Status:** Execution evidence captured for the authorized append-only reprocessing scope; overall B1–B6 qualification remains unclaimed
+**Status:** Phase 6 scoped evidence is recorded in §9.19: B1–B4 PASS, B5–B6 BLOCKED; overall B1–B6 qualification remains unclaimed
 **Date:** 2026-12-02
 **Related review:** `docs/chatgpt/reviews/book-creation-adversarial-review-20261202.md`
 **Related design:** `docs/chatgpt/designs/canonical-book-domain-and-assembly-architecture.md`
@@ -181,7 +181,7 @@ For each gate, record:
 - Explicit unsupported source/document classes.
 - Owner decision where acceptance is risk-based.
 
-A documentation-only capture is not qualification. All gates in this plan are currently `NOT_RUN`.
+At the original plan baseline, a documentation-only capture was not qualification and all gates were `NOT_RUN`. The current independently reconciled Phase 6 gate statuses and evidence are recorded in §9.19.
 
 ## 8. Validation execution history — baseline 2026-12-01 and append-only checkpoint 2026-12-02
 
@@ -677,3 +677,70 @@ Guarded `.venv/bin/alembic -c alembic.lp.ini current` returned exit 0 at `lp014`
 **A57ECA2 finding dispositions:** A57ECA2-01 RESOLVED without schema change by rejecting non-empty effective configuration and verifying the canonical empty digest on save/hydration. A57ECA2-02 RESOLVED by comparing complete canonical semantic output, recovering and verifying mapping inventory from exact run artifacts, and the negative title-mutation regression. A57ECA2-03 RESOLVED by the successful all-changed-file Ruff commands above. The default suite was not rerun; its historical non-green qualification remains unchanged.
 
 **Disposition:** All 10 Phase 5 inventory criteria (P5-00 through P5-09) and A57ECA2-01 through -03 are VERIFIED/RESOLVED within the stated scope. No schema change, migration, production/shared database operation, or external student-data integration was performed. Owner boundaries and the per-Book memory limitation remain unchanged. Phase 5 is COMPLETE within its authorized scope; overall B1–B6 qualification is not claimed.
+
+### 9.19 Phase 6 adversarial validation and qualification — PARTIAL
+
+**Authorization and tested revision:** Phase 6 was owner-authorized on 2026-12-02, starting with Phase 6 rather than rerunning Phase 0. The execution was performed on `feat/book-redesign` at committed HEAD `194be2db1acdb329d65f0ee81e6c951bbfde90df`; the Phase 6 changes remain uncommitted and unpushed. Environment: macOS, Python 3.13.15, pytest 9.1.1, SQLite in-memory/file-backed tests, and the dedicated Docker PostgreSQL test target described below. No production/shared database, reset, cleanup, deployment, student-owned data, commit, or push was used. A later explicit owner authorization allowed applying LP001–LP015 to `book_redesign_agent_test` solely to enable a guarded server test; no P6-specific lease/index schema was added.
+
+**Fixture identity and oracle inventory:** The fixed source identity for each fixture is `fixture://book-qualification/<fixture-id>`; source-node UUIDs use the fixed UUIDv5 namespace in `tests/unit/test_book_qualification_fixtures.py`. The table records the expected canonical source snapshot SHA-256 and readiness oracle. The fixture module asserts source inventory, dispositions, semantic hierarchy/order, content types/assets, mappings, readiness, and repeat-assembly digest for each row.
+
+| Fixture | Source identity suffix | Expected source digest (SHA-256) | Readiness |
+|---|---|---|---|
+| Q6-F01 | Q6-F01 | `3ba01dc7fa74ed8e08fd822e5b54a4915f58afb32b92aeb8484e1307c1325a90` | READY |
+| Q6-F02 | Q6-F02 | `44bb519364ccaeb4c4543b1dc20d6f14d7e9b689f3291f498060bd0080c3ee7b` | READY |
+| Q6-F03 | Q6-F03 | `403e375af81734cc7afc17c09d6c5aea9c4e355496bc572d235bf837ddf6f5a1` | BLOCKED |
+| Q6-F04 | Q6-F04 | `036100e31da7b995208078a62fcb687d918fdbda33ec7c8a3c955628307e9e88` | READY |
+| Q6-F05 | Q6-F05 | `ecd7036fee5e48fb2a74443b35157343b55e7df74bbeeabe555802c9af047543` | READY |
+| Q6-F06 | Q6-F06 | `d1b05c4c05311bb4dde7c3f5ac5fbdd21c1a3362c002b68ccc934039726ddacc` | READY |
+| Q6-F07 | Q6-F07 | `4d1b1b1f85c2b36580c148e050528d56df514586e0dbfe1198b33836292d7c19` | READY |
+| Q6-F08 | Q6-F08 | `e9600a4d3a9167dbf3fbe1de528a8033f742a60d6b810e842551af6b63ce6c21` | READY |
+| Q6-F09 | Q6-F09 | `e7217535f88cd61aabc319c9286fa56f41c084926673ce7abf09f3afe7daa63e` | READY |
+| Q6-F10 | Q6-F10 | `37a2053b677ce1a768b37d408c40c33520f6b49c3bc6be934b075ab2a18f9e5c` | READY |
+| Q6-F11 | Q6-F11 | `052f6bec5cda0ad64342854d4c61ea54dc6445569b15df7e8e6ddd57c2a8c3e2` | READY |
+| Q6-F12 | Q6-F12 | `4809e5075b9def70d27afe539ea406ff67a4d17f2bd1e063668d6e9fb41c04bf` | READY |
+| Q6-F13 | Q6-F13 | `be8b53610bce92355d8bcda25236ef9ec19263dd5da7b0a78403bae0fd02824b` | BLOCKED |
+| Q6-F14 | Q6-F14 | `431b7d91f6e7c2b54c1a7463ffa04e98fd4d9f2f69cebeab834b270294a877b5` | BLOCKED |
+| Q6-F15 | Q6-F15 | `60c57da726e334650650261e640a0d2ec6805de685f93baf710eba24f9b4252e` | BLOCKED |
+
+F07 models a one-node LearningUnit with explicit Chapter/TOC evidence and is READY; a paragraph-only one-node source without structural evidence remains blocked. F11 uses same-level TOC entries with non-conflicting heading evidence; the oracle fixes the hierarchy rather than changing assembler behavior. F13, F14, and F15 intentionally remain blocked for corrupt/missing required assets, ambiguous overlap, and partially unresolved ownership respectively.
+
+**Fixture and persistence/hydration qualification:** `uv run --offline --no-sync pytest -q --tb=short tests/unit/test_book_qualification_fixtures.py` — **30 passed, 1 warning in 2.75s**, exit 0. Fifteen golden-oracle tests and fifteen normalized SQLite persistence/hydration tests passed. Each hydrated revision matched the complete model projection after normalizing unordered persisted collections and matched the canonical semantic-output digest; source-provenance identity/digests were verified by the repository. Fixture module SHA-256: `c164e90b98e04401149e289b120784f77f8e5eb0880aaf93a18964f40d95870f`.
+
+**Worker, readiness, and scoped regression qualification:** `uv run --offline --no-sync pytest -q --tb=short tests/unit/test_book_qualification_fixtures.py tests/unit/test_book_revision_pipeline.py tests/unit/test_agent_lesson_tracking.py` — **59 passed, 1 warning in 3.95s**, exit 0. This includes the two-independent-SQLite-session atomic claim race, duplicate exact-tuple delivery, blocked/unavailable no-enqueue cases, and `test_ready_validation_only_persists_assessment_without_agent_enqueue` for a READY exact-run assessment. `uv run --offline --no-sync pytest -q --tb=short tests/unit/test_book*.py tests/unit/test_agent_lesson_tracking.py tests/unit/test_agent_pipeline.py tests/unit/test_pipeline_document.py tests/unit/test_reviewer_agent.py tests/unit/test_reviewer_render_service.py -k 'not test_fingerprint_and_logical_keys_are_deterministic_for_same_bound_input and not live_ocr'` — **412 passed, 1 skipped, 1 deselected, 6 warnings in 15.14s**, exit 0. The explicitly deselected test is recorded as a residual below; the live OCR case is not enabled by this offline command.
+
+**PostgreSQL target setup and qualification:** Following explicit owner approval, the Docker container `learning-platform-postgres-test` was used only for database `book_redesign_agent_test`. Read-only preflight confirmed that exact database, two pre-existing non-LP tables (`sections`, `users`), and no LP version table; no reset or cleanup was attempted. The command `env ENVIRONMENT=test DATABASE_URL=<redacted URL targeting book_redesign_agent_test> uv run --offline --no-sync alembic -c alembic.lp.ini upgrade head` succeeded from an unversioned LP schema through `lp015`. LP migrations are LP-prefixed and the existing `sections`/`users` tables were not targeted. Post-migration read-only verification returned `current_database=book_redesign_agent_test`, `lp015`, `sections=0`, and `users=0`.
+
+The original `tests/server/test_processing_run_concurrency.py` fixture called `Base.metadata.create_all()` and then dropped all mapped tables during teardown, which was incompatible with the no-reset/no-cleanup boundary. It was changed to perform read-only checks for the exact database and `lp015`, and to dispose the engine without creating or dropping tables. `env ENVIRONMENT=test DATABASE_URL=<redacted URL targeting book_redesign_agent_test> uv run --offline --no-sync pytest -o addopts= -m server -q tests/server/test_processing_run_concurrency.py` — **1 passed in 0.37s**, exit 0. This tests same-document ProcessingRun publication CAS (one winner, one superseded run), not AgentProcess claim concurrency. The test's synthetic document, two runs, and two snapshots were intentionally retained; post-test counts are `lp_documents=1`, `lp_document_processing_run=2`, and `lp_canonical_source_snapshot=2`. The agent-job claim race remains proven only by the two-session SQLite test. The destructive `tests/server/test_poller_db_state.py` suite was not run because it deletes rows and drops all mapped tables.
+
+**API/renderer/consumer qualification:** `uv run --offline --no-sync pytest -q --tb=short tests/unit/test_api.py::TestDocumentProcess::test_agents_only_without_book_returns_404 tests/unit/test_api.py::TestDocumentProcess::test_agents_only_enqueues_exact_current_revision tests/unit/test_api.py::TestDocumentProcess::test_agents_only_rejects_non_ready_current_revision tests/unit/test_reviewer_agent.py tests/unit/test_reviewer_render_service.py` — **21 passed, 6 warnings in 5.64s**, exit 0. The source callsite audit covered Book readiness enqueue, explicit agents-only API enqueue, AgentProcessRepository, AgentProcessPoller, and AgentPipeline; no external consumer was audited.
+
+**Performance/query-count evidence:** `uv run --offline --no-sync pytest -q -s --tb=short tests/unit/test_book_revision_repository.py::test_save_revision_bounds_pending_rows_for_synthetic_per_book_scale tests/unit/test_book_revision_repository.py::test_save_and_reload_revision_preserves_normalized_payloads_and_lineage` — **2 passed, 1 warning in 0.84s**, exit 0. Synthetic per-Book persistence wrote 519 content and 519 structure rows with at most 250 pending ORM rows; that execution measured 0.2406s and 1,691,351 traced Python bytes. The normalized single-revision hydration test asserts 14 SELECTs. This is a local SQLite synthetic baseline, not a production capacity claim; broader fixture/resource scaling and memory sweep remain outstanding.
+
+**Static checks:** `uv run --offline --no-sync ruff check tests/unit/test_book_qualification_fixtures.py tests/unit/test_book_revision_pipeline.py tests/unit/test_agent_lesson_tracking.py tests/server/test_processing_run_concurrency.py` and the matching `ruff format --check` command both passed, exit 0. No repository-wide lint claim is made.
+
+**Recovered execution failures:** The first `uv run --offline --no-sync pytest -vv --tb=long tests/unit/test_book_qualification_fixtures.py -k 'Q6-F05 or Q6-F07'` found stale F05/F07 oracles after fixture inputs were strengthened; the source digest/inventory and expected values were reconciled, and the final full fixture run passed. The first normalized-persistence selection returned **4 failed, 11 passed** because unordered content/candidate collections were compared in incidental order; the test now normalizes those unordered collections and independently asserts the canonical semantic digest, after which all 15 persistence/hydration cases passed. The first READY validation-only test failed the source-snapshot provenance guard because the synthetic snapshot's `source_digest` field was populated with the raw-source digest instead of the canonical snapshot digest; the synthetic record was corrected and the exact test passed. An initial Ruff check found an import-order error, corrected before the final clean static check. One attempted test selector used the nonexistent suffix `same_boundary` and exited 4 during collection; the corrected selector `test_fingerprint_and_logical_keys_are_deterministic_for_same_bound_input` executed and exposed the separately recorded non-empty-configuration residual. These recovered failures were not counted as passing evidence until the final successful reruns above.
+
+**PostgreSQL setup recovery:** The first read-only probe `docker exec learning-platform-postgres-test sh -c 'psql -U "$POSTGRES_USER" -d book_redesign_agent_test -Atc "SELECT current_database(), current_user; SELECT version_num FROM alembic_version_lp;"'` confirmed the database identity and exited 1 because `alembic_version_lp` did not yet exist; no write occurred. An initial catalog-list query passed literal `\u0027` tokens and exited 1 with a SQL syntax error; corrected read-only catalog queries showed only `sections` and `users` in `public`. After the explicit migration approval, LP001–LP015 completed successfully. The first `ruff format --check tests/server/test_processing_run_concurrency.py` reported that the fixture needed formatting; `ruff format` was applied, then Ruff check and format-check passed. The PostgreSQL server test was run before this formatting-only change; the test logic and assertions were unchanged by formatting.
+
+**Known regression residual and recovery:** `uv run --offline --no-sync pytest -q --tb=short tests/unit/test_book_assembler_boundaries.py::test_fingerprint_and_logical_keys_are_deterministic_for_same_bound_input` — **1 failed, 1 warning in 0.32s**, exit 1. The test stops at `BookAssembler.assemble()` because its input supplies non-empty configuration, which the current persisted-replay contract rejects. No product behavior or expected output was changed. The test was excluded from the scoped regression count above and remains OPEN for a separate decision on aligning the fixture to the supported empty configuration or authorizing a durable configuration contract.
+
+**Independent gate disposition:** B1 — Source fidelity: **PASS**; B2 — Structural correctness: **PASS**; B3 — Learning mapping: **PASS**; B4 — Persistence and revision: **PASS**; B5 — Operational readiness: **BLOCKED**; B6 — Educational usability: **BLOCKED**. B1–B4 are supported by the 15/15 exact fixture and normalized SQLite hydration corpus plus the linked worker/consumer evidence. The PostgreSQL same-document publication CAS passed but does not demonstrate PostgreSQL AgentProcess claim contention, lease/recovery, or one-active-job-per-revision. B5 cannot pass because P6-02 lease/recovery and P6-04 active-job-per-revision uniqueness remain unimplemented and separately gated; no process-local substitute was introduced. B6 requires owner-designated human educational review, which was not available. The broader fixture/resource-scale sweep is still outstanding. These independent statuses do not imply production readiness or overall qualification.
+
+**Raw evidence paths and SHA-256:**
+
+| Artifact | SHA-256 |
+|---|---|
+| `docs/chatgpt/validation/evidence/phase6-20261202/fixture-oracles-and-hydration.txt` | `59beb5d3a7713679b244926e26c8bae022213ac6dc1a8328aa36549af6927866` |
+| `docs/chatgpt/validation/evidence/phase6-20261202/fixture-worker-readiness.txt` | `d40f0acd573a6e3150237d583b87e42d30742ecf28e59898706a6e4d7f872200` |
+| `docs/chatgpt/validation/evidence/phase6-20261202/scoped-regression.txt` | `5f6ab8b0860e2be92fa12f9a5e0138daa705933fd6c2da5bf8da2cc7fff495c5` |
+| `docs/chatgpt/validation/evidence/phase6-20261202/api-consumer.txt` | `8896cdd8d1bf7db45973cd6132ab6decb313f79da92260b1bc4f2d8727ed389e` |
+| `docs/chatgpt/validation/evidence/phase6-20261202/persistence-scale-and-query-count.txt` | `5067be8d7e81e11987c2c9f8537119141caf841dc07eada94373726a549baba0` |
+| `docs/chatgpt/validation/evidence/phase6-20261202/static-checks.txt` | `c6486b51f483249343d4a4bdb91c41be31f0bdc28887b2f4cd4800e174f8bd6b` |
+| `docs/chatgpt/validation/evidence/phase6-20261202/known-regression-residual.txt` | `8e6f515cfcd72f638e4f0289a96f561531c48fb93544a3d8079052d3a94d99ed` |
+| `docs/chatgpt/validation/evidence/phase6-20261202/postgres-migration-upgrade.txt` | `921e715f9095a98ef3257c03af6e154c7f11eb5350f8c752929a2b74a8b46400` |
+| `docs/chatgpt/validation/evidence/phase6-20261202/postgres-migration-current.txt` | `e1ec9dde0c055d0cc8a0f8bfc12d8b365dc8df216d2a23c5b84e24effa4f2c55` |
+| `docs/chatgpt/validation/evidence/phase6-20261202/postgres-database-verification.txt` | `04e42713c2c8278ef139b6e481e599dfff451b0651680a6547b1a46863b8c853` |
+| `docs/chatgpt/validation/evidence/phase6-20261202/postgres-run-publication-concurrency.txt` | `b6533422d1630740f5655134f45127452989eca69913155ff0cdf6331ecfe21d` |
+| `docs/chatgpt/validation/evidence/phase6-20261202/postgres-static-checks.txt` | `ce04ce92b16073000b77c97a42c00b98b96305692d9d5ed4dcfa5a9ca9ea62d6` |
+
+**README and closure boundary:** The referenced `docs/chatgpt/implementation/chatgpt-readme-append-20261202.md` is absent from this checkout; README was left unchanged pending those instructions. Phase 6 remains **PARTIAL**: executable fixture, SQLite persistence/hydration, available worker, readiness, API, renderer, consumer, and guarded PostgreSQL run-publication CAS criteria are verified; P6-specific lease/recovery and active-job uniqueness, PostgreSQL AgentProcess claim contention, broader fixture scaling, human review, and the known configuration-test residual remain outstanding. No overall B1–B6 qualification or production-readiness claim is made.

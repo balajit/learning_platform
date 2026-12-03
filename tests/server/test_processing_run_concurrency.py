@@ -12,7 +12,6 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from learning_platform.config import get_settings
 from learning_platform.infrastructure.persistence.engine import create_engine
-from learning_platform.infrastructure.persistence.models import Base
 from learning_platform.infrastructure.persistence.models.document import CanonicalDocumentRow
 from learning_platform.infrastructure.persistence.models.processing_run import (
     DocumentCurrentRunRow,
@@ -35,13 +34,16 @@ async def session_factory():
             "book_redesign_agent_test database"
         )
     engine = create_engine(settings)
-    async with engine.begin() as connection:
-        await connection.run_sync(Base.metadata.create_all)
+    async with engine.connect() as connection:
+        current_database = await connection.scalar(text("SELECT current_database()"))
+        current_head = await connection.scalar(text("SELECT version_num FROM alembic_version_lp"))
+        if current_database != "book_redesign_agent_test" or current_head != "lp015":
+            raise RuntimeError(
+                "ProcessingRun concurrency qualification requires book_redesign_agent_test "
+                "at LP migration head lp015"
+            )
     factory = async_sessionmaker(engine, expire_on_commit=False)
     yield factory
-    async with engine.begin() as connection:
-        await connection.execute(text("DROP VIEW IF EXISTS v_document_health"))
-        await connection.run_sync(Base.metadata.drop_all)
     await engine.dispose()
 
 
@@ -80,9 +82,7 @@ async def test_concurrent_same_document_runs_have_one_cas_publication_winner(ses
 
     async def publish(run_id: UUID) -> bool:
         async with session_factory() as session:
-            published = await ProcessingRunRepository(session).publish_run(
-                document_id, run_id
-            )
+            published = await ProcessingRunRepository(session).publish_run(document_id, run_id)
             await session.commit()
             return published
 
@@ -95,9 +95,7 @@ async def test_concurrent_same_document_runs_have_one_cas_publication_winner(ses
         assert pointer.processing_run_id in run_ids
         runs = (
             await session.scalars(
-                select(DocumentProcessingRunRow).where(
-                    DocumentProcessingRunRow.id.in_(run_ids)
-                )
+                select(DocumentProcessingRunRow).where(DocumentProcessingRunRow.id.in_(run_ids))
             )
         ).all()
         states = {run.id: run.status for run in runs}
