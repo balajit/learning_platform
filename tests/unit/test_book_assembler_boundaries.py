@@ -1345,14 +1345,10 @@ def test_fingerprint_and_logical_keys_are_deterministic_for_same_bound_input() -
         source_sha256=source_sha256,
     )
 
-    first = BookAssembler().assemble(
-        [unit], document, configuration={"strict": True}, assembler_version="2"
-    )
-    second = BookAssembler().assemble(
-        [unit], document, configuration={"strict": True}, assembler_version="2"
-    )
+    first = BookAssembler().assemble([unit], document, configuration={}, assembler_version="2")
+    second = BookAssembler().assemble([unit], document, configuration={}, assembler_version="2")
     changed_revision = BookAssembler().assemble(
-        [unit], document, configuration={"strict": True}, assembler_version="3"
+        [unit], document, configuration={}, assembler_version="3"
     )
     equivalent_unit = unit.model_copy(
         update={
@@ -1361,11 +1357,11 @@ def test_fingerprint_and_logical_keys_are_deterministic_for_same_bound_input() -
         }
     )
     equivalent_revision = BookAssembler().assemble(
-        [equivalent_unit], document, configuration={"strict": True}, assembler_version="2"
+        [equivalent_unit], document, configuration={}, assembler_version="2"
     )
     changed_mapping_unit = unit.model_copy(update={"source_node_ids": [heading.id]})
     changed_mapping_revision = BookAssembler().assemble(
-        [changed_mapping_unit], document, configuration={"strict": True}, assembler_version="2"
+        [changed_mapping_unit], document, configuration={}, assembler_version="2"
     )
 
     assert first.revision_fingerprint == second.revision_fingerprint

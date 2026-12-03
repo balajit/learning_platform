@@ -551,9 +551,7 @@ class TestDocumentProcess:
                 book_revision_id=revision_id,
                 study_plan_version_id=plan_version_id,
                 authorization_eligible=True,
-                readiness=SimpleNamespace(
-                    learning_readiness=SimpleNamespace(value="ready")
-                ),
+                readiness=SimpleNamespace(learning_readiness=SimpleNamespace(value="ready")),
             )
         )
         active_lookup = AsyncMock(return_value=None)
@@ -611,6 +609,81 @@ class TestDocumentProcess:
             await engine.dispose()
 
     @pytest.mark.asyncio
+    async def test_agents_only_returns_conflict_for_existing_active_revision_job(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from fastapi import HTTPException
+
+        from learning_platform.api.routes.documents_write import _enqueue_agents_only
+        from learning_platform.infrastructure.persistence.repositories.agent_process import (
+            AgentProcessActiveConflictError,
+            AgentProcessRepository,
+        )
+        from learning_platform.infrastructure.persistence.repositories.book import BookRepository
+        from learning_platform.infrastructure.persistence.repositories.book_readiness_assessment import (
+            BookReadinessAssessmentRepository,
+        )
+        from learning_platform.infrastructure.persistence.repositories.document_process import (
+            DocumentProcessRepository,
+        )
+
+        revision_id, run_id, plan_id, assessment_id = (uuid4() for _ in range(4))
+        monkeypatch.setattr(
+            BookRepository,
+            "find_current_revision_by_document",
+            AsyncMock(return_value=SimpleNamespace(id=revision_id)),
+        )
+        monkeypatch.setattr(
+            BookReadinessAssessmentRepository,
+            "find_current_run_artifact",
+            AsyncMock(
+                return_value=SimpleNamespace(
+                    processing_run_id=run_id,
+                    book_revision_id=revision_id,
+                    study_plan_version_id=plan_id,
+                )
+            ),
+        )
+        monkeypatch.setattr(
+            BookReadinessAssessmentRepository,
+            "find_current_for_document",
+            AsyncMock(
+                return_value=SimpleNamespace(
+                    id=assessment_id,
+                    processing_run_id=run_id,
+                    book_revision_id=revision_id,
+                    study_plan_version_id=plan_id,
+                    authorization_eligible=True,
+                )
+            ),
+        )
+        monkeypatch.setattr(
+            DocumentProcessRepository,
+            "find_active_by_abs_path",
+            AsyncMock(return_value=None),
+        )
+        monkeypatch.setattr(
+            DocumentProcessRepository,
+            "find_latest_by_abs_path",
+            AsyncMock(return_value=None),
+        )
+        monkeypatch.setattr(
+            AgentProcessRepository,
+            "create_entry",
+            AsyncMock(
+                side_effect=AgentProcessActiveConflictError(
+                    "another readiness tuple is already active"
+                )
+            ),
+        )
+
+        with pytest.raises(HTTPException) as error:
+            await _enqueue_agents_only(object(), uuid4(), str(tmp_path / "test.pdf"))
+
+        assert error.value.status_code == 409
+        assert "already active" in error.value.detail
+
+    @pytest.mark.asyncio
     async def test_agents_only_rejects_non_ready_current_revision(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -649,9 +722,7 @@ class TestDocumentProcess:
                     book_revision_id=revision_id,
                     study_plan_version_id=plan_version_id,
                     authorization_eligible=False,
-                    readiness=SimpleNamespace(
-                        learning_readiness=SimpleNamespace(value="blocked")
-                    ),
+                    readiness=SimpleNamespace(learning_readiness=SimpleNamespace(value="blocked")),
                 )
             ),
         )

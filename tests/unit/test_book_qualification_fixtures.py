@@ -1822,13 +1822,26 @@ def _render_review_fixture(item: _FixtureInput) -> str:
 
 
 def build_phase6_human_review_packet() -> str:
-    """Render a source-aware packet without claiming human review or source fidelity."""
+    """Render a source-aware packet without conflating AI and human review."""
     sections = [
         "# Phase 6 Book Qualification — Human Review Packet",
         "",
-        "**Packet status:** Review not performed. **B6 remains BLOCKED.**",
+        "**Packet status:** GPT review of reviewer-guide routing and focus coverage performed; educational human review is deferred to platform testing. **B6 full-platform-behavior gate: PASS under owner-revised criteria (validation §9.22).** This status does not establish educational suitability or source fidelity.",
         "**Fixture baseline:** committed Phase 6 corpus at `b4683dd`; reviewer-guide update committed as `e93a2ab` (parent `64affe4`).",
         "**Purpose:** Give a designated educational reviewer a traceable source-to-generated-Book comparison. This packet does not certify source fidelity, educational usability, or readiness.",
+        "",
+        "## AI reviewer-guide assessment — performed",
+        "",
+        "Per owner confirmation recorded 2026-12-03, GPT reviewed the reviewer-guide quick-start and fixture-focus coverage:",
+        "",
+        "- The quick-start groups fixtures by review purpose; its first-pass route covers structure/continuity, pedagogical content/assets, and all four blocked uncertainty cases.",
+        "- Conditional follow-ups cover the remaining fixture archetypes.",
+        "- All 15 fixtures have distinct, concise review focuses.",
+        "- Detailed evidence and source/page/node references remain intact, and fixture-level human review records remain blank.",
+        "",
+        "This AI assessment is limited to reviewer-guide routing and coverage. It is not a designated educational human review of source fidelity or pedagogy, does not complete the fixture-level review records, and does not satisfy the revised B6 platform-behavior gate.",
+        "",
+        "**Owner disposition recorded 2026-12-03:** Defer the designated educational human review to platform testing. This is a separate future activity, not an acceptance criterion under the revised B6 gate; no human review has occurred and the fixture-level review records remain blank.",
         "",
         "## Critical evidence limitation",
         "",
@@ -1859,7 +1872,7 @@ def build_phase6_human_review_packet() -> str:
             "1. Confirm the reviewer designation, subject expertise, intended learner/curriculum context, and which original source or authored outline is actually available. Do not treat synthetic fixture content or automated oracles as author evidence.",
             "2. For each selected fixture, compare source-node/page/location evidence with generated structure and content; inspect navigation, LearningUnit mapping evidence, assets, readiness, and diagnostics. Use the fixture-specific focus at the start of its record as a prompt, not as a substitute for judgment.",
             "3. Write a learner-goal walkthrough and rationale in the durable record. Cite mismatches by source page, source label/UUID, and generated stable key; state educational impact, severity, assumptions, and disagreements. Preserve disagreements for owner disposition rather than editing the oracle.",
-            "4. Complete records only for work actually reviewed; leave unselected records blank. Use `unable to assess` where source or curriculum evidence is insufficient. An initial sample, oracle agreement, or packet completion alone does not establish B6; B6 remains BLOCKED until representative human review and owner disposition of blocking findings are complete.",
+            "4. Complete records only for work actually reviewed; leave unselected records blank. Use `unable to assess` where source or curriculum evidence is insufficient. An initial sample, oracle agreement, or packet completion alone does not establish B6; the final full-platform-behavior gate result is recorded in validation §9.22. Human review is deferred and is not part of the revised B6 gate.",
             "",
             "## Review dimensions",
             "",
@@ -1893,7 +1906,7 @@ def build_phase6_human_review_packet() -> str:
         [
             "## B6 gate rule",
             "",
-            "B6 remains BLOCKED until an owner-designated human reviewer completes representative content review and every blocking finding is resolved or explicitly dispositioned by the owner. An `unable to assess` verdict is valid review evidence but does not pass B6. Do not mark B6 PASS based solely on packet generation, fixture oracles, rendering, or synthetic content.",
+            "The current B6 status is PASS as recorded in validation §9.22. The gate passes only when all required Phase 6 platform test layers are executed against one exact candidate revision and pass, with failures resolved and skips, exclusions, and residuals explicitly reconciled or owner-accepted as defined in validation §9.21. This gate does not certify educational suitability or source fidelity. The deferred human review is a separate future activity, not a B6 acceptance criterion.",
             "",
         ]
     )
@@ -1912,6 +1925,39 @@ def test_phase6_human_review_packet_provenance_names_committed_guide_revision() 
 
     assert "reviewer-guide update committed as `e93a2ab` (parent `64affe4`)" in metadata
     assert "uncommitted working tree" not in metadata
+
+
+def test_phase6_packet_records_ai_guide_assessment_without_claiming_human_review() -> None:
+    packet = build_phase6_human_review_packet()
+    assessment = packet.split("## AI reviewer-guide assessment — performed", maxsplit=1)[1].split(
+        "## Critical evidence limitation", maxsplit=1
+    )[0]
+
+    assert "GPT reviewed the reviewer-guide quick-start and fixture-focus coverage" in assessment
+    assert "all four blocked uncertainty cases" in assessment
+    assert "Conditional follow-ups cover the remaining fixture archetypes" in assessment
+    assert "All 15 fixtures have distinct, concise review focuses" in assessment
+    assert "fixture-level human review records remain blank" in assessment
+    assert "not a designated educational human review" in assessment
+    assert "does not satisfy the revised B6 platform-behavior gate" in assessment
+    assert "Owner disposition recorded 2026-12-03" in packet
+    assert "Defer the designated educational human review to platform testing" in packet
+    assert (
+        "This is a separate future activity, not an acceptance criterion under the revised B6 gate; no human review has occurred"
+        in packet
+    )
+    assert "not an acceptance criterion under the revised B6 gate" in packet
+
+
+def test_phase6_packet_b6_gate_requires_full_platform_behavior_only() -> None:
+    packet = build_phase6_human_review_packet()
+    gate = packet.split("## B6 gate rule", maxsplit=1)[1]
+
+    assert "The current B6 status is PASS as recorded in validation §9.22" in gate
+    assert "all required Phase 6 platform test layers" in gate
+    assert "one exact candidate revision" in gate
+    assert "does not certify educational suitability or source fidelity" in gate
+    assert "not a B6 acceptance criterion" in gate
 
 
 def test_phase6_human_review_packet_index_lists_all_fixtures_and_blocked_cases() -> None:
@@ -1934,7 +1980,10 @@ def test_phase6_human_review_quick_start_prioritizes_cases_without_claiming_b6()
 
     assert "initial representative pass, not as a checklist that proves B6" in quick_start
     assert "leave unselected records blank" in quick_start
-    assert "B6 remains BLOCKED" in quick_start
+    assert (
+        "the final full-platform-behavior gate result is recorded in validation §9.22"
+        in quick_start
+    )
     for _group, fixture_ids in _REVIEW_FIRST_PASS_GROUPS:
         for fixture_id in fixture_ids:
             assert f"`{fixture_id}`" in quick_start

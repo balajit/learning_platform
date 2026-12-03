@@ -1,0 +1,25 @@
+snip: no filter for "env", passing through -- you can run "env" directly
+.                                                                        [100%]
+=============================== warnings summary ===============================
+src/learning_platform/agentic_ops/mcp_server/__init__.py:12
+  /Users/rthumm200/workspace/apps/master-it-base/spcl/learning_platform/src/learning_platform/agentic_ops/mcp_server/__init__.py:12: UserWarning: FastMCP import failed (cannot import name 'request_ctx' from 'mcp.server.lowlevel.server' (/Users/rthumm200/workspace/apps/master-it-base/spcl/learning_platform/.venv/lib/python3.13/site-packages/mcp/server/lowlevel/server.py)), falling back to mcp.server.MCPServer
+    from learning_platform.agentic_ops.mcp_server.reporting_server import (
+
+tests/unit/test_pipeline_document.py::test_live_torch_ocr_smoke
+tests/unit/test_pipeline_document.py::test_live_torch_ocr_smoke
+  <frozen importlib._bootstrap>:488: DeprecationWarning: builtin type SwigPyPacked has no __module__ attribute
+
+tests/unit/test_pipeline_document.py::test_live_torch_ocr_smoke
+tests/unit/test_pipeline_document.py::test_live_torch_ocr_smoke
+  <frozen importlib._bootstrap>:488: DeprecationWarning: builtin type SwigPyObject has no __module__ attribute
+
+tests/unit/test_pipeline_document.py::test_live_torch_ocr_smoke
+  <frozen importlib._bootstrap>:488: DeprecationWarning: builtin type swigvarlink has no __module__ attribute
+
+tests/unit/test_pipeline_document.py::test_live_torch_ocr_smoke
+  /Users/rthumm200/workspace/apps/master-it-base/spcl/learning_platform/.venv/lib/python3.13/site-packages/torch/nn/modules/conv.py:560: UserWarning: Using padding='same' with even kernel lengths and odd dilation may require a zero-padded copy of the input be created (Triggered internally at /Users/runner/work/pytorch/pytorch/aten/src/ATen/native/Convolution.cpp:1102.)
+    return F.conv2d(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+1 passed, 7 warnings in 3.57s
+<sys>:0: DeprecationWarning: builtin type swigvarlink has no __module__ attribute

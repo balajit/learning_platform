@@ -1,0 +1,11 @@
+synthetic per-Book persistence: extra_rows=0, content_rows=2, structure_rows=2, max_pending_rows=8, elapsed_seconds=0.0341, peak_traced_bytes=682435
+.synthetic per-Book persistence: extra_rows=517, content_rows=519, structure_rows=519, max_pending_rows=250, elapsed_seconds=0.2289, peak_traced_bytes=1576015
+.synthetic per-Book persistence: extra_rows=1517, content_rows=1519, structure_rows=1519, max_pending_rows=250, elapsed_seconds=0.6182, peak_traced_bytes=1902279
+..
+=============================== warnings summary ===============================
+src/learning_platform/agentic_ops/mcp_server/__init__.py:12
+  /Users/rthumm200/workspace/apps/master-it-base/spcl/learning_platform/src/learning_platform/agentic_ops/mcp_server/__init__.py:12: UserWarning: FastMCP import failed (cannot import name 'request_ctx' from 'mcp.server.lowlevel.server' (/Users/rthumm200/workspace/apps/master-it-base/spcl/learning_platform/.venv/lib/python3.13/site-packages/mcp/server/lowlevel/server.py)), falling back to mcp.server.MCPServer
+    from learning_platform.agentic_ops.mcp_server.reporting_server import (
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+4 passed, 1 warning in 1.78s

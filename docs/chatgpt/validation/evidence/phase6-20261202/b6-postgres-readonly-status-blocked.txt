@@ -1,0 +1,7 @@
+Read-only isolated PostgreSQL status check attempted on 2026-12-03 before rerunning server tests.
+
+Operation: `uv run --offline --no-sync python` using `get_settings()`, a SQLAlchemy read-only transaction, and a query scoped to synthetic lease-test rows.
+
+Result: No database connection was opened. Settings validation failed first because `DATABASE_URL`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, and `JWT_SECRET` were not available in the process environment or default `.env` source. No database rows were read or changed.
+
+Next action: Make the authorized isolated `book_redesign_agent_test` environment available to the test process, then repeat the read-only status check before running PostgreSQL tests.

@@ -75,6 +75,7 @@ async def _seed_revision(
         id=uuid4(),
         book_id=book_id,
         revision_number=revision_number,
+        source_provenance_version=0,
         revision_fingerprint=f"{revision_number:064x}",
         source_digest=f"{revision_number + 1:064x}",
         source_archive_id="synthetic-archive",
@@ -96,12 +97,8 @@ async def _seed_revision(
     return revision
 
 
-async def _seed_plan(
-    session: AsyncSession, document_id: UUID, title: str
-) -> StudyPlanRow:
-    plan = StudyPlanRow(
-        id=uuid4(), document_id=document_id, title=title, is_current=False
-    )
+async def _seed_plan(session: AsyncSession, document_id: UUID, title: str) -> StudyPlanRow:
+    plan = StudyPlanRow(id=uuid4(), document_id=document_id, title=title, is_current=False)
     session.add(plan)
     await session.flush()
     return plan
@@ -190,7 +187,9 @@ async def test_first_run_publication_sets_pointer_and_published_status(session_f
 
 
 @pytest.mark.asyncio
-async def test_publication_without_book_revision_demotes_prior_book_marker(session_factory) -> None:
+async def test_publication_without_book_revision_demotes_prior_book_marker(
+    session_factory,
+) -> None:
     async with session_factory() as session:
         document_id = await _seed_document(session)
         book, prior_revision, plan = await _seed_book_revision_and_plan(session, document_id)
@@ -228,7 +227,9 @@ async def test_publication_without_book_revision_demotes_prior_book_marker(sessi
 
 
 @pytest.mark.asyncio
-async def test_new_run_captures_current_predecessor_and_increments_sequence(session_factory) -> None:
+async def test_new_run_captures_current_predecessor_and_increments_sequence(
+    session_factory,
+) -> None:
     async with session_factory() as session:
         document_id = await _seed_document(session)
         repository = ProcessingRunRepository(session)

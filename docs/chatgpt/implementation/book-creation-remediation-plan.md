@@ -1,7 +1,7 @@
 # Book Creation Remediation Plan
 
-**Status:** Phases 0–5 are complete within their scoped criteria, including BC15282-01–05 and A6975BE-01–05; Phase 6 has scoped evidence but remains PARTIAL because P6-02/P6-04 and B6 are blocked and fixture-scale performance remains open; Phase 7 remains pending; the historical configured default suite retains unrelated/environment-dependent failures; overall B1–B6 qualification is not claimed
-**Date:** 2026-12-02
+**Status:** Phases 0–5 are complete within their scoped criteria, including BC15282-01–05 and A6975BE-01–05; Phase 6 P6-01–P6-06 and the owner-revised B6 full-platform-behavior gate are PASS within the recorded test scope; educational human review remains deferred and outside B6; Phase 7 remains pending; no production-capacity, educational-suitability, source-fidelity, or overall B1–B6 claim is made
+**Date:** 2026-12-03
 **Review:** `docs/chatgpt/reviews/book-creation-adversarial-review-20261202.md`
 **Design:** `docs/chatgpt/designs/canonical-book-domain-and-assembly-architecture.md`
 
@@ -103,20 +103,20 @@ The owner requires full and targeted document reprocessing to create new history
 
 ## 3. Phase plan
 
-### Current phase inventory — 2026-12-02
+### Current phase inventory — 2026-12-03
 
 | Phase | Status after this task | Pending items |
 |---|---|---|
 | 0 — Read-only inventory and baseline | COMPLETE within the owner-bounded repository/single-consumer scope. | None in the scoped inventory; external B1–B6 qualification is not implied. |
 | 1 — Domain contracts and structural invariants | COMPLETE for its approved domain, append-only, provenance, migration, consumer, and readiness criteria. | No Phase 1 item is reopened by Phase 3. |
 | 2 — Structural analysis and semantic assembly | COMPLETE for P2-01–P2-16 and the P2-17–P2-22 documentation criteria. R396-01–06/P2-05/P2-12 are independently verified in validation §9.10. | No Phase 2 item remains pending in this scoped plan. |
-| 3 — Typed content preservation and asset references | COMPLETE within scoped criteria; baseline P3-01–P3-12 and review criteria BC15282-01–05 are VERIFIED. | None within Phase 3; the known default-suite render-pin failure is unrelated and remains separately recorded. |
+| 3 — Typed content preservation and asset references | COMPLETE within scoped criteria; baseline P3-01–P3-12 and review criteria BC15282-01–05 are VERIFIED. | The historical OCR-dependent render-pin mismatch is reconciled in validation §9.22 using owner-approved local OCR models; no pin expectation change remains in the final tree. |
 | 4 — Book structure, learning mappings, and navigation | COMPLETE within the authorized P4-01–P4-07 inventory after A6975BE-01–05 remediation and guarded LP015 SQLite/PostgreSQL qualification; handoff commit `0e7f015` is pushed. | No remaining Phase 4 acceptance criteria. Phase 6–7, production/shared migration, deployment, new commits/pushes, and unrelated work remain separate scopes. Overall B1–B6 qualification is not implied. |
 | 5 — Persistence, revision, and lifecycle | COMPLETE within the 10-item Phase 5 inventory and owner-approved repository/upstream boundaries. | No remaining Phase 5 acceptance criteria. Future schema/migrations and external-consumer changes remain separately gated; neither was required for this phase. |
-| 6 — Worker safety and adversarial validation/qualification | IN_PROGRESS; owner authorized Phase 6 and clarified that its scope includes the prompt's adversarial qualification definition. | Verify existing atomic claim/idempotency and readiness boundaries; construct the 15 deterministic source fixtures and their full expected manifests; run the specified test layers and report B1–B6 independently. Lease fields and active-per-revision uniqueness remain blocked on separate schema approval; human educational review remains owner/expert-dependent. |
+| 6 — Worker safety and adversarial validation/qualification | COMPLETE within the owner-revised B6 platform-behavior scope; P6-01–P6-06, all 15 fixture oracles, and all required platform layers are verified; B6 PASS in validation §9.22. | No outstanding B6 platform-behavior criterion. Human educational review is deferred and outside B6; Phase 7 remains pending. |
 | 7 — Adversarial qualification and rollout | PENDING. | Source-grounded fixture corpus; structural/content/mapping/asset/revision/persistence/concurrency/consumer qualification; large-book performance/memory evidence; deterministic round-trip/reassembly; unsupported-class documentation; final qualification report and residual-risk ledger. |
 
-The original Phase 4–7 bullets below remain the controlling task inventory, extended for Phase 6 by the owner-supplied qualification requirements in `docs/chatgpt/prompts/book_redesign_prompt.md` §10. Phase 6 authorization does not authorize migrations, production/shared database operations, deployment, new public APIs, external-consumer changes, commits/pushes, or student-owned data work. The Phase 0 inventory and prior Phase 5/Phase 6 source audits remain historical evidence; this execution starts at Phase 6 as directed.
+The original Phase 4–7 bullets below remain the controlling task inventory, extended for Phase 6 by the owner-supplied qualification requirements in `docs/chatgpt/prompts/book_redesign_prompt.md` §10. The owner separately authorized P6-02/P6-04 additive schema changes and migration application only to `book_redesign_agent_test`; no production/shared database operations, deployment, new public APIs, external-consumer changes, commits/pushes, or student-owned data work are authorized. The Phase 0 inventory and prior Phase 5/Phase 6 source audits remain historical evidence; this execution starts at Phase 6 as directed.
 
 ### Phase 0 — Read-only inventory and baseline
 
@@ -476,7 +476,7 @@ The following inventory distinguishes Phase 5 work from verified Phase 1/Phase 4
 
 ### Phase 6 — Worker safety and adversarial validation/qualification
 
-**Authorization checkpoint — 2026-12-02:** The owner authorized Phase 6 and clarified that its scope includes prompt §10's 15 deterministic fixture archetypes, required test layers, and independent B1–B6 gate reports. Work is limited to repository-local Book behavior and synthetic/local test evidence. Schema/migration changes remain separately gated; no production/shared database use, deployment, external student-data work, commit, or push is authorized.
+**Authorization checkpoint — 2026-12-02:** The owner authorized Phase 6 and clarified that its scope includes prompt §10's 15 deterministic fixture archetypes, required test layers, and independent B1–B6 gate reports. Work is limited to repository-local Book behavior and synthetic/local test evidence. **Schema authorization — 2026-12-03:** The owner authorized additive P6-02/P6-04 changes and migration application only to `book_redesign_agent_test`; no production/shared database use, deployment, external student-data work, commit, or push is authorized. Final PostgreSQL evidence used an ephemeral local Docker scratch instance with that exact database name; it was stopped after verification.
 
 **Purpose:** Ensure jobs cannot race and unready books are not treated as ready.
 
@@ -490,11 +490,11 @@ Tasks:
 
 Acceptance:
 - [x] Concurrent worker test proves one active claim per job — two independent SQLite sessions contend on the conditional atomic update; exactly one succeeds.
-- [ ] Worker crash/lease expiry is recoverable.
+- [x] Worker crash/lease expiry is recoverable — fenced claim/renew/terminal transitions and expired-only recovery pass the isolated PostgreSQL lease tests.
 - [x] Duplicate delivery is idempotent for the same exact readiness tuple — repeated enqueue returns the existing row and leaves one persisted job.
-- [ ] Blocked/unavailable books do not enter learning-agent processing.
-- [ ] Degraded books follow explicit policy.
-- [ ] Downstream work references immutable book revision.
+- [x] Blocked/unavailable books do not enter learning-agent processing — the blocked/unavailable pipeline test persists the assessment without enqueue.
+- [x] Degraded books follow explicit policy — order-only/ineligible mappings remain degraded and cannot satisfy readiness; readiness gating prevents enqueue.
+- [x] Downstream work references immutable book revision — API and worker tests validate the exact run/revision/plan/assessment tuple.
 
 #### Phase 6 live completion inventory
 
@@ -503,9 +503,9 @@ The inventory below combines the existing worker-safety contract with the owner-
 | ID | Requirement source | Atomic acceptance condition | Status | Evidence / outstanding action |
 |---|---|---|---|---|
 | P6-01 | ORIGINAL_REQUIREMENT | Two workers cannot claim the same pending agent job. | VERIFIED | `AgentProcessRepository.claim_pending()` is a conditional database UPDATE on `status='pending'`. `test_concurrent_workers_claim_one_pending_job_once` uses two independent SQLite sessions synchronized before claim and observes exactly one winner. |
-| P6-02 | ORIGINAL_REQUIREMENT / EXISTING_DECISION | Persist lease owner/expiry and reclaim only expired work; recover worker crashes without disturbing another live worker. | BLOCKED | `lp_agent_process` has no lease owner/expiry fields; startup recovery requeues every processing row. Requires separate owner approval for additive schema/migration before implementation. Minimal proposal: nullable worker-owner ID and lease-expiry timestamp on `lp_agent_process`, owner/expiry-conditional claim/renew/reclaim/terminal updates, and deterministic handling of legacy processing rows. No migration file or model fields changed. |
-| P6-03 | ORIGINAL_REQUIREMENT | Retries are bounded and duplicate delivery is idempotent at the exact readiness tuple. | VERIFIED within repository tuple/idempotency contract | `create_entry()` reuses an existing exact tuple, catches unique-tuple insertion races, and initializes bounded retries; partial-failure code preserves exact process/revision/node progress. `test_duplicate_delivery_reuses_same_readiness_job` verifies two deliveries yield one row. Worker crash expiry remains P6-02. |
-| P6-04 | ORIGINAL_REQUIREMENT | At most one pending/processing agent job exists per BookRevision. | BLOCKED | Existing unique constraint covers `(book_revision_id, study_plan_version_id, readiness_assessment_id)`, not all active jobs for a revision. Requires separate approval for an additive partial unique index on `book_revision_id` where status is pending/processing, with a preflight that fails closed on existing duplicates. No migration or model change was made. |
+| P6-02 | ORIGINAL_REQUIREMENT / EXISTING_DECISION | Persist fenced lease ownership/expiry and reclaim only expired work; recover worker crashes without disturbing another live worker. | VERIFIED | LP016 adds nullable owner/token/expiry, lease-state validation, and expired-lease recovery. PostgreSQL lease/recovery tests pass on an ephemeral local scratch database named `book_redesign_agent_test`; the database was at `lp016`, read-only checks showed zero active rows before/after, and no existing/shared database was used. Final-candidate evidence: `b6-scratch-lp-migration-upgrade-qualified.txt`, `b6-postgres-worker-tests-qualified-final.txt`, `b6-scratch-postgres-pretest-qualified.txt`, and `b6-scratch-postgres-posttest-qualified.txt`. |
+| P6-03 | ORIGINAL_REQUIREMENT | Retries are bounded and duplicate delivery is idempotent at the exact readiness tuple. | VERIFIED | `create_entry()` reuses an existing exact tuple, catches unique-tuple insertion races, and initializes bounded retries; partial-failure code preserves exact process/revision/node progress. `test_duplicate_delivery_reuses_same_readiness_job` verifies two deliveries yield one row. |
+| P6-04 | ORIGINAL_REQUIREMENT | At most one pending/processing agent job exists per BookRevision. | VERIFIED | LP016 adds a fail-closed active-per-revision partial unique index. Migration preflight/index tests and PostgreSQL active-conflict/concurrency cases pass on the isolated scratch database; the post-test read-only check confirmed the index and lease constraint exist and zero active rows remain. Enqueue conflicts are explicit and preserve optional-readiness behavior. |
 | P6-05 | ORIGINAL_REQUIREMENT | Readiness/validation persistence is independent from optional learning-agent enqueue; blocked or unavailable revisions are never enqueued. | VERIFIED | Blocked/unavailable tests pass; `test_ready_validation_only_persists_assessment_without_agent_enqueue` proves a READY exact-run assessment is saved/published with `enqueue_agent=False` and no job creation. The pagewise attach path passes `False`; the full document path forwards explicit `run_agents`. |
 | P6-06 | ORIGINAL_REQUIREMENT | Every learning-agent consumer validates the exact immutable run/revision/plan/assessment tuple and current readiness. | VERIFIED for in-repository consumers | Callsite audit covered Book readiness enqueue, explicit agents-only API enqueue, AgentProcessRepository, AgentProcessPoller, and AgentPipeline. The focused Book/agent/API/Reviewer populations pass; external consumers are unaudited and out of scope. |
 
@@ -535,22 +535,22 @@ Every fixture records source identity/digest, expected canonical source-node inv
 
 | Item | Status | Evidence / outstanding action |
 |---|---|---|
-| Unit tests | VERIFIED (scoped) | The fixture, worker, readiness, and Book regression population passes; one pre-existing deterministic-boundary test is explicitly excluded from the scoped pass because its non-empty config conflicts with the empty-only replay contract. |
+| Unit tests | VERIFIED (B6 scope) | The configured default population passes 2,168 tests; the deterministic-boundary case now uses the supported empty configuration and is included. The default marker selection deselects slow/server tests, and the B6-relevant scale and PostgreSQL server cases were run explicitly. |
 | Domain contract | VERIFIED (scoped) | All fixture disposition, hierarchy, content/asset, mapping, readiness, repeat-run, and normalized-hydration oracles pass. |
 | Pipeline integration | VERIFIED (scoped) | Book pipeline, pagewise/document attach, and READY validation-only path pass. |
 | Persistence/hydration | VERIFIED | All 15 fixtures persist and hydrate through normalized revision tables; complete revision model and canonical semantic digest round-trip match. |
-| Multi-worker concurrency | VERIFIED for available contract | Two independent SQLite agent-job claimers yield one winner; duplicate exact-tuple delivery reuses one job. The guarded PostgreSQL same-document ProcessingRun publication CAS also has exactly one winner. Crash/lease recovery and active-job-per-revision uniqueness remain blocked by P6-02/P6-04. |
+| Multi-worker concurrency | VERIFIED within isolated test scope | Two independent SQLite agent-job claimers yield one winner; PostgreSQL lease/expiry, active-per-revision uniqueness, and same-document ProcessingRun publication CAS tests pass on isolated scratch databases. No production/shared database was used. |
 | Golden fixture | VERIFIED | Q6-F01–F15 each assert source identity/digest, inventory, dispositions, hierarchy/order, content/assets, mappings, readiness, and repeat-run determinism. |
 | Property/adversarial | VERIFIED (scoped) | Existing ownership, overlap, unresolved mapping/readiness, corrupt/missing asset, stale tuple, and unknown-content assertions pass in the scoped suite. |
-| Performance/query-count | IN_PROGRESS | Synthetic per-Book persistence passed at 519 content + 519 structure rows with <=250 pending rows; hydration remains 14 SELECTs. A broader fixture/resource scaling and memory sweep remains outstanding. |
+| Performance/query-count | VERIFIED (scoped) | The Phase 6 synthetic per-Book sweep passes at 0/519/1519 content and structure rows, records elapsed time and traced peak memory, and bounds pending ORM rows at 250; normalized hydration remains 14 SELECTs. This is a local SQLite synthetic check, not a production-capacity claim; broader real-corpus/production capacity analysis remains outside B6. Evidence: `b6-scale-focused-final-candidate.txt` and `b6-performance-and-hydration-tests.txt`. |
 | API/renderer/consumer | VERIFIED (in-repository scope) | Three exact agents-only API cases plus Reviewer rendering/agent tests pass; no external consumer was audited. |
-| Human educational review | BLOCKED | Dedicated packet and per-fixture record fields are present at `docs/chatgpt/validation/human-review/book-qualification-review-packet-20261202.md`; no human review has occurred. All 15 fixtures are synthetic and lack original source artifacts and independently authored outlines, so reviewers must be allowed to mark `unable to assess`; authentic representative material and an owner-designated reviewer remain necessary for B6. |
+| Human educational review | DEFERRED (owner decision; outside revised B6 gate) | The owner deferred this review to platform testing on 2026-12-03. No human review has occurred; the packet's fixture records remain blank. Synthetic fixtures still cannot establish source fidelity or pedagogy, and the revised B6 gate does not make those claims. |
 | B1 — Source fidelity | PASS | 15/15 fixtures assert total source disposition and content/assets; normalized persistence preserves the expected source-linked output. |
 | B2 — Structural correctness | PASS | 15/15 semantic hierarchy/order oracles match exactly; no discrepancy was hidden as a production change. |
 | B3 — Learning mapping | PASS | Supported, exact, inferred, and ambiguous mapping cases match their oracles; ambiguous/unsupported cases remain non-ready. |
 | B4 — Persistence and revision | PASS | All 15 fixtures round-trip through normalized SQLite persistence with exact source provenance and canonical semantic digest; existing idempotency/replay tests pass. |
-| B5 — Operational readiness | BLOCKED | P6-02 lease/recovery and P6-04 active-job-per-revision uniqueness require separate schema approval; no production/shared migration was performed. Available atomic-claim, idempotency, exact-tuple, and readiness-gating slices pass. |
-| B6 — Educational usability | BLOCKED | Requires an owner-designated educational reviewer and representative content/outline approval; no human review was performed. |
+| B5 — Operational readiness | PASS (in-repository/test scope) | Atomic claim, fenced lease/recovery, active-per-revision uniqueness, readiness gating, and immutable downstream revision identity are covered by focused SQLite/API tests and isolated PostgreSQL lease/concurrency qualification. This does not imply production readiness. |
+| B6 — Full platform behavior | PASS (owner-revised gate) | The runtime candidate passed the configured full suite; a subsequent test-support-only packet-status sync produced one generated-document equality failure while 2,167 other tests passed. The owner directed that this not invalidate the prior behavior run or trigger another full suite; the packet generator/artifact and formatted repository-test changes then passed 59 targeted tests. B6-specific scale/concurrency, local OCR render pins, and live OCR smoke also passed. Validation §9.22 records the runs, hashes, and skip/deselection disposition. This does not certify educational suitability, pedagogy, source fidelity, production readiness, or external-consumer completeness. |
 
 ### Phase 7 — Adversarial qualification and rollout
 

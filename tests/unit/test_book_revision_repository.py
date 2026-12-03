@@ -574,8 +574,10 @@ async def test_revision_hydration_rejects_tampered_configuration_digest(session_
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("extra_count", [0, 517, 1517], ids=["small", "medium", "large"])
 async def test_save_revision_bounds_pending_rows_for_synthetic_per_book_scale(
     session_factory,
+    extra_count: int,
 ) -> None:
     factory, _engine = session_factory
     async with factory() as session:
@@ -590,7 +592,6 @@ async def test_save_revision_bounds_pending_rows_for_synthetic_per_book_scale(
         content_blocks = list(revision.content_blocks)
         content_references = list(revision.root.content_references)
         structure_children = list(revision.root.children)
-        extra_count = (_BOOK_ROW_BATCH_SIZE * 2) + 17
         for index in range(extra_count):
             stable_key = f"content:scale:{index}"
             content_blocks.append(
@@ -662,6 +663,7 @@ async def test_save_revision_bounds_pending_rows_for_synthetic_per_book_scale(
         assert max_pending_rows <= _BOOK_ROW_BATCH_SIZE
         print(
             "synthetic per-Book persistence: "
+            f"extra_rows={extra_count}, "
             f"content_rows={persisted_content_count}, "
             f"structure_rows={persisted_structure_count}, "
             f"max_pending_rows={max_pending_rows}, "

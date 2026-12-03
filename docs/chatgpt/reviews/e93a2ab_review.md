@@ -57,6 +57,28 @@ Replace transient working-tree wording for the committed guide with durable prov
 - Test output: `docs/chatgpt/validation/evidence/phase6-20261202/e93-01-tests.txt` (SHA-256 `4eddb554125fc70b20c3a5215949401b47548c94945e2509ea17d8886c188e0f`).
 - Historical 41-test/Ruff/format evidence remains in `docs/chatgpt/validation/evidence/phase6-20261202/human-review-path-{tests,ruff,format}.txt`; it was not edited or represented as an exact-`e93a2ab` rerun.
 
+## 3. Follow-up — AI reviewer-guide assessment
+
+**Status:** Per owner confirmation recorded 2026-12-03, GPT reviewed and certified the reviewer-guide routing and focus coverage. This is a review of the guide's organization and coverage, not a designated educational human review of source fidelity or pedagogy.
+
+The reported assessment scope was:
+
+- The quick-start groups fixtures by review purpose.
+- The first-pass route covers structure/continuity, pedagogical content/assets, and all four blocked uncertainty cases.
+- Conditional follow-ups cover the remaining fixture archetypes.
+- All 15 fixtures have distinct, concise review focuses.
+- Detailed evidence and source/page/node references remain intact, and fixture-level human review records remain blank.
+
+This AI assessment does not fill the human review records or satisfy the revised B6 platform-behavior gate. B6 is **NOT_RUN** under the replacement criteria.
+
+### Owner disposition — educational review deferred
+
+On 2026-12-03, the owner deferred the designated educational human review to platform testing. This is a future activity; no human review has occurred and fixture-level records remain blank. The owner subsequently replaced the human-review gate with full platform behavior qualification, so the deferred review is no longer a B6 prerequisite.
+
+## 4. Owner-revised B6 gate — full platform behavior only
+
+On 2026-12-03, the owner authorized replacing B6's educational-usability/human-review criterion with a full platform behavior gate. B6 is **NOT_RUN** until every required Phase 6 platform test layer passes against one exact candidate revision and failures, skips, exclusions, and residuals are reconciled as specified in validation §9.21. Passing this gate must not be presented as evidence of educational suitability or source fidelity. The platform test scope and its outstanding work are in validation §9.21; no B6 pass is claimed here.
+
 ### Owner review boundary
 
-E93-01 is corrected. The owner authorized committing the correction locally; no push was authorized. B6 remains **BLOCKED**: this provenance correction does not provide original source materials, human-authored outlines, or a designated educational reviewer, and no human review has occurred.
+E93-01 is corrected. The owner authorized committing the correction locally; no push was authorized. No educational human review has occurred; it is deferred as a separate activity. B6 is **NOT_RUN** under the revised platform-behavior gate; no educational or source-fidelity claim is made.

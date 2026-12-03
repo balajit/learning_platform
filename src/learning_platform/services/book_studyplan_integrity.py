@@ -135,6 +135,7 @@ async def validate_and_record_book_study_plan(
         DocumentProcessingRunRow,
     )
     from learning_platform.infrastructure.persistence.repositories.agent_process import (
+        AgentProcessActiveConflictError,
         AgentProcessRepository,
     )
     from learning_platform.infrastructure.persistence.repositories.book import BookRepository
@@ -337,12 +338,20 @@ async def validate_and_record_book_study_plan(
         stage="book_integrity",
     )
     if ready and current_run_matches_assessment and enqueue_agent:
-        await AgentProcessRepository(session).create_entry(
-            document_id,
-            processing_run_id=assessment.processing_run_id,
-            book_revision_id=saved_revision.id,
-            study_plan_version_id=assessment.study_plan_version_id,
-            readiness_assessment_id=assessment.id,
-            document_process_id=document_process_id,
-        )
+        try:
+            await AgentProcessRepository(session).create_entry(
+                document_id,
+                processing_run_id=assessment.processing_run_id,
+                book_revision_id=saved_revision.id,
+                study_plan_version_id=assessment.study_plan_version_id,
+                readiness_assessment_id=assessment.id,
+                document_process_id=document_process_id,
+            )
+        except AgentProcessActiveConflictError as exc:
+            _LOG.warning(
+                "Agent job not enqueued for document_id=%s revision_id=%s: %s",
+                document_id,
+                saved_revision.id,
+                exc,
+            )
     return assessment

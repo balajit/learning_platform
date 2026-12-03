@@ -4,14 +4,18 @@ import uuid
 from datetime import datetime
 
 from sqlalchemy import (
+    CheckConstraint,
     DateTime,
     ForeignKey,
     ForeignKeyConstraint,
+    Index,
     Integer,
     String,
     Text,
     UniqueConstraint,
+    Uuid,
     func,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -40,6 +44,26 @@ class AgentProcessRow(Base):
             "study_plan_version_id",
             "readiness_assessment_id",
             name="uq_lp_agent_process_readiness_tuple",
+        ),
+        CheckConstraint(
+            "(status = 'processing' AND lease_owner_id IS NOT NULL "
+            "AND lease_token IS NOT NULL AND lease_expires_at IS NOT NULL) OR "
+            "(status <> 'processing' AND lease_owner_id IS NULL "
+            "AND lease_token IS NULL AND lease_expires_at IS NULL)",
+            name="ck_lp_agent_process_lease_state",
+        ),
+        Index(
+            "uq_lp_agent_process_active_revision",
+            "book_revision_id",
+            unique=True,
+            postgresql_where=text("status IN ('pending', 'processing')"),
+            sqlite_where=text("status IN ('pending', 'processing')"),
+        ),
+        Index(
+            "ix_lp_agent_process_processing_lease_expiry",
+            "lease_expires_at",
+            postgresql_where=text("status = 'processing'"),
+            sqlite_where=text("status = 'processing'"),
         ),
         ForeignKeyConstraint(
             ["book_revision_id", "study_plan_version_id", "readiness_assessment_id"],
@@ -85,6 +109,9 @@ class AgentProcessRow(Base):
     readiness_assessment_id: Mapped[uuid.UUID] = mapped_column(nullable=False, index=True)
     processing_run_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True, index=True)
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending")
+    lease_owner_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True)
+    lease_token: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True)
+    lease_expires_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     retry_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     max_retries: Mapped[int] = mapped_column(Integer, nullable=False, default=3)
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)

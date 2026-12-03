@@ -213,10 +213,10 @@ def _ordered_lp_migrations() -> list[dict[str, object]]:
         if migration["down_revision"] is not None
     }
     heads = set(by_revision) - parent_revisions
-    assert heads == {"lp015"}
+    assert heads == {"lp016"}
 
     descending: list[dict[str, object]] = []
-    current: str | None = "lp015"
+    current: str | None = "lp016"
     while current is not None:
         migration = by_revision[current]
         descending.append(migration)

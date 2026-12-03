@@ -1,0 +1,7 @@
+## Full-suite documentation-sync follow-up
+
+Command: `uv run --offline --no-sync pytest -q -ra --tb=short` with the owner-approved local OCR paths configured.
+
+Result: 2,167 passed, 1 failed, 10 skipped, and 85 deselected in 331.79s. The sole failure was `tests/unit/test_book_qualification_fixtures.py::test_phase6_human_review_packet_matches_generated_fixture_evidence`: the generated packet still emitted the former `NOT_RUN` banner after the packet artifact was updated to B6 `PASS`. No runtime behavior failure was reported.
+
+Recovery: the packet generator and generated packet were synchronized; `tests/unit/test_book_qualification_fixtures.py tests/unit/test_processing_run_repository.py` then passed 59 tests. Ruff and format checks passed for the changed Python files. Per owner direction, this documentation/test-support-only synchronization was not followed by another full-suite run. The raw pytest output remains a local diagnostic artifact; this concise summary is the committed evidence record.

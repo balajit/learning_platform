@@ -37,10 +37,10 @@ async def session_factory():
     async with engine.connect() as connection:
         current_database = await connection.scalar(text("SELECT current_database()"))
         current_head = await connection.scalar(text("SELECT version_num FROM alembic_version_lp"))
-        if current_database != "book_redesign_agent_test" or current_head != "lp015":
+        if current_database != "book_redesign_agent_test" or current_head != "lp016":
             raise RuntimeError(
                 "ProcessingRun concurrency qualification requires book_redesign_agent_test "
-                "at LP migration head lp015"
+                "at LP migration head lp016"
             )
     factory = async_sessionmaker(engine, expire_on_commit=False)
     yield factory

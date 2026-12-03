@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
 from sqlalchemy import select, update
@@ -28,10 +28,20 @@ from learning_platform.services.book_revision_readiness import (
 _LOG = logging.getLogger(__name__)
 
 MAX_RETRIES: int = 3
+AGENT_PROCESS_LEASE_TTL = timedelta(minutes=5)
+AGENT_PROCESS_LEASE_RENEW_INTERVAL = timedelta(seconds=30)
 
 
 class AgentRevisionNotEligibleError(ValueError):
     """An agent job cannot consume a missing, stale, or non-ready tuple."""
+
+
+class AgentProcessLeaseLostError(RuntimeError):
+    """The worker no longer owns the persisted agent-job lease."""
+
+
+class AgentProcessActiveConflictError(RuntimeError):
+    """A different active job already owns the Book revision."""
 
 
 class AgentProcessRepository(BaseRepository[AgentProcessRow]):
@@ -170,6 +180,18 @@ class AgentProcessRepository(BaseRepository[AgentProcessRow]):
         )
         return (await self._session.execute(statement)).scalars().first()
 
+    async def find_active_by_revision(self, book_revision_id: UUID) -> AgentProcessRow | None:
+        statement = (
+            select(AgentProcessRow)
+            .where(
+                AgentProcessRow.book_revision_id == book_revision_id,
+                AgentProcessRow.status.in_(("pending", "processing")),
+            )
+            .order_by(AgentProcessRow.created_at.asc(), AgentProcessRow.id.asc())
+            .limit(1)
+        )
+        return (await self._session.execute(statement)).scalars().first()
+
     async def find_by_document_id(self, document_id: UUID) -> AgentProcessRow | None:
         stmt = select(AgentProcessRow).where(AgentProcessRow.document_id == document_id)
         return (await self._session.execute(stmt)).scalars().first()
@@ -221,6 +243,13 @@ class AgentProcessRepository(BaseRepository[AgentProcessRow]):
         )
         if existing is not None:
             return existing
+        active = await self.find_active_by_revision(revision.id)
+        if active is not None:
+            raise AgentProcessActiveConflictError(
+                f"Book revision {revision.id} already has active agent process {active.id} "
+                f"for readiness tuple ({active.processing_run_id}, {active.study_plan_version_id}, "
+                f"{active.readiness_assessment_id})"
+            )
         row = AgentProcessRow(
             document_id=document_id,
             document_process_id=document_process_id,
@@ -236,7 +265,7 @@ class AgentProcessRepository(BaseRepository[AgentProcessRow]):
             async with self._session.begin_nested():
                 self._session.add(row)
                 await self._session.flush()
-        except IntegrityError:
+        except IntegrityError as exc:
             existing = await self.find_by_readiness_tuple(
                 assessment.processing_run_id,
                 revision.id,
@@ -244,6 +273,13 @@ class AgentProcessRepository(BaseRepository[AgentProcessRow]):
                 assessment.id,
             )
             if existing is None:
+                active = await self.find_active_by_revision(revision.id)
+                if active is not None:
+                    raise AgentProcessActiveConflictError(
+                        f"Book revision {revision.id} already has active agent process {active.id} "
+                        f"for readiness tuple ({active.processing_run_id}, "
+                        f"{active.study_plan_version_id}, {active.readiness_assessment_id})"
+                    ) from exc
                 raise
             return existing
         _LOG.info(
@@ -261,13 +297,39 @@ class AgentProcessRepository(BaseRepository[AgentProcessRow]):
     async def reset_entry(
         self, row: AgentProcessRow, document_process_id: UUID | None = None
     ) -> None:
-        row = await self._session.merge(row)
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
+        values: dict[str, object] = {
+            "status": "pending",
+            "retry_count": 0,
+            "error_message": None,
+            "lease_owner_id": None,
+            "lease_token": None,
+            "lease_expires_at": None,
+            "updated_at": now,
+        }
+        if document_process_id is not None:
+            values["document_process_id"] = document_process_id
+        result = await self._session.execute(
+            update(AgentProcessRow)
+            .where(
+                AgentProcessRow.id == row.id,
+                AgentProcessRow.status.in_(("pending", "failed", "cancelled")),
+            )
+            .values(**values)
+        )
+        if result.rowcount != 1:
+            raise AgentProcessLeaseLostError(
+                f"Cannot reset active or missing agent process {row.id}"
+            )
         row.status = "pending"
         row.retry_count = 0
         row.error_message = None
+        row.lease_owner_id = None
+        row.lease_token = None
+        row.lease_expires_at = None
+        row.updated_at = now
         if document_process_id is not None:
             row.document_process_id = document_process_id
-        row.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
         await self._session.flush()
         _LOG.info(
             "Reset agent_process entry: document_id=%s document_process_id=%s id=%s",
@@ -275,79 +337,233 @@ class AgentProcessRepository(BaseRepository[AgentProcessRow]):
             row.document_process_id,
         )
 
-    async def mark_processing(self, row: AgentProcessRow) -> None:
-        row = await self._session.merge(row)
-        row.status = "processing"
-        row.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
-        await self._session.flush()
-
-    async def claim_pending(self, row: AgentProcessRow) -> bool:
-        """Atomically transition one pending job to processing in the database."""
-        now = datetime.now(timezone.utc).replace(tzinfo=None)
+    async def claim_pending(
+        self,
+        row: AgentProcessRow,
+        lease_owner_id: UUID,
+        lease_token: UUID,
+        lease_expires_at: datetime,
+        now: datetime | None = None,
+    ) -> bool:
+        """Atomically claim one pending job with a new fenced lease."""
+        now = now or datetime.now(timezone.utc).replace(tzinfo=None)
         result = await self._session.execute(
             update(AgentProcessRow)
             .where(
                 AgentProcessRow.id == row.id,
                 AgentProcessRow.status == "pending",
+                AgentProcessRow.lease_owner_id.is_(None),
+                AgentProcessRow.lease_token.is_(None),
+                AgentProcessRow.lease_expires_at.is_(None),
             )
-            .values(status="processing", updated_at=now)
+            .values(
+                status="processing",
+                lease_owner_id=lease_owner_id,
+                lease_token=lease_token,
+                lease_expires_at=lease_expires_at,
+                updated_at=now,
+            )
         )
         if result.rowcount != 1:
             return False
         row.status = "processing"
+        row.lease_owner_id = lease_owner_id
+        row.lease_token = lease_token
+        row.lease_expires_at = lease_expires_at
         row.updated_at = now
         await self._session.flush()
         return True
 
-    async def mark_completed(self, row: AgentProcessRow) -> None:
-        row = await self._session.merge(row)
-        row.status = "completed"
-        row.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
-        await self._session.flush()
+    async def renew_claim(
+        self,
+        process_id: UUID,
+        lease_owner_id: UUID,
+        lease_token: UUID,
+        lease_expires_at: datetime,
+        now: datetime | None = None,
+    ) -> bool:
+        """Extend a still-live lease only for its exact owner and token."""
+        now = now or datetime.now(timezone.utc).replace(tzinfo=None)
+        result = await self._session.execute(
+            update(AgentProcessRow)
+            .where(
+                AgentProcessRow.id == process_id,
+                AgentProcessRow.status == "processing",
+                AgentProcessRow.lease_owner_id == lease_owner_id,
+                AgentProcessRow.lease_token == lease_token,
+                AgentProcessRow.lease_expires_at > now,
+            )
+            .values(lease_expires_at=lease_expires_at, updated_at=now)
+        )
+        return result.rowcount == 1
 
     async def mark_failed(self, row: AgentProcessRow, error_message: str) -> None:
-        row = await self._session.merge(row)
-        row.status = "failed"
-        row.error_message = error_message
-        row.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
-        await self._session.flush()
+        """Fail a pending job before claim; processing jobs require a lease token."""
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
+        result = await self._session.execute(
+            update(AgentProcessRow)
+            .where(AgentProcessRow.id == row.id, AgentProcessRow.status == "pending")
+            .values(status="failed", error_message=error_message, updated_at=now)
+        )
+        if result.rowcount == 1:
+            row.status = "failed"
+            row.error_message = error_message
+            row.updated_at = now
+            await self._session.flush()
 
-    async def mark_retry(self, row: AgentProcessRow, error_message: str) -> None:
-        row = await self._session.merge(row)
-        row.status = "pending"
-        row.retry_count += 1
-        row.error_message = error_message
-        row.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
-        await self._session.flush()
+    async def mark_completed_claim(
+        self,
+        process_id: UUID,
+        lease_owner_id: UUID,
+        lease_token: UUID,
+        now: datetime | None = None,
+    ) -> bool:
+        """Complete only the current, unexpired lease; safe to share output transaction."""
+        now = now or datetime.now(timezone.utc).replace(tzinfo=None)
+        result = await self._session.execute(
+            update(AgentProcessRow)
+            .where(
+                AgentProcessRow.id == process_id,
+                AgentProcessRow.status == "processing",
+                AgentProcessRow.lease_owner_id == lease_owner_id,
+                AgentProcessRow.lease_token == lease_token,
+                AgentProcessRow.lease_expires_at > now,
+            )
+            .values(
+                status="completed",
+                lease_owner_id=None,
+                lease_token=None,
+                lease_expires_at=None,
+                updated_at=now,
+            )
+        )
+        return result.rowcount == 1
 
-    async def find_processing(self, limit: int = 100) -> list[AgentProcessRow]:
+    async def mark_failed_claim(
+        self,
+        process_id: UUID,
+        lease_owner_id: UUID,
+        lease_token: UUID,
+        error_message: str,
+        now: datetime | None = None,
+    ) -> bool:
+        """Fail only the current, unexpired lease."""
+        now = now or datetime.now(timezone.utc).replace(tzinfo=None)
+        result = await self._session.execute(
+            update(AgentProcessRow)
+            .where(
+                AgentProcessRow.id == process_id,
+                AgentProcessRow.status == "processing",
+                AgentProcessRow.lease_owner_id == lease_owner_id,
+                AgentProcessRow.lease_token == lease_token,
+                AgentProcessRow.lease_expires_at > now,
+            )
+            .values(
+                status="failed",
+                error_message=error_message,
+                lease_owner_id=None,
+                lease_token=None,
+                lease_expires_at=None,
+                updated_at=now,
+            )
+        )
+        return result.rowcount == 1
+
+    async def mark_retry_claim(
+        self,
+        process_id: UUID,
+        lease_owner_id: UUID,
+        lease_token: UUID,
+        error_message: str,
+        now: datetime | None = None,
+    ) -> bool:
+        """Return a current lease to pending and release ownership atomically."""
+        now = now or datetime.now(timezone.utc).replace(tzinfo=None)
+        result = await self._session.execute(
+            update(AgentProcessRow)
+            .where(
+                AgentProcessRow.id == process_id,
+                AgentProcessRow.status == "processing",
+                AgentProcessRow.lease_owner_id == lease_owner_id,
+                AgentProcessRow.lease_token == lease_token,
+                AgentProcessRow.lease_expires_at > now,
+            )
+            .values(
+                status="pending",
+                retry_count=AgentProcessRow.retry_count + 1,
+                error_message=error_message,
+                lease_owner_id=None,
+                lease_token=None,
+                lease_expires_at=None,
+                updated_at=now,
+            )
+        )
+        return result.rowcount == 1
+
+    async def find_expired_processing(
+        self, now: datetime | None = None, limit: int = 100
+    ) -> list[AgentProcessRow]:
+        now = now or datetime.now(timezone.utc).replace(tzinfo=None)
         stmt = (
             select(AgentProcessRow)
-            .where(AgentProcessRow.status == "processing")
+            .where(
+                AgentProcessRow.status == "processing",
+                AgentProcessRow.lease_expires_at <= now,
+            )
             .order_by(AgentProcessRow.created_at.asc(), AgentProcessRow.id.asc())
             .limit(limit)
         )
         return list((await self._session.execute(stmt)).scalars().all())
 
-    async def requeue_processing_after_restart(self, row: AgentProcessRow, message: str) -> None:
-        row = await self._session.merge(row)
-        if row.retry_count + 1 >= row.max_retries:
-            row.status = "failed"
-            row.error_message = message
-        else:
-            row.status = "pending"
-            row.retry_count += 1
-            row.error_message = message
-        row.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
-        await self._session.flush()
+    async def reclaim_expired_processing(
+        self,
+        row: AgentProcessRow,
+        message: str,
+        now: datetime | None = None,
+    ) -> bool:
+        """Reclaim only the exact persisted lease after its expiry."""
+        now = now or datetime.now(timezone.utc).replace(tzinfo=None)
+        if row.lease_owner_id is None or row.lease_token is None:
+            raise AgentProcessLeaseLostError(
+                f"Processing agent process {row.id} has no lease identity"
+            )
+        failed = row.retry_count + 1 >= row.max_retries
+        values: dict[str, object] = {
+            "status": "failed" if failed else "pending",
+            "error_message": message,
+            "lease_owner_id": None,
+            "lease_token": None,
+            "lease_expires_at": None,
+            "updated_at": now,
+        }
+        if not failed:
+            values["retry_count"] = AgentProcessRow.retry_count + 1
+        result = await self._session.execute(
+            update(AgentProcessRow)
+            .where(
+                AgentProcessRow.id == row.id,
+                AgentProcessRow.status == "processing",
+                AgentProcessRow.lease_owner_id == row.lease_owner_id,
+                AgentProcessRow.lease_token == row.lease_token,
+                AgentProcessRow.lease_expires_at <= now,
+            )
+            .values(**values)
+        )
+        return result.rowcount == 1
 
     async def mark_cancelled(self, row: AgentProcessRow, reason: str) -> None:
         """Mark a row as cancelled (superseded by a newer run for the same document)."""
-        row = await self._session.merge(row)
-        row.status = "cancelled"
-        row.error_message = reason
-        row.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
-        await self._session.flush()
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
+        result = await self._session.execute(
+            update(AgentProcessRow)
+            .where(AgentProcessRow.id == row.id, AgentProcessRow.status == "pending")
+            .values(status="cancelled", error_message=reason, updated_at=now)
+        )
+        if result.rowcount == 1:
+            row.status = "cancelled"
+            row.error_message = reason
+            row.updated_at = now
+            await self._session.flush()
 
     async def find_latest_id_by_document_id(self, document_id: UUID) -> UUID | None:
         """Return the most recently enqueued run ID for a document."""

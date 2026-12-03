@@ -49,6 +49,7 @@ async def _seed_doc_chain(session: AsyncSession) -> dict[str, Any]:
         id=uuid.uuid4(),
         book_id=book.id,
         revision_number=1,
+        source_provenance_version=0,
         revision_fingerprint="a" * 64,
         source_digest="b" * 64,
         source_archive_id="archive-1",

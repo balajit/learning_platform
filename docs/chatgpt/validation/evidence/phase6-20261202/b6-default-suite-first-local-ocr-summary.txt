@@ -1,0 +1,7 @@
+## Historical full-suite pass (preserved from the completed run)
+
+Command: `uv run --offline --no-sync pytest -q -ra --tb=short` with the owner-approved local RapidOCR model path variables configured and `V3_LIVE_OCR` unset.
+
+Result: 2,168 passed, 10 skipped, 85 deselected, 14 warnings in 342.34s; no failures. The full-suite output had SHA-256 `b5410faf71bb4864434ffbaa8af978e0c4d63a478c3a2d18d617917d626ffdff` when captured.
+
+The output file was later overwritten by a follow-up full run after the generated human-review packet status changed. That follow-up reported 2,167 passed and one failure in `test_phase6_human_review_packet_matches_generated_fixture_evidence`; the disposition and recovery are preserved in `b6-default-suite-doc-sync-followup-summary.txt`. The failure was packet-generator/artifact drift, not platform behavior. The generator and packet were synchronized, and the affected fixture/packet plus formatted processing-run repository tests then passed 59 tests. The owner directed that this documentation-only sync not trigger another full-suite run. No runtime source file changed after the historical full-suite pass; the final runtime source manifest is recorded separately.

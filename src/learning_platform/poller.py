@@ -4,10 +4,11 @@ import asyncio
 import contextlib
 import logging
 import os
-from datetime import datetime, timezone
+from collections.abc import Coroutine
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import TYPE_CHECKING
-from uuid import UUID
+from typing import TYPE_CHECKING, Any
+from uuid import UUID, uuid4
 
 from fastapi.concurrency import run_in_threadpool
 
@@ -538,12 +539,10 @@ class BookProcessPoller:
             BookReadinessAssessmentRepository,
         )
 
-        assessment = await BookReadinessAssessmentRepository(
-            session
-        ).find_current_for_document(document_id)
-        return (
-            assessment.readiness.learning_readiness.value if assessment is not None else None
+        assessment = await BookReadinessAssessmentRepository(session).find_current_for_document(
+            document_id
         )
+        return assessment.readiness.learning_readiness.value if assessment is not None else None
 
     @staticmethod
     async def _complete_and_publish_run(
@@ -690,11 +689,15 @@ class BookProcessPoller:
                 run_repository = ProcessingRunRepository(session)
                 run = await run_repository.find_run(processing_run_id)
                 if run is None or run.document_id != UUID(str(proc.document_id)):
-                    raise ValueError("BookProcess row references a missing or foreign ProcessingRun")
+                    raise ValueError(
+                        "BookProcess row references a missing or foreign ProcessingRun"
+                    )
                 if run.status == "queued":
                     await run_repository.transition_run(processing_run_id, "running")
                 elif run.status not in {"running", "completed", "published"}:
-                    raise ValueError(f"BookProcess row has a non-runnable ProcessingRun: {run.status}")
+                    raise ValueError(
+                        f"BookProcess row has a non-runnable ProcessingRun: {run.status}"
+                    )
 
             await repo.mark_processing(proc)
             await session.commit()
@@ -970,13 +973,31 @@ class AgentProcessPoller:
         self,
         session_factory: async_sessionmaker,
         poll_interval: int = AGENT_POLL_INTERVAL_SECONDS,
+        *,
+        lease_ttl: timedelta | None = None,
+        lease_renew_interval: timedelta | None = None,
     ) -> None:
+        from learning_platform.infrastructure.persistence.repositories.agent_process import (
+            AGENT_PROCESS_LEASE_RENEW_INTERVAL,
+            AGENT_PROCESS_LEASE_TTL,
+        )
+
         self._session_factory = session_factory
         self._poll_interval = poll_interval
+        self._lease_ttl = AGENT_PROCESS_LEASE_TTL if lease_ttl is None else lease_ttl
+        self._lease_renew_interval = (
+            AGENT_PROCESS_LEASE_RENEW_INTERVAL
+            if lease_renew_interval is None
+            else lease_renew_interval
+        )
+        if self._lease_ttl <= timedelta(0) or not (
+            timedelta(0) < self._lease_renew_interval < self._lease_ttl
+        ):
+            raise ValueError("lease renewal interval must be positive and shorter than lease TTL")
         self._task: asyncio.Task[None] | None = None
         self._stop_event = asyncio.Event()
-        self._processing_recovery_done = False
         self._process_lock = asyncio.Lock()
+        self._worker_id = uuid4()
         from learning_platform.agents.llm.triangular_backoff import TriangularBackoff
 
         self._backoff = TriangularBackoff()
@@ -1044,8 +1065,7 @@ class AgentProcessPoller:
         )
 
         async with self._process_lock:
-            if not self._processing_recovery_done:
-                await self._recover_processing_rows_after_restart()
+            await self._recover_expired_processing_rows()
 
         async with self._session_factory() as session:
             repo = AgentProcessRepository(session)
@@ -1054,30 +1074,117 @@ class AgentProcessPoller:
         for row in pending:
             await self._try_process(row)
 
-    async def _recover_processing_rows_after_restart(self) -> None:
-        """Requeue agent_process rows stuck in processing after a kill/restart."""
+    async def _recover_expired_processing_rows(self) -> None:
+        """Reclaim only agent-process leases whose persisted expiry has passed."""
         from learning_platform.infrastructure.persistence.repositories.agent_process import (
             AgentProcessRepository,
         )
 
         recovered = 0
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
         async with self._session_factory() as session:
             repo = AgentProcessRepository(session)
-            processing = await repo.find_processing()
-            for row in processing:
-                await repo.requeue_processing_after_restart(
-                    row, "Recovered agent_process row after restart"
+            expired = await repo.find_expired_processing(now=now)
+            for row in expired:
+                reclaimed = await repo.reclaim_expired_processing(
+                    row, "Recovered expired agent_process lease", now=now
                 )
-                recovered += 1
+                recovered += int(reclaimed)
             if recovered:
                 await session.commit()
-        self._processing_recovery_done = True
         if recovered:
-            _LOG.info("AgentProcessPoller recovered %d in-flight rows", recovered)
+            _LOG.info("AgentProcessPoller reclaimed %d expired leases", recovered)
+
+    async def _run_with_lease_heartbeat(
+        self,
+        operation: Coroutine[Any, Any, object],
+        process_id: UUID,
+        lease_token: UUID,
+    ) -> None:
+        """Keep a live claim renewed and cancel work if its fencing token is lost."""
+        from learning_platform.infrastructure.persistence.repositories.agent_process import (
+            AgentProcessLeaseLostError,
+        )
+
+        stop_heartbeat = asyncio.Event()
+        heartbeat_task = asyncio.create_task(
+            self._renew_lease_until_stopped(
+                process_id,
+                self._worker_id,
+                lease_token,
+                stop_heartbeat,
+                self._lease_ttl,
+                self._lease_renew_interval,
+            )
+        )
+        operation_task = asyncio.create_task(operation)
+        try:
+            done, _pending = await asyncio.wait(
+                {operation_task, heartbeat_task},
+                return_when=asyncio.FIRST_COMPLETED,
+            )
+            if heartbeat_task in done and not stop_heartbeat.is_set():
+                error = heartbeat_task.exception()
+                if not operation_task.done():
+                    operation_task.cancel()
+                with contextlib.suppress(asyncio.CancelledError, Exception):
+                    await operation_task
+                if error is not None:
+                    raise error
+                raise AgentProcessLeaseLostError(
+                    f"Lease heartbeat stopped unexpectedly for agent process {process_id}"
+                )
+            await operation_task
+        finally:
+            stop_heartbeat.set()
+            if not heartbeat_task.done():
+                heartbeat_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await heartbeat_task
+
+    async def _renew_lease_until_stopped(
+        self,
+        process_id: UUID,
+        lease_owner_id: UUID,
+        lease_token: UUID,
+        stop_heartbeat: asyncio.Event,
+        lease_ttl: timedelta,
+        renew_interval: timedelta,
+    ) -> None:
+        from learning_platform.infrastructure.persistence.repositories.agent_process import (
+            AgentProcessLeaseLostError,
+            AgentProcessRepository,
+        )
+
+        while not stop_heartbeat.is_set():
+            try:
+                await asyncio.wait_for(
+                    stop_heartbeat.wait(), timeout=renew_interval.total_seconds()
+                )
+                return
+            except TimeoutError:
+                pass
+
+            now = datetime.now(timezone.utc).replace(tzinfo=None)
+            async with self._session_factory() as session:
+                repo = AgentProcessRepository(session)
+                renewed = await repo.renew_claim(
+                    process_id,
+                    lease_owner_id,
+                    lease_token,
+                    now + lease_ttl,
+                    now=now,
+                )
+                if not renewed:
+                    raise AgentProcessLeaseLostError(
+                        f"Lease ownership lost for agent process {process_id}"
+                    )
+                await session.commit()
 
     async def _try_process(self, row: object) -> None:
         """Run AgentPipeline on a single ``AgentProcessRow``."""
         from learning_platform.infrastructure.persistence.repositories.agent_process import (
+            AgentProcessLeaseLostError,
             AgentProcessRepository,
             AgentRevisionNotEligibleError,
         )
@@ -1143,7 +1250,15 @@ class AgentProcessPoller:
                 )
                 return
 
-            if not await repo.claim_pending(proc):
+            now = datetime.now(timezone.utc).replace(tzinfo=None)
+            lease_token = uuid4()
+            if not await repo.claim_pending(
+                proc,
+                self._worker_id,
+                lease_token,
+                now + self._lease_ttl,
+                now=now,
+            ):
                 return
             await session.commit()
 
@@ -1154,15 +1269,31 @@ class AgentProcessPoller:
         readiness_assessment_id: UUID = proc.readiness_assessment_id  # type: ignore[attr-defined]
         try:
             async with self._session_factory() as session:
+                repo = AgentProcessRepository(session)
                 agent_pipeline = AgentPipeline(session)
-                await agent_pipeline.run(
-                    document_id,
-                    book_revision_id=book_revision_id,
-                    study_plan_version_id=study_plan_version_id,
-                    readiness_assessment_id=readiness_assessment_id,
-                    agent_process_id=proc_id,
+                await self._run_with_lease_heartbeat(
+                    agent_pipeline.run(
+                        document_id,
+                        book_revision_id=book_revision_id,
+                        study_plan_version_id=study_plan_version_id,
+                        readiness_assessment_id=readiness_assessment_id,
+                        agent_process_id=proc_id,
+                    ),
+                    proc_id,
+                    lease_token,
                 )
+                completed = await repo.mark_completed_claim(proc_id, self._worker_id, lease_token)
+                if not completed:
+                    raise AgentProcessLeaseLostError(
+                        f"Lease ownership lost before completing agent process {proc_id}"
+                    )
                 await session.commit()
+        except AgentProcessLeaseLostError:
+            _LOG.warning(
+                "AgentProcessPoller: lease lost for process %s; discarding stale execution",
+                proc_id,
+            )
+            return
         except AgentRevisionNotEligibleError as exc:
             _LOG.warning(
                 "AgentProcessPoller: refusing ineligible revision for process %s: %s",
@@ -1171,9 +1302,7 @@ class AgentProcessPoller:
             )
             async with self._session_factory() as session:
                 repo = AgentProcessRepository(session)
-                proc = await repo.find_by_id(proc_id)
-                if proc is not None:
-                    await repo.mark_failed(proc, str(exc))
+                if await repo.mark_failed_claim(proc_id, self._worker_id, lease_token, str(exc)):
                     await session.commit()
             return
         except AgentPipelinePartialFailureError:
@@ -1190,20 +1319,31 @@ class AgentProcessPoller:
                 if proc is None:
                     return
                 if proc.retry_count + 1 >= proc.max_retries:
-                    await repo.mark_failed(proc, "Max retries exceeded after partial failures")
+                    transitioned = await repo.mark_failed_claim(
+                        proc_id,
+                        self._worker_id,
+                        lease_token,
+                        "Max retries exceeded after partial failures",
+                    )
                     _LOG.warning(
                         "Agent pipeline exhausted retries for document %s",
                         document_id,
                     )
                 else:
-                    await repo.mark_retry(proc, "Partial failure; will retry unfinished nodes")
+                    transitioned = await repo.mark_retry_claim(
+                        proc_id,
+                        self._worker_id,
+                        lease_token,
+                        "Partial failure; will retry unfinished nodes",
+                    )
                     _LOG.info(
                         "Retry %d/%d for document %s",
                         proc.retry_count + 1,
                         proc.max_retries,
                         document_id,
                     )
-                await session.commit()
+                if transitioned:
+                    await session.commit()
             return
         except Exception:
             _LOG.exception("Agent pipeline failed for document %s", document_id)
@@ -1213,30 +1353,31 @@ class AgentProcessPoller:
                 if proc is None:
                     return
                 if proc.retry_count + 1 >= proc.max_retries:
-                    await repo.mark_failed(proc, "Max retries exceeded")
+                    transitioned = await repo.mark_failed_claim(
+                        proc_id,
+                        self._worker_id,
+                        lease_token,
+                        "Max retries exceeded",
+                    )
                     _LOG.warning(
                         "Agent pipeline failed after %d retries for document %s",
                         proc.max_retries,
                         document_id,
                     )
                 else:
-                    await repo.mark_retry(proc, "AgentPipeline error, will retry")
+                    transitioned = await repo.mark_retry_claim(
+                        proc_id,
+                        self._worker_id,
+                        lease_token,
+                        "AgentPipeline error, will retry",
+                    )
                     _LOG.info(
                         "Retry %d/%d for document %s",
                         proc.retry_count + 1,
                         proc.max_retries,
                         document_id,
                     )
-                await session.commit()
+                if transitioned:
+                    await session.commit()
             return
-
-        async with self._session_factory() as session:
-            repo = AgentProcessRepository(session)
-            proc = await repo.find_by_id(proc_id)
-            if proc is not None:
-                await repo.mark_completed(proc)
-                await session.commit()
-                _LOG.info(
-                    "Agent pipeline completed for document %s",
-                    document_id,
-                )
+        _LOG.info("Agent pipeline completed for document %s", document_id)

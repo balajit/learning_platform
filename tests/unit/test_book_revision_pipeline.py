@@ -25,6 +25,7 @@ from learning_platform.infrastructure.persistence.models.processing_run import (
     LearningUnitIdentityRow,
 )
 from learning_platform.infrastructure.persistence.repositories.agent_process import (
+    AgentProcessActiveConflictError,
     AgentProcessRepository,
 )
 from learning_platform.infrastructure.persistence.repositories.book import BookRepository
@@ -277,8 +278,9 @@ async def test_blocked_or_unavailable_revision_is_retained_without_enqueue(
 
 
 @pytest.mark.asyncio
-async def test_ready_validation_only_persists_assessment_without_agent_enqueue(
-    monkeypatch,
+@pytest.mark.parametrize("enqueue_agent", [False, True], ids=["no-enqueue", "active-job-conflict"])
+async def test_ready_validation_persists_assessment_independently_of_agent_enqueue(
+    monkeypatch, enqueue_agent: bool
 ) -> None:
     from learning_platform.infrastructure.persistence.models.processing_run import (
         CanonicalSourceSnapshotRow,
@@ -400,7 +402,14 @@ async def test_ready_validation_only_persists_assessment_without_agent_enqueue(
         "learning_platform.infrastructure.persistence.repositories.processing_run.ProcessingRunRepository",
         lambda _session: run_repository,
     )
-    monkeypatch.setattr(AgentProcessRepository, "create_entry", AsyncMock())
+    enqueue = AsyncMock(
+        side_effect=(
+            AgentProcessActiveConflictError("another active job owns this revision")
+            if enqueue_agent
+            else None
+        )
+    )
+    monkeypatch.setattr(AgentProcessRepository, "create_entry", enqueue)
     monkeypatch.setattr(PipelineRunRecorder, "record_book_event", AsyncMock())
 
     assessment = await validate_and_record_book_study_plan(
@@ -409,7 +418,7 @@ async def test_ready_validation_only_persists_assessment_without_agent_enqueue(
         [unit],
         source_label="synthetic",
         processing_run_id=processing_run_id,
-        enqueue_agent=False,
+        enqueue_agent=enqueue_agent,
     )
 
     assert assessment.readiness.learning_readiness == LearningReadinessStatus.READY
@@ -419,7 +428,10 @@ async def test_ready_validation_only_persists_assessment_without_agent_enqueue(
     book_repository.save_revision.assert_awaited_once_with(revision)
     assessment_repository.save_assessment.assert_awaited_once()
     assessment_repository.seal_candidate_artifact.assert_awaited_once()
-    AgentProcessRepository.create_entry.assert_not_awaited()
+    if enqueue_agent:
+        enqueue.assert_awaited_once()
+    else:
+        enqueue.assert_not_awaited()
 
 
 @pytest.mark.asyncio

@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import asyncio
+from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
 import pytest
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from learning_platform.infrastructure.persistence.models.agent_process import AgentProcessRow
@@ -217,7 +219,7 @@ class TestAgentProcessRepository:
 
         session = MagicMock()
         row = AgentProcessRow(document_id=uuid4(), book_revision_id=uuid4(), status="pending")
-        session.merge = AsyncMock(return_value=row)
+        session.execute = AsyncMock(return_value=MagicMock(rowcount=1))
         session.flush = AsyncMock()
 
         await AgentProcessRepository(session).mark_cancelled(row, "Superseded")
@@ -238,11 +240,19 @@ class TestAgentProcessRepository:
         row = AgentProcessRow(
             id=uuid4(), document_id=uuid4(), book_revision_id=uuid4(), status="pending"
         )
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
+        worker_id, lease_token = uuid4(), uuid4()
+        lease_expires_at = now + timedelta(minutes=5)
 
-        claimed = await AgentProcessRepository(session).claim_pending(row)
+        claimed = await AgentProcessRepository(session).claim_pending(
+            row, worker_id, lease_token, lease_expires_at, now=now
+        )
 
         assert claimed is True
         assert row.status == "processing"
+        assert row.lease_owner_id == worker_id
+        assert row.lease_token == lease_token
+        assert row.lease_expires_at == lease_expires_at
         compiled_statement = session.execute.call_args.args[0].compile()
         statement = str(compiled_statement)
         assert "lp_agent_process.status =" in statement
@@ -261,7 +271,10 @@ class TestAgentProcessRepository:
             id=uuid4(), document_id=uuid4(), book_revision_id=uuid4(), status="pending"
         )
 
-        claimed = await AgentProcessRepository(session).claim_pending(row)
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
+        claimed = await AgentProcessRepository(session).claim_pending(
+            row, uuid4(), uuid4(), now + timedelta(minutes=5), now=now
+        )
 
         assert claimed is False
         assert row.status == "pending"
@@ -295,7 +308,14 @@ class TestAgentProcessRepository:
                 candidate = await session.get(AgentProcessRow, row_id)
                 assert candidate is not None and candidate.status == "pending"
                 await claim_barrier.wait()
-                claimed = await AgentProcessRepository(session).claim_pending(candidate)
+                now = datetime.now(timezone.utc).replace(tzinfo=None)
+                claimed = await AgentProcessRepository(session).claim_pending(
+                    candidate,
+                    uuid4(),
+                    uuid4(),
+                    now + timedelta(minutes=5),
+                    now=now,
+                )
                 await session.commit()
                 return claimed
 
@@ -305,6 +325,299 @@ class TestAgentProcessRepository:
         async with agent_session_factory() as session:
             claimed_row = await session.get(AgentProcessRow, row_id)
             assert claimed_row is not None and claimed_row.status == "processing"
+            assert claimed_row.lease_owner_id is not None
+            assert claimed_row.lease_token is not None
+            assert claimed_row.lease_expires_at is not None
+
+    @pytest.mark.asyncio
+    async def test_active_job_unique_index_covers_different_readiness_tuples(
+        self, agent_session_factory
+    ) -> None:
+        revision_id = uuid4()
+        async with agent_session_factory() as session:
+            session.add(
+                AgentProcessRow(
+                    document_id=uuid4(),
+                    book_revision_id=revision_id,
+                    study_plan_version_id=uuid4(),
+                    readiness_assessment_id=uuid4(),
+                    processing_run_id=uuid4(),
+                    status="pending",
+                )
+            )
+            await session.commit()
+
+        async with agent_session_factory() as session:
+            session.add(
+                AgentProcessRow(
+                    document_id=uuid4(),
+                    book_revision_id=revision_id,
+                    study_plan_version_id=uuid4(),
+                    readiness_assessment_id=uuid4(),
+                    processing_run_id=uuid4(),
+                    status="pending",
+                )
+            )
+            with pytest.raises(IntegrityError):
+                await session.flush()
+
+    @pytest.mark.asyncio
+    async def test_create_entry_rejects_a_different_active_readiness_tuple(
+        self, agent_session_factory
+    ) -> None:
+        from learning_platform.infrastructure.persistence.repositories.agent_process import (
+            AgentProcessActiveConflictError,
+            AgentProcessRepository,
+        )
+
+        document_id, run_id, revision_id = uuid4(), uuid4(), uuid4()
+        first_plan_id, first_assessment_id = uuid4(), uuid4()
+        second_plan_id, second_assessment_id = uuid4(), uuid4()
+        revision = MagicMock(id=revision_id)
+        assessments = [
+            MagicMock(
+                id=first_assessment_id,
+                processing_run_id=run_id,
+                study_plan_version_id=first_plan_id,
+            ),
+            MagicMock(
+                id=second_assessment_id,
+                processing_run_id=run_id,
+                study_plan_version_id=second_plan_id,
+            ),
+        ]
+        async with agent_session_factory() as session:
+            repository = AgentProcessRepository(session)
+            repository.require_ready_current_assessment = AsyncMock(
+                side_effect=[(revision, assessments[0]), (revision, assessments[1])]
+            )
+            await repository.create_entry(
+                document_id,
+                processing_run_id=run_id,
+                book_revision_id=revision_id,
+                study_plan_version_id=first_plan_id,
+                readiness_assessment_id=first_assessment_id,
+            )
+            with pytest.raises(AgentProcessActiveConflictError, match="already has active"):
+                await repository.create_entry(
+                    document_id,
+                    processing_run_id=run_id,
+                    book_revision_id=revision_id,
+                    study_plan_version_id=second_plan_id,
+                    readiness_assessment_id=second_assessment_id,
+                )
+
+    @pytest.mark.asyncio
+    async def test_expired_lease_is_reclaimed_but_live_lease_is_preserved(
+        self, agent_session_factory
+    ) -> None:
+        from learning_platform.infrastructure.persistence.repositories.agent_process import (
+            AgentProcessRepository,
+        )
+
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
+        expired_owner, expired_token = uuid4(), uuid4()
+        live_owner, live_token = uuid4(), uuid4()
+        expired = AgentProcessRow(
+            document_id=uuid4(),
+            book_revision_id=uuid4(),
+            study_plan_version_id=uuid4(),
+            readiness_assessment_id=uuid4(),
+            processing_run_id=uuid4(),
+            status="processing",
+            lease_owner_id=expired_owner,
+            lease_token=expired_token,
+            lease_expires_at=now - timedelta(seconds=1),
+        )
+        live = AgentProcessRow(
+            document_id=uuid4(),
+            book_revision_id=uuid4(),
+            study_plan_version_id=uuid4(),
+            readiness_assessment_id=uuid4(),
+            processing_run_id=uuid4(),
+            status="processing",
+            lease_owner_id=live_owner,
+            lease_token=live_token,
+            lease_expires_at=now + timedelta(minutes=2),
+        )
+        async with agent_session_factory() as session:
+            session.add_all([expired, live])
+            await session.commit()
+            expired_id, live_id = expired.id, live.id
+
+        async with agent_session_factory() as session:
+            repo = AgentProcessRepository(session)
+            candidates = await repo.find_expired_processing(now=now)
+            assert [candidate.id for candidate in candidates] == [expired_id]
+            assert await repo.reclaim_expired_processing(
+                candidates[0], "expired lease recovery", now=now
+            )
+            assert not await repo.mark_completed_claim(
+                expired_id, expired_owner, expired_token, now=now
+            )
+            await session.commit()
+
+        async with agent_session_factory() as session:
+            reclaimed = await session.get(AgentProcessRow, expired_id)
+            still_live = await session.get(AgentProcessRow, live_id)
+            assert reclaimed is not None
+            assert reclaimed.status == "pending"
+            assert reclaimed.retry_count == 1
+            assert reclaimed.lease_owner_id is None
+            assert reclaimed.lease_token is None
+            assert reclaimed.lease_expires_at is None
+            assert still_live is not None
+            assert still_live.status == "processing"
+            assert still_live.lease_owner_id == live_owner
+            assert still_live.lease_token == live_token
+
+    @pytest.mark.asyncio
+    async def test_lease_renewal_and_completion_require_current_owner_token(
+        self, agent_session_factory
+    ) -> None:
+        from learning_platform.infrastructure.persistence.repositories.agent_process import (
+            AgentProcessRepository,
+        )
+
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
+        worker_id, lease_token = uuid4(), uuid4()
+        row = AgentProcessRow(
+            document_id=uuid4(),
+            book_revision_id=uuid4(),
+            study_plan_version_id=uuid4(),
+            readiness_assessment_id=uuid4(),
+            processing_run_id=uuid4(),
+            status="pending",
+        )
+        async with agent_session_factory() as session:
+            session.add(row)
+            await session.commit()
+            row_id = row.id
+
+        async with agent_session_factory() as session:
+            candidate = await session.get(AgentProcessRow, row_id)
+            assert candidate is not None
+            repo = AgentProcessRepository(session)
+            assert await repo.claim_pending(
+                candidate,
+                worker_id,
+                lease_token,
+                now + timedelta(minutes=5),
+                now=now,
+            )
+            await session.commit()
+
+        async with agent_session_factory() as session:
+            repo = AgentProcessRepository(session)
+            assert not await repo.renew_claim(
+                row_id,
+                worker_id,
+                uuid4(),
+                now + timedelta(minutes=8),
+                now=now,
+            )
+            assert not await repo.mark_completed_claim(row_id, uuid4(), lease_token, now=now)
+            assert await repo.renew_claim(
+                row_id,
+                worker_id,
+                lease_token,
+                now + timedelta(minutes=8),
+                now=now,
+            )
+            await session.commit()
+
+        async with agent_session_factory() as session:
+            repo = AgentProcessRepository(session)
+            assert await repo.mark_completed_claim(row_id, worker_id, lease_token, now=now)
+            await session.commit()
+            completed = await session.get(AgentProcessRow, row_id)
+            assert completed is not None
+            assert completed.status == "completed"
+            assert completed.lease_owner_id is None
+            assert completed.lease_token is None
+            assert completed.lease_expires_at is None
+
+    @pytest.mark.asyncio
+    async def test_agent_process_poller_renews_lease_during_long_operation(
+        self, agent_session_factory
+    ) -> None:
+        from learning_platform.infrastructure.persistence.repositories.agent_process import (
+            AgentProcessRepository,
+        )
+        from learning_platform.poller import AgentProcessPoller
+
+        poller = AgentProcessPoller(
+            agent_session_factory,
+            lease_ttl=timedelta(seconds=1),
+            lease_renew_interval=timedelta(milliseconds=5),
+        )
+        row = AgentProcessRow(
+            document_id=uuid4(),
+            book_revision_id=uuid4(),
+            study_plan_version_id=uuid4(),
+            readiness_assessment_id=uuid4(),
+            processing_run_id=uuid4(),
+            status="pending",
+        )
+        async with agent_session_factory() as session:
+            session.add(row)
+            await session.commit()
+            row_id = row.id
+
+        worker_token = uuid4()
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
+        initial_expiry = now + timedelta(seconds=1)
+        async with agent_session_factory() as session:
+            candidate = await session.get(AgentProcessRow, row_id)
+            assert candidate is not None
+            assert await AgentProcessRepository(session).claim_pending(
+                candidate,
+                poller._worker_id,
+                worker_token,
+                initial_expiry,
+                now=now,
+            )
+            await session.commit()
+
+        await poller._run_with_lease_heartbeat(asyncio.sleep(0.04), row_id, worker_token)
+
+        async with agent_session_factory() as session:
+            renewed = await session.get(AgentProcessRow, row_id)
+            assert renewed is not None
+            assert renewed.status == "processing"
+            assert renewed.lease_expires_at is not None
+            assert renewed.lease_expires_at > initial_expiry
+
+    @pytest.mark.asyncio
+    async def test_agent_process_poller_cancels_operation_when_lease_is_lost(
+        self, agent_session_factory
+    ) -> None:
+        from learning_platform.infrastructure.persistence.repositories.agent_process import (
+            AgentProcessLeaseLostError,
+            AgentProcessRepository,
+        )
+        from learning_platform.poller import AgentProcessPoller
+
+        poller = AgentProcessPoller(
+            agent_session_factory,
+            lease_ttl=timedelta(seconds=1),
+            lease_renew_interval=timedelta(milliseconds=5),
+        )
+        cancelled = asyncio.Event()
+
+        async def long_operation() -> None:
+            try:
+                await asyncio.sleep(1)
+            finally:
+                cancelled.set()
+
+        with (
+            patch.object(AgentProcessRepository, "renew_claim", new=AsyncMock(return_value=False)),
+            pytest.raises(AgentProcessLeaseLostError, match="ownership lost"),
+        ):
+            await poller._run_with_lease_heartbeat(long_operation(), uuid4(), uuid4())
+
+        assert cancelled.is_set()
 
     @pytest.mark.asyncio
     async def test_duplicate_delivery_reuses_same_readiness_job(

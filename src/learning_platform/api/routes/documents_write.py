@@ -142,6 +142,7 @@ async def _enqueue_agents_only(session: AsyncSession, doc_id: UUID, source: str)
 
     from learning_platform.core.source_identity import document_id_for_path
     from learning_platform.infrastructure.persistence.repositories.agent_process import (
+        AgentProcessActiveConflictError,
         AgentProcessRepository,
         AgentRevisionNotEligibleError,
     )
@@ -202,6 +203,11 @@ async def _enqueue_agents_only(session: AsyncSession, doc_id: UUID, source: str)
         raise HTTPException(
             status_code=409,
             detail="The current Book revision is not eligible for agent processing",
+        ) from exc
+    except AgentProcessActiveConflictError as exc:
+        raise HTTPException(
+            status_code=409,
+            detail="An agent job is already active for the current Book revision",
         ) from exc
     await session.commit()
     return row.id  # type: ignore[return-value]
