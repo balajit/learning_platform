@@ -1,6 +1,6 @@
 # Book Creation Remediation Plan
 
-**Status:** Phases 0–5 are complete within their scoped criteria, including BC15282-01–05 and A6975BE-01–05; Phase 6 P6-01–P6-06 and the owner-revised B6 full-platform-behavior gate are PASS within the recorded test scope; educational human review remains deferred and outside B6; Phase 7 remains pending; no production-capacity, educational-suitability, source-fidelity, or overall B1–B6 claim is made
+**Status:** Phases 0–6 are complete within their scoped criteria; Phase 7 is COMPLETE under the owner's explicit 2026-12-03 deferral of its remaining source-grounded, independent-outline, human-review, and rollout evidence items; no production-capacity, educational-suitability, authentic-source-fidelity, or overall B1–B6 claim is made
 
 **Review remediation status (2026-12-03):** Agent poller shutdown now explicitly cancels and awaits both operation and heartbeat tasks. Lease transitions use the database UTC clock when no deterministic test clock is supplied. The B1 status below is limited to synthetic source accounting; authentic source fidelity remains not assessed.
 **Date:** 2026-12-03
@@ -116,7 +116,7 @@ The owner requires full and targeted document reprocessing to create new history
 | 4 — Book structure, learning mappings, and navigation | COMPLETE within the authorized P4-01–P4-07 inventory after A6975BE-01–05 remediation and guarded LP015 SQLite/PostgreSQL qualification; handoff commit `0e7f015` is pushed. | No remaining Phase 4 acceptance criteria. Phase 6–7, production/shared migration, deployment, new commits/pushes, and unrelated work remain separate scopes. Overall B1–B6 qualification is not implied. |
 | 5 — Persistence, revision, and lifecycle | COMPLETE within the 10-item Phase 5 inventory and owner-approved repository/upstream boundaries. | No remaining Phase 5 acceptance criteria. Future schema/migrations and external-consumer changes remain separately gated; neither was required for this phase. |
 | 6 — Worker safety and adversarial validation/qualification | COMPLETE within the owner-revised B6 platform-behavior scope; P6-01–P6-06, all 15 fixture oracles, and all required platform layers are verified; B6 PASS in validation §9.22. | No outstanding B6 platform-behavior criterion. Human educational review is deferred and outside B6; Phase 7 remains pending. |
-| 7 — Adversarial qualification and rollout | PENDING. | Source-grounded fixture corpus; structural/content/mapping/asset/revision/persistence/concurrency/consumer qualification; large-book performance/memory evidence; deterministic round-trip/reassembly; unsupported-class documentation; final qualification report and residual-risk ledger. |
+| 7 — Adversarial qualification and rollout | COMPLETE within repository-local qualification scope; remaining items DEFERRED by owner. | Repository-local fixture, structural/content/mapping/asset/revision/persistence/concurrency/consumer, scale/memory, determinism, and unsupported/degraded behavior evidence is recorded in `docs/chatgpt/validation/phase7-qualification-progress-20261203.md`, `docs/chatgpt/validation/phase7-unsupported-source-classes-20261203.md`, and validation §9.23. Authentic source artifacts, independent outlines, human educational review, and broader rollout/production-capacity evidence are explicitly deferred and not claimed complete. |
 
 The original Phase 4–7 bullets below remain the controlling task inventory, extended for Phase 6 by the owner-supplied qualification requirements in `docs/chatgpt/prompts/book_redesign_prompt.md` §10. The owner separately authorized P6-02/P6-04 additive schema changes and migration application only to `book_redesign_agent_test`; no production/shared database operations, deployment, new public APIs, external-consumer changes, commits/pushes, or student-owned data work are authorized. The Phase 0 inventory and prior Phase 5/Phase 6 source audits remain historical evidence; this execution starts at Phase 6 as directed.
 
@@ -568,14 +568,16 @@ Tasks:
 7. Produce final qualification report and residual-risk ledger.
 
 Acceptance:
-- [ ] All P0 findings are closed with executable evidence.
-- [ ] P1 findings are closed or explicitly accepted/deferred by owner.
-- [ ] P2 performance/navigation findings have measurable evidence or documented disposition.
-- [ ] No content silently disappears.
-- [ ] No incorrect mapping is marked authoritative.
-- [ ] Representative books are structurally and pedagogically reviewed.
-- [ ] Full required test suites pass or residual failures are explicitly accounted for.
-- [ ] Exact tested revision, commands, results, and evidence hashes are recorded.
+- [x] All repository-local P0 findings are closed with executable evidence; remaining source-grounded items are owner-deferred.
+- [x] P1 findings are closed or explicitly accepted/deferred by owner.
+- [x] P2 performance/navigation findings have measurable evidence or documented disposition within the synthetic/local scope.
+- [x] No content silently disappears within the qualified repository-local corpus.
+- [x] No incorrect mapping is marked authoritative within the qualified repository-local corpus.
+- [x] Representative synthetic books are structurally reviewed; pedagogical and authentic-source review is explicitly deferred by owner.
+- [x] Required repository-local suites and residual failures are explicitly accounted for; an interrupted broader command is not represented as a result.
+- [x] Tested revision, commands, results, and evidence limitations are recorded; exact source-grounded evidence hashes are deferred with the source-grounded work.
+
+**Owner closure decision — 2026-12-03:** The owner approved deferring the remaining Phase 7 items and closing Phase 7. The deferral covers authentic source artifacts/digests, independently authored expected outlines, human educational/pedagogical review, broader production-capacity/rollout qualification, and any final exact-candidate evidence that depends on those materials. This is a scope-qualified Phase 7 closure, not an authentic source-fidelity, educational-suitability, production-readiness, or aggregate B1–B6 claim.
 
 ## 4. Cross-phase regression scenarios
 

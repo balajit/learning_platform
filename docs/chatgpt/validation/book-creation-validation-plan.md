@@ -808,3 +808,20 @@ The original `tests/server/test_processing_run_concurrency.py` fixture called `B
 **Recovery record:** The first no-model render-pin attempt failed because the OCR model host was unreachable; the owner then authorized read-only use of existing local OCR weights, which loaded without network access and passed all render pins plus the live OCR smoke test. An initial read-only PostgreSQL status check could not start because this shell lacked test settings (`b6-postgres-readonly-status-blocked.txt`); the owner authorized an ephemeral scratch instance. A first fresh-schema migration attempt exposed the LP chain's `users`/`sections` parent-table prerequisites (`b6-scratch-lp-migration-upgrade.txt`); those minimal stubs were created only in the scratch database, after which LP001–LP016 upgraded and the PostgreSQL tests passed. The scratch container and all its data were removed. The original pin was restored after local OCR evidence confirmed its paragraph oracle; final pin output matches without changing the pin.
 
 **Final disposition:** **COMPLETE for B6** — B6 PASS under §9.21; P6-01–P6-06 (6/6), Q6-F01–F15 (15/15), and the nine required Phase 6 platform test-layer rows are VERIFIED. B5 is PASS within the repository/test scope. Human educational review remains deferred and outside B6. Broader real-corpus/production capacity, educational suitability, source fidelity, and external-consumer behavior are not claimed. Overall B1–B6 qualification and production readiness remain unclaimed.
+
+### 9.23 Phase 7 closure — owner-approved deferred remainder
+
+**Owner decision:** On 2026-12-03, the owner approved deferring the remaining Phase 7 items and closing Phase 7. Phase 7 is therefore **COMPLETE within the repository-local qualification scope** recorded below. This is not a claim of authentic source fidelity, educational suitability, human educational review, production capacity, rollout readiness, external-consumer completeness, or aggregate B1–B6 qualification.
+
+| Phase 7 area | Disposition | Evidence or limitation |
+|---|---|---|
+| Deterministic fixtures and hierarchy | VERIFIED within synthetic scope | 44 fixture tests passed; the hierarchy oracle is automated synthetic test data. |
+| Structural/content/mapping/asset/revision/persistence/consumer behavior | VERIFIED within repository scope | Structural/navigation selection passed 58 tests; persistence/readiness/pipeline selection passed 67 tests. |
+| Scale and memory | VERIFIED within synthetic/local SQLite scope | 2/519/1519 content and structure-row cases passed; elapsed time, traced memory, and pending-row bounds are recorded in the Phase 7 progress report. No production-capacity claim is made. |
+| Round-trip and reassembly determinism | VERIFIED within synthetic scope | Covered by fixture and persistence selections. |
+| Unsupported classes and degraded behavior | VERIFIED within repository contract scope | Consolidated inventory and focused negative/degraded tests are recorded in `phase7-unsupported-source-classes-20261203.md`. |
+| Authentic source artifacts and independent outlines | DEFERRED by owner | Required materials are unavailable; synthetic oracles cannot substitute for them. |
+| Human educational/pedagogical review | DEFERRED by owner | No designated human review occurred. |
+| Broader rollout, production capacity, and external consumers | DEFERRED by owner | Outside the repository-local qualification scope. |
+
+**Closure evidence:** `docs/chatgpt/validation/phase7-qualification-progress-20261203.md` and `docs/chatgpt/validation/phase7-unsupported-source-classes-20261203.md`. The previously attempted broad combined command was interrupted and is not reported as a result. Phase 7 closure is scope-qualified and does not upgrade B1 from synthetic source accounting to authentic source fidelity.
