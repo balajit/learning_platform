@@ -1317,6 +1317,35 @@ _REVIEW_PACKET_PATH = (
     / "docs/chatgpt/validation/human-review/book-qualification-review-packet-20261202.md"
 )
 _HUMAN_REVIEW_UNAVAILABLE_CASES = frozenset({"Q6-F03", "Q6-F13", "Q6-F14", "Q6-F15"})
+_REVIEW_FIRST_PASS_GROUPS = (
+    ("Structure and continuity", ("Q6-F01", "Q6-F02", "Q6-F05")),
+    ("Pedagogical content and assets", ("Q6-F08", "Q6-F09", "Q6-F10")),
+    ("Blocked uncertainty cases", tuple(sorted(_HUMAN_REVIEW_UNAVAILABLE_CASES))),
+)
+_REVIEW_CONDITIONAL_FOLLOW_UPS = (
+    ("Q6-F04", "multiple sections on one page"),
+    ("Q6-F06", "a section boundary within one page"),
+    ("Q6-F07", "a one-node LearningUnit"),
+    ("Q6-F11", "appendices, glossary, index, and references"),
+    ("Q6-F12", "publisher headers and footers"),
+)
+_REVIEW_FOCUS_BY_FIXTURE = {
+    "Q6-F01": "Compare explicit TOC order and targets with the assembled chapter/section path and page content.",
+    "Q6-F02": "Assess whether consistent headings without a TOC support a coherent inferred hierarchy and findable learning path.",
+    "Q6-F03": "Assess whether inconsistent heading evidence is represented as uncertainty and remains blocked rather than being presented as settled structure.",
+    "Q6-F04": "Check ordering and navigation where multiple sections begin on the same page.",
+    "Q6-F05": "Trace the section and paragraph continuation across source pages; assess continuity and page-to-output references.",
+    "Q6-F06": "Check that a page ending one section and starting another preserves the boundary and reading order.",
+    "Q6-F07": "Assess whether the single-node unit has enough explicit structural context and whether the resulting destination is findable.",
+    "Q6-F08": "Assess whether exercises remain associated with the relevant instructional content and are usable in the learner path.",
+    "Q6-F09": "Inspect preservation and navigation of tables, equations, code, and nested lists without treating type agreement as pedagogical correctness.",
+    "Q6-F10": "Inspect shared-asset references, captions/alt text, status indicators, and how figures fit into the learner path.",
+    "Q6-F11": "Assess whether appendix, glossary, index, and reference material remains discoverable and distinguishable from lesson content.",
+    "Q6-F12": "Check whether publisher headers/footers are communicated and do not disrupt content continuity or navigation.",
+    "Q6-F13": "Check that missing/corrupt asset evidence is visible, accurately described, and does not erase the blocked state.",
+    "Q6-F14": "Assess whether overlapping LearningUnit mappings expose ambiguity, evidence, and impact without implying a unique justified target.",
+    "Q6-F15": "Assess whether unresolved source-node ownership is traceable, understandable, and kept ineligible for readiness.",
+}
 
 
 def _review_fence(text: str) -> str:
@@ -1780,9 +1809,11 @@ def _render_review_fixture(item: _FixtureInput) -> str:
                 )
             ),
             "",
-            "#### Review questions for this fixture",
+            "#### Fixture-specific review focus",
             "",
-            f"Assess whether the generated result for **{item.title}** is educationally coherent and navigable given the source representation above. Compare each page-level output to its source-node evidence; distinguish oracle agreement from author/source fidelity. Describe a learner-goal walkthrough: how would a learner move through the structure, locate this content, and connect examples/exercises to the material? Explain confusion, continuity, or pedagogical impact in prose rather than checking automated assertions. The intended learner level/curriculum is not supplied; state any context you assume or mark appropriateness `unable to assess`. For blocked cases, assess whether the uncertainty and limitation are communicated accurately and whether blocked status is preserved.",
+            f"{_REVIEW_FOCUS_BY_FIXTURE[item.fixture_id]}",
+            "",
+            "Use the reviewer quick-start and review dimensions above for the learner-goal walkthrough, evidence references, impact, and verdict. Treat automated oracles as comparison aids, not independent source truth.",
             "",
             _render_review_record(fixture),
         ]
@@ -1796,26 +1827,54 @@ def build_phase6_human_review_packet() -> str:
         "# Phase 6 Book Qualification — Human Review Packet",
         "",
         "**Packet status:** Review not performed. **B6 remains BLOCKED.**",
-        "**Fixture baseline:** committed Phase 6 fixture corpus at `b4683dd`; packet renderer and tests are added on the working tree derived from that commit.",
+        "**Fixture baseline:** committed Phase 6 corpus at `b4683dd`; this reviewer-guide update is on an uncommitted working tree based on `64affe4`.",
         "**Purpose:** Give a designated educational reviewer a traceable source-to-generated-Book comparison. This packet does not certify source fidelity, educational usability, or readiness.",
         "",
         "## Critical evidence limitation",
         "",
         "All Q6-F01–F15 inputs are synthetic `CanonicalDocument` fixtures assembled in `tests/unit/test_book_qualification_fixtures.py`. The repository does not include original PDFs/source artifacts, independently authored expected outlines, or a specified intended learner level/curriculum for these fixtures. The fixture hierarchy oracle is automated test data, not independent human-authored evidence. Reviewers may assess the synthetic content and whether degraded states are communicated, but must use `unable to assess` where source comparison or pedagogical context is insufficient. Synthetic fixtures alone cannot establish source fidelity or close B6.",
         "",
-        "## Review dimensions",
+        "## Reviewer quick-start",
         "",
-        "For representative content, assess (1) structure/order against source evidence and any separately supplied author outline, (2) learner navigation and findability, (3) LearningUnit mapping targets and evidence, (4) content-type and asset fidelity, (5) educational coherence and suitability for the stated learner level, and (6) whether ambiguous, unresolved, missing, or corrupt cases are visibly and correctly degraded. Include a narrative learner-goal walkthrough and rationale, not just a checklist of automated assertions. Record mismatches with source page, source-node label/UUID, generated stable key, and educational impact. Do not silently rewrite automated oracles; preserve disagreements for owner disposition.",
+        "Use this route to prioritize an initial representative pass, not as a checklist that proves B6. The owner-designated reviewer should adjust or expand the sample for the approved source material, learner context, and any findings. All 15 detailed fixture records remain available below.",
         "",
-        "## Reading the packet",
-        "",
-        "Each fixture separates the automated expected hierarchy oracle from the generated Book hierarchy, then shows source nodes and generated content grouped by source page. Navigation targets/placements, source-node mappings, evidence, assets, readiness diagnostics, and blank durable review-record fields follow. `Source label` is a fixture-local alias for the exact UUID; `fixture://...` identifies the synthetic input, not a retrievable original file.",
-        "",
-        "## Fixture index",
-        "",
-        "| Fixture | Archetype | Expected readiness | Human-review scope | Source/author outline |",
-        "|---|---|---|---|---|",
+        "| Suggested first-pass group | Fixtures |",
+        "|---|---|",
     ]
+    fixture_by_id = {item.fixture_id: item for item in _fixture_inputs()}
+    for group, fixture_ids in _REVIEW_FIRST_PASS_GROUPS:
+        fixture_labels = "; ".join(
+            f"`{fixture_id}` — {fixture_by_id[fixture_id].title}" for fixture_id in fixture_ids
+        )
+        sections.append(f"| {group} | {fixture_labels} |")
+    follow_up_labels = "; ".join(
+        f"`{fixture_id}` — {focus}" for fixture_id, focus in _REVIEW_CONDITIONAL_FOLLOW_UPS
+    )
+    sections.extend(
+        [
+            f"| Conditional follow-up when relevant | {follow_up_labels} |",
+            "",
+            "### Review workflow",
+            "",
+            "1. Confirm the reviewer designation, subject expertise, intended learner/curriculum context, and which original source or authored outline is actually available. Do not treat synthetic fixture content or automated oracles as author evidence.",
+            "2. For each selected fixture, compare source-node/page/location evidence with generated structure and content; inspect navigation, LearningUnit mapping evidence, assets, readiness, and diagnostics. Use the fixture-specific focus at the start of its record as a prompt, not as a substitute for judgment.",
+            "3. Write a learner-goal walkthrough and rationale in the durable record. Cite mismatches by source page, source label/UUID, and generated stable key; state educational impact, severity, assumptions, and disagreements. Preserve disagreements for owner disposition rather than editing the oracle.",
+            "4. Complete records only for work actually reviewed; leave unselected records blank. Use `unable to assess` where source or curriculum evidence is insufficient. An initial sample, oracle agreement, or packet completion alone does not establish B6; B6 remains BLOCKED until representative human review and owner disposition of blocking findings are complete.",
+            "",
+            "## Review dimensions",
+            "",
+            "For representative content, assess (1) structure/order against source evidence and any separately supplied author outline, (2) learner navigation and findability, (3) LearningUnit mapping targets and evidence, (4) content-type and asset fidelity, (5) educational coherence and suitability for the stated learner level, and (6) whether ambiguous, unresolved, missing, or corrupt cases are visibly and correctly degraded. Include a narrative learner-goal walkthrough and rationale, not just a checklist of automated assertions. Record mismatches with source page, source-node label/UUID, generated stable key, and educational impact. Do not silently rewrite automated oracles; preserve disagreements for owner disposition.",
+            "",
+            "## Reading the packet",
+            "",
+            "Each fixture separates the automated expected hierarchy oracle from the generated Book hierarchy, then shows source nodes and generated content grouped by source page. Navigation targets/placements, source-node mappings, evidence, assets, readiness diagnostics, and blank durable review-record fields follow. `Source label` is a fixture-local alias for the exact UUID; `fixture://...` identifies the synthetic input, not a retrievable original file.",
+            "",
+            "## Fixture index",
+            "",
+            "| Fixture | Archetype | Expected readiness | Human-review scope | Source/author outline |",
+            "|---|---|---|---|---|",
+        ]
+    )
     for item in _fixture_inputs():
         fixture_id = item.fixture_id
         expected_readiness = _FIXTURE_ORACLES[fixture_id]["readiness"].upper()
@@ -1856,6 +1915,27 @@ def test_phase6_human_review_packet_index_lists_all_fixtures_and_blocked_cases()
     for fixture_id in _HUMAN_REVIEW_UNAVAILABLE_CASES:
         assert "do not promote to READY" in index
         assert f"`{fixture_id}`" in index
+
+
+def test_phase6_human_review_quick_start_prioritizes_cases_without_claiming_b6() -> None:
+    packet = build_phase6_human_review_packet()
+    quick_start = packet.split("## Reviewer quick-start", maxsplit=1)[1].split(
+        "## Review dimensions", maxsplit=1
+    )[0]
+
+    assert "initial representative pass, not as a checklist that proves B6" in quick_start
+    assert "leave unselected records blank" in quick_start
+    assert "B6 remains BLOCKED" in quick_start
+    for _group, fixture_ids in _REVIEW_FIRST_PASS_GROUPS:
+        for fixture_id in fixture_ids:
+            assert f"`{fixture_id}`" in quick_start
+    for fixture_id, _focus in _REVIEW_CONDITIONAL_FOLLOW_UPS:
+        assert f"`{fixture_id}`" in quick_start
+    for fixture_id, focus in _REVIEW_FOCUS_BY_FIXTURE.items():
+        assert f"### {fixture_id}" in packet
+        assert focus in packet
+    assert packet.count("#### Fixture-specific review focus") == len(_REVIEW_FOCUS_BY_FIXTURE)
+    assert "Describe a learner-goal walkthrough:" not in packet
 
 
 def test_phase6_human_review_packet_records_missing_source_and_outline_without_fabrication() -> (

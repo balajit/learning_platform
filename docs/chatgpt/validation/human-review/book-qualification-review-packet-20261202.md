@@ -1,12 +1,30 @@
 # Phase 6 Book Qualification — Human Review Packet
 
 **Packet status:** Review not performed. **B6 remains BLOCKED.**
-**Fixture baseline:** committed Phase 6 fixture corpus at `b4683dd`; packet renderer and tests are added on the working tree derived from that commit.
+**Fixture baseline:** committed Phase 6 corpus at `b4683dd`; this reviewer-guide update is on an uncommitted working tree based on `64affe4`.
 **Purpose:** Give a designated educational reviewer a traceable source-to-generated-Book comparison. This packet does not certify source fidelity, educational usability, or readiness.
 
 ## Critical evidence limitation
 
 All Q6-F01–F15 inputs are synthetic `CanonicalDocument` fixtures assembled in `tests/unit/test_book_qualification_fixtures.py`. The repository does not include original PDFs/source artifacts, independently authored expected outlines, or a specified intended learner level/curriculum for these fixtures. The fixture hierarchy oracle is automated test data, not independent human-authored evidence. Reviewers may assess the synthetic content and whether degraded states are communicated, but must use `unable to assess` where source comparison or pedagogical context is insufficient. Synthetic fixtures alone cannot establish source fidelity or close B6.
+
+## Reviewer quick-start
+
+Use this route to prioritize an initial representative pass, not as a checklist that proves B6. The owner-designated reviewer should adjust or expand the sample for the approved source material, learner context, and any findings. All 15 detailed fixture records remain available below.
+
+| Suggested first-pass group | Fixtures |
+|---|---|
+| Structure and continuity | `Q6-F01` — Simple explicit TOC; `Q6-F02` — Consistent headings without TOC; `Q6-F05` — Cross-page section and paragraph continuation |
+| Pedagogical content and assets | `Q6-F08` — Exercise-heavy textbook; `Q6-F09` — Tables equations code and nested lists; `Q6-F10` — Image-heavy book with shared assets |
+| Blocked uncertainty cases | `Q6-F03` — Inconsistent heading typography without TOC; `Q6-F13` — Corrupt and missing images; `Q6-F14` — Ambiguous learning-unit overlap; `Q6-F15` — Partially unresolved source-node ownership |
+| Conditional follow-up when relevant | `Q6-F04` — multiple sections on one page; `Q6-F06` — a section boundary within one page; `Q6-F07` — a one-node LearningUnit; `Q6-F11` — appendices, glossary, index, and references; `Q6-F12` — publisher headers and footers |
+
+### Review workflow
+
+1. Confirm the reviewer designation, subject expertise, intended learner/curriculum context, and which original source or authored outline is actually available. Do not treat synthetic fixture content or automated oracles as author evidence.
+2. For each selected fixture, compare source-node/page/location evidence with generated structure and content; inspect navigation, LearningUnit mapping evidence, assets, readiness, and diagnostics. Use the fixture-specific focus at the start of its record as a prompt, not as a substitute for judgment.
+3. Write a learner-goal walkthrough and rationale in the durable record. Cite mismatches by source page, source label/UUID, and generated stable key; state educational impact, severity, assumptions, and disagreements. Preserve disagreements for owner disposition rather than editing the oracle.
+4. Complete records only for work actually reviewed; leave unselected records blank. Use `unable to assess` where source or curriculum evidence is insufficient. An initial sample, oracle agreement, or packet completion alone does not establish B6; B6 remains BLOCKED until representative human review and owner disposition of blocking findings are complete.
 
 ## Review dimensions
 
@@ -300,9 +318,11 @@ Original source-image bytes are not part of BookFigureContent; inspect only evid
 ]
 ```
 
-#### Review questions for this fixture
+#### Fixture-specific review focus
 
-Assess whether the generated result for **Simple explicit TOC** is educationally coherent and navigable given the source representation above. Compare each page-level output to its source-node evidence; distinguish oracle agreement from author/source fidelity. Describe a learner-goal walkthrough: how would a learner move through the structure, locate this content, and connect examples/exercises to the material? Explain confusion, continuity, or pedagogical impact in prose rather than checking automated assertions. The intended learner level/curriculum is not supplied; state any context you assume or mark appropriateness `unable to assess`. For blocked cases, assess whether the uncertainty and limitation are communicated accurately and whether blocked status is preserved.
+Compare explicit TOC order and targets with the assembled chapter/section path and page content.
+
+Use the reviewer quick-start and review dimensions above for the learner-goal walkthrough, evidence references, impact, and verdict. Treat automated oracles as comparison aids, not independent source truth.
 
 #### Durable human-review record (blank until a reviewer completes it)
 
@@ -571,9 +591,11 @@ Original source-image bytes are not part of BookFigureContent; inspect only evid
 ]
 ```
 
-#### Review questions for this fixture
+#### Fixture-specific review focus
 
-Assess whether the generated result for **Consistent headings without TOC** is educationally coherent and navigable given the source representation above. Compare each page-level output to its source-node evidence; distinguish oracle agreement from author/source fidelity. Describe a learner-goal walkthrough: how would a learner move through the structure, locate this content, and connect examples/exercises to the material? Explain confusion, continuity, or pedagogical impact in prose rather than checking automated assertions. The intended learner level/curriculum is not supplied; state any context you assume or mark appropriateness `unable to assess`. For blocked cases, assess whether the uncertainty and limitation are communicated accurately and whether blocked status is preserved.
+Assess whether consistent headings without a TOC support a coherent inferred hierarchy and findable learning path.
+
+Use the reviewer quick-start and review dimensions above for the learner-goal walkthrough, evidence references, impact, and verdict. Treat automated oracles as comparison aids, not independent source truth.
 
 #### Durable human-review record (blank until a reviewer completes it)
 
@@ -932,9 +954,11 @@ Original source-image bytes are not part of BookFigureContent; inspect only evid
 ]
 ```
 
-#### Review questions for this fixture
+#### Fixture-specific review focus
 
-Assess whether the generated result for **Inconsistent heading typography without TOC** is educationally coherent and navigable given the source representation above. Compare each page-level output to its source-node evidence; distinguish oracle agreement from author/source fidelity. Describe a learner-goal walkthrough: how would a learner move through the structure, locate this content, and connect examples/exercises to the material? Explain confusion, continuity, or pedagogical impact in prose rather than checking automated assertions. The intended learner level/curriculum is not supplied; state any context you assume or mark appropriateness `unable to assess`. For blocked cases, assess whether the uncertainty and limitation are communicated accurately and whether blocked status is preserved.
+Assess whether inconsistent heading evidence is represented as uncertainty and remains blocked rather than being presented as settled structure.
+
+Use the reviewer quick-start and review dimensions above for the learner-goal walkthrough, evidence references, impact, and verdict. Treat automated oracles as comparison aids, not independent source truth.
 
 #### Durable human-review record (blank until a reviewer completes it)
 
@@ -1299,9 +1323,11 @@ Original source-image bytes are not part of BookFigureContent; inspect only evid
 ]
 ```
 
-#### Review questions for this fixture
+#### Fixture-specific review focus
 
-Assess whether the generated result for **Multiple sections on one page** is educationally coherent and navigable given the source representation above. Compare each page-level output to its source-node evidence; distinguish oracle agreement from author/source fidelity. Describe a learner-goal walkthrough: how would a learner move through the structure, locate this content, and connect examples/exercises to the material? Explain confusion, continuity, or pedagogical impact in prose rather than checking automated assertions. The intended learner level/curriculum is not supplied; state any context you assume or mark appropriateness `unable to assess`. For blocked cases, assess whether the uncertainty and limitation are communicated accurately and whether blocked status is preserved.
+Check ordering and navigation where multiple sections begin on the same page.
+
+Use the reviewer quick-start and review dimensions above for the learner-goal walkthrough, evidence references, impact, and verdict. Treat automated oracles as comparison aids, not independent source truth.
 
 #### Durable human-review record (blank until a reviewer completes it)
 
@@ -1636,9 +1662,11 @@ Original source-image bytes are not part of BookFigureContent; inspect only evid
 ]
 ```
 
-#### Review questions for this fixture
+#### Fixture-specific review focus
 
-Assess whether the generated result for **Cross-page section and paragraph continuation** is educationally coherent and navigable given the source representation above. Compare each page-level output to its source-node evidence; distinguish oracle agreement from author/source fidelity. Describe a learner-goal walkthrough: how would a learner move through the structure, locate this content, and connect examples/exercises to the material? Explain confusion, continuity, or pedagogical impact in prose rather than checking automated assertions. The intended learner level/curriculum is not supplied; state any context you assume or mark appropriateness `unable to assess`. For blocked cases, assess whether the uncertainty and limitation are communicated accurately and whether blocked status is preserved.
+Trace the section and paragraph continuation across source pages; assess continuity and page-to-output references.
+
+Use the reviewer quick-start and review dimensions above for the learner-goal walkthrough, evidence references, impact, and verdict. Treat automated oracles as comparison aids, not independent source truth.
 
 #### Durable human-review record (blank until a reviewer completes it)
 
@@ -2003,9 +2031,11 @@ Original source-image bytes are not part of BookFigureContent; inspect only evid
 ]
 ```
 
-#### Review questions for this fixture
+#### Fixture-specific review focus
 
-Assess whether the generated result for **Section boundary within one page** is educationally coherent and navigable given the source representation above. Compare each page-level output to its source-node evidence; distinguish oracle agreement from author/source fidelity. Describe a learner-goal walkthrough: how would a learner move through the structure, locate this content, and connect examples/exercises to the material? Explain confusion, continuity, or pedagogical impact in prose rather than checking automated assertions. The intended learner level/curriculum is not supplied; state any context you assume or mark appropriateness `unable to assess`. For blocked cases, assess whether the uncertainty and limitation are communicated accurately and whether blocked status is preserved.
+Check that a page ending one section and starting another preserves the boundary and reading order.
+
+Use the reviewer quick-start and review dimensions above for the learner-goal walkthrough, evidence references, impact, and verdict. Treat automated oracles as comparison aids, not independent source truth.
 
 #### Durable human-review record (blank until a reviewer completes it)
 
@@ -2253,9 +2283,11 @@ Original source-image bytes are not part of BookFigureContent; inspect only evid
 ]
 ```
 
-#### Review questions for this fixture
+#### Fixture-specific review focus
 
-Assess whether the generated result for **One-node learning unit** is educationally coherent and navigable given the source representation above. Compare each page-level output to its source-node evidence; distinguish oracle agreement from author/source fidelity. Describe a learner-goal walkthrough: how would a learner move through the structure, locate this content, and connect examples/exercises to the material? Explain confusion, continuity, or pedagogical impact in prose rather than checking automated assertions. The intended learner level/curriculum is not supplied; state any context you assume or mark appropriateness `unable to assess`. For blocked cases, assess whether the uncertainty and limitation are communicated accurately and whether blocked status is preserved.
+Assess whether the single-node unit has enough explicit structural context and whether the resulting destination is findable.
+
+Use the reviewer quick-start and review dimensions above for the learner-goal walkthrough, evidence references, impact, and verdict. Treat automated oracles as comparison aids, not independent source truth.
 
 #### Durable human-review record (blank until a reviewer completes it)
 
@@ -2607,9 +2639,11 @@ Original source-image bytes are not part of BookFigureContent; inspect only evid
 ]
 ```
 
-#### Review questions for this fixture
+#### Fixture-specific review focus
 
-Assess whether the generated result for **Exercise-heavy textbook** is educationally coherent and navigable given the source representation above. Compare each page-level output to its source-node evidence; distinguish oracle agreement from author/source fidelity. Describe a learner-goal walkthrough: how would a learner move through the structure, locate this content, and connect examples/exercises to the material? Explain confusion, continuity, or pedagogical impact in prose rather than checking automated assertions. The intended learner level/curriculum is not supplied; state any context you assume or mark appropriateness `unable to assess`. For blocked cases, assess whether the uncertainty and limitation are communicated accurately and whether blocked status is preserved.
+Assess whether exercises remain associated with the relevant instructional content and are usable in the learner path.
+
+Use the reviewer quick-start and review dimensions above for the learner-goal walkthrough, evidence references, impact, and verdict. Treat automated oracles as comparison aids, not independent source truth.
 
 #### Durable human-review record (blank until a reviewer completes it)
 
@@ -3063,9 +3097,11 @@ Original source-image bytes are not part of BookFigureContent; inspect only evid
 ]
 ```
 
-#### Review questions for this fixture
+#### Fixture-specific review focus
 
-Assess whether the generated result for **Tables equations code and nested lists** is educationally coherent and navigable given the source representation above. Compare each page-level output to its source-node evidence; distinguish oracle agreement from author/source fidelity. Describe a learner-goal walkthrough: how would a learner move through the structure, locate this content, and connect examples/exercises to the material? Explain confusion, continuity, or pedagogical impact in prose rather than checking automated assertions. The intended learner level/curriculum is not supplied; state any context you assume or mark appropriateness `unable to assess`. For blocked cases, assess whether the uncertainty and limitation are communicated accurately and whether blocked status is preserved.
+Inspect preservation and navigation of tables, equations, code, and nested lists without treating type agreement as pedagogical correctness.
+
+Use the reviewer quick-start and review dimensions above for the learner-goal walkthrough, evidence references, impact, and verdict. Treat automated oracles as comparison aids, not independent source truth.
 
 #### Durable human-review record (blank until a reviewer completes it)
 
@@ -3457,9 +3493,11 @@ Original source-image bytes are not part of BookFigureContent; inspect only evid
 ]
 ```
 
-#### Review questions for this fixture
+#### Fixture-specific review focus
 
-Assess whether the generated result for **Image-heavy book with shared assets** is educationally coherent and navigable given the source representation above. Compare each page-level output to its source-node evidence; distinguish oracle agreement from author/source fidelity. Describe a learner-goal walkthrough: how would a learner move through the structure, locate this content, and connect examples/exercises to the material? Explain confusion, continuity, or pedagogical impact in prose rather than checking automated assertions. The intended learner level/curriculum is not supplied; state any context you assume or mark appropriateness `unable to assess`. For blocked cases, assess whether the uncertainty and limitation are communicated accurately and whether blocked status is preserved.
+Inspect shared-asset references, captions/alt text, status indicators, and how figures fit into the learner path.
+
+Use the reviewer quick-start and review dimensions above for the learner-goal walkthrough, evidence references, impact, and verdict. Treat automated oracles as comparison aids, not independent source truth.
 
 #### Durable human-review record (blank until a reviewer completes it)
 
@@ -3945,9 +3983,11 @@ Original source-image bytes are not part of BookFigureContent; inspect only evid
 ]
 ```
 
-#### Review questions for this fixture
+#### Fixture-specific review focus
 
-Assess whether the generated result for **Appendix glossary index and references** is educationally coherent and navigable given the source representation above. Compare each page-level output to its source-node evidence; distinguish oracle agreement from author/source fidelity. Describe a learner-goal walkthrough: how would a learner move through the structure, locate this content, and connect examples/exercises to the material? Explain confusion, continuity, or pedagogical impact in prose rather than checking automated assertions. The intended learner level/curriculum is not supplied; state any context you assume or mark appropriateness `unable to assess`. For blocked cases, assess whether the uncertainty and limitation are communicated accurately and whether blocked status is preserved.
+Assess whether appendix, glossary, index, and reference material remains discoverable and distinguishable from lesson content.
+
+Use the reviewer quick-start and review dimensions above for the learner-goal walkthrough, evidence references, impact, and verdict. Treat automated oracles as comparison aids, not independent source truth.
 
 #### Durable human-review record (blank until a reviewer completes it)
 
@@ -4237,9 +4277,11 @@ Original source-image bytes are not part of BookFigureContent; inspect only evid
 ]
 ```
 
-#### Review questions for this fixture
+#### Fixture-specific review focus
 
-Assess whether the generated result for **Publisher headers and footers** is educationally coherent and navigable given the source representation above. Compare each page-level output to its source-node evidence; distinguish oracle agreement from author/source fidelity. Describe a learner-goal walkthrough: how would a learner move through the structure, locate this content, and connect examples/exercises to the material? Explain confusion, continuity, or pedagogical impact in prose rather than checking automated assertions. The intended learner level/curriculum is not supplied; state any context you assume or mark appropriateness `unable to assess`. For blocked cases, assess whether the uncertainty and limitation are communicated accurately and whether blocked status is preserved.
+Check whether publisher headers/footers are communicated and do not disrupt content continuity or navigation.
+
+Use the reviewer quick-start and review dimensions above for the learner-goal walkthrough, evidence references, impact, and verdict. Treat automated oracles as comparison aids, not independent source truth.
 
 #### Durable human-review record (blank until a reviewer completes it)
 
@@ -4584,9 +4626,11 @@ Original source-image bytes are not part of BookFigureContent; inspect only evid
 ]
 ```
 
-#### Review questions for this fixture
+#### Fixture-specific review focus
 
-Assess whether the generated result for **Corrupt and missing images** is educationally coherent and navigable given the source representation above. Compare each page-level output to its source-node evidence; distinguish oracle agreement from author/source fidelity. Describe a learner-goal walkthrough: how would a learner move through the structure, locate this content, and connect examples/exercises to the material? Explain confusion, continuity, or pedagogical impact in prose rather than checking automated assertions. The intended learner level/curriculum is not supplied; state any context you assume or mark appropriateness `unable to assess`. For blocked cases, assess whether the uncertainty and limitation are communicated accurately and whether blocked status is preserved.
+Check that missing/corrupt asset evidence is visible, accurately described, and does not erase the blocked state.
+
+Use the reviewer quick-start and review dimensions above for the learner-goal walkthrough, evidence references, impact, and verdict. Treat automated oracles as comparison aids, not independent source truth.
 
 #### Durable human-review record (blank until a reviewer completes it)
 
@@ -4981,9 +5025,11 @@ Original source-image bytes are not part of BookFigureContent; inspect only evid
 ]
 ```
 
-#### Review questions for this fixture
+#### Fixture-specific review focus
 
-Assess whether the generated result for **Ambiguous learning-unit overlap** is educationally coherent and navigable given the source representation above. Compare each page-level output to its source-node evidence; distinguish oracle agreement from author/source fidelity. Describe a learner-goal walkthrough: how would a learner move through the structure, locate this content, and connect examples/exercises to the material? Explain confusion, continuity, or pedagogical impact in prose rather than checking automated assertions. The intended learner level/curriculum is not supplied; state any context you assume or mark appropriateness `unable to assess`. For blocked cases, assess whether the uncertainty and limitation are communicated accurately and whether blocked status is preserved.
+Assess whether overlapping LearningUnit mappings expose ambiguity, evidence, and impact without implying a unique justified target.
+
+Use the reviewer quick-start and review dimensions above for the learner-goal walkthrough, evidence references, impact, and verdict. Treat automated oracles as comparison aids, not independent source truth.
 
 #### Durable human-review record (blank until a reviewer completes it)
 
@@ -5326,9 +5372,11 @@ Original source-image bytes are not part of BookFigureContent; inspect only evid
 ]
 ```
 
-#### Review questions for this fixture
+#### Fixture-specific review focus
 
-Assess whether the generated result for **Partially unresolved source-node ownership** is educationally coherent and navigable given the source representation above. Compare each page-level output to its source-node evidence; distinguish oracle agreement from author/source fidelity. Describe a learner-goal walkthrough: how would a learner move through the structure, locate this content, and connect examples/exercises to the material? Explain confusion, continuity, or pedagogical impact in prose rather than checking automated assertions. The intended learner level/curriculum is not supplied; state any context you assume or mark appropriateness `unable to assess`. For blocked cases, assess whether the uncertainty and limitation are communicated accurately and whether blocked status is preserved.
+Assess whether unresolved source-node ownership is traceable, understandable, and kept ineligible for readiness.
+
+Use the reviewer quick-start and review dimensions above for the learner-goal walkthrough, evidence references, impact, and verdict. Treat automated oracles as comparison aids, not independent source truth.
 
 #### Durable human-review record (blank until a reviewer completes it)
 
