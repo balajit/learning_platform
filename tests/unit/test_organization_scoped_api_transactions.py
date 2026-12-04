@@ -9,8 +9,8 @@ from uuid import uuid4
 
 import pytest
 
-from learning_platform.authentication.principal import AuthenticatedPrincipal
 from learning_platform.api.routes import courses, learning_resources
+from learning_platform.authentication.principal import AuthenticatedPrincipal
 from learning_platform.models.learning_resource import ResourceMetadataPatch
 
 
