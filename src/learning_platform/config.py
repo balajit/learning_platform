@@ -64,7 +64,7 @@ class Settings(BaseSettings):
     oidc_permissions_claim: str = ""
     oidc_email_claim: str = "email"
     oidc_display_name_claim: str = "name"
-    oidc_jwks_allowed_hosts: str = ""
+    oidc_trusted_endpoint_hosts: str = ""
     oidc_cache_ttl_seconds: int = 300
     oidc_request_timeout_seconds: float = 3.0
     auth_interactive_enabled: bool = False
