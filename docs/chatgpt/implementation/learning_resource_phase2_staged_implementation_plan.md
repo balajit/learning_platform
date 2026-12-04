@@ -878,3 +878,28 @@ B2 already implemented substantial parts of this behavior: Resource initial/repr
 
 **Current authorization:** B4 Understand/Design/Challenge only. Inspect exact current source and tests, reconcile them with the approved B1 lifecycle contract and B2 implementation decisions, identify missing behavior and evidence, and produce an adversarial B4 design with exact files, invariants, failure cases, and acceptance criteria. No B4 source/test/schema changes are authorized until the user approves the design and implementation boundary. B3 qualification status must not be silently changed by beginning B4 design.
 
+### B4 — Processing orchestration (design-only checkpoint, 2026-12-04)
+
+**Authoritative slice:** B4 per `engineering_delivery_playbook.md` §7.2. The target is one bounded enqueue/status/retry contract with immutable provenance.
+
+**Source baseline inspected:** application source at `b61e4807e91bb67fed8dde4cf65bbe6a43d74fa9`; later branch commits in this transition are documentation-only.
+
+**Current implementation inventory:**
+- Initial process and reprocess POST routes exist.
+- Enqueue checks current persisted `document.process` + `learning_resource.publish` or `document.reprocess` + `learning_resource.publish`.
+- Document locking, active-path partial unique index, durable DocumentProcess/ProcessingRun creation, server-derived Resource/org/actor/operation provenance, and queue-row correlation exist.
+- FilePoller has Resource-aware execution completion and restart/pending-row reconciliation.
+- Automatic retry uses existing DocumentProcess retry counters and resumes the same queue/run while the ProcessingRun remains queued/running.
+- There is no Resource-specific processing-status endpoint or user-initiated terminal-failure retry endpoint in the inspected Resource router.
+- Enqueue duplicate active requests return conflict; no durable request idempotency key currently replays the original process/run IDs.
+- The generic `create_retry_entry()` reuses the old ProcessingRun but creates a new DocumentProcess ID; that violates the Resource invariant that run provenance `document_process_id` exactly matches its queue row. It must not be reused unchanged for Resource explicit retry.
+- Existing Resource tests cover authorization-at-acceptance and one publication-recovery case, but no dedicated Resource processing API suite or PostgreSQL enqueue-idempotency race suite was found in the inspected test paths.
+
+**Design artifact:** `docs/chatgpt/designs/learning_resource_phaseB_b4_processing_orchestration_design.md`.
+
+**Recommendation:** Reuse DocumentProcess and ProcessingRun. Add durable Resource-scoped enqueue idempotency; a Resource-authorized status read; and explicit retry of terminal failure as a new ProcessingRun/DocumentProcess pair with new immutable queue correlation. Keep bounded automatic resume distinct from user-initiated retry. Do not add another queue, outbox, or retry subsystem.
+
+**Owner decisions required:** (1) required Resource-scoped Idempotency-Key and exact replay behavior; (2) `learning_resource.view` for status; (3) explicit retry creates a new run/queue pair and rechecks current permission; (4) minimal typed Resource/operation/key-digest fields on DocumentProcess with a unique Resource/key constraint rather than a separate receipt table.
+
+**Current gate:** UNDERSTAND / DESIGN / ADVERSARIAL CHALLENGE COMPLETE. Await owner approval of the four decisions and bounded implementation scope. No B4 source, test, or migration changes are authorized.
+
