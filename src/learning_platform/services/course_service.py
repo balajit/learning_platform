@@ -44,7 +44,7 @@ class CourseService:
     async def create_course(
         self, *, issuer: str, subject_identity: str, organization_id: UUID,
         title: str, description: str = "", number_of_credits: int = 0,
-        difficulty: str = "beginner", course_subject_identity: str | None = None,
+        difficulty: str = "beginner", subject: str | None = None,
         level: str | None = None,
     ) -> CourseRow:
         await self._authorization.require_permission(
