@@ -103,6 +103,15 @@ class LearningResourceProcessingService:
         ):
             raise ValueError("Resource/document/organization binding is inconsistent")
 
+        # Authorization may have changed while this request waited for the
+        # document/resource locks. Re-evaluate at the durable acceptance boundary.
+        principal_id = await self._authorization.require_permissions(
+            issuer=issuer,
+            subject=subject_identity,
+            organization_id=organization_id,
+            permissions=required,
+        )
+
         key_value = normalize_idempotency_key(idempotency_key)
         key_digest = hashlib.sha256(key_value.encode("ascii")).hexdigest()
         fingerprint = hashlib.sha256(
@@ -313,6 +322,16 @@ class LearningResourceProcessingService:
             or process.abs_path != str(Path(document.source).resolve())
         ):
             raise ValueError("Resource retry source/document binding is inconsistent")
+
+        # As with enqueue, recheck authority after waiting for the ordered
+        # document/resource locks and before replay or new-attempt acceptance.
+        principal_id = await self._authorization.require_permissions(
+            issuer=issuer,
+            subject=subject_identity,
+            organization_id=organization_id,
+            permissions=required,
+        )
+
         run = (
             await ProcessingRunRepository(self._session).find_run(
                 process.processing_run_id
