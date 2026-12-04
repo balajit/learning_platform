@@ -1,6 +1,6 @@
 # Phase B3 — Resource source upload and attachment design
 
-**Status:** OWNER APPROVED; B3 implementation in progress. Validation and qualification are pending.  
+**Status:** OWNER APPROVED; IMPLEMENTATION COMMITTED at `7fb890b17606f9238339fc088088079aa0002a94`; validation and qualification are pending.  
 **Repository:** `balajit/learning_platform` only  
 **Branch:** `feat/learning_resource_design`  
 **Source baseline inspected:** `d8f7e9647456e9662e4301c3262eea3288f061a9`  
@@ -264,17 +264,17 @@ The owner approved all four decisions on 2026-12-04T12:26-05:00:
 The approved contract is implemented with the following transaction ordering:
 
 1. Preflight current `document.upload` and `learning_resource.update` permissions before accepting bytes. Preflight deliberately does not reject an already-attached Resource because that may be a replay.
-2. Validate key, filename, declared media type, and extension. Stage the stream under the configured upload root, count actual bytes while copying, compute SHA-256, and validate the PDF signature.
-3. Re-check both permissions, lock the Resource row, and read its receipt. The Resource lock is held through replay decision, final-directory promotion, canonical document creation, Resource attachment, receipt insert, and commit.
+2. Validate key, filename, declared media type, and extension. Stage the UploadFile stream under the configured upload root, count actual bytes while copying, compute SHA-256, and validate the PDF signature. The multipart parser may already have spooled the request before endpoint execution.
+3. Acquire the Resource row lock, re-check both current permissions after any lock wait, and read its receipt. The Resource lock is held through replay decision, final-directory promotion, canonical document creation, Resource attachment, receipt insert, and commit.
 4. Exact authorized replay returns the persisted receipt values. A key or fingerprint mismatch returns 409. A Resource attached through a legacy/internal path without a receipt remains non-replaceable and returns 409.
 5. On first acceptance, derive a stable upload ID from Resource ID + key digest, atomically promote the staged directory, derive the canonical document ID from its final path, then persist document identity, Resource attachment, and receipt in the same caller-owned database transaction.
 6. Deterministic transaction rejection plus successful rollback permits best-effort final-directory cleanup. Non-integrity commit errors or rollback failure preserve final bytes. A retry resolves an ambiguous outcome through the durable receipt.
 7. Upload does not enqueue a DocumentProcess/ProcessingRun and does not create a ResourceRevision. Those remain B4 and B5 responsibilities.
 
-**Implementation refinements:** The Resource row lock precedes canonical document creation (not merely the final attachment update); the preflight accepts attached Resources so a receipt can be checked; Windows and POSIX path separators/control characters are rejected; the actual streamed byte count is authoritative rather than multipart size metadata; staging and final directories share the configured filesystem for atomic rename.
+**Implementation refinements:** The preflight transaction is rolled back before file staging so a database connection is not held while a potentially large file is copied. The Resource row lock precedes the final permission check, receipt lookup, and canonical document creation (not merely the final attachment update); preflight accepts attached Resources so a receipt can be checked; Windows/POSIX path separators and Unicode control characters are rejected; the actual byte count copied from the UploadFile spool is authoritative rather than multipart size metadata; staging and final directories share the configured filesystem for atomic rename.
 
 **Migration:** `lp031_resource_source_upload_receipt.py`, parent `lp030`.
 
-**Residual risk:** Without a cleanup worker, a process crash during staging can leave a private `.resource-source-stage-*` directory; an ambiguous uncommitted attempt can leave its deterministic final directory. Same-key retry can replace/reuse that final directory only after a locked database lookup confirms there is no receipt. Permanently abandoned bytes require future operational cleanup outside B3.
+**Residual risk:** Without a cleanup worker, a process crash during staging can leave a private `.resource-source-stage-*` directory; an ambiguous uncommitted attempt can leave its deterministic final directory. Same-key retry can replace/reuse that final directory only after a locked database lookup confirms there is no receipt. Permanently abandoned bytes require future operational cleanup outside B3. The endpoint enforces the configured limit while copying from Starlette's UploadFile spool; it does not impose a transport-level limit before multipart parsing/spooling. Request-ingress and temporary-spool capacity controls remain operational concerns outside this B3 slice.
 
-**Current status:** Source, model, repository, service, route, migration, API/unit/server tests, and cleanup tests have been added or updated on `feat/learning_resource_design`. Validation has not yet been run by ChatGPT; Luna validation is pending. No merge, deployment, or production migration is authorized.
+**Current status:** Source, model, repository, service, route, migration, API/unit/server tests, and cleanup tests are committed at `7fb890b17606f9238339fc088088079aa0002a94` on `feat/learning_resource_design`. ChatGPT has not run Ruff, pytest, migrations, or PostgreSQL concurrency qualification; Luna validation is pending. No merge, deployment, or production migration is authorized.
