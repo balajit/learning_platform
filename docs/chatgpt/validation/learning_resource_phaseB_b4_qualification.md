@@ -2,7 +2,7 @@
 
 **Status:** Implementation in progress; Luna validation pending  
 **Branch:** `feat/learning_resource_design`  
-**Implementation checkpoint:** `d0f309fdc4bf3ba430fa64c74fefec7a95c49b99`  
+**Implementation checkpoint:** `4faf75828f24509854b2aedfe3b70cea51ef3411`  
 **B4 design:** `docs/chatgpt/designs/learning_resource_phaseB_b4_processing_orchestration_design.md`  
 **Scope:** Complete B4 processing orchestration qualification. No merge, deployment, or production migration is authorized.
 
@@ -26,12 +26,14 @@
 - Retry now verifies the parent process and parent run are terminally failed and checks root lineage.
 - Initial/reprocess/retry endpoints accept the header as optional input only so the shared validator can return a controlled HTTP 400 for missing/invalid keys rather than FastAPI's generic missing-header 422.
 - Status and retry persistence failures are mapped to service-unavailable responses; status consistency failures return a sanitized conflict detail rather than internal validator messages.
+- Transaction failure tests cover failure after both run/queue flush but before commit, failure before commit, and ambiguous commit acknowledgement during explicit retry with exact replay and no duplicate attempt.
 
 ### Worker and poller
 
 - Poller reconciliation rejects Resource typed identity with missing Resource run provenance, missing run correlation, document mismatch, or typed identity/provenance mismatch.
 - Poller completion applies the same Resource identity/receipt/retry-lineage validation and cannot route a typed Resource queue row through the Book path.
 - Pending queue rows are claimed with a conditional `UPDATE ... WHERE status='pending' RETURNING id`; the poller checks the claim result before running work, preventing two pollers from executing the same process concurrently.
+- Pending-batch and restart-recovery failures are isolated per queue row; malformed rows remain unresolved and are logged without preventing later independent rows from progressing.
 - Legacy non-Resource queue rows with all Resource typed fields null and no Resource operation marker retain the existing Book path.
 
 ### Publication integrity
@@ -70,7 +72,7 @@
 
 ## Changed/added test files
 
-- `tests/api/test_learning_resource_source_upload_api.py` (expanded for exact replay after failure, ambiguous commit, missing key, active conflict, status non-disclosure, retry actor and multi-attempt lineage)
+- `tests/api/test_learning_resource_source_upload_api.py` (expanded for exact replay after failure, pre-commit/run-flush rollback, ambiguous process/retry commit, missing key, active conflict, status non-disclosure, retry actor and multi-attempt lineage)
 - `tests/unit/test_resource_processing_poller.py` (added for identity, retry, terminal publication, restart recovery, and per-row isolation)
 - `tests/unit/test_resource_snapshot_publication.py` (expanded for failed/incomplete publication, prior-revision preservation, page/stage/lesson/graph/archive evidence, receipt digest, CAS and rollback)
 - `tests/unit/test_lp_migration_chain.py`
