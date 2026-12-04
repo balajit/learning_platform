@@ -486,7 +486,8 @@ async def test_permission_revoked_after_preflight_denies_locked_attachment(uploa
         content=b"%PDF-1.7\\npermission-revoked",
     )
     assert response.status_code == 403
-    assert not upload_api["upload_root"].exists()
+    assert upload_api["upload_root"].exists()
+    assert list(upload_api["upload_root"].iterdir()) == []
 
     async with upload_api["factory"]() as session:
         resource = await session.get(LearningResourceRow, upload_api["resource_id"])
