@@ -1,6 +1,6 @@
 # Learning Resources Phase 2 — Staged Implementation Plan
 
-**Status:** B2 implementation in progress; B1 owner decisions resolved and B2 scope authorized. No merge, deployment, or production migration is authorized.  
+**Status:** B2 implementation and B2-R1 focused qualification complete at `38b7a37f1fcb1a53b70d3b8b2ea035701af68615`. Next-stage naming/scope requires owner reconciliation: the current Phase B decomposition identifies B3 as canonical snapshot publication/ResourceRevision, while the staged plan's Stage 4 is Resource-scoped source upload and processing. No merge, deployment, or production migration is authorized.  
 **Date:** 2026-12-04  
 **Target repository:** `balajit/learning_platform`  
 **Target branch:** `feat/learning_resource_design`  
@@ -781,7 +781,7 @@ No merge, deployment, production migration, or host-repository work has occurred
 
 ### B2-R1 — independent validation remediation (2026-12-04)
 
-**Status:** Owner-authorized at 2026-12-04T16:49:42Z; implementation changes recorded on `feat/learning_resource_design`. Runtime validation and Luna requalification remain pending.
+**Status:** COMPLETE / QUALIFIED at exact HEAD `38b7a37f1fcb1a53b70d3b8b2ea035701af68615`; Luna's final focused validation passed. Detailed evidence: `docs/chatgpt/validation/learning_resource_phase2_b2_r1_remediation.md`.
 
 **Remediation baseline:** `b795e3c602e592c4f25ea5b326b3ba434ab60b7a`.
 
@@ -801,7 +801,7 @@ No merge, deployment, production migration, or host-repository work has occurred
 - lp030 migration upgrade, schema inspection, downgrade, and re-upgrade on a disposable database.
 - Luna independent validation of the exact remediation HEAD.
 
-**Qualification status:** INCOMPLETE / NOT YET REVALIDATED. Source changes are not evidence that the tests pass. No merge, deployment, production migration, host integration, outbox, cleanup worker, or new retry/reconciliation infrastructure is authorized.
+**Qualification status:** QUALIFIED at `38b7a37f1fcb1a53b70d3b8b2ea035701af68615`. The focused Resource suite (64 passed), production Ruff, changed-file Ruff, Book/document regressions (66 passed, 13 deselected), and PostgreSQL concurrency (2 passed) passed per Luna's exact-checkout report. ChatGPT verified the commit ancestry and exact one-line diff; ChatGPT did not execute the tests. See the B2-R1 validation record for commands, environment, and residual E2E/migration evidence limitations. No merge, deployment, production migration, host integration, outbox, cleanup worker, or new retry/reconciliation infrastructure is authorized.
 
 
 **B2-R1 timing checkpoint — 2026-12-04T16:56:05Z**
@@ -810,4 +810,24 @@ No merge, deployment, production migration, or host-repository work has occurred
 - Elapsed wall-clock time: 6 minutes 23 seconds.
 - Active effort: not separately measured.
 - Waiting/rework: not separately measured.
-- Status: bounded source/test/documentation changes are present; runtime verification and Luna requalification remain pending.
+- Status: QUALIFIED at `38b7a37f1fcb1a53b70d3b8b2ea035701af68615`; focused validation gates passed per Luna. Active effort was not separately measured.
+
+
+### B2-R1 closeout — 2026-12-04T17:13:43Z
+
+**Disposition:** B2-R1 COMPLETE / QUALIFIED at exact branch HEAD `38b7a37f1fcb1a53b70d3b8b2ea035701af68615`.
+
+**Final validation reported by Luna at 2026-12-04T17:12:16Z:**
+- Exact checkout and clean working tree verified.
+- Focused Learning Resource suite: 64 passed, 0 failed, 0 skipped; 1 existing FastMCP fallback warning.
+- Production Ruff: all checks passed.
+- B2-R1 changed-file Ruff: all checks passed.
+- Book/document regression suite: 66 passed, 13 deselected, 0 failed; 1 existing FastMCP fallback warning.
+- PostgreSQL 16.15 concurrency qualification: 2 passed, 0 failures/errors/warnings; dedicated database was dropped and absence verified.
+- No repository modifications, commit, or push during validation.
+
+**Independent review:** ChatGPT verified that the remediation commit is exactly one commit after `b36c008caf747f66974df6daf308f8c9bddf59ca`, changes only `tests/unit/test_learning_resource_negative_paths.py`, and changes only the immutable-attachment assertion message pattern. ChatGPT did not independently execute tests or Ruff.
+
+**Residual evidence limits:** The full live upload-to-PDF-processing-to-publication-to-revocation-to-reprocess workflow was not executed. A real processing failure preserving the previous published revision was not exercised end-to-end. The `lp030` migration rehearsal was previously reported at the original B2 validation head, not rerun at this final B2-R1 head; populated pre-existing ResourceRevision preservation was not demonstrated. See the validation record for details.
+
+**Next-stage sequencing note:** The owner requested progression to “B3 Resource source upload.” This label conflicts with the earlier Phase B decomposition in project history, where B1 was source upload, B2 was processing/reprocessing, B3 was exact canonical snapshot publication/ResourceRevision, and B4 was recovery/reconciliation. The current staged plan separately calls Resource-scoped source upload/processing “Stage 4” and publication “Stage 5”; B2 implementation has already delivered both upload/processing and publication-coordinator code. Do not silently redefine or duplicate a stage. Confirm the intended B3 work package and its boundary before starting implementation.
