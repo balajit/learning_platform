@@ -10,6 +10,7 @@ from learning_platform.infrastructure.persistence.models.document import Canonic
 from learning_platform.infrastructure.persistence.models.learning_resource import (
     LearningResourceRow,
     ResourceRevisionRow,
+    ResourceSourceUploadRow,
 )
 from learning_platform.infrastructure.persistence.models.processing_run import (
     CanonicalSourceSnapshotRow,
@@ -145,6 +146,65 @@ class LearningResourceRepository(BaseRepository[LearningResourceRow]):
         resource.document_id = document_id
         await self._session.flush()
         return resource
+
+    async def lock_for_source_upload(
+        self, resource_id: UUID, organization_id: UUID
+    ) -> LearningResourceRow:
+        """Lock the organization-scoped Resource before receipt or document writes."""
+        result = await self._session.execute(
+            select(LearningResourceRow)
+            .where(
+                LearningResourceRow.id == resource_id,
+                LearningResourceRow.organization_id == organization_id,
+            )
+            .execution_options(populate_existing=True)
+            .with_for_update()
+        )
+        row = result.scalar_one_or_none()
+        if row is None:
+            raise LookupError("Learning Resource not found")
+        return row
+
+    async def find_source_upload_receipt(
+        self, resource_id: UUID
+    ) -> ResourceSourceUploadRow | None:
+        """Read the single durable receipt while the caller holds the Resource lock."""
+        result = await self._session.execute(
+            select(ResourceSourceUploadRow).where(
+                ResourceSourceUploadRow.resource_id == resource_id
+            )
+        )
+        return result.scalar_one_or_none()
+
+    async def create_source_upload_receipt(
+        self,
+        *,
+        resource_id: UUID,
+        organization_id: UUID,
+        document_id: UUID,
+        upload_id: UUID,
+        idempotency_key_sha256: str,
+        content_sha256: str,
+        filename: str,
+        media_type: str,
+        created_by_principal_id: UUID,
+    ) -> ResourceSourceUploadRow:
+        """Insert the immutable receipt in the caller-owned attachment transaction."""
+        row = ResourceSourceUploadRow(
+            id=uuid4(),
+            resource_id=resource_id,
+            organization_id=organization_id,
+            document_id=document_id,
+            upload_id=upload_id,
+            idempotency_key_sha256=idempotency_key_sha256,
+            content_sha256=content_sha256,
+            filename=filename,
+            media_type=media_type,
+            created_by_principal_id=created_by_principal_id,
+        )
+        self._session.add(row)
+        await self._session.flush()
+        return row
 
     async def lock_for_revision(self, resource_id: UUID) -> LearningResourceRow:
         result = await self._session.execute(select(LearningResourceRow).where(
