@@ -192,6 +192,7 @@ async def test_accepted_resource_job_survives_later_permission_revocation(
                 organization_id=organization_id,
                 resource_id=resource.id,
                 operation="reprocess",
+                idempotency_key="resource-reprocess-before-publish",
             )
 
         process = await processing_service.enqueue_resource_processing(
@@ -200,6 +201,7 @@ async def test_accepted_resource_job_survives_later_permission_revocation(
             organization_id=organization_id,
             resource_id=resource.id,
             operation="initial_process",
+            idempotency_key="resource-initial-acceptance",
         )
         run_id = process.processing_run_id
         resource_id = resource.id
@@ -215,6 +217,7 @@ async def test_accepted_resource_job_survives_later_permission_revocation(
                 organization_id=organization_id,
                 resource_id=resource_id,
                 operation="initial_process",
+                idempotency_key="resource-initial-after-revocation",
             )
         with pytest.raises(OrganizationPermissionDenied):
             await processing_service.enqueue_resource_processing(
@@ -223,6 +226,7 @@ async def test_accepted_resource_job_survives_later_permission_revocation(
                 organization_id=organization_id,
                 resource_id=resource_id,
                 operation="reprocess",
+                idempotency_key="resource-reprocess-after-revocation",
             )
 
         run = await ProcessingRunRepository(session).find_run(run_id)
