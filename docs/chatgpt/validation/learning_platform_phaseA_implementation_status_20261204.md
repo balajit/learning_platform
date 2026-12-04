@@ -57,7 +57,7 @@ Relevant tests include `test_document_ownership_authorization.py` and the existi
 
 - `lp027` adds nullable organization scope to Courses and Learning Resources.
 - `lp028` adds nullable organization scope and actor provenance to Course–Resource associations, with same-organization composite foreign keys.
-- The migration-chain assertion now expects the single head `lp028`.
+- Migration `lp029` removes the obsolete Course `owner_id` column; the migration-chain assertion now expects the single head `lp029`.
 - The SQLite Alembic rehearsal seeds legacy Course, Learning Resource, and association rows at `lp026`; verifies `lp027/lp028` preserve the Course `owner_id` values and legacy Resource/association rows; then verifies `lp029` removes `owner_id`. Downgrade restores the nullable column shape but not its values, and re-upgrade removes it again.
 
 ## 2. Logical commit groups
