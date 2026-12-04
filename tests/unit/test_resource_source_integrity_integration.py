@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import statistics
 from pathlib import Path
 from uuid import uuid4
@@ -39,10 +40,9 @@ async def test_resource_pipeline_extracts_and_attaches_only_verified_pdf_bytes(
     tmp_path, monkeypatch
 ):
     """Exercise real PyMuPDF extraction and real DB-backed Resource attachment."""
-    import json
-
     import pymupdf
 
+    from learning_platform.core.source_identity import document_id_for_path
     from learning_platform.infrastructure.persistence.models import Base
     from learning_platform.infrastructure.persistence.models.document import (
         CanonicalDocumentRow,
@@ -79,8 +79,7 @@ async def test_resource_pipeline_extracts_and_attaches_only_verified_pdf_bytes(
     from learning_platform.infrastructure.persistence.repositories.processing_run import (
         ProcessingRunRepository,
     )
-    from learning_platform.core.source_identity import document_id_for_path
-    from learning_platform.pipeline.document import runner
+    from learning_platform.pipeline.document import runner, structure
     from learning_platform.pipeline.document.models import Block, BlockKind
     from learning_platform.pipeline.pagewise import worker
 
@@ -319,6 +318,10 @@ async def test_resource_pipeline_extracts_and_attaches_only_verified_pdf_bytes(
             assert snapshot is not None
             assert snapshot.source == str(logical_source)
             assert snapshot.source_archive_id
+            archive = structure.load_extraction_archive(
+                structure._archive_path(str(logical_source), snapshot.source_archive_id)
+            )
+            assert archive.manifest.source_sha256 == expected_sha256
             assert revision is not None
             assert revision.canonical_source_snapshot_id == snapshot.id
             assert page_rows
