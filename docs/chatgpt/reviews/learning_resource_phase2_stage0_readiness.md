@@ -244,3 +244,151 @@ The PostgreSQL query was run against an isolated testing database and does not e
 **NOT CERTIFIED.** The current branch is not ready for Stage 1 implementation because the authoritative host principal contract, Course identity mapping, ownership disposition, publication transaction/outbox boundary, and external route composition are not evidenced. The LP-only Phase 1 persistence foundation and migration graph are coherent, but they do not resolve the cross-repository prerequisites required by Phase 2.
 
 Stage 1 may proceed only after the user resolves or explicitly accepts the blocking decisions, and the host repository/runtime evidence is available for independent certification.
+
+
+---
+
+# Stage 0 current-head delta — delivery playbook trial (2026-12-04)
+
+**Review lead:** ChatGPT  
+**Validation role:** Luna (commands only; no implementation or architecture certification)  
+**LP branch:** `feat/learning_resource_design`  
+**LP source baseline:** `9d79ae0d84816071df9a2e1ab5e22f212e89bb49`  
+**Host source baseline:** `balajit/master-it-backend`, `main` (source fetched from branch; exact branch-head SHA was not independently pinned in this review)  
+**Mode:** Read-only source investigation. No application code, schema, migrations, routes, or data were changed.  
+**Result:** **NOT CERTIFIED — Phase B implementation prerequisites remain unresolved.**  
+**Purpose:** Re-check the 2026-12-03 blockers against the post-Phase-A source and test the engineering delivery playbook on a real cross-repository task.
+
+## 1. Updated executive result
+
+The previous Stage 0 report remains historical evidence at commit `b79a206`; it is not overwritten. This delta rechecks its material findings against the Phase A source state.
+
+Some earlier findings have materially changed:
+
+- LP now has a provider-neutral `AuthenticatedPrincipal`, a `PrincipalResolver` protocol, app-scoped resolver injection, and a fail-closed `resolve_current_principal()` dependency.
+- LP `create_app()` registers Course and Learning Resource routers under `/api/...`; the host mounts the LP app at `/lp`. The resulting route family is `/lp/api/...`, so the old duplicated-`/lp` prefix concern is not supported by the current source.
+- LP now exposes organization-scoped Course, Learning Resource, and Course–Resource association APIs.
+- Phase A is documented as certified for development scope at `a72a4259ff1297168e35ff9aebacebae31123982`; current branch documentation HEAD is `9d79ae0d84816071df9a2e1ab5e22f212e89bb49`.
+
+However, the host integration remains materially incompatible with the revised independent-LP architecture and current Phase A model:
+
+1. Host startup mounts `get_lp_app()` without injecting a host principal resolver. The host still issues HS256 tokens and validates active sessions in its own `auth.py`; LP no longer has a local shared-secret JWT fallback. No working host-to-LP authentication adapter or token contract was evidenced.
+2. Host Course provisioning still derives an LP UUID deterministically from the host integer ID. It does not persist an LP-generated UUID mapping. The revised design requires LP to generate its UUID and the host to persist a durable unique mapping.
+3. Host provisioning directly imports LP ORM models and obtains an LP SQLAlchemy session factory, bypassing the LP API/service boundary. This contradicts the approved one-way integration boundary.
+4. Host `_create_lp_course()` still constructs `CourseRow(owner_id=...)`, but Phase A removed `owner_id` from LP `CourseRow`. The current host provisioning path is therefore source-incompatible with the LP ORM.
+5. Host `_create_lp_course()` catches and logs its own exceptions without re-raising. Its caller can therefore take the success branch and mark provisioning `ready` even when LP persistence failed.
+6. The host Course mirror does not supply the required LP organization scope. Its direct ORM write leaves `organization_id` unset; Phase A organization-scoped Course APIs operate on an organization boundary and preserve NULL-scoped legacy rows outside scoped access.
+7. The current Learning Resource service and inspected document persistence/publication path do not evidence ResourceRevision creation as part of successful canonical snapshot publication, nor a durable outbox/reconciliation mechanism.
+8. Current ownership coverage across all development databases and fixtures remains unknown. The previous isolated test database counts at the old `lp017` baseline cannot certify coverage after Phase A or stand in for other development databases.
+
+Accordingly, B0 remains **NOT CERTIFIED**. The blockers are now more precise and include concrete source incompatibilities, rather than only missing evidence.
+
+## 2. Current source inspected
+
+### Learning Platform — `feat/learning_resource_design`
+
+Baseline commit verified from the Phase A certification chain: `9d79ae0d84816071df9a2e1ab5e22f212e89bb49`.
+
+Inspected source and records:
+
+- `src/learning_platform/api/auth.py` — compatibility dependency delegates to `resolve_current_principal`; no local JWT decoder or shared secret.
+- `src/learning_platform/api/app.py` — `create_app(principal_resolver=...)`, fail-closed authentication configuration, and router prefixes `/api/documents`, `/api/courses`, and `/api/learning-resources`.
+- `src/learning_platform/authentication/dependencies.py` — app-scoped resolver lookup; missing resolver fails closed; typed invalid-credential, unavailable-authority, and configuration error mapping.
+- `src/learning_platform/api/routes/courses.py` — organization-scoped Course and association endpoints.
+- `src/learning_platform/services/learning_resource_service.py` — organization-scoped Resource operations; no Resource publication orchestration method is exposed in the inspected current service.
+- `src/learning_platform/infrastructure/persistence/models/course.py` — LP Course UUID and nullable `organization_id`; no `owner_id` field.
+- `src/learning_platform/services/document_persister.py` — stages canonical source snapshots and run artifacts; explicitly does not publish a run.
+- `src/learning_platform/infrastructure/persistence/repositories/processing_run.py` — run and snapshot persistence/publication repository boundary.
+- `docs/chatgpt/validation/learning_platform_phaseA_implementation_status_20261204.md` — Phase A certification, migration `lp029`, and explicit operational limitations.
+- `docs/chatgpt/implementation/learning_resource_phase2_staged_implementation_plan.md` — revised independent LP boundary and Phase 2 stage contracts.
+
+### Host — `balajit/master-it-backend`, `main`
+
+Inspected source:
+
+- `src/main.py` — host app mounts `get_lp_app()` at `/lp` with no resolver argument or host adapter.
+- `src/auth.py` — host HS256 token issue/validation and active-session lookup; token subject is the host integer user ID string.
+- `src/database/models.py` — host Course retains its own integer `owner_id` and provisioning status/error/attempt fields; no persisted LP Course UUID mapping field is present in the inspected model.
+- `src/database/repositories/courses.py` — `course_id_to_uuid()` deterministically converts the integer ID into a UUID; no LP UUID mapping is persisted.
+- `src/routers/courses.py` — host Course creation and `_create_lp_course()` directly write LP ORM rows; helper passes `owner_id` and suppresses exceptions.
+
+**Evidence limitation:** Host source was fetched from the `main` ref, but this review did not independently pin its exact branch-head commit SHA. No host runtime, host database, or consumer repository was available for execution-level verification.
+
+## 3. Findings and dispositions
+
+| ID | Severity | Finding | Evidence and disposition |
+|---|---|---|---|
+| LR2-B0-01 | **Critical** | Host authentication is not integrated with LP's current principal resolver. | Host mounts `get_lp_app()` without `principal_resolver`; host issues HS256/session-backed tokens; LP requires an injected resolver or explicitly configured supported provider and has no local JWT fallback. No compatible adapter/token flow was evidenced. Blocking for protected LP API use. |
+| LR2-B0-02 | **High** | Host Course-to-LP identity mapping violates the revised ownership boundary. | Host uses deterministic `course_id_to_uuid()`; no persisted host mapping is present. Revised contract: LP generates UUID and returns it; host persists the unique mapping and owns retries/recovery. Blocking for Course API integration. |
+| LR2-B0-03 | **Critical** | Host Course provisioning is incompatible with the current LP ORM. | Host constructs `CourseRow(owner_id=owner_id)`; current LP `CourseRow` has no `owner_id`. This is a direct constructor incompatibility. Host helper catches the exception internally, so failure may be hidden. |
+| LR2-B0-04 | **High** | Host provisioning can report false success. | `_create_lp_course()` catches exceptions and only logs them; caller's `try/except` does not observe the failure and can mark provisioning `ready`. Existing status fields do not make this safe without correct exception propagation and idempotent recovery. |
+| LR2-B0-05 | **High** | Host bypasses the LP service/API boundary. | Host imports LP ORM models and LP session factory and writes `lp_courses`/`lp_book_shelf` directly. Revised architecture requires LP-owned domain/persistence and host-to-LP API integration; no host imports or direct writes into LP persistence. |
+| LR2-B0-06 | **High** | Host Course mirror does not satisfy organization ownership. | LP Course has nullable `organization_id`; host direct write omits it. Phase A organization-scoped APIs require an organization selector and do not make NULL legacy rows visible to organization-scoped operations. Host organization mapping/provisioning is not evidenced. |
+| LR2-B0-07 | **High** | ResourceRevision publication is not integrated with successful canonical snapshot publication. | Current inspected Resource service exposes organization-scoped CRUD/read/revision access but no publication orchestrator. DocumentPersister stages snapshots and does not publish; no ResourceRevision hook or durable outbox/reconciler was evidenced in the inspected path. Re-trace the exact current Book publication transaction before selecting an implementation seam. |
+| LR2-B0-08 | **High** | Ownership coverage is not certified across development data. | No current all-database inventory or fixture reconciliation was available. The prior isolated DB counts were empty at old `lp017`; they do not establish current `lp029` data coverage or other databases. Do not infer ownership or destructive migration safety. |
+| LR2-B0-09 | **Medium** | Consumer and legacy route inventory remains incomplete. | LP and host route composition is now clearer, but front-end/other consumers and full route usage were not exhaustively inspected. Do not remove legacy document routes or change host-facing contracts based only on this review. |
+| LR2-B0-10 | **Resolved in source** | Previous concern about duplicated `/lp` path composition. | LP registers `/api/...`; host mounts the app at `/lp`; effective mounted paths are `/lp/api/...`. Confirm with runtime route test during integration validation, but static prefix composition is consistent. |
+
+## 4. Revised prerequisite matrix
+
+| Prerequisite | Current status | Required before affected implementation |
+|---|---|---|
+| LP principal resolver core | **Implemented in LP** | Host adapter and host app composition still required. |
+| Host token/session → LP principal contract | **BLOCKING** | Define issuer+subject, active-session validation/revocation, role/permission freshness, error mapping, and resolver injection at host composition. |
+| LP Course UUID generation and host mapping | **BLOCKING** | Replace deterministic ID derivation with LP-generated UUID returned by LP API and durable host-owned mapping with uniqueness/idempotency/recovery. |
+| Host-to-LP integration boundary | **BLOCKING** | Replace direct LP ORM/session writes with an explicit API/service contract. |
+| Organization scope for host Courses | **BLOCKING** | Establish host organization mapping and provisioning contract consistent with Phase A; no implicit NULL-scope access. |
+| Legacy ownership coverage | **BLOCKING / UNKNOWN** | Inventory every available development database and fixture; classify NULL/ambiguous ownership without inference. |
+| ResourceRevision publication | **BLOCKING** | Trace exact successful canonical snapshot publication transaction; select atomic same-transaction creation or durable outbox/reconciliation with idempotent exact-tuple validation. |
+| Effective mounted route paths | **STATICALLY CONSISTENT** | Add runtime route composition tests when host integration is authorized. |
+| Consumer/legacy route inventory | **PARTIAL** | Inspect first-party clients and external consumers before compatibility or sunset decisions. |
+
+## 5. Adversarial observations
+
+- The host's `provisioning_status` is not reliable evidence of LP readiness while the provisioning helper swallows exceptions.
+- Retrying the current deterministic-ID write is not a substitute for an idempotent LP API and host-owned mapping. The retry contract must handle LP creation success followed by host mapping persistence failure.
+- The host direct-write path is coupled to LP ORM shape. The `owner_id` removal demonstrates that this coupling already breaks under the Phase A redesign.
+- A host token subject that is merely an integer string is not sufficient identity by itself. The LP principal key is issuer + subject; the host adapter must establish a stable issuer and validate active host session state.
+- A nullable `organization_id` is a legacy-preservation mechanism, not a default ownership policy. A host-created NULL-scoped Course will not become a valid organization-owned Course by virtue of its host `owner_id`.
+- Publication must pin the exact document/run/snapshot tuple and must not create a ResourceRevision for failed, stale, superseded, or incomplete runs. Retry and crash recovery are part of the design, not follow-up polish.
+
+## 6. Tests and execution evidence
+
+- No pytest, Ruff, Alembic, host runtime, LP runtime, or database query was executed by ChatGPT for this delta.
+- This delta is based on static inspection of the source files listed above and the existing Phase A evidence document.
+- The Phase A tests and PostgreSQL migration evidence remain Luna-reported historical evidence at their documented exact commits; they do not validate the host integration findings in this delta.
+- Luna has not executed any B0 validation command for this delta.
+
+## 7. B0 certification decision
+
+**DECISION: NOT CERTIFIED — Phase B implementation must not begin.**
+
+The LP authentication core and organization-scoped APIs are materially further along than the prior B0 baseline. However, host integration currently violates the approved independent boundary, the host Course provisioning code is incompatible with the current LP Course ORM, the host-to-LP authentication contract is not demonstrated, and publication/ownership prerequisites remain unresolved.
+
+The next step is not broad implementation. It is to resolve and approve the cross-repository integration contracts as bounded design decisions, then authorize the smallest prerequisite implementation slice. In particular, host integration and LP-owned lifecycle work must remain separated into explicit slices with their own tests and user gates.
+
+## 8. Delivery playbook trial — time record
+
+The playbook was authored during this B0 investigation. This initial trial did not have per-subtask timers running before work began, so active effort cannot be reconstructed reliably. The overall wall-clock interval is recorded from the conversation's start timestamp; future slices must record estimates and timestamps before work begins.
+
+| Work item | Start (local, UTC-05:00) | End (local, UTC-05:00) | Active effort | Elapsed | Measurement |
+|---|---|---|---:|---:|---|
+| B0-01 — Reopen prior Stage 0 and Phase 2 design evidence | 09:06:00 | Recorded at closeout | Not separately measured | See closeout | Retrospective |
+| B0-02 — Inspect current LP auth, Course/Resource, and publication source | 09:06:00 | Recorded at closeout | Not separately measured | See closeout | Retrospective |
+| B0-03 — Inspect host auth, Course model, provisioning, and mapping source | 09:06:00 | Recorded at closeout | Not separately measured | See closeout | Retrospective |
+| B0-04 — Reconcile findings and author durable evidence/playbook | 09:06:00 | Recorded at closeout | Not separately measured | See closeout | Retrospective |
+
+**Timing limitation:** The 09:06:00 start is the conversation's recorded local start time. Individual task boundaries were not timestamped during execution; the table intentionally does not invent per-task durations. The next work item must use the playbook template prospectively, including pre-work estimates and task-specific start/end records.
+
+## 9. Playbook trial assessment
+
+| Hypothesis | B0 observation | Assessment |
+|---|---|---|
+| Bounded source inspection reduces repeated context loading | Prior Stage 0 report, current LP source, and host integration files isolated the principal cross-repository blockers. | **Provisionally supported**; one B0 sample is insufficient for a strong conclusion. |
+| One invariant per slice reduces review/remediation complexity | B0 identified distinct auth, Course identity, persistence boundary, organization scope, and publication invariants. | **Supported as a planning recommendation**; not yet measured against implementation. |
+| Focused validation shortens feedback cycles | B0 was static/read-only and required no test run; integration runtime evidence remains absent. | **Not yet measurable.** |
+| Exact commit handoffs reduce ambiguity | LP baseline was pinned to `9d79ae0`; host `main` SHA was not pinned. | **Partially supported**; cross-repository commit pinning must be mandatory. |
+| Per-task time records expose delay sources | This first run lacked subtask timers. | **Not tested successfully**; prospective timing is required for B1. |
+| Incremental evidence updates reduce end-of-phase reconciliation | This B0 delta preserves the prior report and records new findings in place. | **Provisionally supported.** |
+
+**Process adjustment before B1:** Pin exact SHAs for every repository before source inspection; create task records before starting each work item; separately time design, implementation, Luna validation wait/execution, remediation, and review. B1 remains unauthorized.
