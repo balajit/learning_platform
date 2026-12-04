@@ -171,9 +171,9 @@ def create_app(
             ),
             cache_ttl_seconds=settings.oidc_cache_ttl_seconds,
             request_timeout_seconds=settings.oidc_request_timeout_seconds,
-            jwks_allowed_hosts=frozenset(
+            trusted_endpoint_hosts=frozenset(
                 item.strip()
-                for item in settings.oidc_jwks_allowed_hosts.split(",")
+                for item in settings.oidc_trusted_endpoint_hosts.split(",")
                 if item.strip()
             ),
             roles_claim=settings.oidc_roles_claim.strip() or None,
