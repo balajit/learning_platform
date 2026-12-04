@@ -269,13 +269,20 @@ class DocumentProcessRepository(BaseRepository[DocumentProcessRow]):
             .returning(DocumentProcessRow.id)
             .execution_options(synchronize_session=False)
         )
-        if claimed.scalar_one_or_none() is None:
+        claimed_id = claimed.scalar_one_or_none()
+        if claimed_id is None:
             return False
 
-        # Refresh the identity-mapped row after the SQL-level claim before
-        # _ensure_row_run() merges/validates it.
-        await self._session.refresh(row)
-        row = await self._ensure_row_run(row)
+        # Re-load after the SQL-level claim. The caller may have supplied a
+        # detached row, so refresh(row) is not safe here.
+        claimed_row = await self._session.get(
+            DocumentProcessRow,
+            claimed_id,
+            populate_existing=True,
+        )
+        if claimed_row is None:
+            raise ValueError("Claimed document process disappeared before worker start")
+        row = await self._ensure_row_run(claimed_row)
         await ProcessingRunRepository(self._session).transition_run(
             row.processing_run_id, "running"
         )
