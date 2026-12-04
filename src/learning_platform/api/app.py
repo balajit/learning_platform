@@ -146,6 +146,7 @@ def create_app(
         raise ValueError(f"Unsupported AUTH_PROVIDER: {settings.auth_provider}")
 
     oidc_provider: OIDCJWTBearerProvider | None = None
+    oidc_config: OIDCProviderConfig | None = None
     bearer_resolver = principal_resolver
     if auth_provider_name == "oidc-jwt" or settings.auth_interactive_enabled:
         if (
@@ -189,7 +190,7 @@ def create_app(
     if settings.auth_interactive_enabled:
         from learning_platform.api.deps import get_session_factory
 
-        if oidc_provider is None:
+        if oidc_provider is None or oidc_config is None:
             raise ValueError("Interactive OIDC requires a configured OIDC provider")
         store = SqlAlchemyAuthenticationSessionStore(get_session_factory(settings))
         session_resolver = SessionPrincipalResolver(
