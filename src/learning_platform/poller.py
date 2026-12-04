@@ -228,6 +228,11 @@ class FilePoller:
         run is still resumable and should be requeued. True means the queue row
         was reconciled to a terminal state.
         """
+        from sqlalchemy import select
+
+        from learning_platform.infrastructure.persistence.models.processing_run import (
+            DocumentProcessingRunArtifactRow,
+        )
         from learning_platform.infrastructure.persistence.repositories.document_process import (
             DocumentProcessRepository,
         )
@@ -281,6 +286,8 @@ class FilePoller:
                 artifact.canonical_source_snapshot_id,
             )
             run = await runs.find_run(run.id)
+            if run is None:
+                raise ValueError("Resource ProcessingRun disappeared during recovery")
 
         process_repo = DocumentProcessRepository(session)
         if run.status == "published":
