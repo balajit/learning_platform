@@ -247,6 +247,50 @@ class LearningResourceProcessingService:
         await self._contract.validate_terminal_outcome(resource=resource, run=run)
         return process, run
 
+    async def is_retryable_resource_processing(
+        self,
+        *,
+        organization_id: UUID,
+        resource_id: UUID,
+        process: DocumentProcessRow,
+        run: DocumentProcessingRunRow,
+    ) -> bool:
+        """Return whether a terminal failure is currently eligible for retry.
+
+        This is a lifecycle classification, not an authorization grant; the
+        retry endpoint independently checks current operation permissions.
+        """
+        if process.status != "failed" or run.status != "failed":
+            return False
+        resource = await self._resources.find_by_id_for_organization(
+            resource_id, organization_id
+        )
+        if resource is None or resource.document_id != process.document_id:
+            return False
+
+        from learning_platform.infrastructure.persistence.repositories.document_process import (
+            DocumentProcessRepository,
+        )
+
+        if (
+            await DocumentProcessRepository(self._session).find_active_by_abs_path(
+                process.abs_path
+            )
+            is not None
+        ):
+            return False
+
+        current_revision = await self._resources.get_current_revision(resource_id)
+        if process.resource_operation == "initial_process":
+            if current_revision is not None:
+                return False
+        elif process.resource_operation == "reprocess":
+            if current_revision is None:
+                return False
+        else:
+            return False
+        return Path(process.abs_path).is_file()
+
     async def retry_resource_processing(
         self,
         *,
