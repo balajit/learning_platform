@@ -848,7 +848,7 @@ No merge, deployment, production migration, or host-repository work has occurred
 
 **Owner approval:** Received 2026-12-04T12:26-05:00 for PDF-only uploads, one-to-one durable receipt, Resource-scoped idempotency with current authorization on every replay, and no B3 cleanup worker (documented orphan-storage residual accepted).
 
-**Implementation baseline:** Source state inspected at `d8f7e9647456e9662e4301c3262eea3288f061a9`. B3 implementation and subsequent adversarial refinements are committed at exact HEAD `5c46c2e29ff0ec53a964ba4b39e5416512fbeff3` on `feat/learning_resource_design`.
+**Implementation baseline:** Source state inspected at `d8f7e9647456e9662e4301c3262eea3288f061a9`. B3 implementation and subsequent adversarial refinements are committed at exact HEAD `8fef14a3eb2e68782447b8d3a94e60273dfb64aa` on `feat/learning_resource_design`.
 
 **Implemented boundary:** `lp031` receipt migration (parent `lp030`); receipt ORM/export; Resource-lock and receipt repository methods; preflight + locked re-authorization + receipt-backed service orchestration; PDF-only upload validation, streamed size enforcement and SHA-256, deterministic Resource/key upload ID, private staging and atomic promotion, exact replay and mismatch conflicts, commit ambiguity preservation; no processing enqueue or ResourceRevision creation.
 
@@ -858,4 +858,4 @@ No merge, deployment, production migration, or host-repository work has occurred
 
 **Residual risk accepted:** With no B3 cleanup worker, process interruption can leave private staging directories or uncommitted deterministic final directories. Same-key retry can reuse the final location only after the locked receipt lookup confirms no committed receipt. No bytes are deleted when a committed reference may exist. On POSIX, marker/file contents and directory entries are fsynced before DB commit; Windows directory-entry durability remains platform-limited. The byte limit is enforced while copying from Starlette's UploadFile spool; this does not limit request bytes before multipart parsing/spooling, which remains an operational ingress/temp-disk control.
 
-**Status:** IMPLEMENTATION COMMITTED at `5c46c2e29ff0ec53a964ba4b39e5416512fbeff3` / VALIDATION PENDING. ChatGPT has not executed Ruff, pytest, migrations, or PostgreSQL concurrency tests. Luna must validate the exact implementation commit and report commands, environment, and results. No merge, deployment, or production migration is authorized.
+**Status:** IMPLEMENTATION COMMITTED at `8fef14a3eb2e68782447b8d3a94e60273dfb64aa` / VALIDATION PENDING. ChatGPT has not executed Ruff, pytest, migrations, or PostgreSQL concurrency tests. Luna must validate the exact implementation commit and report commands, environment, and results. No merge, deployment, or production migration is authorized.
