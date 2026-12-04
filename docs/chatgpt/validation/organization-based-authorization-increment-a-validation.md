@@ -57,6 +57,7 @@ pytest -q \
   tests/unit/test_organization_authorization.py \
   tests/unit/test_learning_resource_persistence.py \
   tests/unit/test_learning_resource_negative_paths.py \
+  tests/unit/test_api.py \
   tests/unit/test_lp_migration_chain.py \
   tests/unit/test_lp017_migration_rehearsal.py
 ```
