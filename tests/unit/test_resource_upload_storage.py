@@ -20,7 +20,6 @@ from learning_platform.api.resource_upload_storage import (
     resource_upload_id,
     stage_resource_pdf,
     validate_resource_pdf_filename,
-    _fsync_directory,
 )
 
 
