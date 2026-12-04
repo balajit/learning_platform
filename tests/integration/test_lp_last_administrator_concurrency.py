@@ -6,9 +6,10 @@ import os
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import text
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
+from learning_platform.infrastructure.persistence.models.base import Base
 from learning_platform.infrastructure.persistence.models.authorization_catalog import (
     PermissionRow,
     RolePermissionRow,
@@ -51,8 +52,7 @@ async def test_concurrent_demotions_cannot_remove_both_last_administrators() -> 
 
     schema = f"lp_admin_guard_{uuid4().hex}"
     admin_engine = create_async_engine(database_url)
-    await admin_engine.dispose()
-    async with create_async_engine(database_url).begin() as connection:
+    async with admin_engine.begin() as connection:
         await connection.execute(text(f'CREATE SCHEMA "{schema}"'))
 
     engine = create_async_engine(
@@ -76,7 +76,7 @@ async def test_concurrent_demotions_cannot_remove_both_last_administrators() -> 
         ]
         async with engine.begin() as connection:
             await connection.run_sync(
-                lambda sync_connection: OrganizationRow.metadata.create_all(
+                lambda sync_connection: Base.metadata.create_all(
                     sync_connection, tables=tables
                 )
             )
@@ -109,6 +109,30 @@ async def test_concurrent_demotions_cannot_remove_both_last_administrators() -> 
                     "permission_key": "organization.manage_members",
                 }],
             )
+            await connection.execute(
+                text(
+                    """
+                    CREATE FUNCTION delay_admin_group_membership_update()
+                    RETURNS trigger LANGUAGE plpgsql AS $
+                    BEGIN
+                        IF NEW.status = 'removed' THEN
+                            PERFORM pg_sleep(0.25);
+                        END IF;
+                        RETURN NEW;
+                    END;
+                    $
+                    """
+                )
+            )
+            await connection.execute(
+                text(
+                    """
+                    CREATE TRIGGER delay_admin_group_membership_update
+                    BEFORE UPDATE ON lp_group_membership
+                    FOR EACH ROW EXECUTE FUNCTION delay_admin_group_membership_update()
+                    """
+                )
+            )
 
         async with factory() as session:
             principals = PrincipalIdentityRepository(session)
@@ -126,7 +150,7 @@ async def test_concurrent_demotions_cannot_remove_both_last_administrators() -> 
             )
             admins = (
                 await session.execute(
-                    __import__("sqlalchemy").select(GroupRow).where(
+                    select(GroupRow).where(
                         GroupRow.organization_id == organization.id,
                         GroupRow.system_key == "admins",
                     )
@@ -172,5 +196,6 @@ async def test_concurrent_demotions_cannot_remove_both_last_administrators() -> 
             ) == 1
     finally:
         await engine.dispose()
-        async with create_async_engine(database_url).begin() as connection:
+        async with admin_engine.begin() as connection:
             await connection.execute(text(f'DROP SCHEMA IF EXISTS "{schema}" CASCADE'))
+        await admin_engine.dispose()
