@@ -1,0 +1,214 @@
+"""Fail-closed Resource processing identity checks at poller boundaries."""
+
+from __future__ import annotations
+
+import hashlib
+from pathlib import Path
+from uuid import uuid4
+
+import pytest
+from sqlalchemy import event
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+from learning_platform.core.source_identity import document_id_for_path
+from learning_platform.infrastructure.persistence.models import Base
+from learning_platform.infrastructure.persistence.models.document import CanonicalDocumentRow
+from learning_platform.infrastructure.persistence.models.document_process import DocumentProcessRow
+from learning_platform.infrastructure.persistence.models.learning_resource import (
+    ResourceSourceUploadRow,
+)
+from learning_platform.infrastructure.persistence.models.organization import OrganizationRow
+from learning_platform.infrastructure.persistence.models.principal import PrincipalRow
+from learning_platform.infrastructure.persistence.models.processing_run import (
+    DocumentProcessingRunRow,
+)
+from learning_platform.infrastructure.persistence.repositories.document_process import (
+    DocumentProcessRepository,
+)
+from learning_platform.infrastructure.persistence.repositories.learning_resource import (
+    LearningResourceRepository,
+)
+from learning_platform.poller import FilePoller
+
+
+@pytest.fixture
+async def processing_db():
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+
+    @event.listens_for(engine.sync_engine, "connect")
+    def _enable_foreign_keys(connection, _record):
+        cursor = connection.cursor()
+        cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.close()
+
+    async with engine.begin() as connection:
+        await connection.run_sync(Base.metadata.create_all)
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    try:
+        yield factory
+    finally:
+        await engine.dispose()
+
+
+async def _create_resource_attempt(session, tmp_path: Path):
+    source = (tmp_path / "resource.pdf").resolve()
+    source.write_bytes(b"%PDF-1.7 resource poller identity")
+    digest = hashlib.sha256(source.read_bytes()).hexdigest()
+    organization_id = uuid4()
+    principal_id = uuid4()
+    owner_sub = "resource-poller-owner"
+    document_id = document_id_for_path(str(source))
+    session.add_all(
+        [
+            OrganizationRow(
+                id=organization_id,
+                slug=f"resource-poller-{organization_id.hex[:10]}",
+                name="Resource poller test",
+                status="active",
+            ),
+            PrincipalRow(id=principal_id, status="active"),
+            CanonicalDocumentRow(
+                id=document_id,
+                source=str(source),
+                title=source.name,
+                owner_sub=owner_sub,
+                metadata_json={},
+                nodes_json=[],
+            ),
+        ]
+    )
+    await session.flush()
+    resource = await LearningResourceRepository(session).create(
+        owner_sub=owner_sub,
+        title="Resource poller test",
+        organization_id=organization_id,
+        created_by_principal_id=principal_id,
+    )
+    await LearningResourceRepository(session).attach_document_for_organization(
+        resource.id, organization_id, document_id
+    )
+    receipt_id = uuid4()
+    session.add(
+        ResourceSourceUploadRow(
+            id=receipt_id,
+            resource_id=resource.id,
+            organization_id=organization_id,
+            document_id=document_id,
+            upload_id=uuid4(),
+            idempotency_key_sha256="1" * 64,
+            content_sha256=digest,
+            filename=source.name,
+            media_type="application/pdf",
+            created_by_principal_id=principal_id,
+        )
+    )
+    await session.flush()
+    process = await DocumentProcessRepository(session).create_entry(
+        source=source.name,
+        abs_path=str(source),
+        document_id=document_id,
+        resource_id=resource.id,
+        organization_id=organization_id,
+        resource_operation="initial_process",
+        idempotency_key_sha256="2" * 64,
+        request_fingerprint_sha256="3" * 64,
+        provenance_json={
+            "operation_type": "learning_resource",
+            "resource_operation": "initial_process",
+            "resource_id": str(resource.id),
+            "organization_id": str(organization_id),
+            "initiating_principal_id": str(principal_id),
+            "initiating_issuer": "https://identity.example.test",
+            "initiating_subject": owner_sub,
+            "source_integrity": {
+                "policy": "receipt_sha256",
+                "receipt_id": str(receipt_id),
+                "expected_sha256": digest,
+            },
+        },
+    )
+    await session.flush()
+    return process, resource, receipt_id
+
+
+@pytest.mark.asyncio
+async def test_resource_poller_recognizes_valid_typed_run_and_receipt(processing_db, tmp_path):
+    async with processing_db() as session:
+        process, _resource, _receipt_id = await _create_resource_attempt(session, tmp_path)
+        await session.commit()
+        poller = FilePoller(str(tmp_path), processing_db, service=object())
+        assert await poller._reconcile_resource_processing_row(session, process) is False
+
+
+@pytest.mark.asyncio
+async def test_resource_typed_queue_row_without_resource_run_marker_fails_closed(
+    processing_db, tmp_path
+):
+    async with processing_db() as session:
+        process, _resource, _receipt_id = await _create_resource_attempt(session, tmp_path)
+        run = await session.get(DocumentProcessingRunRow, process.processing_run_id)
+        assert run is not None
+        run.provenance_json = {}
+        await session.commit()
+
+        poller = FilePoller(str(tmp_path), processing_db, service=object())
+        with pytest.raises(ValueError, match="typed identity has no Resource run provenance"):
+            await poller._reconcile_resource_processing_row(session, process)
+
+
+@pytest.mark.asyncio
+async def test_resource_poller_rejects_run_queue_correlation_mismatch(processing_db, tmp_path):
+    async with processing_db() as session:
+        process, _resource, _receipt_id = await _create_resource_attempt(session, tmp_path)
+        run = await session.get(DocumentProcessingRunRow, process.processing_run_id)
+        assert run is not None
+        run.provenance_json = {
+            **run.provenance_json,
+            "document_process_id": str(uuid4()),
+        }
+        await session.commit()
+
+        poller = FilePoller(str(tmp_path), processing_db, service=object())
+        with pytest.raises(ValueError, match="queue correlation"):
+            await poller._reconcile_resource_processing_row(session, process)
+
+
+@pytest.mark.asyncio
+async def test_resource_poller_rejects_receipt_bound_to_another_document(processing_db, tmp_path):
+    async with processing_db() as session:
+        process, _resource, receipt_id = await _create_resource_attempt(session, tmp_path)
+        receipt = await session.get(ResourceSourceUploadRow, receipt_id)
+        assert receipt is not None
+        receipt.document_id = uuid4()
+        await session.commit()
+
+        poller = FilePoller(str(tmp_path), processing_db, service=object())
+        with pytest.raises(ValueError, match="receipt does not match"):
+            await poller._reconcile_resource_processing_row(session, process)
+
+
+@pytest.mark.asyncio
+async def test_legacy_document_process_remains_on_non_resource_path(processing_db, tmp_path):
+    source = (tmp_path / "legacy.pdf").resolve()
+    source.write_bytes(b"%PDF-1.7 legacy")
+    document_id = document_id_for_path(str(source))
+    async with processing_db() as session:
+        session.add(
+            CanonicalDocumentRow(
+                id=document_id,
+                source=str(source),
+                title=source.name,
+                metadata_json={},
+                nodes_json=[],
+            )
+        )
+        await session.flush()
+        process = await DocumentProcessRepository(session).create_entry(
+            source=source.name,
+            abs_path=str(source),
+            document_id=document_id,
+        )
+        await session.commit()
+
+        poller = FilePoller(str(tmp_path), processing_db, service=object())
+        assert await poller._reconcile_resource_processing_row(session, process) is None
