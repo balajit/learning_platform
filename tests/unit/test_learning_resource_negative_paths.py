@@ -426,7 +426,7 @@ async def test_organization_scoped_source_attachment_is_immutable(tmp_path):
         await repository.attach_document_for_organization(
             resource.id, resource.organization_id, document_ids[0]
         )
-        with pytest.raises(ValueError, match="already attached"):
+        with pytest.raises(ValueError, match="cannot replace its attached document"):
             await repository.attach_document_for_organization(
                 resource.id, resource.organization_id, document_ids[1]
             )
