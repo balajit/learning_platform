@@ -67,9 +67,12 @@ class CourseLearningResourceRepository(BaseRepository[CourseLearningResourceRow]
             source_role = changes["source_role"]
             if source_role is None:
                 raise ValueError("source_role cannot be null")
-            row.source_role = (
-                source_role.value if isinstance(source_role, SourceRole) else str(source_role)
-            )
+            try:
+                row.source_role = SourceRole(
+                    source_role.value if isinstance(source_role, SourceRole) else source_role
+                ).value
+            except (TypeError, ValueError) as exc:
+                raise ValueError("unsupported Course–Resource source role") from exc
         if "position" in changes:
             position = changes["position"]
             if position is not None and (not isinstance(position, int) or position < 0):

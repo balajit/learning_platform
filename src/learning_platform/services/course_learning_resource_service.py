@@ -83,6 +83,8 @@ class CourseLearningResourceService:
         self, *, organization_id: UUID, course_id: UUID, resource_id: UUID,
         issuer: str, subject_identity: str, changes: dict[str, object],
     ) -> CourseLearningResourceRow:
+        if not changes:
+            raise ValueError("at least one association field is required")
         principal_id = await self._authorization.require_permission(
             issuer=issuer, subject=subject_identity, organization_id=organization_id,
             permission="course.manage_resources",

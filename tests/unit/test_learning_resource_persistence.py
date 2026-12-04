@@ -224,5 +224,11 @@ async def test_course_resource_association_patch_can_clear_nullable_fields() -> 
             assert updated.id == association.id
             assert updated.position is None
             assert updated.notes is None
+            with pytest.raises(ValueError, match="unsupported Course"):
+                await repository.update_for_organization(
+                    course.id, resource.id, organization.id,
+                    changes={"source_role": "NOT_A_ROLE"},
+                    actor_sub="legacy-subject", actor_principal_id=principal.id,
+                )
     finally:
         await engine.dispose()
