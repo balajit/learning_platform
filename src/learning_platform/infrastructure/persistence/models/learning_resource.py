@@ -137,11 +137,6 @@ class ResourceSourceUploadRow(Base):
             name="fk_lp_resource_source_upload_resource_document",
             ondelete="RESTRICT",
         ),
-        ForeignKey(
-            "lp_principal.id",
-            name="fk_lp_resource_source_upload_created_by_principal",
-            ondelete="RESTRICT",
-        ),
         UniqueConstraint("resource_id", name="uq_lp_resource_source_upload_resource"),
         UniqueConstraint("upload_id", name="uq_lp_resource_source_upload_upload_id"),
         CheckConstraint(
@@ -168,7 +163,14 @@ class ResourceSourceUploadRow(Base):
     content_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
     filename: Mapped[str] = mapped_column(String(512), nullable=False)
     media_type: Mapped[str] = mapped_column(String(64), nullable=False)
-    created_by_principal_id: Mapped[uuid.UUID] = mapped_column(nullable=False)
+    created_by_principal_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey(
+            "lp_principal.id",
+            name="fk_lp_resource_source_upload_created_by_principal",
+            ondelete="RESTRICT",
+        ),
+        nullable=False,
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
