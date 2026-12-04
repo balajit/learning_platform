@@ -877,6 +877,8 @@ async def _attach_pagewise_document(
     try:
         page_rows = await DocumentPageRepository(session).find_by_process(process_id)  # type: ignore[arg-type]
     except AttributeError:
+        if resource_owned:
+            raise
         page_rows = []
     extraction_binding, _archive = _archive_binding(
         abs_path,
