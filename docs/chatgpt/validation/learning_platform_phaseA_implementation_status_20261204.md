@@ -3,8 +3,9 @@
 **Date:** 2026-12-04  
 **Repository:** `balajit/learning_platform`  
 **Branch:** `feat/learning_resource_design`  
-**Reviewed HEAD before this status document:** `1de204d54527839b5eaf1716fb7892ea112f4e64`  
-**Status:** Implementation substantially advanced; not yet certified complete.
+**Certification target commit:** `a72a4259ff1297168e35ff9aebacebae31123982`  
+**Documentation branch HEAD before this certification record:** `1e024c2ac3d04df9f0d9c721cab78608718a254f` (two documentation-only commits after the tested commit).  
+**Status:** Phase A development-scope implementation CERTIFIED, with the trusted first-administrator provisioning limitation recorded below.
 
 This status supplements the approved Phase A design and staged implementation plan. It does not supersede their invariants or turn static inspection into test evidence.
 
@@ -132,12 +133,50 @@ DATABASE_URL=... .venv/bin/alembic -c alembic.lp.ini upgrade head
 
 At `lp029`, `lp_courses.owner_id` was absent; the `organization_id` columns and three organization indexes were present, and the seeded Learning Resource and association remained. At `lp026` after downgrade, `owner_id` was restored as nullable, organization/provenance columns were removed, the seeded Learning Resource and association remained, and the original `owner_id=42` value was not recoverable by design. Final re-upgrade returned the database to `lp029` successfully.
 
-## 4. Remaining gates before Phase A certification
+## 4. Final reconciliation and Phase A certification decision
 
-1. **Luna execution:** **PARTIALLY VALIDATED** — the owner-removal regression subset passed (`48 passed, 1 warning`) and Ruff passed, based on the working tree at `53fb394` with the ORM test correction subsequently committed as `a72a425`. The earlier `102 passed` result was against `f0de6f2`, not the current branch. A complete focused Phase A run against exact HEAD `a72a425` remains required before certification.
-2. **PostgreSQL migration evidence:** **PASSED** — PostgreSQL 16.15 Docker validation completed on isolated database `lp_migration_evidence_20261204` at local HEAD `53fb394`. The complete `lp027/lp028/lp029` upgrade, downgrade to `lp026`, re-upgrade to `lp029`, schema transitions, and legacy Learning Resource/association preservation were verified. `lp029` downgrade restored nullable `owner_id`, but the pre-upgrade value was not recoverable after the destructive upgrade, as documented.
-3. **Course owner compatibility decision:** **RESOLVED — OWNER DECISION.** Remove `lp_courses.owner_id`; organization ownership is represented exclusively by `organization_id`, and authorization remains role/permission based. No creator replacement field is added.
-4. **Broader integrated acceptance:** **PARTIAL / EXACT-HEAD RUN OUTSTANDING** — the earlier `102 passed` report provides historical evidence for the pre-`lp029` state. The later `48 passed` run validates the owner-removal ORM/migration/persistence subset. Do not infer that all authorization, Course/Resource API, association transaction, and legacy-document regression tests were rerun against `a72a425`; obtain the exact-HEAD focused Phase A run before certification.
-5. **No Phase B work:** Resource-parented source upload, processing/reprocessing orchestration, publication, and ResourceRevision writes remain out of scope. Revision read APIs are authorization-protected and do not implement publication.
+### Exact-head regression evidence
 
-Phase A must not be marked complete until these gates have evidence. No merge, deployment, or production data migration was performed.
+**Luna execution report — exact target HEAD `a72a4259ff1297168e35ff9aebacebae31123982`:**
+
+- Working tree: clean.
+- Ruff: **all checks passed** using the documented focused Phase A Ruff command.
+- Focused Phase A pytest regression: **102 passed, 1 warning in 29.14s** using the documented focused pytest command, including `tests/unit/test_orm_models.py`.
+- The one warning is the existing FastMCP import fallback warning from `src/learning_platform/agentic_ops/mcp_server/__init__.py`; no test failure was reported.
+- Separately, Luna reported `tests/unit/test_orm_models.py`: **43 passed, 1 warning in 0.21s**. This is supplementary evidence; the 102-test run is the full focused Phase A result.
+
+These are Luna-reported execution results. ChatGPT inspected the repository evidence and source, but did not execute Ruff, pytest, or migrations in this environment.
+
+### Migration and administrator-concurrency evidence
+
+- PostgreSQL 16.15 Docker migration rehearsal passed on disposable database `lp_migration_evidence_20261204` at source HEAD `53fb394d6d98da75526b52f189dd87f9749ff5a9`: upgrade `lp026 → lp027 → lp028 → lp029`, downgrade to `lp026`, and re-upgrade to `lp029`.
+- The rehearsal verified removal of `lp_courses.owner_id`, organization/provenance schema transitions, and preservation of the seeded legacy Learning Resource and Course–Resource association. The downgrade restores the nullable column shape, not the discarded `owner_id` values; this lossy downgrade was explicitly accepted for the development-phase redesign.
+- Migration files were unchanged between `53fb394` and `a72a425`; the subsequent branch commits through `1e024c2` are documentation-only. The PostgreSQL migration evidence therefore applies to the migration implementation at the certification target.
+- Luna separately reported the PostgreSQL last-administrator concurrency test, `pytest -m server tests/integration/test_lp_last_administrator_concurrency.py`: **1 passed in 1.14s** on the Docker PostgreSQL test instance. The original execution note did not record its exact commit SHA, so this is recorded as separate supporting evidence rather than represented as part of the exact-head 102-test run.
+
+### Finding reconciliation
+
+The final dispositions of PA-01 through PA-14 are recorded in the durable recommendation ledger. All implementation findings in the approved Phase A scope are closed against the source and validation evidence, subject to the explicit PA-12 provisioning boundary below. The old OPEN/IN_PROGRESS entries are retained as history and superseded by the final reconciliation entry.
+
+### PA-12 provisioning boundary — explicit limitation
+
+The last-administrator invariant is implemented in the repository mutation paths and application service boundary. The invariant is derived from effective `organization.manage_members` permission across direct and group grants, serialized on the organization row, and covered by unit tests plus the separately reported PostgreSQL concurrency test.
+
+**No in-repository first-administrator bootstrap operation is implemented.** Organization creation provisions empty `Admins` and `Instructors` groups and does not grant administrator authority automatically. Consistent with the owner decision that first-administrator provisioning is a trusted operation and must not be self-service, this certification treats initial administrator provisioning as an external trusted operational responsibility, not as an implemented LP API. Before an organization is used, that trusted process must resolve an active principal by exact issuer+subject, create/reactivate the organization membership, add it to the system `Admins` group, and commit those changes atomically while holding the organization lock. No evidence of a concrete external provisioning job/tool was included in this review.
+
+This is an explicit operational prerequisite and residual risk, not a claim that bootstrap code exists. If the intended requirement is that LP itself provide the bootstrap operation, PA-12 must be reopened and this certification decision revisited.
+
+### Certification decision
+
+<badge> </badge>
+
+**DECISION: CERTIFIED — PHASE A DEVELOPMENT-SCOPE IMPLEMENTATION at `a72a4259ff1297168e35ff9aebacebae31123982`.**
+
+Rationale:
+1. The complete documented focused Phase A regression and Ruff checks passed at the exact tested HEAD with a clean working tree.
+2. PostgreSQL migration upgrade/downgrade/re-upgrade evidence covers the final migration chain, including `lp029`.
+3. The last-administrator invariant has implementation, unit coverage, and separately reported PostgreSQL concurrency evidence.
+4. The PA-01–PA-14 finding ledger has been reconciled; no Phase B lifecycle implementation was included.
+
+**Certification scope:** development-phase Phase A implementation and its documented focused validation. This is not production-release approval, migration authorization, merge approval, or deployment approval. The external trusted first-administrator provisioning prerequisite remains outstanding as described above. No merge, deployment, or production database migration was performed.
+

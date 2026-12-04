@@ -359,3 +359,31 @@ At the time of this owner-decision record, no P2 production implementation or te
 [2026-12-04] (IMPLEMENTED) PostgreSQL last-administrator concurrency validation — Ran `pytest -m server tests/integration/test_lp_last_administrator_concurrency.py` against the running Docker PostgreSQL 16 test instance on `localhost:5433`; 1 test passed in 1.14s. Source: requested Docker-backed validation.
 
 [2026-12-04] (IMPLEMENTED — VALIDATED, EXACT-HEAD BROADER RUN OPEN) Course owner removal and migration validation — `lp029` removes `lp_courses.owner_id`; the ORM metadata contract and expected 67-table registry are updated. Luna reports Ruff passing and 48 focused ORM/migration/persistence tests passing with one existing FastMCP fallback warning on the working tree based on `53fb394`; these corrections and the PostgreSQL evidence report were committed in `a72a425`. PostgreSQL 16.15 migration evidence covers upgrade `lp026→lp027→lp028→lp029`, downgrade to `lp026`, and re-upgrade on an isolated disposable database. The broader 102-test Phase A suite was reported at older HEAD `f0de6f2`; rerun the full focused Phase A suite against exact current HEAD before certification. Source: Luna validation report and commit `a72a425`.
+
+
+## 2026-12-04 — Phase A final finding reconciliation and certification
+
+**Certification target:** `a72a4259ff1297168e35ff9aebacebae31123982` on `feat/learning_resource_design`; clean working tree reported by Luna. The branch later advanced to `1e024c2ac3d04df9f0d9c721cab78608718a254f` through two documentation-only commits. No source or migration files changed after the tested commit in that interval.
+
+This final disposition supersedes earlier OPEN and IN_PROGRESS entries for PA-01 through PA-14 while preserving them as historical review records.
+
+| Finding | Final disposition | Closure basis / qualification |
+|---|---|---|
+| PA-01 | RESOLVED — IMPLEMENTED / VALIDATED | Course listing/detail and mutations use explicit organization scope and current permission checks; included in exact-head focused Phase A regression. |
+| PA-02 | RESOLVED — IMPLEMENTED / VALIDATED | LP-owned principal, exact issuer+subject identity, organization, membership, groups, roles, permissions, and additive effective grants are implemented; request paths resolve current persisted authorization; included in exact-head regression. |
+| PA-03 | RESOLVED — IMPLEMENTED / VALIDATED | Legacy document ownership checks fail closed before protected cache/file access; negative-path regressions included in exact-head suite. |
+| PA-04 | RESOLVED — IMPLEMENTED / VALIDATED | Learning Resources are organization-scoped; creator identity is provenance only; unscoped legacy rows remain quarantined; authorization/isolation tests included. |
+| PA-05 | RESOLVED — OWNER DECISION / IMPLEMENTED / VALIDATED | `CourseRow.owner_id` removed; `organization_id` is the sole Course ownership boundary. Migration `lp029`; PostgreSQL cycle evidence. No creator replacement field. |
+| PA-06 | RESOLVED — IMPLEMENTED / VALIDATED | Same-organization Course–Resource association enforced in service and composite database constraints; permission matrix and negative cases included in exact-head regression. |
+| PA-07 | RESOLVED — IMPLEMENTED / VALIDATED | Session role/permission snapshots are not authorization authority; current persisted LP permissions are checked and authorization-store failure is fail-closed; included in exact-head regression. |
+| PA-08 | RESOLVED — SCOPE BOUNDARY HONORED | Resource-parented upload, processing/reprocessing, publication, and ResourceRevision writes remain excluded. Existing protected revision reads do not constitute Phase B lifecycle implementation. |
+| PA-09 | RESOLVED — IMPLEMENTED / VALIDATED | Migration chain asserts single head `lp029`; SQLite rehearsal and PostgreSQL 16.15 upgrade/downgrade/re-upgrade evidence verify schema transitions and legacy Resource/association preservation. Downgrade cannot recover dropped `owner_id` values by design. |
+| PA-10 | RESOLVED — IMPLEMENTED / VALIDATED | Role revocation retains revoker/time and active/revoked state; reassignment reactivates; authorization tests are included in exact-head regression. |
+| PA-11 | RESOLVED — IMPLEMENTED / VALIDATED | Organization status transitions persist `updated_by_principal_id`; model/repository and focused authorization tests are included in exact-head regression. |
+| PA-12 | RESOLVED — IMPLEMENTED / VALIDATED WITH OPERATIONAL LIMITATION | Last-administrator invariant is enforced across membership status, group membership, and direct/group role grant changes using the organization-row lock and effective permission count. Unit coverage is in the focused suite; Luna separately reported the PostgreSQL concurrency test passing (1 passed, 1.14s). No in-repository bootstrap operation exists; initial administrator provisioning remains an external trusted operational responsibility, with no automatic or self-service grant. The organization must be provisioned with an administrator before use. |
+| PA-13 | RESOLVED — OWNER DECISION / IMPLEMENTED / VALIDATED | Owner approved all 15 LP permissions for Organization Administrator; Instructor remains at 12 and excludes the three organization-management permissions. Catalog tests are included in exact-head regression. |
+| PA-14 | RESOLVED — VALIDATED | Exact-head Ruff passed; focused Phase A pytest passed with 102 passed and 1 existing FastMCP fallback warning in 29.14s. PostgreSQL migration evidence is recorded separately above. |
+
+**Exact-head evidence (Luna-reported):** `a72a4259ff1297168e35ff9aebacebae31123982`, clean working tree, Ruff all checks passed, focused Phase A pytest `102 passed, 1 warning in 29.14s`. The separate ORM run reported `43 passed, 1 warning in 0.21s`. The separate PostgreSQL last-administrator concurrency test reported `1 passed in 1.14s`; its execution note did not include a commit SHA.
+
+**Certification decision:** Phase A is **CERTIFIED for the development-scope implementation** at the target commit. This does not authorize merge, deployment, or production migrations. The no-code bootstrap decision is recorded as an operational limitation; if an LP-owned bootstrap operation is required, reopen PA-12 and the certification decision.

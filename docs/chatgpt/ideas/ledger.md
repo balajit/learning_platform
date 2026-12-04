@@ -772,3 +772,14 @@ Follow-up static inspection on `feat/learning_resource_design` at `d4a12810d7c07
 The remaining A3 security design gate is last-administrator protection. Canonical Section 12 specifies an organization-row lock, transactional after-mutation invariant (`organization.manage_members` retained by at least one active member), and a trusted-only first-admin bootstrap path. This needs owner approval before implementation. The all-15 Organization Administrator permission mapping also needs separate confirmation; Instructor's 12-permission mapping is approved.
 
 Review delta: `docs/chatgpt/reviews/learning_platform_phaseA_a1_a3_review_delta_20261204.md`. Runtime tests and PostgreSQL migrations remain unexecuted.
+
+
+## 2026-12-04 — Phase A final reconciliation and certification
+
+**Tested source commit:** `a72a4259ff1297168e35ff9aebacebae31123982` on `feat/learning_resource_design`; Luna reported a clean working tree, Ruff all checks passed, and the documented focused Phase A pytest population passed **102 tests with 1 existing FastMCP fallback warning in 29.14s**. The ORM test file also separately passed 43 tests with 1 warning. PostgreSQL 16.15 migration upgrade/downgrade/re-upgrade evidence was executed at `53fb394`; migration files are unchanged at the tested commit. A separate PostgreSQL last-administrator concurrency test was reported as 1 passed in 1.14s.
+
+**Final disposition:** PA-01–PA-14 are reconciled in `docs/learning_platform_Arch_Eng_Recommendations.md`. Phase A is **CERTIFIED for the development-scope implementation** at `a72a425`. The certification is not production-release, merge, deployment, or production-migration approval.
+
+**PA-12 qualification:** Last-administrator demotion protection is implemented and validated. No in-repository first-administrator bootstrap operation exists; there is no automatic or self-service administrator grant. Initial administrator provisioning is an external trusted operational responsibility and must happen atomically before an organization is used. If the owner requires LP to implement that operation, reopen PA-12 and the certification decision.
+
+**Phase B remains NOT AUTHORIZED / NOT STARTED.** Resource-parented upload, processing/reprocessing orchestration, publication, and ResourceRevision writes remain excluded.

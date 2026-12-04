@@ -116,3 +116,20 @@ The normal project pytest addopts exclude the `server` marker, so this test is n
 4. Report exact commands, environment/database version, commit SHA, pass/fail/skip outcomes, and any failure trace.
 
 Until these results are reported, PA-12 remains implementation-authored but runtime-unverified. Phase A's other findings and Phase B remain outside this increment.
+
+
+## 7. Subsequent runtime validation and certification reconciliation — 2026-12-04
+
+This section supersedes the runtime-pending statements above for the implementation present at tested HEAD `a72a4259ff1297168e35ff9aebacebae31123982`; the earlier static-review observations remain historical.
+
+**Luna-reported validation:**
+- The documented focused Phase A Ruff command passed: all checks passed.
+- The documented focused Phase A pytest population passed: `102 passed, 1 warning in 29.14s`, at exact HEAD `a72a4259ff1297168e35ff9aebacebae31123982`, with a clean working tree. The suite includes the group authorization and organization membership unit tests described above.
+- The separate PostgreSQL concurrency command `pytest -m server tests/integration/test_lp_last_administrator_concurrency.py` was reported as `1 passed in 1.14s` against the Docker PostgreSQL test instance. The execution note did not record the exact SHA; treat it as separate supporting evidence, not part of the 102-test run.
+- PostgreSQL migration cycle evidence is recorded in `docs/chatgpt/validation/learning_platform_phaseA_implementation_status_20261204.md`.
+
+**Bootstrap disposition:** No in-repository first-administrator bootstrap operation was added. This is treated as an explicit boundary: initial administrator provisioning is a trusted external operational responsibility, not a member-facing LP API and not an automatic action on organization creation. The organization must be provisioned with an active administrator before use. The external provisioning mechanism itself was not evidenced in this repository review.
+
+**Residual limitations:** There is no global principal-status mutation method in the inspected repository; any future such operation must lock every affected organization and preserve the invariant. Direct ad hoc ORM/raw SQL writes can bypass repository-level enforcement and remain outside the supported mutation boundary. These are documented constraints, not claims of database-trigger enforcement.
+
+**Review reconciliation:** The effective-permission invariant, organization-row serialization, guarded repository mutations, savepoint service boundary, and PostgreSQL concurrent-demotion test support closure of the last-administrator protection finding for the current supported mutation paths. The Phase A certification record retains the external bootstrap prerequisite and does not authorize merge, deployment, or production migration.
