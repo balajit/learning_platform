@@ -171,6 +171,16 @@ async def test_organization_resource_access_is_collaborative_and_scope_isolated(
             )
             assert updated.description == "Collaboratively updated"
 
+            # A principal who is not a member of the Resource's organization
+            # must not gain access merely by knowing the Resource ID.
+            with pytest.raises(OrganizationPermissionDenied):
+                await service.get_resource_for_organization(
+                    issuer=issuer, subject_identity="outsider",
+                    organization_id=organization.id, resource_id=resource.id,
+                )
+
+            # The creator is not a member of Org B, so the explicit org selector
+            # cannot be used to bypass the current membership check.
             with pytest.raises(OrganizationPermissionDenied):
                 await service.get_resource_for_organization(
                     issuer=issuer, subject_identity="creator",
