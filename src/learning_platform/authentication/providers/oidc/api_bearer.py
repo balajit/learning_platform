@@ -90,7 +90,7 @@ class OIDCJWTBearerProvider:
                     algorithms=list(self._config.algorithms),
                     issuer=self._config.issuer,
                     audience=self._config.audience,
-                    options={"require": ["exp", "iat", "iss", "sub", "aud"]},
+                    options={"require": ["exp", "iss", "sub", "aud"]},
                 )
             except jwt.PyJWTError as exc:
                 # One bounded refresh handles normal signing-key rotation.
@@ -153,6 +153,17 @@ class OIDCJWTBearerProvider:
                         return jwt.PyJWK.from_dict(item).key
                     except (jwt.PyJWTError, ValueError, TypeError) as exc:
                         raise AuthenticationUnavailableError("OIDC signing key is unusable") from exc
+            if not refresh:
+                await self._refresh_metadata()
+                assert self._jwks is not None
+                refreshed_keys = self._jwks.get("keys")
+                if isinstance(refreshed_keys, list):
+                    for item in refreshed_keys:
+                        if isinstance(item, dict) and item.get("kid") == kid and item.get("use", "sig") == "sig":
+                            try:
+                                return jwt.PyJWK.from_dict(item).key
+                            except (jwt.PyJWTError, ValueError, TypeError) as exc:
+                                raise AuthenticationUnavailableError("OIDC signing key is unusable") from exc
             raise InvalidCredentialsError("Token signing key is unknown")
 
     async def _refresh_metadata(self) -> None:
