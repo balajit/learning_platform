@@ -1,0 +1,45 @@
+# B4 qualification — poller row isolation
+
+**Status:** IMPLEMENTED — VALIDATION REQUIRED  
+**Branch:** `feat/learning_resource_design`  
+**Implementation commit:** `c35ffe8e6c05ad6086d0c3bfd0f0263acaa07c1c`  
+**Test commit:** `781cea8a47253ef20041207b7e7bb6b0d869c60e`
+
+## Scope
+
+Prevent one malformed or inconsistent `lp_document_process` row from aborting processing or restart recovery for unrelated rows in the same poller batch.
+
+No queue model, lifecycle state, retry policy, Resource authorization rule, publication rule, or Book processing behavior is changed.
+
+## Implementation
+
+### Pending batch
+
+`FilePoller._process_pending()` catches exceptions at the per-row boundary around `_try_process(row)`. The row-level session is owned by `_try_process`; an exception raised during pre-worker reconciliation unwinds that session before the batch continues. The poller logs the process ID and exception, then attempts the next row.
+
+### Restart recovery
+
+`FilePoller._recover_processing_rows_after_restart()` wraps each row's reconciliation/requeue transition in a SQLAlchemy nested transaction (savepoint). A failed row rolls back its own state changes, is logged with its process ID, and remains unresolved for investigation. Subsequent rows continue through recovery. Successfully recovered/reconciled rows remain part of the outer transaction and are committed together.
+
+The poller marks startup recovery complete after the batch, even if individual rows remain unresolved. Those rows remain in their prior durable state and are not falsely acknowledged. This is intentional fail-closed behavior; operator visibility/repair remains necessary for malformed rows.
+
+## Tests added
+
+- `test_restart_recovery_isolates_invalid_resource_row_from_later_rows`: first processing row has typed Resource identity but missing Resource run marker; recovery leaves it processing and successfully requeues a later legacy row.
+- `test_pending_batch_continues_after_one_row_raises`: first pending row raises during worker handling; second row is still attempted.
+
+## Validation required from Luna
+
+Run against the exact branch HEAD containing both commits:
+
+```bash
+ruff check src/learning_platform/poller.py tests/unit/test_resource_processing_poller.py
+pytest -q tests/unit/test_resource_processing_poller.py
+pytest -q tests/unit/test_resource_processing_poller.py tests/unit/test_resource_processing_acceptance.py tests/unit/test_resource_snapshot_publication.py tests/unit/test_resource_source_integrity.py tests/unit/test_resource_source_integrity_integration.py
+```
+
+Also run the complete focused Resource suite and Book/document regression suite used by the B4 qualification plan. Report exact HEAD before and after tests, working-tree status, commands, counts, warnings, and any failures. Do not repair tests by weakening production invariants.
+
+## Limitations
+
+ChatGPT inspected the changed source and authored the tests but did not execute them. This work is not qualified until Luna executes the commands and the results are reviewed. It does not by itself qualify the rest of B4 (API/replay/retry, worker/recovery matrix, publication failure injection, PostgreSQL migration/concurrency, or full regressions).
