@@ -128,6 +128,7 @@ async def upload_learning_resource_source(
     service = LearningResourceService(session)
     upload_id = uuid4()
     upload_dir: Path | None = None
+    upload_persisted = False
     try:
         resource = await service.require_source_upload(
             issuer=principal.issuer,
@@ -162,6 +163,7 @@ async def upload_learning_resource_source(
         await session.commit()
         if attached.document_id is None:
             raise RuntimeError("Resource source attachment did not persist")
+        upload_persisted = True
         return LearningResourceSourceUploadResponse(
             resource_id=attached.id,
             document_id=attached.document_id,
@@ -181,7 +183,7 @@ async def upload_learning_resource_source(
         await session.rollback()
         raise
     finally:
-        if upload_dir is not None and upload_dir.exists():
+        if not upload_persisted and upload_dir is not None and upload_dir.exists():
             await run_in_threadpool(shutil.rmtree, upload_dir, ignore_errors=True)
 
 
