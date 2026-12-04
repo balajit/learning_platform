@@ -899,7 +899,9 @@ B2 already implemented substantial parts of this behavior: Resource initial/repr
 
 **Recommendation:** Reuse DocumentProcess and ProcessingRun. Add durable Resource-scoped enqueue idempotency; a Resource-authorized status read; and explicit retry of terminal failure as a new ProcessingRun/DocumentProcess pair with new immutable queue correlation. Keep bounded automatic resume distinct from user-initiated retry. Do not add another queue, outbox, or retry subsystem.
 
-**Owner decisions required:** (1) required Resource-scoped Idempotency-Key and exact replay behavior; (2) `learning_resource.view` for status; (3) explicit retry creates a new run/queue pair and rechecks current permission; (4) minimal typed Resource/operation/key-digest fields on DocumentProcess with a unique Resource/key constraint rather than a separate receipt table.
+**Owner decisions:** All six B4 design decisions approved by the owner at 2026-12-04T19:16:47Z. The approved contract includes Resource-scoped idempotency/replay, `learning_resource.view` status authorization, explicit terminal retry as a new run/process pair, typed Resource/idempotency persistence with composite Resource/org and Resource/document FKs, bounded automatic retry with no separate manual retry lifetime cap, and TOCTOU-safe receipt-backed source-byte verification (legacy no-receipt sources remain explicitly integrity-unverified).
 
-**Current gate:** UNDERSTAND / DESIGN / ADVERSARIAL CHALLENGE COMPLETE. Await owner approval of the four decisions and bounded implementation scope. No B4 source, test, or migration changes are authorized.
+**Final adversarial refinements:** CanonicalDocument-first then Resource-second lock order; explicit Resource document_id binding rather than generic path-based identity creation; same-byte verification/extraction; exact retry lineage and immutable run correlation. StudyPlan continuity remains a separate high-priority deferred item and is outside B4.
+
+**Current gate:** DESIGN APPROVED. The next step is a bounded implementation plan and exact file/migration/test boundary for owner review. This is not implementation authorization. No B4 source, test, or migration changes are authorized until the owner separately approves that implementation boundary. Canonical design: `docs/chatgpt/designs/learning_resource_phaseB_b4_processing_orchestration_design.md`.
 
