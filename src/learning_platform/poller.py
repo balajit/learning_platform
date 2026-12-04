@@ -580,6 +580,8 @@ class FilePoller:
                 raise ValueError(
                     "Resource DocumentProcess cannot complete through the Book path"
                 )
+            elif operation_type is not None:
+                raise ValueError(f"Unsupported document processing operation: {operation_type}")
             if operation_type == "learning_resource":
                 if run.status == "completed":
                     from sqlalchemy import select
