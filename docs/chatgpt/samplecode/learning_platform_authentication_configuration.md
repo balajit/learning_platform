@@ -63,7 +63,7 @@ Generate a Fernet key once and store it in the deployment secret manager:
 python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())'
 ```
 
-Do not commit secrets or place them in source-controlled configuration. Register the exact callback URI with the identity provider. Set `OIDC_COOKIE_SECURE=false` only for local HTTP development.
+Do not commit secrets or place them in source-controlled configuration. Register the exact callback URI with the identity provider. Keep `OIDC_COOKIE_SECURE=true` outside test environments. The LP settings validator rejects insecure interactive-session cookies in non-test deployments.
 
 ## 4. Microsoft Entra ID — interactive login
 
