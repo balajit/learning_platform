@@ -13,6 +13,17 @@ from learning_platform.authentication.providers.oidc import (
     OIDCJWTBearerProvider,
     OIDCProviderConfig,
 )
+from learning_platform.authentication.providers.oidc.interactive import (
+    InteractiveOIDCConfig,
+    InteractiveOIDCService,
+)
+from learning_platform.authentication.session_resolver import (
+    CompositePrincipalResolver,
+    SessionPrincipalResolver,
+)
+from learning_platform.authentication.session_store import (
+    SqlAlchemyAuthenticationSessionStore,
+)
 from learning_platform.config import Settings, get_settings
 from learning_platform.core.logging_setup import init_logging
 from learning_platform.poller import AgentProcessPoller, BookProcessPoller, FilePoller
@@ -130,9 +141,19 @@ def create_app(
         openapi_url="/lp/openapi.json",
     )
     app.state.settings = settings
-    configured_provider: OIDCJWTBearerProvider | None = None
-    if principal_resolver is None and settings.auth_provider.strip().lower() == "oidc-jwt":
-        if not settings.oidc_issuer.strip() or not settings.oidc_audience.strip() or not settings.oidc_client_id.strip() or not settings.oidc_discovery_url.strip():
+    auth_provider_name = settings.auth_provider.strip().lower()
+    if auth_provider_name not in {"", "oidc-jwt"}:
+        raise ValueError(f"Unsupported AUTH_PROVIDER: {settings.auth_provider}")
+
+    oidc_provider: OIDCJWTBearerProvider | None = None
+    bearer_resolver = principal_resolver
+    if auth_provider_name == "oidc-jwt" or settings.auth_interactive_enabled:
+        if (
+            not settings.oidc_issuer.strip()
+            or not settings.oidc_audience.strip()
+            or not settings.oidc_client_id.strip()
+            or not settings.oidc_discovery_url.strip()
+        ):
             raise ValueError(
                 "OIDC_ISSUER, OIDC_AUDIENCE, OIDC_CLIENT_ID, and OIDC_DISCOVERY_URL are required"
             )
@@ -159,17 +180,53 @@ def create_app(
             email_claim=settings.oidc_email_claim.strip() or None,
             display_name_claim=settings.oidc_display_name_claim.strip() or None,
         )
-        configured_provider = OIDCJWTBearerProvider(oidc_config)
-        registry = AuthenticationRegistry({"oidc-jwt": configured_provider})
-        principal_resolver = ConfiguredProviderResolver(registry, "oidc-jwt")
-        app.add_event_handler("shutdown", configured_provider.aclose)
-    elif principal_resolver is None and settings.auth_provider.strip():
-        raise ValueError(f"Unsupported AUTH_PROVIDER: {settings.auth_provider}")
+        oidc_provider = OIDCJWTBearerProvider(oidc_config)
+        if auth_provider_name == "oidc-jwt" and principal_resolver is None:
+            registry = AuthenticationRegistry({"oidc-jwt": oidc_provider})
+            bearer_resolver = ConfiguredProviderResolver(registry, "oidc-jwt")
+        app.add_event_handler("shutdown", oidc_provider.aclose)
+
+    if settings.auth_interactive_enabled:
+        from learning_platform.api.deps import get_session_factory
+
+        if oidc_provider is None:
+            raise ValueError("Interactive OIDC requires a configured OIDC provider")
+        store = SqlAlchemyAuthenticationSessionStore(get_session_factory(settings))
+        session_resolver = SessionPrincipalResolver(
+            store,
+            idle_timeout_seconds=settings.oidc_session_idle_ttl_seconds,
+        )
+        interactive_service = InteractiveOIDCService(
+            InteractiveOIDCConfig(
+                provider=oidc_config,
+                redirect_uri=settings.oidc_redirect_uri,
+                transaction_encryption_key=settings.oidc_transaction_encryption_key,
+                client_secret=settings.oidc_client_secret,
+                login_state_ttl_seconds=settings.oidc_login_state_ttl_seconds,
+                session_absolute_ttl_seconds=settings.oidc_session_absolute_ttl_seconds,
+            ),
+            oidc_provider,
+            store,
+        )
+        app.state.session_resolver = session_resolver
+        app.state.interactive_oidc_service = interactive_service
+        app.add_event_handler("shutdown", interactive_service.aclose)
+        principal_resolver = CompositePrincipalResolver(
+            bearer_resolver=bearer_resolver,
+            session_resolver=session_resolver,
+        )
+    else:
+        app.state.session_resolver = None
+        app.state.interactive_oidc_service = None
+        principal_resolver = bearer_resolver
+
     app.state.principal_resolver = principal_resolver
 
-    from learning_platform.api.routes import courses, documents, health
+    from learning_platform.api.routes import authentication, courses, documents, health
 
     app.include_router(health.router)
+    if settings.auth_interactive_enabled:
+        app.include_router(authentication.router)
     app.include_router(
         documents.router,
         prefix="/lp/api/documents",
