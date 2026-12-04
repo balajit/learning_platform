@@ -2,7 +2,7 @@
 
 **Status:** Implementation in progress; Luna validation pending  
 **Branch:** `feat/learning_resource_design`  
-**Implementation checkpoint:** `0949a2882e1d4e54ca408073477ee15fe966f1ed` (later commits extend this checkpoint)  
+**Implementation checkpoint:** `5eb61c0fb4403c2dd1ab67420ed9641784b542d9`  
 **B4 design:** `docs/chatgpt/designs/learning_resource_phaseB_b4_processing_orchestration_design.md`  
 **Scope:** Complete B4 processing orchestration qualification. No merge, deployment, or production migration is authorized.
 
@@ -58,6 +58,7 @@
 ## Changed production files
 
 - `src/learning_platform/services/learning_resource_processing_service.py`
+- `src/learning_platform/services/resource_processing_contract.py`
 - `src/learning_platform/api/routes/learning_resources.py`
 - `src/learning_platform/poller.py`
 - `src/learning_platform/services/resource_snapshot_publication.py`
@@ -65,9 +66,9 @@
 
 ## Changed/added test files
 
-- `tests/api/test_learning_resource_source_upload_api.py`
-- `tests/unit/test_resource_processing_poller.py`
-- `tests/unit/test_resource_snapshot_publication.py`
+- `tests/api/test_learning_resource_source_upload_api.py` (expanded for exact replay after failure, ambiguous commit, missing key, active conflict, status non-disclosure, retry actor and multi-attempt lineage)
+- `tests/unit/test_resource_processing_poller.py` (added)
+- `tests/unit/test_resource_snapshot_publication.py` (expanded for failed/incomplete publication, page/stage/lesson/graph/archive evidence, receipt digest, CAS and rollback)
 - `tests/unit/test_lp_migration_chain.py`
 - `tests/unit/test_lp017_migration_rehearsal.py`
 - `tests/server/test_resource_processing_concurrency.py`
@@ -106,6 +107,8 @@ Then run the complete focused Resource suite, including upload storage/cleanup, 
 ### PostgreSQL lp032 migration rehearsal
 
 Use a disposable PostgreSQL database only. Do not point this rehearsal at a shared, staging, or production database.
+
+**Operational precondition:** drain/stop the Resource worker and ensure there are no pending or processing pre-lp032 Resource queue rows before applying lp032. Those older rows do not contain the approved typed Resource identity or B4 idempotency fingerprint; the new poller intentionally fails closed rather than treating Resource provenance with NULL typed fields as Book work. Historical terminal rows may remain NULL. No synthetic idempotency key or provenance backfill is authorized.
 
 1. Upgrade to `lp031`.
 2. Seed a generic legacy `lp_document_process` row associated with an existing document/run.
