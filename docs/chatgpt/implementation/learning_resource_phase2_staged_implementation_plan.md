@@ -1,6 +1,6 @@
 # Learning Resources Phase 2 — Staged Implementation Plan
 
-**Status:** B2 implementation and B2-R1 focused qualification complete at `38b7a37f1fcb1a53b70d3b8b2ea035701af68615`. B3 is the authoritative Phase B pilot's Upload and attachment slice (engineering_delivery_playbook.md §7.2). The B3 design is owner-approved (2026-12-04T12:26-05:00); implementation is committed at `8fef14a3eb2e68782447b8d3a94e60273dfb64aa`; validation/qualification are pending. No merge, deployment, or production migration is authorized.  
+**Status:** B2-R1 is COMPLETE / QUALIFIED at `38b7a37f1fcb1a53b70d3b8b2ea035701af68615`. B3 Upload and attachment implementation and bounded cleanup remediation are committed through pushed HEAD `b61e4807e91bb67fed8dde4cf65bbe6a43d74fa9`; the specific cleanup finding is closed after Luna-reported validation and ChatGPT diff review, but B3 overall qualification has not been granted. The next pilot slice is B4 Processing orchestration; current work is UNDERSTAND/DESIGN ONLY. No B4 implementation, merge, deployment, or production migration is authorized.  
 **Date:** 2026-12-04  
 **Target repository:** `balajit/learning_platform`  
 **Target branch:** `feat/learning_resource_design`  
@@ -859,3 +859,22 @@ No merge, deployment, production migration, or host-repository work has occurred
 **Residual risk accepted:** With no B3 cleanup worker, process interruption can leave private staging directories or uncommitted deterministic final directories. Same-key retry can reuse the final location only after the locked receipt lookup confirms no committed receipt. No bytes are deleted when a committed reference may exist. On POSIX, marker/file contents and directory entries are fsynced before DB commit; Windows directory-entry durability remains platform-limited. The byte limit is enforced while copying from Starlette's UploadFile spool; this does not limit request bytes before multipart parsing/spooling, which remains an operational ingress/temp-disk control.
 
 **Status:** IMPLEMENTATION COMMITTED at `8fef14a3eb2e68782447b8d3a94e60273dfb64aa` / VALIDATION PENDING. ChatGPT has not executed Ruff, pytest, migrations, or PostgreSQL concurrency tests. Luna must validate the exact implementation commit and report commands, environment, and results. No merge, deployment, or production migration is authorized.
+
+## B3 remediation closeout and B4 transition (2026-12-04)
+
+### B3 staging-cleanup remediation closeout
+
+- Final implementation/remediation commit: `b61e4807e91bb67fed8dde4cf65bbe6a43d74fa9`, parent `20945f1c4827f106dbfa2a11b63fec87048d3031`; pushed to `feat/learning_resource_design`.
+- Documentation status correction: the B3 validation run itself made no commit or push; the subsequent remediation commit and push are recorded separately in `docs/chatgpt/validation/learning_resource_phaseB_b3_upload_attachment.md`.
+- The production correction delegates staging exception cleanup to the existing best-effort cleanup helper and preserves the original staging/write exception. The combined failure regression covers simultaneous destination-write and cleanup failure.
+- Luna-reported validation at the pre-commit source state: Ruff passed; storage/cleanup 32 passed; B3 API/storage/cleanup 46 passed; complete focused Resource suite 108 passed with one existing FastMCP warning. ChatGPT reviewed the exact diff but did not execute Ruff or pytest.
+- **Disposition:** the specific staging-cleanup finding is CLOSED. B3 overall remains **NOT QUALIFIED**. Race-level symlink substitution/TOCTOU and Windows path/filesystem/cleanup/directory-fsync behavior remain OPEN/UNVERIFIED. See the B3 validation record for exact evidence and limitations.
+
+### B4 — Processing orchestration: next-stage gate
+
+Per `docs/chatgpt/implementation/engineering_delivery_playbook.md` §7.2, B4 is **Processing orchestration**. Its intended outcome is one bounded enqueue/status/retry contract with immutable provenance. Exit evidence includes failure injection, idempotency, duplicate/concurrent request behavior, and run-correlation tests.
+
+B2 already implemented substantial parts of this behavior: Resource initial/reprocess enqueue endpoints and service, durable Resource/org/principal/operation/DocumentProcess provenance, Resource-specific worker execution, publication integration, and Resource-aware poller recovery. B4 must be a source-evidence-driven gap assessment and bounded completion of the approved contract, not a rewrite or duplicate implementation.
+
+**Current authorization:** B4 Understand/Design/Challenge only. Inspect exact current source and tests, reconcile them with the approved B1 lifecycle contract and B2 implementation decisions, identify missing behavior and evidence, and produce an adversarial B4 design with exact files, invariants, failure cases, and acceptance criteria. No B4 source/test/schema changes are authorized until the user approves the design and implementation boundary. B3 qualification status must not be silently changed by beginning B4 design.
+
