@@ -361,6 +361,7 @@ async def test_failed_resource_queue_row_cannot_publish_complete_run(session_fac
             run_sequence=1,
         )
         process.status = "failed"
+        run.status = "failed"
         await session.flush()
         with pytest.raises(ValueError, match="no publishable DocumentProcess"):
             await ResourceSnapshotPublicationService(session).publish_for_run(
