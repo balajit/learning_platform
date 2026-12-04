@@ -51,6 +51,20 @@ class LearningResourceResponse(BaseModel):
     updated_at: datetime
 
 
+class ResourceRevisionResponse(BaseModel):
+    id: UUID
+    revision_number: int
+    document_id: UUID
+    processing_run_id: UUID
+    canonical_source_snapshot_id: UUID
+    created_at: datetime
+
+
+class ResourceRevisionsListResponse(BaseModel):
+    revisions: list[ResourceRevisionResponse]
+    count: int
+
+
 class LearningResourcesListResponse(BaseModel):
     resources: list[LearningResourceResponse]
     count: int
@@ -168,3 +182,56 @@ async def update_learning_resource(
     except SQLAlchemyError as exc:
         _raise_authorization_error(exc)
     return LearningResourceResponse.model_validate(row)
+
+
+@router.get(
+    "/organizations/{organization_id}/{resource_id}/revisions",
+    response_model=ResourceRevisionsListResponse,
+    summary="List Learning Resource revisions",
+)
+async def list_learning_resource_revisions(
+    organization_id: UUID,
+    resource_id: UUID,
+    session: AsyncSession = Depends(get_session),
+    principal: AuthenticatedPrincipal = Depends(resolve_current_principal),
+) -> ResourceRevisionsListResponse:
+    try:
+        rows = await LearningResourceService(session).list_revisions_for_organization(
+            issuer=principal.issuer, subject_identity=principal.subject,
+            organization_id=organization_id, resource_id=resource_id,
+        )
+    except OrganizationPermissionDenied as exc:
+        _raise_authorization_error(exc)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except SQLAlchemyError as exc:
+        _raise_authorization_error(exc)
+    revisions = [ResourceRevisionResponse.model_validate(row) for row in rows]
+    return ResourceRevisionsListResponse(revisions=revisions, count=len(revisions))
+
+
+@router.get(
+    "/organizations/{organization_id}/{resource_id}/revisions/{revision_id}",
+    response_model=ResourceRevisionResponse,
+    summary="Get Learning Resource revision provenance",
+)
+async def get_learning_resource_revision(
+    organization_id: UUID,
+    resource_id: UUID,
+    revision_id: UUID,
+    session: AsyncSession = Depends(get_session),
+    principal: AuthenticatedPrincipal = Depends(resolve_current_principal),
+) -> ResourceRevisionResponse:
+    try:
+        row = await LearningResourceService(session).get_revision_for_organization(
+            issuer=principal.issuer, subject_identity=principal.subject,
+            organization_id=organization_id, resource_id=resource_id,
+            revision_id=revision_id,
+        )
+    except OrganizationPermissionDenied as exc:
+        _raise_authorization_error(exc)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except SQLAlchemyError as exc:
+        _raise_authorization_error(exc)
+    return ResourceRevisionResponse.model_validate(row)

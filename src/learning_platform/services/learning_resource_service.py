@@ -91,6 +91,37 @@ class LearningResourceService:
             resource_id, organization_id, patch
         )
 
+    async def list_revisions_for_organization(
+        self, *, issuer: str, subject_identity: str, organization_id: UUID,
+        resource_id: UUID,
+    ) -> list[ResourceRevisionRow]:
+        await self._authorization.require_permission(
+            issuer=issuer, subject=subject_identity, organization_id=organization_id,
+            permission="learning_resource.view",
+        )
+        if await self._resources.find_by_id_for_organization(
+            resource_id, organization_id
+        ) is None:
+            raise LookupError("Learning Resource not found")
+        return await self._resources.list_revisions(resource_id)
+
+    async def get_revision_for_organization(
+        self, *, issuer: str, subject_identity: str, organization_id: UUID,
+        resource_id: UUID, revision_id: UUID,
+    ) -> ResourceRevisionRow:
+        await self._authorization.require_permission(
+            issuer=issuer, subject=subject_identity, organization_id=organization_id,
+            permission="learning_resource.view",
+        )
+        if await self._resources.find_by_id_for_organization(
+            resource_id, organization_id
+        ) is None:
+            raise LookupError("Learning Resource not found")
+        revision = await self._resources.find_revision(revision_id)
+        if revision is None or revision.resource_id != resource_id:
+            raise LookupError("Resource revision not found")
+        return revision
+
     async def attach_document(
         self, resource_id: UUID, owner_sub: str, document_id: UUID
     ) -> LearningResourceRow:
