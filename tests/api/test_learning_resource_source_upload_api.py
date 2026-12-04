@@ -42,6 +42,9 @@ from learning_platform.infrastructure.persistence.models.principal import (
 from learning_platform.infrastructure.persistence.models.processing_run import (
     DocumentProcessingRunRow,
 )
+from learning_platform.infrastructure.persistence.repositories.document_process import (
+    DocumentProcessRepository,
+)
 from learning_platform.infrastructure.persistence.repositories.learning_resource import (
     LearningResourceRepository,
 )
@@ -941,4 +944,159 @@ async def test_resource_status_rejects_published_run_without_exact_revision(uplo
     assert response.json()["detail"] == "Resource processing state is inconsistent"
     assert "ResourceRevision" not in response.text
     assert "initiating_subject" not in response.text
+
+
+@pytest.mark.asyncio
+async def test_processing_acceptance_rolls_back_run_and_queue_when_queue_flush_fails(
+    upload_api, monkeypatch
+):
+    client = upload_api["client"]
+    organization_id = upload_api["organization_id"]
+    resource_id = upload_api["resource_id"]
+    uploaded = await _upload(
+        client,
+        organization_id,
+        resource_id,
+        key="processing-queue-flush-failure-source",
+        content=b"%PDF-1.7\\nqueue flush failure",
+    )
+    assert uploaded.status_code == 201, uploaded.text
+
+    original_create_entry = DocumentProcessRepository.create_entry
+
+    async def _create_then_fail(self, *args, **kwargs):
+        await original_create_entry(self, *args, **kwargs)
+        raise ValueError("injected failure after queue and run flush")
+
+    monkeypatch.setattr(DocumentProcessRepository, "create_entry", _create_then_fail)
+    response = await client.post(
+        f"/organizations/{organization_id}/{resource_id}/process",
+        headers={"Idempotency-Key": "processing-queue-flush-failure"},
+    )
+    assert response.status_code == 409
+
+    async with upload_api["factory"]() as session:
+        assert (await session.scalars(select(DocumentProcessRow))).all() == []
+        assert (await session.scalars(select(DocumentProcessingRunRow))).all() == []
+
+
+@pytest.mark.asyncio
+async def test_processing_acceptance_rolls_back_when_commit_fails_before_commit(
+    upload_api, monkeypatch
+):
+    client = upload_api["client"]
+    organization_id = upload_api["organization_id"]
+    resource_id = upload_api["resource_id"]
+    uploaded = await _upload(
+        client,
+        organization_id,
+        resource_id,
+        key="processing-precommit-failure-source",
+        content=b"%PDF-1.7\\nprecommit failure",
+    )
+    assert uploaded.status_code == 201, uploaded.text
+
+    original_commit = AsyncSession.commit
+    fail_once = {"enabled": True}
+
+    async def _fail_before_commit(session):
+        if fail_once["enabled"]:
+            fail_once["enabled"] = False
+            raise OperationalError(
+                "COMMIT",
+                {},
+                Exception("simulated connection failure before processing commit"),
+                connection_invalidated=True,
+            )
+        await original_commit(session)
+
+    monkeypatch.setattr(AsyncSession, "commit", _fail_before_commit)
+    response = await client.post(
+        f"/organizations/{organization_id}/{resource_id}/process",
+        headers={"Idempotency-Key": "processing-precommit-failure"},
+    )
+    assert response.status_code == 503
+
+    async with upload_api["factory"]() as session:
+        assert (await session.scalars(select(DocumentProcessRow))).all() == []
+        assert (await session.scalars(select(DocumentProcessingRunRow))).all() == []
+
+
+@pytest.mark.asyncio
+async def test_retry_acceptance_ambiguous_commit_replays_original_ids(upload_api, monkeypatch):
+    client = upload_api["client"]
+    organization_id = upload_api["organization_id"]
+    resource_id = upload_api["resource_id"]
+    uploaded = await _upload(
+        client,
+        organization_id,
+        resource_id,
+        key="retry-ambiguous-source",
+        content=b"%PDF-1.7\\nretry ambiguous commit",
+    )
+    assert uploaded.status_code == 201, uploaded.text
+    accepted = await client.post(
+        f"/organizations/{organization_id}/{resource_id}/process",
+        headers={"Idempotency-Key": "retry-ambiguous-parent"},
+    )
+    assert accepted.status_code == 202, accepted.text
+    process_id = accepted.json()["process_id"]
+
+    async with upload_api["factory"]() as session:
+        process = await session.get(DocumentProcessRow, process_id)
+        assert process is not None
+        run = await session.get(DocumentProcessingRunRow, process.processing_run_id)
+        assert run is not None
+        process.status = "failed"
+        run.status = "failed"
+        await session.commit()
+
+    retry_url = (
+        f"/organizations/{organization_id}/{resource_id}/processing/{process_id}/retry"
+    )
+    missing_key = await client.post(retry_url)
+    assert missing_key.status_code == 400
+
+    original_commit = AsyncSession.commit
+    lose_ack = {"enabled": True}
+
+    async def _commit_then_lose_ack(session):
+        await original_commit(session)
+        if lose_ack["enabled"]:
+            lose_ack["enabled"] = False
+            raise OperationalError(
+                "COMMIT",
+                {},
+                Exception("simulated connection loss after explicit retry commit"),
+                connection_invalidated=True,
+            )
+
+    monkeypatch.setattr(AsyncSession, "commit", _commit_then_lose_ack)
+    first = await client.post(
+        retry_url,
+        headers={"Idempotency-Key": "retry-ambiguous-acceptance"},
+    )
+    assert first.status_code == 503
+
+    async with upload_api["factory"]() as session:
+        processes = (await session.scalars(select(DocumentProcessRow))).all()
+        runs = (await session.scalars(select(DocumentProcessingRunRow))).all()
+        assert len(processes) == 2
+        assert len(runs) == 2
+        retry_process_id = next(row.id for row in processes if row.id != process_id)
+        retry_process = await session.get(DocumentProcessRow, retry_process_id)
+        assert retry_process is not None
+        retry_run_id = retry_process.processing_run_id
+
+    replay = await client.post(
+        retry_url,
+        headers={"Idempotency-Key": "retry-ambiguous-acceptance"},
+    )
+    assert replay.status_code == 202, replay.text
+    assert replay.json()["process_id"] == str(retry_process_id)
+    assert replay.json()["processing_run_id"] == str(retry_run_id)
+
+    async with upload_api["factory"]() as session:
+        assert len((await session.scalars(select(DocumentProcessRow))).all()) == 2
+        assert len((await session.scalars(select(DocumentProcessingRunRow))).all()) == 2
 
