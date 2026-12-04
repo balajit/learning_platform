@@ -7,10 +7,21 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from learning_platform.infrastructure.persistence.models.document_process import (
+    DocumentProcessRow,
+)
+from learning_platform.infrastructure.persistence.models.document_units import (
+    DocumentPageRow,
+    DocumentUnitRow,
+    UnitStageStatusRow,
+)
+from learning_platform.infrastructure.persistence.models.learning_unit import LearningUnitRow
+from learning_platform.infrastructure.persistence.models.knowledge_graph import KnowledgeGraphRow
 from learning_platform.infrastructure.persistence.models.processing_run import (
     CanonicalSourceSnapshotRow,
     DocumentCurrentRunRow,
     DocumentProcessingRunArtifactRow,
+    DocumentProcessingRunUnitRow,
 )
 from learning_platform.infrastructure.persistence.models.sequence import StudyPlanRow
 from learning_platform.infrastructure.persistence.repositories.learning_resource import (
@@ -62,6 +73,120 @@ class ResourceSnapshotPublicationService:
         )
         if resource is None or resource.document_id != document_id:
             raise ValueError("Resource run no longer matches its organization/document binding")
+
+        try:
+            process_id = UUID(str(provenance.get("document_process_id")))
+        except (TypeError, ValueError, AttributeError) as exc:
+            raise ValueError("Resource run has invalid DocumentProcess correlation") from exc
+        process = await self._session.get(DocumentProcessRow, process_id)
+        if process is None or process.processing_run_id != processing_run_id:
+            raise ValueError("Resource run has no matching DocumentProcess row")
+        from learning_platform.services.learning_resource_processing_service import (
+            LearningResourceProcessingService,
+        )
+
+        await LearningResourceProcessingService(self._session)._validate_resource_operation(
+            resource=resource,
+            process=process,
+            run=run,
+            organization_id=organization_id,
+        )
+
+        # Do not accept run.detail_json as the sole proof that page processing
+        # completed. Verify the durable prescan units, every expected page
+        # envelope, required extraction stages, and the exact selected
+        # LearningUnit versions produced by this run.
+        units = list(
+            (
+                await self._session.scalars(
+                    select(DocumentUnitRow)
+                    .where(DocumentUnitRow.process_id == process_id)
+                    .order_by(DocumentUnitRow.seq.asc())
+                )
+            ).all()
+        )
+        if not units or any(unit.status != "complete" for unit in units):
+            raise ValueError("Resource processing has missing or failed document units")
+
+        page_rows = list(
+            (
+                await self._session.scalars(
+                    select(DocumentPageRow).where(DocumentPageRow.process_id == process_id)
+                )
+            ).all()
+        )
+        pages_by_unit: dict[UUID, list[DocumentPageRow]] = {}
+        for page in page_rows:
+            if page.unit_id is None:
+                raise ValueError("Resource processing contains a page without unit ownership")
+            pages_by_unit.setdefault(page.unit_id, []).append(page)
+        required_stages = {"segment", "detect", "resolve", "verify"}
+        for unit in units:
+            expected_pages = set(range(unit.page_start, unit.page_end + 1))
+            unit_pages = pages_by_unit.get(unit.id, [])
+            actual_pages = {page.page_no for page in unit_pages}
+            if (
+                not expected_pages
+                or actual_pages != expected_pages
+                or any(
+                    page.depth != "full"
+                    or not isinstance(page.nodes_json, dict)
+                    or not isinstance(page.nodes_json.get("layout"), dict)
+                    or not isinstance(page.nodes_json.get("extraction"), dict)
+                    for page in unit_pages
+                )
+            ):
+                raise ValueError("Resource processing has missing or incomplete page evidence")
+            stage_rows = list(
+                (
+                    await self._session.scalars(
+                        select(UnitStageStatusRow).where(UnitStageStatusRow.unit_id == unit.id)
+                    )
+                ).all()
+            )
+            stage_status = {stage.stage: stage.status for stage in stage_rows}
+            if any(stage_status.get(stage) != "complete" for stage in required_stages):
+                raise ValueError("Resource processing has incomplete required extraction stages")
+        if set(pages_by_unit) != {unit.id for unit in units}:
+            raise ValueError("Resource processing contains pages outside its planned units")
+
+        selections = list(
+            (
+                await self._session.scalars(
+                    select(DocumentProcessingRunUnitRow).where(
+                        DocumentProcessingRunUnitRow.document_id == document_id,
+                        DocumentProcessingRunUnitRow.processing_run_id == processing_run_id,
+                    )
+                )
+            ).all()
+        )
+        versions = list(
+            (
+                await self._session.scalars(
+                    select(LearningUnitRow).where(
+                        LearningUnitRow.document_id == document_id,
+                        LearningUnitRow.processing_run_id == processing_run_id,
+                    )
+                )
+            ).all()
+        )
+        selected_versions = {
+            (selection.identity_id, selection.learning_unit_version_id)
+            for selection in selections
+        }
+        persisted_versions = {
+            (version.identity_id, version.id) for version in versions
+        }
+        if not selected_versions or selected_versions != persisted_versions:
+            raise ValueError("Resource processing has incomplete LearningUnit persistence")
+        graph_id = await self._session.scalar(
+            select(KnowledgeGraphRow.id).where(
+                KnowledgeGraphRow.document_id == document_id,
+                KnowledgeGraphRow.processing_run_id == processing_run_id,
+            )
+        )
+        if graph_id is None:
+            raise ValueError("Resource processing has no persisted KnowledgeGraph")
 
         artifact = await self._session.scalar(
             select(DocumentProcessingRunArtifactRow).where(
