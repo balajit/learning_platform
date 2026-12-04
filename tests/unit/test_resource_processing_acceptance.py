@@ -80,7 +80,13 @@ async def test_accepted_resource_job_survives_later_permission_revocation(
             description="Test processing role",
         )
         session.add_all([organization, principal, role])
-        permissions = {"document.process", "learning_resource.publish"}
+        permissions = {
+            "document.upload",
+            "document.process",
+            "document.reprocess",
+            "learning_resource.publish",
+            "learning_resource.update",
+        }
         session.add_all(
             [PermissionRow(key=key, description=key) for key in permissions]
         )
@@ -138,6 +144,22 @@ async def test_accepted_resource_job_survives_later_permission_revocation(
         )
 
         service = LearningResourceService(session)
+        with pytest.raises(ValueError, match="already has its immutable source"):
+            await service.require_source_upload(
+                issuer=issuer,
+                subject_identity=subject,
+                organization_id=organization_id,
+                resource_id=resource.id,
+            )
+        with pytest.raises(ValueError, match="no published revision to reprocess"):
+            await service.enqueue_resource_processing(
+                issuer=issuer,
+                subject_identity=subject,
+                organization_id=organization_id,
+                resource_id=resource.id,
+                operation="reprocess",
+            )
+
         process = await service.enqueue_resource_processing(
             issuer=issuer,
             subject_identity=subject,
@@ -159,6 +181,14 @@ async def test_accepted_resource_job_survives_later_permission_revocation(
                 organization_id=organization_id,
                 resource_id=resource_id,
                 operation="initial_process",
+            )
+        with pytest.raises(OrganizationPermissionDenied):
+            await service.enqueue_resource_processing(
+                issuer=issuer,
+                subject_identity=subject,
+                organization_id=organization_id,
+                resource_id=resource_id,
+                operation="reprocess",
             )
 
         run = await ProcessingRunRepository(session).find_run(run_id)
