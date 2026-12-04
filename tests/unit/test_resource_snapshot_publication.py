@@ -32,7 +32,7 @@ from learning_platform.infrastructure.persistence.models.processing_run import (
     DocumentProcessingRunArtifactRow,
     DocumentProcessingRunUnitRow,
 )
-from learning_platform.infrastructure.persistence.models.sequence import StudyPlanRow
+from learning_platform.infrastructure.persistence.models.sequence import LessonRow, StudyPlanRow
 from learning_platform.infrastructure.persistence.repositories.learning_resource import (
     LearningResourceRepository,
 )
@@ -61,7 +61,7 @@ async def session_factory():
     await engine.dispose()
 
 
-async def _seed_pipeline_evidence(session, resource, run, document_id, *, operation):
+async def _seed_pipeline_evidence(session, resource, run, document_id, *, operation, plan):
     process_id = uuid4()
     provenance = dict(run.provenance_json)
     provenance["document_process_id"] = str(process_id)
@@ -139,6 +139,17 @@ async def _seed_pipeline_evidence(session, resource, run, document_id, *, operat
             learning_unit_version_id=version_id,
         )
     )
+    session.add(
+        LessonRow(
+            id=uuid4(),
+            study_plan_id=plan.id,
+            plan_item_id=uuid4(),
+            unit_id=identity_id,
+            order=0,
+            title="Persisted lesson",
+        )
+    )
+    plan.total_lessons = 1
     session.add(
         KnowledgeGraphRow(
             id=uuid4(),
@@ -242,7 +253,7 @@ async def _seed_resource_candidate(
     assert run.run_sequence == run_sequence
     await runs.transition_run(run.id, "running")
     process, document_unit = await _seed_pipeline_evidence(
-        session, resource, run, document_id, operation=operation
+        session, resource, run, document_id, operation=operation, plan=plan
     )
     snapshot = await runs.create_source_snapshot(
         run.id,
@@ -345,8 +356,21 @@ async def test_resource_cas_loser_creates_no_revision(session_factory):
             },
         )
         await ProcessingRunRepository(session).transition_run(second.id, "running")
+        second_plan = StudyPlanRow(
+            id=uuid4(),
+            document_id=document_id,
+            title="Second Resource study plan",
+            is_current=False,
+        )
+        session.add(second_plan)
+        await session.flush()
         _second_process, _second_unit = await _seed_pipeline_evidence(
-            session, resource, second, document_id, operation="reprocess"
+            session,
+            resource,
+            second,
+            document_id,
+            operation="reprocess",
+            plan=second_plan,
         )
         second_snapshot = await ProcessingRunRepository(session).create_source_snapshot(
             second.id,
@@ -357,11 +381,8 @@ async def test_resource_cas_loser_creates_no_revision(session_factory):
             metadata_json={},
             nodes_json=[],
         )
-        plan = await session.scalar(
-            select(StudyPlanRow).where(StudyPlanRow.document_id == document_id)
-        )
         await ProcessingRunRepository(session).select_artifact(
-            second.id, second_snapshot.id, study_plan_version_id=plan.id
+            second.id, second_snapshot.id, study_plan_version_id=second_plan.id
         )
         await session.flush()
 
@@ -551,6 +572,18 @@ async def test_revision_failure_rolls_back_snapshot_artifact_and_publication(
         )
         await session.delete(artifact)
         await session.delete(snapshot)
+        await session.execute(
+            select(LessonRow).where(LessonRow.study_plan_id == plan.id)
+        )
+        lessons = list(
+            (
+                await session.scalars(
+                    select(LessonRow).where(LessonRow.study_plan_id == plan.id)
+                )
+            ).all()
+        )
+        for lesson in lessons:
+            await session.delete(lesson)
         await session.delete(plan)
         await session.flush()
         await session.commit()
@@ -566,9 +599,27 @@ async def test_revision_failure_rolls_back_snapshot_artifact_and_publication(
             id=uuid4(),
             document_id=document_id,
             title="Rollback StudyPlan",
+            total_lessons=1,
             is_current=False,
         )
         session.add(plan)
+        await session.flush()
+        selection = await session.scalar(
+            select(DocumentProcessingRunUnitRow).where(
+                DocumentProcessingRunUnitRow.processing_run_id == run_id
+            )
+        )
+        assert selection is not None
+        session.add(
+            LessonRow(
+                id=uuid4(),
+                study_plan_id=plan.id,
+                plan_item_id=uuid4(),
+                unit_id=selection.identity_id,
+                order=0,
+                title="Rollback lesson",
+            )
+        )
         await session.flush()
         snapshot = await ProcessingRunRepository(session).create_source_snapshot(
             run_id,
