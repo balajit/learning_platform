@@ -147,46 +147,52 @@ Stage 0 is complete only when every Stage 1 prerequisite is evidenced, every unr
 **Type:** Authentication implementation  
 **Lead:** [CHATGPT — DESIGN/IMPLEMENT/REVIEW]  
 **Independent check:** [LUNA — CERTIFY], then [LUNA — TEST]  
-**Gate:** [USER GATE] after Stage 0 delta acceptance
+**Gate:** User authorization received for Stages 1A–1D; each sub-stage is independently certified before progression
 
 ### Objective
 
-Implement LP's provider-neutral authentication core and configured principal resolver contract. Integrate the host adapter without coupling LP to host persistence. Support independent LP operation through a configured trusted identity adapter; do not implement a new login provider or token issuer.
+Implement authentication in four ordered increments: 1A provider-neutral core; 1B default OIDC JWT API bearer adapter; 1C interactive OIDC Authorization Code + PKCE and optional LP-owned revocable sessions; 1D generic custom-provider callback adapter. All flows converge on one issuer+subject principal. Host-specific adapter code remains in the embedding application and is not part of this LP-only change.
 
 ### Bounded implementation scope
 
-- LP principal type and resolver protocol.
-- Application factory/configuration and request dependency injection.
-- Host adapter integration at the host composition root (coordinated host repository change).
-- Standalone adapter configuration contract and safe startup validation.
-- Removal/replacement of signature-only JWT authentication fallback on protected routes.
-- Focused authentication tests.
+- Stage 1A: immutable principal, typed failures, provider/resolver protocols, explicit registry, app-scoped injection, fail-closed dependency, and fake-provider tests.
+- Stage 1B: OIDC discovery/JWKS JWT bearer validation, explicit issuer/API audience/client ID/algorithm/claim mapping, bounded metadata cache, key rotation, and trusted endpoint allow-list.
+- Stage 1C: Authorization Code + PKCE, state/nonce, encrypted transaction cookie, one-time server-side state, ID-token validation, LP-owned opaque sessions, idle/absolute expiry, revocation, cookie flags, and CSRF.
+- Stage 1C persistence: additive LP Alembic revision lp018 for session and one-time login-state tables.
+- Stage 1D: generic callback provider for deployment-owned custom authorities; no host-specific imports or host repository changes.
+- Remove the LP local shared-secret JWT decoder and JWT_SECRET configuration.
+- Focused positive/negative tests for each increment.
 
 ### Required behavior
 
 1. Principal identity is (issuer, subject); roles/permissions are trusted adapter attributes, not caller input.
-2. Host adapter validates host credentials and resolves the active host session on each protected request or uses a proven equivalent revocation-aware contract.
-3. LP does not import host auth/session/database modules.
-4. Standalone LP configures its own trusted resolver; missing configuration fails closed.
-5. No identity is accepted from caller-controlled headers, query parameters, or request body.
-6. Invalid/expired/revoked credentials return 401; resolver misconfiguration fails as a server configuration error.
-7. Authentication and authorization remain separate.
-8. No LP-owned token issuance, password store, or user table is introduced.
+2. The OIDC API adapter accepts only configured JWT access tokens intended for the LP API; OIDC ID tokens are rejected by the API bearer path.
+3. Discovery and signing-key endpoints come only from trusted configuration and a configured HTTPS host allow-list; unknown key IDs trigger one bounded refresh.
+4. Interactive login validates state, nonce, PKCE, exact redirect URI, signature, issuer, client audience, expiry, and one-time callback state.
+5. LP sessions use opaque high-entropy cookies; only token hashes are persisted; session revocation and idle/absolute expiry are enforced.
+6. Cookie-authenticated state-changing requests require double-submit CSRF validation; bearer and cookie credentials cannot be combined.
+7. Custom adapters return the same immutable principal and are injected at app composition; host-specific validation remains host-owned.
+8. No identity is accepted from caller-controlled headers, query parameters, or request body; authentication and authorization remain separate.
+9. No LP-owned password store, external credential store, or identity-provider token issuer is introduced.
 
 ### Luna certification and test items
 
-- [LUNA — CERTIFY] Verify resolver protocol, principal identity semantics, and composition lifecycle.
-- [LUNA — TEST] Verify host adapter token validation, active-session resolution, revocation, expiry, and session/user consistency.
-- [LUNA — TEST] Verify trusted current roles/permissions, standalone resolver injection, and missing/malformed resolver fail-closed behavior.
-- [LUNA — TEST] Verify no protected route retains signature-only fallback and no secrets are logged.
-- [LUNA — CERTIFY] Review exact implementation commit and cross-repository contract.
+- [LUNA — CERTIFY] Verify provider-neutral contract, issuer+subject semantics, registry isolation, app-scoped resolver injection, and fail-closed dependency.
+- [LUNA — TEST] Execute OIDC JWT positive/negative cases: issuer, audience, client-ID/ID-token rejection, signature, algorithm, exp/nbf, unknown kid, JWKS rotation, malformed discovery, untrusted JWKS host, and authority outage.
+- [LUNA — TEST] Execute interactive flow cases: state/nonce mismatch, replay, PKCE, callback validation, open-redirect rejection, token exchange failure, cookie flags, CSRF, logout, idle/absolute expiry, revocation, and multi-instance persistence.
+- [LUNA — TEST] Run lp018 upgrade/downgrade against PostgreSQL and SQLite, including table/index metadata and rollback.
+- [LUNA — TEST] Verify custom callback adapter error mapping and that LP has no host imports or local JWT fallback.
+- [LUNA — CERTIFY] Review exact implementation commit, all security boundaries, and outstanding host integration contract.
 
 ### Acceptance criteria
 
-- LP auth core contains no host-specific imports.
-- Host adapter is isolated at the composition boundary.
-- Same LP API can run with another trusted resolver without domain-service changes.
-- Active-session revocation semantics are tested.
+- API bearer and interactive OIDC both produce the same immutable issuer+subject principal.
+- Entra JWT API access tokens are accepted only for the configured LP API audience; standard Google opaque access tokens are not misrepresented as JWTs.
+- Interactive Google/Entra login uses the configured OIDC client and optional LP-owned sessions.
+- Custom providers can be injected without changing LP domain services.
+- LP auth core contains no host-specific imports, password store, or local JWT authority.
+- All protected routes use the configured resolver; no local JWT fallback remains.
+- Session persistence, expiry, revocation, and CSRF tests pass; lp018 migration upgrade/downgrade is verified.
 - Authentication tests pass and exact commit/test evidence is recorded.
 
 ## 5. Stage 2 — Learning Resource and Course authorization policies
