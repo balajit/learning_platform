@@ -2,7 +2,8 @@
 from __future__ import annotations
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from learning_platform.infrastructure.persistence.models.authorization_catalog import (
@@ -111,16 +112,16 @@ async def test_seeded_role_permission_matrix_matches_approved_defaults() -> None
 
 @pytest.mark.asyncio
 async def test_role_permission_mapping_rejects_unknown_role_or_permission() -> None:
-    from sqlalchemy.exc import IntegrityError
-
     engine = create_async_engine("sqlite+aiosqlite:///:memory:")
     async with engine.begin() as connection:
+        await connection.execute(text("PRAGMA foreign_keys=ON"))
         await connection.run_sync(PermissionRow.__table__.create)
         await connection.run_sync(RoleRow.__table__.create)
         await connection.run_sync(RolePermissionRow.__table__.create)
-        await connection.execute(
-            RolePermissionRow.__table__.insert().values(
-                role_key="missing-role", permission_key="missing-permission"
+        with pytest.raises(IntegrityError):
+            await connection.execute(
+                RolePermissionRow.__table__.insert().values(
+                    role_key="missing-role", permission_key="missing-permission"
+                )
             )
-        )
     await engine.dispose()

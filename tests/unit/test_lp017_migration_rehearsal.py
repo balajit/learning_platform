@@ -134,6 +134,43 @@ def _row_tuples(connection, sql):
     return [tuple(row) for row in connection.execute(text(sql))]
 
 
+
+def _assert_seeded_authorization_catalog(connection):
+    assert connection.execute(text("SELECT count(*) FROM lp_permission")).scalar() == 15
+    assert connection.execute(text("SELECT count(*) FROM lp_role")).scalar() == 2
+    assert connection.execute(text("SELECT count(*) FROM lp_role_permission")).scalar() == 27
+    instructor_permissions = {
+        row[0]
+        for row in connection.execute(
+            text(
+                "SELECT permission_key FROM lp_role_permission "
+                "WHERE role_key = 'instructor'"
+            )
+        )
+    }
+    assert instructor_permissions == {
+        "course.view",
+        "course.create",
+        "course.update",
+        "course.manage_resources",
+        "learning_resource.create",
+        "learning_resource.view",
+        "learning_resource.update",
+        "learning_resource.attach_to_course",
+        "document.upload",
+        "document.process",
+        "document.reprocess",
+        "learning_resource.publish",
+    }
+    assert instructor_permissions.isdisjoint(
+        {
+            "organization.manage_members",
+            "organization.manage_groups",
+            "organization.manage_roles",
+        }
+    )
+
+
 def _assert_legacy_graph(connection, ids):
     course_owned, course_orphan = ids["courses"]
     doc_owned, doc_legacy = ids["documents"]
@@ -198,6 +235,7 @@ def test_lp020_upgrade_downgrade_preserves_legacy_rows(tmp_path):
         assert inspect(connection).has_table("lp_role")
         assert inspect(connection).has_table("lp_role_permission")
         _assert_legacy_graph(connection, ids)
+        _assert_seeded_authorization_catalog(connection)
         assert connection.execute(
             text("SELECT count(*) FROM lp_learning_resource")
         ).scalar() == 0
@@ -237,6 +275,7 @@ def test_lp020_upgrade_downgrade_preserves_legacy_rows(tmp_path):
         assert inspect(connection).has_table("lp_organization")
         assert inspect(connection).has_table("lp_organization_membership")
         _assert_legacy_graph(connection, ids)
+        _assert_seeded_authorization_catalog(connection)
         assert connection.execute(
             text("SELECT version_num FROM alembic_version_lp")
         ).scalar() == "lp021"
