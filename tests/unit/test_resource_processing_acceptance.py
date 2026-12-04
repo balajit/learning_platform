@@ -17,9 +17,6 @@ from learning_platform.infrastructure.persistence.models.authorization_catalog i
 )
 from learning_platform.infrastructure.persistence.models.document import CanonicalDocumentRow
 from learning_platform.infrastructure.persistence.models.group import MemberRoleAssignmentRow
-from learning_platform.infrastructure.persistence.models.learning_resource import (
-    LearningResourceRow,
-)
 from learning_platform.infrastructure.persistence.models.organization import (
     OrganizationMembershipRow,
     OrganizationRow,
