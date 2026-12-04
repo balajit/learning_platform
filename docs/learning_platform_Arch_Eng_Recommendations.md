@@ -448,3 +448,8 @@ This final disposition supersedes earlier OPEN and IN_PROGRESS entries for PA-01
 The active FilePoller execution path is FilePoller → pipeline.document.runner.run_pipeline → pipeline.document.structure.attach_book. attach_book persists canonical source/run artifacts, then assembles a Book revision and invokes Book readiness, which currently owns run completion/publication. DocumentPersister is a separate orchestration path, not the direct FilePoller path.
 
 **Required B2 resolution:** factor Book-neutral canonical pagewise persistence from attach_book; preserve attach_book as the Book wrapper; add a Resource wrapper that skips Book assembly/readiness/agent enqueue and performs Resource CAS publication plus ResourceRevision insertion in the same transaction as canonical persistence. Route by explicit server-created ProcessingRun provenance. Restart recovery must recognize committed Resource publication and must not transition a published run back to running. No changes to non-Resource Book behavior.
+
+
+### B2 shared-pointer marker semantics (2026-12-04)
+
+Resource publication retains ProcessingRunRepository.publish_run's existing Book/StudyPlan marker synchronization. With no Book row it is a no-op; when a Book exists but the Resource run selects no Book revision, the prior Book is_current marker is cleared because the document-level current run has changed. This is compatibility-marker maintenance, not Book assembly/readiness. Resource processing still does not create Book revisions, invoke Book readiness, enqueue agents, or depend on BookProcess. StudyPlan current marker follows the Resource run's selected plan. Do not suppress this synchronization or add a separate Resource current pointer.
