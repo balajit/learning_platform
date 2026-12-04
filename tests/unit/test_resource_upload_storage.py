@@ -20,6 +20,7 @@ from learning_platform.api.resource_upload_storage import (
     resource_upload_id,
     stage_resource_pdf,
     validate_resource_pdf_filename,
+    _fsync_directory,
 )
 
 
@@ -146,3 +147,34 @@ def test_promotion_failure_is_reported_without_claiming_success(tmp_path, monkey
             staging_dir, upload_root=root, upload_id=uuid4()
         )
     assert staging_dir.exists()
+
+
+
+def test_staging_and_promotion_fsync_directory_entries(tmp_path, monkeypatch):
+    from learning_platform.api import resource_upload_storage
+
+    upload_root = tmp_path / "uploads"
+    synced_directories = []
+    monkeypatch.setattr(
+        resource_upload_storage,
+        "_fsync_directory",
+        lambda directory: synced_directories.append(directory),
+    )
+
+    staged = stage_resource_pdf(
+        BytesIO(b"%PDF-1.7\\nfsync"),
+        upload_root=upload_root,
+        filename="source.pdf",
+        owner_sub="resource-owner",
+        max_bytes=1024,
+    )
+    assert synced_directories == [staged.staging_dir]
+
+    upload_id = uuid4()
+    promoted = promote_resource_upload(
+        staged.staging_dir,
+        upload_root=upload_root,
+        upload_id=upload_id,
+    )
+    assert promoted == upload_root / str(upload_id)
+    assert synced_directories == [staged.staging_dir, upload_root]
