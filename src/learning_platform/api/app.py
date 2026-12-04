@@ -7,6 +7,7 @@ import logging
 from fastapi import FastAPI
 
 from learning_platform.config import Settings, get_settings
+from learning_platform.authentication.protocols import PrincipalResolver
 from learning_platform.core.logging_setup import init_logging
 from learning_platform.poller import AgentProcessPoller, BookProcessPoller, FilePoller
 
@@ -99,8 +100,16 @@ def get_agent_poller_instance() -> AgentProcessPoller | None:
     return _agent_poller
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
-    """Create and configure the FastAPI application."""
+def create_app(
+    settings: Settings | None = None,
+    *,
+    principal_resolver: PrincipalResolver | None = None,
+) -> FastAPI:
+    """Create an LP app with an explicitly injected authentication resolver.
+
+    Resolver ownership is per application instance. No global resolver or
+    implicit local JWT fallback is installed here.
+    """
     settings = settings or get_settings()
 
     app = FastAPI(
@@ -115,6 +124,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         openapi_url="/lp/openapi.json",
     )
     app.state.settings = settings
+    app.state.principal_resolver = principal_resolver
 
     from learning_platform.api.routes import courses, documents, health
 
