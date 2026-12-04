@@ -19,11 +19,19 @@ _DEFAULT_DPI = 150
 _MAX_SIDE_PX = 2000
 
 
-def render_figure_png(page: object, bbox: tuple, dpi: int = _DEFAULT_DPI) -> bytes | None:
+def render_figure_png(
+    page: object,
+    bbox: tuple,
+    dpi: int = _DEFAULT_DPI,
+    *,
+    strict_source_reads: bool = False,
+) -> bytes | None:
     """Rasterize a figure bbox to PNG bytes (points → pixmap)."""
     try:
         import pymupdf
     except ImportError:  # noqa: BLE001 — no renderer available
+        if strict_source_reads:
+            raise
         return None
     x0, y0, x1, y1 = bbox
     if x1 <= x0 or y1 <= y0:
@@ -38,6 +46,8 @@ def render_figure_png(page: object, bbox: tuple, dpi: int = _DEFAULT_DPI) -> byt
         pix = page.get_pixmap(clip=rect, matrix=pymupdf.Matrix(zoom, zoom))
         return pix.tobytes("png")
     except Exception:  # noqa: BLE001 — corrupt region; skip, don't fail the unit
+        if strict_source_reads:
+            raise
         _LOG.debug("figure render failed for bbox %s", bbox, exc_info=True)
         return None
 
@@ -51,6 +61,7 @@ async def persist_figure_images(
     processing_run_id: UUID,
     source_snapshot_id: UUID,
     dpi: int = _DEFAULT_DPI,
+    strict_source_reads: bool = False,
 ) -> int:
     """Render + persist image rows for figure nodes lacking image data.
 
@@ -82,6 +93,8 @@ async def persist_figure_images(
 
         doc = pymupdf.open(abs_path)
     except Exception:  # noqa: BLE001 — unavailable/corrupt source has no renderable assets
+        if strict_source_reads:
+            raise
         _LOG.warning("cannot open source PDF for figure rendering: %s", abs_path, exc_info=True)
         return 0
     try:
@@ -95,6 +108,7 @@ async def persist_figure_images(
                 doc[page_no - 1],
                 (bbox.x, bbox.y, bbox.x + bbox.width, bbox.y + bbox.height),
                 dpi,
+                strict_source_reads=strict_source_reads,
             )
             if data is None:
                 continue
