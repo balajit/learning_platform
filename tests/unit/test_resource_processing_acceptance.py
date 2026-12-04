@@ -148,6 +148,33 @@ async def test_accepted_resource_job_survives_later_permission_revocation(
 
         service = LearningResourceService(session)
         processing_service = LearningResourceProcessingService(session)
+
+        uploaded_path = tmp_path / "second-resource-source.pdf"
+        uploaded_path.write_bytes(b"%PDF-1.7 source attachment test")
+        upload_resource = await LearningResourceRepository(session).create(
+            owner_sub=subject,
+            title="Source Attachment Resource",
+            organization_id=organization_id,
+            created_by_principal_id=principal_id,
+        )
+        attached_resource = await service.attach_uploaded_source(
+            issuer=issuer,
+            subject_identity=subject,
+            organization_id=organization_id,
+            resource_id=upload_resource.id,
+            source_path=str(uploaded_path.resolve()),
+            filename=uploaded_path.name,
+        )
+        assert attached_resource.document_id == document_id_for_path(
+            str(uploaded_path.resolve())
+        )
+        attached_document = await session.get(
+            CanonicalDocumentRow, attached_resource.document_id
+        )
+        assert attached_document is not None
+        assert attached_document.owner_sub == subject
+        assert attached_document.source == str(uploaded_path.resolve())
+
         with pytest.raises(ValueError, match="already has its immutable source"):
             await service.require_source_upload(
                 issuer=issuer,
