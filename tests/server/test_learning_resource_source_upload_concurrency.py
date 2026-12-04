@@ -50,10 +50,10 @@ async def session_factory():
             "book_redesign_agent_test database"
         )
     engine = create_engine(settings)
-    async with engine.begin() as connection:
-        await connection.run_sync(Base.metadata.create_all)
-    factory = async_sessionmaker(engine, expire_on_commit=False)
     try:
+        async with engine.begin() as connection:
+            await connection.run_sync(Base.metadata.create_all)
+        factory = async_sessionmaker(engine, expire_on_commit=False)
         yield factory
     finally:
         # The external qualification runner owns disposal of this dedicated DB.
