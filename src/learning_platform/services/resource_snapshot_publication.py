@@ -85,11 +85,11 @@ class ResourceSnapshotPublicationService:
             or process.status == "failed"
         ):
             raise ValueError("Resource run has no publishable DocumentProcess row")
-        from learning_platform.services.learning_resource_processing_service import (
-            LearningResourceProcessingService,
+        from learning_platform.services.resource_processing_contract import (
+            ResourceProcessingContractValidator,
         )
 
-        await LearningResourceProcessingService(self._session)._validate_resource_operation(
+        await ResourceProcessingContractValidator(self._session).validate(
             resource=resource,
             process=process,
             run=run,
