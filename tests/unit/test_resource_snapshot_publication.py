@@ -484,6 +484,36 @@ async def test_resource_cas_loser_creates_no_revision(session_factory):
         assert await resources.find_revision_for_run(resource.id, first.id) is not None
         assert await resources.find_revision_for_run(resource.id, second.id) is None
 
+        from learning_platform.poller import FilePoller
+
+        poller = FilePoller("unused", session_factory, service=object())
+        assert await poller._reconcile_resource_processing_row(
+            session, _second_process
+        ) is True
+        assert _second_process.status == "completed"
+
+
+@pytest.mark.asyncio
+async def test_published_resource_run_without_revision_fails_recovery_closed(
+    session_factory,
+):
+    from learning_platform.poller import FilePoller
+
+    document_id, organization_id, principal_id = uuid4(), uuid4(), uuid4()
+    async with session_factory() as session:
+        _resource, run, _snapshot, _plan, process, _unit = await _seed_resource_candidate(
+            session,
+            document_id=document_id,
+            organization_id=organization_id,
+            principal_id=principal_id,
+            run_sequence=1,
+        )
+        run.status = "published"
+        await session.flush()
+        poller = FilePoller("unused", session_factory, service=object())
+        with pytest.raises(ValueError, match="no exact ResourceRevision"):
+            await poller._reconcile_resource_processing_row(session, process)
+
 
 @pytest.mark.asyncio
 async def test_incomplete_resource_evidence_cannot_publish(session_factory):
