@@ -203,7 +203,7 @@ class OIDCJWTBearerProvider:
                 raise InvalidCredentialsError("Critical JWT headers are not supported")
             if algorithm not in self._config.algorithms:
                 raise InvalidCredentialsError("ID token signing algorithm is not allowed")
-            key = await self._resolve_key(kid, refresh=False)
+            key = await self._resolve_key(kid, refresh=False, algorithm=algorithm)
             try:
                 claims = jwt.decode(
                     token,
@@ -216,7 +216,7 @@ class OIDCJWTBearerProvider:
             except jwt.PyJWTError as exc:
                 if "key" not in str(exc).lower() and "signature" not in str(exc).lower():
                     raise
-                key = await self._resolve_key(kid, refresh=True)
+                key = await self._resolve_key(kid, refresh=True, algorithm=algorithm)
                 claims = jwt.decode(
                     token,
                     key=key,
