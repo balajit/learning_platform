@@ -231,7 +231,7 @@ def _seed_legacy_resource_association(engine, ids):
                 "INSERT INTO lp_learning_resource "
                 "(id, owner_sub, document_id, title, description, subject, "
                 "intended_level, tags, owner_notes, created_at, updated_at) "
-                "VALUES (:id, 'legacy-owner', :document_id, 'Legacy Resource', "
+                "VALUES (:id, 'owner1', :document_id, 'Legacy Resource', "
                 "NULL, NULL, NULL, '[]', NULL, :now, :now)"
             ),
             {"id": resource_id.hex, "document_id": document_id.hex, "now": now},
@@ -242,7 +242,7 @@ def _seed_legacy_resource_association(engine, ids):
                 "(course_id, learning_resource_id, source_role, position, notes, "
                 "created_by_sub, created_at, updated_by_sub, updated_at) "
                 "VALUES (:course_id, :resource_id, 'OTHER', NULL, NULL, "
-                "'legacy-owner', :now, NULL, :now)"
+                "'owner1', :now, NULL, :now)"
             ),
             {"course_id": course_id.hex, "resource_id": resource_id.hex, "now": now},
         )
@@ -259,7 +259,7 @@ def _assert_legacy_resource_association(connection, ids):
             "FROM lp_learning_resource WHERE id = :id"
         ),
         {"id": resource_id},
-    ).one() == ("legacy-owner", None, None)
+    ).one() == ("owner1", None, None)
     assert connection.execute(
         text(
             "SELECT organization_id, created_by_principal_id, updated_by_principal_id "
