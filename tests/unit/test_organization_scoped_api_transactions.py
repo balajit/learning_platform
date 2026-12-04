@@ -11,7 +11,7 @@ import pytest
 
 from learning_platform.api.routes import courses, learning_resources
 from learning_platform.authentication.principal import AuthenticatedPrincipal
-from learning_platform.models.learning_resource import ResourceMetadataPatch
+from learning_platform.models.learning_resource import ResourceMetadataPatch, SourceRole
 
 
 @pytest.fixture
@@ -124,4 +124,79 @@ async def test_update_learning_resource_commits_successful_mutation(
             principal,
         )
     assert response.id == row.id
+    session.commit.assert_awaited_once()
+
+
+
+def _association_row(organization_id):
+    now = datetime.now(UTC)
+    return SimpleNamespace(
+        course_id=uuid4(),
+        learning_resource_id=uuid4(),
+        organization_id=organization_id,
+        source_role=SourceRole.OTHER.value,
+        position=None,
+        notes=None,
+        created_by_principal_id=uuid4(),
+        updated_by_principal_id=None,
+        created_at=now,
+        updated_at=now,
+    )
+
+
+@pytest.mark.asyncio
+async def test_add_course_resource_commits_successful_mutation(session, principal) -> None:
+    organization_id = uuid4()
+    row = _association_row(organization_id)
+    service = SimpleNamespace(add_resource_to_course=AsyncMock(return_value=row))
+    with patch.object(courses, "CourseLearningResourceService", return_value=service):
+        response = await courses.add_course_resource(
+            organization_id,
+            row.course_id,
+            courses.CourseResourceAssociationCreateRequest(
+                learning_resource_id=row.learning_resource_id,
+                source_role=SourceRole.OTHER,
+            ),
+            session,
+            principal,
+        )
+    assert response.learning_resource_id == row.learning_resource_id
+    session.commit.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_course_resource_patch_can_clear_notes_and_commits(
+    session, principal
+) -> None:
+    organization_id = uuid4()
+    row = _association_row(organization_id)
+    service = SimpleNamespace(update_resource_association=AsyncMock(return_value=row))
+    with patch.object(courses, "CourseLearningResourceService", return_value=service):
+        response = await courses.update_course_resource(
+            organization_id,
+            row.course_id,
+            row.learning_resource_id,
+            courses.CourseResourceAssociationUpdateRequest(notes=None),
+            session,
+            principal,
+        )
+    assert response.learning_resource_id == row.learning_resource_id
+    assert service.update_resource_association.await_args.kwargs["changes"] == {
+        "notes": None
+    }
+    session.commit.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_remove_course_resource_commits_successful_mutation(
+    session, principal
+) -> None:
+    organization_id = uuid4()
+    course_id, resource_id = uuid4(), uuid4()
+    service = SimpleNamespace(remove_resource_from_course=AsyncMock(return_value=True))
+    with patch.object(courses, "CourseLearningResourceService", return_value=service):
+        response = await courses.remove_course_resource(
+            organization_id, course_id, resource_id, session, principal
+        )
+    assert response.status_code == 204
     session.commit.assert_awaited_once()
