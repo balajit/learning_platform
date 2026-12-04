@@ -161,9 +161,9 @@ async def upload_learning_resource_source(
             source_path=str(source_path),
         )
         await session.commit()
+        upload_persisted = True
         if attached.document_id is None:
             raise RuntimeError("Resource source attachment did not persist")
-        upload_persisted = True
         return LearningResourceSourceUploadResponse(
             resource_id=attached.id,
             document_id=attached.document_id,
