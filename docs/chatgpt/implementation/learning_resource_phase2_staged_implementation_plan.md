@@ -610,3 +610,23 @@ For B1, retain the LP-only repository boundary. Define the relationships among L
 | Task | Estimate | Start (UTC) | End (UTC) | Active effort | Elapsed | Waiting | Rework | Result |
 |---|---:|---|---|---:|---:|---:|---:|---|
 | B0-CLOSE-01 — Resolve database/fixture and publication-boundary dispositions; update B0 artifacts | 10 min | 2026-12-04T14:24:27Z | 2026-12-04T14:26:08.508Z | Not separately measured | Wall-clock; see timestamps | 0 min observed | 0 min observed | Complete |
+
+
+## B1 lifecycle contract — design draft (2026-12-04)
+
+B1 source understanding, design, and adversarial challenge produced:
+docs/chatgpt/designs/learning_resource_phase2_lifecycle_contract_design.md
+
+**Status:** Draft prepared; owner decisions pending. This is not an implementation authorization.
+
+Key baseline findings:
+- Existing Resource, CanonicalDocument, ProcessingRun, CanonicalSourceSnapshot, and ResourceRevision persistence identities are present.
+- Resource upload/process/reprocess/publication application workflows are absent.
+- Current DocumentPersister queues BookProcess for completed outputs, and BookProcess publication requires Book readiness. Resource publication must be independent of Book.
+- ProcessingRunRepository supports publication without a Book selection and has no-Book tests; proposed Resource publication reuses this existing path.
+- ResourceRevision creation can use the existing exact-tuple repository writer in the same caller-owned transaction. No outbox or new reconciliation/retry subsystem is in scope.
+- New lifecycle authorization must use organization scope and Phase A permissions, never owner_sub.
+
+Three owner decisions are recorded in the B1 design: ResourceRevision principal provenance, queued-work behavior after permission revocation, and exact permission composition/automatic publication semantics. Resolve these and approve the design before any B2/B3 implementation. No source, schema, or migration changes are authorized by B1 design work.
+
+B1 task timing: estimate 25 min active; start 2026-12-04T14:26:08Z; end 2026-12-04T14:34:07Z; elapsed 7.98 min; active effort and waiting not separately measured.
