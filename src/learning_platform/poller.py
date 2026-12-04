@@ -448,7 +448,10 @@ class FilePoller:
                 await session.commit()
                 return
 
-            await repo.mark_processing(proc)
+            claimed = await repo.mark_processing(proc)
+            if not claimed:
+                await session.rollback()
+                return
             await session.commit()
 
         try:
