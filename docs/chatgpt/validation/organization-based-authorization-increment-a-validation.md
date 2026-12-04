@@ -4,9 +4,13 @@
 **Implementation commits:**  
 - `1b047ec949bfcb5dd3110c2ca70bf97933c67d85` — organization identity, schema, authorization foundation  
 - `9f0d7e9978e475317d464fea62af45fb1b01ba86` — collaborative Resource and organization administration APIs
-- `f0fafb8d7abc89e4ca62ea2dc7ebf3e17f7ab056` — close multi-permission dependency, admin lifecycle, and test coverage gaps  
+- `f0fafb8d7abc89e4ca62ea2dc7ebf3e17f7ab056` — close multi-permission dependency, admin lifecycle, and test coverage gaps
+- `c5b4de73d3c6f9efd31a060f91167ba1e226d04a` — scope legacy Course listing compatibility and strengthen authorization/migration tests
+- `9566100d5b3df183b4faf8ead2795fbfbf8b43f4` — record validation status
+- `809c87e0560ec1169ce7d256359a0a0597b73982` — record Resource metadata updater provenance
+- `e2179f64bb4677e3f1fe0022fcb3e05589ba31ad` — align API and persistence tests with organization scope
 
-**Current head:** `f0fafb8d7abc89e4ca62ea2dc7ebf3e17f7ab056`  
+**Current head:** `66426424972b2a2b606daad14becb2125be3edc1`  
 **Status:** Source changes committed; runtime validation pending. This is not a certification.
 
 ## Changes included
@@ -21,7 +25,8 @@
 - Same-organization service checks and composite database foreign keys.
 - Membership/group/role administration endpoints, including last-active-admin protection and membership reactivation.
 - Nullable organization scope for existing Course/Resource/association rows; no backfill or inferred ownership.
-- Fail-closed behavior for missing legacy document owner metadata.
+- Fail-closed behavior for missing legacy document owner metadata; document API tests now use explicit issuer/subject identities.
+- Resource metadata updates persist `updated_by_principal_id`; Course subject-list compatibility query requires organization scope.
 - Updated migration chain/rehearsal expectations and new authorization/negative-path tests.
 - New design, implementation plan, adversarial review, and supersession notes for historical Phase 2 documents.
 
@@ -31,14 +36,14 @@
 |---|---|---|
 | Branch creation | PASS | `eat/learning_resource_design` created from `feat/learning_resource_design` at `8a5ed5087cc21c6483c65981cb2e0b57cd4d7d27`. |
 | Commit ancestry | PASS | Branch is ahead of the source branch; implementation commits preserve parent history. |
-| Diff scope | PARTIAL | GitHub compare confirms changes are confined to Learning Platform source, migrations, tests, and documentation. |
+| Diff scope | PASS | GitHub compare confirms 36 changed files, confined to Learning Platform source, migrations, tests, and documentation. |
 | Unit tests | NOT RUN | No local checkout/test runtime was available in this session. |
 | Ruff | NOT RUN | No local checkout/test runtime was available in this session. |
 | Mypy | NOT RUN | No local checkout/test runtime was available in this session. |
 | SQLite migration rehearsal | NOT RUN | lp019 rehearsal assertions were added/updated but not executed. |
 | PostgreSQL migration round trip | NOT RUN | Not executed. |
 | Live OIDC/provider flows | NOT RUN | No provider credentials/runtime were available. |
-| GitHub checks | NOT RUN | Commit status endpoint reports zero check runs/statuses. |
+| GitHub checks | NOT AVAILABLE | Latest commit reports zero status checks and zero check runs; no `.github/workflows` files are present on the branch. |
 
 ## Required execution before acceptance
 
@@ -63,4 +68,5 @@ Then execute the repository's PostgreSQL migration upgrade → downgrade to lp01
 2. Existing document owner fields and upload markers remain subject-only. Missing owner metadata is denied, but issuer-collision safety is not complete until Increment B introduces issuer-safe canonical principal provenance and Resource-parented document lifecycle.
 3. Legacy Course, Learning Resource, and association rows remain organization-unscoped and unavailable to organization-scoped APIs until separately adjudicated. No ownership inference or data backfill was performed.
 4. Increment B (source upload, processing, reprocessing, publication/revision lifecycle) remains unimplemented and unauthorized by this Increment A approval.
-5. No host repository changes, merge, or deployment were performed.
+5. Course–Resource association removal remains a hard delete and does not retain the removing actor/history; this is recorded as an audit limitation in the adversarial review.
+6. No host repository changes, merge, or deployment were performed.
