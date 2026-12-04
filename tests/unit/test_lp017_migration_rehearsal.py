@@ -1,7 +1,7 @@
 """SQLite migration rehearsal through lp019 (Phase 1 and auth sessions).
 
 Runs the real Alembic chain on a disposable SQLite file: upgrade to the
-parent revision, seed legacy rows, upgrade through lp018, downgrade, and
+parent revision, seed legacy rows, upgrade through lp019, downgrade, and
 re-upgrade — asserting object creation/removal and legacy-row preservation
 at each step. PostgreSQL execution evidence lives in the validation report
 (docs/chatgpt/validation/learning_resource_phase1_validation.md, V10-V12);
@@ -176,7 +176,7 @@ def _assert_legacy_graph(connection, ids):
 
 def test_lp019_upgrade_downgrade_preserves_legacy_rows(tmp_path):
     database_url = f"sqlite+aiosqlite:///{tmp_path / 'lp019.db'}"
-    sync_url = f"sqlite:///{tmp_path / 'lp017.db'}"
+    sync_url = f"sqlite:///{tmp_path / 'lp019.db'}"
 
     engine = create_engine(sync_url)
     _create_host_stubs(engine)
@@ -222,10 +222,12 @@ def test_lp019_upgrade_downgrade_preserves_legacy_rows(tmp_path):
         assert inspect(connection).has_table("lp_learning_resource")
         assert inspect(connection).has_table("lp_auth_session")
         assert inspect(connection).has_table("lp_oidc_login_state")
+        assert inspect(connection).has_table("lp_principal")
+        assert inspect(connection).has_table("lp_external_identity")
         _assert_legacy_graph(connection, ids)
         assert connection.execute(
             text("SELECT version_num FROM alembic_version_lp")
-        ).scalar() == "lp018"
+        ).scalar() == "lp019"
         assert connection.execute(text("SELECT count(*) FROM lp_courses")).scalar() == 2
 
     assert ids["courses"][0] != ids["courses"][1]

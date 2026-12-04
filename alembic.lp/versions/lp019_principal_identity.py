@@ -22,7 +22,7 @@ def upgrade() -> None:
     op.create_table(
         "lp_principal",
         sa.Column("id", sa.Uuid(), nullable=False),
-        sa.Column("status", sa.String(length=16), nullable=False, server_default="active"),
+        sa.Column("status", sa.String(length=16), nullable=False, server_default=sa.text("'active'")),
         sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
         sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
         sa.CheckConstraint(

@@ -1,9 +1,11 @@
 """Persistence tests for canonical LP principals and external identities."""
 from __future__ import annotations
 
+from uuid import uuid4
+
+import pytest
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
-import pytest
 
 from learning_platform.infrastructure.persistence.models.principal import (
     ExternalIdentityRow,
@@ -82,7 +84,7 @@ async def test_same_issuer_subject_cannot_map_to_two_principals() -> None:
 
 
 @pytest.mark.asyncio
-async def test_email_is_not_an_identity_linking_key_and_blank_identity_is_rejected() -> None:
+async def test_distinct_external_identities_are_not_automatically_linked_and_blank_identity_is_rejected() -> None:
     engine = create_async_engine("sqlite+aiosqlite:///:memory:")
     async with engine.begin() as connection:
         await connection.run_sync(PrincipalRow.__table__.create)
@@ -132,7 +134,7 @@ async def test_external_identity_requires_existing_principal() -> None:
             repository = PrincipalIdentityRepository(session)
             with pytest.raises(LookupError):
                 await repository.bind_external_identity(
-                    __import__("uuid").uuid4(),
+                    uuid4(),
                     issuer="https://issuer.example",
                     subject="subject",
                 )
