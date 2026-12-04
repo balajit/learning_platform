@@ -1,4 +1,4 @@
-"""Unit coverage for atomic Resource snapshot publication."""
+"""Unit coverage for atomic and complete Resource snapshot publication."""
 
 from __future__ import annotations
 
@@ -11,6 +11,16 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from learning_platform.infrastructure.persistence.models import Base
 from learning_platform.infrastructure.persistence.models.document import CanonicalDocumentRow
 from learning_platform.infrastructure.persistence.models.document_process import DocumentProcessRow
+from learning_platform.infrastructure.persistence.models.document_units import (
+    DocumentPageRow,
+    DocumentUnitRow,
+    UnitStageStatusRow,
+)
+from learning_platform.infrastructure.persistence.models.knowledge_graph import KnowledgeGraphRow
+from learning_platform.infrastructure.persistence.models.learning_unit import (
+    LearningUnitIdentityRow,
+    LearningUnitRow,
+)
 from learning_platform.infrastructure.persistence.models.learning_resource import (
     ResourceRevisionRow,
 )
@@ -19,6 +29,7 @@ from learning_platform.infrastructure.persistence.models.principal import Princi
 from learning_platform.infrastructure.persistence.models.processing_run import (
     CanonicalSourceSnapshotRow,
     DocumentProcessingRunArtifactRow,
+    DocumentProcessingRunUnitRow,
 )
 from learning_platform.infrastructure.persistence.models.sequence import StudyPlanRow
 from learning_platform.infrastructure.persistence.repositories.learning_resource import (
@@ -49,6 +60,120 @@ async def session_factory():
     await engine.dispose()
 
 
+async def _seed_pipeline_evidence(session, resource, run, document_id, *, operation):
+    process_id = uuid4()
+    provenance = dict(run.provenance_json)
+    provenance["document_process_id"] = str(process_id)
+    provenance["resource_operation"] = operation
+    provenance["source_integrity"] = {"policy": "legacy_unverified"}
+    run.provenance_json = provenance
+
+    source = f"synthetic://resource/{document_id}"
+    process = DocumentProcessRow(
+        id=process_id,
+        document_id=document_id,
+        processing_run_id=run.id,
+        source=source,
+        abs_path=source,
+        status="pending",
+        resource_id=resource.id,
+        organization_id=resource.organization_id,
+        resource_operation=operation,
+        idempotency_key_sha256=("1" if operation == "initial_process" else "2") * 64,
+        request_fingerprint_sha256=("3" if operation == "initial_process" else "4") * 64,
+    )
+    session.add(process)
+
+    document_unit = DocumentUnitRow(
+        id=uuid4(),
+        process_id=process_id,
+        seq=0,
+        kind="unit",
+        title="Extracted unit",
+        page_start=1,
+        page_end=1,
+        status="complete",
+    )
+    session.add(document_unit)
+    session.add(
+        DocumentPageRow(
+            id=uuid4(),
+            process_id=process_id,
+            unit_id=document_unit.id,
+            document_id=document_id,
+            page_no=1,
+            depth="full",
+            nodes_json={"layout": {}, "extraction": {}},
+        )
+    )
+    session.add_all(
+        UnitStageStatusRow(
+            id=uuid4(),
+            unit_id=document_unit.id,
+            stage=stage,
+            status="complete",
+        )
+        for stage in ("segment", "detect", "resolve", "verify")
+    )
+
+    identity_id, version_id = uuid4(), uuid4()
+    session.add(
+        LearningUnitIdentityRow(id=identity_id, document_id=document_id)
+    )
+    session.add(
+        LearningUnitRow(
+            id=version_id,
+            document_id=document_id,
+            identity_id=identity_id,
+            processing_run_id=run.id,
+            unit_type="lesson",
+            title="Persisted lesson",
+        )
+    )
+    session.add(
+        DocumentProcessingRunUnitRow(
+            document_id=document_id,
+            processing_run_id=run.id,
+            identity_id=identity_id,
+            learning_unit_version_id=version_id,
+        )
+    )
+    session.add(
+        KnowledgeGraphRow(
+            id=uuid4(),
+            semantic_id=uuid4(),
+            document_id=document_id,
+            processing_run_id=run.id,
+            metadata_json={},
+        )
+    )
+    run.detail_json = {
+        "pipeline_complete": True,
+        "pipeline_stage_outcome": {
+            "status": "complete",
+            "units_completed": True,
+            "required_artifacts": [
+                "source_snapshot",
+                "learning_units",
+                "annotations",
+                "concepts",
+                "knowledge_graph",
+                "study_plan",
+            ],
+            "artifact_outputs_persisted": [
+                "source_snapshot",
+                "learning_units",
+                "annotations",
+                "concepts",
+                "knowledge_graph",
+                "study_plan",
+            ],
+        },
+    }
+    await session.flush()
+    return process, document_unit
+
+
 async def _seed_resource_candidate(
     session,
     *,
@@ -56,8 +181,9 @@ async def _seed_resource_candidate(
     organization_id,
     principal_id,
     run_sequence: int,
+    operation: str = "initial_process",
 ):
-    owner_sub = "resource-owner"
+    owner_sub = "resource-actor"
     document = CanonicalDocumentRow(
         id=document_id,
         source=f"synthetic://resource/{document_id}",
@@ -87,7 +213,6 @@ async def _seed_resource_candidate(
         organization_id=organization_id,
         created_by_principal_id=principal_id,
     )
-    await session.flush()
     await resources.attach_document_for_organization(
         resource.id, organization_id, document_id
     )
@@ -103,17 +228,21 @@ async def _seed_resource_candidate(
 
     provenance = {
         "operation_type": "learning_resource",
-        "resource_operation": "initial_process",
+        "resource_operation": operation,
         "resource_id": str(resource.id),
         "organization_id": str(organization_id),
         "initiating_principal_id": str(principal_id),
         "initiating_issuer": "https://identity.example.test",
-        "initiating_subject": "resource-actor",
+        "initiating_subject": owner_sub,
+        "source_integrity": {"policy": "legacy_unverified"},
     }
     runs = ProcessingRunRepository(session)
     run = await runs.create_run(document_id, provenance_json=provenance)
     assert run.run_sequence == run_sequence
     await runs.transition_run(run.id, "running")
+    process, document_unit = await _seed_pipeline_evidence(
+        session, resource, run, document_id, operation=operation
+    )
     snapshot = await runs.create_source_snapshot(
         run.id,
         source=document.source,
@@ -125,31 +254,8 @@ async def _seed_resource_candidate(
     await runs.select_artifact(
         run.id, snapshot.id, study_plan_version_id=plan.id
     )
-    run.detail_json = {
-        "pipeline_complete": True,
-        "pipeline_stage_outcome": {
-            "status": "complete",
-            "units_completed": True,
-            "required_artifacts": [
-                "source_snapshot",
-                "learning_units",
-                "annotations",
-                "concepts",
-                "knowledge_graph",
-                "study_plan",
-            ],
-            "artifact_outputs_persisted": [
-                "source_snapshot",
-                "learning_units",
-                "annotations",
-                "concepts",
-                "knowledge_graph",
-                "study_plan",
-            ],
-        },
-    }
     await session.flush()
-    return resource, run, snapshot, plan
+    return resource, run, snapshot, plan, process, document_unit
 
 
 @pytest.mark.asyncio
@@ -158,7 +264,7 @@ async def test_resource_publication_is_atomic_idempotent_and_records_actor(
 ):
     document_id, organization_id, principal_id = uuid4(), uuid4(), uuid4()
     async with session_factory() as session:
-        resource, run, snapshot, plan = await _seed_resource_candidate(
+        resource, run, snapshot, plan, _process, _unit = await _seed_resource_candidate(
             session,
             document_id=document_id,
             organization_id=organization_id,
@@ -190,34 +296,20 @@ async def test_pending_resource_queue_row_reconciles_after_publication(session_f
 
     document_id, organization_id, principal_id = uuid4(), uuid4(), uuid4()
     async with session_factory() as session:
-        resource, run, snapshot, _ = await _seed_resource_candidate(
+        resource, run, snapshot, _plan, process, _unit = await _seed_resource_candidate(
             session,
             document_id=document_id,
             organization_id=organization_id,
             principal_id=principal_id,
             run_sequence=1,
         )
-        process_id = uuid4()
-        run_provenance = dict(run.provenance_json)
-        run_provenance["document_process_id"] = str(process_id)
-        run.provenance_json = run_provenance
-        process = DocumentProcessRow(
-            id=process_id,
-            document_id=document_id,
-            source=f"synthetic://resource/{document_id}",
-            abs_path=f"synthetic://resource/{document_id}",
-            status="pending",
-            processing_run_id=run.id,
-        )
-        session.add(process)
-        await session.flush()
         assert await ResourceSnapshotPublicationService(session).publish_for_run(
             document_id, run.id, snapshot.id
         )
         await session.commit()
 
     async with session_factory() as session:
-        process = await session.get(DocumentProcessRow, process_id)
+        process = await session.get(DocumentProcessRow, process.id)
         assert process is not None and process.status == "pending"
         poller = FilePoller("unused", session_factory, service=object())
         reconciled = await poller._reconcile_resource_processing_row(session, process)
@@ -230,16 +322,13 @@ async def test_pending_resource_queue_row_reconciles_after_publication(session_f
 async def test_resource_cas_loser_creates_no_revision(session_factory):
     document_id, organization_id, principal_id = uuid4(), uuid4(), uuid4()
     async with session_factory() as session:
-        resource, first, first_snapshot, _ = await _seed_resource_candidate(
+        resource, first, first_snapshot, _plan, _process, _unit = await _seed_resource_candidate(
             session,
             document_id=document_id,
             organization_id=organization_id,
             principal_id=principal_id,
             run_sequence=1,
         )
-        # A second candidate captures the same current predecessor before either
-        # candidate publishes. It must lose the existing ProcessingRun CAS.
-        resources = LearningResourceRepository(session)
         second = await ProcessingRunRepository(session).create_run(
             document_id,
             provenance_json={
@@ -250,9 +339,13 @@ async def test_resource_cas_loser_creates_no_revision(session_factory):
                 "initiating_principal_id": str(principal_id),
                 "initiating_issuer": "https://identity.example.test",
                 "initiating_subject": "resource-actor",
+                "source_integrity": {"policy": "legacy_unverified"},
             },
         )
         await ProcessingRunRepository(session).transition_run(second.id, "running")
+        _second_process, _second_unit = await _seed_pipeline_evidence(
+            session, resource, second, document_id, operation="reprocess"
+        )
         second_snapshot = await ProcessingRunRepository(session).create_source_snapshot(
             second.id,
             source=f"synthetic://resource/{document_id}",
@@ -267,15 +360,97 @@ async def test_resource_cas_loser_creates_no_revision(session_factory):
         await ProcessingRunRepository(session).select_artifact(
             second.id, second_snapshot.id, study_plan_version_id=plan.id
         )
-        second.detail_json = first.detail_json
         await session.flush()
 
         service = ResourceSnapshotPublicationService(session)
         assert await service.publish_for_run(document_id, first.id, first_snapshot.id)
         assert not await service.publish_for_run(document_id, second.id, second_snapshot.id)
         assert second.status == "superseded"
+        resources = LearningResourceRepository(session)
         assert await resources.find_revision_for_run(resource.id, first.id) is not None
         assert await resources.find_revision_for_run(resource.id, second.id) is None
+
+
+@pytest.mark.asyncio
+async def test_incomplete_resource_evidence_cannot_publish(session_factory):
+    document_id, organization_id, principal_id = uuid4(), uuid4(), uuid4()
+    async with session_factory() as session:
+        resource, run, snapshot, _plan, _process, unit = await _seed_resource_candidate(
+            session,
+            document_id=document_id,
+            organization_id=organization_id,
+            principal_id=principal_id,
+            run_sequence=1,
+        )
+        unit.status = "failed"
+        await session.flush()
+
+        with pytest.raises(ValueError, match="missing or failed document units"):
+            await ResourceSnapshotPublicationService(session).publish_for_run(
+                document_id, run.id, snapshot.id
+            )
+        assert run.status == "running"
+        assert await LearningResourceRepository(session).find_revision_for_run(
+            resource.id, run.id
+        ) is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "evidence_gap",
+    ["missing_page", "degraded_verify", "missing_learning_unit", "missing_graph"],
+)
+async def test_resource_publication_rejects_missing_persisted_evidence(
+    session_factory, evidence_gap
+):
+    document_id, organization_id, principal_id = uuid4(), uuid4(), uuid4()
+    async with session_factory() as session:
+        resource, run, snapshot, _plan, process, unit = await _seed_resource_candidate(
+            session,
+            document_id=document_id,
+            organization_id=organization_id,
+            principal_id=principal_id,
+            run_sequence=1,
+        )
+        if evidence_gap == "missing_page":
+            page = await session.scalar(
+                select(DocumentPageRow).where(
+                    DocumentPageRow.process_id == process.id
+                )
+            )
+            await session.delete(page)
+        elif evidence_gap == "degraded_verify":
+            stage = await session.scalar(
+                select(UnitStageStatusRow).where(
+                    UnitStageStatusRow.unit_id == unit.id,
+                    UnitStageStatusRow.stage == "verify",
+                )
+            )
+            stage.status = "degraded"
+        elif evidence_gap == "missing_learning_unit":
+            selection = await session.scalar(
+                select(DocumentProcessingRunUnitRow).where(
+                    DocumentProcessingRunUnitRow.processing_run_id == run.id
+                )
+            )
+            await session.delete(selection)
+        else:
+            graph = await session.scalar(
+                select(KnowledgeGraphRow).where(
+                    KnowledgeGraphRow.processing_run_id == run.id
+                )
+            )
+            await session.delete(graph)
+        await session.flush()
+
+        with pytest.raises(ValueError):
+            await ResourceSnapshotPublicationService(session).publish_for_run(
+                document_id, run.id, snapshot.id
+            )
+        assert run.status == "running"
+        assert await LearningResourceRepository(session).find_revision_for_run(
+            resource.id, run.id
+        ) is None
 
 
 @pytest.mark.asyncio
@@ -283,53 +458,34 @@ async def test_revision_failure_rolls_back_snapshot_artifact_and_publication(
     session_factory, monkeypatch
 ):
     document_id, organization_id, principal_id = uuid4(), uuid4(), uuid4()
-    owner_sub = "resource-owner"
-    provenance = {
-        "operation_type": "learning_resource",
-        "resource_operation": "initial_process",
-        "resource_id": None,
-        "organization_id": str(organization_id),
-        "initiating_principal_id": str(principal_id),
-        "initiating_issuer": "https://identity.example.test",
-        "initiating_subject": "resource-actor",
-    }
     async with session_factory() as session:
-        session.add_all(
-            [
-                OrganizationRow(
-                    id=organization_id,
-                    slug=f"resource-rollback-{organization_id.hex[:8]}",
-                    name="Resource rollback",
-                    status="active",
-                ),
-                PrincipalRow(id=principal_id, status="active"),
-                CanonicalDocumentRow(
-                    id=document_id,
-                    source="synthetic://resource-rollback",
-                    title="Resource rollback",
-                    owner_sub=owner_sub,
-                    metadata_json={},
-                    nodes_json=[],
-                ),
-            ]
-        )
-        await session.flush()
-        resources = LearningResourceRepository(session)
-        resource = await resources.create(
-            owner_sub=owner_sub,
-            title="Rollback Resource",
+        resource, run, _snapshot, _plan, _process, _unit = await _seed_resource_candidate(
+            session,
+            document_id=document_id,
             organization_id=organization_id,
-            created_by_principal_id=principal_id,
+            principal_id=principal_id,
+            run_sequence=1,
         )
-        await resources.attach_document_for_organization(
-            resource.id, organization_id, document_id
-        )
-        provenance["resource_id"] = str(resource.id)
-        run = await ProcessingRunRepository(session).create_run(
-            document_id, provenance_json=provenance
-        )
-        await ProcessingRunRepository(session).transition_run(run.id, "running")
         run_id, resource_id = run.id, resource.id
+        # The candidate helper staged a snapshot and plan; remove those records
+        # before commit so the failure-injection transaction below owns them.
+        artifact = await session.scalar(
+            select(DocumentProcessingRunArtifactRow).where(
+                DocumentProcessingRunArtifactRow.processing_run_id == run_id
+            )
+        )
+        snapshot = await session.scalar(
+            select(CanonicalSourceSnapshotRow).where(
+                CanonicalSourceSnapshotRow.processing_run_id == run_id
+            )
+        )
+        plan = await session.scalar(
+            select(StudyPlanRow).where(StudyPlanRow.document_id == document_id)
+        )
+        await session.delete(artifact)
+        await session.delete(snapshot)
+        await session.delete(plan)
+        await session.flush()
         await session.commit()
 
     async def fail_revision(*_args, **_kwargs):
@@ -347,12 +503,10 @@ async def test_revision_failure_rolls_back_snapshot_artifact_and_publication(
         )
         session.add(plan)
         await session.flush()
-        run = await ProcessingRunRepository(session).find_run(run_id)
-        assert run is not None
         snapshot = await ProcessingRunRepository(session).create_source_snapshot(
             run_id,
-            source="synthetic://resource-rollback",
-            title="Resource rollback",
+            source=f"synthetic://resource/{document_id}",
+            title="Resource source",
             source_digest="d" * 64,
             metadata_json={},
             nodes_json=[],
@@ -360,30 +514,8 @@ async def test_revision_failure_rolls_back_snapshot_artifact_and_publication(
         await ProcessingRunRepository(session).select_artifact(
             run_id, snapshot.id, study_plan_version_id=plan.id
         )
-        run.detail_json = {
-            "pipeline_complete": True,
-            "pipeline_stage_outcome": {
-                "status": "complete",
-                "units_completed": True,
-                "required_artifacts": [
-                    "source_snapshot",
-                    "learning_units",
-                    "annotations",
-                    "concepts",
-                    "knowledge_graph",
-                    "study_plan",
-                ],
-                "artifact_outputs_persisted": [
-                    "source_snapshot",
-                    "learning_units",
-                    "annotations",
-                    "concepts",
-                    "knowledge_graph",
-                    "study_plan",
-                ],
-            },
-        }
-        await session.flush()
+        run = await ProcessingRunRepository(session).find_run(run_id)
+        assert run is not None
         with pytest.raises(RuntimeError, match="injected"):
             await ResourceSnapshotPublicationService(session).publish_for_run(
                 document_id, run_id, snapshot.id
@@ -415,4 +547,3 @@ async def test_revision_failure_rolls_back_snapshot_artifact_and_publication(
         assert artifact is None
         assert revision is None
         assert plan is None
-
