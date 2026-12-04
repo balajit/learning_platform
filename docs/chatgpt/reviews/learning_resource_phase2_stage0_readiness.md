@@ -440,3 +440,35 @@ The engineering delivery playbook and Phase 2 staged plan now state the LP-only 
 | B0-COR-01 — Correct scope boundary and amend playbook, staged plan, and B0 dispositions | Not captured before start | 2026-12-04T14:13:20Z | 2026-12-04T14:14:09Z | Not separately measured | 0.82 min | Completed |
 
 This is wall-clock elapsed time; active effort was not separately measured.
+
+ 
+# B0 closeout — LP-only readiness disposition (2026-12-04)
+
+**Disposition:** B0 is **COMPLETE for progression to B1**. The two previously retained LP-internal questions are no longer B0 blockers. This closeout supersedes the earlier “B0 remains NOT CERTIFIED” statement in the scope-correction section above. The branch has been certified by the owner-designated validation process immediately before this closeout; no additional Luna recertification is requested or required for this B0 disposition.
+
+## LR2-B0-08 — Development database and fixture ownership
+
+**RESOLVED.** The owner confirmed that the available PostgreSQL development database is an empty scratch database used only for testing; it contains no application data. No existing development records require classification or preservation. The repository test review establishes the fixture model:
+
+- Most persistence tests create isolated SQLite in-memory databases, build the SQLAlchemy Base metadata, and dispose of the engine after each test. Relevant examples include tests/unit/test_learning_resource_persistence.py, tests/unit/test_processing_run_repository.py, tests/unit/test_canonical_source_snapshot_repository.py, tests/unit/test_book_revision_repository.py, and tests/unit/test_document_persister_append_only.py.
+- The processing-run and Book-revision fixtures enable SQLite foreign-key enforcement where relational behavior is under test.
+- tests/server/test_processing_run_concurrency.py is the PostgreSQL-specific qualification. Its fixture restricts execution to the dedicated book_redesign_agent_test database, creates the schema for the test, and drops it during teardown.
+- These are synthetic/isolated test fixtures; the tests do not rely on pre-existing development data.
+
+No database cleanup, data migration, or destructive operation was performed. The PostgreSQL scratch database is not evidence of production-data state and is not used as such.
+
+## LR2-B0-07 — ResourceRevision publication consistency
+
+**DEFERRED — LOW PRIORITY — OUT OF SCOPE FOR THIS PHASE.** The owner reaffirmed the prior decision that this concern does not justify introducing an outbox or comparable coordination subsystem. Do not add an outbox, event bus, reconciliation worker, or new durable retry infrastructure as part of this phase. Retain the concern as deferred technical debt only; it is not a B0/B1 readiness gate or a Phase B acceptance criterion. B1 may define the existing ResourceRevision identity and lifecycle relationship, but must not expand into a new publication-reliability subsystem.
+
+## B0 exit decision
+
+B0 has established the LP-only baseline, current branch certification is accepted as the validation baseline, the development database/fixture question is resolved, and the ResourceRevision reliability enhancement is explicitly deferred. **Proceed to B1 — Lifecycle Contract.** B1 is design work: source understanding, contract definition, and adversarial design review. This B0 closeout does not authorize Phase B source changes, migrations, or implementation.
+
+## Time record — B0 closeout documentation
+
+| Work item | Estimate (active) | Start (UTC) | End (UTC) | Active effort | Elapsed | Waiting/blocked | Rework | Result |
+|---|---:|---|---|---|---:|---:|---:|---|
+| B0-CLOSE-01 — Reconcile owner database clarification, inspect LP test fixtures, and update B0 dispositions | 10 min | 2026-12-04T14:24:27Z | 2026-12-04T14:26:08.508Z | Not separately measured | Calculated from timestamps | 0 min observed | 0 min observed | Completed |
+
+Elapsed is wall-clock from the user's instruction to completion of the B0 documentation update. Active effort is not separately measured; the estimate is retained unchanged.
