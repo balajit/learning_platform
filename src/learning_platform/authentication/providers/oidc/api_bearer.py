@@ -29,6 +29,7 @@ class OIDCProviderConfig:
     name: str
     issuer: str
     audience: str
+    client_id: str
     discovery_url: str
     algorithms: tuple[str, ...] = ("RS256",)
     cache_ttl_seconds: int = 300
@@ -42,8 +43,10 @@ class OIDCProviderConfig:
     display_name_claim: str | None = "name"
 
     def __post_init__(self) -> None:
-        if not self.name.strip() or not self.issuer.strip() or not self.audience.strip():
-            raise ValueError("OIDC provider name, issuer, and audience are required")
+        if not self.name.strip() or not self.issuer.strip() or not self.audience.strip() or not self.client_id.strip():
+            raise ValueError("OIDC provider name, issuer, audience, and client ID are required")
+        if self.audience == self.client_id:
+            raise ValueError("OIDC API audience must differ from the interactive client ID")
         if not self.algorithms or any(alg not in {"RS256", "RS384", "RS512", "ES256", "ES384"} for alg in self.algorithms):
             raise ValueError("OIDC algorithms must be a non-empty asymmetric allow-list")
         for value, label in ((self.issuer, "issuer"), (self.discovery_url, "discovery URL")):
@@ -109,6 +112,10 @@ class OIDCJWTBearerProvider:
                     audience=self._config.audience,
                     options={"require": ["exp", "iss", "sub", "aud"]},
                 )
+            token_audience = claims.get("aud")
+            audience_values = {token_audience} if isinstance(token_audience, str) else set(token_audience or [])
+            if self._config.client_id in audience_values:
+                raise InvalidCredentialsError("OIDC ID tokens are not accepted as API bearer tokens")
             if self._config.access_token_claim is not None:
                 if claims.get(self._config.access_token_claim) != self._config.access_token_claim_value:
                     raise InvalidCredentialsError("Token is not an accepted API access token")
