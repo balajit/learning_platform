@@ -592,3 +592,21 @@ The Phase B workstream is restricted to the `learning_platform` repository. This
 - Provider-neutral LP interfaces may be designed and tested independently; their correctness must not be conditioned on a specific host integration.
 - Any external integration work requires a separate scope and explicit user authorization.
 
+
+ 
+## B0 closeout and B1 authorization to proceed — 2026-12-04
+
+The B0 closeout is recorded in docs/chatgpt/reviews/learning_resource_phase2_stage0_readiness.md and supersedes the earlier B0 status above.
+
+- **B0: COMPLETE for progression to B1.** The current branch certification is accepted as the validation baseline; no additional Luna recertification is required for this transition.
+- **LR2-B0-08: RESOLVED.** The available PostgreSQL development database is an empty scratch database for testing only. Repository tests predominantly use isolated SQLite in-memory fixtures; PostgreSQL qualification is guarded to the dedicated book_redesign_agent_test database. No pre-existing LP development data requires classification or preservation.
+- **LR2-B0-07: DEFERRED / LOW PRIORITY / OUT OF SCOPE FOR THIS PHASE.** Do not introduce an outbox, event bus, reconciliation worker, or comparable new reliability subsystem. Keep the issue as deferred technical debt, not a readiness blocker or acceptance criterion.
+- **Next activity: B1 — Lifecycle Contract.** ChatGPT is authorized to proceed with LP-only source understanding, lifecycle/identity contract design, and adversarial challenge. B1 is a design stage; it does not authorize implementation, schema changes, or migrations. A bounded implementation slice still requires explicit user approval after design and challenge.
+
+For B1, retain the LP-only repository boundary. Define the relationships among Learning Resource, CanonicalDocument, ProcessingRun, canonical source snapshot, and ResourceRevision using existing LP-owned contracts. Treat ResourceRevision publication reliability enhancements (outbox/reconciliation/new retry infrastructure) as explicitly excluded. Do not conflate this B1 lifecycle-contract work with the older numbered authentication/authorization stages in this historical plan; the B0–B6 pilot sequence in the engineering delivery playbook is the operative Phase B sequence.
+
+### B0 closeout timing
+
+| Task | Estimate | Start (UTC) | End (UTC) | Active effort | Elapsed | Waiting | Rework | Result |
+|---|---:|---|---|---:|---:|---:|---:|---|
+| B0-CLOSE-01 — Resolve database/fixture and publication-boundary dispositions; update B0 artifacts | 10 min | 2026-12-04T14:24:27Z | 2026-12-04T14:26:08.508Z | Not separately measured | Wall-clock; see timestamps | 0 min observed | 0 min observed | Complete |
