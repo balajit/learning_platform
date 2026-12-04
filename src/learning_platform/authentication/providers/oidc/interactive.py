@@ -156,7 +156,7 @@ class InteractiveOIDCService:
             form["client_secret"] = self._config.client_secret
         try:
             response = await self._client.post(token_endpoint, data=form)
-            if response.status_code >= 500:
+            if response.status_code == 429 or response.status_code >= 500 or response.status_code < 200:
                 raise AuthenticationUnavailableError("OIDC token endpoint is unavailable")
             if response.status_code >= 400:
                 raise InvalidCredentialsError("OIDC authorization code was rejected")
