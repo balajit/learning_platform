@@ -388,14 +388,4 @@ The investigation contained four logical work items (prior evidence/design revie
 | Per-task time records expose delay sources | This first run lacked subtask timers. | **Not tested successfully**; prospective timing is required for B1. |
 | Incremental evidence updates reduce end-of-phase reconciliation | This B0 delta preserves the prior report and records new findings in place. | **Provisionally supported.** |
 
-**Process adjustment before B1:** Pin exact SHAs for every repository before source inspection; create task records before starting each work item; separately time design, implementation, Luna validation wait/execution, remediation, and review. B1 remains unauthorized.## 8. Delivery playbook trial — time record
-
-The playbook is recorded at `docs/chatgpt/process/engineering_delivery_playbook.md`. This first B0 run did not have per-subtask timers running before work began, so active effort cannot be reconstructed reliably. The aggregate wall-clock interval is captured from the conversation's recorded start and closeout timestamps.
-
-| Work item | Start (local, UTC-05:00) | End (local, UTC-05:00) | Active effort | Elapsed | Measurement |
-|---|---|---|---:|---:|---|
-| B0-00 — Read-only certification, source investigation, reconciliation, and evidence/playbook authoring | 09:06:00 | 09:09:50 | Not separately measured | 3.83 min | Wall-clock timestamps; active effort unavailable |
-
-The investigation contained four logical work items (prior evidence/design review; LP source inspection; host source inspection; findings and documentation), but their individual boundaries were not timestamped. **No per-task durations are claimed for those subtasks.** The next work item must use the playbook template prospectively, with a pre-work estimate and task-specific start/end records.
-
-
+**Process adjustment before B1:** Pin exact SHAs for every repository before source inspection; create task records before starting each work item; separately time design, implementation, Luna validation wait/execution, remediation, and review. B1 remains unauthorized.
