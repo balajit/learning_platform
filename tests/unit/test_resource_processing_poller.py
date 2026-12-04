@@ -293,3 +293,25 @@ async def test_resource_poller_rejects_queue_run_lifecycle_mismatch(processing_d
         poller = FilePoller(str(tmp_path), processing_db, service=object())
         with pytest.raises(ValueError, match="lifecycle states are inconsistent"):
             await poller._reconcile_resource_processing_row(session, process)
+
+
+@pytest.mark.asyncio
+async def test_failed_resource_run_is_reconciled_as_terminal_queue_failure(
+    processing_db, tmp_path
+):
+    async with processing_db() as session:
+        process, _resource, _receipt_id = await _create_resource_attempt(session, tmp_path)
+        run = await session.get(DocumentProcessingRunRow, process.processing_run_id)
+        assert run is not None
+        process.status = "pending"
+        run.status = "failed"
+        await session.commit()
+        process_id = process.id
+
+    poller = FilePoller(str(tmp_path), processing_db, service=object())
+    async with processing_db() as session:
+        process = await session.get(DocumentProcessRow, process_id)
+        assert process is not None
+        assert await poller._reconcile_resource_processing_row(session, process) is True
+        await session.commit()
+        assert process.status == "failed"
