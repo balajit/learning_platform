@@ -238,7 +238,7 @@ The invariant applies to at least:
 - Revoking a role from a group.
 - Revoking a direct member role.
 
-The operation must evaluate the invariant after applying the proposed mutation but before commit. If no active administrator remains, reject the mutation and roll back the entire transaction. This must be implemented in a service transaction boundary; repository-level row locking alone is insufficient. PostgreSQL concurrency tests must prove two concurrent demotions cannot both remove the last administrators.
+The operation must evaluate the invariant after applying the proposed mutation but before commit. If no active administrator remains, reject the mutation and roll back the operation. The application service must execute each operation inside an operation-level savepoint so a caller can handle the domain exception without retaining a partial mutation. The repository layer must independently acquire the organization-row lock and enforce the same post-mutation invariant as defense in depth; this protects internal callers that do not use the service façade. The caller owns the outer unit-of-work commit/rollback. PostgreSQL concurrency tests must prove two concurrent demotions cannot both remove the last administrators.
 
 First-administrator bootstrap is a separate trusted provisioning operation:
 1. The organization must exist and be active.
