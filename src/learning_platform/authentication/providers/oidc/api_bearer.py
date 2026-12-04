@@ -1,0 +1,183 @@
+"""OIDC discovery/JWKS validation for JWT access tokens.
+
+The discovery URL and expected issuer/audience are deployment configuration.
+No endpoint is ever selected from an untrusted token claim.
+"""
+from __future__ import annotations
+
+import asyncio
+import time
+from dataclasses import dataclass, field
+from urllib.parse import urlparse
+
+import httpx
+import jwt
+from fastapi.security.utils import get_authorization_scheme_param
+from starlette.requests import Request
+
+from learning_platform.authentication.exceptions import (
+    AuthenticationUnavailableError,
+    InvalidCredentialsError,
+)
+from learning_platform.authentication.principal import AuthenticatedPrincipal
+
+
+@dataclass(frozen=True, slots=True)
+class OIDCProviderConfig:
+    """Trusted OIDC API token validation configuration."""
+
+    name: str
+    issuer: str
+    audience: str
+    discovery_url: str
+    algorithms: tuple[str, ...] = ("RS256",)
+    cache_ttl_seconds: int = 300
+    request_timeout_seconds: float = 3.0
+    jwks_allowed_hosts: frozenset[str] = field(default_factory=frozenset)
+    access_token_claim: str | None = None
+    access_token_claim_value: str | None = None
+
+    def __post_init__(self) -> None:
+        if not self.name.strip() or not self.issuer.strip() or not self.audience.strip():
+            raise ValueError("OIDC provider name, issuer, and audience are required")
+        if not self.algorithms or any(alg not in {"RS256", "RS384", "RS512", "ES256", "ES384"} for alg in self.algorithms):
+            raise ValueError("OIDC algorithms must be a non-empty asymmetric allow-list")
+        for value, label in ((self.issuer, "issuer"), (self.discovery_url, "discovery URL")):
+            parsed = urlparse(value)
+            if parsed.scheme != "https" or not parsed.netloc:
+                raise ValueError(f"OIDC {label} must be an absolute HTTPS URL")
+        if self.cache_ttl_seconds <= 0 or self.request_timeout_seconds <= 0:
+            raise ValueError("OIDC cache TTL and request timeout must be positive")
+
+
+class OIDCJWTBearerProvider:
+    """Validate configured JWT access tokens using OIDC discovery and JWKS."""
+
+    def __init__(self, config: OIDCProviderConfig) -> None:
+        self.name = config.name.strip().lower()
+        self._config = config
+        self._client = httpx.AsyncClient(
+            timeout=httpx.Timeout(config.request_timeout_seconds),
+            follow_redirects=False,
+        )
+        self._lock = asyncio.Lock()
+        self._discovery: dict[str, object] | None = None
+        self._jwks: dict[str, object] | None = None
+        self._cache_expiry = 0.0
+
+    async def aclose(self) -> None:
+        """Close the provider's HTTP client during application shutdown."""
+        await self._client.aclose()
+
+    async def authenticate_api(self, request: Request) -> AuthenticatedPrincipal:
+        authorization = request.headers.get("authorization", "")
+        scheme, token = get_authorization_scheme_param(authorization)
+        if scheme.lower() != "bearer" or not token:
+            raise InvalidCredentialsError("Bearer credentials are required")
+        try:
+            header = jwt.get_unverified_header(token)
+            kid = header.get("kid")
+            algorithm = header.get("alg")
+            if not isinstance(kid, str) or not kid:
+                raise InvalidCredentialsError("Token signing key identifier is missing")
+            if algorithm not in self._config.algorithms:
+                raise InvalidCredentialsError("Token signing algorithm is not allowed")
+            key = await self._resolve_key(kid, refresh=False)
+            try:
+                claims = jwt.decode(
+                    token,
+                    key=key,
+                    algorithms=list(self._config.algorithms),
+                    issuer=self._config.issuer,
+                    audience=self._config.audience,
+                    options={"require": ["exp", "iat", "iss", "sub", "aud"]},
+                )
+            except jwt.PyJWTError as exc:
+                # One bounded refresh handles normal signing-key rotation.
+                if "key" not in str(exc).lower() and "signature" not in str(exc).lower():
+                    raise
+                key = await self._resolve_key(kid, refresh=True)
+                claims = jwt.decode(
+                    token,
+                    key=key,
+                    algorithms=list(self._config.algorithms),
+                    issuer=self._config.issuer,
+                    audience=self._config.audience,
+                    options={"require": ["exp", "iat", "iss", "sub", "aud"]},
+                )
+            if self._config.access_token_claim is not None:
+                if claims.get(self._config.access_token_claim) != self._config.access_token_claim_value:
+                    raise InvalidCredentialsError("Token is not an accepted API access token")
+            subject = claims.get("sub")
+            if not isinstance(subject, str) or not subject.strip():
+                raise InvalidCredentialsError("Token subject is missing")
+            return AuthenticatedPrincipal(
+                issuer=self._config.issuer,
+                subject=subject,
+                email=claims.get("email") if isinstance(claims.get("email"), str) else None,
+                display_name=(
+                    claims.get("name") if isinstance(claims.get("name"), str) else None
+                ),
+                roles=frozenset(self._string_values(claims.get("roles"))),
+                permissions=frozenset(self._string_values(claims.get("permissions"))),
+                authentication_method="oidc-bearer",
+            )
+        except InvalidCredentialsError:
+            raise
+        except (httpx.TimeoutException, httpx.NetworkError, httpx.HTTPStatusError) as exc:
+            raise AuthenticationUnavailableError("OIDC metadata service unavailable") from exc
+        except (jwt.PyJWTError, KeyError, TypeError, ValueError) as exc:
+            raise InvalidCredentialsError("Bearer token is invalid") from exc
+
+    @staticmethod
+    def _string_values(value: object) -> set[str]:
+        if isinstance(value, str):
+            return {value}
+        if isinstance(value, list):
+            return {item for item in value if isinstance(item, str)}
+        return set()
+
+    async def _resolve_key(self, kid: str, *, refresh: bool) -> object:
+        async with self._lock:
+            if refresh or self._jwks is None or time.monotonic() >= self._cache_expiry:
+                await self._refresh_metadata()
+            assert self._jwks is not None
+            keys = self._jwks.get("keys")
+            if not isinstance(keys, list):
+                raise AuthenticationUnavailableError("OIDC JWKS response is malformed")
+            for item in keys:
+                if isinstance(item, dict) and item.get("kid") == kid:
+                    if item.get("use", "sig") != "sig":
+                        continue
+                    try:
+                        return jwt.PyJWK.from_dict(item).key
+                    except (jwt.PyJWTError, ValueError, TypeError) as exc:
+                        raise AuthenticationUnavailableError("OIDC signing key is unusable") from exc
+            raise InvalidCredentialsError("Token signing key is unknown")
+
+    async def _refresh_metadata(self) -> None:
+        try:
+            discovery_response = await self._client.get(self._config.discovery_url)
+            discovery_response.raise_for_status()
+            discovery = discovery_response.json()
+            if not isinstance(discovery, dict) or discovery.get("issuer") != self._config.issuer:
+                raise AuthenticationUnavailableError("OIDC discovery issuer mismatch")
+            jwks_uri = discovery.get("jwks_uri")
+            if not isinstance(jwks_uri, str):
+                raise AuthenticationUnavailableError("OIDC discovery has no JWKS URI")
+            parsed = urlparse(jwks_uri)
+            allowed_hosts = self._config.jwks_allowed_hosts or frozenset(
+                {urlparse(self._config.issuer).hostname or ""}
+            )
+            if parsed.scheme != "https" or parsed.hostname not in allowed_hosts:
+                raise AuthenticationUnavailableError("OIDC JWKS host is not trusted")
+            jwks_response = await self._client.get(jwks_uri)
+            jwks_response.raise_for_status()
+            jwks = jwks_response.json()
+            if not isinstance(jwks, dict) or not isinstance(jwks.get("keys"), list):
+                raise AuthenticationUnavailableError("OIDC JWKS response is malformed")
+            self._discovery = discovery
+            self._jwks = jwks
+            self._cache_expiry = time.monotonic() + self._config.cache_ttl_seconds
+        except (httpx.TimeoutException, httpx.NetworkError, httpx.HTTPStatusError) as exc:
+            raise AuthenticationUnavailableError("OIDC metadata service unavailable") from exc
