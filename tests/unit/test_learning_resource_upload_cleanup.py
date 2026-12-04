@@ -16,8 +16,11 @@ from learning_platform.api.routes import learning_resources
 
 
 class _Session:
-    def __init__(self, commit_error: Exception) -> None:
+    def __init__(
+        self, commit_error: Exception, rollback_error: Exception | None = None
+    ) -> None:
         self.commit_error = commit_error
+        self.rollback_error = rollback_error
         self.rollback_calls = 0
 
     async def commit(self) -> None:
@@ -25,6 +28,8 @@ class _Session:
 
     async def rollback(self) -> None:
         self.rollback_calls += 1
+        if self.rollback_error is not None:
+            raise self.rollback_error
 
 
 class _ResourceService:
@@ -40,10 +45,11 @@ class _ResourceService:
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    ("commit_error", "preserve_upload"),
+    ("commit_error", "rollback_error", "preserve_upload"),
     [
         (
             IntegrityError("INSERT", {}, Exception("constraint rejected")),
+            None,
             False,
         ),
         (
@@ -53,16 +59,26 @@ class _ResourceService:
                 Exception("connection lost during commit"),
                 connection_invalidated=True,
             ),
+            None,
+            True,
+        ),
+        (
+            IntegrityError("INSERT", {}, Exception("constraint rejected")),
+            RuntimeError("rollback outcome unknown"),
             True,
         ),
     ],
-    ids=("confirmed-integrity-rejection-cleans", "ambiguous-commit-preserves"),
+    ids=(
+        "confirmed-integrity-rejection-cleans",
+        "ambiguous-commit-preserves",
+        "rollback-failure-preserves",
+    ),
 )
 async def test_upload_bytes_are_cleaned_only_after_confirmed_rollback(
-    monkeypatch, tmp_path, commit_error, preserve_upload
+    monkeypatch, tmp_path, commit_error, rollback_error, preserve_upload
 ):
     upload_root = tmp_path / "uploads"
-    session = _Session(commit_error)
+    session = _Session(commit_error, rollback_error)
     resource_id = uuid4()
     organization_id = uuid4()
     principal = SimpleNamespace(
