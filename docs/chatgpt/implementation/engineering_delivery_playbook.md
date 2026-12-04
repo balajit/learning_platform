@@ -33,7 +33,6 @@ This playbook governs engineering work in `learning_platform`. It does not itsel
 | Scope, product, architecture, and implementation authorization | User | Approve or reject material decisions and bounded implementation slices |
 | Source-code implementation | **ChatGPT** | Implement the approved scope directly; maintain traceability to requirements and tests |
 | Test strategy and test design | ChatGPT | Define focused, negative-path, integration, concurrency, migration, and regression tests |
-| Test execution | **Luna** | Run the exact approved commands against the exact commit/environment and report raw outcomes |
 | Test/validation execution | **Luna** | Execute explicitly assigned tests, lint, migration, and runtime commands against the exact SHA; report raw results, environment, and duration |
 | Failure investigation and remediation | ChatGPT | Diagnose failures, inspect actual code, implement corrections, and request targeted reruns |
 | Independent implementation review | ChatGPT | Review the resulting diff and exact commit against the approved design |
@@ -308,6 +307,10 @@ Create one concise record per slice, in the relevant implementation or validatio
 Phase B is the first pilot for this playbook. The pilot is intended to test whether small, independently reviewable slices and task-level timing improve predictability and reduce rework.
 
 ### 7.1 Phase B scope baseline
+
+**Hard repository boundary: `learning_platform` only.** All Phase B investigation, design, implementation, tests, validation, and acceptance criteria are confined to this repository. Do not inspect, analyze, modify, or create dependencies on a host application or another repository. Do not treat host integration, host authentication, host Course mapping/provisioning, host database state, or host consumers as Phase B prerequisites or blockers.
+
+The LP code may expose provider-neutral interfaces and documented integration seams, but Phase B work must validate LP's own contracts and behavior without requiring a particular external caller. If an external integration concern is raised, exclude it from the Phase B workstream and seek separate explicit authorization before opening another scope.
 
 The Phase A certification record defines Phase B as the deferred Learning Resource lifecycle work:
 - Resource-parented source upload and persistence;
