@@ -196,3 +196,31 @@ Tests must be reported with exact command, environment, commit SHA, and whether 
 - Whether legacy document endpoints remain fully usable for known valid owner pairs or are limited to existing Book workflow; preserve current valid behavior unless security requires denial.
 
 Any change to these decisions that affects the invariants above requires owner review before implementation scope expands.
+
+
+## 11. Default role and permission catalog — owner decision update (2026-12-04)
+
+The platform permission catalog is LP-defined and globally stable in this increment. Organization administrators may assign these roles to organization members and groups; they may not create permission keys or redefine platform role definitions.
+
+The approved Instructor mapping is:
+
+- `course.view`
+- `course.create`
+- `course.update`
+- `course.manage_resources`
+- `learning_resource.create`
+- `learning_resource.view`
+- `learning_resource.update`
+- `learning_resource.attach_to_course`
+- `document.upload`
+- `document.process`
+- `document.reprocess`
+- `learning_resource.publish`
+
+Instructor explicitly excludes `organization.manage_members`, `organization.manage_groups`, and `organization.manage_roles`.
+
+The current migration seeds Organization Administrator with all 15 catalog permissions. This was the implementation recommendation; separate owner confirmation is recorded as an open decision in `docs/chatgpt/reviews/learning_platform_phaseA_a1_a3_persistence_review_20261204.md`. Do not treat that mapping as finally adjudicated until confirmed.
+
+Each new organization receives the platform-defined `Admins` and `Instructors` groups, mapped respectively to Organization Administrator and Instructor. Group creation does not add any principal to either group. First-administrator assignment must be performed by a trusted bootstrap path, not self-service.
+
+The permission catalog includes `document.reprocess`, but Phase A does not implement upload, processing, reprocessing, or publication lifecycle operations; those remain Phase B.

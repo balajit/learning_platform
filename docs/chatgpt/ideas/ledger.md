@@ -752,3 +752,12 @@ Disposition:
 The owner reconfirmed that Phase A implementation is already authorized on `feat/learning_resource_design`; the existing approved design and adversarial review are the normative basis. Do not add another approval gate or create/use the typo branch. Source changes are being delivered in bounded increments with exact-head updates and no merge/deployment.
 
 Current source increment addresses canonical LP identity/authorization persistence, live additive permission evaluation, organization scope for Courses and Learning Resources, and same-organization Course–Resource integrity. PA-01–PA-09 remain OPEN until implementation and validation evidence close them. No tests are claimed as executed in the authoring environment.
+
+
+## 2026-12-04 — A1–A3 persistence implementation and static review
+
+A1–A3 source increments are present on `feat/learning_resource_design`, through migration `lp024`. Principal/identity, organization/membership, LP permission catalog, organization-local groups, group membership, and direct/group role assignment persistence are implemented. The approved Instructor mapping contains the 12 Course/Resource/document lifecycle permissions and excludes organization administration. No principal is automatically added to the Admins group.
+
+The A1–A3 static review is `docs/chatgpt/reviews/learning_platform_phaseA_a1_a3_persistence_review_20261204.md`. Open findings: role revocation currently deletes assignment evidence; organization status actor provenance is not persisted; transactional last-administrator protection is not yet designed/implemented; Organization Administrator's all-15-permission mapping needs separate confirmation; and runtime test/PostgreSQL migration evidence is absent.
+
+A4 request-level authorization and A5–A8 Course/Resource scope, association integrity, legacy document fail-closed corrections, and integrated acceptance remain unimplemented. No tests or migrations are claimed as executed by ChatGPT. Continue with small commits; no merge/deployment or Phase B work.

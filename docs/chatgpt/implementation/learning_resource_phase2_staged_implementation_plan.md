@@ -510,3 +510,31 @@ Resource-parented upload/source persistence, CanonicalDocument child linkage, in
 - A7 legacy document fail-closed corrections and A8 integrated migration/acceptance remain open.
 - Tests executed by ChatGPT for Phase A: none; remote GitHub authoring does not provide a runnable project environment.
 
+
+
+---
+
+## Phase A implementation status — A1–A3 persistence (2026-12-04)
+
+**Current branch:** `feat/learning_resource_design`  
+**Reviewed source HEAD:** `76e65573f020870f8fa435eba91f8aa4b65ce36d`  
+**Review:** `docs/chatgpt/reviews/learning_platform_phaseA_a1_a3_persistence_review_20261204.md`
+
+- **A1 — Principal/external identity persistence:** implemented in `lp019`; issuer+subject uniqueness and explicit mapping repository are present.
+- **A2 — Organization/membership persistence:** implemented in `lp020`; active/suspended/removed lifecycle and multi-organization membership are present.
+- **A3 — Permission catalog, groups, and role assignments:** migrations `lp021`–`lp024) and persistence repositories are present. Instructor permission mapping is owner-approved. A3 remains open pending revocation audit remediation, organization status actor persistence, transactional last-administrator protection design, and confirmation of the Administrator permission mapping.
+- **A4 — Request-level authorization:** not yet implemented. Do not claim the authenticated request is currently authorized by these persistence records.
+- **A5–A8:** not yet implemented. Course/Resource scope, association integrity, legacy document fail-closed corrections, and integrated PostgreSQL acceptance remain open.
+
+### Source commit sequence
+
+- A1 principal/identity: `cdd1c071da68ac88847d9a38bd8810576e2ba54c`, followed by migration/rehearsal and style corrections.
+- A2 organization/membership: `893f64297a01d568b261b235dc746557b40f33bd`, followed by lifecycle and rehearsal corrections.
+- A3 permission catalog: `1e88c103d32b0a738fd7817eb4a7707b79fcb2ec`.
+- A3 groups and group membership: `4bbb68de7df44a21fdf2387bc75aa5ca4b29aeaf), with default-group provisioning corrections.
+- A3 group/direct role assignments: `46a1869d5ca34dca76fea07777c6c85559a2ca77), with subsequent repository/test corrections.
+- A3 actor provenance and SQLite migration compatibility: `80fde3fa54ff1b8306d7e0ff7ec4efd7d57e2903`, `bb3438477f3c765ba1e9f476d9ccd550a6bea5d0`, and current follow-up commits.
+
+**Validation status:** No tests or migrations were executed by ChatGPT. Source and migration files were inspected through GitHub. GitHub Actions had no run evidence for this branch when checked. Do not report A1–A3 as runtime-verified or Phase A as certified.
+
+**Next bounded increment:** remediate A3-R1/A3-R2, settle A3-R4, and design/implement the transactional last-administrator invariant before moving to A4 request integration.
