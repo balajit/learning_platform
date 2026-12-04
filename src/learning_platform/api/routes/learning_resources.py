@@ -467,12 +467,19 @@ async def get_learning_resource_processing_status(
     principal: AuthenticatedPrincipal = Depends(resolve_current_principal),
 ) -> ResourceProcessingStatusResponse:
     try:
-        process, run = await LearningResourceProcessingService(session).get_resource_processing(
+        processing_service = LearningResourceProcessingService(session)
+        process, run = await processing_service.get_resource_processing(
             issuer=principal.issuer,
             subject_identity=principal.subject,
             organization_id=organization_id,
             resource_id=resource_id,
             process_id=process_id,
+        )
+        retryable = await processing_service.is_retryable_resource_processing(
+            organization_id=organization_id,
+            resource_id=resource_id,
+            process=process,
+            run=run,
         )
     except OrganizationPermissionDenied as exc:
         _raise_authorization_error(exc)
@@ -484,7 +491,6 @@ async def get_learning_resource_processing_status(
         ) from exc
     except SQLAlchemyError as exc:
         _raise_authorization_error(exc)
-    retryable = process.status == "failed" and run.status == "failed"
     return ResourceProcessingStatusResponse(
         resource_id=resource_id,
         document_id=process.document_id,
