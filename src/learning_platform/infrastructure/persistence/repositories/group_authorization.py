@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
 from sqlalchemy import delete, select, union
@@ -147,14 +148,33 @@ class GroupAuthorizationRepository:
         if role is None:
             raise LookupError("LP-defined role not found")
         await self._validate_actor(organization_id, assigned_by_principal_id)
-        row = GroupRoleAssignmentRow(
-            id=uuid4(),
-            organization_id=organization_id,
-            group_id=group_id,
-            role_key=role_key,
-            assigned_by_principal_id=assigned_by_principal_id,
+        result = await self._session.execute(
+            select(GroupRoleAssignmentRow)
+            .where(
+                GroupRoleAssignmentRow.organization_id == organization_id,
+                GroupRoleAssignmentRow.group_id == group_id,
+                GroupRoleAssignmentRow.role_key == role_key,
+            )
+            .with_for_update()
         )
-        self._session.add(row)
+        row = result.scalar_one_or_none()
+        if row is not None:
+            if row.status == "active":
+                raise ValueError("role is already assigned to this group")
+            row.status = "active"
+            row.assigned_by_principal_id = assigned_by_principal_id
+            row.revoked_by_principal_id = None
+            row.revoked_at = None
+        else:
+            row = GroupRoleAssignmentRow(
+                id=uuid4(),
+                organization_id=organization_id,
+                group_id=group_id,
+                role_key=role_key,
+                assigned_by_principal_id=assigned_by_principal_id,
+                status="active",
+            )
+            self._session.add(row)
         await self._session.flush()
         return row
 
@@ -180,38 +200,97 @@ class GroupAuthorizationRepository:
         if role is None:
             raise LookupError("LP-defined role not found")
         await self._validate_actor(organization_id, assigned_by_principal_id)
-        row = MemberRoleAssignmentRow(
-            id=uuid4(),
-            organization_id=organization_id,
-            membership_id=membership_id,
-            role_key=role_key,
-            assigned_by_principal_id=assigned_by_principal_id,
-        )
-        self._session.add(row)
-        await self._session.flush()
-        return row
-
-    async def revoke_group_role(
-        self, organization_id: UUID, group_id: UUID, role_key: str
-    ) -> None:
-        await self._session.execute(
-            delete(GroupRoleAssignmentRow).where(
-                GroupRoleAssignmentRow.organization_id == organization_id,
-                GroupRoleAssignmentRow.group_id == group_id,
-                GroupRoleAssignmentRow.role_key == role_key,
-            )
-        )
-
-    async def revoke_member_role(
-        self, organization_id: UUID, membership_id: UUID, role_key: str
-    ) -> None:
-        await self._session.execute(
-            delete(MemberRoleAssignmentRow).where(
+        result = await self._session.execute(
+            select(MemberRoleAssignmentRow)
+            .where(
                 MemberRoleAssignmentRow.organization_id == organization_id,
                 MemberRoleAssignmentRow.membership_id == membership_id,
                 MemberRoleAssignmentRow.role_key == role_key,
             )
+            .with_for_update()
         )
+        row = result.scalar_one_or_none()
+        if row is not None:
+            if row.status == "active":
+                raise ValueError("role is already assigned to this member")
+            row.status = "active"
+            row.assigned_by_principal_id = assigned_by_principal_id
+            row.revoked_by_principal_id = None
+            row.revoked_at = None
+        else:
+            row = MemberRoleAssignmentRow(
+                id=uuid4(),
+                organization_id=organization_id,
+                membership_id=membership_id,
+                role_key=role_key,
+                assigned_by_principal_id=assigned_by_principal_id,
+                status="active",
+            )
+            self._session.add(row)
+        await self._session.flush()
+        return row
+
+    async def revoke_group_role(
+        self,
+        organization_id: UUID,
+        group_id: UUID,
+        role_key: str,
+        *,
+        revoked_by_principal_id: UUID | None = None,
+    ) -> GroupRoleAssignmentRow:
+        organization = await self._session.get(OrganizationRow, organization_id)
+        if organization is None or organization.status != "active":
+            raise LookupError("active organization not found")
+        await self._validate_actor(organization_id, revoked_by_principal_id)
+        result = await self._session.execute(
+            select(GroupRoleAssignmentRow)
+            .where(
+                GroupRoleAssignmentRow.organization_id == organization_id,
+                GroupRoleAssignmentRow.group_id == group_id,
+                GroupRoleAssignmentRow.role_key == role_key,
+                GroupRoleAssignmentRow.status == "active",
+            )
+            .with_for_update()
+        )
+        row = result.scalar_one_or_none()
+        if row is None:
+            raise LookupError("active group role assignment not found")
+        row.status = "revoked"
+        row.revoked_by_principal_id = revoked_by_principal_id
+        row.revoked_at = datetime.now(UTC)
+        await self._session.flush()
+        return row
+
+    async def revoke_member_role(
+        self,
+        organization_id: UUID,
+        membership_id: UUID,
+        role_key: str,
+        *,
+        revoked_by_principal_id: UUID | None = None,
+    ) -> MemberRoleAssignmentRow:
+        organization = await self._session.get(OrganizationRow, organization_id)
+        if organization is None or organization.status != "active":
+            raise LookupError("active organization not found")
+        await self._validate_actor(organization_id, revoked_by_principal_id)
+        result = await self._session.execute(
+            select(MemberRoleAssignmentRow)
+            .where(
+                MemberRoleAssignmentRow.organization_id == organization_id,
+                MemberRoleAssignmentRow.membership_id == membership_id,
+                MemberRoleAssignmentRow.role_key == role_key,
+                MemberRoleAssignmentRow.status == "active",
+            )
+            .with_for_update()
+        )
+        row = result.scalar_one_or_none()
+        if row is None:
+            raise LookupError("active member role assignment not found")
+        row.status = "revoked"
+        row.revoked_by_principal_id = revoked_by_principal_id
+        row.revoked_at = datetime.now(UTC)
+        await self._session.flush()
+        return row
 
     async def effective_permissions(
         self, organization_id: UUID, principal_id: UUID
@@ -251,6 +330,7 @@ class GroupAuthorizationRepository:
             .where(
                 GroupMembershipRow.organization_id == organization_id,
                 GroupMembershipRow.status == "active",
+                GroupRoleAssignmentRow.status == "active",
                 OrganizationMembershipRow.principal_id == principal_id,
                 OrganizationMembershipRow.status == "active",
             )
@@ -265,6 +345,7 @@ class GroupAuthorizationRepository:
             )
             .where(
                 MemberRoleAssignmentRow.organization_id == organization_id,
+                MemberRoleAssignmentRow.status == "active",
                 OrganizationMembershipRow.principal_id == principal_id,
                 OrganizationMembershipRow.status == "active",
             )
