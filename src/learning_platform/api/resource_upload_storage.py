@@ -76,6 +76,8 @@ def validate_resource_pdf_filename(filename: str | None) -> str:
         safe = sanitize_filename(filename)
     except InvalidPathError as exc:
         raise ResourceUploadValidationError("Invalid filename") from exc
+    if len(safe) > 512:
+        raise ResourceUploadValidationError("Filename exceeds 512 characters")
     if not safe.lower().endswith(".pdf"):
         raise ResourceUploadUnsupportedType("Only PDF files are accepted")
     return safe
