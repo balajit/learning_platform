@@ -46,7 +46,6 @@ AUTH_PROVIDER=
 AUTH_INTERACTIVE_ENABLED=true
 OIDC_ISSUER=https://accounts.google.com
 OIDC_DISCOVERY_URL=https://accounts.google.com/.well-known/openid-configuration
-OIDC_AUDIENCE=https://learning-platform.example.test/api
 OIDC_CLIENT_ID=<google-oauth-client-id>
 OIDC_CLIENT_SECRET=<secret-from-secret-manager>
 OIDC_REDIRECT_URI=https://learning-platform.example.test/auth/callback
