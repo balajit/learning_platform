@@ -6,6 +6,7 @@ Revises: lp021
 from __future__ import annotations
 
 from collections.abc import Sequence
+from uuid import uuid4
 
 import sqlalchemy as sa
 from alembic import op
@@ -95,14 +96,14 @@ def upgrade() -> None:
             groups.insert(),
             [
                 {
-                    "id": __import__("uuid").uuid4(),
+                    "id": uuid4(),
                     "organization_id": organization_id,
                     "slug": "admins",
                     "name": "Admins",
                     "system_key": "admins",
                 },
                 {
-                    "id": __import__("uuid").uuid4(),
+                    "id": uuid4(),
                     "organization_id": organization_id,
                     "slug": "instructors",
                     "name": "Instructors",

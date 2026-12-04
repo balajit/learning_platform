@@ -1,10 +1,10 @@
 """Tests for organization-local groups and group membership."""
 from __future__ import annotations
 
-from sqlalchemy import select
+import pytest
+from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
-import pytest
 
 from learning_platform.infrastructure.persistence.models.authorization_catalog import (
     PermissionRow,
@@ -33,7 +33,7 @@ from learning_platform.infrastructure.persistence.repositories.principal import 
 
 async def _create_schema(engine) -> None:
     async with engine.begin() as connection:
-        await connection.execute(__import__("sqlalchemy").text("PRAGMA foreign_keys=ON"))
+        await connection.execute(text("PRAGMA foreign_keys=ON"))
         for table in (
             PrincipalRow.__table__,
             ExternalIdentityRow.__table__,

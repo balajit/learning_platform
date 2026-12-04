@@ -7,6 +7,7 @@ from uuid import UUID, uuid4
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from learning_platform.infrastructure.persistence.models.group import GroupRow
 from learning_platform.infrastructure.persistence.models.organization import (
     OrganizationMembershipRow,
     OrganizationRow,
@@ -51,6 +52,23 @@ class OrganizationRepository(BaseRepository[OrganizationRow]):
             created_by_principal_id=created_by_principal_id,
         )
         self._session.add(row)
+        await self._session.flush()
+        self._session.add_all(
+            [
+                GroupRow(
+                    organization_id=row.id,
+                    slug="admins",
+                    name="Admins",
+                    system_key="admins",
+                ),
+                GroupRow(
+                    organization_id=row.id,
+                    slug="instructors",
+                    name="Instructors",
+                    system_key="instructors",
+                ),
+            ]
+        )
         await self._session.flush()
         return row
 

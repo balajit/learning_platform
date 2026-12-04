@@ -5,6 +5,7 @@ import pytest
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
+from learning_platform.infrastructure.persistence.models.group import GroupRow
 from learning_platform.infrastructure.persistence.models.organization import (
     OrganizationMembershipRow,
     OrganizationRow,
@@ -41,6 +42,14 @@ async def test_principal_can_belong_to_multiple_organizations() -> None:
             await session.commit()
             assert first.slug == "school-one"
             assert first.name == "School One"
+            default_groups = (
+                await session.execute(
+                    select(GroupRow).where(GroupRow.organization_id == first.id)
+                )
+            ).scalars().all()
+            assert {(group.slug, group.system_key) for group in default_groups} == {
+                ("admins", "admins"), ("instructors", "instructors")
+            }
             assert first_membership.organization_id != second_membership.organization_id
 
         async with factory() as session:
