@@ -162,7 +162,7 @@ def stage_resource_pdf(
         )
     except Exception:
         if staging_dir is not None:
-            shutil.rmtree(staging_dir, ignore_errors=True)
+            remove_resource_upload(staging_dir)
         raise
 
 

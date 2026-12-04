@@ -288,6 +288,7 @@ This section supersedes the earlier coverage-gap statement in §11 for the five 
 
 - `test_staging_directory_creation_failure_does_not_touch_sibling_paths` — **TESTED AND PASSED** at unit level. `tempfile.mkdtemp` raises before a staging directory is returned; the original `OSError` is preserved, the upload root contains only an unrelated sentinel, and no sibling path is removed.
 - `test_destination_write_failure_cleans_partial_staging_data` — **TESTED AND PASSED** at unit level. The destination file writes a partial prefix and then raises; `stage_resource_pdf` removes the staging directory, leaves the upload root empty, and propagates the write failure.
+- `test_destination_write_failure_preserves_original_when_cleanup_also_fails` — **TESTED AND PASSED** at unit level. The destination write raises `OSError("destination write failed")`, cleanup is attempted only for the generated staging directory and raises `OSError("cleanup unavailable")`, the original destination-write exception remains observable, the cleanup warning is logged, and an unrelated sibling remains unchanged.
 - `test_promotion_failure_leaves_database_without_committed_upload_state` — **TESTED AND PASSED** at API level. Promotion is forced to raise before `complete_source_upload`; an independent session observes no canonical document, receipt, Resource attachment, processing run, DocumentProcess, or ResourceRevision, and the upload root is empty.
 
 #### 15.2 Cleanup-helper failure behavior
@@ -321,11 +322,11 @@ Required B3-focused command:
 pytest -q tests/api/test_learning_resource_source_upload_api.py tests/unit/test_resource_upload_storage.py tests/unit/test_learning_resource_upload_cleanup.py
 ```
 
-Exit code `0`: `46 passed, 1 warning in 7.19s`.
+Exit code `0`: `46 passed, 1 warning in 7.19s` for the B3 API/storage/cleanup subset.
 
 Cleanup and storage targeted command:
 
-The expanded cleanup/storage/API command exited `0`: `46 passed, 1 warning in 7.19s`; this includes the cleanup-helper failure, confirmed-rollback-plus-cleanup-failure, symlink, size-metadata, and API promotion tests.
+The independent storage/cleanup command exited `0`: `32 passed, 1 warning in 0.63s`. The B3 API/storage/cleanup command above includes the cleanup-helper failure, confirmed-rollback-plus-cleanup-failure, symlink, size-metadata, and API promotion tests.
 
 Ruff across every changed Python file passed with exit code `0` and `All checks passed!`:
 
@@ -333,6 +334,6 @@ Ruff across every changed Python file passed with exit code `0` and `All checks 
 ruff check src/learning_platform/api/resource_upload_storage.py tests/api/test_learning_resource_source_upload_api.py tests/unit/test_resource_upload_storage.py tests/unit/test_learning_resource_upload_cleanup.py
 ```
 
-The complete focused Resource suite was rerun after remediation and exited `0`: `107 passed, 1 warning in 19.31s` using the repository's existing `tests/unit/test_learning_resource_authorized_reads.py` path (the alternate `test_resource_authorized_reads.py` filename in the task command does not exist). No migration or PostgreSQL-specific test was required by the changed transaction boundary. No commit or push was performed.
+The complete focused Resource suite was rerun after this staging-cleanup correction and exited `0`: `108 passed, 1 warning in 21.01s` using the repository's existing `tests/unit/test_learning_resource_authorized_reads.py` path (the alternate `test_resource_authorized_reads.py` filename in the task command does not exist). No migration or PostgreSQL-specific test was required by the unchanged persistence and transaction boundaries. No commit or push was performed.
 
 **REMEDIATION COMPLETE — READY FOR INDEPENDENT REVIEW.** The authorized cleanup defect is corrected and executable evidence passes. B3 is not qualified. Race-level symlink substitution/TOCTOU behavior and Windows filesystem, cleanup, path, and directory-fsync behavior remain explicitly OPEN/UNVERIFIED and are not resolved by this remediation.

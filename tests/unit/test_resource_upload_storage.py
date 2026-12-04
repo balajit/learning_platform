@@ -166,6 +166,47 @@ def test_destination_write_failure_cleans_partial_staging_data(tmp_path, monkeyp
     assert list(upload_root.iterdir()) == []
 
 
+def test_destination_write_failure_preserves_original_when_cleanup_also_fails(
+    tmp_path, monkeypatch, caplog
+):
+    upload_root = tmp_path / "uploads"
+    upload_root.mkdir()
+    unrelated = upload_root / "unrelated.txt"
+    unrelated.write_bytes(b"keep")
+    original_open = Path.open
+    cleanup_paths = []
+
+    def _open(path, mode="r", *args, **kwargs):
+        opened = original_open(path, mode, *args, **kwargs)
+        if path.name == "source.pdf" and mode == "xb":
+            return _PartialWriteFailure(opened)
+        return opened
+
+    def _fail_rmtree(path, **_kwargs):
+        cleanup_paths.append(path)
+        raise OSError("cleanup unavailable")
+
+    monkeypatch.setattr(Path, "open", _open)
+    monkeypatch.setattr(
+        "learning_platform.api.resource_upload_storage.shutil.rmtree", _fail_rmtree
+    )
+
+    with pytest.raises(OSError, match="destination write failed"):
+        stage_resource_pdf(
+            BytesIO(b"%PDF-1.7\nsource"),
+            upload_root=upload_root,
+            filename="source.pdf",
+            owner_sub="resource-owner",
+            max_bytes=1024,
+        )
+
+    assert len(cleanup_paths) == 1
+    assert cleanup_paths[0].parent == upload_root
+    assert cleanup_paths[0].name.startswith(".resource-source-stage-")
+    assert unrelated.read_bytes() == b"keep"
+    assert "Unable to remove an unreferenced Resource upload directory" in caplog.text
+
+
 @pytest.mark.parametrize("payload", [b"", b"not a PDF"])
 def test_staging_rejects_empty_and_invalid_pdf_signature(tmp_path, payload):
     with pytest.raises(ResourceUploadValidationError):
