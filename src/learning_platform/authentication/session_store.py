@@ -35,6 +35,7 @@ class AuthenticationSessionStore(Protocol):
         self, token_hash: str, now: datetime, idle_timeout_seconds: int,
     ) -> StoredSession | None: ...
     async def revoke_session(self, token_hash: str, now: datetime) -> None: ...
+    async def purge_expired_login_states(self, now: datetime) -> None: ...
     async def create_login_state(self, state_hash: str, expires_at: datetime) -> None: ...
     async def consume_login_state(self, state_hash: str, now: datetime) -> bool: ...
 
@@ -110,6 +111,13 @@ class SqlAlchemyAuthenticationSessionStore:
                     AuthenticationSessionRow.revoked_at.is_(None),
                 )
                 .values(revoked_at=now)
+            )
+            await session.commit()
+
+    async def purge_expired_login_states(self, now: datetime) -> None:
+        async with self._session_factory() as session:
+            await session.execute(
+                delete(OIDCLoginStateRow).where(OIDCLoginStateRow.expires_at <= now)
             )
             await session.commit()
 
