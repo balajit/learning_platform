@@ -127,9 +127,7 @@ class ResourceSnapshotPublicationService:
         elif run.status != "completed":
             raise ValueError(f"Cannot publish Resource run in state {run.status}")
 
-        published = await self._runs.publish_run(
-            document_id, processing_run_id, sync_book_markers=False
-        )
+        published = await self._runs.publish_run(document_id, processing_run_id)
         pointer: DocumentCurrentRunRow | None = await self._runs.find_current_pointer(
             document_id
         )
