@@ -22,6 +22,8 @@
 | ORG-12 | Medium | Membership revocation must not wait for auth-session expiry. | Query active membership on every request; inactive membership is excluded immediately. |
 | ORG-13 | Medium | Organization bootstrap could allow self-promotion if publicly exposed. | Provisioning entry point is trusted/internal only; no public organization-create endpoint. |
 | ORG-14 | Medium | Student/enrollment semantics could leak into generic authorization. | Explicitly excluded; no Student group/role/enrollment APIs. |
+| ORG-15 | High | Removing or deactivating the last active organization administrator can permanently lock out organization administration. | Guard membership deactivation and Admins-group membership removal; require administrator transfer before removing the final admin. |
+| ORG-16 | Medium | Group and direct-role assignment operations need retry-safe add/remove behavior. | Make PUT assignments idempotent and provide scoped DELETE operations; do not allow removal of the system administrator role from its group. |
 
 ## Design challenge notes
 
@@ -40,7 +42,8 @@
 2. Execute type/lint/unit tests and test negative authorization paths.
 3. Execute SQLite migration rehearsal and PostgreSQL migration round trip.
 4. Confirm migration preserves all legacy rows and does not populate organization IDs.
-5. Verify all API routes requiring organization access use permission dependencies.
+5. Verify all API routes requiring organization access use permission dependencies, including Learning Resource metadata and Course–Resource association routes.
+6. Verify the last-active-administrator guard and direct/group role revocation paths.
 6. Audit all callers of Course.owner_id, owner_sub, and new organization-scoped methods.
 7. Verify no host repository/schema changes, no Student concepts, and no Increment B lifecycle changes.
 

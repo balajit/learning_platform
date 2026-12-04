@@ -5,6 +5,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from learning_platform.api.authorization import require_permission
@@ -35,7 +36,7 @@ async def list_courses(
         rows = await CourseRepository(session).list_for_organization(
             authorization.organization_id
         )
-    except Exception as exc:
+    except SQLAlchemyError as exc:
         raise HTTPException(status_code=503, detail="Course authority is unavailable") from exc
     courses = [
         CourseResponse(id=row.id, title=row.title, description=row.description)

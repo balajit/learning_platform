@@ -11,6 +11,8 @@
 
 ---
 
+> **Supersession note (2026-12-04):** This historical roadmap is superseded for current execution by `organization-based-authorization-increment-a-plan.md` on `eat/learning_resource_design`. Current authorized scope is LP-owned organization-based Increment A only; no host repository changes, no production-data backfill, and no Increment B lifecycle implementation.
+
 ## 1. Purpose and delivery model
 
 This plan decomposes Phase 2 into independently reviewable stages. The objective is to make Learning Resources safely usable by authenticated platform users, connect resource-scoped source processing to canonical snapshot publication, and provide a controlled migration from document-centric routes.

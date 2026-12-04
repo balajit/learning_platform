@@ -67,6 +67,7 @@ def upgrade() -> None:
         sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
         sa.UniqueConstraint("slug", name="uq_lp_organization_slug"),
         sa.UniqueConstraint("id", "slug", name="uq_lp_organization_id_slug"),
+        sa.CheckConstraint("status IN ('active','inactive')", name="ck_lp_organization_status"),
     )
     op.create_table(
         "lp_organization_membership",
@@ -77,6 +78,7 @@ def upgrade() -> None:
         sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
         sa.UniqueConstraint("organization_id", "principal_id", name="uq_lp_org_membership_org_principal"),
         sa.UniqueConstraint("id", "organization_id", name="uq_lp_org_membership_id_org"),
+        sa.CheckConstraint("status IN ('active','inactive')", name="ck_lp_org_membership_status"),
     )
     op.create_index("ix_lp_org_membership_principal_status", "lp_organization_membership", ["principal_id", "status"])
 

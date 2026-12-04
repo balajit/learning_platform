@@ -27,9 +27,9 @@ Implement the approved organization ownership and authorization foundation witho
 ### Services and routes
 - Scope Course repository listing to organization.
 - Scope Learning Resource repository/service create, list, update and lookup operations to organization.
-- Scope Course–Resource association operations to organization and require both resource-attach and course-resource-management permissions at the API boundary.
+- Scope Course–Resource association operations to organization; expose add/list/update/remove endpoints with the required permission checks (add requires both resource-attach and course-resource-management).
 - Protect Course listing with `course.view`.
-- Add organization administration endpoints for membership, group, and role assignment.
+- Add Learning Resource metadata endpoints (create/list/read/update) and organization administration endpoints for membership, group, and role assignment; source upload/process/reprocess remains Increment B.
 - Do not create Student behavior, enrollment, or student-facing APIs.
 - Preserve Book-specific endpoints and behavior; only missing legacy document ownership is changed from allow to deny.
 

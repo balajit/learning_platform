@@ -7,6 +7,8 @@
 **Scope boundary:** Learning Resource and Course aggregation only. Book processing is a downstream integration and is deliberately excluded from this design.  
 **Related architecture:** `docs/chatgpt/designs/canonical-book-domain-and-assembly-architecture.md` (context only; not a dependency)
 
+> **Supersession note (2026-12-04):** This document records the Phase 1 domain baseline. Its earlier Phase 2 authorization/ownership gating is superseded by `docs/chatgpt/designs/organization-based-authorization-design.md` and the owner-approved Increment A plan. Organization ownership, canonical principal identity, role/group permissions, and no-backfill quarantine rules in the new design are authoritative. The Learning Resource → source document → CanonicalDocument → ResourceRevision lifecycle remains Increment B.
+
 ## 1. Purpose and domain definition
 
 A **LearningResource** is one independently identifiable educational material. A **Course** is the instructional context that may aggregate multiple Learning Resources. The Learning Resource domain must be useful and internally complete without Book creation, Book classification, Book readiness, or Book processing being available.

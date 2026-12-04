@@ -5,7 +5,7 @@ import uuid
 from datetime import datetime
 
 from sqlalchemy import (
-    DateTime, ForeignKey, ForeignKeyConstraint, Index, String, UniqueConstraint, func
+    CheckConstraint, DateTime, ForeignKey, ForeignKeyConstraint, Index, String, UniqueConstraint, func
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -38,6 +38,7 @@ class OrganizationRow(Base):
     __table_args__ = (
         UniqueConstraint("slug", name="uq_lp_organization_slug"),
         UniqueConstraint("id", "slug", name="uq_lp_organization_id_slug"),
+        CheckConstraint("status IN ('active','inactive')", name="ck_lp_organization_status"),
     )
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     slug: Mapped[str] = mapped_column(String(100), nullable=False)
@@ -52,6 +53,7 @@ class OrganizationMembershipRow(Base):
         UniqueConstraint("organization_id", "principal_id", name="uq_lp_org_membership_org_principal"),
         UniqueConstraint("id", "organization_id", name="uq_lp_org_membership_id_org"),
         Index("ix_lp_org_membership_principal_status", "principal_id", "status"),
+        CheckConstraint("status IN ('active','inactive')", name="ck_lp_org_membership_status"),
     )
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     organization_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("lp_organization.id", ondelete="CASCADE"), nullable=False)

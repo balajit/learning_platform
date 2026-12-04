@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from learning_platform.infrastructure.persistence.models.course import CourseRow
+from learning_platform.infrastructure.persistence.models.learning_resource import LearningResourceRow
 from learning_platform.infrastructure.persistence.models.learning_resource import CourseLearningResourceRow
 from learning_platform.infrastructure.persistence.repositories.base import BaseRepository
 from learning_platform.models.learning_resource import SourceRole
@@ -28,20 +29,19 @@ class CourseLearningResourceRepository(BaseRepository[CourseLearningResourceRow]
         course = await self._session.scalar(select(CourseRow).where(
             CourseRow.id == course_id, CourseRow.organization_id == organization_id
         ))
-        resource = await self._session.scalar(select(CourseLearningResourceRow).where(
+        existing = await self._session.scalar(select(CourseLearningResourceRow).where(
             CourseLearningResourceRow.course_id == course_id,
             CourseLearningResourceRow.learning_resource_id == resource_id,
         ))
         if course is None:
             raise LookupError("Course not found in organization")
-        from learning_platform.infrastructure.persistence.models.learning_resource import LearningResourceRow
         resource_row = await self._session.scalar(select(LearningResourceRow).where(
             LearningResourceRow.id == resource_id,
             LearningResourceRow.organization_id == organization_id,
         ))
         if resource_row is None:
             raise LookupError("Learning Resource not found in organization")
-        if resource is not None:
+        if existing is not None:
             raise ValueError("Learning Resource is already associated with this Course")
         row = CourseLearningResourceRow(
             course_id=course_id, learning_resource_id=resource_id,
@@ -65,7 +65,8 @@ class CourseLearningResourceRepository(BaseRepository[CourseLearningResourceRow]
     async def update(
         self, course_id: UUID, resource_id: UUID, organization_id: UUID, *,
         source_role: SourceRole | None = None, position: int | None = None,
-        notes: str | None = None, actor_sub: str, actor_principal_id: UUID,
+        position_set: bool = False, notes: str | None = None, notes_set: bool = False,
+        actor_sub: str, actor_principal_id: UUID,
     ) -> CourseLearningResourceRow:
         row = await self.find(course_id, resource_id, organization_id)
         if row is None:
@@ -74,9 +75,9 @@ class CourseLearningResourceRepository(BaseRepository[CourseLearningResourceRow]
             raise ValueError("position must be non-negative")
         if source_role is not None:
             row.source_role = source_role.value
-        if position is not None:
+        if position_set:
             row.position = position
-        if notes is not None:
+        if notes_set:
             row.notes = notes
         row.updated_by_sub = actor_sub
         row.updated_by_principal_id = actor_principal_id

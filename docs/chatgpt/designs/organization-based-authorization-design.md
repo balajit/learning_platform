@@ -130,7 +130,7 @@ Resource-parented source uploads; CanonicalDocument child relationship; Resource
 
 1. `lp_courses.owner_id` consumer inventory must be completed before removal. It is retained and non-authoritative here.
 2. Existing document `owner_sub` and `.owner_sub` markers are subject-only. Missing ownership is denied, but same-subject collisions across issuers remain a legacy limitation until the Increment B identity/resource linkage is implemented.
-3. Course and Learning Resource creation HTTP APIs are not added here; the current Course API is read-only. Provisioning and organization administration endpoints are included, while resource lifecycle API work remains Increment B.
+3. Course creation remains outside this increment; Course listing and Course–Resource association endpoints are organization-scoped. Learning Resource metadata create/list/read/update endpoints are included. Source upload, document processing/reprocessing, and revision publication remain Increment B.
 4. No database migration was applied to a live/development database during authoring. The migration script and rehearsal tests require execution in the repository environment.
 
 ## 13. Source inspection baseline

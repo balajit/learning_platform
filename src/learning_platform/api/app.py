@@ -239,7 +239,10 @@ def create_app(
 
     app.state.principal_resolver = principal_resolver
 
-    from learning_platform.api.routes import authentication, courses, documents, health
+    from learning_platform.api.routes import (
+        authentication, course_learning_resources, courses, documents, health,
+        learning_resources, organizations,
+    )
 
     app.include_router(health.router)
     if settings.auth_interactive_enabled:
@@ -253,6 +256,16 @@ def create_app(
         courses.router,
         prefix="/api/courses",
         tags=["courses"],
+    )
+    app.include_router(
+        course_learning_resources.router,
+        prefix="/api/courses",
+        tags=["course-learning-resources"],
+    )
+    app.include_router(
+        learning_resources.router,
+        prefix="/api/learning-resources",
+        tags=["learning-resources"],
     )
     app.include_router(
         organizations.router,

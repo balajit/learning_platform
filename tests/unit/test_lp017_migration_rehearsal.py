@@ -174,7 +174,7 @@ def _assert_legacy_graph(connection, ids):
     ) == [(ids["artifact"].hex, doc_owned.hex, run_hex, snap_hex)]
 
 
-def test_lp017_upgrade_downgrade_preserves_legacy_rows(tmp_path):
+def test_lp019_upgrade_downgrade_preserves_legacy_rows(tmp_path):
     database_url = f"sqlite+aiosqlite:///{tmp_path / 'lp017.db'}"
     sync_url = f"sqlite:///{tmp_path / 'lp017.db'}"
 
@@ -190,10 +190,24 @@ def test_lp017_upgrade_downgrade_preserves_legacy_rows(tmp_path):
         assert inspect(connection).has_table("lp_course_learning_resource")
         assert inspect(connection).has_table("lp_auth_session")
         assert inspect(connection).has_table("lp_oidc_login_state")
+        assert inspect(connection).has_table("lp_principal")
+        assert inspect(connection).has_table("lp_external_identity")
+        assert inspect(connection).has_table("lp_organization")
+        assert inspect(connection).has_table("lp_organization_membership")
+        assert inspect(connection).has_table("lp_organization_group")
+        assert inspect(connection).has_table("lp_authorization_role")
+        assert inspect(connection).has_table("lp_authorization_permission")
+        assert "organization_id" in {column["name"] for column in inspect(connection).get_columns("lp_courses")}
+        assert "organization_id" in {column["name"] for column in inspect(connection).get_columns("lp_learning_resource")}
+        assert connection.execute(text("SELECT count(*) FROM lp_authorization_role")).scalar() == 2
+        assert connection.execute(text("SELECT count(*) FROM lp_authorization_permission")).scalar() == 15
         _assert_legacy_graph(connection, ids)
         assert connection.execute(
             text("SELECT count(*) FROM lp_learning_resource")
         ).scalar() == 0
+        assert connection.execute(
+            text("SELECT count(*) FROM lp_courses WHERE organization_id IS NULL")
+        ).scalar() == 2
         assert connection.execute(
             text("SELECT count(*) FROM lp_courses WHERE subject IS NULL")
         ).scalar() == 2

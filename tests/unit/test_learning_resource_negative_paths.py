@@ -32,6 +32,7 @@ from learning_platform.infrastructure.persistence.repositories.course_learning_r
 from learning_platform.infrastructure.persistence.repositories.learning_resource import (
     LearningResourceRepository,
 )
+from learning_platform.authorization.service import AuthorizationContext
 from learning_platform.models.learning_resource import ResourceMetadataPatch, SourceRole
 from learning_platform.services.learning_resource_service import LearningResourceService
 
@@ -61,6 +62,14 @@ async def _seed_scope(session):
     session.add_all([principal, organization])
     await session.flush()
     return organization.id, principal.id
+
+
+def _authorization_context(organization_id, principal_id):
+    return AuthorizationContext(
+        organization_id=organization_id, principal_id=principal_id,
+        membership_id=uuid4(), role_keys=frozenset(),
+        permissions=frozenset({"learning_resource.create", "document.upload"}),
+    )
 
 
 async def _seed_document(session, owner_sub="owner1"):
@@ -298,8 +307,8 @@ async def test_record_published_snapshot_success_and_idempotent(tmp_path):
         organization_id, principal_id = await _seed_scope(session)
         service = LearningResourceService(session)
         document_id, run_id, snapshot_id = await _seed_published_graph(session)
-        resource = await service.create_resource(organization_id=organization_id, principal_id=principal_id, actor_sub="owner1", title="Physics")
-        await service.attach_document(resource.id, organization_id, document_id)
+        resource = await service.create_resource(context=_authorization_context(organization_id, principal_id), actor_sub="owner1", title="Physics")
+        await service.attach_document(_authorization_context(organization_id, principal_id), resource.id, document_id)
         first = await service.record_published_snapshot(
             resource.id, document_id, run_id, snapshot_id, "owner1"
         )
@@ -320,8 +329,8 @@ async def test_record_published_snapshot_mismatch_rejected(tmp_path):
         organization_id, principal_id = await _seed_scope(session)
         service = LearningResourceService(session)
         document_id, run_id, _snapshot_id = await _seed_published_graph(session)
-        resource = await service.create_resource(organization_id=organization_id, principal_id=principal_id, actor_sub="owner1", title="Physics")
-        await service.attach_document(resource.id, organization_id, document_id)
+        resource = await service.create_resource(context=_authorization_context(organization_id, principal_id), actor_sub="owner1", title="Physics")
+        await service.attach_document(_authorization_context(organization_id, principal_id), resource.id, document_id)
         with pytest.raises(ValueError, match="does not select"):
             await service.record_published_snapshot(
                 resource.id, document_id, run_id, uuid4(), "owner1"
@@ -356,4 +365,37 @@ async def test_metadata_update_creates_no_revision(tmp_path):
             )
         ).scalars().all()
         assert rows == []
+    await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_cross_organization_course_resource_association_rejected(tmp_path):
+    engine, factory = await _session_factory(tmp_path)
+    async with factory() as session:
+        organization_a, principal_a = await _seed_scope(session)
+        organization_b, principal_b = await _seed_scope(session)
+        course = CourseRow(
+            id=uuid4(), title="Course A", description="",
+            organization_id=organization_a,
+        )
+        session.add(course)
+        resources = LearningResourceRepository(session)
+        resource = await resources.create(
+            organization_id=organization_b,
+            created_by_principal_id=principal_b,
+            actor_sub="member-b",
+            title="Resource B",
+        )
+        await session.flush()
+        session.add(CourseLearningResourceRow(
+            course_id=course.id,
+            learning_resource_id=resource.id,
+            organization_id=organization_a,
+            source_role=SourceRole.OTHER.value,
+            created_by_sub="member-a",
+            created_by_principal_id=principal_a,
+        ))
+        with pytest.raises(IntegrityError):
+            await session.flush()
+        await session.rollback()
     await engine.dispose()

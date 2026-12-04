@@ -8,6 +8,8 @@
 
 ---
 
+> **Supersession note (2026-12-04):** The owner has since approved organization-based authorization and Increment A implementation on `eat/learning_resource_design`. For Course/Learning Resource ownership, membership, roles, permissions, Course–Resource association, and migration policy, use `docs/chatgpt/designs/organization-based-authorization-design.md`. Earlier owner-only/host-Course authorization assumptions in this historical design are not authoritative. The provider-neutral authentication core and the Increment B document-lifecycle constraints remain useful reference; no host repository changes are authorized.
+
 ## 1. Purpose
 
 Phase 1 established the independent Learning Resource domain and persistence foundation. Phase 2 makes that foundation safely usable by authenticated platform users and connects the Learning Resource lifecycle to the existing document-processing pipeline.
