@@ -371,11 +371,11 @@ The next step is not broad implementation. It is to resolve and approve the cros
 
 The playbook is recorded at `docs/chatgpt/implementation/engineering_delivery_playbook.md`. This first B0 run did not have per-subtask timers running before work began, so active effort cannot be reconstructed reliably. The aggregate wall-clock interval is captured from the conversation's recorded start and closeout timestamps.
 
-| Work item | Start (local, UTC-05:00) | End (local, UTC-05:00) | Active effort | Elapsed | Measurement |
-|---|---|---|---:|---:|---|
-| B0-00 — Read-only certification, source investigation, reconciliation, and evidence/playbook authoring | 09:06:00 | 09:09:50 | Not separately measured | 3.83 min | Wall-clock timestamps; active effort unavailable |
+| Work item | Estimate | Start (UTC) | End (UTC) | Active effort | Blocked/waiting | Rework | Elapsed | Result |
+|---|---|---|---|---:|---:|---:|---:|---|
+| B0-00 — Read-only certification, source investigation, reconciliation, and evidence/playbook authoring | Not captured before start | 2026-12-04T14:06:00Z | 2026-12-04T14:11:19Z | Unavailable | Not separately measured | Not separately measured | 5.32 min | Completed; certification NOT CERTIFIED |
 
-The investigation contained four logical work items (prior evidence/design review; LP source inspection; host source inspection; findings and documentation), but their individual boundaries were not timestamped. **No per-task durations are claimed for those subtasks.** The next work item must use the playbook template prospectively, with a pre-work estimate and task-specific start/end records.
+The investigation contained four logical work items (prior evidence/design review; LP source inspection; host source inspection; findings and documentation), but their individual boundaries were not timestamped. **No per-subtask durations are claimed.** Active effort, blocked/waiting time, and rework were not separately measured; the elapsed interval includes source inspection, tool calls, and documentation corrections. The next work item must use the playbook template prospectively, with a pre-work estimate and task-specific start/end records.
 
 ## 9. Playbook trial assessment
 
