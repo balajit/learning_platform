@@ -178,7 +178,6 @@ async def test_resource_cas_loser_creates_no_revision(session_factory):
         resource, first, first_snapshot, _ = await _seed_resource_candidate(
             session,
             document_id=document_id,
-            resource_id=resource_id,
             organization_id=organization_id,
             principal_id=principal_id,
             run_sequence=1,
@@ -228,12 +227,7 @@ async def test_resource_cas_loser_creates_no_revision(session_factory):
 async def test_revision_failure_rolls_back_run_publication_and_pointer(
     session_factory, monkeypatch
 ):
-    document_id, resource_id, organization_id, principal_id = (
-        uuid4(),
-        uuid4(),
-        uuid4(),
-        uuid4(),
-    )
+    document_id, organization_id, principal_id = uuid4(), uuid4(), uuid4()
     async with session_factory() as session:
         resource, run, snapshot, _ = await _seed_resource_candidate(
             session,
