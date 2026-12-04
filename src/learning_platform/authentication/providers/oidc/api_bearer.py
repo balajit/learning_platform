@@ -265,36 +265,49 @@ class OIDCJWTBearerProvider:
             keys = self._jwks.get("keys")
             if not isinstance(keys, list):
                 raise AuthenticationUnavailableError("OIDC JWKS response is malformed")
-            for item in keys:
-                if isinstance(item, dict) and item.get("kid") == kid:
-                    if item.get("use", "sig") != "sig":
-                        continue
-                    if item.get("alg") not in (None, algorithm):
-                        continue
-                    key_ops = item.get("key_ops")
-                    if isinstance(key_ops, list) and "verify" not in key_ops:
-                        continue
-                    try:
-                        return jwt.PyJWK.from_dict(item).key
-                    except (jwt.PyJWTError, ValueError, TypeError) as exc:
-                        raise AuthenticationUnavailableError("OIDC signing key is unusable") from exc
+            matching_keys = [
+                item for item in keys if isinstance(item, dict) and item.get("kid") == kid
+            ]
+            if len(matching_keys) > 1:
+                raise AuthenticationUnavailableError("OIDC JWKS contains duplicate key identifiers")
+            for item in matching_keys:
+                if item.get("use", "sig") != "sig" or item.get("alg") not in (None, algorithm):
+                    continue
+                key_ops = item.get("key_ops")
+                if key_ops is not None and (
+                    not isinstance(key_ops, list) or "verify" not in key_ops
+                ):
+                    continue
+                try:
+                    return jwt.PyJWK.from_dict(item).key
+                except (jwt.PyJWTError, ValueError, TypeError) as exc:
+                    raise AuthenticationUnavailableError("OIDC signing key is unusable") from exc
             if not refresh:
                 await self._refresh_metadata()
                 assert self._jwks is not None
                 refreshed_keys = self._jwks.get("keys")
                 if isinstance(refreshed_keys, list):
-                    for item in refreshed_keys:
-                        if (
-                            isinstance(item, dict)
-                            and item.get("kid") == kid
-                            and item.get("use", "sig") == "sig"
-                            and item.get("alg") in (None, algorithm)
-                            and ("key_ops" not in item or "verify" in item.get("key_ops", []))
+                    refreshed_matches = [
+                        item
+                        for item in refreshed_keys
+                        if isinstance(item, dict) and item.get("kid") == kid
+                    ]
+                    if len(refreshed_matches) > 1:
+                        raise AuthenticationUnavailableError(
+                            "OIDC JWKS contains duplicate key identifiers"
+                        )
+                    for item in refreshed_matches:
+                        key_ops = item.get("key_ops")
+                        if item.get("use", "sig") != "sig" or item.get("alg") not in (None, algorithm):
+                            continue
+                        if key_ops is not None and (
+                            not isinstance(key_ops, list) or "verify" not in key_ops
                         ):
-                            try:
-                                return jwt.PyJWK.from_dict(item).key
-                            except (jwt.PyJWTError, ValueError, TypeError) as exc:
-                                raise AuthenticationUnavailableError("OIDC signing key is unusable") from exc
+                            continue
+                        try:
+                            return jwt.PyJWK.from_dict(item).key
+                        except (jwt.PyJWTError, ValueError, TypeError) as exc:
+                            raise AuthenticationUnavailableError("OIDC signing key is unusable") from exc
             raise InvalidCredentialsError("Token signing key is unknown")
 
     async def _refresh_metadata(self) -> None:
