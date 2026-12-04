@@ -32,7 +32,10 @@ from learning_platform.infrastructure.persistence.models.processing_run import (
     DocumentProcessingRunArtifactRow,
     DocumentProcessingRunUnitRow,
 )
-from learning_platform.infrastructure.persistence.models.sequence import LessonRow, StudyPlanRow
+from learning_platform.infrastructure.persistence.models.sequence import (
+    LessonRow,
+    StudyPlanRow,
+)
 from learning_platform.infrastructure.persistence.repositories.learning_resource import (
     LearningResourceRepository,
 )
@@ -428,6 +431,7 @@ async def test_incomplete_resource_evidence_cannot_publish(session_factory):
         "missing_learning_unit",
         "missing_graph",
         "missing_archive",
+        "missing_plan_lesson",
         "incomplete_outcome",
     ],
 )
@@ -474,6 +478,13 @@ async def test_resource_publication_rejects_missing_persisted_evidence(
             await session.delete(graph)
         elif evidence_gap == "missing_archive":
             snapshot.source_archive_id = None
+        elif evidence_gap == "missing_plan_lesson":
+            lesson = await session.scalar(
+                select(LessonRow).where(
+                    LessonRow.study_plan_id == _plan.id
+                )
+            )
+            await session.delete(lesson)
         else:
             run.detail_json = {
                 **run.detail_json,
@@ -572,9 +583,6 @@ async def test_revision_failure_rolls_back_snapshot_artifact_and_publication(
         )
         await session.delete(artifact)
         await session.delete(snapshot)
-        await session.execute(
-            select(LessonRow).where(LessonRow.study_plan_id == plan.id)
-        )
         lessons = list(
             (
                 await session.scalars(
