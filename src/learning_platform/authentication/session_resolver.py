@@ -4,8 +4,6 @@ from __future__ import annotations
 import hashlib
 import hmac
 from datetime import UTC, datetime
-from typing import Protocol
-
 from starlette.requests import Request
 
 from learning_platform.authentication.exceptions import InvalidCredentialsError
@@ -73,9 +71,10 @@ class CompositePrincipalResolver:
         self._session_resolver = session_resolver
 
     async def __call__(self, request: Request) -> AuthenticatedPrincipal:
-        has_bearer = request.headers.get("authorization", "").lower().startswith("bearer ")
+        authorization = request.headers.get("authorization", "")
+        has_bearer = authorization.lower().startswith("bearer ")
         has_session = bool(request.cookies.get("lp_session"))
-        if has_bearer and has_session:
+        if authorization and has_session:
             raise InvalidCredentialsError("Multiple credential modes are not accepted together")
         if has_bearer and self._bearer_resolver is not None:
             return await self._bearer_resolver(request)
