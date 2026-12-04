@@ -485,3 +485,105 @@ def test_deep_capture_is_not_reachable_from_resource_runner_source():
 
     source = inspect.getsource(runner._run_pipeline_impl)
     assert "deep_capture" not in source
+
+
+def test_verified_copy_creation_failure_propagates_without_copy(monkeypatch):
+    def _fail_mkstemp(**_kwargs):
+        raise OSError("mkstemp failed")
+
+    monkeypatch.setattr(runner.tempfile, "mkstemp", _fail_mkstemp)
+    with pytest.raises(OSError, match="mkstemp failed"):
+        runner._create_verified_execution_copy("unused.pdf", "0" * 64)
+
+
+def test_verified_copy_source_read_failure_cleans_partial_copy(tmp_path, monkeypatch):
+    source = tmp_path / "source.pdf"
+    source.write_bytes(b"source")
+    created = {}
+
+    real_open = Path.open
+
+    class _BrokenReader:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def read(self, _size=-1):
+            raise OSError("source read failed")
+
+    def _open(path, *args, **kwargs):
+        if path == source:
+            return _BrokenReader()
+        return real_open(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", _open)
+    with pytest.raises(OSError, match="source read failed"):
+        runner._create_verified_execution_copy(
+            str(source), hashlib.sha256(b"source").hexdigest(),
+            private_copy_holder=created,
+        )
+    assert created["path"] is None
+
+
+def test_verified_copy_destination_write_failure_cleans_partial_copy(
+    tmp_path, monkeypatch
+):
+    source = tmp_path / "source.pdf"
+    source.write_bytes(b"source")
+    created = {}
+    real_fdopen = runner.os.fdopen
+
+    class _BrokenWriter:
+        def __init__(self, wrapped):
+            self.wrapped = wrapped
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc, tb):
+            self.wrapped.close()
+            return False
+
+        def write(self, _chunk):
+            raise OSError("destination write failed")
+
+    monkeypatch.setattr(
+        runner.os, "fdopen", lambda fd, mode: _BrokenWriter(real_fdopen(fd, mode))
+    )
+    with pytest.raises(OSError, match="destination write failed"):
+        runner._create_verified_execution_copy(
+            str(source), hashlib.sha256(b"source").hexdigest(),
+            private_copy_holder=created,
+        )
+    assert created["path"] is None
+
+
+def test_verified_copy_digest_failure_cleans_partial_copy(tmp_path, monkeypatch):
+    source = tmp_path / "source.pdf"
+    source.write_bytes(b"source")
+    created = {}
+
+    class _BrokenDigest:
+        def update(self, _chunk):
+            raise RuntimeError("digest update failed")
+
+    monkeypatch.setattr(runner.hashlib, "sha256", lambda: _BrokenDigest())
+    with pytest.raises(RuntimeError, match="digest update failed"):
+        runner._create_verified_execution_copy(
+            str(source), hashlib.sha256(b"source").hexdigest(),
+            private_copy_holder=created,
+        )
+    assert created["path"] is None
+
+
+def test_verified_copy_digest_mismatch_cleans_partial_copy(tmp_path):
+    source = tmp_path / "source.pdf"
+    source.write_bytes(b"actual source")
+    created = {}
+    with pytest.raises(ValueError, match="integrity verification failed"):
+        runner._create_verified_execution_copy(
+            str(source), "0" * 64, private_copy_holder=created
+        )
+    assert created["path"] is None
