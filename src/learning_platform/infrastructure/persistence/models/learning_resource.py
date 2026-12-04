@@ -116,6 +116,15 @@ class CourseLearningResourceRow(Base):
     __tablename__ = "lp_course_learning_resource"
     __table_args__ = (
         ForeignKeyConstraint(
+            ["course_id", "organization_id"], ["lp_courses.id", "lp_courses.organization_id"],
+            name="fk_lp_course_learning_resource_course_organization", ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["learning_resource_id", "organization_id"],
+            ["lp_learning_resource.id", "lp_learning_resource.organization_id"],
+            name="fk_lp_course_learning_resource_resource_organization", ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
             ["course_id"], ["lp_courses.id"],
             name="fk_lp_course_learning_resource_course", ondelete="CASCADE",
         ),
@@ -133,11 +142,17 @@ class CourseLearningResourceRow(Base):
             "position IS NULL OR position >= 0", name="ck_lp_course_learning_resource_position"
         ),
         Index("ix_lp_course_learning_resource_resource", "learning_resource_id"),
+        Index("ix_lp_course_learning_resource_organization", "organization_id"),
         Index("ix_lp_course_learning_resource_course_position", "course_id", "position"),
     )
 
     course_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
     learning_resource_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    organization_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
+    created_by_principal_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("lp_principal.id", name="fk_lp_course_learning_resource_created_by", ondelete="SET NULL"),
+        nullable=True,
+    )
     source_role: Mapped[str] = mapped_column(String(32), nullable=False)
     position: Mapped[int | None] = mapped_column(Integer, nullable=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -146,6 +161,10 @@ class CourseLearningResourceRow(Base):
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
     updated_by_sub: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    updated_by_principal_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("lp_principal.id", name="fk_lp_course_learning_resource_updated_by", ondelete="SET NULL"),
+        nullable=True,
+    )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
     )

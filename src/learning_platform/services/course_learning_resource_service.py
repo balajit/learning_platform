@@ -16,6 +16,9 @@ from learning_platform.infrastructure.persistence.repositories.learning_resource
     LearningResourceRepository,
 )
 from learning_platform.models.learning_resource import SourceRole
+from learning_platform.services.organization_authorization_service import (
+    OrganizationAuthorizationService,
+)
 
 
 class CourseLearningResourceService:
@@ -25,19 +28,64 @@ class CourseLearningResourceService:
         self._courses = CourseRepository(session)
         self._resources = LearningResourceRepository(session)
         self._associations = CourseLearningResourceRepository(session)
+        self._authorization = OrganizationAuthorizationService(session)
 
     async def add_resource_to_course(
-        self, *, course_id: UUID, resource_id: UUID, source_role: SourceRole,
-        position: int | None, notes: str | None, actor_sub: str,
+        self, *, organization_id: UUID, course_id: UUID, resource_id: UUID,
+        source_role: SourceRole, position: int | None, notes: str | None,
+        issuer: str, subject_identity: str,
     ) -> CourseLearningResourceRow:
-        if await self._courses.find_by_id(course_id) is None:
+        principal_id = await self._authorization.require_permission(
+            issuer=issuer, subject=subject_identity, organization_id=organization_id,
+            permission="learning_resource.attach_to_course",
+        )
+        second_principal_id = await self._authorization.require_permission(
+            issuer=issuer, subject=subject_identity, organization_id=organization_id,
+            permission="course.manage_resources",
+        )
+        if principal_id != second_principal_id:
+            raise PermissionError("organization permission denied")
+        if await self._courses.find_by_id_for_organization(course_id, organization_id) is None:
             raise LookupError("Course not found")
-        resource = await self._resources.find_by_id(resource_id)
+        resource = await self._resources.find_by_id_for_organization(resource_id, organization_id)
         if resource is None:
             raise LookupError("Learning Resource not found")
-        return await self._associations.add(
-            course_id, resource_id, source_role, position, notes, actor_sub
+        return await self._associations.add_for_organization(
+            course_id, resource_id, organization_id, source_role, position, notes,
+            subject_identity, principal_id,
         )
 
-    async def remove_resource_from_course(self, course_id: UUID, resource_id: UUID) -> bool:
-        return await self._associations.remove(course_id, resource_id)
+    async def remove_resource_from_course(
+        self, *, organization_id: UUID, course_id: UUID, resource_id: UUID,
+        issuer: str, subject_identity: str,
+    ) -> bool:
+        await self._authorization.require_permission(
+            issuer=issuer, subject=subject_identity, organization_id=organization_id,
+            permission="course.manage_resources",
+        )
+        if await self._courses.find_by_id_for_organization(course_id, organization_id) is None:
+            raise LookupError("Course not found")
+        if await self._resources.find_by_id_for_organization(resource_id, organization_id) is None:
+            raise LookupError("Learning Resource not found")
+        return await self._associations.remove_for_organization(
+            course_id, resource_id, organization_id
+        )
+
+    async def update_resource_association(
+        self, *, organization_id: UUID, course_id: UUID, resource_id: UUID,
+        issuer: str, subject_identity: str, source_role: SourceRole | None = None,
+        position: int | None = None, notes: str | None = None,
+    ) -> CourseLearningResourceRow:
+        principal_id = await self._authorization.require_permission(
+            issuer=issuer, subject=subject_identity, organization_id=organization_id,
+            permission="course.manage_resources",
+        )
+        if await self._courses.find_by_id_for_organization(course_id, organization_id) is None:
+            raise LookupError("Course not found")
+        if await self._resources.find_by_id_for_organization(resource_id, organization_id) is None:
+            raise LookupError("Learning Resource not found")
+        return await self._associations.update_for_organization(
+            course_id, resource_id, organization_id, source_role=source_role,
+            position=position, notes=notes, actor_sub=subject_identity,
+            actor_principal_id=principal_id,
+        )
