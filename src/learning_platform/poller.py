@@ -313,12 +313,14 @@ class FilePoller:
             ResourceProcessingContractValidator,
         )
 
-        await ResourceProcessingContractValidator(session).validate(
+        contract = ResourceProcessingContractValidator(session)
+        await contract.validate(
             resource=resource,
             process=row,
             run=run,
             organization_id=organization_id,
         )
+        await contract.validate_terminal_outcome(resource=resource, run=run)
 
         if run.status in {"queued", "running"}:
             return False
@@ -573,12 +575,14 @@ class FilePoller:
                 )
                 if resource is None:
                     raise ValueError("Resource completion binding is unavailable")
-                await ResourceProcessingContractValidator(session).validate(
+                contract = ResourceProcessingContractValidator(session)
+                await contract.validate(
                     resource=resource,
                     process=proc,
                     run=run,
                     organization_id=organization_id,
                 )
+                await contract.validate_terminal_outcome(resource=resource, run=run)
             elif has_typed_resource_identity:
                 raise ValueError(
                     "Resource DocumentProcess cannot complete through the Book path"
