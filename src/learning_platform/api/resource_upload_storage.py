@@ -22,6 +22,10 @@ class ResourceUploadValidationError(ValueError):
     """The upload does not satisfy the Resource source contract."""
 
 
+class ResourceUploadUnsupportedType(ResourceUploadValidationError):
+    """The declared media type or filename extension is not PDF."""
+
+
 class ResourceUploadTooLargeError(ResourceUploadValidationError):
     """The actual streamed byte count exceeds the configured limit."""
 
@@ -64,7 +68,7 @@ def validate_resource_pdf_filename(filename: str | None) -> str:
     """Validate a client filename without accepting POSIX or Windows paths."""
     if not filename:
         raise ResourceUploadValidationError("No filename provided")
-    if "/" in filename or "\\\\" in filename:
+    if "/" in filename or "\\" in filename:
         raise ResourceUploadValidationError("Filename must not include path components")
     if any(ord(character) < 0x20 or ord(character) == 0x7F for character in filename):
         raise ResourceUploadValidationError("Filename contains control characters")
@@ -73,7 +77,7 @@ def validate_resource_pdf_filename(filename: str | None) -> str:
     except InvalidPathError as exc:
         raise ResourceUploadValidationError("Invalid filename") from exc
     if not safe.lower().endswith(".pdf"):
-        raise ResourceUploadValidationError("Only PDF files are accepted")
+        raise ResourceUploadUnsupportedType("Only PDF files are accepted")
     return safe
 
 
@@ -81,7 +85,7 @@ def normalize_pdf_media_type(value: str | None) -> str:
     """Validate the declared media type and return the canonical stored type."""
     media_type = (value or "").split(";", 1)[0].strip().lower()
     if media_type not in {"application/pdf", "application/octet-stream"}:
-        raise ResourceUploadValidationError("Only PDF media types are accepted")
+        raise ResourceUploadUnsupportedType("Only PDF media types are accepted")
     return "application/pdf"
 
 
