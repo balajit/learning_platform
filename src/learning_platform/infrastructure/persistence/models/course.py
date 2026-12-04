@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, Index, Integer, String, UniqueConstraint, func
+from sqlalchemy import DateTime, ForeignKey, Index, String, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from learning_platform.infrastructure.persistence.models.base import Base
@@ -28,7 +28,6 @@ class CourseRow(Base):
     subject: Mapped[str | None] = mapped_column(String(128), nullable=True)
     level: Mapped[str | None] = mapped_column(String(64), nullable=True)
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="COMING_SOON")
-    owner_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     organization_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("lp_organization.id", name="fk_lp_courses_organization", ondelete="RESTRICT"), nullable=True
     )

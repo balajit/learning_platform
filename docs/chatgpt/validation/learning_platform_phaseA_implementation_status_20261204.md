@@ -30,7 +30,7 @@ Relevant implementation: `OrganizationAuthorizationService`, `GroupAuthorization
 - Successful Course and Learning Resource mutations now commit in the route transaction boundary. The session dependency itself does not auto-commit.
 - Removed unscoped Learning Resource lifecycle wrappers from the application service; the document attachment/revision persistence operations remain internal repository compatibility operations for the deferred lifecycle work.
 
-**Course owner field audit:** The inspected Course, Learning Resource, document, Book, service, repository, and API paths show no application-level read/write use of `CourseRow.owner_id`; it remains in the ORM and legacy migration fixture as historical data. It is not an authorization predicate. The audit is bounded to the inspected application paths and is not a proof that no external consumer depends on the column. Do not remove it until that compatibility question is explicitly closed.
+**Course owner field disposition:** The owner decided to remove `lp_courses.owner_id`. The application consumer audit found no read/write use in Course, Learning Resource, document, Book, service, repository, or API paths. The field was not an authorization predicate. Migration `lp029` removes it from the current schema; no replacement creator field is introduced. The historical `lp001` migration remains unchanged to preserve migration history.
 
 ### A6 — Course–Resource association integrity
 
@@ -117,8 +117,8 @@ The SQLite migration rehearsal is not a substitute for PostgreSQL migration vali
 ## 4. Remaining gates before Phase A certification
 
 1. **Luna execution:** **PASSED** — the focused Ruff command and focused pytest command passed against current HEAD; the migration rehearsal passed within the documented SQLite scope.
-2. **PostgreSQL migration evidence:** Upgrade/downgrade/re-upgrade and legacy-row preservation for `lp027/lp028` remain unverified in PostgreSQL.
-3. **Course owner compatibility decision:** The inspected application paths do not consume `CourseRow.owner_id`, but external/operational compatibility has not been proven absent. Keep the column non-authoritative until the owner approves removal or explicitly retains it as legacy compatibility data.
+2. **PostgreSQL migration evidence:** Upgrade/downgrade/re-upgrade and legacy-row preservation for `lp027/lp028`, now combined with `lp029` Course `owner_id` removal, remain unverified in PostgreSQL. Downgrading `lp029` restores a nullable `owner_id` column but cannot restore values dropped during upgrade.
+3. **Course owner compatibility decision:** **RESOLVED — OWNER DECISION.** Remove `lp_courses.owner_id`; organization ownership is represented exclusively by `organization_id`, and authorization remains role/permission based. No creator replacement field is added.
 4. **Broader integrated acceptance:** **PASSED within the executed focused scope** — authorization-store outage, current-state authorization behavior, multi-organization isolation, Course/Resource API behavior, association transaction behavior, and legacy document authorization regressions are covered by the `102 passed` focused report. PostgreSQL migration evidence remains separately outstanding under gate 2.
 5. **No Phase B work:** Resource-parented source upload, processing/reprocessing orchestration, publication, and ResourceRevision writes remain out of scope. Revision read APIs are authorization-protected and do not implement publication.
 

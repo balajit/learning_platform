@@ -1,4 +1,4 @@
-"""SQLite migration rehearsal through lp028 (Phase 1 and auth sessions).
+"""SQLite migration rehearsal through lp029 (Phase 1 and auth sessions).
 
 Runs the real Alembic chain on a disposable SQLite file: upgrade to the
 parent revision, seed legacy rows, upgrade through lp023, downgrade, and
@@ -178,10 +178,10 @@ def _assert_legacy_graph(connection, ids):
     doc_owned, doc_legacy = ids["documents"]
     assert _row_tuples(
         connection,
-        "SELECT id, title, owner_id FROM lp_courses ORDER BY title",
+        "SELECT id, title FROM lp_courses ORDER BY title",
     ) == [
-        (course_owned.hex, "Mechanics", 42),
-        (course_orphan.hex, "Orphan", None),
+        (course_owned.hex, "Mechanics"),
+        (course_orphan.hex, "Orphan"),
     ]
     assert _row_tuples(
         connection,
@@ -271,9 +271,9 @@ def _assert_legacy_resource_association(connection, ids):
 
 
 
-def test_lp028_upgrade_downgrade_preserves_legacy_rows(tmp_path):
-    database_url = f"sqlite+aiosqlite:///{tmp_path / 'lp028.db'}"
-    sync_url = f"sqlite:///{tmp_path / 'lp028.db'}"
+def test_lp029_upgrade_downgrade_reupgrade_removes_course_owner_id(tmp_path):
+    database_url = f"sqlite+aiosqlite:///{tmp_path / 'lp029.db'}"
+    sync_url = f"sqlite:///{tmp_path / 'lp029.db'}"
 
     engine = create_engine(sync_url)
     _create_host_stubs(engine)
@@ -294,7 +294,9 @@ def test_lp028_upgrade_downgrade_preserves_legacy_rows(tmp_path):
         assert inspect(connection).has_table("lp_organization")
         assert inspect(connection).has_table("lp_organization_membership")
         assert "updated_by_principal_id" in {column["name"] for column in inspect(connection).get_columns("lp_organization")}
-        assert "organization_id" in {column["name"] for column in inspect(connection).get_columns("lp_courses")}
+        course_columns = {column["name"] for column in inspect(connection).get_columns("lp_courses")}
+        assert "organization_id" in course_columns
+        assert "owner_id" not in course_columns
         assert "organization_id" in {column["name"] for column in inspect(connection).get_columns("lp_learning_resource")}
         assert "created_by_principal_id" in {column["name"] for column in inspect(connection).get_columns("lp_learning_resource")}
         association_columns = {column["name"] for column in inspect(connection).get_columns("lp_course_learning_resource")}
@@ -323,7 +325,7 @@ def test_lp028_upgrade_downgrade_preserves_legacy_rows(tmp_path):
         ).scalar() == 0
         assert connection.execute(
             text("SELECT version_num FROM alembic_version_lp")
-        ).scalar() == "lp028"
+        ).scalar() == "lp029"
 
     _run("downgrade", "lp013", database_url=database_url)
     with engine.connect() as connection:
@@ -344,6 +346,9 @@ def test_lp028_upgrade_downgrade_preserves_legacy_rows(tmp_path):
         assert not inspect(connection).has_table("lp_group_role_assignment")
         assert not inspect(connection).has_table("lp_member_role_assignment")
         _assert_legacy_graph(connection, ids)
+        course_columns = {column["name"] for column in inspect(connection).get_columns("lp_courses")}
+        assert "owner_id" in course_columns
+        assert connection.execute(text("SELECT count(*) FROM lp_courses WHERE owner_id IS NOT NULL")).scalar() == 0
         assert connection.execute(
             text("SELECT version_num FROM alembic_version_lp")
         ).scalar() == "lp013"
@@ -358,10 +363,11 @@ def test_lp028_upgrade_downgrade_preserves_legacy_rows(tmp_path):
         assert inspect(connection).has_table("lp_organization")
         assert inspect(connection).has_table("lp_organization_membership")
         _assert_legacy_graph(connection, ids)
+        assert "owner_id" not in {column["name"] for column in inspect(connection).get_columns("lp_courses")}
         _assert_seeded_authorization_catalog(connection)
         assert connection.execute(
             text("SELECT version_num FROM alembic_version_lp")
-        ).scalar() == "lp028"
+        ).scalar() == "lp029"
         assert connection.execute(text("SELECT count(*) FROM lp_courses")).scalar() == 2
 
     assert ids["courses"][0] != ids["courses"][1]

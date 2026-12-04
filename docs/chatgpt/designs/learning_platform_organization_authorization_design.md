@@ -107,7 +107,7 @@ A request must fail closed for unknown principal mapping, inactive/missing membe
 
 The existing LP Course entity and UUID remain authoritative. Add organization scope; do not introduce a competing Course model. New Courses are created within an authorized organization and require `course.create`. Reads require `course.view`; updates require `course.update`; Course–Resource association management requires `course.manage_resources`.
 
-The existing nullable integer `Course.owner_id` is not canonical LP identity and must not be used for authorization. Retain it only if the completed consumer audit establishes a necessary transitional compatibility use; otherwise remove it in the Phase A migration. In either case it is non-authoritative and must not be populated from a host user ID.
+The former nullable integer `Course.owner_id` represented the user who created the Course; it is not canonical LP identity and has no authorization role. The consumer audit found no application-level dependency, and the owner has decided to remove the column. Course ownership is represented exclusively by `organization_id`; access is controlled by persisted organization membership, roles, and permissions. No replacement creator field is introduced as part of this change.
 
 ### 5.2 Learning Resource
 
@@ -129,9 +129,9 @@ Both Course and Learning Resource must belong to the same organization. Enforce 
 
 Phase A performs no production-data ownership inference, automatic organization backfill, or legacy-record conversion. Existing Course and Learning Resource rows without a proven organization remain unscoped/quarantined and are excluded from organization-scoped lists, reads, updates, associations, and exports.
 
-Prefer nullable `organization_id` during the additive migration to preserve ambiguous legacy rows, with service/repository invariants requiring non-null organization for all new writes. If an explicit scope-state column is introduced, its allowed transitions and constraints must be documented and tested; NULL organization remains non-authoritative. Do not set organization from `owner_sub`, `owner_id`, creator, or associated Course.
+Prefer nullable `organization_id` during the additive migration to preserve ambiguous legacy rows, with service/repository invariants requiring non-null organization for all new writes. If an explicit scope-state column is introduced, its allowed transitions and constraints must be documented and tested; NULL organization remains non-authoritative. Do not set organization from `owner_sub`, the now-removed historical `owner_id`, creator, or associated Course.
 
-Audit every consumer before removing or repurposing `Course.owner_id`, `LearningResource.owner_sub`, subject-only actor columns, or document ownership markers. Phase A must not redesign the document pipeline or convert document rows to Resource-parented storage. Existing document-centric Book behavior must remain unchanged except for narrowly required fail-closed access corrections.
+The `Course.owner_id` consumer audit is complete and its removal is implemented by the forward `lp029` migration. Do not infer organization scope from that historical field. Continue to treat `LearningResource.owner_sub`, subject-only actor columns, and document ownership markers according to their separate compatibility contracts. Phase A must not redesign the document pipeline or convert document rows to Resource-parented storage. Existing document-centric Book behavior must remain unchanged except for narrowly required fail-closed access corrections.
 
 Migration must follow the existing LP Alembic chain after `lp018`, preserve legacy rows, seed the stable role/permission catalog idempotently, and support upgrade/downgrade rehearsal. The migration-chain test must validate the current head rather than stale `lp017`.
 
