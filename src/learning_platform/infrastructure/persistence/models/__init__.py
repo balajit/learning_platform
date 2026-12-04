@@ -19,6 +19,11 @@ from learning_platform.infrastructure.persistence.models.authentication import (
     AuthenticationSessionRow,
     OIDCLoginStateRow,
 )
+from learning_platform.infrastructure.persistence.models.authorization_catalog import (
+    PermissionRow,
+    RolePermissionRow,
+    RoleRow,
+)
 from learning_platform.infrastructure.persistence.models.base import Base
 from learning_platform.infrastructure.persistence.models.book import (
     BookRow,
@@ -53,6 +58,12 @@ from learning_platform.infrastructure.persistence.models.document_units import (
     DocumentUnitRow,
     UnitStageStatusRow,
 )
+from learning_platform.infrastructure.persistence.models.group import (
+    GroupMembershipRow,
+    GroupRoleAssignmentRow,
+    GroupRow,
+    MemberRoleAssignmentRow,
+)
 from learning_platform.infrastructure.persistence.models.knowledge_graph import (
     GraphEdgeRow,
     GraphNodeRow,
@@ -65,25 +76,14 @@ from learning_platform.infrastructure.persistence.models.learning_resource impor
     ResourceSourceUploadRow,
 )
 from learning_platform.infrastructure.persistence.models.learning_unit import LearningUnitRow
-from learning_platform.infrastructure.persistence.models.pipeline_log import PipelineLogRow
-from learning_platform.infrastructure.persistence.models.principal import (
-    ExternalIdentityRow,
-    PrincipalRow,
-)
 from learning_platform.infrastructure.persistence.models.organization import (
     OrganizationMembershipRow,
     OrganizationRow,
 )
-from learning_platform.infrastructure.persistence.models.authorization_catalog import (
-    PermissionRow,
-    RolePermissionRow,
-    RoleRow,
-)
-from learning_platform.infrastructure.persistence.models.group import (
-    GroupMembershipRow,
-    GroupRoleAssignmentRow,
-    MemberRoleAssignmentRow,
-    GroupRow,
+from learning_platform.infrastructure.persistence.models.pipeline_log import PipelineLogRow
+from learning_platform.infrastructure.persistence.models.principal import (
+    ExternalIdentityRow,
+    PrincipalRow,
 )
 from learning_platform.infrastructure.persistence.models.processing_run import (
     CanonicalSourceSnapshotRow,

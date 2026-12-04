@@ -23,7 +23,7 @@ class ResourceUploadValidationError(ValueError):
     """The upload does not satisfy the Resource source contract."""
 
 
-class ResourceUploadUnsupportedType(ResourceUploadValidationError):
+class ResourceUploadUnsupportedTypeError(ResourceUploadValidationError):
     """The declared media type or filename extension is not PDF."""
 
 
@@ -80,7 +80,7 @@ def validate_resource_pdf_filename(filename: str | None) -> str:
     if len(safe) > 512:
         raise ResourceUploadValidationError("Filename exceeds 512 characters")
     if not safe.lower().endswith(".pdf"):
-        raise ResourceUploadUnsupportedType("Only PDF files are accepted")
+        raise ResourceUploadUnsupportedTypeError("Only PDF files are accepted")
     return safe
 
 
@@ -88,7 +88,7 @@ def normalize_pdf_media_type(value: str | None) -> str:
     """Validate the declared media type and return the canonical stored type."""
     media_type = (value or "").split(";", 1)[0].strip().lower()
     if media_type not in {"application/pdf", "application/octet-stream"}:
-        raise ResourceUploadUnsupportedType("Only PDF media types are accepted")
+        raise ResourceUploadUnsupportedTypeError("Only PDF media types are accepted")
     return "application/pdf"
 
 

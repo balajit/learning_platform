@@ -25,7 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from learning_platform.api.deps import get_session, get_settings_dependency
 from learning_platform.api.resource_upload_storage import (
     ResourceUploadTooLargeError,
-    ResourceUploadUnsupportedType,
+    ResourceUploadUnsupportedTypeError,
     ResourceUploadValidationError,
     idempotency_key_sha256,
     normalize_idempotency_key,
@@ -166,7 +166,7 @@ async def upload_learning_resource_source(
             key = normalize_idempotency_key(idempotency_key)
             safe_filename = validate_resource_pdf_filename(file.filename)
             media_type = normalize_pdf_media_type(file.content_type)
-        except ResourceUploadUnsupportedType as exc:
+        except ResourceUploadUnsupportedTypeError as exc:
             raise HTTPException(status_code=415, detail=str(exc)) from exc
         except ResourceUploadValidationError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -275,7 +275,7 @@ async def upload_learning_resource_source(
             preserve_final_dir = final_dir is not None
             raise
         raise HTTPException(status_code=413, detail=str(exc)) from exc
-    except ResourceUploadUnsupportedType as exc:
+    except ResourceUploadUnsupportedTypeError as exc:
         try:
             await session.rollback()
         except Exception:

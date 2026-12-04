@@ -11,7 +11,7 @@ import pytest
 from learning_platform.api.resource_upload_storage import (
     ResourceUploadStorageError,
     ResourceUploadTooLargeError,
-    ResourceUploadUnsupportedType,
+    ResourceUploadUnsupportedTypeError,
     ResourceUploadValidationError,
     idempotency_key_sha256,
     normalize_idempotency_key,
@@ -40,7 +40,7 @@ def test_pdf_filename_rejects_paths_and_control_characters(filename):
 
 
 def test_pdf_filename_requires_pdf_extension():
-    with pytest.raises(ResourceUploadUnsupportedType):
+    with pytest.raises(ResourceUploadUnsupportedTypeError):
         validate_resource_pdf_filename("source.txt")
     assert validate_resource_pdf_filename("  SOURCE.PDF  ") == "SOURCE.PDF"
 
@@ -66,7 +66,7 @@ def test_idempotency_key_is_trimmed_and_only_digest_is_persisted():
 def test_media_type_is_canonicalized_and_restricted():
     assert normalize_pdf_media_type("application/pdf; charset=binary") == "application/pdf"
     assert normalize_pdf_media_type("application/octet-stream") == "application/pdf"
-    with pytest.raises(ResourceUploadUnsupportedType):
+    with pytest.raises(ResourceUploadUnsupportedTypeError):
         normalize_pdf_media_type("text/plain")
 
 

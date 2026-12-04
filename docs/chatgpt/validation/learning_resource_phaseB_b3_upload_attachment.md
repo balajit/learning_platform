@@ -1,6 +1,6 @@
 # B3 Resource Source Upload and Attachment — Validation Record
 
-**Status:** VALIDATION PENDING — implementation is committed, not yet qualified.  
+**Status:** QUALIFICATION READY FOR INDEPENDENT REVIEW — authorized Ruff and test-contract corrections validated successfully; no qualification claim is made.
 **Repository:** `balajit/learning_platform` only  
 **Branch:** `feat/learning_resource_design`  
 **Implementation commit:** `8fef14a3eb2e68782447b8d3a94e60273dfb64aa`  
@@ -165,7 +165,51 @@ If the database guard or setup rejects the command, report that as blocked; do n
 
 ## 10. Validation provenance
 
-**No Ruff, pytest, migration, or PostgreSQL concurrency command has been executed by ChatGPT for this B3 implementation.** This record remains pending until Luna reports exact-checkout results and ChatGPT independently reviews the evidence and source diffs.
+Validation was executed by Luna at branch HEAD `70a7a3ad236b1c68726f3a146ec0d519cf677f59`, which includes implementation commit `8fef14a3eb2e68782447b8d3a94e60273dfb64aa`. The working tree was clean before validation. No production migration was run; all PostgreSQL databases used below were disposable and removed after use.
+
+### 10.1 Exact commands and results
+
+Production Ruff command:
+
+```bash
+ruff check src/learning_platform/api/routes/learning_resources.py src/learning_platform/api/resource_upload_storage.py src/learning_platform/services/learning_resource_service.py src/learning_platform/infrastructure/persistence/repositories/learning_resource.py src/learning_platform/infrastructure/persistence/models/learning_resource.py src/learning_platform/infrastructure/persistence/models/__init__.py alembic.lp/versions/lp031_resource_source_upload_receipt.py
+```
+
+Exit code `1`. Violations: `N818` for the existing `ResourceUploadUnsupportedType` exception name and `I001` in the existing model re-export import block. No warnings were emitted.
+
+Changed-test Ruff command:
+
+```bash
+ruff check tests/api/test_learning_resource_source_upload_api.py tests/unit/test_resource_upload_storage.py tests/unit/test_learning_resource_upload_cleanup.py tests/server/test_learning_resource_source_upload_concurrency.py
+```
+
+Exit code `0`: all checks passed, no warnings.
+
+Complete focused Resource command:
+
+```bash
+pytest -q tests/api/test_learning_resource_source_upload_api.py tests/unit/test_resource_upload_storage.py tests/unit/test_learning_resource_upload_cleanup.py tests/unit/test_learning_resource_negative_paths.py tests/unit/test_resource_processing_acceptance.py tests/unit/test_resource_snapshot_publication.py tests/unit/test_learning_resource_persistence.py tests/unit/test_learning_resource_authorized_reads.py tests/unit/test_document_persister_append_only.py tests/unit/test_processing_run_repository.py tests/unit/test_document_ownership_authorization.py
+```
+
+Exit code `1`: `94 passed, 3 failed, 1 warning in 20.42s`. The failures were `test_first_upload_and_exact_replay_return_the_same_durable_receipt` (SQLite UUID compared with a JSON string), `test_current_permission_is_rechecked_on_receipt_replay` (test writes invalid assignment status `inactive`; the model permits `active`/`revoked`), and the existing B2 `test_accepted_resource_job_survives_later_permission_revocation` (expected `ValueError` was not raised). The existing FastMCP import fallback warning was emitted. The B3 storage tests otherwise passed when isolated: `34 passed, 2 failed, 1 warning in 5.99s`, with the same two API test failures.
+
+Book/document regression command:
+
+```bash
+pytest -q tests/unit/test_book_revision_repository.py tests/unit/test_book_revision_persistence_models.py tests/unit/test_book_revision_readiness.py tests/unit/test_book_assembler_boundaries.py tests/unit/test_book_revision_pipeline.py tests/server/test_poller_db_state.py
+```
+
+Exit code `0`: `66 passed, 13 deselected, 1 warning in 3.80s`. The warning was the existing FastMCP import fallback warning.
+
+PostgreSQL concurrency command, after creating a fresh `book_redesign_agent_test` database, creating the minimal `users` and `sections` dependency tables, and applying `alembic.lp.ini upgrade lp031`:
+
+```bash
+DATABASE_URL=postgresql+asyncpg://<redacted>@localhost:5433/book_redesign_agent_test pytest -m server -q tests/server/test_learning_resource_source_upload_concurrency.py tests/server/test_processing_run_concurrency.py
+```
+
+Exit code `0`: `4 passed in 0.88s`, no warnings. The database was dropped by an external cleanup trap and verified absent.
+
+Migration rehearsal used a fresh `lp_b3_migration_20261204` database with the same minimal legacy dependency tables. The exact commands were `DATABASE_URL=... .venv/bin/alembic -c alembic.lp.ini upgrade lp030`, then `upgrade lp031`, then `downgrade lp030`, then `upgrade lp031`. All exited `0`. At `lp031`, `alembic_version_lp` reported `lp031`; the new table had 11 non-null columns, primary key `pk_lp_resource_source_upload`, unique constraints on `resource_id` and `upload_id`, the composite Resource/document and Resource/organization foreign keys, the principal foreign key, four checks, and organization index `ix_lp_resource_source_upload_organization`. The database was dropped and verified absent.
 
 
 ## 11. ChatGPT source-level review checkpoint (2026-12-04)
@@ -189,4 +233,51 @@ The design's §8 validation evidence list is broader than the currently added te
 - a route-level request whose `UploadFile.size` is false or absent, proving actual copied bytes remain authoritative;
 - promotion failure through the API route, proving no canonical document or receipt is committed.
 
-These are coverage gaps, not confirmed production defects. Luna should report them explicitly; do not claim the broader §8 storage-failure matrix is covered unless tests are added and run. Migration rehearsal and PostgreSQL concurrency qualification also remain pending.
+These remain coverage gaps, not confirmed production defects. Existing tests cover actual streamed-byte enforcement through the API, confirmed/ambiguous/rollback-failure cleanup, direct atomic-promotion failure, filename traversal rejection, and directory-fsync ordering. They do not directly cover staging-directory creation failure, destination-file write failure, cleanup-helper failure semantics, symlink substitution/race containment, an explicitly false or absent route `UploadFile.size`, or API-level promotion failure with database-state assertions. No focused tests were added because the required baseline suite already fails and no production behavior was authorized for remediation.
+
+### 12. Runtime durability evidence
+
+Runtime: macOS `27.2.1` (`BuildVersion 26B131`), Python `3.13.15`, project `.venv`, local temporary upload storage under `/var/folders/.../T`. The filesystem type was not exposed by the available macOS `stat` output, so no filesystem-type claim is made. An actual opened-directory descriptor accepted `os.fsync` successfully. The existing unit test also verifies staging-directory and upload-root fsync ordering. No unsupported-directory-fsync path was encountered on this POSIX runtime; the Windows branch remains untested.
+
+### 13. Qualification decision
+
+**QUALIFICATION READY FOR INDEPENDENT REVIEW.** The authorized Ruff and test-only corrections below were validated successfully. This record does not declare B3 qualified; independent review remains required.
+
+### 14. Authorized remediation and final validation
+
+Starting HEAD: `70a7a3ad236b1c68726f3a146ec0d519cf677f59`. Ending HEAD remains the same because no commit was authorized. The working tree contains the prior validation-record edits plus the authorized source/test corrections; no migration files were changed.
+
+Ruff remediation:
+
+- Renamed `ResourceUploadUnsupportedType` to `ResourceUploadUnsupportedTypeError` in the storage helper, route handlers, and storage tests. This is a behavior-preserving exception-name correction for `N818`; messages, inheritance, and HTTP behavior are unchanged.
+- Applied Ruff's import-order correction only to `src/learning_platform/infrastructure/persistence/models/__init__.py` for `I001`.
+- Production/migration Ruff command exited `0`: `All checks passed!`, no warnings.
+- B3 changed-test Ruff command exited `0`: `All checks passed!`, no warnings.
+
+Test-failure dispositions:
+
+- Failure A was an incorrect SQLite test assertion. SQLAlchemy stores a UUID while the JSON response serializes it as a string. The test now compares `str(resource.document_id)` and `str(receipts[0].upload_id)` to the response values; it still verifies exact durable identity and one receipt/document.
+- Failure B was an invalid fixture value. The model constraint permits `active` and `revoked`, not `inactive`; the fixture now uses `revoked` and still verifies replay authorization is denied.
+- Failure C was an outdated test call. `require_source_upload()` is a preflight method that intentionally defers immutable-attachment enforcement to the locked/final operation. The test now calls `attach_uploaded_source()` for the immutable-source negative assertion and retains the approved queued-work-after-revocation assertions. No production authorization or queue behavior changed.
+
+Final complete focused Resource command:
+
+```bash
+pytest -q tests/api/test_learning_resource_source_upload_api.py tests/unit/test_resource_upload_storage.py tests/unit/test_learning_resource_upload_cleanup.py tests/unit/test_learning_resource_negative_paths.py tests/unit/test_resource_processing_acceptance.py tests/unit/test_resource_snapshot_publication.py tests/unit/test_learning_resource_persistence.py tests/unit/test_learning_resource_authorized_reads.py tests/unit/test_document_persister_append_only.py tests/unit/test_processing_run_repository.py tests/unit/test_document_ownership_authorization.py
+```
+
+Exit code `0`: `97 passed, 1 warning in 19.02s`. The warning was the existing FastMCP import fallback warning.
+
+Final B3-specific subset:
+
+```bash
+pytest -q tests/api/test_learning_resource_source_upload_api.py tests/unit/test_resource_upload_storage.py tests/unit/test_learning_resource_upload_cleanup.py
+```
+
+Exit code `0`: `36 passed, 1 warning in 6.47s`. The warning was the existing FastMCP import fallback warning.
+
+Book/document regression command exited `0`: `66 passed, 13 deselected, 1 warning in 3.85s`.
+
+PostgreSQL concurrency command exited `0`: `4 passed in 0.82s`, no warnings, using a fresh `book_redesign_agent_test` database migrated through `lp031`; the database was dropped and verified absent.
+
+No suspected production defect remains from the three investigated failures. Remaining limitations are the storage coverage gaps recorded in §11 and the separately required independent review. No commit was created.

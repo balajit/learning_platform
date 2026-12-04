@@ -178,11 +178,12 @@ async def test_accepted_resource_job_survives_later_permission_revocation(
         assert attached_document.source == str(uploaded_path.resolve())
 
         with pytest.raises(ValueError, match="already has its immutable source"):
-            await service.require_source_upload(
+            await service.attach_uploaded_source(
                 issuer=issuer,
                 subject_identity=subject,
                 organization_id=organization_id,
                 resource_id=resource.id,
+                source_path=str(uploaded_path.resolve()),
             )
         with pytest.raises(ValueError, match="no published revision to reprocess"):
             await processing_service.enqueue_resource_processing(

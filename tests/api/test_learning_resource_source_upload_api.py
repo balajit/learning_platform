@@ -255,8 +255,8 @@ async def test_first_upload_and_exact_replay_return_the_same_durable_receipt(upl
         assert processes == []
         assert runs == []
         assert resource is not None
-        assert resource.document_id == first.json()["document_id"]
-        assert receipts[0].upload_id == first.json()["upload_id"]
+        assert str(resource.document_id) == first.json()["document_id"]
+        assert str(receipts[0].upload_id) == first.json()["upload_id"]
         assert receipts[0].created_by_principal_id == upload_api["principal_id"]
         assert len(receipts[0].idempotency_key_sha256) == 64
         assert len(receipts[0].content_sha256) == 64
@@ -351,7 +351,7 @@ async def test_current_permission_is_rechecked_on_receipt_replay(upload_api):
             MemberRoleAssignmentRow, upload_api["assignment_id"]
         )
         assert assignment is not None
-        assignment.status = "inactive"
+        assignment.status = "revoked"
         await session.commit()
 
     replay = await _upload(
