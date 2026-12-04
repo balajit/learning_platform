@@ -309,11 +309,11 @@ class FilePoller:
         )
         if resource is None or resource.document_id != run.document_id:
             raise ValueError("Resource processing run no longer matches its Resource binding")
-        from learning_platform.services.learning_resource_processing_service import (
-            LearningResourceProcessingService,
+        from learning_platform.services.resource_processing_contract import (
+            ResourceProcessingContractValidator,
         )
 
-        await LearningResourceProcessingService(session)._validate_resource_operation(
+        await ResourceProcessingContractValidator(session).validate(
             resource=resource,
             process=row,
             run=run,
@@ -570,7 +570,7 @@ class FilePoller:
                 )
                 if resource is None:
                     raise ValueError("Resource completion binding is unavailable")
-                await LearningResourceProcessingService(session)._validate_resource_operation(
+                await ResourceProcessingContractValidator(session).validate(
                     resource=resource,
                     process=proc,
                     run=run,
