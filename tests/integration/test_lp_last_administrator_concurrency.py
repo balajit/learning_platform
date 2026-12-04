@@ -168,12 +168,11 @@ async def test_concurrent_demotions_cannot_remove_both_last_administrators() -> 
         start = asyncio.Event()
 
         async def demote(membership_id: UUID) -> GroupMembershipRow:
-            async with factory() as session:
-                async with session.begin():
-                    await start.wait()
-                    return await GroupAuthorizationRepository(session).remove_member(
-                        organization.id, admins.id, membership_id
-                    )
+            async with factory() as session, session.begin():
+                await start.wait()
+                return await GroupAuthorizationRepository(session).remove_member(
+                    organization.id, admins.id, membership_id
+                )
 
         tasks = [
             asyncio.create_task(demote(first_membership.id)),
