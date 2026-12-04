@@ -242,7 +242,16 @@ class FilePoller:
         )
 
         run_id = getattr(row, "processing_run_id", None)
+        typed_resource_values = (
+            getattr(row, "resource_id", None),
+            getattr(row, "organization_id", None),
+            getattr(row, "resource_operation", None),
+            getattr(row, "idempotency_key_sha256", None),
+            getattr(row, "request_fingerprint_sha256", None),
+        )
         if run_id is None:
+            if any(value is not None for value in typed_resource_values):
+                raise ValueError("Resource DocumentProcess has no associated ProcessingRun")
             return None
         runs = ProcessingRunRepository(session)
         run = await runs.find_run(run_id)
