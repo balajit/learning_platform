@@ -759,6 +759,47 @@ async def test_resource_processing_api_replay_status_and_explicit_retry_contract
             upload_api["collaborator_subject"]
         )
 
+    # A failed explicit retry can itself be explicitly retried. The immediate
+    # parent advances, while root_process_id remains anchored to the first attempt.
+    async with upload_api["factory"]() as session:
+        first_retry = await session.get(DocumentProcessRow, retry.json()["process_id"])
+        assert first_retry is not None
+        first_retry_run = await session.get(
+            DocumentProcessingRunRow, first_retry.processing_run_id
+        )
+        assert first_retry_run is not None
+        first_retry.status = "failed"
+        first_retry_run.status = "failed"
+        await session.commit()
+
+    second_retry = await client.post(
+        f"/organizations/{organization_id}/{resource_id}/processing/{retry.json()['process_id']}/retry",
+        headers={"Idempotency-Key": "processing-api-retry-second"},
+    )
+    assert second_retry.status_code == 202, second_retry.text
+    assert second_retry.json()["process_id"] not in {
+        process_id,
+        retry.json()["process_id"],
+    }
+
+    async with upload_api["factory"]() as session:
+        root = await session.get(DocumentProcessRow, process_id)
+        first_retry = await session.get(DocumentProcessRow, retry.json()["process_id"])
+        second_retry_row = await session.get(
+            DocumentProcessRow, second_retry.json()["process_id"]
+        )
+        assert root is not None and first_retry is not None and second_retry_row is not None
+        assert first_retry.original_process_id == root.id
+        assert first_retry.root_process_id == root.id
+        assert second_retry_row.original_process_id == first_retry.id
+        assert second_retry_row.root_process_id == root.id
+        second_run = await session.get(
+            DocumentProcessingRunRow, second_retry.json()["processing_run_id"]
+        )
+        assert second_run is not None
+        assert second_run.provenance_json["retry_of_process_id"] == str(first_retry.id)
+        assert second_run.provenance_json["document_process_id"] == str(second_retry_row.id)
+
 
 @pytest.mark.asyncio
 async def test_resource_processing_replay_and_status_recheck_current_permissions(upload_api):
