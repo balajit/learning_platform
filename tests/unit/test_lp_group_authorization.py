@@ -1,0 +1,223 @@
+"""Tests for additive organization-scoped role and permission resolution."""
+from __future__ import annotations
+
+import pytest
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+from learning_platform.infrastructure.persistence.models.authorization_catalog import (
+    PermissionRow,
+    RolePermissionRow,
+    RoleRow,
+)
+from learning_platform.infrastructure.persistence.models.group import (
+    GroupMembershipRow,
+    GroupRoleAssignmentRow,
+    GroupRow,
+    MemberRoleAssignmentRow,
+)
+from learning_platform.infrastructure.persistence.models.organization import (
+    OrganizationMembershipRow,
+    OrganizationRow,
+)
+from learning_platform.infrastructure.persistence.models.principal import (
+    ExternalIdentityRow,
+    PrincipalRow,
+)
+from learning_platform.infrastructure.persistence.repositories.group_authorization import (
+    GroupAuthorizationRepository,
+)
+from learning_platform.infrastructure.persistence.repositories.organization import (
+    OrganizationRepository,
+)
+from learning_platform.infrastructure.persistence.repositories.principal import (
+    PrincipalIdentityRepository,
+)
+
+
+ADMIN_PERMISSIONS = {
+    "organization.manage_members",
+    "organization.manage_groups",
+    "organization.manage_roles",
+    "course.create",
+    "course.view",
+    "course.update",
+    "course.manage_resources",
+    "learning_resource.create",
+    "learning_resource.view",
+    "learning_resource.update",
+    "learning_resource.attach_to_course",
+    "document.upload",
+    "document.process",
+    "document.reprocess",
+    "learning_resource.publish",
+}
+INSTRUCTOR_PERMISSIONS = ADMIN_PERMISSIONS - {
+    "organization.manage_members",
+    "organization.manage_groups",
+    "organization.manage_roles",
+}
+
+
+async def _create_schema(engine) -> None:
+    async with engine.begin() as connection:
+        await connection.execute(text("PRAGMA foreign_keys=ON"))
+        for table in (
+            PrincipalRow.__table__,
+            ExternalIdentityRow.__table__,
+            OrganizationRow.__table__,
+            OrganizationMembershipRow.__table__,
+            PermissionRow.__table__,
+            RoleRow.__table__,
+            RolePermissionRow.__table__,
+            GroupRow.__table__,
+            GroupMembershipRow.__table__,
+            GroupRoleAssignmentRow.__table__,
+            MemberRoleAssignmentRow.__table__,
+        ):
+            await connection.run_sync(table.create)
+        await connection.execute(
+            PermissionRow.__table__.insert(),
+            [{"key": key, "description": key} for key in sorted(ADMIN_PERMISSIONS)],
+        )
+        await connection.execute(
+            RoleRow.__table__.insert(),
+            [
+                {
+                    "key": "organization_administrator",
+                    "name": "Organization Administrator",
+                    "description": "Admin",
+                },
+                {"key": "instructor", "name": "Instructor", "description": "Instructor"},
+            ],
+        )
+        await connection.execute(
+            RolePermissionRow.__table__.insert(),
+            [
+                {"role_key": "organization_administrator", "permission_key": key}
+                for key in sorted(ADMIN_PERMISSIONS)
+            ]
+            + [
+                {"role_key": "instructor", "permission_key": key}
+                for key in sorted(INSTRUCTOR_PERMISSIONS)
+            ],
+        )
+
+
+@pytest.mark.asyncio
+async def test_effective_permissions_union_group_and_direct_roles_and_revoke_immediately() -> None:
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    await _create_schema(engine)
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    try:
+        async with factory() as session:
+            principal = await PrincipalIdentityRepository(session).create_principal()
+            organizations = OrganizationRepository(session)
+            organization = await organizations.create_organization(
+                slug="learning-org", name="Learning Org"
+            )
+            membership = await organizations.create_membership(organization.id, principal.id)
+            groups = (
+                await session.execute(
+                    __import__("sqlalchemy").select(GroupRow).where(
+                        GroupRow.organization_id == organization.id,
+                        GroupRow.system_key == "instructors",
+                    )
+                )
+            ).scalar_one()
+            authorization = GroupAuthorizationRepository(session)
+            await authorization.add_member(organization.id, groups.id, membership.id)
+
+            assert await authorization.effective_permissions(
+                organization.id, principal.id
+            ) == frozenset(INSTRUCTOR_PERMISSIONS)
+
+            await authorization.assign_role_to_member(
+                organization.id,
+                membership.id,
+                "organization_administrator",
+                assigned_by_principal_id=principal.id,
+            )
+            assert await authorization.effective_permissions(
+                organization.id, principal.id
+            ) == frozenset(ADMIN_PERMISSIONS)
+
+            await authorization.revoke_member_role(
+                organization.id, membership.id, "organization_administrator"
+            )
+            assert await authorization.effective_permissions(
+                organization.id, principal.id
+            ) == frozenset(INSTRUCTOR_PERMISSIONS)
+
+            await authorization.remove_member(organization.id, groups.id, membership.id)
+            assert await authorization.effective_permissions(
+                organization.id, principal.id
+            ) == frozenset()
+
+            await organizations.set_membership_status(
+                organization.id, principal.id, "suspended"
+            )
+            assert await authorization.effective_permissions(
+                organization.id, principal.id
+            ) == frozenset()
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_role_assignment_rejects_cross_organization_member_and_actor() -> None:
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    await _create_schema(engine)
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    try:
+        async with factory() as session:
+            principals = PrincipalIdentityRepository(session)
+            organizations = OrganizationRepository(session)
+            target = await principals.create_principal()
+            outsider = await principals.create_principal()
+            org_a = await organizations.create_organization(slug="a", name="A")
+            org_b = await organizations.create_organization(slug="b", name="B")
+            member_a = await organizations.create_membership(org_a.id, target.id)
+            await organizations.create_membership(org_b.id, outsider.id)
+            authorization = GroupAuthorizationRepository(session)
+
+            with pytest.raises(LookupError, match="active organization membership"):
+                await authorization.assign_role_to_member(
+                    org_a.id, member_a.id, "instructor",
+                    assigned_by_principal_id=outsider.id,
+                )
+
+            member_b = await organizations.find_membership(org_b.id, outsider.id)
+            assert member_b is not None
+            with pytest.raises(LookupError, match="active organization membership"):
+                await authorization.assign_role_to_member(
+                    org_a.id, member_b.id, "instructor"
+                )
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_direct_role_assignment_is_unique_and_requires_known_role() -> None:
+    from sqlalchemy.exc import IntegrityError
+
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    await _create_schema(engine)
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    try:
+        async with factory() as session:
+            principal = await PrincipalIdentityRepository(session).create_principal()
+            organizations = OrganizationRepository(session)
+            organization = await organizations.create_organization(slug="unique", name="Unique")
+            membership = await organizations.create_membership(organization.id, principal.id)
+            authorization = GroupAuthorizationRepository(session)
+            await authorization.assign_role_to_member(
+                organization.id, membership.id, "instructor"
+            )
+            with pytest.raises(IntegrityError):
+                await authorization.assign_role_to_member(
+                    organization.id, membership.id, "instructor"
+                )
+            await session.rollback()
+    finally:
+        await engine.dispose()
