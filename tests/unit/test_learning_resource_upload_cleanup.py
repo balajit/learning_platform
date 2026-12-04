@@ -115,7 +115,11 @@ async def test_upload_bytes_are_cleaned_only_after_confirmed_rollback(
         size=len(b"%PDF-1.7 test"),
     )
 
-    with pytest.raises(HTTPException):
+    if rollback_error is None:
+        expected_error = HTTPException
+    else:
+        expected_error = RuntimeError
+    with pytest.raises(expected_error):
         await learning_resources.upload_learning_resource_source(
             organization_id=organization_id,
             resource_id=resource_id,
