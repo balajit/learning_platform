@@ -233,12 +233,6 @@ class LearningResourceService:
         if resource.document_id is None:
             raise ValueError("Learning Resource has no attached source document")
 
-        current_revision = await self._resources.get_current_revision(resource_id)
-        if operation == "initial_process" and current_revision is not None:
-            raise ValueError("Resource already has a published revision; use reprocess")
-        if operation == "reprocess" and current_revision is None:
-            raise ValueError("Resource has no published revision to reprocess")
-
         from sqlalchemy import select
 
         document = await self._session.scalar(
@@ -248,6 +242,15 @@ class LearningResourceService:
         )
         if document is None or document.owner_sub != resource.owner_sub:
             raise ValueError("Resource source document identity is inconsistent")
+
+        # Serialize lifecycle decisions with all other operations on this
+        # canonical document before checking revision history or active work.
+        current_revision = await self._resources.get_current_revision(resource_id)
+        if operation == "initial_process" and current_revision is not None:
+            raise ValueError("Resource already has a published revision; use reprocess")
+        if operation == "reprocess" and current_revision is None:
+            raise ValueError("Resource has no published revision to reprocess")
+
         source_path = str(Path(document.source).resolve())
         if not Path(source_path).is_file():
             raise LookupError("Attached source file is unavailable")
