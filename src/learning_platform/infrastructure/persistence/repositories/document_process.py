@@ -4,7 +4,7 @@ import logging
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from sqlalchemy import delete, select
 
@@ -122,10 +122,15 @@ class DocumentProcessRepository(BaseRepository[DocumentProcessRow]):
             if root.abs_path != abs_path or root.document_id != document.id:
                 raise ValueError("Root document process belongs to a different source document")
 
+        process_id = uuid4()
         run_repository = ProcessingRunRepository(self._session)
         if processing_run_id is None:
+            run_provenance = dict(provenance_json) if provenance_json is not None else None
+            if run_provenance is not None:
+                # The queue correlation is generated here, never accepted from a caller.
+                run_provenance["document_process_id"] = str(process_id)
             run = await run_repository.create_run(
-                document.id, provenance_json=provenance_json
+                document.id, provenance_json=run_provenance
             )
             processing_run_id = run.id
         else:
@@ -140,6 +145,7 @@ class DocumentProcessRepository(BaseRepository[DocumentProcessRow]):
         if original_process_id is not None and resolved_root is None:
             resolved_root = original.root_process_id or original_process_id
         row = DocumentProcessRow(
+            id=process_id,
             document_id=document.id,
             processing_run_id=processing_run_id,
             source=source,
@@ -159,7 +165,7 @@ class DocumentProcessRepository(BaseRepository[DocumentProcessRow]):
         # even if callers pass detached instances in future refactors.
         row = await self._session.merge(row)
         await self._session.flush()
-        _LOG.info("Created document_process entry: source=%s id=%d", source, row.id)
+        _LOG.info("Created document_process entry: source=%s id=%s", source, row.id)
         return row
 
     async def _ensure_document_identity(
