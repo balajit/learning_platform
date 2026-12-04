@@ -15,6 +15,10 @@ from learning_platform.infrastructure.persistence.models.agent_pipeline_outputs 
 )
 from learning_platform.infrastructure.persistence.models.agent_process import AgentProcessRow
 from learning_platform.infrastructure.persistence.models.annotation import AnnotationRow
+from learning_platform.infrastructure.persistence.models.authentication import (
+    AuthenticationSessionRow,
+    OIDCLoginStateRow,
+)
 from learning_platform.infrastructure.persistence.models.base import Base
 from learning_platform.infrastructure.persistence.models.book import (
     BookRow,
@@ -90,6 +94,8 @@ __all__ = [
     "AgentLessonProgressRow",
     "AgentProcessRow",
     "AnnotationRow",
+    "AuthenticationSessionRow",
+    "OIDCLoginStateRow",
     "Base",
     "BookContentBlockRow",
     "BookContentReferenceRow",
