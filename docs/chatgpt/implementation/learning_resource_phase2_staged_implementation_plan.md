@@ -802,3 +802,12 @@ No merge, deployment, production migration, or host-repository work has occurred
 - Luna independent validation of the exact remediation HEAD.
 
 **Qualification status:** INCOMPLETE / NOT YET REVALIDATED. Source changes are not evidence that the tests pass. No merge, deployment, production migration, host integration, outbox, cleanup worker, or new retry/reconciliation infrastructure is authorized.
+
+
+**B2-R1 timing checkpoint — 2026-12-04T16:56:05Z**
+- Authorization/start: 2026-12-04T16:49:42Z.
+- Planned estimate: 45–75 minutes active engineering plus 20–35 minutes validation.
+- Elapsed wall-clock time: 6 minutes 23 seconds.
+- Active effort: not separately measured.
+- Waiting/rework: not separately measured.
+- Status: bounded source/test/documentation changes are present; runtime verification and Luna requalification remain pending.
