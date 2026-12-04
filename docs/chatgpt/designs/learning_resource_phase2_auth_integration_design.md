@@ -731,9 +731,7 @@ Remaining implementation gates:
 
 ## 17. Phase boundaries and change control
 
-- This document authorizes design documentation only.
-- Phase 2 implementation requires a separate implementation go-ahead after the blocking prerequisites are resolved or explicitly accepted.
-- No code, schema, migration, route, or host-auth changes are authorized by this document.
+- This document is the approved design baseline. The user has separately authorized the staged authentication implementation in the LP repository branch. That authorization is limited to the four authentication increments and their tests/documentation; it does not authorize host-repository changes, data migrations, Learning Resource authorization/persistence work, or unrelated Phase 2 implementation.
 - No Book integration is authorized.
 - Phase 1 remains accepted and should not be reopened absent a new, evidence-backed defect.
 - Existing legacy routes are to be deprecated through a staged migration; they are not to be removed immediately.
