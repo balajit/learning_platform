@@ -75,3 +75,13 @@ Inspection found `_seed_pipeline_evidence()` staged the `DocumentProcessRow`, `D
 Test-only correction commit: `5c60a0ed39725af021b6e74804cd827bafbee220`.
 
 This is a targeted fixture-ordering hypothesis based on the failing insert and FK graph; it is not yet validated. Luna must rerun the publication test file first, then the combined suite. If any FK violation remains, capture the complete traceback including the violated table/constraint and SQL parameters before making another change.
+
+## Publication fixture composite run-unit FK correction
+
+Luna subsequently identified the exact remaining publication-fixture failure at the `GraphNodeRow` insert. The violated constraint is `fk_lp_graph_nodes_run_unit_identity`, which references the composite key `(processing_run_id, identity_id)` in `lp_document_processing_run_unit`. The fixture staged `DocumentProcessingRunUnitRow` and its dependent `GraphNodeRow` before a flush, so SQLite could emit the graph-node insert before the composite parent row was persisted.
+
+I added an explicit flush immediately after staging `DocumentProcessingRunUnitRow` and before adding `GraphNodeRow`. This is a bounded test-only fixture correction; production code and database constraints are unchanged.
+
+Correction commit: `af84f983bd7f4c896e5fe4ac46848228ed1d5407`.
+
+Validation is pending. Luna must run `pytest -q tests/unit/test_resource_snapshot_publication.py` at this commit. If it passes, rerun the combined B4 regression suite. If another FK failure occurs, identify the exact constraint and parent row before further edits; do not infer another ordering defect without the traceback.
