@@ -314,7 +314,11 @@ async def upload_learning_resource_source(
             raise
         if commit_attempted:
             preserve_final_dir = True
-        _raise_authorization_error(exc)
+        _LOG.exception("Learning Resource source upload persistence unavailable")
+        raise HTTPException(
+            status_code=503,
+            detail="Resource source upload could not be confirmed",
+        ) from exc
     except (ResourceUploadStorageError, OSError) as exc:
         try:
             await session.rollback()
