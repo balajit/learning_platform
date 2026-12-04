@@ -240,9 +240,8 @@ class InteractiveOIDCService:
             or parsed.netloc
             or not value.startswith("/")
             or value.startswith("//")
-            or "\\r" in value
-            or "\\n" in value
-            or "\\\\" in value
+            or any(ord(character) < 32 for character in value)
+            or chr(92) in value
         ):
             raise InvalidCredentialsError("Post-login destination must be a local path")
         return value
