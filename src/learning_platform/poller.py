@@ -152,6 +152,11 @@ class FilePoller:
     async def _process_pending(self) -> None:
         """Pick up pending entries from ``lp_document_process`` and process
         them, updating state along the way."""
+        from sqlalchemy import select
+
+        from learning_platform.infrastructure.persistence.models.processing_run import (
+            DocumentProcessingRunArtifactRow,
+        )
         from learning_platform.infrastructure.persistence.repositories.document_process import (
             DocumentProcessRepository,
         )
@@ -262,18 +267,12 @@ class FilePoller:
 
         if run.status in {"queued", "running"}:
             return False
+        artifact = await session.scalar(
+            select(DocumentProcessingRunArtifactRow).where(
+                DocumentProcessingRunArtifactRow.processing_run_id == run.id
+            )
+        )
         if run.status == "completed":
-            from sqlalchemy import select
-
-            from learning_platform.infrastructure.persistence.models.processing_run import (
-                DocumentProcessingRunArtifactRow,
-            )
-
-            artifact = await session.scalar(
-                select(DocumentProcessingRunArtifactRow).where(
-                    DocumentProcessingRunArtifactRow.processing_run_id == run.id
-                )
-            )
             if artifact is None or artifact.canonical_source_snapshot_id is None:
                 raise ValueError("Completed Resource run has no selected source snapshot")
             await ResourceSnapshotPublicationService(session).publish_for_run(
@@ -288,8 +287,9 @@ class FilePoller:
             revision = await resources.find_revision_for_run(resource_id, run.id)
             if (
                 revision is None
+                or artifact is None
                 or revision.canonical_source_snapshot_id
-                != (await runs.find_run_artifact(run.id)).canonical_source_snapshot_id
+                != artifact.canonical_source_snapshot_id
             ):
                 raise ValueError("Published Resource run has no exact ResourceRevision")
             await process_repo.mark_completed(row)
@@ -306,6 +306,7 @@ class FilePoller:
             )
             return True
         raise ValueError(f"Unexpected Resource processing run state during recovery: {run.status}")
+
 
     async def _reconcile_pipeline_waiting_row(self, session, row) -> bool:
         """Reconcile a ``processing`` row that is waiting on BookPipeline.
