@@ -52,6 +52,8 @@ class LearningResourceResponse(BaseModel):
 
 
 class ResourceRevisionResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: UUID
     revision_number: int
     document_id: UUID
