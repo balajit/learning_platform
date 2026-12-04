@@ -12,6 +12,9 @@ from learning_platform.infrastructure.persistence.models.learning_resource impor
 )
 from learning_platform.infrastructure.persistence.models.organization import OrganizationRow
 from learning_platform.infrastructure.persistence.models.principal import PrincipalRow
+from learning_platform.infrastructure.persistence.repositories.course_learning_resource import (
+    CourseLearningResourceRepository,
+)
 from learning_platform.infrastructure.persistence.repositories.learning_resource import (
     LearningResourceRepository,
 )
@@ -178,5 +181,48 @@ async def test_organization_resource_access_is_collaborative_and_scope_isolated(
                     issuer=issuer, subject_identity="creator",
                     organization_id=other_organization.id, resource_id=resource.id,
                 )
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_course_resource_association_patch_can_clear_nullable_fields() -> None:
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    async with engine.begin() as connection:
+        await connection.run_sync(Base.metadata.create_all)
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    try:
+        async with factory() as session:
+            organization = OrganizationRow(
+                id=uuid4(), slug="association-patch-org",
+                name="Association Patch Org", status="active",
+            )
+            principal = PrincipalRow(id=uuid4(), status="active")
+            session.add_all([organization, principal])
+            await session.flush()
+            course = CourseRow(
+                id=uuid4(), title="Mechanics", description="",
+                organization_id=organization.id,
+            )
+            session.add(course)
+            resource = await LearningResourceRepository(session).create(
+                owner_sub="legacy-subject", title="Physics",
+                organization_id=organization.id,
+                created_by_principal_id=principal.id,
+            )
+            repository = CourseLearningResourceRepository(session)
+            association = await repository.add_for_organization(
+                course.id, resource.id, organization.id,
+                SourceRole.PRIMARY_TEXTBOOK, 4, "initial note",
+                "legacy-subject", principal.id,
+            )
+            updated = await repository.update_for_organization(
+                course.id, resource.id, organization.id,
+                changes={"position": None, "notes": None},
+                actor_sub="legacy-subject", actor_principal_id=principal.id,
+            )
+            assert updated.id == association.id
+            assert updated.position is None
+            assert updated.notes is None
     finally:
         await engine.dispose()
