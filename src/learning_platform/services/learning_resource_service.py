@@ -121,3 +121,145 @@ class LearningResourceService:
         if revision is None or revision.resource_id != resource_id:
             raise LookupError("Resource revision not found")
         return revision
+ 
+    async def require_source_upload(
+        self, *, issuer: str, subject_identity: str, organization_id: UUID,
+        resource_id: UUID,
+    ) -> LearningResourceRow:
+        """Preflight current upload/update permissions before writing file bytes."""
+        await self._authorization.require_permissions(
+            issuer=issuer,
+            subject=subject_identity,
+            organization_id=organization_id,
+            permissions={"document.upload", "learning_resource.update"},
+        )
+        resource = await self._resources.find_by_id_for_organization(
+            resource_id, organization_id
+        )
+        if resource is None:
+            raise LookupError("Learning Resource not found")
+        if resource.document_id is not None:
+            raise ValueError("A Learning Resource already has its immutable source document")
+        return resource
+
+    async def attach_uploaded_source(
+        self, *, issuer: str, subject_identity: str, organization_id: UUID,
+        resource_id: UUID, source_path: str,
+    ) -> LearningResourceRow:
+        """Attach one uploaded source using organization authority, not owner_sub."""
+        from pathlib import Path
+
+        from learning_platform.core.source_identity import document_id_for_path
+        from learning_platform.infrastructure.persistence.models.document import (
+            CanonicalDocumentRow,
+        )
+        from learning_platform.services.document_persister import DocumentPersister
+
+        principal_id = await self._authorization.require_permissions(
+            issuer=issuer,
+            subject=subject_identity,
+            organization_id=organization_id,
+            permissions={"document.upload", "learning_resource.update"},
+        )
+        resource = await self._resources.find_by_id_for_organization(
+            resource_id, organization_id
+        )
+        if resource is None:
+            raise LookupError("Learning Resource not found")
+        if resource.document_id is not None:
+            raise ValueError("A Learning Resource already has its immutable source document")
+
+        resolved_source = str(Path(source_path).resolve())
+        if not Path(resolved_source).is_file():
+            raise ValueError("Uploaded source file does not exist")
+        document_id = document_id_for_path(resolved_source)
+        await DocumentPersister.ensure_document_identity(
+            self._resources._session,
+            document_id,
+            resolved_source,
+            owner_sub=resource.owner_sub,
+            strict_source=True,
+        )
+        document = await self._resources._session.get(CanonicalDocumentRow, document_id)
+        if document is None:
+            raise ValueError("Canonical document identity was not persisted")
+        document.title = Path(resolved_source).name
+        await self._resources._session.flush()
+        attached = await self._resources.attach_document_for_organization(
+            resource_id, organization_id, document_id
+        )
+        return attached
+
+    async def enqueue_resource_processing(
+        self, *, issuer: str, subject_identity: str, organization_id: UUID,
+        resource_id: UUID, operation: str,
+    ):
+        """Authorize and durably enqueue initial processing or reprocessing.
+
+        Permission is evaluated at acceptance. The server-derived run provenance
+        is sufficient for the worker; workers do not re-authorize this actor.
+        """
+        from pathlib import Path
+
+        from learning_platform.infrastructure.persistence.models.document import (
+            CanonicalDocumentRow,
+        )
+        from learning_platform.infrastructure.persistence.repositories.document_process import (
+            DocumentProcessRepository,
+        )
+
+        if operation == "initial_process":
+            required = {"document.process", "learning_resource.publish"}
+        elif operation == "reprocess":
+            required = {"document.reprocess", "learning_resource.publish"}
+        else:
+            raise ValueError("Unsupported Resource processing operation")
+
+        principal_id = await self._authorization.require_permissions(
+            issuer=issuer,
+            subject=subject_identity,
+            organization_id=organization_id,
+            permissions=required,
+        )
+        resource = await self._resources.find_by_id_for_organization(
+            resource_id, organization_id
+        )
+        if resource is None:
+            raise LookupError("Learning Resource not found")
+        if resource.document_id is None:
+            raise ValueError("Learning Resource has no attached source document")
+
+        current_revision = await self._resources.get_current_revision(resource_id)
+        if operation == "initial_process" and current_revision is not None:
+            raise ValueError("Resource already has a published revision; use reprocess")
+        if operation == "reprocess" and current_revision is None:
+            raise ValueError("Resource has no published revision to reprocess")
+
+        document = await self._resources._session.get(
+            CanonicalDocumentRow, resource.document_id
+        )
+        if document is None or document.owner_sub != resource.owner_sub:
+            raise ValueError("Resource source document identity is inconsistent")
+        source_path = str(Path(document.source).resolve())
+        if not Path(source_path).is_file():
+            raise LookupError("Attached source file is unavailable")
+
+        processes = DocumentProcessRepository(self._resources._session)
+        if await processes.find_active_by_abs_path(source_path) is not None:
+            raise ValueError("Resource source is already pending or processing")
+
+        provenance: dict[str, object] = {
+            "operation_type": "learning_resource",
+            "resource_operation": operation,
+            "resource_id": str(resource.id),
+            "organization_id": str(organization_id),
+            "initiating_principal_id": str(principal_id),
+            "initiating_issuer": issuer,
+            "initiating_subject": subject_identity,
+        }
+        return await processes.create_entry(
+            source=Path(source_path).name,
+            abs_path=source_path,
+            run_agents=False,
+            provenance_json=provenance,
+        )
