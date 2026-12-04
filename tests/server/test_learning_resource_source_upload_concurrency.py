@@ -145,9 +145,14 @@ async def _upload_transaction(
         )
         assert actor_id == principal_id
         if receipt is not None:
+            outcome = (
+                "replay"
+                if receipt.idempotency_key_sha256 == key_digest
+                else "conflict"
+            )
+            result = (outcome, receipt.upload_id, receipt.document_id)
             await session.rollback()
-            return ("replay" if receipt.idempotency_key_sha256 == key_digest else "conflict",
-                    receipt.upload_id, receipt.document_id)
+            return result
         receipt = await service.complete_source_upload(
             resource=resource,
             principal_id=actor_id,
