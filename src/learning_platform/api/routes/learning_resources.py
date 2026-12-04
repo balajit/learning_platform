@@ -202,7 +202,11 @@ async def upload_learning_resource_source(
         # depend on these newly written bytes, so the finally block may clean
         # up the upload directory. If rollback itself fails, preservation stays
         # enabled because the database outcome is no longer established.
-        await session.rollback()
+        try:
+            await session.rollback()
+        except Exception:
+            preserve_upload_dir = True
+            raise
         preserve_upload_dir = False
         _raise_authorization_error(exc)
     except SQLAlchemyError as exc:
