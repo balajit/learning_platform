@@ -120,6 +120,60 @@ class ResourceRevisionRow(Base):
     )
 
 
+class ResourceSourceUploadRow(Base):
+    """Immutable receipt for the single accepted source upload of a Resource."""
+
+    __tablename__ = "lp_resource_source_upload"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["resource_id", "organization_id"],
+            ["lp_learning_resource.id", "lp_learning_resource.organization_id"],
+            name="fk_lp_resource_source_upload_resource_organization",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["resource_id", "document_id"],
+            ["lp_learning_resource.id", "lp_learning_resource.document_id"],
+            name="fk_lp_resource_source_upload_resource_document",
+            ondelete="RESTRICT",
+        ),
+        ForeignKey(
+            "lp_principal.id",
+            name="fk_lp_resource_source_upload_created_by_principal",
+            ondelete="RESTRICT",
+        ),
+        UniqueConstraint("resource_id", name="uq_lp_resource_source_upload_resource"),
+        UniqueConstraint("upload_id", name="uq_lp_resource_source_upload_upload_id"),
+        CheckConstraint(
+            "length(idempotency_key_sha256) = 64",
+            name="ck_lp_resource_source_upload_key_digest",
+        ),
+        CheckConstraint(
+            "length(content_sha256) = 64",
+            name="ck_lp_resource_source_upload_content_digest",
+        ),
+        CheckConstraint(
+            "media_type = 'application/pdf'",
+            name="ck_lp_resource_source_upload_pdf_media_type",
+        ),
+        Index("ix_lp_resource_source_upload_organization", "organization_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    resource_id: Mapped[uuid.UUID] = mapped_column(nullable=False)
+    organization_id: Mapped[uuid.UUID] = mapped_column(nullable=False)
+    document_id: Mapped[uuid.UUID] = mapped_column(nullable=False)
+    upload_id: Mapped[uuid.UUID] = mapped_column(nullable=False)
+    idempotency_key_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    content_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    filename: Mapped[str] = mapped_column(String(512), nullable=False)
+    media_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_by_principal_id: Mapped[uuid.UUID] = mapped_column(nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
 class CourseLearningResourceRow(Base):
     __tablename__ = "lp_course_learning_resource"
     __table_args__ = (
