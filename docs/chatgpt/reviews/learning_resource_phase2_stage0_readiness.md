@@ -437,6 +437,6 @@ The engineering delivery playbook and Phase 2 staged plan now state the LP-only 
 
 | Work item | Estimate | Start (UTC) | End (UTC) | Active effort | Elapsed | Result |
 |---|---|---|---|---|---:|---|
-| B0-COR-01 — Correct scope boundary and amend playbook, staged plan, and B0 dispositions | Not captured before start | 2026-12-04T14:13:20Z | 2026-12-04T14:13:55Z | Not separately measured | 0.58 min | Completed |
+| B0-COR-01 — Correct scope boundary and amend playbook, staged plan, and B0 dispositions | Not captured before start | 2026-12-04T14:13:20Z | 2026-12-04T14:14:09Z | Not separately measured | 0.82 min | Completed |
 
 This is wall-clock elapsed time; active effort was not separately measured.
