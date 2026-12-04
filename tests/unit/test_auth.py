@@ -1,53 +1,63 @@
-"""Unit tests for JWT auth helpers."""
-
+"""Tests for the API's provider-neutral authentication dependency."""
 from __future__ import annotations
 
-import time
+from typing import Any
 
-import jwt
 import pytest
-from fastapi import HTTPException
+from fastapi import FastAPI, HTTPException
+from starlette.requests import Request
 
-from learning_platform.api.auth import decode_token
-
-
-def _token(secret: str, payload: dict[str, object]) -> str:
-    return jwt.encode(payload, secret, algorithm="HS256")
+from learning_platform.api.auth import get_current_user
+from learning_platform.authentication.principal import AuthenticatedPrincipal
 
 
-def test_decode_token_success(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("JWT_SECRET", "test-secret")
-    token = _token("test-secret", {"sub": "user-1", "exp": int(time.time()) + 3600})
+def _request(app: FastAPI) -> Request:
+    async def receive() -> dict[str, Any]:
+        return {"type": "http.request", "body": b"", "more_body": False}
 
-    decoded = decode_token(token)
-    assert decoded["sub"] == "user-1"
+    return Request(
+        {
+            "type": "http",
+            "http_version": "1.1",
+            "method": "GET",
+            "scheme": "https",
+            "path": "/protected",
+            "raw_path": b"/protected",
+            "query_string": b"",
+            "headers": [],
+            "client": ("127.0.0.1", 1234),
+            "server": ("testserver", 443),
+            "app": app,
+        },
+        receive,
+    )
 
 
-def test_decode_token_missing_secret(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("JWT_SECRET", "")
-    monkeypatch.setenv("ENVIRONMENT", "test")
+@pytest.mark.asyncio
+async def test_current_user_is_derived_from_verified_principal() -> None:
+    app = FastAPI()
+    principal = AuthenticatedPrincipal(
+        issuer="https://identity.example.test",
+        subject="stable-subject",
+        email="person@example.test",
+        roles=frozenset({"learner"}),
+    )
 
+    async def resolver(request: Request) -> AuthenticatedPrincipal:
+        return principal
+
+    app.state.principal_resolver = resolver
+    user = await get_current_user(_request(app))
+
+    assert user["iss"] == "https://identity.example.test"
+    assert user["sub"] == "stable-subject"
+    assert user["roles"] == ["learner"]
+    assert "id" not in user
+
+
+@pytest.mark.asyncio
+async def test_current_user_fails_closed_without_resolver() -> None:
+    app = FastAPI()
     with pytest.raises(HTTPException) as exc:
-        decode_token("abc")
-    assert exc.value.status_code == 500
-    assert "JWT_SECRET" in str(exc.value.detail)
-
-
-def test_decode_token_expired(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("JWT_SECRET", "test-secret")
-    token = _token("test-secret", {"sub": "user-1", "exp": int(time.time()) - 1})
-
-    with pytest.raises(HTTPException) as exc:
-        decode_token(token)
-    assert exc.value.status_code == 401
-    assert "expired" in str(exc.value.detail).lower()
-
-
-def test_decode_token_invalid_signature(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("JWT_SECRET", "good-secret")
-    token = _token("wrong-secret", {"sub": "user-1", "exp": int(time.time()) + 3600})
-
-    with pytest.raises(HTTPException) as exc:
-        decode_token(token)
-    assert exc.value.status_code == 401
-    assert "invalid" in str(exc.value.detail).lower()
+        await get_current_user(_request(app))
+    assert exc.value.status_code == 503
