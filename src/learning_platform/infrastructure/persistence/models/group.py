@@ -109,6 +109,7 @@ class GroupRoleAssignmentRow(Base):
             "group_id", "role_key",
             name="uq_lp_group_role_assignment_group_role",
         ),
+        CheckConstraint("status IN ('active', 'revoked')", name="ck_lp_group_role_assignment_status"),
         ForeignKeyConstraint(
             ["group_id", "organization_id"],
             ["lp_group.id", "lp_group.organization_id"],
@@ -119,6 +120,7 @@ class GroupRoleAssignmentRow(Base):
             name="fk_lp_group_role_assignment_role", ondelete="RESTRICT",
         ),
         Index("ix_lp_group_role_assignment_org_role", "organization_id", "role_key"),
+        Index("ix_lp_group_role_assignment_org_status", "organization_id", "status"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
@@ -128,6 +130,11 @@ class GroupRoleAssignmentRow(Base):
     assigned_by_principal_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("lp_principal.id", ondelete="SET NULL"), nullable=True
     )
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="active")
+    revoked_by_principal_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("lp_principal.id", ondelete="SET NULL"), nullable=True
+    )
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
@@ -142,6 +149,7 @@ class MemberRoleAssignmentRow(Base):
             "membership_id", "role_key",
             name="uq_lp_member_role_assignment_member_role",
         ),
+        CheckConstraint("status IN ('active', 'revoked')", name="ck_lp_member_role_assignment_status"),
         ForeignKeyConstraint(
             ["membership_id", "organization_id"],
             ["lp_organization_membership.id", "lp_organization_membership.organization_id"],
@@ -152,6 +160,7 @@ class MemberRoleAssignmentRow(Base):
             name="fk_lp_member_role_assignment_role", ondelete="RESTRICT",
         ),
         Index("ix_lp_member_role_assignment_org_role", "organization_id", "role_key"),
+        Index("ix_lp_member_role_assignment_org_status", "organization_id", "status"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
@@ -161,6 +170,11 @@ class MemberRoleAssignmentRow(Base):
     assigned_by_principal_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("lp_principal.id", ondelete="SET NULL"), nullable=True
     )
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="active")
+    revoked_by_principal_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("lp_principal.id", ondelete="SET NULL"), nullable=True
+    )
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
