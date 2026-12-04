@@ -474,6 +474,8 @@ async def run_pipeline(
                 provenance = run.provenance_json if isinstance(run.provenance_json, dict) else {}
                 operation_type = provenance.get("operation_type")
                 if operation_type == "learning_resource":
+                    if provenance.get("document_process_id") != str(process.id):
+                        raise ValueError("Resource run queue correlation does not match its DocumentProcessRow")
                     from learning_platform.pipeline.document.structure import attach_resource
 
                     attached = await attach_resource(
