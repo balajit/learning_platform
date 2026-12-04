@@ -11,8 +11,8 @@ from sqlalchemy import (
     Index,
     String,
     UniqueConstraint,
-    text,
     func,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
