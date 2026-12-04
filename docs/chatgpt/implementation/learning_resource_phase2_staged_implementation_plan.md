@@ -791,7 +791,7 @@ No merge, deployment, production migration, or host-repository work has occurred
 3. `tests/unit/test_resource_snapshot_publication.py`: correct import ordering for Ruff.
 4. `tests/server/test_processing_run_concurrency.py`: remove unsafe metadata-wide teardown. The fixture now disposes its engine; the external qualification runner owns creation and unconditional disposal of the dedicated disposable database.
 5. `src/learning_platform/api/routes/learning_resources.py`: after an IntegrityError, clean uploaded bytes only after rollback succeeds. Other SQLAlchemy failures after commit attempt continue to preserve bytes because the commit outcome may be ambiguous.
-6. Added `tests/unit/test_learning_resource_upload_cleanup.py`: inject a deterministic IntegrityError and an ambiguous OperationalError during commit; assert cleanup versus preservation.
+6. Added `tests/unit/test_learning_resource_upload_cleanup.py`: inject a deterministic IntegrityError, an ambiguous OperationalError during commit, and a rollback failure; assert cleanup only after confirmed rollback and preservation otherwise.
 
 **Required validation (not yet executed by ChatGPT):**
 - Ruff across all B2 changed production and test files.
