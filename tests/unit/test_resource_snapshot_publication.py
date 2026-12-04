@@ -232,7 +232,6 @@ async def test_revision_failure_rolls_back_run_publication_and_pointer(
         resource, run, snapshot, _ = await _seed_resource_candidate(
             session,
             document_id=document_id,
-            resource_id=resource_id,
             organization_id=organization_id,
             principal_id=principal_id,
             run_sequence=1,
