@@ -3,10 +3,13 @@
 **Date:** 2026-12-03  
 **Branch:** `feat/learning_resource_design`  
 **Commit:** `b79a20600e3c5a2d9c170acebd72dd6f3ce37681`  
-**Result:** **NOT CERTIFIED**  
+**Current B0 disposition:** **COMPLETE FOR PROGRESSION TO B1**  
+**Original 2026-12-03 result:** NOT CERTIFIED (historical; superseded by the 2026-12-04 B0 closeout below)  
 **Scope:** Read-only Stage 0 certification for Learning Resource Phase 2. Book integration and Book behavior are out of scope.
 
 ## 1. Executive result
+
+**Historical baseline note:** This original 2026-12-03 assessment predates the LP-only scope correction and the 2026-12-04 B0 closeout. Its initial NOT CERTIFIED result is not the current B0 disposition. See the dated closeout at the end of this report.
 
 The current Learning Platform branch contains the Phase 1 Learning Resource persistence/domain slice and the corrected Alembic chain, but Stage 1 prerequisites are not all established. In particular, the host repository was not available inside the authorized workspace, no durable host Course-ID-to-LP-Course-UUID mapping was found in the inspected LP repository, the current LP authentication dependency is local JWT validation rather than an injected active-session resolver, and the Learning Resource publication hook is not connected to the successful canonical snapshot publication boundary.
 
@@ -411,8 +414,8 @@ The prior B0 delta inspected `balajit/master-it-backend` and recorded host authe
 | LR2-B0-04 — Host provisioning false-ready behavior | **OUT OF SCOPE — withdrawn from Phase B** |
 | LR2-B0-05 — Host direct persistence access | **OUT OF SCOPE — withdrawn from Phase B** |
 | LR2-B0-06 — Host Course organization provisioning | **OUT OF SCOPE — withdrawn from Phase B** |
-| LR2-B0-07 — ResourceRevision publication at canonical snapshot boundary | **RETAINED — LP-internal, unresolved** |
-| LR2-B0-08 — LP development database and fixture ownership coverage | **RETAINED — LP-internal, unresolved** |
+| LR2-B0-07 — ResourceRevision publication at canonical snapshot boundary | **DEFERRED — LOW PRIORITY — OUT OF SCOPE FOR THIS PHASE** |
+| LR2-B0-08 — LP development database and fixture ownership coverage | **RESOLVED — empty scratch DB; isolated test fixtures reviewed** |
 | LR2-B0-09 — External consumer/legacy-route inventory | **OUT OF SCOPE for Phase B — withdrawn** |
 | LR2-B0-10 — Host mount-prefix composition | **OUT OF SCOPE — withdrawn** |
 
@@ -422,12 +425,7 @@ Phase B investigation, design, implementation, validation, and acceptance are co
 
 LP's provider-neutral principal resolver and app-scoped injection remain LP-owned capabilities. They may be assessed for their internal contract and fail-closed behavior, but a particular host adapter, external issuer, host token format, or host app composition is not a prerequisite for Phase B.
 
-**B0 remains NOT CERTIFIED, but only for the two retained LP-internal questions:**
-
-1. Trace the exact successful canonical snapshot publication boundary and establish whether ResourceRevision creation is atomic or durably recoverable and idempotent.
-2. Establish current LP development database and fixture ownership coverage before any change whose safety depends on existing data classification.
-
-No host application work is required to resolve either question. The next B0 continuation should inspect only LP-owned source and LP development data evidence. B1 must remain gated until the retained LP-internal contracts are designed, challenged, and approved.
+**Historical status superseded by the B0 closeout below:** LR2-B0-07 is deferred as low priority and out of scope; LR2-B0-08 is resolved by the owner clarification and LP test-fixture review. Neither is a B0 blocker. B0 is complete for progression to B1. No host application work is required or permitted in this workstream.
 
 ## Process correction
 
