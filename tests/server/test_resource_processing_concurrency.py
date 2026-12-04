@@ -265,3 +265,42 @@ async def test_same_key_different_resource_operation_conflicts(session_factory, 
             key="same-key-different-operation",
             operation="reprocess",
         )
+
+
+@pytest.mark.asyncio
+async def test_concurrent_pollers_claim_one_resource_process(session_factory, tmp_path):
+    source = (tmp_path / "concurrent-resource-claim.pdf").resolve()
+    source.write_bytes(b"%PDF-1.7 concurrent Resource worker claim")
+    async with session_factory() as session:
+        resource_id, organization_id, principal_id, _document_id = await _seed_resource(
+            session, source
+        )
+        await session.commit()
+
+    process_id, run_id = await _enqueue(
+        session_factory,
+        resource_id=resource_id,
+        organization_id=organization_id,
+        principal_id=principal_id,
+        key="single-resource-worker-claim",
+    )
+
+    async def claim():
+        async with session_factory() as session:
+            process = await session.get(DocumentProcessRow, process_id)
+            assert process is not None
+            claimed = await DocumentProcessRepository(session).mark_processing(process)
+            if claimed:
+                await session.commit()
+            else:
+                await session.rollback()
+            return claimed
+
+    claims = await asyncio.gather(claim(), claim())
+    assert sorted(claims) == [False, True]
+
+    async with session_factory() as session:
+        process = await session.get(DocumentProcessRow, process_id)
+        run = await session.get(DocumentProcessingRunRow, run_id)
+        assert process is not None and process.status == "processing"
+        assert run is not None and run.status == "running"
