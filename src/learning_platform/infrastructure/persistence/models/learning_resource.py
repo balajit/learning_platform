@@ -28,7 +28,12 @@ class LearningResourceRow(Base):
             ["document_id", "owner_sub"], ["lp_documents.id", "lp_documents.owner_sub"],
             name="fk_lp_learning_resource_document_owner", ondelete="RESTRICT",
         ),
+        ForeignKeyConstraint(
+            ["organization_id"], ["lp_organization.id"],
+            name="fk_lp_learning_resource_organization", ondelete="RESTRICT",
+        ),
         UniqueConstraint("document_id", name="uq_lp_learning_resource_document"),
+        UniqueConstraint("id", "organization_id", name="uq_lp_learning_resource_id_organization"),
         UniqueConstraint("id", "document_id", name="uq_lp_learning_resource_id_document"),
         CheckConstraint("length(trim(title)) > 0", name="ck_lp_learning_resource_title_nonempty"),
         Index("ix_lp_learning_resource_owner_updated", "owner_sub", "updated_at"),
@@ -37,6 +42,10 @@ class LearningResourceRow(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     owner_sub: Mapped[str] = mapped_column(String(255), nullable=False)
+    organization_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
+    created_by_principal_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("lp_principal.id", ondelete="SET NULL"), nullable=True
+    )
     document_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
     title: Mapped[str] = mapped_column(String(512), nullable=False)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)

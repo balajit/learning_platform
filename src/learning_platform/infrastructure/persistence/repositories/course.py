@@ -19,6 +19,25 @@ class CourseRepository(BaseRepository[CourseRow]):
     async def find_by_id(self, course_id: UUID) -> CourseRow | None:
         return await self._session.get(CourseRow, course_id)
 
+    async def find_by_id_for_organization(
+        self, course_id: UUID, organization_id: UUID
+    ) -> CourseRow | None:
+        result = await self._session.execute(
+            select(CourseRow).where(
+                CourseRow.id == course_id,
+                CourseRow.organization_id == organization_id,
+            )
+        )
+        return result.scalar_one_or_none()
+
+    async def list_for_organization(self, organization_id: UUID) -> list[CourseRow]:
+        result = await self._session.execute(
+            select(CourseRow)
+            .where(CourseRow.organization_id == organization_id)
+            .order_by(CourseRow.title)
+        )
+        return list(result.scalars().all())
+
     async def list_by_subject(self, subject: str | None = None) -> list[CourseRow]:
         statement = select(CourseRow)
         if subject is not None:

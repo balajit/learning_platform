@@ -1,27 +1,22 @@
-"""Courses routes — list available courses."""
+"""Organization-scoped Course listing route."""
 
 from __future__ import annotations
 
-import logging
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel
-from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from learning_platform.api.auth import get_current_user
+from learning_platform.api.authorization import require_organization_permission
 from learning_platform.api.deps import get_session
+from learning_platform.infrastructure.persistence.repositories.course import CourseRepository
 
 router = APIRouter()
-logger = logging.getLogger(__name__)
-
-
-# ── Response schemas ─────────────────────────────────────────────────────────
 
 
 class CourseResponse(BaseModel):
-    """Summary of a single course."""
+    """Summary of a single Course."""
 
     id: UUID
     title: str
@@ -29,40 +24,27 @@ class CourseResponse(BaseModel):
 
 
 class CoursesListResponse(BaseModel):
-    """List of courses."""
+    """Organization-scoped Course list."""
 
     courses: list[CourseResponse]
     count: int
 
 
-# ── Endpoints ────────────────────────────────────────────────────────────────
-
-
 @router.get(
-    "/",
-    response_model=CoursesListResponse,
-    summary="List all courses",
-    description="Return all available courses.",
+    "/organizations/{organization_id}",
+    response_model=CoursesListResponse
+    summary="List Courses in an organization",
+    description="Return only Courses owned by the selected organization.",
 )
 async def list_courses(
-    session: AsyncSession = Depends(get_session),  # type: ignore[assignment]
-    user: dict = Depends(get_current_user),
+    organization_id: UUID,
+    session: AsyncSession = Depends(get_session),
+    _principal_id: UUID = Depends(require_organization_permission("course.view")),
 ) -> CoursesListResponse:
-    """Return all courses from the database."""
-    _ = user
-    try:
-        result = await session.execute(text("SELECT id, title, description FROM lp_courses"))
-        rows = result.mappings().all()
-        courses = [
-            CourseResponse(
-                id=row["id"],
-                title=row["title"],
-                description=row["description"],
-            )
-            for row in rows
-        ]
-    except Exception as exc:
-        logger.exception("Failed to fetch courses")
-        raise HTTPException(status_code=500, detail="Failed to fetch courses") from exc
-
+    """List Courses after current LP organization authorization."""
+    rows = await CourseRepository(session).list_for_organization(organization_id)
+    courses = [
+        CourseResponse(id=row.id, title=row.title, description=row.description)
+        for row in rows
+    ]
     return CoursesListResponse(courses=courses, count=len(courses))
