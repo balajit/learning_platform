@@ -190,3 +190,73 @@ async def test_upload_bytes_are_cleaned_only_after_confirmed_rollback(
         assert (upload_dirs[0] / "source.pdf").read_bytes() == payload
     else:
         assert upload_dirs == []
+
+
+@pytest.mark.asyncio
+async def test_document_or_receipt_flush_failure_rolls_back_and_cleans_final_upload(
+    monkeypatch, tmp_path
+):
+    upload_root = tmp_path / "uploads"
+    session = _Session(RuntimeError("commit should not be reached"))
+    organization_id = uuid4()
+    resource_id = _ResourceService.resource_id
+    principal = SimpleNamespace(
+        issuer="https://identity.example.test",
+        subject="resource-uploader",
+    )
+    settings = SimpleNamespace(
+        upload_path=str(upload_root),
+        max_upload_size_bytes=1024,
+    )
+
+    class _FlushFailingService(_ResourceService):
+        async def complete_source_upload(self, **_kwargs):
+            raise IntegrityError(
+                "INSERT", {}, Exception("receipt flush rejected")
+            )
+
+    monkeypatch.setattr(
+        learning_resources, "LearningResourceService", _FlushFailingService
+    )
+
+    def stage(source, *, upload_root, filename, owner_sub, max_bytes):
+        staging_dir = upload_root / ".staging"
+        staging_dir.mkdir(parents=True, exist_ok=True)
+        payload = source.read()
+        assert len(payload) <= max_bytes
+        (staging_dir / filename).write_bytes(payload)
+        return resource_upload_storage.StagedResourceUpload(
+            staging_dir=staging_dir,
+            filename=filename,
+            byte_count=len(payload),
+            content_sha256=hashlib.sha256(payload).hexdigest(),
+        )
+
+    def promote(staging_dir, *, upload_root, upload_id):
+        final_dir = upload_root / str(upload_id)
+        os.replace(staging_dir, final_dir)
+        return final_dir
+
+    monkeypatch.setattr(learning_resources, "stage_resource_pdf", stage)
+    monkeypatch.setattr(learning_resources, "promote_resource_upload", promote)
+    payload = b"%PDF-1.7 flush failure"
+    upload = UploadFile(
+        filename="source.pdf",
+        file=BytesIO(payload),
+        size=len(payload),
+        headers=Headers({"content-type": "application/pdf"}),
+    )
+
+    with pytest.raises(HTTPException) as caught:
+        await learning_resources.upload_learning_resource_source(
+            organization_id=organization_id,
+            resource_id=resource_id,
+            file=upload,
+            idempotency_key="flush-failure-key",
+            session=session,
+            principal=principal,
+            settings=settings,
+        )
+    assert caught.value.status_code == 409
+    assert session.rollback_calls == 1
+    assert list(upload_root.iterdir()) == []
