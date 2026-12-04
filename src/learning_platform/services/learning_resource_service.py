@@ -122,15 +122,3 @@ class LearningResourceService:
             raise LookupError("Resource revision not found")
         return revision
 
-    async def attach_document(
-        self, resource_id: UUID, owner_sub: str, document_id: UUID
-    ) -> LearningResourceRow:
-        return await self._resources.attach_document(resource_id, owner_sub, document_id)
-
-    async def record_published_snapshot(
-        self, resource_id: UUID, document_id: UUID, processing_run_id: UUID,
-        snapshot_id: UUID, created_by_sub: str,
-    ) -> ResourceRevisionRow:
-        return await self._resources.create_revision_for_snapshot(
-            resource_id, document_id, processing_run_id, snapshot_id, created_by_sub
-        )

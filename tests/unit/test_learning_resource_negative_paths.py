@@ -34,7 +34,6 @@ from learning_platform.infrastructure.persistence.repositories.learning_resource
     LearningResourceRepository,
 )
 from learning_platform.models.learning_resource import ResourceMetadataPatch, SourceRole
-from learning_platform.services.learning_resource_service import LearningResourceService
 
 
 def _fk_engine(path):
@@ -321,7 +320,7 @@ async def test_record_published_snapshot_success_and_idempotent(tmp_path):
             resource.id, document_id, run_id, snapshot_id, "owner1"
         )
         assert first.revision_number == 1
-        second = await service.record_published_snapshot(
+        second = await repository.create_revision_for_snapshot(
             resource.id, document_id, run_id, snapshot_id, "owner1"
         )
         assert second.id == first.id
