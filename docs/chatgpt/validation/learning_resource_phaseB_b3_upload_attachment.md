@@ -3,7 +3,7 @@
 **Status:** VALIDATION PENDING — implementation is committed, not yet qualified.  
 **Repository:** `balajit/learning_platform` only  
 **Branch:** `feat/learning_resource_design`  
-**Implementation commit:** `5c46c2e29ff0ec53a964ba4b39e5416512fbeff3`  
+**Implementation commit:** `8fef14a3eb2e68782447b8d3a94e60273dfb64aa`  
 **Owner approval:** 2026-12-04T12:26-05:00  
 **Migration:** `lp031`, parent `lp030`
 
@@ -103,6 +103,7 @@ Required assertions/evidence include:
 - Ambiguous commit acknowledgement loss returns 503, preserves bytes, and the same-key retry resolves the committed receipt.
 - Confirmed transaction rejection and successful rollback clean final bytes; rollback failure preserves them.
 - Staging and atomic promotion failure paths do not create a database attachment.
+- On POSIX, the owner marker and staged file are fsynced, the staging directory is fsynced before promotion, and the upload root is fsynced after atomic rename but before the database commit. A focused unit test asserts directory-fsync ordering. Windows does not expose a portable directory-fsync operation through Python's `os` API; file contents are still fsynced.
 - The preflight DB transaction is released before staging; the final permission check occurs after acquiring the Resource row lock.
 
 Record exact test counts, warnings, durations, environment, and exit codes.
@@ -157,6 +158,7 @@ If the database guard or setup rejects the command, report that as blocked; do n
 
 - No cleanup worker is included. A process crash during staging can leave a private staging directory; an ambiguous uncommitted attempt can leave its deterministic final directory. A same-key retry can reuse that final location only after a locked receipt lookup confirms no committed receipt.
 - The upload request performs signature validation, not full PDF parsing/extraction. Deep parse/content-quality failures belong to B4.
+- POSIX directory-entry durability is strengthened before database commit; Windows directory-entry durability remains platform-limited as documented in the storage helper.
 - The configured byte limit is enforced while copying from Starlette's UploadFile spool. Multipart parsing may already have spooled the incoming request; this B3 slice does not impose a transport-level pre-parser limit, so ingress and temporary-spool capacity controls remain operational concerns.
 - No full upload → processing → publication end-to-end workflow is part of B3 qualification.
 - No merge, deployment, production migration, or host-repository work is authorized.
