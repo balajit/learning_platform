@@ -7,16 +7,6 @@ from pydantic_settings import BaseSettings
 
 _INSECURE_DB_MARKERS: frozenset[str] = frozenset({"secure_password_here"})
 _INSECURE_S3_VALUES: frozenset[str] = frozenset({"", "minioadmin"})
-_INSECURE_JWT_VALUES: frozenset[str] = frozenset(
-    {
-        "",
-        "change_me_to_a_long_random_string",
-        "master-it-dev-secret-key-change-in-prod",
-        "test-jwt-secret",
-        "jwt-secret",
-    }
-)
-
 
 class Settings(BaseSettings):
     """All settings are loaded from environment variables (or .env file)."""
@@ -61,7 +51,22 @@ class Settings(BaseSettings):
     s3_secret_key: str = ""
     s3_bucket: str = "learning-platform"
 
-    # --- Auth ---
+    # --- Authentication ---
+    # Explicit provider selection. Empty means no protected-route resolver is installed.
+    auth_provider: str = ""
+    oidc_issuer: str = ""
+    oidc_audience: str = ""
+    oidc_discovery_url: str = ""
+    oidc_algorithms: str = "RS256"
+    oidc_roles_claim: str = ""
+    oidc_permissions_claim: str = ""
+    oidc_email_claim: str = "email"
+    oidc_display_name_claim: str = "name"
+    oidc_jwks_allowed_hosts: str = ""
+    oidc_cache_ttl_seconds: int = 300
+    oidc_request_timeout_seconds: float = 3.0
+
+    # Transitional legacy setting; removed when legacy route dependencies migrate.
     jwt_secret: str = ""
 
     model_config = {
@@ -100,8 +105,12 @@ class Settings(BaseSettings):
         if self.s3_secret_key.strip() in _INSECURE_S3_VALUES:
             errors.append("S3_SECRET_KEY must be provided and cannot use default insecure values")
 
-        if self.jwt_secret.strip() in _INSECURE_JWT_VALUES:
-            errors.append("JWT_SECRET must be provided and cannot use insecure placeholder values")
+        auth_provider = self.auth_provider.strip().lower()
+        if auth_provider not in {"", "oidc-jwt"}:
+            errors.append("AUTH_PROVIDER must be empty or oidc-jwt")
+        if auth_provider == "oidc-jwt":
+            if not self.oidc_issuer.strip() or not self.oidc_audience.strip() or not self.oidc_discovery_url.strip():
+                errors.append("OIDC_ISSUER, OIDC_AUDIENCE, and OIDC_DISCOVERY_URL are required when AUTH_PROVIDER=oidc-jwt")
 
         provider = self.llm_provider.strip().lower()
         if provider == "openai" and not (
