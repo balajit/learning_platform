@@ -130,10 +130,10 @@ async def test_duplicate_document_attach_rejected(tmp_path):
     async with factory() as session:
         repository = LearningResourceRepository(session)
         document_id = await _seed_document(session)
-        first = _create_resource(session, repository, owner_sub="owner1", title="First")
+        first = await _create_resource(session, repository, owner_sub="owner1", title="First")
         await repository.attach_document(first.id, "owner1", document_id)
         await session.commit()
-        second = _create_resource(session, repository, owner_sub="owner1", title="Second")
+        second = await _create_resource(session, repository, owner_sub="owner1", title="Second")
         await session.commit()
         with pytest.raises(IntegrityError):
             await repository.attach_document(second.id, "owner1", document_id)
@@ -147,7 +147,7 @@ async def test_cross_owner_document_attach_rejected(tmp_path):
     async with factory() as session:
         repository = LearningResourceRepository(session)
         foreign_id = await _seed_document(session, owner_sub="owner2")
-        resource = _create_resource(session, repository, owner_sub="owner1", title="Mine")
+        resource = await _create_resource(session, repository, owner_sub="owner1", title="Mine")
         with pytest.raises(ValueError, match="different owner"):
             await repository.attach_document(resource.id, "owner1", foreign_id)
         await session.rollback()
@@ -293,7 +293,7 @@ async def test_ghost_course_association_rejected_by_fk(tmp_path):
     engine, factory = await _session_factory(tmp_path)
     async with factory() as session:
         resources = LearningResourceRepository(session)
-        resource = await resources.create(owner_sub="owner1", title="Physics")
+        resource = await _create_resource(session, resources, owner_sub="owner1", title="Physics")
         session.add(
             CourseLearningResourceRow(
                 course_id=uuid4(), learning_resource_id=resource.id,
@@ -351,7 +351,7 @@ async def test_metadata_update_creates_no_revision(tmp_path):
     async with factory() as session:
         repository = LearningResourceRepository(session)
         document_id = await _seed_document(session)
-        resource = _create_resource(session, repository, owner_sub="owner1", title="Physics")
+        resource = await _create_resource(session, repository, owner_sub="owner1", title="Physics")
         await repository.attach_document(resource.id, "owner1", document_id)
         await repository.update_metadata_for_organization(
             resource.id, resource.organization_id,
