@@ -459,10 +459,10 @@ A stage is not certified by a generic statement that the code "looks good." Ever
 3. **[CHATGPT — CHALLENGE]** Adversarially review the Stage 0 report against source and current commits; do not accept unsupported assumptions.
 4. **[USER GATE]** Resolve/accept Stage 0 blockers and authorize Stage 1 implementation scope.
 5. **[CHATGPT — IMPLEMENT]** Implement Stage 1 only after explicit authorization, coordinating both repositories as approved.
-6. **[LUNA — VALIDATE/TEST]** Execute Stage 1 tests and certify the exact resulting commit(s).
+6. **[LUNA — VALIDATE/TEST]** Execute Stage 1 tests against the exact resulting commit(s) and report commands, environment, duration, and raw results; ChatGPT adjudicates validation and recommends closure.
 7. **[CHATGPT — REVIEW]** Independently review Stage 1 before asking the user to authorize Stage 2.
 
-**Current execution state:** Stage 1A implementation has begun on feat/learning_resource_design. Provider-neutral principal, protocols, registry, resolver, app-scoped injection, fail-closed dependency, and initial tests have been added. Test execution and Luna certification remain pending. Stages 1B–1D are not yet implemented.
+**Historical execution note (superseded):** The earlier Stage 1A implementation-in-progress status and pending validation statement are retained here only as history. The current Phase A implementation and validation disposition is recorded in `docs/chatgpt/validation/learning_platform_phaseA_implementation_status_20261204.md`; current Phase B readiness is recorded in `docs/chatgpt/reviews/learning_resource_phase2_stage0_readiness.md`.
 
 
 ---
