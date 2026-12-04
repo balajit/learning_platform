@@ -19,7 +19,7 @@ from fastapi import (
 )
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from learning_platform.api.deps import get_session, get_settings_dependency
@@ -222,6 +222,11 @@ async def _enqueue_resource_operation(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except IntegrityError as exc:
+        raise HTTPException(
+            status_code=409,
+            detail="A Resource processing operation is already pending or processing",
+        ) from exc
     except SQLAlchemyError as exc:
         _raise_authorization_error(exc)
     return ResourceProcessingAcceptedResponse(
