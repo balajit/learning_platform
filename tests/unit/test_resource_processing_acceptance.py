@@ -93,6 +93,9 @@ async def test_accepted_resource_job_survives_later_permission_revocation(
         session.add_all(
             [PermissionRow(key=key, description=key) for key in permissions]
         )
+        # Flush referenced role and permission rows before inserting their
+        # association rows; SQLite enforces these foreign keys immediately.
+        await session.flush()
         session.add_all(
             [
                 RolePermissionRow(
@@ -163,7 +166,6 @@ async def test_accepted_resource_job_survives_later_permission_revocation(
             organization_id=organization_id,
             resource_id=upload_resource.id,
             source_path=str(uploaded_path.resolve()),
-            filename=uploaded_path.name,
         )
         assert attached_resource.document_id == document_id_for_path(
             str(uploaded_path.resolve())
