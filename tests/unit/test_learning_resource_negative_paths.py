@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from learning_platform.infrastructure.persistence.models import Base
 from learning_platform.infrastructure.persistence.models.course import CourseRow
 from learning_platform.infrastructure.persistence.models.document import CanonicalDocumentRow
+from learning_platform.infrastructure.persistence.models.organization import OrganizationRow
 from learning_platform.infrastructure.persistence.models.learning_resource import (
     CourseLearningResourceRow,
     ResourceRevisionRow,
@@ -334,3 +335,41 @@ async def test_metadata_update_creates_no_revision(tmp_path):
         ).scalars().all()
         assert rows == []
     await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_course_resource_composite_foreign_keys_reject_cross_organization_pair(tmp_path):
+    engine, factory = await _session_factory(tmp_path)
+    try:
+        async with factory() as session:
+            org_a = OrganizationRow(
+                id=uuid4(), slug="association-org-a", name="Org A", status="active"
+            )
+            org_b = OrganizationRow(
+                id=uuid4(), slug="association-org-b", name="Org B", status="active"
+            )
+            session.add_all([org_a, org_b])
+            await session.flush()
+            course = CourseRow(
+                id=uuid4(), title="Org A Course", description="",
+                organization_id=org_a.id,
+            )
+            session.add(course)
+            resource = await LearningResourceRepository(session).create(
+                owner_sub="legacy-actor", title="Org B Resource",
+                organization_id=org_b.id,
+            )
+            session.add(
+                CourseLearningResourceRow(
+                    course_id=course.id,
+                    learning_resource_id=resource.id,
+                    organization_id=org_a.id,
+                    source_role=SourceRole.OTHER.value,
+                    created_by_sub="actor",
+                )
+            )
+            with pytest.raises(IntegrityError):
+                await session.flush()
+            await session.rollback()
+    finally:
+        await engine.dispose()

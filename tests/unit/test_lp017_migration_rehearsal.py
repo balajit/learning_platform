@@ -1,4 +1,4 @@
-"""SQLite migration rehearsal through lp026 (Phase 1 and auth sessions).
+"""SQLite migration rehearsal through lp028 (Phase 1 and auth sessions).
 
 Runs the real Alembic chain on a disposable SQLite file: upgrade to the
 parent revision, seed legacy rows, upgrade through lp023, downgrade, and
@@ -213,9 +213,9 @@ def _assert_legacy_graph(connection, ids):
     ) == [(ids["artifact"].hex, doc_owned.hex, run_hex, snap_hex)]
 
 
-def test_lp026_upgrade_downgrade_preserves_legacy_rows(tmp_path):
-    database_url = f"sqlite+aiosqlite:///{tmp_path / 'lp026.db'}"
-    sync_url = f"sqlite:///{tmp_path / 'lp026.db'}"
+def test_lp028_upgrade_downgrade_preserves_legacy_rows(tmp_path):
+    database_url = f"sqlite+aiosqlite:///{tmp_path / 'lp028.db'}"
+    sync_url = f"sqlite:///{tmp_path / 'lp028.db'}"
 
     engine = create_engine(sync_url)
     _create_host_stubs(engine)
@@ -234,6 +234,11 @@ def test_lp026_upgrade_downgrade_preserves_legacy_rows(tmp_path):
         assert inspect(connection).has_table("lp_organization")
         assert inspect(connection).has_table("lp_organization_membership")
         assert "updated_by_principal_id" in {column["name"] for column in inspect(connection).get_columns("lp_organization")}
+        assert "organization_id" in {column["name"] for column in inspect(connection).get_columns("lp_courses")}
+        assert "organization_id" in {column["name"] for column in inspect(connection).get_columns("lp_learning_resource")}
+        assert "created_by_principal_id" in {column["name"] for column in inspect(connection).get_columns("lp_learning_resource")}
+        association_columns = {column["name"] for column in inspect(connection).get_columns("lp_course_learning_resource")}
+        assert {"organization_id", "created_by_principal_id", "updated_by_principal_id"} <= association_columns
         assert inspect(connection).has_table("lp_permission")
         assert inspect(connection).has_table("lp_role")
         assert inspect(connection).has_table("lp_role_permission")
@@ -253,8 +258,11 @@ def test_lp026_upgrade_downgrade_preserves_legacy_rows(tmp_path):
             text("SELECT count(*) FROM lp_courses WHERE subject IS NULL")
         ).scalar() == 2
         assert connection.execute(
+            text("SELECT count(*) FROM lp_courses WHERE organization_id IS NOT NULL")
+        ).scalar() == 0
+        assert connection.execute(
             text("SELECT version_num FROM alembic_version_lp")
-        ).scalar() == "lp026"
+        ).scalar() == "lp028"
 
     _run("downgrade", "lp013", database_url=database_url)
     with engine.connect() as connection:
@@ -292,7 +300,7 @@ def test_lp026_upgrade_downgrade_preserves_legacy_rows(tmp_path):
         _assert_seeded_authorization_catalog(connection)
         assert connection.execute(
             text("SELECT version_num FROM alembic_version_lp")
-        ).scalar() == "lp026"
+        ).scalar() == "lp028"
         assert connection.execute(text("SELECT count(*) FROM lp_courses")).scalar() == 2
 
     assert ids["courses"][0] != ids["courses"][1]
