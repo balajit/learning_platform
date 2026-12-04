@@ -386,6 +386,12 @@ class FilePoller:
             proc = await repo.find_by_id(proc_id)
             if proc is None or proc.status != "pending":
                 return
+            resource_reconciled = await self._reconcile_resource_processing_row(
+                session, proc
+            )
+            if resource_reconciled is True:
+                await session.commit()
+                return
 
             await repo.mark_processing(proc)
             await session.commit()
