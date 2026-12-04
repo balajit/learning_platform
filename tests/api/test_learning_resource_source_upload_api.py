@@ -665,6 +665,17 @@ async def test_resource_processing_api_replay_status_and_explicit_retry_contract
     assert conflicting_operation.status_code == 409
 
     process_id = accepted.json()["process_id"]
+    premature_retry = await client.post(
+        f"/organizations/{organization_id}/{resource_id}/processing/{process_id}/retry",
+        headers={"Idempotency-Key": "premature-resource-retry"},
+    )
+    assert premature_retry.status_code == 409
+
+    wrong_resource_status = await client.get(
+        f"/organizations/{organization_id}/{upload_api['other_resource_id']}/processing/{process_id}"
+    )
+    assert wrong_resource_status.status_code == 404
+
     status_response = await client.get(
         f"/organizations/{organization_id}/{resource_id}/processing/{process_id}"
     )
@@ -710,6 +721,11 @@ async def test_resource_processing_api_replay_status_and_explicit_retry_contract
     assert retry.status_code == 202, retry.text
     assert retry_replay.status_code == 202, retry_replay.text
     assert retry_replay.json() == retry.json()
+    retry_key_conflict = await client.post(
+        f"/organizations/{organization_id}/{resource_id}/processing/{process_id}/retry",
+        headers={"Idempotency-Key": "processing-api-request"},
+    )
+    assert retry_key_conflict.status_code == 409
     assert retry.json()["process_id"] != process_id
     assert retry.json()["processing_run_id"] != accepted.json()["processing_run_id"]
     assert retry.json()["document_id"] == document_id
