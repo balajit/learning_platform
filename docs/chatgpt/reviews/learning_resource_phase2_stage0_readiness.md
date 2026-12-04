@@ -329,6 +329,8 @@ Inspected source:
 | LR2-B0-09 | **Medium** | Consumer and legacy route inventory remains incomplete. | LP and host route composition is now clearer, but front-end/other consumers and full route usage were not exhaustively inspected. Do not remove legacy document routes or change host-facing contracts based only on this review. |
 | LR2-B0-10 | **Resolved in source** | Previous concern about duplicated `/lp` path composition. | LP registers `/api/...`; host mounts the app at `/lp`; effective mounted paths are `/lp/api/...`. Confirm with runtime route test during integration validation, but static prefix composition is consistent. |
 
+The LR2-B0-01 through LR2-B0-10 dispositions are also recorded in `docs/learning_platform_Arch_Eng_Recommendations.md`; the readiness report is the detailed evidence source.
+
 ## 4. Revised prerequisite matrix
 
 | Prerequisite | Current status | Required before affected implementation |
