@@ -903,3 +903,42 @@ async def test_processing_acceptance_ambiguous_commit_replays_original_ids(
     async with upload_api["factory"]() as session:
         assert await session.scalar(select(DocumentProcessRow.id)) == accepted_process_id
         assert await session.scalar(select(DocumentProcessingRunRow.id)) == accepted_run_id
+
+@pytest.mark.asyncio
+async def test_resource_status_rejects_published_run_without_exact_revision(upload_api):
+    client = upload_api["client"]
+    organization_id = upload_api["organization_id"]
+    resource_id = upload_api["resource_id"]
+    uploaded = await _upload(
+        client,
+        organization_id,
+        resource_id,
+        key="published-status-source",
+        content=b"%PDF-1.7\\npublished status integrity",
+    )
+    assert uploaded.status_code == 201, uploaded.text
+    accepted = await client.post(
+        f"/organizations/{organization_id}/{resource_id}/process",
+        headers={"Idempotency-Key": "published-status-request"},
+    )
+    assert accepted.status_code == 202, accepted.text
+
+    async with upload_api["factory"]() as session:
+        process = await session.get(DocumentProcessRow, accepted.json()["process_id"])
+        assert process is not None
+        run = await session.get(DocumentProcessingRunRow, process.processing_run_id)
+        assert run is not None
+        # Model a corrupt terminal projection: the run says published, but
+        # no exact ResourceRevision was committed for it.
+        process.status = "completed"
+        run.status = "published"
+        await session.commit()
+
+    response = await client.get(
+        f"/organizations/{organization_id}/{resource_id}/processing/{accepted.json()['process_id']}"
+    )
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Resource processing state is inconsistent"
+    assert "ResourceRevision" not in response.text
+    assert "initiating_subject" not in response.text
+
