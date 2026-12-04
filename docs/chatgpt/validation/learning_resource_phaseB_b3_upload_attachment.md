@@ -3,7 +3,7 @@
 **Status:** VALIDATION PENDING — implementation is committed, not yet qualified.  
 **Repository:** `balajit/learning_platform` only  
 **Branch:** `feat/learning_resource_design`  
-**Implementation commit:** `7fb890b17606f9238339fc088088079aa0002a94`  
+**Implementation commit:** `5c46c2e29ff0ec53a964ba4b39e5416512fbeff3`  
 **Owner approval:** 2026-12-04T12:26-05:00  
 **Migration:** `lp031`, parent `lp030`
 
@@ -41,7 +41,7 @@ git rev-parse HEAD
 git status --short --branch
 ```
 
-Expected implementation SHA: `7fb890b17606f9238339fc088088079aa0002a94`.
+Expected implementation SHA: `5c46c2e29ff0ec53a964ba4b39e5416512fbeff3`.
 
 The branch may contain documentation-only commits after this implementation commit. If validating the current branch head instead, first verify that all commits after the implementation SHA change only B3 documentation records; report both SHAs and the diff.
 
