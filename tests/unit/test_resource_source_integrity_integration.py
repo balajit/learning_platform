@@ -271,6 +271,23 @@ async def test_resource_pipeline_extracts_and_attaches_only_verified_pdf_bytes(
             deep_capture, "deep_capture_unit", _unexpected_deep_capture
         )
 
+        legacy_reader_calls = []
+
+        async def _unexpected_legacy_scan(*args, **kwargs):
+            legacy_reader_calls.append(("scan_unit_pages", args, kwargs))
+            raise AssertionError(
+                "Resource run_pipeline must not invoke the legacy scan_unit_pages path"
+            )
+
+        def _unexpected_legacy_extract(*args, **kwargs):
+            legacy_reader_calls.append(("_extract_unit_nodes", args, kwargs))
+            raise AssertionError(
+                "Resource run_pipeline must not invoke the legacy _extract_unit_nodes path"
+            )
+
+        monkeypatch.setattr(worker, "scan_unit_pages", _unexpected_legacy_scan)
+        monkeypatch.setattr(worker, "_extract_unit_nodes", _unexpected_legacy_extract)
+
         real_process_unit_pages = runner._process_unit_pages
         extraction_observation = {}
 
@@ -349,6 +366,10 @@ async def test_resource_pipeline_extracts_and_attaches_only_verified_pdf_bytes(
         )
         assert not deep_capture_calls, (
             "The Resource run_pipeline path unexpectedly invoked deep_capture_unit"
+        )
+        assert not legacy_reader_calls, (
+            "The Resource run_pipeline path unexpectedly invoked a legacy pagewise reader: "
+            f"{legacy_reader_calls!r}"
         )
         assert result["units_total"] >= 1
         assert result["units_failed"] == 0
