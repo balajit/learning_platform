@@ -235,6 +235,7 @@ class LearningResourceProcessingService:
             run=run,
             organization_id=organization_id,
         )
+        await self._contract.validate_terminal_outcome(resource=resource, run=run)
         return process, run
 
     async def retry_resource_processing(
