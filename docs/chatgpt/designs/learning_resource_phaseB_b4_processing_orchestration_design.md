@@ -1,6 +1,6 @@
 # B4 — Learning Resource Processing Orchestration Design
 
-**Status:** DRAFT — UNDERSTAND / DESIGN / ADVERSARIAL CHALLENGE COMPLETE; OWNER DECISIONS REQUIRED. No B4 implementation is authorized.
+**Status:** DRAFT — DESIGN REFINEMENT IN PROGRESS; CORE DOCUMENT/PROCESSING IDENTITY CONTRACT OWNER-CONFIRMED; REMAINING B4 API/PERSISTENCE DECISIONS REQUIRED. No B4 implementation is authorized.
 **Date:** 2026-12-04
 **Repository:** `balajit/learning_platform` only
 **Branch:** `feat/learning_resource_design`
@@ -99,6 +99,35 @@ The existing Resource tests cover authorization-at-acceptance after permission r
 9. **Previous revision survives failure.** A failed reprocess creates no ResourceRevision and does not alter the current published revision.
 10. **No Book dependency.** Resource processing does not create BookProcess, invoke Book readiness, or require Book state.
 
+### 3.1 Stable source identity and processing-attempt identity — owner-confirmed
+
+The owner has explicitly confirmed the following invariant for B4:
+
+> If the attached source remains unchanged, all processing and publication recovery for that source must retain the same CanonicalDocument ID. A processing or publication failure must never cause creation of a replacement CanonicalDocument.
+
+The lifecycle identities are intentionally distinct:
+
+| Entity | Required behavior |
+|---|---|
+| CanonicalDocument | Reuse the Resource's existing attached document ID for every processing attempt against the unchanged source |
+| DocumentProcess | Create a new durable queue/correlation row for each newly accepted processing attempt |
+| ProcessingRun | Create a new run ID for each newly accepted processing attempt; never reset a terminal failed run |
+| CanonicalSourceSnapshot | Create a new immutable snapshot for each processing attempt that reaches snapshot capture |
+| ResourceRevision | Create only after the run is successfully published against its exact selected snapshot |
+| Current published revision | Remains unchanged when processing fails, publication fails/rolls back, or a run is superseded |
+
+This contract applies equally to:
+- initial processing after source attachment;
+- intentional reprocessing of the same attached source;
+- explicit retry of a terminal failed initial-process or reprocess attempt;
+- recovery after a committed run/publication boundary.
+
+Automatic transient retry remains different: it resumes the same DocumentProcess/ProcessingRun while that run remains in a resumable queued/running lifecycle state. It does not allocate a new run or new snapshot identity merely because an execution attempt is resumed.
+
+A retry must use the Resource's already-attached CanonicalDocument ID and the exact same canonical source path. It must not call a source-identity creation path in a way that can mint or substitute a document identity. The enqueue transaction must verify that the Resource attachment, CanonicalDocument row, source path, and any typed Resource/process binding all agree before accepting work.
+
+**Explicit non-goal:** B4 does not define student StudyPlan assignment, continuity, adoption, migration, or progress preservation. The owner has deferred that concern as a separate high-priority architectural item. B4 must not change StudyPlan persistence or assignment behavior as a side effect.
+
 ## 4. Proposed API contract
 
 ### 4.1 Enqueue and idempotency
@@ -150,7 +179,7 @@ Require current permission composition matching the original operation:
 Recommended semantics:
 - Only a terminal failed Resource operation is eligible; pending/processing returns 409; published/completed/superseded is not retryable.
 - Retry acceptance is a new user action and therefore rechecks current authorization. This does not alter the B1 rule for already accepted work.
-- Create a **new** ProcessingRun and DocumentProcess row, with new immutable `document_process_id` provenance and a durable parent link to the failed process. Preserve the original operation type and Resource/document/organization binding.
+- Create a **new** ProcessingRun and DocumentProcess row, with new immutable `document_process_id` provenance and a durable parent link to the failed process. Preserve the original operation type and Resource/document/organization binding. Reuse the exact CanonicalDocument ID already attached to the Resource; do not create or attach a replacement document.
 - The new run captures the current published run as its expected predecessor. A failed reprocess leaves the prior published revision current.
 - The retry request itself uses an Idempotency-Key and exact replay returns the same new acceptance.
 - Do not call `create_retry_entry()` unchanged: it reuses the old ProcessingRun and violates Resource queue/run correlation. A dedicated Resource orchestration method may reuse lower-level repository primitives.
@@ -288,9 +317,14 @@ Out of scope:
 - B6 broad adversarial acceptance;
 - new queue, outbox, event bus, cleanup worker, or generic retry framework;
 - Book pipeline behavior changes;
+- StudyPlan assignment, student progress, version adoption, or continuity behavior (recorded as a separate high-priority deferred item);
 - host repository/integration;
 - source upload changes except direct regression dependencies;
 - production deployment, merge, or production migration.
+
+
+
+**Owner-confirmed identity decision (2026-12-04):** The owner approved the stable CanonicalDocument / new DocumentProcess / new ProcessingRun / new per-attempt snapshot / success-only ResourceRevision contract recorded in §3.1. This does not authorize implementation. The four API/persistence decisions below remain open and require explicit owner disposition.
 
 ## 10. Owner decisions required before implementation
 
