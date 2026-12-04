@@ -36,7 +36,7 @@ Task 2C replaces a brittle source-text assertion with runtime evidence:
 
 | Reader | Why excluded | Evidence installed |
 |---|---|---|
-| `pagewise.deep_capture.deep_capture_unit` → `_run_batch` | Separate optional/legacy deep-capture workflow; the Resource `_run_pipeline_impl` path does not call it. Its batch helper opens the path it is given and creates a temporary batch PDF, so it must not be accidentally entered with an unverified logical path. | Integration test replaces `deep_capture_unit` with a fail-on-call spy and asserts zero calls. |
+| `pagewise.deep_capture.deep_capture_unit` → `_run_batch` | Separate optional/legacy deep-capture workflow; the Resource `_run_pipeline_impl` path does not call it. Its batch helper opens the path it is given and creates a temporary batch PDF, so it must not be accidentally entered with an unverified logical path. | Integration test replaces both `deep_capture_unit` and its `_run_batch` reader with fail-on-call spies and asserts zero calls. |
 | `pagewise.worker.scan_unit_pages` → `_extract_unit_nodes` | Legacy lightweight scan path. The Resource runner uses `_process_unit_pages`, not this scan entry point. | Integration test installs fail-on-call guards for both functions and asserts zero calls. |
 
 These exclusions are scoped to the Resource `run_pipeline()` workflow. They do not assert that the functions have no other callers elsewhere in the application.
@@ -48,7 +48,7 @@ The database-backed integration test `tests/unit/test_resource_source_integrity_
 The test now asserts:
 1. Every PyMuPDF open that names a filesystem path names only the private execution copy.
 2. Python-level reads of PDF files read the logical path exactly once (verified-copy creation), and no Python-level PDF reader opens an unexpected path.
-3. `deep_capture_unit` is not invoked.
+3. Neither `deep_capture_unit` nor its `_run_batch` PDF reader is invoked.
 4. Neither legacy `scan_unit_pages` nor `_extract_unit_nodes` is invoked.
 5. Existing persisted-content, digest, archive, snapshot, revision, canonical identity, and figure-pixel assertions continue to hold.
 
