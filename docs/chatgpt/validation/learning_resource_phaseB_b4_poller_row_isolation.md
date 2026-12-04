@@ -65,3 +65,13 @@ Also run the complete focused Resource suite and Book/document regression suite 
 ## Limitations
 
 ChatGPT inspected the changed source and authored the tests but did not execute them. This work is not qualified until Luna executes the commands and the results are reviewed. It does not by itself qualify the rest of B4 (API/replay/retry, worker/recovery matrix, publication failure injection, PostgreSQL migration/concurrency, or full regressions).
+
+## Publication fixture SQLite FK correction
+
+At HEAD `6946b704cf513bdfb1830055ff50f5fe6a633330`, Luna reported Ruff clean and the combined suite at 39 passed / 18 failed / 6 warnings. All 18 failures were in `test_resource_snapshot_publication.py`; SQLite rejected inserts into `lp_document_pages` with a foreign-key violation. The poller, acceptance, and source-integrity portions executed.
+
+Inspection found `_seed_pipeline_evidence()` staged the `DocumentProcessRow`, `DocumentUnitRow`, and `DocumentPageRow` in one flush using scalar foreign-key IDs and no ORM relationships. The fixture did not explicitly persist the parent rows before staging their children. I changed the fixture to flush the process before adding the unit and flush the unit before adding its page. This makes the fixture's FK dependency order explicit under SQLite's immediate FK enforcement.
+
+Test-only correction commit: `5c60a0ed39725af021b6e74804cd827bafbee220`.
+
+This is a targeted fixture-ordering hypothesis based on the failing insert and FK graph; it is not yet validated. Luna must rerun the publication test file first, then the combined suite. If any FK violation remains, capture the complete traceback including the violated table/constraint and SQL parameters before making another change.
