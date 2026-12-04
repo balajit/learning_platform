@@ -834,7 +834,6 @@ async def _attach_pagewise_document(
     source, so ``lp_documents.source`` joins back to
     ``lp_document_process.abs_path`` for process lookups.
     """
-    from learning_platform.infrastructure.persistence.repositories.book import BookRepository
     from learning_platform.infrastructure.persistence.repositories.document_units import (
         DocumentPageRepository,
     )
@@ -843,8 +842,6 @@ async def _attach_pagewise_document(
     )
     from learning_platform.models.document import CanonicalDocument
     from learning_platform.pipeline.document.units import stabilize_unit_ids
-    from learning_platform.pipeline.pagewise.images import hydrate_figures
-    from learning_platform.stages.book_assembler.assembler import BookAssembler
 
     node_dicts = layouts_to_nodes(layouts)
     validation_failures: list[dict] = []
@@ -1005,6 +1002,10 @@ async def _attach_pagewise_document(
             snapshot.id,
         )
         return 1 if published else 0
+
+    from learning_platform.infrastructure.persistence.repositories.book import BookRepository
+    from learning_platform.pipeline.pagewise.images import hydrate_figures
+    from learning_platform.stages.book_assembler.assembler import BookAssembler
 
     await hydrate_figures(
         session,
