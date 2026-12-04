@@ -6,6 +6,7 @@ No endpoint is ever selected from an untrusted token claim.
 from __future__ import annotations
 
 import asyncio
+import hmac
 import time
 from dataclasses import dataclass, field
 from urllib.parse import urlparse
@@ -151,6 +152,62 @@ class OIDCJWTBearerProvider:
             raise AuthenticationUnavailableError("OIDC metadata service unavailable") from exc
         except (jwt.PyJWTError, KeyError, TypeError, ValueError) as exc:
             raise InvalidCredentialsError("Bearer token is invalid") from exc
+
+    async def validate_interactive_id_token(
+        self, token: str, expected_nonce: str
+    ) -> dict[str, object]:
+        """Validate an OIDC ID token for the configured interactive client."""
+        try:
+            header = jwt.get_unverified_header(token)
+            kid = header.get("kid")
+            algorithm = header.get("alg")
+            if not isinstance(kid, str) or not kid:
+                raise InvalidCredentialsError("ID token signing key identifier is missing")
+            if algorithm not in self._config.algorithms:
+                raise InvalidCredentialsError("ID token signing algorithm is not allowed")
+            key = await self._resolve_key(kid, refresh=False)
+            try:
+                claims = jwt.decode(
+                    token,
+                    key=key,
+                    algorithms=list(self._config.algorithms),
+                    issuer=self._config.issuer,
+                    audience=self._config.client_id,
+                    options={"require": ["exp", "iss", "sub", "aud"]},
+                )
+            except jwt.PyJWTError as exc:
+                if "key" not in str(exc).lower() and "signature" not in str(exc).lower():
+                    raise
+                key = await self._resolve_key(kid, refresh=True)
+                claims = jwt.decode(
+                    token,
+                    key=key,
+                    algorithms=list(self._config.algorithms),
+                    issuer=self._config.issuer,
+                    audience=self._config.client_id,
+                    options={"require": ["exp", "iss", "sub", "aud"]},
+                )
+            nonce = claims.get("nonce")
+            if not isinstance(nonce, str) or not hmac.compare_digest(nonce, expected_nonce):
+                raise InvalidCredentialsError("OIDC nonce validation failed")
+            audience = claims.get("aud")
+            audience_values = [audience] if isinstance(audience, str) else audience
+            if isinstance(audience_values, list) and len(audience_values) > 1:
+                if claims.get("azp") != self._config.client_id:
+                    raise InvalidCredentialsError("OIDC authorized-party validation failed")
+            authorized_party = claims.get("azp")
+            if authorized_party is not None and authorized_party != self._config.client_id:
+                raise InvalidCredentialsError("OIDC authorized-party validation failed")
+            subject = claims.get("sub")
+            if not isinstance(subject, str) or not subject.strip():
+                raise InvalidCredentialsError("OIDC ID token subject is missing")
+            return claims
+        except InvalidCredentialsError:
+            raise
+        except (httpx.TimeoutException, httpx.NetworkError, httpx.HTTPStatusError) as exc:
+            raise AuthenticationUnavailableError("OIDC metadata service unavailable") from exc
+        except (jwt.PyJWTError, KeyError, TypeError, ValueError) as exc:
+            raise InvalidCredentialsError("OIDC ID token is invalid") from exc
 
     @staticmethod
     def _string_values(value: object) -> set[str]:
