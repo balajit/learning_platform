@@ -130,6 +130,7 @@ class OrganizationRepository(BaseRepository[OrganizationRow]):
         await self._require_active_org_actor(organization_id, updated_by_principal_id)
         previous_status = row.status
         previous_updated_by = row.updated_by_principal_id
+        previous_updated_at = row.updated_at
         row.status = normalized_status
         row.updated_by_principal_id = updated_by_principal_id
         await self._session.flush()
@@ -139,6 +140,7 @@ class OrganizationRepository(BaseRepository[OrganizationRow]):
             except LastAdministratorError:
                 row.status = previous_status
                 row.updated_by_principal_id = previous_updated_by
+                row.updated_at = previous_updated_at
                 await self._session.flush()
                 raise
         return row
@@ -214,6 +216,7 @@ class OrganizationRepository(BaseRepository[OrganizationRow]):
         await self._require_active_org_actor(organization_id, updated_by_principal_id)
         previous_status = row.status
         previous_updated_by = row.updated_by_principal_id
+        previous_updated_at = row.updated_at
         row.status = normalized_status
         row.updated_by_principal_id = updated_by_principal_id
         await self._session.flush()
@@ -223,6 +226,7 @@ class OrganizationRepository(BaseRepository[OrganizationRow]):
             except LastAdministratorError:
                 row.status = previous_status
                 row.updated_by_principal_id = previous_updated_by
+                row.updated_at = previous_updated_at
                 await self._session.flush()
                 raise
         return row
