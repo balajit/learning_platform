@@ -3,7 +3,7 @@
 **Status:** IMPLEMENTED — VALIDATION REQUIRED  
 **Branch:** `feat/learning_resource_design`  
 **Implementation commit:** `c35ffe8e6c05ad6086d0c3bfd0f0263acaa07c1c`  
-**Test commit:** `781cea8a47253ef20041207b7e7bb6b0d869c60e`
+**Test commit:** `d0f309fdc4bf3ba430fa64c74fefec7a95c49b99`
 
 ## Scope
 
