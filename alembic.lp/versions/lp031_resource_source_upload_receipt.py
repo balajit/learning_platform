@@ -72,6 +72,10 @@ def upgrade() -> None:
             "media_type = 'application/pdf'",
             name="ck_lp_resource_source_upload_pdf_media_type",
         ),
+        sa.CheckConstraint(
+            "length(trim(filename)) BETWEEN 1 AND 512",
+            name="ck_lp_resource_source_upload_filename",
+        ),
     )
     op.create_index(
         "ix_lp_resource_source_upload_organization",
