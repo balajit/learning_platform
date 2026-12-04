@@ -1,5 +1,8 @@
 """Repository re-exports."""
 
+from learning_platform.infrastructure.persistence.repositories.organization_groups import (
+    OrganizationGroupRepository,
+)
 from learning_platform.infrastructure.persistence.repositories.annotation import (
     AnnotationRepository,
 )
@@ -38,9 +41,6 @@ from learning_platform.infrastructure.persistence.repositories.principal import 
 from learning_platform.infrastructure.persistence.repositories.organization import (
     OrganizationRepository,
 )
-from learning_platform.infrastructure.persistence.repositories.group_authorization import (
-    GroupAuthorizationRepository,
-)
 from learning_platform.infrastructure.persistence.repositories.reviewer_run import (
     ReviewerPageResultRepository,
     ReviewerRunRepository,
@@ -51,6 +51,7 @@ from learning_platform.infrastructure.persistence.repositories.roll_back_agent_a
 from learning_platform.infrastructure.persistence.repositories.sequence import StudyPlanRepository
 
 __all__ = [
+    "OrganizationGroupRepository",
     "AnnotationRepository",
     "BookProcessRepository",
     "ConceptRepository",
@@ -66,7 +67,6 @@ __all__ = [
     "PipelineLogRepository",
     "PrincipalIdentityRepository",
     "OrganizationRepository",
-    "GroupAuthorizationRepository",
     "ReviewerPageResultRepository",
     "ReviewerRunRepository",
     "UnitStageStatusRepository",
