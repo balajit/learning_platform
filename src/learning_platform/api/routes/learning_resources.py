@@ -148,7 +148,7 @@ async def upload_learning_resource_source(
             raise HTTPException(status_code=400, detail="No filename provided")
         upload_size = file.size
         if upload_size is None:
-            await file.seek(0, 2)
+            await run_in_threadpool(file.file.seek, 0, 2)
             upload_size = file.file.tell()
         await file.seek(0)
         if upload_size <= 0:
