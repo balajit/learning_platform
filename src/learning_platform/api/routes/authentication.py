@@ -37,7 +37,7 @@ async def login(request: Request, return_to: str = "/") -> RedirectResponse:
         httponly=True,
         secure=settings.oidc_cookie_secure,
         samesite="lax",
-        path="/auth/callback",
+        path="/",
     )
     return response
 
@@ -83,7 +83,7 @@ async def callback(request: Request) -> RedirectResponse:
         samesite="lax",
         path="/",
     )
-    response.delete_cookie(_TRANSACTION_COOKIE, path="/auth/callback")
+    response.delete_cookie(_TRANSACTION_COOKIE, path="/")
     return response
 
 
