@@ -75,9 +75,11 @@ The implementation was pushed as small commits rather than one aggregate change.
 
 ## 3. Verification status
 
-**Tests executed against current HEAD `f0de6f27d878befc63c154c62447c6e1585dcd3a`:** the focused Ruff command passed, and the focused pytest command passed with `102 passed, 1 warning` in `28.81s`. The warning is the existing FastMCP import fallback warning from `src/learning_platform/agentic_ops/mcp_server/__init__.py`.
+**Earlier Phase A focused result (historical):** Luna reported Ruff passing and `102 passed, 1 warning` against `f0de6f27d878befc63c154c62447c6e1585dcd3a`. This predates the `lp029`/`CourseRow.owner_id` removal and must not be represented as an exact-current-HEAD result.
 
-The following focused suite should be run by Luna against the current branch head:
+**Owner-removal regression result:** After the `lp029` implementation at `53fb394`, Luna corrected the ORM metadata expectations and reported Ruff passing and `48 passed, 1 warning` in `16.62s`. The run covered `tests/unit/test_orm_models.py`, the migration-chain and migration-rehearsal tests, and Learning Resource persistence tests. The warning was the existing FastMCP import fallback warning. The test correction and evidence documentation were committed in `a72a425`. The exact Ruff/pytest command lines were not included in the report.
+
+For a final exact-HEAD Phase A regression run, include `tests/unit/test_orm_models.py` in the following focused commands:
 
 ```bash
 ruff check \
@@ -94,6 +96,7 @@ ruff check \
   tests/unit/test_learning_resource_persistence.py \
   tests/unit/test_lp017_migration_rehearsal.py \
   tests/unit/test_lp_migration_chain.py \
+  tests/unit/test_orm_models.py \
   tests/unit/test_organization_scoped_api_transactions.py
 
 pytest -q \
@@ -108,6 +111,7 @@ pytest -q \
   tests/unit/test_learning_resource_persistence.py \
   tests/unit/test_lp_migration_chain.py \
   tests/unit/test_lp017_migration_rehearsal.py \
+  tests/unit/test_orm_models.py \
   tests/unit/test_organization_scoped_api_transactions.py \
   tests/unit/test_api.py
 ```
@@ -130,10 +134,10 @@ At `lp029`, `lp_courses.owner_id` was absent; the `organization_id` columns and 
 
 ## 4. Remaining gates before Phase A certification
 
-1. **Luna execution:** **PASSED** — the focused Ruff command and focused pytest command passed against current HEAD; the migration rehearsal passed within the documented SQLite scope.
+1. **Luna execution:** **PARTIALLY VALIDATED** — the owner-removal regression subset passed (`48 passed, 1 warning`) and Ruff passed, based on the working tree at `53fb394` with the ORM test correction subsequently committed as `a72a425`. The earlier `102 passed` result was against `f0de6f2`, not the current branch. A complete focused Phase A run against exact HEAD `a72a425` remains required before certification.
 2. **PostgreSQL migration evidence:** **PASSED** — PostgreSQL 16.15 Docker validation completed on isolated database `lp_migration_evidence_20261204` at local HEAD `53fb394`. The complete `lp027/lp028/lp029` upgrade, downgrade to `lp026`, re-upgrade to `lp029`, schema transitions, and legacy Learning Resource/association preservation were verified. `lp029` downgrade restored nullable `owner_id`, but the pre-upgrade value was not recoverable after the destructive upgrade, as documented.
 3. **Course owner compatibility decision:** **RESOLVED — OWNER DECISION.** Remove `lp_courses.owner_id`; organization ownership is represented exclusively by `organization_id`, and authorization remains role/permission based. No creator replacement field is added.
-4. **Broader integrated acceptance:** **PASSED within the executed focused scope** — authorization-store outage, current-state authorization behavior, multi-organization isolation, Course/Resource API behavior, association transaction behavior, and legacy document authorization regressions are covered by the `102 passed` focused report. PostgreSQL migration evidence is now also complete under gate 2.
+4. **Broader integrated acceptance:** **PARTIAL / EXACT-HEAD RUN OUTSTANDING** — the earlier `102 passed` report provides historical evidence for the pre-`lp029` state. The later `48 passed` run validates the owner-removal ORM/migration/persistence subset. Do not infer that all authorization, Course/Resource API, association transaction, and legacy-document regression tests were rerun against `a72a425`; obtain the exact-HEAD focused Phase A run before certification.
 5. **No Phase B work:** Resource-parented source upload, processing/reprocessing orchestration, publication, and ResourceRevision writes remain out of scope. Revision read APIs are authorization-protected and do not implement publication.
 
 Phase A must not be marked complete until these gates have evidence. No merge, deployment, or production data migration was performed.
