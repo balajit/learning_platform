@@ -193,7 +193,9 @@ class InteractiveOIDCService:
                 if self._config.provider.roles_claim else set()
             ),
             permissions=frozenset(
-                self._provider._string_values(claims.get(self._config.provider.permissions_claim))
+                self._provider._string_values(
+                    claims.get(self._config.provider.permissions_claim), split_string=True
+                )
                 if self._config.provider.permissions_claim else set()
             ),
             authentication_method="oidc-interactive",
