@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import pytest
-from sqlalchemy import text
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from learning_platform.infrastructure.persistence.models.authorization_catalog import (
@@ -12,9 +12,7 @@ from learning_platform.infrastructure.persistence.models.authorization_catalog i
 )
 from learning_platform.infrastructure.persistence.models.group import (
     GroupMembershipRow,
-    GroupRoleAssignmentRow,
     GroupRow,
-    MemberRoleAssignmentRow,
 )
 from learning_platform.infrastructure.persistence.models.organization import (
     OrganizationMembershipRow,
@@ -119,7 +117,7 @@ async def test_effective_permissions_union_group_and_direct_roles_and_revoke_imm
             membership = await organizations.create_membership(organization.id, principal.id)
             groups = (
                 await session.execute(
-                    __import__("sqlalchemy").select(GroupRow).where(
+                    select(GroupRow).where(
                         GroupRow.organization_id == organization.id,
                         GroupRow.system_key == "instructors",
                     )
@@ -160,6 +158,35 @@ async def test_effective_permissions_union_group_and_direct_roles_and_revoke_imm
             assert await authorization.effective_permissions(
                 organization.id, principal.id
             ) == frozenset()
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_custom_groups_can_be_created_but_system_groups_are_not_redefined() -> None:
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    await _create_schema(engine)
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    try:
+        async with factory() as session:
+            principal = await PrincipalIdentityRepository(session).create_principal()
+            organization = await OrganizationRepository(session).create_organization(
+                slug="group-admin", name="Group Admin"
+            )
+            groups = GroupAuthorizationRepository(session)
+            custom = await groups.create_group(
+                organization.id, slug="content-reviewers", name="Content Reviewers"
+            )
+            assert custom.system_key is None
+            assert custom.slug == "content-reviewers"
+            with pytest.raises(ValueError):
+                await groups.create_group(organization.id, slug="invalid slug", name="Bad")
+            with pytest.raises(ValueError):
+                await groups.create_group(organization.id, slug="empty-name", name=" ")
+            with pytest.raises(LookupError):
+                await groups.create_group(
+                    __import__("uuid").uuid4(), slug="outside", name="Outside"
+                )
     finally:
         await engine.dispose()
 

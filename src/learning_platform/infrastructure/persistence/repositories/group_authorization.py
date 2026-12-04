@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from uuid import UUID, uuid4
+import re
 
 from sqlalchemy import delete, select, union
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -23,6 +24,9 @@ from learning_platform.infrastructure.persistence.models.organization import (
 from learning_platform.infrastructure.persistence.models.principal import PrincipalRow
 
 
+_GROUP_SLUG_PATTERN = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,126}[a-z0-9])?")
+
+
 class GroupAuthorizationRepository:
     """Manage organization-local group membership and additive role grants.
 
@@ -32,6 +36,29 @@ class GroupAuthorizationRepository:
 
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
+
+    async def create_group(
+        self, organization_id: UUID, *, slug: str, name: str
+    ) -> GroupRow:
+        organization = await self._session.get(OrganizationRow, organization_id)
+        normalized_slug = slug.strip().lower()
+        normalized_name = name.strip()
+        if organization is None or organization.status != "active":
+            raise LookupError("active organization not found")
+        if not _GROUP_SLUG_PATTERN.fullmatch(normalized_slug):
+            raise ValueError("group slug must be 1-128 lowercase letters, digits, or hyphens")
+        if not normalized_name:
+            raise ValueError("group name must not be empty")
+        row = GroupRow(
+            id=uuid4(),
+            organization_id=organization_id,
+            slug=normalized_slug,
+            name=normalized_name,
+            system_key=None,
+        )
+        self._session.add(row)
+        await self._session.flush()
+        return row
 
     async def add_member(
         self, organization_id: UUID, group_id: UUID, membership_id: UUID
