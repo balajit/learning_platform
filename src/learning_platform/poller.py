@@ -252,18 +252,47 @@ class FilePoller:
         if not isinstance(provenance, dict):
             raise ValueError("ProcessingRun provenance must be a JSON object")
         operation_type = provenance.get("operation_type")
+        typed_resource_values = (
+            getattr(row, "resource_id", None),
+            getattr(row, "organization_id", None),
+            getattr(row, "resource_operation", None),
+            getattr(row, "idempotency_key_sha256", None),
+            getattr(row, "request_fingerprint_sha256", None),
+        )
+        has_typed_resource_identity = any(value is not None for value in typed_resource_values)
         if operation_type is None:
+            if has_typed_resource_identity:
+                raise ValueError(
+                    "Resource DocumentProcess typed identity has no Resource run provenance"
+                )
             return None
         if operation_type != "learning_resource":
+            if has_typed_resource_identity:
+                raise ValueError(
+                    "Resource DocumentProcess is associated with non-Resource run provenance"
+                )
             raise ValueError(f"Unsupported document processing operation: {operation_type}")
-        if provenance.get("document_process_id") != str(row.id):
-            raise ValueError("Resource run queue correlation does not match its DocumentProcessRow")
+        if (
+            not all(value is not None for value in typed_resource_values)
+            or getattr(row, "document_id", None) is None
+            or row.document_id != run.document_id
+            or provenance.get("document_process_id") != str(row.id)
+        ):
+            raise ValueError(
+                "Resource run queue correlation or typed identity does not match its DocumentProcessRow"
+            )
 
         try:
             resource_id = UUID(str(provenance["resource_id"]))
             organization_id = UUID(str(provenance["organization_id"]))
         except (KeyError, TypeError, ValueError) as exc:
             raise ValueError("Resource processing run has invalid durable provenance") from exc
+        if (
+            row.resource_id != resource_id
+            or row.organization_id != organization_id
+            or row.resource_operation != provenance.get("resource_operation")
+        ):
+            raise ValueError("Resource typed identity does not match run provenance")
 
         resources = LearningResourceRepository(session)
         resource = await resources.find_by_id_for_organization(
@@ -271,6 +300,16 @@ class FilePoller:
         )
         if resource is None or resource.document_id != run.document_id:
             raise ValueError("Resource processing run no longer matches its Resource binding")
+        from learning_platform.services.learning_resource_processing_service import (
+            LearningResourceProcessingService,
+        )
+
+        await LearningResourceProcessingService(session)._validate_resource_operation(
+            resource=resource,
+            process=row,
+            run=run,
+            organization_id=organization_id,
+        )
 
         if run.status in {"queued", "running"}:
             return False
@@ -475,13 +514,64 @@ class FilePoller:
             if run is not None and not isinstance(run.provenance_json, dict):
                 raise ValueError("ProcessingRun provenance must be a JSON object")
             provenance = run.provenance_json if run is not None else {}
-            if provenance.get("operation_type") == "learning_resource":
-                if run is None:
-                    raise ValueError("Resource DocumentProcess has no associated ProcessingRun")
-                if provenance.get("document_process_id") != str(proc.id):
-                    raise ValueError(
-                        "Resource run queue correlation does not match its DocumentProcessRow"
-                    )
+            typed_resource_values = (
+                getattr(proc, "resource_id", None),
+                getattr(proc, "organization_id", None),
+                getattr(proc, "resource_operation", None),
+                getattr(proc, "idempotency_key_sha256", None),
+                getattr(proc, "request_fingerprint_sha256", None),
+            )
+            has_typed_resource_identity = any(
+                value is not None for value in typed_resource_values
+            )
+            operation_type = provenance.get("operation_type")
+            if operation_type is None and has_typed_resource_identity:
+                raise ValueError(
+                    "Resource DocumentProcess typed identity has no Resource run provenance"
+                )
+            if operation_type == "learning_resource":
+                if (
+                    run is None
+                    or not all(value is not None for value in typed_resource_values)
+                    or proc.document_id is None
+                    or proc.document_id != run.document_id
+                ):
+                    raise ValueError("Resource DocumentProcess and ProcessingRun identity is incomplete")
+                try:
+                    resource_id = UUID(str(provenance["resource_id"]))
+                    organization_id = UUID(str(provenance["organization_id"]))
+                except (KeyError, TypeError, ValueError) as exc:
+                    raise ValueError("Resource completion provenance is malformed") from exc
+                if (
+                    proc.resource_id != resource_id
+                    or proc.organization_id != organization_id
+                    or proc.resource_operation != provenance.get("resource_operation")
+                    or provenance.get("document_process_id") != str(proc.id)
+                ):
+                    raise ValueError("Resource completion provenance does not match its queue row")
+                from learning_platform.infrastructure.persistence.repositories.learning_resource import (
+                    LearningResourceRepository,
+                )
+                from learning_platform.services.learning_resource_processing_service import (
+                    LearningResourceProcessingService,
+                )
+
+                resource = await LearningResourceRepository(session).find_by_id_for_organization(
+                    resource_id, organization_id
+                )
+                if resource is None:
+                    raise ValueError("Resource completion binding is unavailable")
+                await LearningResourceProcessingService(session)._validate_resource_operation(
+                    resource=resource,
+                    process=proc,
+                    run=run,
+                    organization_id=organization_id,
+                )
+            elif has_typed_resource_identity:
+                raise ValueError(
+                    "Resource DocumentProcess cannot complete through the Book path"
+                )
+            if operation_type == "learning_resource":
                 if run.status == "completed":
                     from sqlalchemy import select
 
