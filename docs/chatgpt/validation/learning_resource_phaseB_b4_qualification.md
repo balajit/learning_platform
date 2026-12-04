@@ -2,7 +2,7 @@
 
 **Status:** Implementation in progress; Luna validation pending  
 **Branch:** `feat/learning_resource_design`  
-**Implementation checkpoint:** `7b72e909e1869fb51049f7a4e0a80cae79f1de64`  
+**Implementation checkpoint:** `4b12465a0d87ea68e81e3fc39a3af346e7fa618f`  
 **B4 design:** `docs/chatgpt/designs/learning_resource_phaseB_b4_processing_orchestration_design.md`  
 **Scope:** Complete B4 processing orchestration qualification. No merge, deployment, or production migration is authorized.
 
@@ -26,8 +26,9 @@
 - Retry now verifies the parent process and parent run are terminally failed and checks root lineage.
 - Initial/reprocess/retry endpoints accept the header as optional input only so the shared validator can return a controlled HTTP 400 for missing/invalid keys rather than FastAPI's generic missing-header 422.
 - Status and retry persistence failures are mapped to service-unavailable responses; status consistency failures return a sanitized conflict detail rather than internal validator messages.
+- Status retryability is derived from terminal failure plus current lifecycle eligibility: no active same-source operation, source still present, and the original initial/reprocess revision precondition still holds. It is a lifecycle classification, not an authorization grant.
 - Transaction failure tests cover failure after both run/queue flush but before commit, failure before commit, and ambiguous commit acknowledgement during explicit retry with exact replay and no duplicate attempt.
-- API tests cover successful initial publication followed by reprocess acceptance, exact replay of both operations after publication, and current-permission rechecks for retry.
+- API tests cover successful initial publication followed by reprocess acceptance, exact replay of both operations after publication, current-permission rechecks after preflight/locks, and retryability suppression while a retry child is active.
 
 ### Worker and poller
 
