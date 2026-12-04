@@ -74,7 +74,7 @@ class LearningResourceProcessingService:
         if not isinstance(provenance, dict):
             raise ValueError("Resource processing provenance is malformed")
         try:
-            initiating_principal_id = UUID(str(provenance.get("initiating_principal_id")))
+            UUID(str(provenance.get("initiating_principal_id")))
         except (TypeError, ValueError, AttributeError) as exc:
             raise ValueError("Resource initiating principal provenance is malformed") from exc
         if (
