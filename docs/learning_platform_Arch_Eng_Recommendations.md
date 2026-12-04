@@ -466,3 +466,39 @@ Adversarial refinements:
 - Resource queue recovery verifies the persisted DocumentProcessRow/ProcessingRun correlation and does not re-run a published run.
 
 **Validation not yet performed:** no tests, Ruff, migration rehearsal, or runtime workflow executed. No GitHub push workflow runs or commit status checks are associated with the current branch head. B2 is not yet complete/certified. No merge, deployment, production migration, or host integration authorized.
+
+
+
+## 2026-12-04 — B2-R1 validation remediation
+
+**Owner authorization:** 2026-12-04T16:49:42Z.  
+**Remediation baseline:** `b795e3c602e592c4f25ea5b326b3ba434ab60b7a`.  
+**Scope:** learning_platform only; no lifecycle architecture change.
+
+Luna's independent B2 report recommended INCOMPLETE. ChatGPT adjudicated the following findings against the exact reported HEAD:
+
+| Finding | Adjudication | Remediation |
+|---|---|---|
+| B2-VAL-001 | Confirmed; acceptance test fixture fails before exercising queued-work revocation. | Flush referenced role/permission rows before role-permission associations; use the actual source attachment service signature. |
+| B2-VAL-002 | Confirmed test-contract mismatch. Organization-scoped not-found is the intentional non-disclosing behavior. | Assert generic not-found and unchanged attachment. |
+| B2-VAL-003 | Confirmed Ruff import-order failure. | Reorder imports. |
+| B2-VAL-004 | Confirmed fixture teardown failure. | Remove unsafe metadata-wide teardown; dispose engine and delegate complete database lifecycle to an external disposable-database runner. |
+| B2-VAL-005 | Confirmed upload cleanup defect. | Clean after confirmed IntegrityError rollback; preserve on ambiguous database outcome. |
+
+Additional test defect confirmed during source inspection: `test_resource_processing_acceptance.py` passed `filename` to `LearningResourceService.attach_uploaded_source`, whose signature does not accept that argument. Removed the invalid argument rather than expanding the service contract.
+
+Added explicit route-level upload cleanup regression coverage for deterministic IntegrityError and ambiguous OperationalError commit failures. The test asserts that uploaded bytes are removed only in the confirmed rollback case and retained in the ambiguous case.
+
+**Implementation files changed for B2-R1:**
+- `tests/unit/test_resource_processing_acceptance.py`
+- `tests/unit/test_learning_resource_negative_paths.py`
+- `tests/unit/test_resource_snapshot_publication.py`
+- `tests/server/test_processing_run_concurrency.py`
+- `src/learning_platform/api/routes/learning_resources.py`
+- New `tests/unit/test_learning_resource_upload_cleanup.py`
+
+**Project records updated:**
+- `docs/chatgpt/designs/learning_resource_phase2_lifecycle_contract_design.md` §16
+- `docs/chatgpt/implementation/learning_resource_phase2_staged_implementation_plan.md` B2-R1
+
+**Validation:** Not yet executed by ChatGPT. The changes are implementation, not qualification evidence. The required Ruff, focused Resource tests, Book/document regressions, PostgreSQL concurrency with external disposable-database cleanup, lp030 migration rehearsal, and Luna exact-HEAD validation remain pending. B2 remains **INCOMPLETE** until those gates are satisfied. No merge, deployment, production migration, or host-repository work is authorized.
