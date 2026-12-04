@@ -165,7 +165,17 @@ class FilePoller:
                 pending = await repo.find_pending()
 
             for row in pending:
-                await self._try_process(row)
+                try:
+                    await self._try_process(row)
+                except Exception:
+                    # A malformed or inconsistent row must not prevent later
+                    # independent queue entries from making progress. The
+                    # per-row session in _try_process is closed/rolled back
+                    # before control reaches this boundary.
+                    _LOG.exception(
+                        "Document processing row failed before worker handling; process_id=%s",
+                        getattr(row, "id", None),
+                    )
 
     async def _recover_processing_rows_after_restart(self) -> None:
         """Requeue in-flight processing rows once at poller startup.
@@ -183,29 +193,42 @@ class FilePoller:
             repo = DocumentProcessRepository(session)
             processing = await repo.find_processing()
             for row in processing:
-                resource_reconciled = await self._reconcile_resource_processing_row(
-                    session, row
-                )
-                if resource_reconciled is not None:
-                    if resource_reconciled:
-                        reconciled_count += 1
-                    else:
+                # Isolate each recovery transition with a savepoint. If one
+                # row has corrupt provenance or inconsistent lifecycle state,
+                # roll back only that row and continue reconciling the batch.
+                try:
+                    async with session.begin_nested():
+                        resource_reconciled = await self._reconcile_resource_processing_row(
+                            session, row
+                        )
+                        if resource_reconciled is not None:
+                            if resource_reconciled:
+                                reconciled_count += 1
+                            else:
+                                await repo.requeue_processing_after_restart(
+                                    row,
+                                    "Recovered Resource processing row after restart",
+                                )
+                                recovered_count += 1
+                            continue
+                        if getattr(row, "last_completed_stage", None) == "pipeline":
+                            reconciled = await self._reconcile_pipeline_waiting_row(
+                                session, row
+                            )
+                            if reconciled:
+                                reconciled_count += 1
+                            continue
                         await repo.requeue_processing_after_restart(
                             row,
-                            "Recovered Resource processing row after restart",
+                            "Recovered processing row after restart",
                         )
                         recovered_count += 1
-                    continue
-                if getattr(row, "last_completed_stage", None) == "pipeline":
-                    reconciled = await self._reconcile_pipeline_waiting_row(session, row)
-                    if reconciled:
-                        reconciled_count += 1
-                    continue
-                await repo.requeue_processing_after_restart(
-                    row,
-                    "Recovered processing row after restart",
-                )
-                recovered_count += 1
+                except Exception:
+                    _LOG.exception(
+                        "Unable to reconcile processing row during restart recovery; "
+                        "row left unresolved for investigation; process_id=%s",
+                        getattr(row, "id", None),
+                    )
 
             if recovered_count > 0 or reconciled_count > 0:
                 await session.commit()
