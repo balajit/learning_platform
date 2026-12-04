@@ -1,13 +1,13 @@
 # Learning Resources Phase 2 — Staged Implementation Plan
 
-**Status:** Implementation roadmap; documentation only  
-**Date:** 2026-12-03  
+**Status:** B2 implementation in progress; B1 owner decisions resolved and B2 scope authorized. No merge, deployment, or production migration is authorized.  
+**Date:** 2026-12-04  
 **Target repository:** `balajit/learning_platform`  
 **Target branch:** `feat/learning_resource_design`  
-**Design authority:** [Learning Resource Phase 2 Authentication, Authorization, API, and Document Lifecycle Integration](../designs/learning_resource_phase2_auth_integration_design.md)  
+**Design authority:** [Learning Resource Phase 2 Authentication, Authorization, API, and Document Lifecycle Integration](../designs/learning_resource_phase2_auth_integration_design.md); [B1 Lifecycle Contract](../designs/learning_resource_phase2_lifecycle_contract_design.md)  
 **Last inspected branch baseline:** `114ed35113acdd0f2bfe30cc5c60fb6ca0becb6e`  
-**Related host repository:** `balajit/master-it-backend`, branch `main`  
-**Scope:** Learning Resource Phase 2 only. Book integration remains explicitly out of scope.
+**External repository references:** Historical only; no host repository is in Phase B scope or is a dependency.  
+**Scope:** `learning_platform` only. Host integration and cross-repository dependencies are explicitly out of scope.
 
 ---
 
@@ -15,7 +15,7 @@
 
 This plan decomposes Phase 2 into independently reviewable stages. The objective is to make Learning Resources safely usable by authenticated platform users, connect resource-scoped source processing to canonical snapshot publication, and provide a controlled migration from document-centric routes.
 
-The implementation must follow the approved design document. This plan is an execution sequence and handoff contract; it does not silently resolve the blocking decisions in that design.
+The implementation must follow the owner-approved B1 lifecycle contract. The three B1 owner decisions are resolved in that design; B2 implementation was explicitly authorized by the owner at 2026-12-04T14:53:35Z. This plan is an execution sequence and bounded handoff contract.
 
 ### Responsibility legend
 
@@ -735,3 +735,31 @@ Resource publication uses the existing document-scoped current-run CAS and retai
 - This does not assemble a Book, create a BookRevision, run Book readiness, enqueue agents, or require BookProcess.
 - The selected Resource run's StudyPlan marker is updated normally.
 - Do not suppress Book marker synchronization or introduce a separate Resource pointer in B2. The existing test test_publication_without_book_revision_demotes_prior_book_marker is the regression contract.
+
+
+### B2 implementation progress — 2026-12-04
+
+**Implemented on `feat/learning_resource_design` (not yet locally executed or independently validated):**
+
+- `lp030_resource_revision_actor_principal.py`: additive nullable FK from ResourceRevision to canonical `lp_principal.id`, with RESTRICT deletion.
+- `learning_resource.py` model/repository: actor principal provenance, organization-scoped immutable document attachment, and exact revision lookup by run.
+- `learning_resource_service.py`: upload preflight/attachment and initial/reprocess enqueue use cases with the approved permission composition; enqueue locks the canonical document before checking revision history and active work.
+- `api/routes/learning_resources.py`: Resource source upload, initial process, and reprocess endpoints. Upload size is configurable through `MAX_UPLOAD_SIZE_BYTES` (default 100 MiB).
+- `document_process.py`: durable Resource run provenance includes the server-generated DocumentProcessRow ID for queue/run correlation.
+- `resource_snapshot_publication.py`: automatic publication coordinator validates the exact snapshot, full canonical artifact inventory, selected StudyPlan, Resource/document/organization binding, and actor provenance; it performs CAS publication and ResourceRevision insertion in the caller-owned transaction.
+- `pipeline/document/structure.py` and `pipeline/document/runner.py`: shared canonical pagewise persistence is separated from Book assembly; explicit Resource runs use the Resource wrapper and bypass Book assembly/readiness/agent enqueue.
+- `poller.py`: Resource-specific terminal-state handling and restart/pending-row recovery avoid transitioning published runs back to running or requiring BookProcess evidence.
+- Regression and negative-path tests added/extended for actor FK provenance, authorization-at-enqueue and later revocation, automatic publication/idempotency, CAS losers, rollback atomicity, and PostgreSQL concurrent revision creation.
+
+**Important publication invariant:** Resource publication retains the existing document-level Book/StudyPlan marker synchronization. If a Book exists but the Resource run selects no Book revision, the legacy Book current marker is cleared because the canonical document pointer has changed. This is not Book readiness and does not create a Book revision.
+
+**Validation state:** No tests, lint, migrations, or runtime workflows have been executed in this session. The GitHub branch head has no associated push workflow runs or commit status checks. The PostgreSQL migration rehearsal and concurrency test remain unexecuted. These are verification tasks, not evidence of failure or success.
+
+**Remaining B2 verification:**
+1. Run Ruff and the focused Resource unit tests.
+2. Run the existing Book/pagewise regression suite.
+3. Run the PostgreSQL CAS and ResourceRevision concurrency tests against the empty LP scratch database.
+4. Upgrade/downgrade/re-upgrade migrations through lp030 on the scratch database.
+5. Review exact test output and source diff; record any defects before declaring B2 complete.
+
+No merge, deployment, production migration, or host-repository work has occurred or is authorized.
