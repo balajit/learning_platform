@@ -17,5 +17,4 @@ def settings() -> Settings:
         debug=True,
         s3_access_key="minioadmin",
         s3_secret_key="minioadmin",
-        jwt_secret="test-jwt-secret",
     )
