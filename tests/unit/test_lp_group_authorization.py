@@ -493,3 +493,50 @@ async def test_last_admin_group_role_cannot_be_revoked() -> None:
             )
     finally:
         await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_admin_can_lose_one_grant_while_retaining_another() -> None:
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    await _create_schema(engine)
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    try:
+        async with factory() as session:
+            principal = await PrincipalIdentityRepository(session).create_principal()
+            organizations = OrganizationRepository(session)
+            organization = await organizations.create_organization(
+                slug="admin-multiple-grants", name="Admin Multiple Grants"
+            )
+            membership = await organizations.create_membership(organization.id, principal.id)
+            admins = (
+                await session.execute(
+                    select(GroupRow).where(
+                        GroupRow.organization_id == organization.id,
+                        GroupRow.system_key == "admins",
+                    )
+                )
+            ).scalar_one()
+            authorization = GroupAuthorizationRepository(session)
+            await authorization.add_member(organization.id, admins.id, membership.id)
+            await authorization.assign_role_to_member(
+                organization.id, membership.id, "organization_administrator"
+            )
+
+            await OrganizationAuthorizationService(session).revoke_member_role(
+                organization.id, membership.id, "organization_administrator"
+            )
+
+            assert "organization.manage_members" in await authorization.effective_permissions(
+                organization.id, principal.id
+            )
+            group_assignment = (
+                await session.execute(
+                    select(GroupRoleAssignmentRow).where(
+                        GroupRoleAssignmentRow.group_id == admins.id,
+                        GroupRoleAssignmentRow.role_key == "organization_administrator",
+                    )
+                )
+            ).scalar_one()
+            assert group_assignment.status == "active"
+    finally:
+        await engine.dispose()
