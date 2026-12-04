@@ -282,6 +282,20 @@ def test_lp029_upgrade_downgrade_reupgrade_removes_course_owner_id(tmp_path):
     _run("upgrade", "lp026", database_url=database_url)
     ids["resource"] = _seed_legacy_resource_association(engine, ids)
 
+    # lp027/lp028 must preserve the legacy owner_id values; lp029 is the
+    # deliberate destructive boundary that removes the individual-owner field.
+    _run("upgrade", "lp028", database_url=database_url)
+    with engine.connect() as connection:
+        course_columns = {column["name"] for column in inspect(connection).get_columns("lp_courses")}
+        assert {"owner_id", "organization_id"} <= course_columns
+        assert _row_tuples(
+            connection,
+            "SELECT title, owner_id FROM lp_courses ORDER BY title",
+        ) == [("Mechanics", 42), ("Orphan", None)]
+        assert connection.execute(
+            text("SELECT version_num FROM alembic_version_lp")
+        ).scalar() == "lp028"
+
     _run("upgrade", "head", database_url=database_url)
     with engine.connect() as connection:
         assert inspect(connection).has_table("lp_learning_resource")
