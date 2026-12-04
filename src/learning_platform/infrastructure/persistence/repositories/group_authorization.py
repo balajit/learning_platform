@@ -136,6 +136,7 @@ class GroupAuthorizationRepository:
         if row is None:
             raise LookupError("group membership not found")
         previous_updated_by = row.updated_by_principal_id
+        previous_updated_at = row.updated_at
         row.status = "removed"
         row.updated_by_principal_id = removed_by_principal_id
         await self._session.flush()
@@ -144,6 +145,7 @@ class GroupAuthorizationRepository:
         except LastAdministratorError:
             row.status = "active"
             row.updated_by_principal_id = previous_updated_by
+            row.updated_at = previous_updated_at
             await self._session.flush()
             raise
         return row
