@@ -8,6 +8,12 @@ from fastapi import FastAPI
 
 from learning_platform.config import Settings, get_settings
 from learning_platform.authentication.protocols import PrincipalResolver
+from learning_platform.authentication.registry import AuthenticationRegistry
+from learning_platform.authentication.service import ConfiguredProviderResolver
+from learning_platform.authentication.providers.oidc import (
+    OIDCJWTBearerProvider,
+    OIDCProviderConfig,
+)
 from learning_platform.core.logging_setup import init_logging
 from learning_platform.poller import AgentProcessPoller, BookProcessPoller, FilePoller
 
@@ -124,6 +130,40 @@ def create_app(
         openapi_url="/lp/openapi.json",
     )
     app.state.settings = settings
+    configured_provider: OIDCJWTBearerProvider | None = None
+    if principal_resolver is None and settings.auth_provider.strip().lower() == "oidc-jwt":
+        if not settings.oidc_issuer.strip() or not settings.oidc_audience.strip() or not settings.oidc_discovery_url.strip():
+            raise ValueError(
+                "OIDC_ISSUER, OIDC_AUDIENCE, and OIDC_DISCOVERY_URL are required"
+            )
+        oidc_config = OIDCProviderConfig(
+            name="oidc-jwt",
+            issuer=settings.oidc_issuer,
+            audience=settings.oidc_audience,
+            discovery_url=settings.oidc_discovery_url,
+            algorithms=tuple(
+                item.strip()
+                for item in settings.oidc_algorithms.split(",")
+                if item.strip()
+            ),
+            cache_ttl_seconds=settings.oidc_cache_ttl_seconds,
+            request_timeout_seconds=settings.oidc_request_timeout_seconds,
+            jwks_allowed_hosts=frozenset(
+                item.strip()
+                for item in settings.oidc_jwks_allowed_hosts.split(",")
+                if item.strip()
+            ),
+            roles_claim=settings.oidc_roles_claim.strip() or None,
+            permissions_claim=settings.oidc_permissions_claim.strip() or None,
+            email_claim=settings.oidc_email_claim.strip() or None,
+            display_name_claim=settings.oidc_display_name_claim.strip() or None,
+        )
+        configured_provider = OIDCJWTBearerProvider(oidc_config)
+        registry = AuthenticationRegistry({"oidc-jwt": configured_provider})
+        principal_resolver = ConfiguredProviderResolver(registry, "oidc-jwt")
+        app.add_event_handler("shutdown", configured_provider.aclose)
+    elif principal_resolver is None and settings.auth_provider.strip():
+        raise ValueError(f"Unsupported AUTH_PROVIDER: {settings.auth_provider}")
     app.state.principal_resolver = principal_resolver
 
     from learning_platform.api.routes import courses, documents, health
