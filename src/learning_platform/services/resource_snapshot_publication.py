@@ -216,8 +216,21 @@ class ResourceSnapshotPublicationService:
             snapshot is None
             or snapshot.document_id != document_id
             or snapshot.processing_run_id != processing_run_id
+            or not isinstance(snapshot.source_archive_id, str)
+            or not snapshot.source_archive_id.strip()
         ):
-            raise ValueError("Canonical snapshot does not belong to the Resource run")
+            raise ValueError(
+                "Canonical snapshot does not belong to the Resource run or has no source archive"
+            )
+        integrity = provenance.get("source_integrity")
+        if (
+            isinstance(integrity, dict)
+            and integrity.get("policy") == "receipt_sha256"
+            and snapshot.source_digest != integrity.get("expected_sha256")
+        ):
+            raise ValueError(
+                "Resource snapshot digest does not match its immutable upload receipt"
+            )
 
         details = run.detail_json if isinstance(run.detail_json, dict) else {}
         outcome = details.get("pipeline_stage_outcome")
