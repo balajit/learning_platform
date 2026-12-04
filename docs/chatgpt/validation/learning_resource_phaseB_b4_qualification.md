@@ -2,7 +2,7 @@
 
 **Status:** Implementation in progress; Luna validation pending  
 **Branch:** `feat/learning_resource_design`  
-**Implementation checkpoint:** `3057d66ae9691337bddad319cde7df52a1725722`  
+**Implementation checkpoint:** `994a75b28abf515cdca98f16d561f461849e83b4`  
 **B4 design:** `docs/chatgpt/designs/learning_resource_phaseB_b4_processing_orchestration_design.md`  
 **Scope:** Complete B4 processing orchestration qualification. No merge, deployment, or production migration is authorized.
 
@@ -128,7 +128,8 @@ Use a disposable PostgreSQL database only. Do not point this rehearsal at a shar
 ```bash
 pytest -m server -q \
   tests/server/test_resource_processing_concurrency.py \
-  tests/server/test_processing_run_concurrency.py
+  tests/server/test_processing_run_concurrency.py \
+  tests/server/test_poller_db_state.py
 ```
 
 The runner must confirm it used only `book_redesign_agent_test`, drop the disposable database, and verify the database is absent afterward.
