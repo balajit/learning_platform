@@ -1,7 +1,6 @@
 """Tests for OIDC interactive authorization and session issuance."""
 from __future__ import annotations
 
-import hashlib
 from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import parse_qs, urlparse
@@ -10,7 +9,6 @@ from uuid import uuid4
 import httpx
 import pytest
 from cryptography.fernet import Fernet
-from starlette.requests import Request
 
 from learning_platform.authentication.exceptions import InvalidCredentialsError
 from learning_platform.authentication.principal import AuthenticatedPrincipal
@@ -61,7 +59,7 @@ class FakeSessionStore:
         csrf_token_hash: str,
         principal: AuthenticatedPrincipal,
         expires_at: datetime,
-    ):
+    ) -> object:
         session_id = uuid4()
         self.sessions[token_hash] = {
             "csrf": csrf_token_hash,
@@ -70,7 +68,9 @@ class FakeSessionStore:
         }
         return session_id
 
-    async def load_session(self, token_hash: str, now: datetime, idle_timeout_seconds: int):
+    async def load_session(
+        self, token_hash: str, now: datetime, idle_timeout_seconds: int
+    ) -> None:
         return None
 
     async def revoke_session(self, token_hash: str, now: datetime) -> None:
@@ -96,7 +96,7 @@ def _config() -> InteractiveOIDCConfig:
 async def test_interactive_login_uses_state_nonce_pkce_and_creates_session(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    token_request: dict[str, str] = {}
+    token_request: dict[str, list[str]] = {}
 
     async def handler(request: httpx.Request) -> httpx.Response:
         token_request.update(parse_qs(request.content.decode()))
