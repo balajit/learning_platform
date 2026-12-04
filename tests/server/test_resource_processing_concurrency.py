@@ -23,6 +23,9 @@ from learning_platform.infrastructure.persistence.models.processing_run import (
 from learning_platform.infrastructure.persistence.repositories.document_process import (
     DocumentProcessRepository,
 )
+from learning_platform.infrastructure.persistence.repositories.document_process import (
+    DocumentProcessRepository,
+)
 from learning_platform.infrastructure.persistence.repositories.learning_resource import (
     LearningResourceRepository,
 )
