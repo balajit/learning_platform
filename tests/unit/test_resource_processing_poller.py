@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 from pathlib import Path
 from uuid import uuid4
 
@@ -103,6 +104,13 @@ async def _create_resource_attempt(session, tmp_path: Path):
         )
     )
     await session.flush()
+    request_fingerprint = hashlib.sha256(
+        json.dumps(
+            {"operation": "initial_process", "document_id": str(document_id)},
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode("utf-8")
+    ).hexdigest()
     process = await DocumentProcessRepository(session).create_entry(
         source=source.name,
         abs_path=str(source),
@@ -111,7 +119,7 @@ async def _create_resource_attempt(session, tmp_path: Path):
         organization_id=organization_id,
         resource_operation="initial_process",
         idempotency_key_sha256="2" * 64,
-        request_fingerprint_sha256="3" * 64,
+        request_fingerprint_sha256=request_fingerprint,
         provenance_json={
             "operation_type": "learning_resource",
             "resource_operation": "initial_process",
