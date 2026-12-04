@@ -767,11 +767,11 @@ Resource publication uses the existing document-scoped current-run CAS and retai
 No merge, deployment, production migration, or host-repository work has occurred or is authorized.
 
 
-### B2 timing checkpoint — 2026-12-04T15:24:06Z
+### B2 timing checkpoint — 2026-12-04T15:25:44Z
 
 - Start: 2026-12-04T14:53:35Z.
 - Planned estimate: 90 minutes active engineering effort.
-- Elapsed wall-clock time: 30 minutes 31 seconds.
+- Elapsed wall-clock time: 32 minutes 9 seconds.
 - Active effort: not separately measured.
 - Waiting time: not separately measured.
 - Rework effort: not separately measured.
