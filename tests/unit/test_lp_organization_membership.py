@@ -12,6 +12,7 @@ from learning_platform.infrastructure.persistence.models.authorization_catalog i
     RoleRow,
 )
 from learning_platform.infrastructure.persistence.models.group import (
+    GroupMembershipRow,
     GroupRoleAssignmentRow,
     GroupRow,
     MemberRoleAssignmentRow,
@@ -43,6 +44,7 @@ async def _create_schema(engine) -> None:
             RoleRow.__table__,
             RolePermissionRow.__table__,
             GroupRow.__table__,
+            GroupMembershipRow.__table__,
             GroupRoleAssignmentRow.__table__,
             MemberRoleAssignmentRow.__table__,
         ):

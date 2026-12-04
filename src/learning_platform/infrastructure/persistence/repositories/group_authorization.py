@@ -413,5 +413,7 @@ class GroupAuthorizationRepository:
                 OrganizationMembershipRow.status == "active",
             )
         )
-        if actor is None or actor.status != "active" or membership.scalar_one_or_none() is None:
-            raise LookupError("active assigning organization member not found")
+        if actor is None or actor.status != "active":
+            raise LookupError("active assigning principal not found")
+        if membership.scalar_one_or_none() is None:
+            raise LookupError("active organization membership for assigning principal not found")
