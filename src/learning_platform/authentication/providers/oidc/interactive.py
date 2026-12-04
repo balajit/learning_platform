@@ -36,8 +36,15 @@ class InteractiveOIDCConfig:
 
     def __post_init__(self) -> None:
         parsed = urlparse(self.redirect_uri)
-        if parsed.scheme != "https" or not parsed.netloc:
-            raise ValueError("OIDC redirect URI must be an absolute HTTPS URL")
+        if (
+            parsed.scheme != "https"
+            or not parsed.hostname
+            or parsed.username
+            or parsed.password
+            or parsed.fragment
+            or parsed.port not in (None, 443)
+        ):
+            raise ValueError("OIDC redirect URI must be a trusted absolute HTTPS URL")
         if self.login_state_ttl_seconds <= 0 or self.session_absolute_ttl_seconds <= 0:
             raise ValueError("OIDC state and session TTLs must be positive")
         # Validate key format at application construction, not during login.
@@ -230,7 +237,14 @@ class InteractiveOIDCService:
         if not isinstance(value, str):
             raise AuthenticationUnavailableError("OIDC discovery endpoint is missing")
         parsed = urlparse(value)
-        if parsed.scheme != "https" or parsed.hostname not in self._trusted_hosts:
+        if (
+            parsed.scheme != "https"
+            or parsed.hostname not in self._trusted_hosts
+            or parsed.username
+            or parsed.password
+            or parsed.fragment
+            or parsed.port not in (None, 443)
+        ):
             raise AuthenticationUnavailableError("OIDC endpoint host is not trusted")
         return value
 
