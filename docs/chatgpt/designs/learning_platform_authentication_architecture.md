@@ -345,3 +345,14 @@ The API bearer and interactive flows must converge on the same principal. No pro
 - Host authentication source reviewed in balajit/master-it-backend: src/auth.py, src/database/session.py, and host composition/auth wiring.
 - LP authentication and composition surfaces reviewed: src/learning_platform/api/auth.py and src/learning_platform/api/app.py.
 - The host's current JWT/session implementation is an adapter input, not an LP architectural dependency.
+
+
+---
+
+## Organization authorization boundary (2026-12-04)
+
+**Normative correction:** Authentication and organization authorization are separate authorities. The immutable authenticated principal identifies an external identity by exact `(issuer, subject)`; it does not itself grant organization access. LP resolves that identity to a canonical LP principal and evaluates active organization membership, group membership, direct/group role assignments, and LP-defined permissions from authoritative LP persistence on every protected request.
+
+Any roles/permissions carried in `AuthenticatedPrincipal` or serialized in `lp_auth_session` are not authoritative for Phase A authorization. They may remain as compatibility or diagnostic context only and must not be used to grant access. Membership/role revocation takes effect on the next authorization check; authorization-store failure denies access.
+
+The organization authorization model, default groups/roles, permission catalog, organization-scoped Course/Resource ownership, legacy quarantine, and Phase A/Phase B boundary are defined normatively in `docs/chatgpt/designs/learning_platform_organization_authorization_design.md`. This supersedes any earlier wording in this document that could be read as treating provider-mapped principal roles/permissions as LP authorization authority.

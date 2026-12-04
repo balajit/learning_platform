@@ -729,3 +729,19 @@ Owner authorized Phase 1 implementation on `feat/learning_resource_design` with 
 - Book integration and all Book pipeline changes remain out of scope.
 
 Canonical design: `docs/chatgpt/designs/learning_resource_design.md`.
+
+
+## 2026-12-04 — Phase A: LP-owned organization authorization
+
+The owner authorizes Phase A implementation on `feat/learning_resource_design`. The organization is the business ownership boundary; Learning Resources and LP Courses belong to an organization, while creator/uploader/processor/publisher identities are provenance only. LP owns canonical principals, external identity mappings, organizations, memberships, groups, role and permission catalogs, and direct/group role assignments. Effective permissions are additive and organization-scoped; no deny rules or Student model are introduced.
+
+Canonical design: `docs/chatgpt/designs/learning_platform_organization_authorization_design.md`. Adversarial findings PA-01–PA-09: `docs/chatgpt/reviews/learning_platform_phaseA_organization_authorization_design_review_20261204.md`.
+
+Disposition:
+- PA-01 through PA-09 are OPEN until implemented and verified.
+- Unscoped legacy Course/Resource records remain preserved and inaccessible; no owner or organization inference/backfill.
+- Course–Resource association must be same-organization in both service and database.
+- Session role/permission JSON is not authorization authority; current LP persistence is consulted for every protected request.
+- `document.reprocess` is added to the LP permission vocabulary; processing/reprocessing lifecycle enforcement remains Phase B.
+- Phase B Resource-parented upload, processing, reprocessing, publication, and ResourceRevision work is explicitly excluded.
+- Delivery order: documentation commits first; small source/test commits next; independent diff review and evidence-based verification after each increment. No merge/deployment or host repository changes.

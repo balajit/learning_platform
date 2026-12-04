@@ -463,3 +463,48 @@ A stage is not certified by a generic statement that the code "looks good." Ever
 7. **[CHATGPT — REVIEW]** Independently review Stage 1 before asking the user to authorize Stage 2.
 
 **Current execution state:** Stage 1A implementation has begun on feat/learning_resource_design. Provider-neutral principal, protocols, registry, resolver, app-scoped injection, fail-closed dependency, and initial tests have been added. Test execution and Luna certification remain pending. Stages 1B–1D are not yet implemented.
+
+
+---
+
+## Owner authorization and execution correction — Phase A organization authorization (2026-12-04)
+
+**Normative status:** This section supersedes conflicting implementation gates and individual-owner assumptions elsewhere in this roadmap. The earlier Stage 0/Stage 1 records remain historical evidence. The repository owner has explicitly authorized Phase A implementation on `feat/learning_resource_design`.
+
+**Canonical design:** `docs/chatgpt/designs/learning_platform_organization_authorization_design.md`  
+**Adversarial review:** `docs/chatgpt/reviews/learning_platform_phaseA_organization_authorization_design_review_20261204.md`  
+**Documentation design commit:** `115e2d05824779765c3ee4a5374d91e1f334a1af`
+
+### Delivery sequence
+
+The owner requires documentation first, then bounded source/test increments, then review. Do not bundle documentation, all source changes, and all tests into one commit.
+
+1. **Documentation baseline — committed.** Canonical Phase A design and adversarial review were added in the documentation-only commit above. The remaining plan and ledgers are updated in a separate documentation commit.
+2. **A1 — Principal and identity persistence.** Add canonical LP principal and issuer+subject external identity mapping. Test issuer collision, uniqueness, and explicit identity-linking rules. No email merge.
+3. **A2 — Organization and membership.** Add organization and organization membership persistence/services, lifecycle checks, and trusted bootstrap contract. Test multi-org membership, suspension/removal, and no self-promotion.
+4. **A3 — Groups, roles, permissions, assignments.** Add LP-defined catalogs, group membership, direct/group role assignments, additive permission resolution, seed defaults idempotently, and enforce same-org assignment constraints. Test duplicates, cross-org assignment rejection, and revocation.
+5. **A4 — Authorization service and request context.** Resolve current persisted authorization on every protected request; fail closed on store failure; do not trust session JSON roles/permissions. Test current-state revocation and outage.
+6. **A5 — Course and Learning Resource organization scope.** Complete the `CourseRow.owner_id` and ownership-field consumer audit first. Add organization-scoped repository/service behavior and permission enforcement. Test cross-org list/detail/update isolation and collaborative access by authorized non-creators.
+7. **A6 — Course–Resource association integrity.** Enforce the permission matrix and same-organization rule in service and database. Test add/update/remove, cross-org FK rejection, and transaction rollback.
+8. **A7 — Legacy document fail-closed corrections.** Harden only the existing protected route paths that currently fail open. Preserve valid Book-specific behavior. Do not add Resource-parented upload or processing.
+9. **A8 — Migration-chain and integrated acceptance.** Add the next migration after lp018; preserve/quarantine unscoped legacy rows; correct stale migration-head validation; run PostgreSQL upgrade/downgrade/re-upgrade and focused regression suites.
+
+### Commit and review discipline
+
+- Keep each commit cohesive and small. Source changes and their directly relevant tests may be committed together; do not defer all tests to one final commit.
+- Documentation commits remain separate from source/test commits.
+- After each commit, inspect the exact diff and run the smallest relevant test selection when an executable environment is available. Record exact commit SHA, commands, outcomes, and limitations.
+- Do not move to the next increment while the current increment has unresolved design defects or failing acceptance tests.
+- If remote GitHub writes are used, update the branch with an expected-head check. Never force-update or overwrite concurrent branch work.
+- No merge, deployment, Phase B work, or host repository changes are authorized.
+
+### Phase B boundary
+
+Resource-parented upload/source persistence, CanonicalDocument child linkage, initial processing/reprocessing orchestration, processing-run provenance, ResourceRevision publication, and publication recovery remain Phase B. The permission catalog may include `document.upload`, `document.process`, `document.reprocess`, and `learning_resource.publish`, but Phase A does not implement those lifecycle operations.
+
+### Current execution state
+
+- Documentation design/review commit: `115e2d05824779765c3ee4a5374d91e1f334a1af`.
+- Documentation plan/ledger reconciliation: pending this documentation increment.
+- Source implementation: not started under this Phase A execution sequence.
+- Tests executed by ChatGPT for Phase A: none.
