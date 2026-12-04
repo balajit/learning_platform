@@ -1262,7 +1262,8 @@ async def test_initial_and_reprocess_exact_replay_after_publication(upload_api):
         )
         assert retry_row is not None and retry_run is not None
         assert retry_row.resource_operation == "reprocess"
-        assert retry_row.original_process_id == uuid4() if False else True
+        assert str(retry_row.original_process_id) == reprocess.json()["process_id"]
+        assert str(retry_row.root_process_id) == reprocess.json()["process_id"]
         assert retry_run.provenance_json["resource_operation"] == "reprocess"
         assert retry_run.provenance_json["retry_of_process_id"] == str(
             reprocess.json()["process_id"]
