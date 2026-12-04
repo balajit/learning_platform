@@ -1,0 +1,1 @@
+"""Built-in authentication provider adapters."""
