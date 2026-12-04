@@ -5,7 +5,6 @@ from __future__ import annotations
 import hashlib
 import os
 from io import BytesIO
-from pathlib import Path
 from types import SimpleNamespace
 from uuid import uuid4
 
