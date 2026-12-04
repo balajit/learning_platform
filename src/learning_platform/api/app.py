@@ -132,14 +132,15 @@ def create_app(
     app.state.settings = settings
     configured_provider: OIDCJWTBearerProvider | None = None
     if principal_resolver is None and settings.auth_provider.strip().lower() == "oidc-jwt":
-        if not settings.oidc_issuer.strip() or not settings.oidc_audience.strip() or not settings.oidc_discovery_url.strip():
+        if not settings.oidc_issuer.strip() or not settings.oidc_audience.strip() or not settings.oidc_client_id.strip() or not settings.oidc_discovery_url.strip():
             raise ValueError(
-                "OIDC_ISSUER, OIDC_AUDIENCE, and OIDC_DISCOVERY_URL are required"
+                "OIDC_ISSUER, OIDC_AUDIENCE, OIDC_CLIENT_ID, and OIDC_DISCOVERY_URL are required"
             )
         oidc_config = OIDCProviderConfig(
             name="oidc-jwt",
             issuer=settings.oidc_issuer,
             audience=settings.oidc_audience,
+            client_id=settings.oidc_client_id,
             discovery_url=settings.oidc_discovery_url,
             algorithms=tuple(
                 item.strip()
