@@ -745,3 +745,10 @@ Disposition:
 - `document.reprocess` is added to the LP permission vocabulary; processing/reprocessing lifecycle enforcement remains Phase B.
 - Phase B Resource-parented upload, processing, reprocessing, publication, and ResourceRevision work is explicitly excluded.
 - Delivery order: documentation commits first; small source/test commits next; independent diff review and evidence-based verification after each increment. No merge/deployment or host repository changes.
+
+
+## 2026-12-04 — Phase A implementation execution correction
+
+The owner reconfirmed that Phase A implementation is already authorized on `feat/learning_resource_design`; the existing approved design and adversarial review are the normative basis. Do not add another approval gate or create/use the typo branch. Source changes are being delivered in bounded increments with exact-head updates and no merge/deployment.
+
+Current source increment addresses canonical LP identity/authorization persistence, live additive permission evaluation, organization scope for Courses and Learning Resources, and same-organization Course–Resource integrity. PA-01–PA-09 remain OPEN until implementation and validation evidence close them. No tests are claimed as executed in the authoring environment.

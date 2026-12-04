@@ -505,6 +505,8 @@ Resource-parented upload/source persistence, CanonicalDocument child linkage, in
 ### Current execution state
 
 - Documentation design/review commit: `115e2d05824779765c3ee4a5374d91e1f334a1af`.
-- Documentation plan/ledger reconciliation: pending this documentation increment.
-- Source implementation: not started under this Phase A execution sequence.
-- Tests executed by ChatGPT for Phase A: none.
+- Documentation plan/ledger reconciliation: this increment records the Phase A execution sequence and validation boundaries; commit SHA recorded after write.
+- Source implementation: started as bounded A1–A6 work on `feat/learning_resource_design`; no claim of Phase A completion.
+- A7 legacy document fail-closed corrections and A8 integrated migration/acceptance remain open.
+- Tests executed by ChatGPT for Phase A: none; remote GitHub authoring does not provide a runnable project environment.
+
