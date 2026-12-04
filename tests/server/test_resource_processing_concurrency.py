@@ -23,9 +23,6 @@ from learning_platform.infrastructure.persistence.models.processing_run import (
 from learning_platform.infrastructure.persistence.repositories.document_process import (
     DocumentProcessRepository,
 )
-from learning_platform.infrastructure.persistence.repositories.document_process import (
-    DocumentProcessRepository,
-)
 from learning_platform.infrastructure.persistence.repositories.learning_resource import (
     LearningResourceRepository,
 )
@@ -114,6 +111,34 @@ async def _enqueue(
             organization_id=organization_id,
             resource_id=resource_id,
             operation=operation,
+            idempotency_key=key,
+        )
+        await session.commit()
+        return row.id, row.processing_run_id
+
+
+async def _retry(
+    session_factory,
+    *,
+    resource_id,
+    organization_id,
+    principal_id,
+    process_id,
+    key,
+):
+    async with session_factory() as session:
+        service = LearningResourceProcessingService(session)
+
+        async def _authorized(**_kwargs):
+            return principal_id
+
+        service._authorization.require_permissions = _authorized
+        row = await service.retry_resource_processing(
+            issuer="https://identity.example.test",
+            subject_identity="resource-processing-concurrency",
+            organization_id=organization_id,
+            resource_id=resource_id,
+            process_id=process_id,
             idempotency_key=key,
         )
         await session.commit()
@@ -240,6 +265,129 @@ async def test_concurrent_workers_claim_one_pending_resource_process(session_fac
         run = await session.get(DocumentProcessingRunRow, run_id)
         assert process is not None and process.status == "processing"
         assert run is not None and run.status == "running"
+
+
+@pytest.mark.asyncio
+async def test_concurrent_same_key_resource_retry_returns_one_new_attempt(
+    session_factory, tmp_path
+):
+    source = (tmp_path / "concurrent-resource-retry-same-key.pdf").resolve()
+    source.write_bytes(b"%PDF-1.7 concurrent Resource retry")
+    async with session_factory() as session:
+        resource_id, organization_id, principal_id, _document_id = await _seed_resource(
+            session, source
+        )
+        await session.commit()
+
+    parent_id, parent_run_id = await _enqueue(
+        session_factory,
+        resource_id=resource_id,
+        organization_id=organization_id,
+        principal_id=principal_id,
+        key="resource-retry-parent-same-key",
+    )
+    async with session_factory() as session:
+        parent = await session.get(DocumentProcessRow, parent_id)
+        parent_run = await session.get(DocumentProcessingRunRow, parent_run_id)
+        assert parent is not None and parent_run is not None
+        parent.status = "failed"
+        parent_run.status = "failed"
+        await session.commit()
+
+    results = await asyncio.gather(
+        *(
+            _retry(
+                session_factory,
+                resource_id=resource_id,
+                organization_id=organization_id,
+                principal_id=principal_id,
+                process_id=parent_id,
+                key="same-concurrent-resource-retry-key",
+            )
+            for _ in range(2)
+        )
+    )
+    assert results[0] == results[1]
+    assert results[0][0] != parent_id
+    assert results[0][1] != parent_run_id
+
+    async with session_factory() as session:
+        processes = (
+            await session.scalars(
+                select(DocumentProcessRow).where(
+                    DocumentProcessRow.resource_id == resource_id
+                )
+            )
+        ).all()
+        runs = (
+            await session.scalars(
+                select(DocumentProcessingRunRow).where(
+                    DocumentProcessingRunRow.document_id == parent.document_id
+                )
+            )
+        ).all()
+        assert len(processes) == 2
+        assert len(runs) == 2
+
+
+@pytest.mark.asyncio
+async def test_concurrent_distinct_resource_retry_keys_allow_only_one_active_attempt(
+    session_factory, tmp_path
+):
+    source = (tmp_path / "concurrent-resource-retry-distinct-keys.pdf").resolve()
+    source.write_bytes(b"%PDF-1.7 concurrent Resource retry distinct keys")
+    async with session_factory() as session:
+        resource_id, organization_id, principal_id, _document_id = await _seed_resource(
+            session, source
+        )
+        await session.commit()
+
+    parent_id, parent_run_id = await _enqueue(
+        session_factory,
+        resource_id=resource_id,
+        organization_id=organization_id,
+        principal_id=principal_id,
+        key="resource-retry-parent-distinct-keys",
+    )
+    async with session_factory() as session:
+        parent = await session.get(DocumentProcessRow, parent_id)
+        parent_run = await session.get(DocumentProcessingRunRow, parent_run_id)
+        assert parent is not None and parent_run is not None
+        parent.status = "failed"
+        parent_run.status = "failed"
+        await session.commit()
+
+    async def attempt(key):
+        try:
+            return await _retry(
+                session_factory,
+                resource_id=resource_id,
+                organization_id=organization_id,
+                principal_id=principal_id,
+                process_id=parent_id,
+                key=key,
+            )
+        except ValueError as exc:
+            return exc
+
+    outcomes = await asyncio.gather(
+        attempt("resource-retry-distinct-one"),
+        attempt("resource-retry-distinct-two"),
+    )
+    accepted = [value for value in outcomes if isinstance(value, tuple)]
+    rejected = [value for value in outcomes if isinstance(value, ValueError)]
+    assert len(accepted) == 1
+    assert len(rejected) == 1
+    assert "already pending or processing" in str(rejected[0])
+
+    async with session_factory() as session:
+        active_count = await session.scalar(
+            select(func.count()).select_from(DocumentProcessRow).where(
+                DocumentProcessRow.resource_id == resource_id,
+                DocumentProcessRow.status.in_({"pending", "processing"}),
+            )
+        )
+        assert active_count == 1
 
 
 @pytest.mark.asyncio
