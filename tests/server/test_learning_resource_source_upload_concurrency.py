@@ -18,10 +18,10 @@ from learning_platform.infrastructure.persistence.models.authorization_catalog i
     RolePermissionRow,
     RoleRow,
 )
+from learning_platform.infrastructure.persistence.models.group import MemberRoleAssignmentRow
 from learning_platform.infrastructure.persistence.models.learning_resource import (
     ResourceSourceUploadRow,
 )
-from learning_platform.infrastructure.persistence.models.group import MemberRoleAssignmentRow
 from learning_platform.infrastructure.persistence.models.organization import (
     OrganizationMembershipRow,
     OrganizationRow,
