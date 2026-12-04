@@ -25,6 +25,54 @@ from learning_platform.pipeline.document.profile import RUNNER_MAX_ATTEMPTS
 
 _LOG = logging.getLogger(__name__)
 
+
+def _create_verified_execution_copy(
+    source_path: str,
+    expected_sha256: str,
+    *,
+    private_copy_holder: dict[str, str | None] | None = None,
+) -> str:
+    """Copy source bytes to a private file while hashing those exact bytes.
+
+    The returned path is safe to use for every subsequent PDF read. On any
+    failure, the partially-created file is removed best-effort and the
+    original exception is preserved.
+    """
+    digest = hashlib.sha256()
+    fd: int | None = None
+    private_copy: str | None = None
+    try:
+        fd, private_copy = tempfile.mkstemp(
+            prefix=".resource-processing-", suffix=".pdf"
+        )
+        if private_copy_holder is not None:
+            private_copy_holder["path"] = private_copy
+        with Path(source_path).open("rb") as source:
+            target = os.fdopen(fd, "wb")
+            fd = None  # ownership transferred to target
+            with target:
+                while chunk := source.read(1024 * 1024):
+                    digest.update(chunk)
+                    target.write(chunk)
+        actual_sha256 = digest.hexdigest()
+        if actual_sha256 != expected_sha256:
+            raise ValueError("Resource source integrity verification failed")
+        return private_copy
+    except BaseException:
+        if fd is not None:
+            try:
+                os.close(fd)
+            except OSError:
+                _LOG.warning(
+                    "Unable to close private Resource processing descriptor",
+                    exc_info=True,
+                )
+        if private_copy is not None:
+            _cleanup_private_copy(private_copy)
+            if private_copy_holder is not None:
+                private_copy_holder["path"] = None
+        raise
+
 STAGE_SEGMENT = "segment"
 STAGE_DETECT = "detect"
 STAGE_RESOLVE = "resolve"
@@ -471,19 +519,11 @@ async def _run_pipeline_impl(
                     or receipt.document_id != doc_id
                 ):
                     raise ValueError("Resource source integrity receipt is unavailable")
-                digest = hashlib.sha256()
-                with open(abs_path, "rb") as source:
-                    fd, private_copy = tempfile.mkstemp(
-                        prefix=".resource-processing-", suffix=".pdf"
-                    )
-                    if private_copy_holder is not None:
-                        private_copy_holder["path"] = private_copy
-                    with os.fdopen(fd, "wb") as target:
-                        while chunk := source.read(1024 * 1024):
-                            digest.update(chunk)
-                            target.write(chunk)
-                if digest.hexdigest() != expected:
-                    raise ValueError("Resource source integrity verification failed")
+                private_copy = _create_verified_execution_copy(
+                    abs_path,
+                    expected,
+                    private_copy_holder=private_copy_holder,
+                )
                 execution_path = private_copy
         else:
             if run is not None:
