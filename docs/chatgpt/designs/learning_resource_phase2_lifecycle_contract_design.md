@@ -478,3 +478,11 @@ B2-R1 is an owner-authorized, bounded remediation of the independent validation 
 ### 16.3 Scope guard
 
 B2-R1 adds no outbox, event bus, cleanup worker, reconciliation subsystem, retry infrastructure, Book redesign, host integration, production migration, merge, or deployment. No qualification claim is made until Luna validates the exact remediation commit and reports the executed commands and results.
+
+
+### 16.4 B2-R1 qualification disposition (2026-12-04)
+
+B2-R1 is **COMPLETE / QUALIFIED** at exact implementation HEAD `38b7a37f1fcb1a53b70d3b8b2ea035701af68615`. Luna reported the focused Resource suite (64 passed), production Ruff, B2-R1 changed-file Ruff, Book/document regressions (66 passed, 13 deselected), and PostgreSQL concurrency qualification (2 passed, zero teardown errors) against that exact checkout. ChatGPT independently verified the commit ancestry and one-file/one-line test-contract correction; ChatGPT did not execute the reported tests or Ruff commands.
+
+Qualification is bounded by the evidence in `docs/chatgpt/validation/learning_resource_phase2_b2_r1_remediation.md`. In particular, full live upload-to-reprocess E2E, real processing-failure preservation of the prior revision, and populated ResourceRevision migration preservation remain unverified. The `lp030` migration rehearsal was previously reported at the original B2 validation head, not rerun at the final B2-R1 head. This qualification does not authorize merge, deployment, or production migration.
+
