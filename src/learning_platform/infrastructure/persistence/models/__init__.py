@@ -73,6 +73,11 @@ from learning_platform.infrastructure.persistence.models.organization import (
     OrganizationMembershipRow,
     OrganizationRow,
 )
+from learning_platform.infrastructure.persistence.models.authorization_catalog import (
+    PermissionRow,
+    RolePermissionRow,
+    RoleRow,
+)
 from learning_platform.infrastructure.persistence.models.processing_run import (
     CanonicalSourceSnapshotRow,
     DocumentCurrentRunRow,
@@ -150,6 +155,9 @@ __all__ = [
     "ExternalIdentityRow",
     "OrganizationRow",
     "OrganizationMembershipRow",
+    "PermissionRow",
+    "RoleRow",
+    "RolePermissionRow",
     "PracticeQuestionRow",
     "QuizQuestionRow",
     "ReviewerPageResultRow",
