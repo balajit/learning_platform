@@ -25,15 +25,11 @@ def _preserve_document_health_view() -> str | None:
                 "WHERE type = 'view' AND name = 'v_document_health'"
             )
         ).scalar_one_or_none()
-    elif bind.dialect.name == "postgresql":
-        definition = bind.execute(
-            sa.text(
-                "SELECT CASE WHEN to_regclass('v_document_health') IS NULL THEN NULL "
-                "ELSE 'CREATE VIEW v_document_health AS ' || "
-                "pg_get_viewdef(to_regclass('v_document_health'), true) END"
-            )
-        ).scalar_one_or_none()
     else:
+        # PostgreSQL supports the additive ALTER TABLE operations below.
+        # Leave its view in place: DROP/CREATE would silently reset ownership,
+        # grants, security options, and comments even if the SQL definition
+        # were reconstructed correctly.
         definition = None
     if definition:
         op.execute(sa.text("DROP VIEW v_document_health"))
