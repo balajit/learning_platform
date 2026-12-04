@@ -565,6 +565,8 @@ def test_verified_copy_digest_failure_cleans_partial_copy(tmp_path, monkeypatch)
     source.write_bytes(b"source")
     created = {}
 
+    expected = hashlib.sha256(b"source").hexdigest()
+
     class _BrokenDigest:
         def update(self, _chunk):
             raise RuntimeError("digest update failed")
@@ -572,8 +574,7 @@ def test_verified_copy_digest_failure_cleans_partial_copy(tmp_path, monkeypatch)
     monkeypatch.setattr(runner.hashlib, "sha256", lambda: _BrokenDigest())
     with pytest.raises(RuntimeError, match="digest update failed"):
         runner._create_verified_execution_copy(
-            str(source), hashlib.sha256(b"source").hexdigest(),
-            private_copy_holder=created,
+            str(source), expected, private_copy_holder=created
         )
     assert created["path"] is None
 
