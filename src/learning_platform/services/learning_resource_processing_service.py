@@ -302,6 +302,9 @@ class LearningResourceProcessingService:
             or resource is None
             or process is None
             or resource.document_id != document.id
+            or process.resource_id != resource_id
+            or process.organization_id != organization_id
+            or process.resource_operation != operation
             or process.document_id != document.id
             or process.abs_path != str(Path(document.source).resolve())
         ):
