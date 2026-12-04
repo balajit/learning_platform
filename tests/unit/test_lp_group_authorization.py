@@ -319,7 +319,7 @@ async def test_last_admin_cannot_be_removed_from_admins_group() -> None:
             authorization = GroupAuthorizationRepository(session)
             await authorization.add_member(organization.id, admins.id, membership.id)
             with pytest.raises(LastAdministratorError, match="at least one active administrator"):
-                await authorization.remove_member(
+                await OrganizationAuthorizationService(session).remove_group_member(
                     organization.id, admins.id, membership.id
                 )
             persisted = (
@@ -399,7 +399,7 @@ async def test_last_admin_membership_cannot_be_suspended() -> None:
             authorization = GroupAuthorizationRepository(session)
             await authorization.add_member(organization.id, admins.id, membership.id)
             with pytest.raises(LastAdministratorError, match="at least one active administrator"):
-                await organizations.set_membership_status(
+                await OrganizationAuthorizationService(session).set_membership_status(
                     organization.id, principal.id, "suspended"
                 )
             persisted = await organizations.find_membership(organization.id, principal.id)
