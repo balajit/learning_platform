@@ -9,12 +9,12 @@ import pytest
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from learning_platform.infrastructure.persistence.models.base import Base
 from learning_platform.infrastructure.persistence.models.authorization_catalog import (
     PermissionRow,
     RolePermissionRow,
     RoleRow,
 )
+from learning_platform.infrastructure.persistence.models.base import Base
 from learning_platform.infrastructure.persistence.models.group import (
     GroupMembershipRow,
     GroupRoleAssignmentRow,
@@ -113,14 +113,14 @@ async def test_concurrent_demotions_cannot_remove_both_last_administrators() -> 
                 text(
                     """
                     CREATE FUNCTION delay_admin_group_membership_update()
-                    RETURNS trigger LANGUAGE plpgsql AS $
+                    RETURNS trigger LANGUAGE plpgsql AS $guard$
                     BEGIN
                         IF NEW.status = 'removed' THEN
                             PERFORM pg_sleep(0.25);
                         END IF;
                         RETURN NEW;
                     END;
-                    $
+                    $guard$
                     """
                 )
             )
