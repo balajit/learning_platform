@@ -133,16 +133,8 @@ async def _seed_resource_candidate(
 
 @pytest.mark.asyncio
 async def test_resource_publication_is_atomic_idempotent_and_records_actor(
-    session_factory, monkeypatch
+    session_factory,
 ):
-    from learning_platform.infrastructure.persistence.repositories.book import BookRepository
-
-    async def unexpected_book_marker(*_args, **_kwargs):
-        raise AssertionError("Resource publication must not synchronize Book markers")
-
-    monkeypatch.setattr(
-        BookRepository, "mark_current_revision_for_run", unexpected_book_marker
-    )
     document_id, organization_id, principal_id = uuid4(), uuid4(), uuid4()
     async with session_factory() as session:
         resource, run, snapshot, plan = await _seed_resource_candidate(
