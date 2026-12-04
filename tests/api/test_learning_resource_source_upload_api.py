@@ -1,0 +1,308 @@
+"""HTTP contract tests for the Resource-scoped PDF source upload endpoint."""
+
+from __future__ import annotations
+
+from uuid import uuid4
+
+import pytest
+from fastapi import FastAPI
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy import event, select
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+from learning_platform.api.deps import get_session, get_settings_dependency
+from learning_platform.api.routes import learning_resources
+from learning_platform.authentication.dependencies import resolve_current_principal
+from learning_platform.authentication.principal import AuthenticatedPrincipal
+from learning_platform.config import Settings
+from learning_platform.infrastructure.persistence.models import Base
+from learning_platform.infrastructure.persistence.models.authorization_catalog import (
+    PermissionRow,
+    RolePermissionRow,
+    RoleRow,
+)
+from learning_platform.infrastructure.persistence.models.document import CanonicalDocumentRow
+from learning_platform.infrastructure.persistence.models.group import MemberRoleAssignmentRow
+from learning_platform.infrastructure.persistence.models.learning_resource import (
+    LearningResourceRow,
+    ResourceRevisionRow,
+    ResourceSourceUploadRow,
+)
+from learning_platform.infrastructure.persistence.models.organization import (
+    OrganizationMembershipRow,
+    OrganizationRow,
+)
+from learning_platform.infrastructure.persistence.models.principal import (
+    ExternalIdentityRow,
+    PrincipalRow,
+)
+from learning_platform.infrastructure.persistence.repositories.learning_resource import (
+    LearningResourceRepository,
+)
+
+
+@pytest.fixture
+async def upload_api(tmp_path):
+    engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'resource-upload-api.db'}")
+
+    @event.listens_for(engine.sync_engine, "connect")
+    def _enable_foreign_keys(connection, _record):
+        cursor = connection.cursor()
+        cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.close()
+
+    async with engine.begin() as connection:
+        await connection.run_sync(Base.metadata.create_all)
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+
+    issuer = "https://identity.example.test"
+    subject = "resource-uploader"
+    organization_id = uuid4()
+    principal_id = uuid4()
+    async with factory() as session:
+        organization = OrganizationRow(
+            id=organization_id,
+            slug="resource-upload-api-org",
+            name="Resource Upload API Org",
+            status="active",
+        )
+        principal = PrincipalRow(id=principal_id, status="active")
+        role = RoleRow(
+            key="resource_uploader",
+            name="Resource Uploader",
+            description="Upload API test role",
+        )
+        session.add_all([organization, principal, role])
+        permissions = {"document.upload", "learning_resource.update"}
+        session.add_all(
+            [PermissionRow(key=key, description=key) for key in permissions]
+        )
+        await session.flush()
+        session.add_all(
+            [
+                RolePermissionRow(
+                    role_key="resource_uploader", permission_key=permission
+                )
+                for permission in permissions
+            ]
+        )
+        identity = ExternalIdentityRow(
+            id=uuid4(),
+            principal_id=principal_id,
+            issuer=issuer,
+            subject=subject,
+        )
+        membership = OrganizationMembershipRow(
+            id=uuid4(),
+            organization_id=organization_id,
+            principal_id=principal_id,
+            status="active",
+        )
+        session.add_all([identity, membership])
+        await session.flush()
+        assignment = MemberRoleAssignmentRow(
+            id=uuid4(),
+            organization_id=organization_id,
+            membership_id=membership.id,
+            role_key="resource_uploader",
+            status="active",
+        )
+        session.add(assignment)
+        resource = await LearningResourceRepository(session).create(
+            owner_sub=subject,
+            title="Source Upload API Resource",
+            organization_id=organization_id,
+            created_by_principal_id=principal_id,
+        )
+        await session.commit()
+        resource_id = resource.id
+        assignment_id = assignment.id
+
+    app = FastAPI()
+    app.include_router(learning_resources.router)
+
+    async def _session_override():
+        async with factory() as session:
+            try:
+                yield session
+            except Exception:
+                await session.rollback()
+                raise
+
+    app.dependency_overrides[get_session] = _session_override
+    app.dependency_overrides[resolve_current_principal] = lambda: AuthenticatedPrincipal(
+        issuer=issuer, subject=subject
+    )
+    app.dependency_overrides[get_settings_dependency] = lambda: Settings(
+        environment="test",
+        upload_path=str(tmp_path / "uploads"),
+        max_upload_size_bytes=64,
+    )
+
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        yield {
+            "client": client,
+            "factory": factory,
+            "organization_id": organization_id,
+            "resource_id": resource_id,
+            "assignment_id": assignment_id,
+            "principal_id": principal_id,
+            "issuer": issuer,
+            "subject": subject,
+            "upload_root": tmp_path / "uploads",
+        }
+    await engine.dispose()
+
+
+def _upload(client, organization_id, resource_id, *, key, content, filename="source.pdf", media_type="application/pdf"):
+    return client.post(
+        f"/organizations/{organization_id}/{resource_id}/source",
+        headers={"Idempotency-Key": key} if key is not None else {},
+        files={"file": (filename, content, media_type)},
+    )
+
+
+@pytest.mark.asyncio
+async def test_first_upload_and_exact_replay_return_the_same_durable_receipt(upload_api):
+    client = upload_api["client"]
+    content = b"%PDF-1.7\nminimal test PDF bytes"
+
+    first = await _upload(
+        client,
+        upload_api["organization_id"],
+        upload_api["resource_id"],
+        key="resource-source-v1",
+        content=content,
+    )
+    replay = await _upload(
+        client,
+        upload_api["organization_id"],
+        upload_api["resource_id"],
+        key="resource-source-v1",
+        content=content,
+    )
+
+    assert first.status_code == 201, first.text
+    assert replay.status_code == 201, replay.text
+    assert replay.json() == first.json()
+
+    async with upload_api["factory"]() as session:
+        receipts = (
+            await session.scalars(select(ResourceSourceUploadRow))
+        ).all()
+        documents = (await session.scalars(select(CanonicalDocumentRow))).all()
+        revisions = (await session.scalars(select(ResourceRevisionRow))).all()
+        resource = await session.get(LearningResourceRow, upload_api["resource_id"])
+        assert len(receipts) == 1
+        assert len(documents) == 1
+        assert revisions == []
+        assert resource is not None
+        assert resource.document_id == first.json()["document_id"]
+        assert receipts[0].upload_id == first.json()["upload_id"]
+        assert receipts[0].created_by_principal_id == upload_api["principal_id"]
+        assert len(receipts[0].idempotency_key_sha256) == 64
+        assert len(receipts[0].content_sha256) == 64
+        assert receipts[0].media_type == "application/pdf"
+
+
+@pytest.mark.asyncio
+async def test_idempotency_key_and_resource_scope_conflicts_are_rejected(upload_api):
+    client = upload_api["client"]
+    organization_id = upload_api["organization_id"]
+    resource_id = upload_api["resource_id"]
+    first = await _upload(
+        client, organization_id, resource_id,
+        key="resource-source-v1", content=b"%PDF-1.7\nfirst",
+    )
+    assert first.status_code == 201, first.text
+
+    changed_bytes = await _upload(
+        client, organization_id, resource_id,
+        key="resource-source-v1", content=b"%PDF-1.7\nchanged",
+    )
+    changed_filename = await _upload(
+        client, organization_id, resource_id,
+        key="resource-source-v1", content=b"%PDF-1.7\nfirst",
+        filename="renamed.pdf",
+    )
+    different_key = await _upload(
+        client, organization_id, resource_id,
+        key="another-key", content=b"%PDF-1.7\nfirst",
+    )
+
+    assert changed_bytes.status_code == 409
+    assert changed_filename.status_code == 409
+    assert different_key.status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_pdf_validation_and_actual_streamed_size_are_enforced(upload_api):
+    client = upload_api["client"]
+    organization_id = upload_api["organization_id"]
+    resource_id = upload_api["resource_id"]
+
+    missing_key = await _upload(
+        client, organization_id, resource_id,
+        key=None, content=b"%PDF-1.7\nsmall",
+    )
+    unsupported_type = await _upload(
+        client, organization_id, resource_id,
+        key="key-type", content=b"%PDF-1.7\nsmall",
+        media_type="text/plain",
+    )
+    unsupported_extension = await _upload(
+        client, organization_id, resource_id,
+        key="key-extension", content=b"%PDF-1.7\nsmall",
+        filename="source.txt",
+    )
+    invalid_signature = await _upload(
+        client, organization_id, resource_id,
+        key="key-signature", content=b"not a pdf",
+    )
+    too_large = await _upload(
+        client, organization_id, resource_id,
+        key="key-large", content=b"%PDF-1.7\n" + (b"x" * 100),
+    )
+
+    assert missing_key.status_code == 400
+    assert unsupported_type.status_code == 415
+    assert unsupported_extension.status_code == 415
+    assert invalid_signature.status_code == 400
+    assert too_large.status_code == 413
+
+    async with upload_api["factory"]() as session:
+        assert await session.scalar(select(ResourceSourceUploadRow)) is None
+        resource = await session.get(LearningResourceRow, resource_id)
+        assert resource is not None and resource.document_id is None
+
+
+@pytest.mark.asyncio
+async def test_current_permission_is_rechecked_on_receipt_replay(upload_api):
+    client = upload_api["client"]
+    first = await _upload(
+        client,
+        upload_api["organization_id"],
+        upload_api["resource_id"],
+        key="permission-replay",
+        content=b"%PDF-1.7\npermission",
+    )
+    assert first.status_code == 201, first.text
+
+    async with upload_api["factory"]() as session:
+        assignment = await session.get(
+            MemberRoleAssignmentRow, upload_api["assignment_id"]
+        )
+        assert assignment is not None
+        assignment.status = "inactive"
+        await session.commit()
+
+    replay = await _upload(
+        client,
+        upload_api["organization_id"],
+        upload_api["resource_id"],
+        key="permission-replay",
+        content=b"%PDF-1.7\npermission",
+    )
+    assert replay.status_code == 403
