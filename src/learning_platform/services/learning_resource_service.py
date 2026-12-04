@@ -239,8 +239,12 @@ class LearningResourceService:
         if operation == "reprocess" and current_revision is None:
             raise ValueError("Resource has no published revision to reprocess")
 
-        document = await self._session.get(
-            CanonicalDocumentRow, resource.document_id
+        from sqlalchemy import select
+
+        document = await self._session.scalar(
+            select(CanonicalDocumentRow)
+            .where(CanonicalDocumentRow.id == resource.document_id)
+            .with_for_update()
         )
         if document is None or document.owner_sub != resource.owner_sub:
             raise ValueError("Resource source document identity is inconsistent")
