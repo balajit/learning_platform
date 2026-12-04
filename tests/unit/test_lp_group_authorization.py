@@ -37,6 +37,9 @@ from learning_platform.infrastructure.persistence.repositories.organization impo
 from learning_platform.infrastructure.persistence.repositories.principal import (
     PrincipalIdentityRepository,
 )
+from learning_platform.services.organization_authorization_service import (
+    OrganizationAuthorizationService,
+)
 
 
 ADMIN_PERMISSIONS = {
@@ -336,7 +339,7 @@ async def test_last_direct_admin_role_cannot_be_revoked() -> None:
                 organization.id, membership.id, "organization_administrator"
             )
             with pytest.raises(LastAdministratorError, match="at least one active administrator"):
-                await authorization.revoke_member_role(
+                await OrganizationAuthorizationService(session).revoke_member_role(
                     organization.id, membership.id, "organization_administrator"
                 )
             assignment = (
@@ -428,5 +431,48 @@ async def test_admin_transition_allowed_when_another_active_admin_remains() -> N
                 await authorization.remove_member(
                     organization.id, admins.id, second_membership.id
                 )
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_last_admin_group_role_cannot_be_revoked() -> None:
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    await _create_schema(engine)
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    try:
+        async with factory() as session:
+            principal = await PrincipalIdentityRepository(session).create_principal()
+            organizations = OrganizationRepository(session)
+            organization = await organizations.create_organization(
+                slug="last-admin-group-role", name="Last Admin Group Role"
+            )
+            membership = await organizations.create_membership(organization.id, principal.id)
+            admins = (
+                await session.execute(
+                    select(GroupRow).where(
+                        GroupRow.organization_id == organization.id,
+                        GroupRow.system_key == "admins",
+                    )
+                )
+            ).scalar_one()
+            authorization = GroupAuthorizationRepository(session)
+            await authorization.add_member(organization.id, admins.id, membership.id)
+            with pytest.raises(LastAdministratorError):
+                await OrganizationAuthorizationService(session).revoke_group_role(
+                    organization.id, admins.id, "organization_administrator"
+                )
+            assignment = (
+                await session.execute(
+                    select(GroupRoleAssignmentRow).where(
+                        GroupRoleAssignmentRow.group_id == admins.id,
+                        GroupRoleAssignmentRow.role_key == "organization_administrator",
+                    )
+                )
+            ).scalar_one()
+            assert assignment.status == "active"
+            assert "organization.manage_members" in await authorization.effective_permissions(
+                organization.id, principal.id
+            )
     finally:
         await engine.dispose()
