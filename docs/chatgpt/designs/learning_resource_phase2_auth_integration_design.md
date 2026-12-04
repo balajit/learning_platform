@@ -150,16 +150,18 @@ The Learning Platform app is mounted by the host using `app.mount("/lp", get_lp_
 
 ### 2.5 Identity and Course key distinctions
 
-The host `users.id` is an integer. Host `courses.id` is also an integer and `courses.owner_id` references `users.id`.
+LP Course UUIDs are generated and owned by LP. Host Course IDs are owned by the host application. They are distinct identifiers in separate bounded contexts.
 
-The Learning Platform `lp_courses.id` is a UUID. `lp_courses.owner_id` is an optional integer field, while `LearningResource.owner_sub` is a string. Therefore:
+The relationship is host-managed:
+- Host provisions an LP Course and receives its LP UUID.
+- Host persists a unique mapping from host Course ID to LP Course UUID.
+- Host resolves that mapping for subsequent integration operations.
+- LP does not persist the host Course ID, derive its UUID from it, or query host Course tables.
+- LP can create and manage its own Courses when operated independently.
 
-- A host user ID and a Learning Resource `owner_sub` are different representations and require an explicit mapping contract.
-- A host Course ID and an LP Course UUID are not interchangeable.
-- Do not cast, stringify, or otherwise equate identifiers without a defined mapping.
-- Course provisioning/mirroring must be inspected before Phase 2 implementation chooses the authoritative mapping from host Course to LP Course.
+The existing deterministic host integer-to-LP UUID helper is not the target identity contract. Replace it with LP-generated identity and host-persisted mapping.
 
-The Course ID mapping is a **blocking implementation decision** if the current host provisioning flow does not persist a durable one-to-one host-course-to-LP-course reference.
+Host user IDs are not LP ownership identifiers. LP principals use the trusted identity namespace and stable subject supplied by the configured authentication adapter. Persisted ownership must distinguish issuers as well as subjects.
 
 ## 3. Goals and non-goals
 
@@ -204,52 +206,21 @@ The Course ID mapping is a **blocking implementation decision** if the current h
 | Existing document pipeline | Process the uploaded source and persist canonical document/snapshot/run artifacts |
 | Publication integration | Detect successful publication of a canonical snapshot and create the matching ResourceRevision idempotently |
 
-### 4.2 Explicit principal injection contract
+### 4.2 Provider-neutral principal injection contract
 
-The preferred integration is an explicit host-supplied principal resolver installed on the mounted LP application at startup. The LP app must not import host database internals or independently query host session tables.
+LP defines a PrincipalResolver contract and receives its implementation through application configuration. The host supplies an adapter when embedding LP; a standalone deployment supplies its own trusted adapter. LP must not import host auth, session, database, or ORM internals.
 
-Conceptual contract:
+The normalized principal contains issuer, subject, trusted roles/permissions where applicable, and optional operational authentication context. Its identity is the issuer + subject pair. The resolver validates credentials and applies the configured authority's session/revocation semantics. For the current host, it must resolve the active host session; JWT signature and expiry validation alone are insufficient.
 
-```python
-@dataclass(frozen=True)
-class AuthenticatedPrincipal:
-    host_user_id: int
-    subject: str
-    email: str | None
-    roles: frozenset[str]
-    permissions: frozenset[str]
-    session_id: str
-```
+The LP dependency invokes the configured resolver. Missing or malformed resolver configuration fails closed; there is no signature-only JWT fallback. Caller-supplied identity headers, body fields, query parameters, and unvalidated JWT claims are never trusted.
 
-```python
-class PrincipalResolver(Protocol):
-    async def __call__(self, request: Request) -> AuthenticatedPrincipal: ...
-```
+### 4.3 Stable principal identity and ownership
 
-Host startup configures the resolver on the LP app instance before serving requests. The resolver:
+A principal is identified by the pair (issuer, subject). Subject alone is unique only within an issuer namespace.
 
-1. Extracts the Bearer credential from the request.
-2. Uses the host's existing token validation.
-3. Resolves `sid` using the host session lookup.
-4. Rejects missing, expired, or revoked sessions with HTTP 401.
-5. Returns the authoritative host user ID and current DB-derived roles/permissions.
-6. Does not trust caller-supplied identity headers, body fields, query parameters, or JWT role claims.
+LP owner and creator provenance must persist issuer and subject, or an equivalently collision-safe canonical principal key. Do not persist host integer user IDs as LP foreign keys or depend on the host users table. Assign ownership only from the authenticated principal; never accept it from request data.
 
-LP's `get_current_principal` dependency obtains this resolver from application state and invokes it. If the resolver is missing or malformed, LP returns a server configuration error and does not fall back to its current signature-only decoder. A separately deployed LP service would need a separately designed trusted identity contract; that is not silently inferred by this mounted-app design.
-
-The exact Python callable shape may be adjusted during implementation to fit FastAPI dependency injection, but the trust boundary and behavior above are normative.
-
-### 4.3 Stable ownership subject
-
-The Phase 1 `owner_sub` and `created_by_sub` fields are strings. For the current host, JWT `sub` is the string form of `users.id`, while `get_current_user()` returns that user ID as an integer.
-
-The adapter must expose both:
-- `host_user_id`: integer for host Course ownership checks and host authorization calls.
-- `subject`: canonical string used for LP ownership/provenance fields.
-
-For compatibility with the existing host token contract, the initial canonical subject should be the decimal string form of the authoritative `host_user_id`, unless inspection of actual persisted Phase 1/legacy data shows a different established representation. Do not derive it from an unvalidated token claim once the session has been resolved.
-
-Before implementation, inventory existing `owner_sub`, `created_by_sub`, and `.owner_sub` marker values. If they do not consistently match this mapping, define a controlled data migration or explicit legacy ownership policy. Do not silently rewrite ownership.
+Review Phase 1 owner_sub, created_by_sub, document owner fields, and upload markers. If the existing subject-only representation cannot distinguish issuers, correct the schema and consumers. Do not silently rewrite existing values. Inspect all available development databases and fixtures before destructive changes.
 
 ### 4.4 Authorization placement
 
@@ -283,30 +254,33 @@ For v1, a Learning Resource is owner-managed.
 
 A host admin role must not automatically imply LR ownership or access unless a deliberate administrative-support policy is approved and audited. General admin bypass is not inferred from Course management privileges.
 
-### 5.2 Course management policy
+### 5.2 Course authorization and integration boundary
 
-Course authorization is based on the authoritative host Course record, not on a caller-provided LP Course owner field.
+LP Course identity and Course policy are LP-owned. LP does not resolve an LP Course UUID to a host integer Course ID and does not consult host Course ownership, enrollment, or role tables.
 
-- Course managers must satisfy the host's instructor/admin capability policy.
-- A non-admin manager must own the host Course, consistent with the host `require_course_manager` behavior.
-- An admin may manage Courses according to the host policy.
-- Learner enrollment/content access is not sufficient to create or remove Course–Learning Resource associations.
-- Read access to a Course's Learning Resource list may later support enrolled learners, but that is distinct from management operations and must be explicitly specified before implementation.
+For host-originated operations scoped to a host Course:
+- Host resolves its own Course-to-LP-Course mapping.
+- Host authorizes the caller against its Course policy before invoking LP.
+- Host invokes LP through the configured trusted integration/authentication contract.
+- LP validates the principal and applies LP-owned policy and domain invariants.
 
-The implementation must resolve LP Course UUID to its host Course record through a durable, verified mapping. It must not assume UUID and integer Course IDs are the same.
+For standalone LP operation, the configured LP authorization policy governs LP Course management and reads. It must not require host Course models.
+
+A principal alone does not prove host Course management rights. Any delegated host capability must be delivered over a trusted authenticated integration boundary, scoped to target LP Course and operation, and validated by the adapter. Caller-controlled authorization flags are prohibited.
 
 ### 5.3 Association policy
 
-A Course–Learning Resource association is a separate authorization decision:
+A Course–Learning Resource association is an LP domain relationship referencing LP Course and Learning Resource UUIDs only.
 
-- Adding a resource requires the caller to be authorized to manage the Course **and** to manage/attach the Learning Resource.
-- Removing an association requires Course management rights and must not delete the Learning Resource or its ResourceRevisions.
-- Course ownership does not grant ownership of every attached Learning Resource.
-- Learning Resource ownership does not grant management rights over arbitrary Courses.
-- Association role, position, and notes remain attributes of the association.
-- Association actor provenance is derived from the principal, never accepted from the request body.
+- Adding a resource requires LP authorization to manage/attach that Resource and LP authorization to perform the association.
+- Removing an association does not delete the Resource or its ResourceRevisions.
+- Course membership/management does not automatically grant Resource ownership.
+- Resource ownership does not automatically grant authority over every Course.
+- Association role, position, notes, and actor provenance remain LP-owned.
+- The host must authorize host-Course-scoped operations before using its mapping to invoke LP.
+- Standalone LP uses its configured LP Course policy.
 
-For v1, the safest default is owner-only association: the caller must own the LR and be a manager of the target Course. Cross-owner sharing is not implied by the association table and requires a later explicit sharing/consent design.
+Cross-owner Resource sharing remains excluded in v1 unless separately approved.
 
 ### 5.4 Legacy records
 
@@ -533,18 +507,17 @@ Avoid creating generic policy frameworks or a second identity subsystem. The des
 
 ## 10. Data and migration considerations
 
-Phase 1 schema is the baseline. Do not add tables or columns simply to duplicate data already authoritative in the host.
+LP persistence must remain independent of host schema.
 
-Potential schema changes should be proposed only after inspecting the existing Course provisioning/mapping flow and ownership data. In particular:
-
-- Determine whether `lp_courses.owner_id` is reliably populated from host `courses.owner_id`.
-- Determine how host integer Course IDs map to LP UUID Course IDs.
-- Determine whether a mapping table/column already exists in the host provisioning workflow.
-- Determine whether LP `owner_sub` values match decimal host user IDs.
-- Determine whether legacy documents have persisted owner identity and whether upload marker ownership is complete.
-- Determine whether processing run/snapshot publication can share a transaction with ResourceRevision creation or needs an outbox.
-
-Any required migration must be additive, reversible where feasible, tested against PostgreSQL and SQLite minimum support, and must not infer ownership for ambiguous rows. Do not backfill Learning Resources from all existing documents automatically.
+- Do not add host Course IDs, host Course foreign keys, host Course model dependencies, or host user foreign keys to LP tables.
+- LP allocates LP Course UUIDs. The host stores the host Course ID ↔ LP Course UUID mapping in host-owned persistence.
+- Reassess the existing nullable lp_courses.owner_id field. It must not be interpreted as a host user ID. Inspect every consumer and determine whether it is a legitimate LP-owned concept or should be removed.
+- Review Resource owner/creator fields, document owner fields, and upload markers. Subject-only fields cannot distinguish issuers; migrate to issuer + subject or a collision-safe principal key where required.
+- This is pre-production: correct schema and consumers directly where justified rather than retaining compatibility for hypothetical consumers. Still inspect all development databases and fixtures before destructive changes.
+- Do not infer ownership from Course mapping, filename, upload directory, title, or caller-supplied identifiers.
+- No automatic Learning Resource backfill from all existing documents.
+- Use the same LP transaction for snapshot publication and ResourceRevision creation where possible; otherwise use a durable LP-owned outbox/reconciliation mechanism.
+- Host-owned mapping persistence belongs in the host repository, not LP.
 
 ## 11. Security requirements
 
@@ -716,18 +689,28 @@ Phase 2 is acceptable only when:
 - PostgreSQL integration tests and relevant regression suites pass.
 - An adversarial review finds no critical/high unresolved authorization or provenance gaps.
 
-## 16. Blocking decisions and explicit open questions
+## 16. Decisions and remaining implementation questions
 
-These are implementation gates, not assumptions to fill in during coding:
+Settled architecture decisions:
+1. LP owns LP Course UUIDs; host owns the host-Course-to-LP-Course mapping.
+2. LP does not persist or resolve host Course IDs and does not import host Course models.
+3. LP authentication is provider-neutral and adapter-based.
+4. Principal identity is issuer + subject, not a bare subject or host integer ID.
+5. Host authorizes host-Course-scoped operations before invoking LP; LP enforces LP-owned policies.
+6. LP standalone operation remains supported through configured identity and authorization adapters.
 
-1. **Host Course ↔ LP Course mapping:** What durable field/table maps integer `master-it-backend.courses.id` to UUID `lp_courses.id`? Does current provisioning already persist it? This must be established before Course authorization routes are implemented.
-2. **Legacy ownership coverage:** Do existing LP document rows and `.owner_sub` markers consistently contain the string host user ID? What is the approved disposition for NULL/ambiguous ownership?
-3. **Resource source replacement:** During replacement processing, does the prior published revision remain the current readable revision until the new snapshot publishes, or is the resource marked unavailable? The design recommends retaining the last published revision while replacement is pending.
-4. **Snapshot publication transaction:** Can ResourceRevision creation participate in the canonical snapshot transaction? If not, what durable outbox/retry mechanism is already available?
-5. **Legacy route sunset window:** What deprecation period is appropriate after first-party migration and consumer inventory? No date is assumed here.
-6. **Course read policy:** Should enrolled learners be able to read resources associated with a Course, and if so, which resource fields/results are visible? Management rights remain separate.
-7. **Cross-owner sharing:** v1 defaults to requiring LR owner plus Course manager for association. Is cross-owner sharing intentionally deferred? This design assumes yes.
-8. **Mounted path normalization:** The host mounts the LP app at `/lp`, while the LP child app currently registers `/lp/api/...` paths. Confirm actual externally exposed paths and correct the prefix composition as a separate routing concern if necessary; do not silently break existing clients.
+Remaining implementation gates:
+1. Host mapping table/column, uniqueness, provisioning transaction, retry/idempotency, and recovery if LP creation succeeds but host mapping persistence fails.
+2. Minimal ownership schema migration to issuer + subject across Resources, revisions, documents, and upload markers.
+3. Actual semantics and all consumers of lp_courses.owner_id.
+4. Minimal standalone LP Course manager/read policy.
+5. Host integration transport and any scoped delegated capability contract.
+6. Ownership coverage across all available development databases and fixtures; no assumption that one isolated empty DB proves all are empty.
+7. Source replacement behavior: retain the last successfully published revision while replacement processes.
+8. Same-transaction ResourceRevision publication or durable outbox/reconciliation.
+9. Course read visibility in standalone LP and host-facing APIs.
+10. Legacy route sunset after consumer inventory.
+11. Actual mounted path normalization and consumer compatibility.
 
 ## 17. Phase boundaries and change control
 
