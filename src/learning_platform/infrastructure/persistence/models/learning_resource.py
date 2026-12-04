@@ -7,6 +7,7 @@ from datetime import datetime
 from sqlalchemy import (
     CheckConstraint,
     DateTime,
+    ForeignKey,
     ForeignKeyConstraint,
     Index,
     Integer,
@@ -37,6 +38,7 @@ class LearningResourceRow(Base):
         UniqueConstraint("id", "document_id", name="uq_lp_learning_resource_id_document"),
         CheckConstraint("length(trim(title)) > 0", name="ck_lp_learning_resource_title_nonempty"),
         Index("ix_lp_learning_resource_owner_updated", "owner_sub", "updated_at"),
+        Index("ix_lp_learning_resource_organization", "organization_id"),
         Index("ix_lp_learning_resource_subject", "subject"),
     )
 
@@ -44,7 +46,7 @@ class LearningResourceRow(Base):
     owner_sub: Mapped[str] = mapped_column(String(255), nullable=False)
     organization_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
     created_by_principal_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey("lp_principal.id", ondelete="SET NULL"), nullable=True
+        ForeignKey("lp_principal.id", name="fk_lp_learning_resource_created_by_principal", ondelete="SET NULL"), nullable=True
     )
     document_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
     title: Mapped[str] = mapped_column(String(512), nullable=False)

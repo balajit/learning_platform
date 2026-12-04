@@ -39,3 +39,128 @@ async def test_resource_metadata_and_course_association_are_separate() -> None:
         assert association.source_role == "PRIMARY_TEXTBOOK"
         assert resource.document_id is None
     await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_organization_resource_access_is_collaborative_and_scope_isolated() -> None:
+    from learning_platform.infrastructure.persistence.models.authorization_catalog import (
+        PermissionRow,
+        RolePermissionRow,
+        RoleRow,
+    )
+    from learning_platform.infrastructure.persistence.models.organization import (
+        OrganizationMembershipRow,
+        OrganizationRow,
+    )
+    from learning_platform.infrastructure.persistence.models.principal import (
+        ExternalIdentityRow,
+        PrincipalRow,
+    )
+    from learning_platform.infrastructure.persistence.models.group import MemberRoleAssignmentRow
+    from learning_platform.models.learning_resource import ResourceMetadataPatch
+    from learning_platform.services.learning_resource_service import LearningResourceService
+    from learning_platform.services.organization_authorization_service import (
+        OrganizationPermissionDenied,
+    )
+
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    async with engine.begin() as connection:
+        await connection.run_sync(Base.metadata.create_all)
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    issuer = "https://identity.example.test"
+    try:
+        async with factory() as session:
+            organization = OrganizationRow(id=uuid4(), slug="org-a", name="Org A", status="active")
+            other_organization = OrganizationRow(
+                id=uuid4(), slug="org-b", name="Org B", status="active"
+            )
+            creator = PrincipalRow(id=uuid4(), status="active")
+            collaborator = PrincipalRow(id=uuid4(), status="active")
+            outsider = PrincipalRow(id=uuid4(), status="active")
+            session.add_all([
+                organization, other_organization, creator, collaborator, outsider,
+                RoleRow(key="resource_editor", name="Resource Editor", description="test"),
+            ])
+            permissions = [
+                "learning_resource.create",
+                "learning_resource.view",
+                "learning_resource.update",
+            ]
+            session.add_all([PermissionRow(key=key, description=key) for key in permissions])
+            session.add_all([
+                RolePermissionRow(role_key="resource_editor", permission_key=key)
+                for key in permissions
+            ])
+            session.add_all([
+                ExternalIdentityRow(
+                    id=uuid4(), principal_id=creator.id, issuer=issuer, subject="creator"
+                ),
+                ExternalIdentityRow(
+                    id=uuid4(), principal_id=collaborator.id, issuer=issuer, subject="collaborator"
+                ),
+                ExternalIdentityRow(
+                    id=uuid4(), principal_id=outsider.id, issuer=issuer, subject="outsider"
+                ),
+                OrganizationMembershipRow(
+                    id=uuid4(), organization_id=organization.id,
+                    principal_id=creator.id, status="active",
+                ),
+                OrganizationMembershipRow(
+                    id=uuid4(), organization_id=organization.id,
+                    principal_id=collaborator.id, status="active",
+                ),
+                OrganizationMembershipRow(
+                    id=uuid4(), organization_id=other_organization.id,
+                    principal_id=outsider.id, status="active",
+                ),
+            ])
+            await session.flush()
+            memberships = (
+                await session.execute(
+                    select(OrganizationMembershipRow).where(
+                        OrganizationMembershipRow.organization_id == organization.id
+                    )
+                )
+            ).scalars().all()
+            session.add_all([
+                MemberRoleAssignmentRow(
+                    id=uuid4(), organization_id=organization.id,
+                    membership_id=membership.id, role_key="resource_editor", status="active",
+                )
+                for membership in memberships
+            ])
+            await session.flush()
+
+            service = LearningResourceService(session)
+            resource = await service.create_resource_for_organization(
+                issuer=issuer, subject_identity="creator",
+                organization_id=organization.id, title="Shared Physics",
+            )
+            assert resource.organization_id == organization.id
+            assert resource.created_by_principal_id == creator.id
+            assert resource.owner_sub == "creator"
+
+            shared = await service.get_resource_for_organization(
+                issuer=issuer, subject_identity="collaborator",
+                organization_id=organization.id, resource_id=resource.id,
+            )
+            assert shared.id == resource.id
+            updated = await service.update_metadata_for_organization(
+                issuer=issuer, subject_identity="collaborator",
+                organization_id=organization.id, resource_id=resource.id,
+                patch=ResourceMetadataPatch(description="Collaboratively updated"),
+            )
+            assert updated.description == "Collaboratively updated"
+
+            with pytest.raises(OrganizationPermissionDenied):
+                await service.get_resource_for_organization(
+                    issuer=issuer, subject_identity="outsider",
+                    organization_id=organization.id, resource_id=resource.id,
+                )
+            with pytest.raises(LookupError):
+                await service.get_resource_for_organization(
+                    issuer=issuer, subject_identity="creator",
+                    organization_id=other_organization.id, resource_id=resource.id,
+                )
+    finally:
+        await engine.dispose()

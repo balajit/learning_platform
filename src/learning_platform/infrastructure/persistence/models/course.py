@@ -29,7 +29,7 @@ class CourseRow(Base):
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="COMING_SOON")
     owner_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     organization_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey("lp_organization.id", ondelete="RESTRICT"), nullable=True, index=True
+        ForeignKey("lp_organization.id", name="fk_lp_courses_organization", ondelete="RESTRICT"), nullable=True, index=True
     )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False

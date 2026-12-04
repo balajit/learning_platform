@@ -32,7 +32,7 @@ class CoursesListResponse(BaseModel):
 
 @router.get(
     "/organizations/{organization_id}",
-    response_model=CoursesListResponse
+    response_model=CoursesListResponse,
     summary="List Courses in an organization",
     description="Return only Courses owned by the selected organization.",
 )

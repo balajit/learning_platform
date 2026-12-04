@@ -1,4 +1,4 @@
-"""Internal Learning Resource application service (Phase 1; no HTTP/auth surface)."""
+"""Organization-scoped Learning Resource application use cases."""
 from __future__ import annotations
 
 from uuid import UUID
@@ -19,10 +19,10 @@ from learning_platform.models.learning_resource import LearningResource, Resourc
 
 
 class LearningResourceService:
-    """Transactional use cases; caller owns commit/rollback and trusted actor identity.
+    """Transactional use cases; caller owns commit/rollback.
 
-    This service must only be called from trusted internal code in Phase 1.
-    Phase 2 supplies authenticated actor resolution and authorization policies.
+    Organization-scoped methods resolve exact external identity and enforce
+    current LP permissions. Legacy methods remain internal compatibility paths.
     """
 
     def __init__(self, session: AsyncSession) -> None:
