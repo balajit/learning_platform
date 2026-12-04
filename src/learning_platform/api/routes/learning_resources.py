@@ -23,7 +23,6 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from learning_platform.api.deps import get_session, get_settings_dependency
-from learning_platform.api.routes.documents_common import resolve_uploaded_source
 from learning_platform.api.resource_upload_storage import (
     ResourceUploadTooLargeError,
     ResourceUploadUnsupportedType,
@@ -37,6 +36,7 @@ from learning_platform.api.resource_upload_storage import (
     stage_resource_pdf,
     validate_resource_pdf_filename,
 )
+from learning_platform.api.routes.documents_common import resolve_uploaded_source
 from learning_platform.authentication.dependencies import resolve_current_principal
 from learning_platform.authentication.principal import AuthenticatedPrincipal
 from learning_platform.config import Settings
