@@ -202,6 +202,17 @@ class ResourceSnapshotPublicationService:
         )
         if not graph_node_count:
             raise ValueError("Resource processing has no persisted KnowledgeGraph nodes")
+        graph_unit_ids = set(
+            (
+                await self._session.scalars(
+                    select(GraphNodeRow.unit_id).where(
+                        GraphNodeRow.graph_id == graph_id,
+                        GraphNodeRow.processing_run_id == processing_run_id,
+                        GraphNodeRow.unit_id.is_not(None),
+                    )
+                )
+            ).all()
+        )
 
         artifact = await self._session.scalar(
             select(DocumentProcessingRunArtifactRow).where(
@@ -234,8 +245,9 @@ class ResourceSnapshotPublicationService:
             plan.total_lessons <= 0
             or len(lessons) != plan.total_lessons
             or any(lesson.unit_id not in selected_identity_ids for lesson in lessons)
+            or any(lesson.unit_id not in graph_unit_ids for lesson in lessons)
         ):
-            raise ValueError("Resource processing has an incomplete or foreign StudyPlan")
+            raise ValueError("Resource processing has an incomplete or foreign StudyPlan/KnowledgeGraph")
         snapshot = await self._session.get(CanonicalSourceSnapshotRow, snapshot_id)
         if (
             snapshot is None
