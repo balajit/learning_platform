@@ -63,6 +63,8 @@ async def upload_api(tmp_path):
     subject = "resource-uploader"
     organization_id = uuid4()
     principal_id = uuid4()
+    collaborator_id = uuid4()
+    collaborator_subject = "resource-collaborator"
     async with factory() as session:
         organization = OrganizationRow(
             id=organization_id,
@@ -71,12 +73,13 @@ async def upload_api(tmp_path):
             status="active",
         )
         principal = PrincipalRow(id=principal_id, status="active")
+        collaborator = PrincipalRow(id=collaborator_id, status="active")
         role = RoleRow(
             key="resource_uploader",
             name="Resource Uploader",
             description="Upload API test role",
         )
-        session.add_all([organization, principal, role])
+        session.add_all([organization, principal, collaborator, role])
         permissions = {"document.upload", "learning_resource.update"}
         session.add_all(
             [PermissionRow(key=key, description=key) for key in permissions]
@@ -102,7 +105,19 @@ async def upload_api(tmp_path):
             principal_id=principal_id,
             status="active",
         )
-        session.add_all([identity, membership])
+        collaborator_membership = OrganizationMembershipRow(
+            id=uuid4(),
+            organization_id=organization_id,
+            principal_id=collaborator_id,
+            status="active",
+        )
+        collaborator_identity = ExternalIdentityRow(
+            id=uuid4(),
+            principal_id=collaborator_id,
+            issuer=issuer,
+            subject=collaborator_subject,
+        )
+        session.add_all([identity, membership, collaborator_identity, collaborator_membership])
         await session.flush()
         assignment = MemberRoleAssignmentRow(
             id=uuid4(),
@@ -111,7 +126,14 @@ async def upload_api(tmp_path):
             role_key="resource_uploader",
             status="active",
         )
-        session.add(assignment)
+        collaborator_assignment = MemberRoleAssignmentRow(
+            id=uuid4(),
+            organization_id=organization_id,
+            membership_id=collaborator_membership.id,
+            role_key="resource_uploader",
+            status="active",
+        )
+        session.add_all([assignment, collaborator_assignment])
         resources = LearningResourceRepository(session)
         resource = await resources.create(
             owner_sub=subject,
@@ -150,8 +172,9 @@ async def upload_api(tmp_path):
                 raise
 
     app.dependency_overrides[get_session] = _session_override
+    principal_holder = {"subject": subject}
     app.dependency_overrides[resolve_current_principal] = lambda: AuthenticatedPrincipal(
-        issuer=issuer, subject=subject
+        issuer=issuer, subject=principal_holder["subject"]
     )
     app.dependency_overrides[get_settings_dependency] = lambda: Settings(
         environment="test",
@@ -170,6 +193,8 @@ async def upload_api(tmp_path):
             "other_resource_id": other_resource_id,
             "assignment_id": assignment_id,
             "principal_id": principal_id,
+            "principal_holder": principal_holder,
+            "collaborator_subject": collaborator_subject,
             "issuer": issuer,
             "subject": subject,
             "upload_root": tmp_path / "uploads",
@@ -344,3 +369,31 @@ async def test_resource_in_another_organization_is_not_disclosed(upload_api):
     )
     assert response.status_code == 404
     assert response.json()["detail"] == "Learning Resource not found"
+
+
+@pytest.mark.asyncio
+async def test_resource_scoped_key_replays_for_another_currently_authorized_collaborator(upload_api):
+    first = await _upload(
+        upload_api["client"],
+        upload_api["organization_id"],
+        upload_api["resource_id"],
+        key="shared-resource-key",
+        content=b"%PDF-1.7\\nshared resource",
+    )
+    assert first.status_code == 201, first.text
+
+    upload_api["principal_holder"]["subject"] = upload_api["collaborator_subject"]
+    replay = await _upload(
+        upload_api["client"],
+        upload_api["organization_id"],
+        upload_api["resource_id"],
+        key="shared-resource-key",
+        content=b"%PDF-1.7\\nshared resource",
+    )
+    assert replay.status_code == 201, replay.text
+    assert replay.json() == first.json()
+
+    async with upload_api["factory"]() as session:
+        receipt = await session.scalar(select(ResourceSourceUploadRow))
+        assert receipt is not None
+        assert receipt.created_by_principal_id == upload_api["principal_id"]
