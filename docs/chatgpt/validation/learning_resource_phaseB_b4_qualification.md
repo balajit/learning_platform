@@ -2,7 +2,7 @@
 
 **Status:** Implementation in progress; Luna validation pending  
 **Branch:** `feat/learning_resource_design`  
-**Implementation checkpoint:** `5eb61c0fb4403c2dd1ab67420ed9641784b542d9`  
+**Implementation checkpoint:** `783fbbac31fd4b047b5bf9129180c66efd6df6fc`  
 **B4 design:** `docs/chatgpt/designs/learning_resource_phaseB_b4_processing_orchestration_design.md`  
 **Scope:** Complete B4 processing orchestration qualification. No merge, deployment, or production migration is authorized.
 
@@ -62,6 +62,7 @@
 - `src/learning_platform/api/routes/learning_resources.py`
 - `src/learning_platform/poller.py`
 - `src/learning_platform/services/resource_snapshot_publication.py`
+- `src/learning_platform/services/resource_processing_contract.py`
 - `alembic.lp/versions/lp032_resource_processing_identity.py`
 
 ## Changed/added test files
