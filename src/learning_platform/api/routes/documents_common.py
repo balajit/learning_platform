@@ -123,15 +123,35 @@ def build_tree_node(
     )
 
 
+def _valid_owner_subject(value: object) -> bool:
+    """Validate the bounded legacy subject representation stored by document routes."""
+    return (
+        isinstance(value, str)
+        and 1 <= len(value) <= 255
+        and value == value.strip()
+        and not any(ord(character) < 32 or ord(character) == 127 for character in value)
+    )
+
+
 def user_subject(user: dict[str, Any]) -> str:
-    """Return a stable user subject identifier for ownership checks."""
-    sub = user.get("sub")
-    if isinstance(sub, str) and sub:
+    """Return the verified subject used by legacy document ownership markers.
+
+    The id fallback is retained only for legacy host principal mappings that do
+    not expose sub. A present but malformed sub never falls back to another
+    identity field.
+    """
+    if "sub" in user:
+        sub = user.get("sub")
+        if not _valid_owner_subject(sub):
+            raise HTTPException(status_code=401, detail="Invalid user identity")
         return sub
     user_id = user.get("id")
     if user_id is None:
         raise HTTPException(status_code=401, detail="Invalid user identity")
-    return str(user_id)
+    subject = str(user_id)
+    if not _valid_owner_subject(subject):
+        raise HTTPException(status_code=401, detail="Invalid user identity")
+    return subject
 
 
 def owner_marker_path(upload_dir: Path) -> Path:
@@ -140,16 +160,27 @@ def owner_marker_path(upload_dir: Path) -> Path:
 
 
 def read_upload_owner_sub(upload_dir: Path) -> str | None:
-    """Read owner subject from upload marker file, if present."""
+    """Read and validate the legacy owner marker without following symlinks."""
     marker_path = owner_marker_path(upload_dir)
+    if marker_path.is_symlink():
+        raise HTTPException(status_code=403, detail="Ownership evidence is invalid")
     if not marker_path.exists():
         return None
-    owner_sub = marker_path.read_text(encoding="utf-8").strip()
-    return owner_sub or None
+    try:
+        owner_sub = marker_path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise HTTPException(
+            status_code=403, detail="Ownership evidence is invalid"
+        ) from exc
+    if not _valid_owner_subject(owner_sub):
+        return None
+    return owner_sub
 
 
 def write_upload_owner_sub(upload_dir: Path, owner_sub: str) -> None:
-    """Persist owner subject marker for a newly uploaded document."""
+    """Persist a validated owner subject marker for a newly uploaded document."""
+    if not _valid_owner_subject(owner_sub):
+        raise HTTPException(status_code=401, detail="Invalid user identity")
     marker_path = owner_marker_path(upload_dir)
     marker_path.write_text(owner_sub, encoding="utf-8")
 
@@ -209,17 +240,14 @@ async def authorize_persisted_document_owner(
     repo_class = get_document_repository_class()
     repo = repo_class(session)
     maybe_row = repo.find_by_id(doc_id)
-    if inspect.isawaitable(maybe_row):
-        row = await maybe_row
-    else:
-        row = None
+    row = await maybe_row if inspect.isawaitable(maybe_row) else maybe_row
     if row is None:
         if allow_missing:
             return False
         raise HTTPException(status_code=404, detail="Document not found")
     owner_sub = getattr(row, "owner_sub", None)
-    if not isinstance(owner_sub, str) or not owner_sub:
-        raise HTTPException(status_code=403, detail="Ownership evidence is missing")
+    if not _valid_owner_subject(owner_sub):
+        raise HTTPException(status_code=403, detail="Ownership evidence is missing or invalid")
     if owner_sub != user_subject(user):
         raise HTTPException(status_code=403, detail="Forbidden")
     return True
