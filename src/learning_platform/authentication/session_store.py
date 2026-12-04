@@ -1,0 +1,132 @@
+"""Contracts and SQLAlchemy implementation for durable LP auth state."""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Protocol
+from uuid import UUID
+
+from sqlalchemy import delete, select, update
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from learning_platform.authentication.principal import AuthenticatedPrincipal
+from learning_platform.infrastructure.persistence.models.authentication import (
+    AuthenticationSessionRow,
+    OIDCLoginStateRow,
+)
+
+
+@dataclass(frozen=True, slots=True)
+class StoredSession:
+    id: UUID
+    principal: AuthenticatedPrincipal
+    csrf_token_hash: str
+    created_at: datetime
+    last_seen_at: datetime
+    expires_at: datetime
+
+
+class AuthenticationSessionStore(Protocol):
+    async def create_session(
+        self, token_hash: str, csrf_token_hash: str, principal: AuthenticatedPrincipal,
+        expires_at: datetime,
+    ) -> UUID: ...
+    async def load_session(
+        self, token_hash: str, now: datetime, idle_timeout_seconds: int,
+    ) -> StoredSession | None: ...
+    async def revoke_session(self, token_hash: str, now: datetime) -> None: ...
+    async def create_login_state(self, state_hash: str, expires_at: datetime) -> None: ...
+    async def consume_login_state(self, state_hash: str, now: datetime) -> bool: ...
+
+
+class SqlAlchemyAuthenticationSessionStore:
+    """Durable multi-instance session and one-time login-state storage."""
+
+    def __init__(self, session_factory: async_sessionmaker[AsyncSession]) -> None:
+        self._session_factory = session_factory
+
+    async def create_session(
+        self, token_hash: str, csrf_token_hash: str, principal: AuthenticatedPrincipal,
+        expires_at: datetime,
+    ) -> UUID:
+        async with self._session_factory() as session:
+            row = AuthenticationSessionRow(
+                token_hash=token_hash,
+                csrf_token_hash=csrf_token_hash,
+                issuer=principal.issuer,
+                subject=principal.subject,
+                email=principal.email,
+                display_name=principal.display_name,
+                roles=sorted(principal.roles),
+                permissions=sorted(principal.permissions),
+                expires_at=expires_at,
+            )
+            session.add(row)
+            await session.commit()
+            return row.id
+
+    async def load_session(
+        self, token_hash: str, now: datetime, idle_timeout_seconds: int,
+    ) -> StoredSession | None:
+        async with self._session_factory() as session:
+            row = await session.scalar(
+                select(AuthenticationSessionRow).where(
+                    AuthenticationSessionRow.token_hash == token_hash,
+                    AuthenticationSessionRow.revoked_at.is_(None),
+                    AuthenticationSessionRow.expires_at > now,
+                    AuthenticationSessionRow.last_seen_at
+                    > now.replace(microsecond=0) - __import__("datetime").timedelta(
+                        seconds=idle_timeout_seconds
+                    ),
+                )
+            )
+            if row is None:
+                return None
+            row.last_seen_at = now
+            await session.commit()
+            principal = AuthenticatedPrincipal(
+                issuer=row.issuer,
+                subject=row.subject,
+                email=row.email,
+                display_name=row.display_name,
+                roles=frozenset(row.roles or []),
+                permissions=frozenset(row.permissions or []),
+                session_id=str(row.id),
+                authentication_method="oidc-session",
+            )
+            return StoredSession(
+                id=row.id,
+                principal=principal,
+                csrf_token_hash=row.csrf_token_hash,
+                created_at=row.created_at,
+                last_seen_at=now,
+                expires_at=row.expires_at,
+            )
+
+    async def revoke_session(self, token_hash: str, now: datetime) -> None:
+        async with self._session_factory() as session:
+            await session.execute(
+                update(AuthenticationSessionRow)
+                .where(
+                    AuthenticationSessionRow.token_hash == token_hash,
+                    AuthenticationSessionRow.revoked_at.is_(None),
+                )
+                .values(revoked_at=now)
+            )
+            await session.commit()
+
+    async def create_login_state(self, state_hash: str, expires_at: datetime) -> None:
+        async with self._session_factory() as session:
+            session.add(OIDCLoginStateRow(state_hash=state_hash, expires_at=expires_at))
+            await session.commit()
+
+    async def consume_login_state(self, state_hash: str, now: datetime) -> bool:
+        async with self._session_factory() as session:
+            result = await session.execute(
+                delete(OIDCLoginStateRow).where(
+                    OIDCLoginStateRow.state_hash == state_hash,
+                    OIDCLoginStateRow.expires_at > now,
+                )
+            )
+            await session.commit()
+            return result.rowcount == 1
