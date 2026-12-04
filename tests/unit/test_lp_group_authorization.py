@@ -28,6 +28,9 @@ from learning_platform.infrastructure.persistence.models.principal import (
 from learning_platform.infrastructure.persistence.repositories.group_authorization import (
     GroupAuthorizationRepository,
 )
+from learning_platform.infrastructure.persistence.repositories.organization_admin_guard import (
+    LastAdministratorError,
+)
 from learning_platform.infrastructure.persistence.repositories.organization import (
     OrganizationRepository,
 )
@@ -268,5 +271,162 @@ async def test_direct_role_assignment_is_unique_and_requires_known_role() -> Non
                     organization.id, membership.id, "instructor"
                 )
             await session.rollback()
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_last_admin_cannot_be_removed_from_admins_group() -> None:
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    await _create_schema(engine)
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    try:
+        async with factory() as session:
+            principal = await PrincipalIdentityRepository(session).create_principal()
+            organizations = OrganizationRepository(session)
+            organization = await organizations.create_organization(
+                slug="last-admin-group", name="Last Admin Group"
+            )
+            membership = await organizations.create_membership(organization.id, principal.id)
+            admins = (
+                await session.execute(
+                    select(GroupRow).where(
+                        GroupRow.organization_id == organization.id,
+                        GroupRow.system_key == "admins",
+                    )
+                )
+            ).scalar_one()
+            authorization = GroupAuthorizationRepository(session)
+            await authorization.add_member(organization.id, admins.id, membership.id)
+            with pytest.raises(LastAdministratorError, match="at least one active administrator"):
+                await authorization.remove_member(
+                    organization.id, admins.id, membership.id
+                )
+            persisted = (
+                await session.execute(
+                    select(GroupMembershipRow).where(
+                        GroupMembershipRow.group_id == admins.id,
+                        GroupMembershipRow.membership_id == membership.id,
+                    )
+                )
+            ).scalar_one()
+            assert persisted.status == "active"
+            assert "organization.manage_members" in await authorization.effective_permissions(
+                organization.id, principal.id
+            )
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_last_direct_admin_role_cannot_be_revoked() -> None:
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    await _create_schema(engine)
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    try:
+        async with factory() as session:
+            principal = await PrincipalIdentityRepository(session).create_principal()
+            organizations = OrganizationRepository(session)
+            organization = await organizations.create_organization(
+                slug="last-admin-direct", name="Last Admin Direct"
+            )
+            membership = await organizations.create_membership(organization.id, principal.id)
+            authorization = GroupAuthorizationRepository(session)
+            await authorization.assign_role_to_member(
+                organization.id, membership.id, "organization_administrator"
+            )
+            with pytest.raises(LastAdministratorError, match="at least one active administrator"):
+                await authorization.revoke_member_role(
+                    organization.id, membership.id, "organization_administrator"
+                )
+            assignment = (
+                await session.execute(
+                    select(MemberRoleAssignmentRow).where(
+                        MemberRoleAssignmentRow.membership_id == membership.id,
+                        MemberRoleAssignmentRow.role_key == "organization_administrator",
+                    )
+                )
+            ).scalar_one()
+            assert assignment.status == "active"
+            assert "organization.manage_members" in await authorization.effective_permissions(
+                organization.id, principal.id
+            )
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_last_admin_membership_cannot_be_suspended() -> None:
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    await _create_schema(engine)
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    try:
+        async with factory() as session:
+            principal = await PrincipalIdentityRepository(session).create_principal()
+            organizations = OrganizationRepository(session)
+            organization = await organizations.create_organization(
+                slug="last-admin-member", name="Last Admin Member"
+            )
+            membership = await organizations.create_membership(organization.id, principal.id)
+            admins = (
+                await session.execute(
+                    select(GroupRow).where(
+                        GroupRow.organization_id == organization.id,
+                        GroupRow.system_key == "admins",
+                    )
+                )
+            ).scalar_one()
+            authorization = GroupAuthorizationRepository(session)
+            await authorization.add_member(organization.id, admins.id, membership.id)
+            with pytest.raises(LastAdministratorError, match="at least one active administrator"):
+                await organizations.set_membership_status(
+                    organization.id, principal.id, "suspended"
+                )
+            persisted = await organizations.find_membership(organization.id, principal.id)
+            assert persisted is not None and persisted.status == "active"
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_admin_transition_allowed_when_another_active_admin_remains() -> None:
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    await _create_schema(engine)
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    try:
+        async with factory() as session:
+            principals = PrincipalIdentityRepository(session)
+            organizations = OrganizationRepository(session)
+            organization = await organizations.create_organization(
+                slug="two-admins", name="Two Admins"
+            )
+            first = await principals.create_principal()
+            second = await principals.create_principal()
+            first_membership = await organizations.create_membership(organization.id, first.id)
+            second_membership = await organizations.create_membership(organization.id, second.id)
+            admins = (
+                await session.execute(
+                    select(GroupRow).where(
+                        GroupRow.organization_id == organization.id,
+                        GroupRow.system_key == "admins",
+                    )
+                )
+            ).scalar_one()
+            authorization = GroupAuthorizationRepository(session)
+            await authorization.add_member(organization.id, admins.id, first_membership.id)
+            await authorization.add_member(organization.id, admins.id, second_membership.id)
+            await authorization.remove_member(
+                organization.id, admins.id, first_membership.id
+            )
+            assert await authorization.effective_permissions(
+                organization.id, first.id
+            ) == frozenset()
+            assert "organization.manage_members" in await authorization.effective_permissions(
+                organization.id, second.id
+            )
+            with pytest.raises(LastAdministratorError):
+                await authorization.remove_member(
+                    organization.id, admins.id, second_membership.id
+                )
     finally:
         await engine.dispose()
