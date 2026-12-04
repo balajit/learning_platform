@@ -659,6 +659,25 @@ async def test_resource_processing_api_replay_status_and_explicit_retry_contract
     assert replay.json() == accepted.json()
     assert accepted.json()["document_id"] == document_id
 
+    # A different currently authorized member may replay the same acceptance;
+    # the immutable initiating actor remains the original requester.
+    upload_api["principal_holder"]["subject"] = upload_api["collaborator_subject"]
+    collaborator_replay = await client.post(
+        f"/organizations/{organization_id}/{resource_id}/process",
+        headers={"Idempotency-Key": "processing-api-request"},
+    )
+    assert collaborator_replay.status_code == 202, collaborator_replay.text
+    assert collaborator_replay.json() == accepted.json()
+    async with upload_api["factory"]() as session:
+        original_run = await session.get(
+            DocumentProcessingRunRow, accepted.json()["processing_run_id"]
+        )
+        assert original_run is not None
+        assert original_run.provenance_json["initiating_principal_id"] == str(
+            upload_api["principal_id"]
+        )
+        assert original_run.provenance_json["initiating_subject"] == upload_api["subject"]
+
     active_duplicate = await client.post(
         f"/organizations/{organization_id}/{resource_id}/process",
         headers={"Idempotency-Key": "different-active-processing-request"},
@@ -721,6 +740,9 @@ async def test_resource_processing_api_replay_status_and_explicit_retry_contract
         f"/organizations/{organization_id}/{resource_id}/processing/{process_id}/retry",
         headers={"Idempotency-Key": "processing-api-retry"},
     )
+    # Replay the retry acceptance as the original owner, not the collaborator
+    # who initiated it; the new attempt's actor provenance must remain stable.
+    upload_api["principal_holder"]["subject"] = upload_api["subject"]
     retry_replay = await client.post(
         f"/organizations/{organization_id}/{resource_id}/processing/{process_id}/retry",
         headers={"Idempotency-Key": "processing-api-retry"},
