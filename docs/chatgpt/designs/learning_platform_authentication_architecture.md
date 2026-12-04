@@ -316,23 +316,28 @@ The API bearer and interactive flows must converge on the same principal. No pro
 - [x] Immutable issuer+subject principal and typed authentication failures.
 - [x] Provider and resolver protocols plus explicit configured-provider registry.
 - [x] App-instance-scoped resolver injection; no process-global resolver.
-- [x] Fail-closed FastAPI principal dependency.
-- [x] Initial unit tests for principal identity, immutability, registry, and resolver dispatch (execution pending).
-- [ ] Replace legacy local JWT dependency on protected routes with the configured resolver.
-- [ ] Default OIDC API bearer adapter.
-- [ ] Interactive OIDC and optional LP session lifecycle.
-- [ ] Custom host adapter contract/integration certification.
+- [x] Fail-closed FastAPI principal dependency and compatibility dependency for existing routes.
+- [x] Removed LP's local shared-secret JWT decoder and JWT_SECRET configuration dependency.
+- [x] Default OIDC JWT API bearer adapter with configured discovery, issuer/API audience, asymmetric algorithm allow-list, JWKS host allow-list, key rotation, exp/nbf checks, and explicit claim mapping.
+- [x] Interactive OIDC Authorization Code + PKCE service with state, nonce, encrypted transaction cookie, one-time state persistence, ID-token validation, and local-only return destinations.
+- [x] LP-owned opaque sessions with hashed token/CSRF storage, absolute and idle expiry, revocation, and double-submit CSRF enforcement.
+- [x] Additive LP migration lp018 for authentication session and login-state tables.
+- [x] Generic callback provider adapter for custom/host authentication authorities.
+- [x] Initial unit tests for core, OIDC API validation, interactive flow, persistence, revocation, and CSRF (execution pending).
+- [ ] Luna test execution and independent certification of Stages 1A–1D.
+- [ ] Host-specific adapter implementation in the embedding application; explicitly outside this LP-only change.
+- [ ] Runtime validation against actual Entra and Google tenant/client registrations.
+
 
 ## 12. Remaining implementation decisions
 
 1. Single-issuer versus explicitly configured multi-issuer deployment cardinality.
-2. LP-owned session persistence choice for interactive mode and operational deployment requirements.
-3. Whether token refresh is needed for interactive session duration; default is not to persist external refresh tokens.
-4. Provider role/permission mapping into LP policy capabilities.
-5. Host adapter composition point and reusable host active-session service.
-6. Public versus protected route inventory; default is protected for Resource/Course APIs.
-7. Whether system-owned Resources/documents exist; if so, define explicit service principal/owner-kind.
-8. In-process versus service-to-service host integration and trust mechanism.
+2. Whether token refresh is needed for interactive session duration; default is not to persist external refresh tokens.
+3. Provider role/permission mapping into LP policy capabilities. Interactive session role/permission claims are snapshots at login; deployments requiring immediate role revocation must use short sessions or revalidate against the authority.
+4. Host adapter composition point and reusable host active-session service.
+5. Public versus protected route inventory; default is protected for Resource/Course APIs.
+6. Whether system-owned Resources/documents exist; if so, define explicit service principal/owner-kind.
+7. In-process versus service-to-service host integration and trust mechanism.
 
 ## 13. Source and design references
 
