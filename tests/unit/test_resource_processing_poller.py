@@ -315,3 +315,36 @@ async def test_failed_resource_run_is_reconciled_as_terminal_queue_failure(
         assert await poller._reconcile_resource_processing_row(session, process) is True
         await session.commit()
         assert process.status == "failed"
+
+@pytest.mark.asyncio
+async def test_resource_completion_rejects_published_run_without_exact_revision(
+    processing_db, tmp_path
+):
+    async with processing_db() as session:
+        process, _resource, _receipt_id = await _create_resource_attempt(session, tmp_path)
+        run = await session.get(DocumentProcessingRunRow, process.processing_run_id)
+        assert run is not None
+        process.status = "processing"
+        run.status = "published"
+        await session.commit()
+        process_id = process.id
+        run_id = run.id
+
+    poller = FilePoller(str(tmp_path), processing_db, service=object())
+    with pytest.raises(ValueError, match="no exact ResourceRevision"):
+        await poller._finish_single(
+            process_id,
+            {
+                "units_total": 1,
+                "units_complete": 1,
+                "units_failed": 0,
+                "attached": 1,
+            },
+        )
+
+    async with processing_db() as session:
+        process = await session.get(DocumentProcessRow, process_id)
+        run = await session.get(DocumentProcessingRunRow, run_id)
+        assert process is not None and process.status == "processing"
+        assert run is not None and run.status == "published"
+
