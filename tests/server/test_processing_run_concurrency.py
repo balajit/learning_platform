@@ -6,7 +6,7 @@ import asyncio
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import select, text
+from sqlalchemy import select
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
@@ -46,11 +46,15 @@ async def session_factory():
     async with engine.begin() as connection:
         await connection.run_sync(Base.metadata.create_all)
     factory = async_sessionmaker(engine, expire_on_commit=False)
-    yield factory
-    async with engine.begin() as connection:
-        await connection.execute(text("DROP VIEW IF EXISTS v_document_health"))
-        await connection.run_sync(Base.metadata.drop_all)
-    await engine.dispose()
+    try:
+        yield factory
+    finally:
+        # This fixture runs only against a dedicated disposable database.
+        # Schema teardown is owned by the external qualification runner, which
+        # drops the entire database even when pytest fails. Base.metadata.drop_all
+        # is unsafe here because legacy dependent foreign keys are not all
+        # represented in this test's metadata dependency ordering.
+        await engine.dispose()
 
 
 
