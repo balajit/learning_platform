@@ -86,6 +86,7 @@ async def create_learning_resource(
             organization_id=organization_id,
             **payload.model_dump(),
         )
+        await session.commit()
     except (OrganizationPermissionDenied, SQLAlchemyError) as exc:
         _raise_authorization_error(exc)
     return LearningResourceResponse.model_validate(row)
@@ -159,6 +160,7 @@ async def update_learning_resource(
             issuer=principal.issuer, subject_identity=principal.subject,
             organization_id=organization_id, resource_id=resource_id, patch=patch,
         )
+        await session.commit()
     except OrganizationPermissionDenied as exc:
         _raise_authorization_error(exc)
     except LookupError as exc:

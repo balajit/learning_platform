@@ -101,6 +101,7 @@ async def create_course(
             issuer=principal.issuer, subject_identity=principal.subject,
             organization_id=organization_id, **payload.model_dump(),
         )
+        await session.commit()
     except (OrganizationPermissionDenied, LookupError, ValueError, SQLAlchemyError) as exc:
         _raise_course_error(exc)
     return _response(row)
@@ -170,6 +171,7 @@ async def update_course(
             issuer=principal.issuer, subject_identity=principal.subject,
             organization_id=organization_id, course_id=course_id, changes=changes,
         )
+        await session.commit()
     except (OrganizationPermissionDenied, LookupError, ValueError, SQLAlchemyError) as exc:
         _raise_course_error(exc)
     return _response(row)
