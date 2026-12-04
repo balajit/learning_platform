@@ -764,3 +764,14 @@ Resource publication uses the existing document-scoped current-run CAS and retai
 5. Review exact test output and source diff; record any defects before declaring B2 complete.
 
 No merge, deployment, production migration, or host-repository work has occurred or is authorized.
+
+
+### B2 timing checkpoint — 2026-12-04T15:24:06Z
+
+- Start: 2026-12-04T14:53:35Z.
+- Planned estimate: 90 minutes active engineering effort.
+- Elapsed wall-clock time: 30 minutes 31 seconds.
+- Active effort: not separately measured.
+- Waiting time: not separately measured.
+- Rework effort: not separately measured.
+- Status: implementation changes are present on the branch; final source review and runtime verification remain outstanding.
