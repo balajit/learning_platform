@@ -269,7 +269,9 @@ def _assert_legacy_resource_association(connection, ids):
         {"course_id": course_id, "resource_id": resource_id},
     ).one() == (None, None, None)
 
-\ndef test_lp028_upgrade_downgrade_preserves_legacy_rows(tmp_path):
+
+
+def test_lp028_upgrade_downgrade_preserves_legacy_rows(tmp_path):
     database_url = f"sqlite+aiosqlite:///{tmp_path / 'lp028.db'}"
     sync_url = f"sqlite:///{tmp_path / 'lp028.db'}"
 
