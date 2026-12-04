@@ -1,4 +1,4 @@
-"""SQLite migration rehearsal through lp029 (Phase 1 and auth sessions).
+"""SQLite migration rehearsal through lp032 (Resource processing identity).
 
 Runs the real Alembic chain on a disposable SQLite file: upgrade to the
 parent revision, seed legacy rows, upgrade through the current head, downgrade, and
@@ -134,6 +134,34 @@ def _row_tuples(connection, sql):
     return [tuple(row) for row in connection.execute(text(sql))]
 
 
+
+
+def _seed_legacy_document_process(engine, ids):
+    """Seed a pre-lp032 generic queue row whose nullable Resource fields must survive."""
+    from datetime import datetime
+
+    from sqlalchemy.orm import Session
+
+    process_id = uuid.uuid4()
+    now = datetime.now().isoformat()
+    with Session(engine) as session:
+        session.execute(
+            text(
+                "INSERT INTO lp_document_process "
+                "(id, document_id, processing_run_id, source, abs_path, status, "
+                "run_mode, run_agents, retry_count, max_retries, created_at, updated_at) "
+                "VALUES (:id, :document_id, :run_id, 's1', 's1', 'pending', "
+                "'default', 0, 0, 3, :now, :now)"
+            ),
+            {
+                "id": process_id.hex,
+                "document_id": ids["documents"][0].hex,
+                "run_id": ids["run"].hex,
+                "now": now,
+            },
+        )
+        session.commit()
+    return process_id
 
 def _assert_seeded_authorization_catalog(connection):
     assert connection.execute(text("SELECT count(*) FROM lp_permission")).scalar() == 15
@@ -271,7 +299,7 @@ def _assert_legacy_resource_association(connection, ids):
 
 
 
-def test_lp029_upgrade_downgrade_reupgrade_removes_course_owner_id(tmp_path):
+def test_lp032_upgrade_downgrade_reupgrade_preserves_legacy_queue_rows(tmp_path):
     database_url = f"sqlite+aiosqlite:///{tmp_path / 'lp029.db'}"
     sync_url = f"sqlite:///{tmp_path / 'lp029.db'}"
 
@@ -296,10 +324,44 @@ def test_lp029_upgrade_downgrade_reupgrade_removes_course_owner_id(tmp_path):
             text("SELECT version_num FROM alembic_version_lp")
         ).scalar() == "lp028"
 
+    _run("upgrade", "lp031", database_url=database_url)
+    ids["process"] = _seed_legacy_document_process(engine, ids)
+    views_before_lp032 = set(inspect(engine).get_view_names())
+
     _run("upgrade", "head", database_url=database_url)
     with engine.connect() as connection:
         assert inspect(connection).has_table("lp_learning_resource")
         assert inspect(connection).has_table("lp_resource_revision")
+        process_columns = {
+            column["name"] for column in inspect(connection).get_columns("lp_document_process")
+        }
+        assert {
+            "resource_id",
+            "organization_id",
+            "resource_operation",
+            "idempotency_key_sha256",
+            "request_fingerprint_sha256",
+        } <= process_columns
+        process_row = connection.execute(
+            text(
+                "SELECT id, document_id, processing_run_id, status, resource_id, "
+                "organization_id, resource_operation, idempotency_key_sha256, "
+                "request_fingerprint_sha256 FROM lp_document_process WHERE id = :id"
+            ),
+            {"id": ids["process"].hex},
+        ).one()
+        assert process_row == (
+            ids["process"].hex,
+            ids["documents"][0].hex,
+            ids["run"].hex,
+            "pending",
+            None,
+            None,
+            None,
+            None,
+            None,
+        )
+        assert set(inspect(connection).get_view_names()) >= views_before_lp032
         assert inspect(connection).has_table("lp_course_learning_resource")
         assert inspect(connection).has_table("lp_auth_session")
         assert inspect(connection).has_table("lp_oidc_login_state")
@@ -339,7 +401,7 @@ def test_lp029_upgrade_downgrade_reupgrade_removes_course_owner_id(tmp_path):
         ).scalar() == 0
         assert connection.execute(
             text("SELECT version_num FROM alembic_version_lp")
-        ).scalar() == "lp029"
+        ).scalar() == "lp032"
 
     _run("downgrade", "lp013", database_url=database_url)
     with engine.connect() as connection:
@@ -381,8 +443,26 @@ def test_lp029_upgrade_downgrade_reupgrade_removes_course_owner_id(tmp_path):
         _assert_seeded_authorization_catalog(connection)
         assert connection.execute(
             text("SELECT version_num FROM alembic_version_lp")
-        ).scalar() == "lp029"
+        ).scalar() == "lp032"
         assert connection.execute(text("SELECT count(*) FROM lp_courses")).scalar() == 2
+        process_columns = {
+            column["name"] for column in inspect(connection).get_columns("lp_document_process")
+        }
+        assert {
+            "resource_id",
+            "organization_id",
+            "resource_operation",
+            "idempotency_key_sha256",
+            "request_fingerprint_sha256",
+        } <= process_columns
+        assert connection.execute(
+            text(
+                "SELECT resource_id, organization_id, resource_operation, "
+                "idempotency_key_sha256, request_fingerprint_sha256 "
+                "FROM lp_document_process WHERE id = :id"
+            ),
+            {"id": ids["process"].hex},
+        ).one() == (None, None, None, None, None)
 
     assert ids["courses"][0] != ids["courses"][1]
     engine.dispose()
