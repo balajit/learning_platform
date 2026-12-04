@@ -103,7 +103,7 @@ These apply to every stage:
 **Type:** Read-only investigation; no production code changes  
 **Lead:** [LUNA — CERTIFY]  
 **Review:** [CHATGPT — CHALLENGE]  
-**Gate:** [USER GATE] before Stage 1 implementation
+**Gate:** User authorization received for the staged LP authentication implementation
 
 ### Objective
 
@@ -456,4 +456,4 @@ A stage is not certified by a generic statement that the code "looks good." Ever
 6. **[LUNA — TEST/CERTIFY]** Execute Stage 1 tests and certify the exact resulting commit(s).
 7. **[CHATGPT — REVIEW]** Independently review Stage 1 before asking the user to authorize Stage 2.
 
-**Current execution state:** Stage 0 not yet certified. No Phase 2 implementation is authorized by this plan. The next action is Luna's read-only Stage 0 certification.
+**Current execution state:** Stage 1A implementation has begun on feat/learning_resource_design. Provider-neutral principal, protocols, registry, resolver, app-scoped injection, fail-closed dependency, and initial tests have been added. Test execution and Luna certification remain pending. Stages 1B–1D are not yet implemented.
