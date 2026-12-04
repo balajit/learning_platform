@@ -22,6 +22,7 @@ from learning_platform.infrastructure.persistence.models.authorization_catalog i
     RoleRow,
 )
 from learning_platform.infrastructure.persistence.models.document import CanonicalDocumentRow
+from learning_platform.infrastructure.persistence.models.document_process import DocumentProcessRow
 from learning_platform.infrastructure.persistence.models.group import MemberRoleAssignmentRow
 from learning_platform.infrastructure.persistence.models.learning_resource import (
     LearningResourceRow,
@@ -35,6 +36,9 @@ from learning_platform.infrastructure.persistence.models.organization import (
 from learning_platform.infrastructure.persistence.models.principal import (
     ExternalIdentityRow,
     PrincipalRow,
+)
+from learning_platform.infrastructure.persistence.models.processing_run import (
+    DocumentProcessingRunRow,
 )
 from learning_platform.infrastructure.persistence.repositories.learning_resource import (
     LearningResourceRepository,
@@ -108,14 +112,30 @@ async def upload_api(tmp_path):
             status="active",
         )
         session.add(assignment)
-        resource = await LearningResourceRepository(session).create(
+        resources = LearningResourceRepository(session)
+        resource = await resources.create(
             owner_sub=subject,
             title="Source Upload API Resource",
             organization_id=organization_id,
             created_by_principal_id=principal_id,
         )
+        other_organization = OrganizationRow(
+            id=uuid4(),
+            slug="resource-upload-api-other-org",
+            name="Other Resource Upload Org",
+            status="active",
+        )
+        session.add(other_organization)
+        await session.flush()
+        other_resource = await resources.create(
+            owner_sub=subject,
+            title="Other Organization Resource",
+            organization_id=other_organization.id,
+            created_by_principal_id=principal_id,
+        )
         await session.commit()
         resource_id = resource.id
+        other_resource_id = other_resource.id
         assignment_id = assignment.id
 
     app = FastAPI()
@@ -147,6 +167,7 @@ async def upload_api(tmp_path):
             "factory": factory,
             "organization_id": organization_id,
             "resource_id": resource_id,
+            "other_resource_id": other_resource_id,
             "assignment_id": assignment_id,
             "principal_id": principal_id,
             "issuer": issuer,
@@ -194,10 +215,14 @@ async def test_first_upload_and_exact_replay_return_the_same_durable_receipt(upl
         ).all()
         documents = (await session.scalars(select(CanonicalDocumentRow))).all()
         revisions = (await session.scalars(select(ResourceRevisionRow))).all()
+        processes = (await session.scalars(select(DocumentProcessRow))).all()
+        runs = (await session.scalars(select(DocumentProcessingRunRow))).all()
         resource = await session.get(LearningResourceRow, upload_api["resource_id"])
         assert len(receipts) == 1
         assert len(documents) == 1
         assert revisions == []
+        assert processes == []
+        assert runs == []
         assert resource is not None
         assert resource.document_id == first.json()["document_id"]
         assert receipts[0].upload_id == first.json()["upload_id"]
@@ -306,3 +331,16 @@ async def test_current_permission_is_rechecked_on_receipt_replay(upload_api):
         content=b"%PDF-1.7\npermission",
     )
     assert replay.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_resource_in_another_organization_is_not_disclosed(upload_api):
+    response = await _upload(
+        upload_api["client"],
+        upload_api["organization_id"],
+        upload_api["other_resource_id"],
+        key="cross-organization",
+        content=b"%PDF-1.7\\nnot-visible",
+    )
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Learning Resource not found"
