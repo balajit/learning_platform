@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import logging
 import os
 import shutil
 import tempfile
@@ -17,6 +18,7 @@ from learning_platform.security import InvalidPathError, sanitize_filename
 
 _RESOURCE_UPLOAD_NAMESPACE = UUID("c49b42d8-bb27-5e2f-a19a-32d56b2a8f21")
 _COPY_CHUNK_BYTES = 1024 * 1024
+_LOG = logging.getLogger(__name__)
 
 
 class ResourceUploadValidationError(ValueError):
@@ -203,4 +205,10 @@ def remove_resource_upload(path: Path | None) -> None:
     if path is None or path.is_symlink():
         return
     if path.exists() and path.is_dir():
-        shutil.rmtree(path, ignore_errors=True)
+        try:
+            shutil.rmtree(path, ignore_errors=True)
+        except Exception:
+            _LOG.warning(
+                "Unable to remove an unreferenced Resource upload directory",
+                exc_info=True,
+            )

@@ -10,6 +10,7 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import delete, event, select
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from starlette.datastructures import UploadFile
 
 from learning_platform.api.deps import get_session, get_settings_dependency
 from learning_platform.api.routes import learning_resources
@@ -332,6 +333,85 @@ async def test_pdf_validation_and_actual_streamed_size_are_enforced(upload_api):
         assert await session.scalar(select(ResourceSourceUploadRow)) is None
         resource = await session.get(LearningResourceRow, resource_id)
         assert resource is not None and resource.document_id is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("reported_size", [0, None])
+async def test_false_or_absent_upload_size_does_not_bypass_actual_byte_limit(
+    upload_api, monkeypatch, reported_size
+):
+    original_init = UploadFile.__init__
+
+    def _init(self, *args, **kwargs):
+        original_init(self, *args, **kwargs)
+        self.size = reported_size
+
+    monkeypatch.setattr(UploadFile, "__init__", _init)
+    response = await _upload(
+        upload_api["client"],
+        upload_api["organization_id"],
+        upload_api["resource_id"],
+        key=f"false-size-{reported_size}",
+        content=b"%PDF-1.7\n" + (b"x" * 100),
+    )
+    assert response.status_code == 413
+
+    async with upload_api["factory"]() as session:
+        assert await session.scalar(select(ResourceSourceUploadRow)) is None
+        assert await session.scalar(select(CanonicalDocumentRow)) is None
+        resource = await session.get(LearningResourceRow, upload_api["resource_id"])
+        assert resource is not None and resource.document_id is None
+    assert list(upload_api["upload_root"].iterdir()) == []
+
+
+@pytest.mark.asyncio
+async def test_actual_bytes_at_limit_are_accepted_despite_false_size_metadata(
+    upload_api, monkeypatch
+):
+    original_init = UploadFile.__init__
+
+    def _init(self, *args, **kwargs):
+        original_init(self, *args, **kwargs)
+        self.size = 0
+
+    monkeypatch.setattr(UploadFile, "__init__", _init)
+    content = b"%PDF-1.7\n" + (b"x" * 55)
+    response = await _upload(
+        upload_api["client"],
+        upload_api["organization_id"],
+        upload_api["resource_id"],
+        key="exact-limit-false-size",
+        content=content,
+    )
+    assert response.status_code == 201, response.text
+
+
+@pytest.mark.asyncio
+async def test_promotion_failure_leaves_database_without_committed_upload_state(
+    upload_api, monkeypatch
+):
+    def _fail_promotion(*_args, **_kwargs):
+        raise OSError("atomic promotion failed")
+
+    monkeypatch.setattr(learning_resources, "promote_resource_upload", _fail_promotion)
+    response = await _upload(
+        upload_api["client"],
+        upload_api["organization_id"],
+        upload_api["resource_id"],
+        key="promotion-failure",
+        content=b"%PDF-1.7\npromotion failure",
+    )
+    assert response.status_code == 503
+
+    async with upload_api["factory"]() as session:
+        assert await session.scalar(select(CanonicalDocumentRow)) is None
+        assert await session.scalar(select(ResourceSourceUploadRow)) is None
+        assert await session.scalar(select(DocumentProcessRow)) is None
+        assert await session.scalar(select(DocumentProcessingRunRow)) is None
+        assert await session.scalar(select(ResourceRevisionRow)) is None
+        resource = await session.get(LearningResourceRow, upload_api["resource_id"])
+        assert resource is not None and resource.document_id is None
+    assert list(upload_api["upload_root"].iterdir()) == []
 
 
 @pytest.mark.asyncio

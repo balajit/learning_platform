@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 from io import BytesIO
+from pathlib import Path
 from uuid import uuid4
 
 import pytest
@@ -97,6 +98,74 @@ def test_staging_rejects_one_byte_over_limit_and_cleans_partial_directory(tmp_pa
     assert list((tmp_path / "uploads").iterdir()) == []
 
 
+def test_staging_directory_creation_failure_does_not_touch_sibling_paths(
+    tmp_path, monkeypatch
+):
+    upload_root = tmp_path / "uploads"
+    upload_root.mkdir()
+    unrelated = upload_root / "unrelated.txt"
+    unrelated.write_bytes(b"keep")
+
+    def _fail_mkdtemp(**_kwargs):
+        raise OSError("staging directory unavailable")
+
+    monkeypatch.setattr(
+        "learning_platform.api.resource_upload_storage.tempfile.mkdtemp", _fail_mkdtemp
+    )
+    with pytest.raises(OSError, match="staging directory unavailable"):
+        stage_resource_pdf(
+            BytesIO(b"%PDF-1.7\nsource"),
+            upload_root=upload_root,
+            filename="source.pdf",
+            owner_sub="resource-owner",
+            max_bytes=1024,
+        )
+    assert list(upload_root.iterdir()) == [unrelated]
+    assert unrelated.read_bytes() == b"keep"
+
+
+class _PartialWriteFailure:
+    def __init__(self, wrapped):
+        self._wrapped = wrapped
+
+    def __enter__(self):
+        self._wrapped.__enter__()
+        return self
+
+    def __exit__(self, *args):
+        return self._wrapped.__exit__(*args)
+
+    def __getattr__(self, name):
+        return getattr(self._wrapped, name)
+
+    def write(self, data):
+        self._wrapped.write(data[:3])
+        raise OSError("destination write failed")
+
+
+def test_destination_write_failure_cleans_partial_staging_data(tmp_path, monkeypatch):
+    upload_root = tmp_path / "uploads"
+    original_open = Path.open
+
+    def _open(path, mode="r", *args, **kwargs):
+        opened = original_open(path, mode, *args, **kwargs)
+        if path.name == "source.pdf" and mode == "xb":
+            return _PartialWriteFailure(opened)
+        return opened
+
+    monkeypatch.setattr(Path, "open", _open)
+    with pytest.raises(OSError, match="destination write failed"):
+        stage_resource_pdf(
+            BytesIO(b"%PDF-1.7\nsource"),
+            upload_root=upload_root,
+            filename="source.pdf",
+            owner_sub="resource-owner",
+            max_bytes=1024,
+        )
+    assert upload_root.exists()
+    assert list(upload_root.iterdir()) == []
+
+
 @pytest.mark.parametrize("payload", [b"", b"not a PDF"])
 def test_staging_rejects_empty_and_invalid_pdf_signature(tmp_path, payload):
     with pytest.raises(ResourceUploadValidationError):
@@ -145,6 +214,35 @@ def test_promotion_failure_is_reported_without_claiming_success(tmp_path, monkey
         promote_resource_upload(
             staging_dir, upload_root=root, upload_id=uuid4()
         )
+    assert staging_dir.exists()
+
+
+@pytest.mark.parametrize("name", ["staging", "final"])
+def test_promotion_rejects_symlinked_storage_component_without_touching_target(
+    tmp_path, name
+):
+    root = tmp_path / "uploads"
+    root.mkdir()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    protected = outside / "protected.txt"
+    protected.write_bytes(b"keep")
+    upload_id = uuid4()
+    staging_dir = root / ".stage"
+    staging_dir.mkdir()
+    (staging_dir / "source.pdf").write_bytes(b"%PDF-1.7\nsource")
+
+    if name == "staging":
+        link = root / "stage-link"
+        link.symlink_to(outside, target_is_directory=True)
+        candidate = link
+    else:
+        candidate = root / str(upload_id)
+        candidate.symlink_to(outside, target_is_directory=True)
+
+    with pytest.raises(ResourceUploadStorageError, match="Unsafe"):
+        promote_resource_upload(candidate, upload_root=root, upload_id=upload_id)
+    assert protected.read_bytes() == b"keep"
     assert staging_dir.exists()
 
 

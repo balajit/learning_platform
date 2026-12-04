@@ -280,4 +280,59 @@ Book/document regression command exited `0`: `66 passed, 13 deselected, 1 warnin
 
 PostgreSQL concurrency command exited `0`: `4 passed in 0.82s`, no warnings, using a fresh `book_redesign_agent_test` database migrated through `lp031`; the database was dropped and verified absent.
 
-No suspected production defect remains from the three investigated failures. Remaining limitations are the storage coverage gaps recorded in §11 and the separately required independent review. No commit was created.
+### 15. Outstanding storage and failure-path validation
+
+This section supersedes the earlier coverage-gap statement in §11 for the five requested areas. The narrowly authorized production correction is limited to cleanup-helper exception handling in `resource_upload_storage.py`; the new tests and documentation remain uncommitted.
+
+#### 15.1 Staging-directory creation and destination-file write failures
+
+- `test_staging_directory_creation_failure_does_not_touch_sibling_paths` — **TESTED AND PASSED** at unit level. `tempfile.mkdtemp` raises before a staging directory is returned; the original `OSError` is preserved, the upload root contains only an unrelated sentinel, and no sibling path is removed.
+- `test_destination_write_failure_cleans_partial_staging_data` — **TESTED AND PASSED** at unit level. The destination file writes a partial prefix and then raises; `stage_resource_pdf` removes the staging directory, leaves the upload root empty, and propagates the write failure.
+- `test_promotion_failure_leaves_database_without_committed_upload_state` — **TESTED AND PASSED** at API level. Promotion is forced to raise before `complete_source_upload`; an independent session observes no canonical document, receipt, Resource attachment, processing run, DocumentProcess, or ResourceRevision, and the upload root is empty.
+
+#### 15.2 Cleanup-helper failure behavior
+
+- `test_cleanup_helper_swallows_rmtree_failure_and_never_follows_symlink` — **TESTED AND PASSED** at unit level after the bounded remediation. Injected `shutil.rmtree` failure is logged and suppressed; the helper does not follow the symlink, and the outside sentinel remains unchanged.
+- `test_upload_bytes_are_cleaned_only_after_confirmed_rollback[confirmed-rollback-cleanup-failure-preserves-original-error]` — **TESTED AND PASSED**. A confirmed `IntegrityError` remains the authoritative HTTP 409 outcome when cleanup also raises; cleanup is attempted, the cleanup warning is observable through captured logging, and the final bytes remain because the injected cleanup operation failed.
+- Existing ambiguous-commit and rollback-failure cases remain **TESTED AND PASSED** and preserve potentially referenced bytes. Cleanup is not attempted when `preserve_final_dir` is set for an ambiguous outcome.
+
+#### 15.3 Symlink substitution and filesystem-boundary containment
+
+- `test_promotion_rejects_symlinked_storage_component_without_touching_target` — **TESTED AND PASSED** at unit level for both symlinked staging and pre-existing symlinked final destination. Promotion raises `ResourceUploadStorageError`, preserves the staged directory, and leaves the outside sentinel unchanged.
+- Existing filename tests cover POSIX separators, Windows separators, traversal, NUL, newline, and other control characters; they passed in the focused run.
+- Static inspection confirms `promote_resource_upload` resolves the configured root and staging path, requires the staging directory's parent to equal the root, rejects symlinked staging/final paths, and uses server-derived final names. **Race-level substitution between validation and filesystem access was not reliably tested** on this macOS runtime; no race-protection claim is made. Windows path/filesystem behavior and Windows directory fsync remain untested.
+
+#### 15.4 False or absent `UploadFile.size`
+
+- `test_false_or_absent_upload_size_does_not_bypass_actual_byte_limit` — **TESTED AND PASSED** at API level for `size == 0` and `size is None`. A non-empty body over the 64-byte configured limit returns 413; independent DB queries observe no receipt/document and an unattached Resource; the upload root is empty.
+- `test_actual_bytes_at_limit_are_accepted_despite_false_size_metadata` — **TESTED AND PASSED** at API level. Exactly 64 actual bytes with `size == 0` returns 201, demonstrating actual streamed bytes—not metadata—control the boundary.
+- The existing one-byte-over-limit route case also passed. Multipart transport pre-spooling remains outside this endpoint-level test and is an operational limitation.
+
+#### 15.5 API promotion failure and committed database state
+
+- `test_promotion_failure_leaves_database_without_committed_upload_state` — **TESTED AND PASSED** at API level using the real route/service/session boundary and a separate verification session. The response is 503; no canonical document identity, Resource attachment, upload receipt, processing run, DocumentProcess, or ResourceRevision is committed; staging/final storage is absent and no unrelated path is removed.
+- The test injects failure at the actual route promotion seam before DB completion; it does not claim coverage of a lower-level `os.replace` race or post-rename fsync failure.
+
+#### 15.6 Validation commands and current disposition
+
+Required B3-focused command:
+
+```bash
+pytest -q tests/api/test_learning_resource_source_upload_api.py tests/unit/test_resource_upload_storage.py tests/unit/test_learning_resource_upload_cleanup.py
+```
+
+Exit code `0`: `46 passed, 1 warning in 7.19s`.
+
+Cleanup and storage targeted command:
+
+The expanded cleanup/storage/API command exited `0`: `46 passed, 1 warning in 7.19s`; this includes the cleanup-helper failure, confirmed-rollback-plus-cleanup-failure, symlink, size-metadata, and API promotion tests.
+
+Ruff across every changed Python file passed with exit code `0` and `All checks passed!`:
+
+```bash
+ruff check src/learning_platform/api/resource_upload_storage.py tests/api/test_learning_resource_source_upload_api.py tests/unit/test_resource_upload_storage.py tests/unit/test_learning_resource_upload_cleanup.py
+```
+
+The complete focused Resource suite was rerun after remediation and exited `0`: `107 passed, 1 warning in 19.31s` using the repository's existing `tests/unit/test_learning_resource_authorized_reads.py` path (the alternate `test_resource_authorized_reads.py` filename in the task command does not exist). No migration or PostgreSQL-specific test was required by the changed transaction boundary. No commit or push was performed.
+
+**REMEDIATION COMPLETE — READY FOR INDEPENDENT REVIEW.** The authorized cleanup defect is corrected and executable evidence passes. B3 is not qualified. Race-level symlink substitution/TOCTOU behavior and Windows filesystem, cleanup, path, and directory-fsync behavior remain explicitly OPEN/UNVERIFIED and are not resolved by this remediation.

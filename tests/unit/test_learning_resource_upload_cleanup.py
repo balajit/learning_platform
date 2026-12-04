@@ -68,13 +68,20 @@ class _ResourceService:
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    ("commit_error", "rollback_error", "preserve_upload", "expected_status"),
+    (
+        "commit_error",
+        "rollback_error",
+        "preserve_upload",
+        "expected_status",
+        "cleanup_failure",
+    ),
     [
         (
             IntegrityError("INSERT", {}, Exception("constraint rejected")),
             None,
             False,
             409,
+            False,
         ),
         (
             OperationalError(
@@ -86,18 +93,28 @@ class _ResourceService:
             None,
             True,
             503,
+            False,
         ),
         (
             IntegrityError("INSERT", {}, Exception("constraint rejected")),
             RuntimeError("rollback outcome unknown"),
             True,
             None,
+            False,
+        ),
+        (
+            IntegrityError("INSERT", {}, Exception("constraint rejected")),
+            None,
+            True,
+            409,
+            True,
         ),
     ],
     ids=(
         "confirmed-integrity-rejection-cleans",
         "ambiguous-commit-preserves",
         "rollback-failure-preserves",
+        "confirmed-rollback-cleanup-failure-preserves-original-error",
     ),
 )
 async def test_upload_bytes_are_cleaned_only_after_confirmed_rollback(
@@ -107,6 +124,8 @@ async def test_upload_bytes_are_cleaned_only_after_confirmed_rollback(
     rollback_error,
     preserve_upload,
     expected_status,
+    cleanup_failure,
+    caplog,
 ):
     upload_root = tmp_path / "uploads"
     session = _Session(commit_error, rollback_error)
@@ -145,6 +164,11 @@ async def test_upload_bytes_are_cleaned_only_after_confirmed_rollback(
 
     monkeypatch.setattr(learning_resources, "stage_resource_pdf", stage)
     monkeypatch.setattr(learning_resources, "promote_resource_upload", promote)
+    if cleanup_failure:
+        def _fail_rmtree(_path, **_kwargs):
+            raise OSError("cleanup unavailable")
+
+        monkeypatch.setattr(resource_upload_storage.shutil, "rmtree", _fail_rmtree)
 
     payload = b"%PDF-1.7 test"
     upload = UploadFile(
@@ -189,6 +213,8 @@ async def test_upload_bytes_are_cleaned_only_after_confirmed_rollback(
         assert (upload_dirs[0] / "source.pdf").read_bytes() == payload
     else:
         assert upload_dirs == []
+    if cleanup_failure:
+        assert "Unable to remove an unreferenced Resource upload directory" in caplog.text
 
 
 @pytest.mark.asyncio
@@ -259,3 +285,29 @@ async def test_document_or_receipt_flush_failure_rolls_back_and_cleans_final_upl
     assert caught.value.status_code == 409
     assert session.rollback_calls == 2
     assert list(upload_root.iterdir()) == []
+
+
+def test_cleanup_helper_swallows_rmtree_failure_and_never_follows_symlink(
+    tmp_path, monkeypatch
+):
+    upload_root = tmp_path / "uploads"
+    upload_root.mkdir()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    protected = outside / "protected.txt"
+    protected.write_bytes(b"keep")
+    symlink = upload_root / "linked"
+    symlink.symlink_to(outside, target_is_directory=True)
+    directory = upload_root / "directory"
+    directory.mkdir()
+    (directory / "source.pdf").write_bytes(b"%PDF-1.7\nsource")
+
+    def _fail_rmtree(_path, **_kwargs):
+        raise OSError("cleanup unavailable")
+
+    monkeypatch.setattr(resource_upload_storage.shutil, "rmtree", _fail_rmtree)
+    resource_upload_storage.remove_resource_upload(directory)
+    resource_upload_storage.remove_resource_upload(symlink)
+    assert directory.exists()
+    assert symlink.is_symlink()
+    assert protected.read_bytes() == b"keep"
