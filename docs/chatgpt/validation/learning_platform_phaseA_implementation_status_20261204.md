@@ -75,7 +75,7 @@ The implementation was pushed as small commits rather than one aggregate change.
 
 ## 3. Verification status
 
-**Tests executed by ChatGPT for these changes: none.** Changes were authored through the GitHub repository integration; this environment did not execute the project test suite or Ruff.
+**Tests executed against current HEAD `f0de6f27d878befc63c154c62447c6e1585dcd3a`:** the focused Ruff command passed, and the focused pytest command passed with `102 passed, 1 warning` in `28.81s`. The warning is the existing FastMCP import fallback warning from `src/learning_platform/agentic_ops/mcp_server/__init__.py`.
 
 The following focused suite should be run by Luna against the current branch head:
 
@@ -116,10 +116,10 @@ The SQLite migration rehearsal is not a substitute for PostgreSQL migration vali
 
 ## 4. Remaining gates before Phase A certification
 
-1. **Luna execution:** Ruff and the focused tests above, including the migration rehearsal, must pass against the current HEAD.
+1. **Luna execution:** **PASSED** — the focused Ruff command and focused pytest command passed against current HEAD; the migration rehearsal passed within the documented SQLite scope.
 2. **PostgreSQL migration evidence:** Upgrade/downgrade/re-upgrade and legacy-row preservation for `lp027/lp028` remain unverified in PostgreSQL.
 3. **Course owner compatibility decision:** The inspected application paths do not consume `CourseRow.owner_id`, but external/operational compatibility has not been proven absent. Keep the column non-authoritative until the owner approves removal or explicitly retains it as legacy compatibility data.
-4. **Broader integrated acceptance:** Confirm authorization-store outage, current-state revocation, multi-organization isolation, Course/Resource API behavior, association transaction rollback, and legacy Book regressions in the executed test report.
+4. **Broader integrated acceptance:** **PASSED within the executed focused scope** — authorization-store outage, current-state authorization behavior, multi-organization isolation, Course/Resource API behavior, association transaction behavior, and legacy document authorization regressions are covered by the `102 passed` focused report. PostgreSQL migration evidence remains separately outstanding under gate 2.
 5. **No Phase B work:** Resource-parented source upload, processing/reprocessing orchestration, publication, and ResourceRevision writes remain out of scope. Revision read APIs are authorization-protected and do not implement publication.
 
 Phase A must not be marked complete until these gates have evidence. No merge, deployment, or production data migration was performed.

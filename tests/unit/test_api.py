@@ -11,10 +11,13 @@ from uuid import UUID, uuid4
 
 import pytest
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy.exc import SQLAlchemyError
 
 from learning_platform.api.app import create_app
 from learning_platform.api.auth import get_current_user
 from learning_platform.api.deps import get_session
+from learning_platform.authentication.dependencies import resolve_current_principal
+from learning_platform.authentication.principal import AuthenticatedPrincipal
 from learning_platform.cache import pipeline_cache
 from learning_platform.config import Settings
 from learning_platform.models.annotation import (
@@ -830,7 +833,7 @@ class TestDocumentTree:
         doc_id = uuid4()
 
         mock_repo = AsyncMock()
-        mock_repo.find_document = AsyncMock(return_value=None)
+        mock_repo.find_by_id = AsyncMock(return_value=None)
 
         async def _mock_session_gen() -> AsyncGenerator[AsyncMock, None]:
             yield AsyncMock()
@@ -1024,15 +1027,23 @@ class TestLearningUnits:
 
         mock_repo = AsyncMock()
         mock_repo.find_by_document = AsyncMock(return_value=[])
+        mock_document_repo = AsyncMock()
+        mock_document_repo.find_by_id = AsyncMock(return_value=None)
 
         async def _mock_session_gen() -> AsyncGenerator[AsyncMock, None]:
             yield AsyncMock()
 
         app.dependency_overrides[get_session] = _mock_session_gen
 
-        with patch(
-            "learning_platform.api.routes.documents.LearningUnitRepository",
-            return_value=mock_repo,
+        with (
+            patch(
+                "learning_platform.api.routes.documents.DocumentRepository",
+                return_value=mock_document_repo,
+            ),
+            patch(
+                "learning_platform.api.routes.documents.LearningUnitRepository",
+                return_value=mock_repo,
+            ),
         ):
             async with AsyncClient(
                 transport=ASGITransport(app=app), base_url="http://test"
@@ -1076,15 +1087,23 @@ class TestConceptGraph:
 
         mock_repo = AsyncMock()
         mock_repo.find_by_document = AsyncMock(return_value=ConceptMap())
+        mock_document_repo = AsyncMock()
+        mock_document_repo.find_by_id = AsyncMock(return_value=None)
 
         async def _mock_session_gen() -> AsyncGenerator[AsyncMock, None]:
             yield AsyncMock()
 
         app.dependency_overrides[get_session] = _mock_session_gen
 
-        with patch(
-            "learning_platform.api.routes.documents.ConceptRepository",
-            return_value=mock_repo,
+        with (
+            patch(
+                "learning_platform.api.routes.documents.DocumentRepository",
+                return_value=mock_document_repo,
+            ),
+            patch(
+                "learning_platform.api.routes.documents.ConceptRepository",
+                return_value=mock_repo,
+            ),
         ):
             async with AsyncClient(
                 transport=ASGITransport(app=app), base_url="http://test"
@@ -1199,15 +1218,23 @@ class TestStudyPlan:
 
         mock_repo = AsyncMock()
         mock_repo.find_by_document = AsyncMock(return_value=None)
+        mock_document_repo = AsyncMock()
+        mock_document_repo.find_by_id = AsyncMock(return_value=None)
 
         async def _mock_session_gen() -> AsyncGenerator[AsyncMock, None]:
             yield AsyncMock()
 
         app.dependency_overrides[get_session] = _mock_session_gen
 
-        with patch(
-            "learning_platform.api.routes.documents.StudyPlanRepository",
-            return_value=mock_repo,
+        with (
+            patch(
+                "learning_platform.api.routes.documents.DocumentRepository",
+                return_value=mock_document_repo,
+            ),
+            patch(
+                "learning_platform.api.routes.documents.StudyPlanRepository",
+                return_value=mock_repo,
+            ),
         ):
             async with AsyncClient(
                 transport=ASGITransport(app=app), base_url="http://test"
@@ -1306,6 +1333,7 @@ class TestCoursesEndpoint:
 
     @pytest.mark.asyncio
     async def test_list_courses_empty(self, app) -> None:
+        organization_id = uuid4()
         async def _mock_session_gen() -> AsyncGenerator[AsyncMock, None]:
             mock_session = AsyncMock()
             mock_result = MagicMock()
@@ -1314,9 +1342,16 @@ class TestCoursesEndpoint:
             yield mock_session
 
         app.dependency_overrides[get_session] = _mock_session_gen
+        app.dependency_overrides[resolve_current_principal] = lambda: AuthenticatedPrincipal(
+            issuer="test-issuer", subject="test-subject"
+        )
 
-        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-            resp = await client.get("/api/courses/")
+        with patch(
+            "learning_platform.api.routes.courses.CourseService.list_courses",
+            new=AsyncMock(return_value=[]),
+        ):
+            async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+                resp = await client.get(f"/api/courses/organizations/{organization_id}")
 
         assert resp.status_code == 200
         data = resp.json()
@@ -1325,24 +1360,33 @@ class TestCoursesEndpoint:
 
     @pytest.mark.asyncio
     async def test_list_courses_with_data(self, app) -> None:
-        mock_result = MagicMock()
-        mock_result.mappings.return_value.all.return_value = [
-            {
-                "id": uuid4(),
-                "title": "Python 101",
-                "description": "Learn Python",
-            }
-        ]
+        organization_id = uuid4()
+        course = SimpleNamespace(
+            id=uuid4(),
+            title="Python 101",
+            description="Learn Python",
+            number_of_credits=0,
+            difficulty="beginner",
+            subject=None,
+            level=None,
+            organization_id=organization_id,
+        )
 
         async def _mock_session_gen() -> AsyncGenerator[AsyncMock, None]:
             mock_session = AsyncMock()
-            mock_session.execute = AsyncMock(return_value=mock_result)
             yield mock_session
 
         app.dependency_overrides[get_session] = _mock_session_gen
+        app.dependency_overrides[resolve_current_principal] = lambda: AuthenticatedPrincipal(
+            issuer="test-issuer", subject="test-subject"
+        )
 
-        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-            resp = await client.get("/api/courses/")
+        with patch(
+            "learning_platform.api.routes.courses.CourseService.list_courses",
+            new=AsyncMock(return_value=[course]),
+        ):
+            async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+                resp = await client.get(f"/api/courses/organizations/{organization_id}")
 
         assert resp.status_code == 200
         data = resp.json()
@@ -1352,27 +1396,36 @@ class TestCoursesEndpoint:
 
     @pytest.mark.asyncio
     async def test_list_courses_db_error_returns_500(self, app) -> None:
+        organization_id = uuid4()
         async def _mock_session_gen() -> AsyncGenerator[AsyncMock, None]:
             mock_session = AsyncMock()
             mock_session.execute = AsyncMock(side_effect=RuntimeError("DB down"))
             yield mock_session
 
         app.dependency_overrides[get_session] = _mock_session_gen
+        app.dependency_overrides[resolve_current_principal] = lambda: AuthenticatedPrincipal(
+            issuer="test-issuer", subject="test-subject"
+        )
 
-        async with AsyncClient(
-            transport=ASGITransport(app=app, raise_app_exceptions=False),
-            base_url="http://test",
-        ) as client:
-            resp = await client.get("/api/courses/")
+        with patch(
+            "learning_platform.api.routes.courses.CourseService.list_courses",
+            new=AsyncMock(side_effect=SQLAlchemyError("DB down")),
+        ):
+            async with AsyncClient(
+                transport=ASGITransport(app=app, raise_app_exceptions=False),
+                base_url="http://test",
+            ) as client:
+                resp = await client.get(f"/api/courses/organizations/{organization_id}")
 
-        assert resp.status_code == 500
+        assert resp.status_code == 503
         data = resp.json()
-        assert data["detail"] == "Failed to fetch courses"
+        assert data["detail"] == "Course service is unavailable"
 
 
 @pytest.mark.asyncio
 async def test_legacy_document_authorization_denies_missing_upload_marker(tmp_path: Path) -> None:
     from fastapi import HTTPException
+
     from learning_platform.api.routes.documents_common import authorize_upload_owner
 
     upload_dir = tmp_path / "unowned-upload"
@@ -1386,6 +1439,7 @@ async def test_legacy_document_authorization_denies_missing_upload_marker(tmp_pa
 @pytest.mark.asyncio
 async def test_legacy_document_authorization_denies_missing_persisted_owner() -> None:
     from fastapi import HTTPException
+
     from learning_platform.api.routes.documents_common import (
         authorize_persisted_document_owner,
     )
@@ -1395,17 +1449,17 @@ async def test_legacy_document_authorization_denies_missing_persisted_owner() ->
     with patch(
         "learning_platform.api.routes.documents_common.get_document_repository_class",
         return_value=lambda session: repository,
-    ):
-        with pytest.raises(HTTPException) as exc:
-            await authorize_persisted_document_owner(
-                AsyncMock(), uuid4(), {"sub": "caller"}
-            )
+    ), pytest.raises(HTTPException) as exc:
+        await authorize_persisted_document_owner(
+            AsyncMock(), uuid4(), {"sub": "caller"}
+        )
     assert exc.value.status_code == 403
 
 
 @pytest.mark.asyncio
 async def test_legacy_document_authorization_denies_missing_persisted_row() -> None:
     from fastapi import HTTPException
+
     from learning_platform.api.routes.documents_common import (
         authorize_persisted_document_owner,
     )
@@ -1415,11 +1469,10 @@ async def test_legacy_document_authorization_denies_missing_persisted_row() -> N
     with patch(
         "learning_platform.api.routes.documents_common.get_document_repository_class",
         return_value=lambda session: repository,
-    ):
-        with pytest.raises(HTTPException) as exc:
-            await authorize_persisted_document_owner(
-                AsyncMock(), uuid4(), {"sub": "caller"}
-            )
+    ), pytest.raises(HTTPException) as exc:
+        await authorize_persisted_document_owner(
+            AsyncMock(), uuid4(), {"sub": "caller"}
+        )
     assert exc.value.status_code == 404
 
 

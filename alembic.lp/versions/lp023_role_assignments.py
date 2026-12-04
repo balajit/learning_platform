@@ -90,18 +90,17 @@ def upgrade() -> None:
         sa.column("group_id", sa.Uuid()),
         sa.column("role_key", sa.String),
     )
-    connection.execute(
-        table.insert(),
-        [
-            {
-                "id": uuid4(),
-                "organization_id": organization_id,
-                "group_id": group_id,
-                "role_key": role_by_group[system_key],
-            }
-            for group_id, organization_id, system_key in groups
-        ],
-    )
+    assignments = [
+        {
+            "id": uuid4(),
+            "organization_id": organization_id,
+            "group_id": group_id,
+            "role_key": role_by_group[system_key],
+        }
+        for group_id, organization_id, system_key in groups
+    ]
+    if assignments:
+        connection.execute(table.insert(), assignments)
 
 
 def downgrade() -> None:

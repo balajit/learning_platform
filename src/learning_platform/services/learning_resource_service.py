@@ -12,10 +12,10 @@ from learning_platform.infrastructure.persistence.models.learning_resource impor
 from learning_platform.infrastructure.persistence.repositories.learning_resource import (
     LearningResourceRepository,
 )
+from learning_platform.models.learning_resource import LearningResource, ResourceMetadataPatch
 from learning_platform.services.organization_authorization_service import (
     OrganizationAuthorizationService,
 )
-from learning_platform.models.learning_resource import LearningResource, ResourceMetadataPatch
 
 
 class LearningResourceService:
@@ -121,4 +121,3 @@ class LearningResourceService:
         if revision is None or revision.resource_id != resource_id:
             raise LookupError("Resource revision not found")
         return revision
-

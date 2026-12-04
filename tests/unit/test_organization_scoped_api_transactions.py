@@ -7,8 +7,8 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
-from fastapi import HTTPException
 import pytest
+from fastapi import HTTPException
 from sqlalchemy.exc import SQLAlchemyError
 
 from learning_platform.api.routes import courses, learning_resources
@@ -212,9 +212,10 @@ async def test_course_api_fails_closed_when_authorization_store_is_unavailable(
     service = SimpleNamespace(
         list_courses=AsyncMock(side_effect=SQLAlchemyError("authorization store offline"))
     )
-    with patch.object(courses, "CourseService", return_value=service):
-        with pytest.raises(HTTPException) as exc:
-            await courses.list_courses(uuid4(), session, principal)
+    with patch.object(courses, "CourseService", return_value=service), pytest.raises(
+        HTTPException
+    ) as exc:
+        await courses.list_courses(uuid4(), session, principal)
     assert exc.value.status_code == 503
 
 
@@ -229,9 +230,8 @@ async def test_resource_api_fails_closed_when_authorization_store_is_unavailable
     )
     with patch.object(
         learning_resources, "LearningResourceService", return_value=service
-    ):
-        with pytest.raises(HTTPException) as exc:
-            await learning_resources.get_learning_resource(
-                uuid4(), uuid4(), session, principal
-            )
+    ), pytest.raises(HTTPException) as exc:
+        await learning_resources.get_learning_resource(
+            uuid4(), uuid4(), session, principal
+        )
     assert exc.value.status_code == 503

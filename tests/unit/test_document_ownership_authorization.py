@@ -64,12 +64,14 @@ async def test_persisted_document_owner_rejects_malformed_owner() -> None:
     repository = SimpleNamespace(
         find_by_id=AsyncMock(return_value=SimpleNamespace(owner_sub="subject\n"))
     )
-    with patch(
-        "learning_platform.api.routes.documents_common.get_document_repository_class",
-        return_value=lambda _session: repository,
+    with (
+        patch(
+            "learning_platform.api.routes.documents_common.get_document_repository_class",
+            return_value=lambda _session: repository,
+        ),
+        pytest.raises(HTTPException) as exc,
     ):
-        with pytest.raises(HTTPException) as exc:
-            await authorize_persisted_document_owner(
-                AsyncMock(), uuid4(), {"sub": "subject"}
-            )
+        await authorize_persisted_document_owner(
+            AsyncMock(), uuid4(), {"sub": "subject"}
+        )
     assert exc.value.status_code == 403

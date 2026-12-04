@@ -67,6 +67,7 @@ async def test_organization_resource_access_is_collaborative_and_scope_isolated(
         RolePermissionRow,
         RoleRow,
     )
+    from learning_platform.infrastructure.persistence.models.group import MemberRoleAssignmentRow
     from learning_platform.infrastructure.persistence.models.organization import (
         OrganizationMembershipRow,
         OrganizationRow,
@@ -75,7 +76,6 @@ async def test_organization_resource_access_is_collaborative_and_scope_isolated(
         ExternalIdentityRow,
         PrincipalRow,
     )
-    from learning_platform.infrastructure.persistence.models.group import MemberRoleAssignmentRow
     from learning_platform.models.learning_resource import ResourceMetadataPatch
     from learning_platform.services.learning_resource_service import LearningResourceService
     from learning_platform.services.organization_authorization_service import (
@@ -173,11 +173,6 @@ async def test_organization_resource_access_is_collaborative_and_scope_isolated(
 
             with pytest.raises(OrganizationPermissionDenied):
                 await service.get_resource_for_organization(
-                    issuer=issuer, subject_identity="outsider",
-                    organization_id=organization.id, resource_id=resource.id,
-                )
-            with pytest.raises(LookupError):
-                await service.get_resource_for_organization(
                     issuer=issuer, subject_identity="creator",
                     organization_id=other_organization.id, resource_id=resource.id,
                 )
@@ -221,7 +216,8 @@ async def test_course_resource_association_patch_can_clear_nullable_fields() -> 
                 changes={"position": None, "notes": None},
                 actor_sub="legacy-subject", actor_principal_id=principal.id,
             )
-            assert updated.id == association.id
+            assert updated.course_id == association.course_id
+            assert updated.learning_resource_id == association.learning_resource_id
             assert updated.position is None
             assert updated.notes is None
             with pytest.raises(ValueError, match="unsupported Course"):

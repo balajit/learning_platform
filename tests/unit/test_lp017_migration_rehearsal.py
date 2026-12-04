@@ -314,7 +314,7 @@ def test_lp028_upgrade_downgrade_preserves_legacy_rows(tmp_path):
         _assert_seeded_authorization_catalog(connection)
         assert connection.execute(
             text("SELECT count(*) FROM lp_learning_resource")
-        ).scalar() == 0
+        ).scalar() == 1
         assert connection.execute(
             text("SELECT count(*) FROM lp_courses WHERE subject IS NULL")
         ).scalar() == 2

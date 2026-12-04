@@ -34,6 +34,7 @@ from learning_platform.infrastructure.persistence.repositories.learning_resource
     LearningResourceRepository,
 )
 from learning_platform.models.learning_resource import ResourceMetadataPatch, SourceRole
+from learning_platform.services.learning_resource_service import LearningResourceService
 
 
 def _fk_engine(path):
@@ -315,12 +316,13 @@ async def test_record_published_snapshot_success_and_idempotent(tmp_path):
         resource = await _create_resource(
             session, LearningResourceRepository(session), owner_sub="owner1", title="Physics"
         )
-        await service.attach_document(resource.id, "owner1", document_id)
-        first = await service.record_published_snapshot(
+        repository = LearningResourceRepository(session)
+        await repository.attach_document(resource.id, "owner1", document_id)
+        first = await repository.create_revision_for_snapshot(
             resource.id, document_id, run_id, snapshot_id, "owner1"
         )
         assert first.revision_number == 1
-        second = await repository.create_revision_for_snapshot(
+        second = await LearningResourceRepository(session).create_revision_for_snapshot(
             resource.id, document_id, run_id, snapshot_id, "owner1"
         )
         assert second.id == first.id
@@ -338,9 +340,10 @@ async def test_record_published_snapshot_mismatch_rejected(tmp_path):
         resource = await _create_resource(
             session, LearningResourceRepository(session), owner_sub="owner1", title="Physics"
         )
-        await service.attach_document(resource.id, "owner1", document_id)
+        repository = LearningResourceRepository(session)
+        await repository.attach_document(resource.id, "owner1", document_id)
         with pytest.raises(ValueError, match="does not select"):
-            await service.record_published_snapshot(
+            await repository.create_revision_for_snapshot(
                 resource.id, document_id, run_id, uuid4(), "owner1"
             )
         await session.rollback()
