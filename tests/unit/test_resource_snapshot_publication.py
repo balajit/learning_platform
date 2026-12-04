@@ -159,6 +159,10 @@ async def _seed_pipeline_evidence(session, resource, run, document_id, *, operat
             learning_unit_version_id=version_id,
         )
     )
+    # GraphNodeRow has a composite FK to this run-unit identity mapping.
+    # Persist the mapping before staging the dependent graph node so SQLite's
+    # immediate FK enforcement does not depend on unit-of-work insert order.
+    await session.flush()
     session.add(
         LessonRow(
             id=uuid4(),
