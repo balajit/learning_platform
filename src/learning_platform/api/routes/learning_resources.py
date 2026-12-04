@@ -23,6 +23,7 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from learning_platform.api.deps import get_session, get_settings_dependency
+from learning_platform.api.routes.documents_common import resolve_uploaded_source
 from learning_platform.api.resource_upload_storage import (
     ResourceUploadTooLargeError,
     ResourceUploadUnsupportedType,
@@ -229,7 +230,7 @@ async def upload_learning_resource_source(
             upload_id=upload_id,
         )
         staging_dir = None
-        source_path = final_dir / safe_filename
+        source_path = resolve_uploaded_source(final_dir, upload_id)
         receipt = await service.complete_source_upload(
             resource=locked_resource,
             principal_id=principal_id,
