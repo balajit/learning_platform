@@ -128,6 +128,33 @@ A retry must use the Resource's already-attached CanonicalDocument ID and the ex
 
 **Explicit non-goal:** B4 does not define student StudyPlan assignment, continuity, adoption, migration, or progress preservation. The owner has deferred that concern as a separate high-priority architectural item. B4 must not change StudyPlan persistence or assignment behavior as a side effect.
 
+### 3.2 Additional source-review constraints and design refinements
+
+**CanonicalDocument binding must be explicit at the repository boundary.** The current DocumentProcessRepository.create_entry() calls _ensure_document_identity(abs_path, source_type), which resolves or creates a CanonicalDocument by source path. That generic behavior is appropriate for generic document ingestion, but Resource orchestration already has an authoritative resource.document_id. B4 must not rely solely on path inference to preserve that identity. Add an explicit optional document_id argument (or a narrowly scoped Resource-specific repository operation) so Resource enqueue:
+- supplies the already-attached resource.document_id;
+- verifies that the loaded CanonicalDocument exists and its stored source resolves to the exact attached source path;
+- creates the ProcessingRun against that exact document ID;
+- rejects any mismatch without creating a second CanonicalDocument.
+
+The generic path-inference behavior for non-Resource callers must remain unchanged. This is a narrow Resource identity guarantee, not a general rewrite of document ingestion.
+
+**Locking and concurrency.** The current Resource service locks the CanonicalDocument before creating a run; ProcessingRunRepository.create_run() also locks that document and captures expected_current_run_id from the current pointer. B4 should retain the CanonicalDocument row as the serialization point for Resource enqueue/retry. Do not add a Resource-first lock without a complete lock-order proof: publication currently locks the CanonicalDocument and later locks the Resource when creating the ResourceRevision. A document-first order avoids introducing a new inversion into the processing/publication path. The active-path partial unique index remains defense in depth; the idempotency unique constraint is a separate guarantee.
+
+**Authorization catalogue.** learning_resource.view already exists in lp021_authorization_catalog.py; the status endpoint requires no new permission-catalog migration. It should still check current persisted permission on every request.
+
+**Retry lineage.** DocumentProcessRow.original_process_id and root_process_id already provide a retry-chain representation. A Resource explicit retry should set original_process_id to the immediately failed attempt and preserve the root chain, while creating a new run and a new immutable document_process_id in provenance. Do not use the generic create_retry_entry() helper because it reuses the old ProcessingRun and conflicts with Resource provenance correlation.
+
+**Run predecessor.** ProcessingRunRepository.create_run() locks the same CanonicalDocument and captures the currently published run as expected_current_run_id. A retry therefore gets a fresh CAS predecessor based on the still-current published run; it must not copy the failed run's stale predecessor blindly.
+
+**Persistence refinement (proposed, not approved).** Prefer these nullable typed fields on lp_document_process:
+- resource_id and organization_id, bound together by a composite FK to lp_learning_resource(id, organization_id);
+- resource_operation (initial_process or reprocess), representing the underlying operation retained across explicit retries;
+- idempotency_key_sha256 and request_fingerprint_sha256, both 64-character digests.
+
+All five fields are either NULL for legacy/non-Resource queue rows or populated for Resource request rows. Add a unique constraint on (resource_id, idempotency_key_sha256); multiple NULL legacy rows remain valid under PostgreSQL and SQLite uniqueness semantics. Use the existing original_process_id for retry parent linkage; the request fingerprint includes whether the request is a first enqueue or a retry and, for retry, the failed parent process ID. Cross-check these typed fields against the ProcessingRun's immutable Resource provenance at creation, status reads, retry eligibility checks, and worker/recovery boundaries.
+
+The exact migration must be authored only after confirming the live migration head and testing SQLite/PostgreSQL DDL behavior. Current branch migration head is lp031; a B4 additive migration would be tentatively lp032.
+
 ## 4. Proposed API contract
 
 ### 4.1 Enqueue and idempotency
@@ -331,8 +358,9 @@ Out of scope:
 1. **Enqueue idempotency:** approve required `Idempotency-Key` on process/reprocess/retry, scoped to Resource, with exact replay returning the original accepted process/run IDs; mismatch conflicts.
 2. **Status visibility:** approve `learning_resource.view` as the permission for the Resource-scoped process status endpoint, with sanitized status/error fields only.
 3. **Explicit retry semantics:** approve terminal-failure retry as a new ProcessingRun + DocumentProcess pair, preserving the original operation and linking to the failed attempt; require current permission and an idempotency key.
-4. **Persistence boundary:** approve nullable typed Resource association/operation/idempotency fields on `lp_document_process` with a unique Resource/key digest constraint, rather than a separate request/receipt table. Final migration and constraints depend on inspection of actual migration head and schema conventions.
+4. **Persistence boundary:** approve the five nullable typed Resource fields on `lp_document_process` described in §3.2, including the composite Resource/organization FK and unique Resource/key digest constraint, rather than a separate request/receipt table. Final migration and constraints depend on implementation-time migration/schema verification.
+5. **Explicit retry limit:** approve the recommended policy that each explicit retry is a single new user-initiated attempt; automatic retries remain bounded by the existing per-DocumentProcess max_retries, and B4 imposes no separate lifetime cap on manually authorized retries. One active operation per document and idempotency-key replay still apply. If a manual retry cap is required, its value and whether it is per failed attempt or per retry chain must be specified before implementation.
 
-**Recommendation:** Approve the four decisions as a coherent B4 contract. This reuses existing lifecycle identities, avoids a second queue/retry subsystem, provides recoverable acceptance, and makes status/retry behavior observable and testable.
+**Recommendation:** Approve the five decisions as a coherent B4 contract. This reuses existing lifecycle identities, avoids a second queue/retry subsystem, provides recoverable acceptance, and makes status/retry behavior observable and testable.
 
 **Authorization:** This document is design-only. No B4 source, test, or migration implementation is authorized until the owner approves the design and exact implementation boundary.
