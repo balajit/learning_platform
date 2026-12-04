@@ -152,8 +152,15 @@ def promote_resource_upload(
     committed receipt exists for this Resource.
     """
     root = upload_root.resolve()
+    staging_resolved = staging_dir.resolve()
     final_dir = root / str(upload_id)
-    if final_dir.parent != root or final_dir.is_symlink():
+    if (
+        staging_dir.is_symlink()
+        or staging_resolved.parent != root
+        or not staging_resolved.is_dir()
+        or final_dir.parent != root
+        or final_dir.is_symlink()
+    ):
         raise ResourceUploadStorageError("Unsafe Resource upload destination")
     try:
         if final_dir.exists():
