@@ -193,7 +193,21 @@ async def upload_learning_resource_source(
             upload_id=upload_id,
             filename=safe_filename,
         )
-    except (OrganizationPermissionDenied, SQLAlchemyError) as exc:
+    except OrganizationPermissionDenied as exc:
+        await session.rollback()
+        _raise_authorization_error(exc)
+    except IntegrityError as exc:
+        # A constraint violation is a deterministic transaction rejection.
+        # If rollback succeeds, no committed Resource/document reference can
+        # depend on these newly written bytes, so the finally block may clean
+        # up the upload directory. If rollback itself fails, preservation stays
+        # enabled because the database outcome is no longer established.
+        await session.rollback()
+        preserve_upload_dir = False
+        _raise_authorization_error(exc)
+    except SQLAlchemyError as exc:
+        # Non-integrity database errors after COMMIT was attempted may have an
+        # ambiguous outcome. Keep preserve_upload_dir=True in that case.
         await session.rollback()
         _raise_authorization_error(exc)
     except LookupError as exc:
