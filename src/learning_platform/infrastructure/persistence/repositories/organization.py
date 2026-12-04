@@ -15,7 +15,7 @@ from learning_platform.infrastructure.persistence.models.principal import Princi
 from learning_platform.infrastructure.persistence.repositories.base import BaseRepository
 
 
-_SLUG_PATTERN = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,126}[a-z0-9])?\\Z")
+_SLUG_PATTERN = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,126}[a-z0-9])?")
 
 
 class OrganizationRepository(BaseRepository[OrganizationRow]):

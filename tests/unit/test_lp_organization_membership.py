@@ -1,8 +1,6 @@
 """Persistence tests for LP organizations and organization memberships."""
 from __future__ import annotations
 
-from uuid import uuid4
-
 import pytest
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
@@ -83,6 +81,7 @@ async def test_membership_suspension_and_removal_are_not_active_access() -> None
             assert await organizations.find_membership(
                 organization.id, principal.id, active_only=True
             ) is None
+            await organizations.set_organization_status(organization.id, "disabled")
             with pytest.raises(LookupError):
                 await organizations.set_membership_status(
                     organization.id, principal.id, "active"
