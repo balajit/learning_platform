@@ -42,7 +42,6 @@ from learning_platform.services.organization_authorization_service import (
     OrganizationAuthorizationService,
 )
 
-
 ADMIN_PERMISSIONS = {
     "organization.manage_members",
     "organization.manage_groups",
