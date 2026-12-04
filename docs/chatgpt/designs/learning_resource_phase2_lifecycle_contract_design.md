@@ -1,6 +1,6 @@
 # B1 — Learning Resource Lifecycle Contract
 
-**Status:** Draft for owner review — Understand, Design, and Challenge completed; implementation not authorized  
+**Status:** Owner decisions resolved; design approved for B2 implementation — 2026-12-04. Implementation is authorized within the bounded B2 scope recorded in the staged plan.  
 **Date:** 2026-12-04  
 **Repository:** balajit/learning_platform  
 **Branch:** feat/learning_resource_design  
@@ -331,3 +331,57 @@ No code changes, migrations, or tests are authorized by this design draft. After
 | B1-UNDERSTAND-DESIGN-01 — Inspect LP lifecycle source/tests, reconcile Phase A ownership, define and challenge lifecycle contract | ChatGPT | 25 min active | 2026-12-04T14:26:08Z | 2026-12-04T14:34:07Z | Not separately measured | 7.98 min | Not separately measured | 0 min observed | Draft prepared; owner decisions pending |
 
 Active effort is not separately measured. The estimate is prospective and will not be rewritten after completion.
+
+
+---
+
+## 12. Owner decision record and adversarial challenge resolution (2026-12-04)
+
+This section is normative and supersedes conflicting earlier draft language in Sections 5–7 and 11.
+
+### 12.1 Owner decisions
+
+1. **Actor provenance:** Add nullable ResourceRevision.created_by_principal_id referencing lp_principal.id, while retaining created_by_sub for compatibility/provenance. The new value is derived from the authenticated LP principal at request acceptance and carried as trusted server-side run provenance. It is never accepted from a request body. The FK must not cascade-delete revision history; use restrictive deletion semantics consistent with append-only audit provenance.
+2. **Queued-work authorization:** Authorization is evaluated against current persisted organization membership and permissions when the enqueue request is accepted. Once durably accepted, queued work continues even if the initiating principal subsequently loses permissions. The stored principal and organization are provenance, not continuing authorization authority. A worker must not re-authorize the initiating principal or silently cancel accepted work because of later permission changes.
+3. **Publication behavior — Option A:** Initial processing and reprocessing automatically publish after successful processing. Publication is not a separate user operation or HTTP endpoint in this phase. A reusable internal publication coordinator owns the publication transaction and may be reused by a future approval flow, but no approval workflow, unpublished-candidate API, reviewer role, or second state machine is introduced now.
+4. **Permission composition:** Source attachment requires document.upload and learning_resource.update; initial processing requires document.process and learning_resource.publish; reprocessing requires document.reprocess and learning_resource.publish. Read and metadata permissions remain learning_resource.view and learning_resource.update, respectively. All checks occur at request acceptance using current persisted authorization.
+5. **Option B evolution:** A future separate approval/publication workflow may invoke the same internal publication coordinator. It must not require changes to CanonicalDocument, ProcessingRun, CanonicalSourceSnapshot, or ResourceRevision identities. That future workflow is not part of B2.
+
+### 12.2 Adversarial challenge finding — Resource/Book pipeline coupling
+
+**Severity: HIGH implementation hazard; resolved by an explicit Resource-owned execution path.**
+
+The current DocumentPersister._persist_outputs queues BookProcess rows for complete outputs, and the existing FilePoller restart reconciliation treats a pipeline-complete DocumentProcess row without a corresponding BookProcess row as failed. Reusing the generic path unchanged would make Resource processing depend on Book infrastructure and could falsely fail accepted Resource work after a restart.
+
+B2 must therefore:
+- Carry an explicit server-created Resource operation discriminator/correlation through the durable DocumentProcess and ProcessingRun records. Do not infer operation type from owner_sub, a client field, or incidental Resource lookup.
+- Route Resource-owned work through a Resource-specific processing completion path.
+- Persist the same canonical outputs and selected source snapshot, but do not enqueue BookProcess work, invoke Book readiness, or perform Book shelf propagation for Resource-only operations.
+- Make restart recovery understand the Resource operation and reconcile from durable run/publication/revision state. A missing BookProcess row is not a Resource failure.
+- Preserve the existing generic Book path and its behavior for non-Resource work.
+- Keep queue/run provenance server-derived and transactionally correlated.
+
+### 12.3 Publication transaction invariants
+
+- The completed Resource run, current-run compare-and-swap, and matching ResourceRevision insertion must commit in one SQLAlchemy transaction.
+- A CAS loser is superseded and creates no ResourceRevision.
+- A failed or incomplete run creates no ResourceRevision and leaves the previous current revision intact.
+- If ResourceRevision insertion fails after the run pointer is tentatively updated, the entire transaction rolls back; no published pointer may exist without the matching ResourceRevision.
+- Repeated delivery for the same Resource/run/snapshot is idempotent. A run must never be rebound to a different snapshot.
+- Publication must verify the Resource/document/organization relationship and the exact selected snapshot before writing.
+- Existing Book and StudyPlan marker updates in ProcessingRunRepository.publish_run must be inspected and tested for harmless no-op behavior on Resource-owned documents. Resource correctness must not depend on Book readiness or Book records.
+
+### 12.4 B2 implementation boundary
+
+B2 implements the approved Option A lifecycle inside learning_platform only:
+- Organization-authorized source attachment to one immutable Resource/document relationship.
+- Durable Resource operation enqueue with server-derived organization, principal, Resource, operation, and run correlation.
+- Resource-specific processing completion, automatic publication, and exact ResourceRevision creation.
+- Additive actor-principal provenance migration.
+- Focused positive, negative, rollback, idempotency, concurrency, authorization-at-acceptance, and restart-recovery tests.
+
+B2 does not introduce an outbox, event bus, reconciliation subsystem, new durable retry system, Book redesign, host integration, or separate approval/publication workflow. The B0 decision to defer publication-reliability infrastructure remains in force.
+
+### 12.5 Design and implementation status
+
+The owner decisions above are resolved. The design is approved for the bounded B2 implementation. B2 implementation is authorized by the owner on 2026-12-04T14:53:35Z, subject to the scope and invariants above. This authorization does not authorize merge, deployment, production migration, or production data operations.
