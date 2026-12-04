@@ -61,6 +61,8 @@ class Settings(BaseSettings):
     oidc_discovery_url: str = ""
     oidc_algorithms: str = "RS256"
     oidc_roles_claim: str = ""
+    oidc_access_token_claim: str = ""
+    oidc_access_token_claim_value: str = ""
     oidc_permissions_claim: str = ""
     oidc_email_claim: str = "email"
     oidc_display_name_claim: str = "name"
@@ -116,8 +118,10 @@ class Settings(BaseSettings):
         if auth_provider not in {"", "oidc-jwt"}:
             errors.append("AUTH_PROVIDER must be empty or oidc-jwt")
         if auth_provider == "oidc-jwt" or self.auth_interactive_enabled:
-            if not self.oidc_issuer.strip() or not self.oidc_audience.strip() or not self.oidc_client_id.strip() or not self.oidc_discovery_url.strip():
-                errors.append("OIDC_ISSUER, OIDC_AUDIENCE, OIDC_CLIENT_ID, and OIDC_DISCOVERY_URL are required when OIDC authentication is enabled")
+            if not self.oidc_issuer.strip() or not self.oidc_client_id.strip() or not self.oidc_discovery_url.strip():
+                errors.append("OIDC_ISSUER, OIDC_CLIENT_ID, and OIDC_DISCOVERY_URL are required when OIDC authentication is enabled")
+        if auth_provider == "oidc-jwt" and not self.oidc_audience.strip():
+            errors.append("OIDC_AUDIENCE is required when AUTH_PROVIDER=oidc-jwt")
         if self.auth_interactive_enabled:
             if not self.oidc_redirect_uri.strip() or not self.oidc_transaction_encryption_key.strip():
                 errors.append("OIDC_REDIRECT_URI and OIDC_TRANSACTION_ENCRYPTION_KEY are required when interactive login is enabled")
