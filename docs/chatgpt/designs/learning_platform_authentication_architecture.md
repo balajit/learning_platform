@@ -11,55 +11,50 @@
 
 ## 1. Executive summary
 
-Learning Platform is an independent module. It must not become dependent on the authentication implementation, database schema, user ORM, session repository, or Course model of any particular host application.
+Learning Platform is independently operable and owns a **generic authentication model and integration contract**, not a particular identity provider or host application's user schema.
 
-LP therefore owns an **authentication integration contract**, not a new identity provider or a second user/session system.
+LP supports both API bearer-token authentication and interactive OIDC login. Both produce the same immutable, provider-neutral `AuthenticatedPrincipal`. Authorization and domain services do not know whether a principal originated from an API token, an interactive session, Microsoft Entra ID, Google, a custom provider, or an embedded host adapter.
 
-A deployment configures a trusted PrincipalResolver implementation at the LP application composition boundary. The resolver authenticates the request using that deployment's identity authority and returns a normalized, immutable principal. The same LP API and domain services can operate with:
-- the current host application's authentication/session authority when LP is embedded;
-- another trusted identity provider when LP is deployed independently;
-- a future service-to-service identity adapter where a non-interactive integration requires it.
+The default external-provider implementation is standards-based OIDC. Entra ID and Google are configured instances of that generic implementation, not special cases in Learning Resource code. Deployments may register custom adapters for additional authority semantics, such as host-issued JWT plus active-session validation.
 
-The current host adapter must validate the host token and resolve the active host session. Signature and expiry validation alone are insufficient because the host supports server-side session revocation.
+Provider selection is explicit trusted configuration. API and interactive flows converge on the same principal and authorization boundary. Optional LP application sessions support browser login without making LP an identity provider.
 
-LP owns principal normalization, authentication dependency behavior, authorization policy interfaces, and Resource ownership semantics. The host owns its own users, credentials, sessions, roles, permissions, and host Course policy. LP does not query those host tables.
+LP does not own external credentials, passwords, MFA, account recovery, or external identity lifecycle. It must not import host user/session/ORM modules or depend on a host database.
 
 ## 2. Goals
 
-1. Authenticate protected LP requests through a configured, trusted identity adapter.
-2. Make active-session and revocation semantics explicit.
-3. Normalize identities into a provider-neutral principal.
-4. Preserve issuer namespace so two providers with the same subject cannot collide.
-5. Keep authentication separate from authorization.
-6. Fail closed when authentication configuration is missing or credentials are invalid.
-7. Allow LP to run independently of a host application.
-8. Keep host-specific code at the integration/composition boundary.
-9. Make authentication behavior deterministic and testable.
-10. Avoid introducing a second login, password, JWT-issuance, or session-management subsystem in LP.
+1. Provide one stable, provider-neutral principal and authentication contract.
+2. Support API bearer-token authentication and interactive OIDC login.
+3. Provide a default standards-based OIDC provider implementation.
+4. Support Entra ID and Google through configuration of the default OIDC implementation.
+5. Allow custom adapters for host-specific or proprietary identity systems.
+6. Keep provider selection explicit, trusted, and deployment-configured.
+7. Normalize identities using (issuer, subject).
+8. Separate authentication, LP authorization, and domain behavior.
+9. Support optional LP-owned interactive sessions without owning external credentials.
+10. Fail closed on invalid configuration, credentials, session state, or authority outages.
+11. Allow the same LP API/domain services to operate embedded or standalone.
+12. Make authentication deterministic, testable, observable, and replaceable.
 
 ## 3. Non-goals
 
-- Replacing or redesigning host login, registration, OAuth, password reset, JWT issuance, or session persistence.
-- Making LP the identity provider for the host.
-- Adding LP-local passwords, login sessions, or a second user table.
-- Requiring LP to use the host's database or ORM.
-- Importing host user, session, Course, repository, or authorization modules into LP.
-- Treating JWT claims as authorization decisions.
-- Defining the complete Learning Resource or Course authorization policy; those are specified in the Phase 2 integration design and implemented in a separate stage.
-- Supporting anonymous access to protected Resource operations.
-- Trusting identity or role data supplied in request bodies or arbitrary headers.
+- Becoming an identity provider or issuing tokens for other applications.
+- Owning passwords, MFA, registration, password reset, account recovery, or external account lifecycle.
+- Replacing an embedding host's authentication/session authority.
+- Requiring LP to use a host database, ORM, user model, or session repository.
+- Importing host user, session, Course, repository, or authorization modules.
+- Treating token claims, email addresses, or provider role names as authorization decisions.
+- Making a specific provider mandatory for every deployment.
+- Requiring interactive login or LP sessions for API-only deployments.
+- Allowing anonymous access to protected Resource operations.
 
 ## 4. Core concepts and contracts
 
 ### 4.1 Authenticated principal
 
-LP consumes a normalized principal. The principal describes who authenticated; it does not by itself authorize every operation.
+LP consumes a normalized principal. It identifies who authenticated; it does not itself authorize an operation.
 
-Conceptual contract:
-
-\`\`\`python
-from dataclasses import dataclass
-
+```python
 @dataclass(frozen=True, slots=True)
 class AuthenticatedPrincipal:
     issuer: str
@@ -70,112 +65,100 @@ class AuthenticatedPrincipal:
     permissions: frozenset[str] = frozenset()
     session_id: str | None = None
     authentication_method: str | None = None
-\`\`\`
+```
 
-Normative identity key is the pair (issuer, subject):
-- issuer identifies the trusted identity authority;
-- subject is stable only within that issuer;
-- email and display name are mutable attributes, not identity keys;
-- roles and permissions are trusted context returned by the adapter, not unvalidated JWT claims;
-- session ID is sensitive operational context and must not be logged.
+The identity key is (issuer, subject). Email/display name are mutable attributes, not identity keys. Roles/permissions are trusted mapped context, not arbitrary claims. Session identifiers are sensitive and must not be logged. The principal is immutable for the request lifetime and must never be constructed from caller-controlled values.
 
-The principal is immutable for the request lifetime. LP must not accept a principal constructed from caller-controlled values.
+### 4.2 Provider and resolver contracts
 
-### 4.2 Principal resolver
+Conceptually:
 
-The application composition root configures a resolver:
-
-\`\`\`python
+```python
 class PrincipalResolver(Protocol):
     async def __call__(self, request: Request) -> AuthenticatedPrincipal: ...
-\`\`\`
 
-The resolver is trusted deployment configuration. It must not be chosen by request parameters or user-controlled headers.
+class AuthenticationProvider(Protocol):
+    name: str
+    async def authenticate_api(self, request: Request) -> AuthenticatedPrincipal: ...
 
-LP's authentication dependency:
-1. Reads the configured resolver from application state or an equivalent immutable dependency container.
-2. Fails as a server configuration error if no resolver is configured for a protected deployment.
-3. Invokes the resolver within the request dependency scope.
-4. Returns the immutable principal to the endpoint/application boundary.
-5. Does not decode tokens, query provider databases, or apply operation-specific authorization itself.
+class InteractiveAuthenticationProvider(Protocol):
+    name: str
+    async def create_authorization_request(self, request: Request) -> AuthorizationRedirect: ...
+    async def complete_authorization(self, request: Request) -> AuthenticatedPrincipal: ...
+```
 
-Invalid/missing credentials, invalid tokens, inactive sessions, and expired credentials map to HTTP 401. Resolver misconfiguration is a server configuration failure. Temporary identity-authority outages must fail closed and surface as 503 where distinguishable.
+Exact protocol decomposition may follow repository conventions. The separation is normative:
+- Provider adapter validates provider-specific credentials/protocol and maps trusted identity.
+- Principal resolver resolves a principal for protected API requests from an accepted bearer token or validated LP session.
+- Interactive flow initiates OIDC, validates callback, and establishes/clears the optional LP session.
+- Provider registry contains only explicitly configured providers.
+- Authentication dependency obtains the principal and maps typed failures.
+- Authorization policy decides whether that principal may perform an LP operation.
 
-### 4.3 Adapter boundary
+Routes and domain services must not call provider SDKs directly.
 
-The resolver adapter is the only component that knows provider-specific token/session details.
+### 4.3 Default OIDC provider
 
-**Host adapter (current integration):**
-- Extracts the Bearer token.
-- Calls or reuses the host's canonical token validation.
-- Resolves the token's session identifier through the host's active-session store.
-- Rejects missing, expired, or revoked sessions.
-- Obtains authoritative host identity and current roles/permissions from trusted host state.
-- Returns a configured host issuer and the validated stable subject.
-- Does not make LP import host auth/session modules. The host composition root supplies the adapter.
+The default external-provider implementation is a reusable OIDC adapter. Entra ID and Google are configured instances; provider-specific claim mapping remains inside the adapter.
 
-**Standalone deployment adapter:**
-- Is selected/configured by the LP operator.
-- Validates credentials against the chosen identity authority (for example, an OIDC/JWT provider or trusted reverse-proxy/service identity integration).
-- Enforces issuer, audience, signature/algorithm allow-list, expiry, not-before, and required claims according to the provider contract.
-- Returns the same LP principal type.
-- Does not require changes to LP domain services when the provider changes.
+For API bearer authentication it must validate configured issuer, intended LP API audience, signature with explicit algorithm allow-list, expiry, not-before, required subject, token purpose, and trusted key rotation. Discovery/JWKS caching and network timeouts must be bounded. It must fail closed if validation cannot complete.
 
-No particular standalone identity provider is selected by this design. Provider selection and configuration are deployment decisions.
+Never select discovery/JWKS URLs from an untrusted token issuer or request parameter. Do not accept arbitrary issuers/audiences. Do not accept an OIDC ID token as an API bearer token: ID tokens are intended for the OIDC client, while API access tokens must be intended for LP.
 
-### 4.4 Application composition and lifecycle
+Entra configuration must constrain the intended tenant/authority and audience. Multi-tenant validation must check tenant and issuer/signing-key issuer relationships. Google configuration must validate expected issuer and audience. These are adapter responsibilities, not Learning Resource/domain concerns.
 
-The LP application factory accepts explicit resolver configuration. It stores the resolver in application state or an equivalent immutable dependency container before serving requests.
+### 4.4 Interactive OIDC and LP application session
 
-Requirements:
-- no global mutable resolver singleton;
-- no request-time dynamic import or adapter discovery;
-- no fallback from missing resolver to local JWT decoding;
-- validate resolver configuration at startup where possible;
-- test applications can inject deterministic fake resolvers;
-- separate LP app instances may use different trusted resolvers;
-- mounted and standalone application modes use the same LP dependency contract.
+Interactive login uses OIDC Authorization Code Flow with PKCE. Validate cryptographically random state and nonce bound to the browser transaction, PKCE verifier, exact registered redirect URI, callback replay, ID-token signature/issuer/client audience/expiry/nonce, and safe allow-listed post-login destinations.
 
-If a deployment intentionally exposes public endpoints, they must be explicitly classified as public. Protected endpoints must never become public because resolver configuration is absent.
+After successful authentication, LP may establish an opaque LP-owned application session. It is not an identity-provider account or external credential store. Session identifiers must be high entropy, rotated after login, revocable, stored/validated server-side or through an equivalently reviewed mechanism, and bounded by idle and absolute expiry. Use secure HttpOnly cookies and CSRF protection for cookie-authenticated state-changing requests. Logout invalidates the LP session; federated provider logout is separate.
 
-## 5. Credential validation and session semantics
+Interactive login/session persistence is optional. API-only deployments need not expose login routes or session storage. Bearer tokens and session cookies must not be ambiguously substituted; accepted credential mode is explicit per route/application profile.
 
-### 5.1 General validation contract
+### 4.5 Custom provider adapters and host integration
 
-Provider-specific adapters validate all credential properties required by their authority. For JWT-based adapters this includes:
-- cryptographic signature using an explicit algorithm allow-list;
-- expected issuer and audience;
-- expiry and not-before;
-- required subject and provider-specific session/token claims;
-- token type/purpose where the provider distinguishes access tokens from other JWTs;
-- key rotation and key retrieval failure behavior;
-- revocation/session validity according to provider capabilities.
+A deployment may supply a custom adapter for host-issued JWT plus active-session lookup, proprietary identity, or trusted service identity. It returns the same principal and typed outcomes without requiring LP domain packages to import host code.
 
-Do not accept an algorithm selected solely by an untrusted token header. Do not log the token or include it in exceptions.
+For the current host:
+1. Host validates its token using its canonical authentication service.
+2. Adapter resolves the token session identifier against authoritative active-session state.
+3. Missing, deleted, expired, revoked sessions and token/session identity mismatch are rejected.
+4. Current identity and roles/permissions come from trusted host state.
+5. Adapter returns configured issuer + stable subject.
+6. LP never treats signature and expiry alone as proof of an active host session.
 
-### 5.2 Current host session contract
+The host composition root supplies this adapter when embedding LP. Service-to-service integration requires an authenticated trusted boundary; unsigned identity headers are insufficient.
 
-The host currently issues HS256 JWTs containing sub, sid, iat, and exp. Its canonical request authentication path resolves sid against persistent session state and derives the authoritative user from that session. Roles/permissions are loaded from trusted host state.
+### 4.6 Provider registry and application composition
 
-The LP host adapter must preserve that behavior:
-1. Validate the token using the host's canonical validation rules.
-2. Resolve sid against the host session repository.
-3. Reject missing, deleted, expired, or revoked sessions.
-4. Confirm the session's user matches the identity represented by the validated token; mismatch is an authentication failure.
-5. Use the session-derived user as the principal subject and source of current roles/permissions.
-6. Return the normalized principal.
+The application composition root configures provider instances, issuer/audience allow-lists, enabled modes, API resolver, optional interactive session services, and authorization adapters.
 
-The LP adapter must not independently validate a shared signing secret and stop at JWT expiry. The host's current implementation is the authority for session state.
+- No global mutable resolver singleton.
+- No request-time dynamic import or adapter discovery.
+- No provider selection from user-controlled request fields.
+- Validate configuration at startup.
+- Inject deterministic fake providers/resolvers in tests.
+- Separate LP app instances may use different provider registries.
+- Mounted and standalone deployments use the same principal contract.
+- Missing resolver/provider configuration fails closed for protected routes.
 
-The exact callable/repository integration may follow host conventions, but the security semantics above are mandatory. Avoid duplicating token-validation logic if the host exposes a reusable canonical authentication service.
+### 4.7 Ownership and persistence identity
 
-### 5.3 Request and service identity propagation
+LP persistence must not depend on host integer IDs or host user foreign keys. Persist issuer and subject for owner/creator provenance; include issuer in lookup predicates and uniqueness constraints. Assign ownership only from the authenticated principal. User-owned protected resources require non-null ownership. System/service ownership must be explicit, never NULL or a sentinel. Inspect all development databases and fixtures before destructive migrations. Email/display name are not ownership keys.
 
-- HTTP requests authenticate through the configured resolver.
-- Background jobs do not fabricate a human principal. They use an explicit service identity or typed system execution context with narrowly scoped capabilities.
-- A job initiated by a user records initiating principal and service execution identity separately where audit requires both.
-- Internal host-to-LP calls use an authenticated integration mechanism. They must not trust unsigned X-User-ID, X-Roles, or similar headers.
-- If a reverse proxy injects identity headers, deployment must establish a mutually authenticated/trusted proxy boundary, strip externally supplied copies, and validate the proxy-to-LP channel. This is a deployment-specific adapter, not a default trust rule.
+## 5. Credential and session semantics
+
+### 5.1 API bearer tokens
+
+API bearer tokens must be issued by a configured authority and intended for the LP API. Validate signature/algorithm, issuer, audience, expiry, not-before, subject, token purpose, key rotation, and revocation/session validity where required. Offline JWT validation has a revocation window and must not be represented as immediate revocation.
+
+### 5.2 Interactive sessions
+
+LP sessions are optional and used only when interactive login is enabled. They reference normalized identity (issuer, subject), use opaque high-entropy identifiers, rotate after authentication, support revocation, and enforce idle/absolute expiry. Session persistence is LP-owned and must not depend on host session tables. Refresh-token storage/rotation is not required unless separately designed.
+
+### 5.3 Background and service identity
+
+Background jobs use an explicit service identity or typed system execution context; they do not fabricate a human principal. Record initiating principal and service execution identity separately where audit requires both.
 
 ## 6. Authentication versus authorization
 
@@ -245,16 +228,18 @@ Never log bearer tokens, cookies, raw JWTs, session IDs, authorization headers, 
 
 ## 10. Test strategy and acceptance criteria
 
-### 10.1 Unit tests
+### 10.1 Core contract tests
 
 - principal identity pair equality and immutability;
+- provider registry rejects duplicate/unknown configuration;
+- separate app instances can use separate provider configurations;
 - resolver success and typed authentication failures;
 - missing resolver configuration;
 - no fallback to local JWT decoding;
 - same subject under different issuers remains distinct;
 - no owner identity from request data.
 
-### 10.2 Host adapter integration tests
+### 10.2 API bearer/OIDC provider tests
 
 - valid token + active session accepted;
 - missing/deleted/expired/revoked session rejected;
@@ -264,10 +249,19 @@ Never log bearer tokens, cookies, raw JWTs, session IDs, authorization headers, 
 - no host ORM imports in LP package;
 - host-to-LP app composition passes the intended resolver.
 
-### 10.3 Standalone adapter tests
+### 10.3 Interactive OIDC tests
 
-- a fake/test OIDC adapter authenticates without host modules;
-- issuer/audience/signature/expiry/not-before failures are rejected;
+- authorization request uses state, nonce, and PKCE;
+- callback rejects state/nonce mismatch, replay, wrong issuer/audience, invalid signature, and expired ID token;
+- exact redirect URI and safe post-login destination validation;
+- successful callback creates/rotates LP session for normalized principal;
+- cookie flags, CSRF, logout, and session revocation are tested;
+- interactive mode can be disabled without affecting API bearer mode.
+- issuer/audience/signature/algorithm/expiry/not-before/token-purpose failures are rejected;
+- ID tokens presented to API endpoints are rejected;
+- unconfigured issuers are rejected without arbitrary discovery;
+- Entra tenant/issuer and Google issuer/audience validation are covered;
+- JWKS rotation and outage behavior fail closed;
 - resolver configuration is instance-scoped;
 - protected endpoints fail closed without adapter configuration.
 
@@ -286,6 +280,10 @@ Never log bearer tokens, cookies, raw JWTs, session IDs, authorization headers, 
 - [ ] Host adapter preserves active-session revocation semantics.
 - [ ] Principal identity is issuer + subject.
 - [ ] LP has no local password, login, or token-issuance subsystem.
+- [ ] Default OIDC adapter supports configured Entra ID and Google without provider-specific domain logic.
+- [ ] Custom provider adapters can be installed through trusted application configuration.
+- [ ] API bearer and interactive login flows converge on the same immutable principal.
+- [ ] Interactive sessions, when enabled, are LP-owned, revocable, secure, and optional.
 - [ ] Standalone LP can configure a different trusted resolver without domain-service changes.
 - [ ] Missing resolver and identity-authority failure fail closed.
 - [ ] Authentication and authorization tests cover positive and negative paths.
@@ -296,23 +294,27 @@ Never log bearer tokens, cookies, raw JWTs, session IDs, authorization headers, 
 
 This design defines the target contract; it does not authorize implementation.
 
-1. Stage 0 delta certification: verify app composition points, host active-session behavior, LP route protection inventory, ownership persistence surfaces, and development-data assumptions.
-2. Stage 1A — LP auth core: principal type, resolver protocol, app configuration, dependency, error mapping, fake-resolver tests.
-3. Stage 1B — host adapter: host integration/composition code, active-session lookup, role/permission normalization, cross-repository contract tests.
-4. Stage 1C — standalone configuration: document and test how another trusted resolver is installed; no specific provider selection or local login implementation.
-5. Stage 2 — authorization: implement LP Resource and LP Course policies independently from authentication.
-6. Stage 2 persistence correction: migrate owner/creator identity to issuer + subject after data inventory and schema review.
+1. Stage 0: verify API auth, app composition, route protection, settings/secrets conventions, deployment model, and host active-session behavior.
+2. Stage 1A — provider-neutral core: principal, typed errors, provider/resolver protocols, registry, configuration validation, dependency, and fake-provider tests.
+3. Stage 1B — default OIDC API adapter: discovery/JWKS, issuer/audience/token-purpose checks, key rotation, Entra/Google configuration tests.
+4. Stage 1C — interactive OIDC: Authorization Code + PKCE, state/nonce, callback validation, optional LP session lifecycle, CSRF/logout tests.
+5. Stage 1D — custom/host adapter: host canonical token and active-session authority; no host-specific code in LP core.
+6. Stage 2 — LP authorization and issuer-scoped ownership persistence correction after data inventory.
 
 Keep each increment bounded. Do not mix host Course mapping, document lifecycle, publication hooks, or legacy route removal into the authentication-core increment.
 
 ## 12. Open design points
 
-1. Exact issuer identifier for the current host deployment and how it remains stable across host environments.
-2. Whether the host exposes a reusable authentication service callable from the LP mount or a thin adapter must invoke the existing session repository.
-3. Which LP routes are public versus protected; default is protected for user/Resource/Course APIs.
-4. Whether valid system-owned Resources/documents exist; if yes, define an explicit service principal/owner-kind model.
-5. Whether host integration calls LP in-process through ASGI or over an internal HTTP/service boundary; adapter transport and trust mechanism follow that decision.
-6. Which roles/permissions LP needs in principal context, avoiding unnecessary propagation of host-specific role names into LP domain policy.
+1. Exact Python protocol/type decomposition and package placement.
+2. Whether API bearer mode is delivered before interactive login while both remain in the target architecture.
+3. Single-issuer versus explicitly configured multi-issuer deployment cardinality.
+4. LP-owned session persistence choice for interactive mode.
+5. Whether token refresh is needed for interactive session duration.
+6. Provider role/permission mapping into LP policy capabilities.
+7. Host adapter composition point and reusable host active-session service.
+8. Public versus protected route inventory; default is protected for Resource/Course APIs.
+9. Whether system-owned Resources/documents exist; if so, define explicit service principal/owner-kind.
+10. In-process versus service-to-service host integration and trust mechanism.
 
 ## 13. Source and design references
 
