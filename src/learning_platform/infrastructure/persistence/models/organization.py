@@ -38,6 +38,9 @@ class OrganizationRow(Base):
     created_by_principal_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("lp_principal.id", ondelete="SET NULL"), nullable=True
     )
+    updated_by_principal_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("lp_principal.id", ondelete="SET NULL"), nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
