@@ -67,6 +67,14 @@ class Settings(BaseSettings):
     oidc_jwks_allowed_hosts: str = ""
     oidc_cache_ttl_seconds: int = 300
     oidc_request_timeout_seconds: float = 3.0
+    auth_interactive_enabled: bool = False
+    oidc_client_secret: str = ""
+    oidc_redirect_uri: str = ""
+    oidc_transaction_encryption_key: str = ""
+    oidc_cookie_secure: bool = True
+    oidc_login_state_ttl_seconds: int = 300
+    oidc_session_absolute_ttl_seconds: int = 28800
+    oidc_session_idle_ttl_seconds: int = 1800
 
     model_config = {
         "env_prefix": "",
@@ -107,9 +115,14 @@ class Settings(BaseSettings):
         auth_provider = self.auth_provider.strip().lower()
         if auth_provider not in {"", "oidc-jwt"}:
             errors.append("AUTH_PROVIDER must be empty or oidc-jwt")
-        if auth_provider == "oidc-jwt":
+        if auth_provider == "oidc-jwt" or self.auth_interactive_enabled:
             if not self.oidc_issuer.strip() or not self.oidc_audience.strip() or not self.oidc_client_id.strip() or not self.oidc_discovery_url.strip():
-                errors.append("OIDC_ISSUER, OIDC_AUDIENCE, OIDC_CLIENT_ID, and OIDC_DISCOVERY_URL are required when AUTH_PROVIDER=oidc-jwt")
+                errors.append("OIDC_ISSUER, OIDC_AUDIENCE, OIDC_CLIENT_ID, and OIDC_DISCOVERY_URL are required when OIDC authentication is enabled")
+        if self.auth_interactive_enabled:
+            if not self.oidc_redirect_uri.strip() or not self.oidc_transaction_encryption_key.strip():
+                errors.append("OIDC_REDIRECT_URI and OIDC_TRANSACTION_ENCRYPTION_KEY are required when interactive login is enabled")
+            if self.oidc_login_state_ttl_seconds <= 0 or self.oidc_session_absolute_ttl_seconds <= 0 or self.oidc_session_idle_ttl_seconds <= 0:
+                errors.append("OIDC login-state and session TTL values must be positive")
 
         provider = self.llm_provider.strip().lower()
         if provider == "openai" and not (
