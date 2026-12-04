@@ -7,7 +7,7 @@ from uuid import uuid4
 import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import event, select
+from sqlalchemy import delete, event, select
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
@@ -441,3 +441,26 @@ async def test_ambiguous_commit_is_recovered_by_same_key_replay(upload_api, monk
     )
     assert replay.status_code == 201, replay.text
     assert replay.json()["upload_id"] == str(receipt.upload_id)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("permission", ["document.upload", "learning_resource.update"])
+async def test_upload_requires_both_current_permissions(upload_api, permission):
+    async with upload_api["factory"]() as session:
+        await session.execute(
+            delete(RolePermissionRow).where(
+                RolePermissionRow.role_key == "resource_uploader",
+                RolePermissionRow.permission_key == permission,
+            )
+        )
+        await session.commit()
+
+    response = await _upload(
+        upload_api["client"],
+        upload_api["organization_id"],
+        upload_api["resource_id"],
+        key=f"missing-{permission}",
+        content=b"%PDF-1.7\\nnot-authorized",
+    )
+    assert response.status_code == 403
+    assert not upload_api["upload_root"].exists()
