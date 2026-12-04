@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Protocol
 from uuid import UUID
 
@@ -75,9 +75,7 @@ class SqlAlchemyAuthenticationSessionStore:
                     AuthenticationSessionRow.revoked_at.is_(None),
                     AuthenticationSessionRow.expires_at > now,
                     AuthenticationSessionRow.last_seen_at
-                    > now.replace(microsecond=0) - __import__("datetime").timedelta(
-                        seconds=idle_timeout_seconds
-                    ),
+                    > now - timedelta(seconds=idle_timeout_seconds),
                 )
             )
             if row is None:
