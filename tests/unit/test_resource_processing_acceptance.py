@@ -31,6 +31,9 @@ from learning_platform.infrastructure.persistence.repositories.learning_resource
 from learning_platform.infrastructure.persistence.repositories.processing_run import (
     ProcessingRunRepository,
 )
+from learning_platform.services.learning_resource_processing_service import (
+    LearningResourceProcessingService,
+)
 from learning_platform.services.learning_resource_service import LearningResourceService
 from learning_platform.services.organization_authorization_service import (
     OrganizationPermissionDenied,
@@ -144,6 +147,7 @@ async def test_accepted_resource_job_survives_later_permission_revocation(
         )
 
         service = LearningResourceService(session)
+        processing_service = LearningResourceProcessingService(session)
         with pytest.raises(ValueError, match="already has its immutable source"):
             await service.require_source_upload(
                 issuer=issuer,
@@ -152,7 +156,7 @@ async def test_accepted_resource_job_survives_later_permission_revocation(
                 resource_id=resource.id,
             )
         with pytest.raises(ValueError, match="no published revision to reprocess"):
-            await service.enqueue_resource_processing(
+            await processing_service.enqueue_resource_processing(
                 issuer=issuer,
                 subject_identity=subject,
                 organization_id=organization_id,
