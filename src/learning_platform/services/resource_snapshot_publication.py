@@ -46,6 +46,8 @@ class ResourceSnapshotPublicationService:
         provenance = run.provenance_json
         if not isinstance(provenance, dict) or provenance.get("operation_type") != "learning_resource":
             raise ValueError("Processing run is not a Resource-owned operation")
+        if provenance.get("resource_operation") not in {"initial_process", "reprocess"}:
+            raise ValueError("Processing run has an unsupported Resource operation")
 
         resource_id = self._uuid_provenance(provenance, "resource_id")
         organization_id = self._uuid_provenance(provenance, "organization_id")
