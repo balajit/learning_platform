@@ -44,16 +44,41 @@ class OIDCProviderConfig:
     display_name_claim: str | None = "name"
 
     def __post_init__(self) -> None:
-        if not self.name.strip() or not self.issuer.strip() or not self.audience.strip() or not self.client_id.strip():
+        name = self.name.strip().lower()
+        issuer = self.issuer.strip()
+        audience = self.audience.strip()
+        client_id = self.client_id.strip()
+        discovery_url = self.discovery_url.strip()
+        if not name or not issuer or not audience or not client_id:
             raise ValueError("OIDC provider name, issuer, audience, and client ID are required")
-        if self.audience == self.client_id:
+        if audience == client_id:
             raise ValueError("OIDC API audience must differ from the interactive client ID")
-        if not self.algorithms or any(alg not in {"RS256", "RS384", "RS512", "ES256", "ES384"} for alg in self.algorithms):
+        if not self.algorithms or any(
+            alg not in {"RS256", "RS384", "RS512", "ES256", "ES384"}
+            for alg in self.algorithms
+        ):
             raise ValueError("OIDC algorithms must be a non-empty asymmetric allow-list")
-        for value, label in ((self.issuer, "issuer"), (self.discovery_url, "discovery URL")):
+        for value, label in ((issuer, "issuer"), (discovery_url, "discovery URL")):
             parsed = urlparse(value)
-            if parsed.scheme != "https" or not parsed.netloc:
-                raise ValueError(f"OIDC {label} must be an absolute HTTPS URL")
+            if (
+                parsed.scheme != "https"
+                or not parsed.hostname
+                or parsed.username
+                or parsed.password
+                or parsed.fragment
+                or parsed.port not in (None, 443)
+            ):
+                raise ValueError(f"OIDC {label} must be an absolute trusted HTTPS URL")
+        object.__setattr__(self, "name", name)
+        object.__setattr__(self, "issuer", issuer)
+        object.__setattr__(self, "audience", audience)
+        object.__setattr__(self, "client_id", client_id)
+        object.__setattr__(self, "discovery_url", discovery_url)
+        object.__setattr__(
+            self,
+            "trusted_endpoint_hosts",
+            frozenset(host.strip().lower() for host in self.trusted_endpoint_hosts if host.strip()),
+        )
         if self.cache_ttl_seconds <= 0 or self.request_timeout_seconds <= 0:
             raise ValueError("OIDC cache TTL and request timeout must be positive")
 
@@ -288,7 +313,14 @@ class OIDCJWTBearerProvider:
             allowed_hosts = self._config.trusted_endpoint_hosts or frozenset(
                 {urlparse(self._config.issuer).hostname or ""}
             )
-            if parsed.scheme != "https" or parsed.hostname not in allowed_hosts:
+            if (
+                parsed.scheme != "https"
+                or parsed.hostname not in allowed_hosts
+                or parsed.username
+                or parsed.password
+                or parsed.fragment
+                or parsed.port not in (None, 443)
+            ):
                 raise AuthenticationUnavailableError("OIDC JWKS host is not trusted")
             jwks_response = await self._client.get(jwks_uri)
             jwks_response.raise_for_status()
