@@ -153,8 +153,20 @@ class ResourceProcessingContractValidator:
                     or root.resource_id != resource.id
                     or root.organization_id != organization_id
                     or root.document_id != process.document_id
+                    or root.abs_path != process.abs_path
+                    or root.resource_operation != process.resource_operation
+                    or root.status != "failed"
                 ):
                     raise ValueError("Resource retry root process binding is inconsistent")
+                root_run = (
+                    await self._session.get(
+                        DocumentProcessingRunRow, root.processing_run_id
+                    )
+                    if root.processing_run_id is not None
+                    else None
+                )
+                if root_run is None or root_run.status != "failed":
+                    raise ValueError("Resource retry root is not a terminal failed attempt")
         elif process.root_process_id is not None:
             raise ValueError("Initial Resource processing operation cannot have a retry root")
 
