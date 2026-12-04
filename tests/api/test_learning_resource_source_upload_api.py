@@ -45,6 +45,9 @@ from learning_platform.infrastructure.persistence.models.processing_run import (
 from learning_platform.infrastructure.persistence.repositories.document_process import (
     DocumentProcessRepository,
 )
+from learning_platform.infrastructure.persistence.repositories.processing_run import (
+    ProcessingRunRepository,
+)
 from learning_platform.infrastructure.persistence.repositories.learning_resource import (
     LearningResourceRepository,
 )
@@ -1110,4 +1113,81 @@ async def test_retry_acceptance_ambiguous_commit_replays_original_ids(upload_api
     async with upload_api["factory"]() as session:
         assert len((await session.scalars(select(DocumentProcessRow))).all()) == 2
         assert len((await session.scalars(select(DocumentProcessingRunRow))).all()) == 2
+
+@pytest.mark.asyncio
+async def test_initial_and_reprocess_exact_replay_after_publication(upload_api):
+    client = upload_api["client"]
+    organization_id = upload_api["organization_id"]
+    resource_id = upload_api["resource_id"]
+    uploaded = await _upload(
+        client,
+        organization_id,
+        resource_id,
+        key="published-reprocess-source",
+        content=b"%PDF-1.7\\nreprocess lifecycle",
+    )
+    assert uploaded.status_code == 201, uploaded.text
+    document_id = uploaded.json()["document_id"]
+
+    initial = await client.post(
+        f"/organizations/{organization_id}/{resource_id}/process",
+        headers={"Idempotency-Key": "published-initial-request"},
+    )
+    assert initial.status_code == 202, initial.text
+
+    # Establish the durable successful initial-publication projection that
+    # makes reprocess eligible; this test is about the enqueue/replay API,
+    # not extraction or publication (covered by the integration suite).
+    async with upload_api["factory"]() as session:
+        process = await session.get(DocumentProcessRow, initial.json()["process_id"])
+        assert process is not None
+        run = await session.get(DocumentProcessingRunRow, process.processing_run_id)
+        assert run is not None
+        runs = ProcessingRunRepository(session)
+        await runs.transition_run(run.id, "running")
+        snapshot = await runs.create_source_snapshot(
+            run.id,
+            source=process.abs_path,
+            title="Published initial source",
+            source_digest="a" * 64,
+            source_archive_id="published-initial-archive",
+            metadata_json={},
+            nodes_json=[],
+        )
+        await runs.select_artifact(run.id, snapshot.id)
+        await runs.transition_run(run.id, "completed")
+        assert await runs.publish_run(document_id, run.id)
+        await LearningResourceRepository(session).create_revision_for_snapshot(
+            resource_id,
+            document_id,
+            run.id,
+            snapshot.id,
+            upload_api["subject"],
+            created_by_principal_id=upload_api["principal_id"],
+        )
+        process.status = "completed"
+        await session.commit()
+
+    initial_replay = await client.post(
+        f"/organizations/{organization_id}/{resource_id}/process",
+        headers={"Idempotency-Key": "published-initial-request"},
+    )
+    assert initial_replay.status_code == 202, initial_replay.text
+    assert initial_replay.json() == initial.json()
+
+    reprocess = await client.post(
+        f"/organizations/{organization_id}/{resource_id}/reprocess",
+        headers={"Idempotency-Key": "published-reprocess-request"},
+    )
+    reprocess_replay = await client.post(
+        f"/organizations/{organization_id}/{resource_id}/reprocess",
+        headers={"Idempotency-Key": "published-reprocess-request"},
+    )
+    assert reprocess.status_code == 202, reprocess.text
+    assert reprocess_replay.status_code == 202, reprocess_replay.text
+    assert reprocess_replay.json() == reprocess.json()
+    assert reprocess.json()["operation"] == "reprocess"
+    assert reprocess.json()["document_id"] == document_id
+    assert reprocess.json()["process_id"] != initial.json()["process_id"]
+    assert reprocess.json()["processing_run_id"] != initial.json()["processing_run_id"]
 
