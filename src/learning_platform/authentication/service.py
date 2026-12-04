@@ -3,6 +3,7 @@ from __future__ import annotations
 from starlette.requests import Request
 from learning_platform.authentication.exceptions import (
     AuthenticationConfigurationError,
+    AuthenticationUnavailableError,
     InvalidCredentialsError,
 )
 from learning_platform.authentication.principal import AuthenticatedPrincipal
@@ -20,7 +21,11 @@ class ConfiguredProviderResolver:
     async def __call__(self, request: Request) -> AuthenticatedPrincipal:
         try:
             return await self._provider.authenticate_api(request)
-        except (InvalidCredentialsError, AuthenticationConfigurationError):
+        except (
+            InvalidCredentialsError,
+            AuthenticationUnavailableError,
+            AuthenticationConfigurationError,
+        ):
             raise
         except Exception as exc:
             raise AuthenticationConfigurationError(
