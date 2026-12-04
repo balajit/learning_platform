@@ -1,6 +1,6 @@
 # Phase B3 — Resource source upload and attachment design
 
-**Status:** OWNER APPROVED; IMPLEMENTATION COMMITTED at `7fb890b17606f9238339fc088088079aa0002a94`; validation and qualification are pending.  
+**Status:** OWNER APPROVED; IMPLEMENTATION COMMITTED at `5c46c2e29ff0ec53a964ba4b39e5416512fbeff3`; validation and qualification are pending.  
 **Repository:** `balajit/learning_platform` only  
 **Branch:** `feat/learning_resource_design`  
 **Source baseline inspected:** `d8f7e9647456e9662e4301c3262eea3288f061a9`  
@@ -277,4 +277,4 @@ The approved contract is implemented with the following transaction ordering:
 
 **Residual risk:** Without a cleanup worker, a process crash during staging can leave a private `.resource-source-stage-*` directory; an ambiguous uncommitted attempt can leave its deterministic final directory. Same-key retry can replace/reuse that final directory only after a locked database lookup confirms there is no receipt. Permanently abandoned bytes require future operational cleanup outside B3. The endpoint enforces the configured limit while copying from Starlette's UploadFile spool; it does not impose a transport-level limit before multipart parsing/spooling. Request-ingress and temporary-spool capacity controls remain operational concerns outside this B3 slice.
 
-**Current status:** Source, model, repository, service, route, migration, API/unit/server tests, and cleanup tests are committed at `7fb890b17606f9238339fc088088079aa0002a94` on `feat/learning_resource_design`. ChatGPT has not run Ruff, pytest, migrations, or PostgreSQL concurrency qualification; Luna validation is pending. No merge, deployment, or production migration is authorized.
+**Current status:** Source, model, repository, service, route, migration, API/unit/server tests, and cleanup tests are committed at `5c46c2e29ff0ec53a964ba4b39e5416512fbeff3` on `feat/learning_resource_design`. ChatGPT has not run Ruff, pytest, migrations, or PostgreSQL concurrency qualification; Luna validation is pending. No merge, deployment, or production migration is authorized.
