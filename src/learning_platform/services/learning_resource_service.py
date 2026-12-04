@@ -22,6 +22,7 @@ class LearningResourceService:
     """Organization-scoped use cases; caller owns commit/rollback."""
 
     def __init__(self, session: AsyncSession) -> None:
+        self._session = session
         self._resources = LearningResourceRepository(session)
         self._authorization = OrganizationAuthorizationService(session)
 
@@ -155,7 +156,7 @@ class LearningResourceService:
         )
         from learning_platform.services.document_persister import DocumentPersister
 
-        principal_id = await self._authorization.require_permissions(
+        await self._authorization.require_permissions(
             issuer=issuer,
             subject=subject_identity,
             organization_id=organization_id,
@@ -174,17 +175,17 @@ class LearningResourceService:
             raise ValueError("Uploaded source file does not exist")
         document_id = document_id_for_path(resolved_source)
         await DocumentPersister.ensure_document_identity(
-            self._resources._session,
+            self._session,
             document_id,
             resolved_source,
             owner_sub=resource.owner_sub,
             strict_source=True,
         )
-        document = await self._resources._session.get(CanonicalDocumentRow, document_id)
+        document = await self._session.get(CanonicalDocumentRow, document_id)
         if document is None:
             raise ValueError("Canonical document identity was not persisted")
         document.title = Path(resolved_source).name
-        await self._resources._session.flush()
+        await self._session.flush()
         attached = await self._resources.attach_document_for_organization(
             resource_id, organization_id, document_id
         )
@@ -235,7 +236,7 @@ class LearningResourceService:
         if operation == "reprocess" and current_revision is None:
             raise ValueError("Resource has no published revision to reprocess")
 
-        document = await self._resources._session.get(
+        document = await self._session.get(
             CanonicalDocumentRow, resource.document_id
         )
         if document is None or document.owner_sub != resource.owner_sub:
@@ -244,7 +245,7 @@ class LearningResourceService:
         if not Path(source_path).is_file():
             raise LookupError("Attached source file is unavailable")
 
-        processes = DocumentProcessRepository(self._resources._session)
+        processes = DocumentProcessRepository(self._session)
         if await processes.find_active_by_abs_path(source_path) is not None:
             raise ValueError("Resource source is already pending or processing")
 
