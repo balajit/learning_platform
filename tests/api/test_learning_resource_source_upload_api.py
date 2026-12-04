@@ -8,7 +8,8 @@ import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import event, select
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.exc import OperationalError
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from learning_platform.api.deps import get_session, get_settings_dependency
 from learning_platform.api.routes import learning_resources
@@ -397,3 +398,46 @@ async def test_resource_scoped_key_replays_for_another_currently_authorized_coll
         receipt = await session.scalar(select(ResourceSourceUploadRow))
         assert receipt is not None
         assert receipt.created_by_principal_id == upload_api["principal_id"]
+
+
+@pytest.mark.asyncio
+async def test_ambiguous_commit_is_recovered_by_same_key_replay(upload_api, monkeypatch):
+    original_commit = AsyncSession.commit
+    fail_after_commit = {"enabled": True}
+
+    async def _commit_then_lose_ack(session):
+        await original_commit(session)
+        if fail_after_commit["enabled"]:
+            fail_after_commit["enabled"] = False
+            raise OperationalError(
+                "COMMIT",
+                {},
+                Exception("simulated connection loss after server commit"),
+                connection_invalidated=True,
+            )
+
+    monkeypatch.setattr(AsyncSession, "commit", _commit_then_lose_ack)
+    first = await _upload(
+        upload_api["client"],
+        upload_api["organization_id"],
+        upload_api["resource_id"],
+        key="ambiguous-commit-key",
+        content=b"%PDF-1.7\\ncommit-ack-lost",
+    )
+    assert first.status_code == 503
+
+    async with upload_api["factory"]() as session:
+        receipt = await session.scalar(select(ResourceSourceUploadRow))
+        assert receipt is not None
+        final_dir = upload_api["upload_root"] / str(receipt.upload_id)
+        assert (final_dir / receipt.filename).read_bytes() == b"%PDF-1.7\\ncommit-ack-lost"
+
+    replay = await _upload(
+        upload_api["client"],
+        upload_api["organization_id"],
+        upload_api["resource_id"],
+        key="ambiguous-commit-key",
+        content=b"%PDF-1.7\\ncommit-ack-lost",
+    )
+    assert replay.status_code == 201, replay.text
+    assert replay.json()["upload_id"] == str(receipt.upload_id)
