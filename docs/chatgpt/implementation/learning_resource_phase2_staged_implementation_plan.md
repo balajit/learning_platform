@@ -5,7 +5,8 @@
 **Target repository:** `balajit/learning_platform`  
 **Target branch:** `feat/learning_resource_design`  
 **Design authority:** [Learning Resource Phase 2 Authentication, Authorization, API, and Document Lifecycle Integration](../designs/learning_resource_phase2_auth_integration_design.md); [B1 Lifecycle Contract](../designs/learning_resource_phase2_lifecycle_contract_design.md)  
-**Last inspected branch baseline:** `114ed35113acdd0f2bfe30cc5c60fb6ca0becb6e`  
+**Last inspected branch baseline (B1):** `114ed35113acdd0f2bfe30cc5c60fb6ca0becb6e`  
+**B2 implementation baseline:** `b877a08c96b2fa6aa7cff55f52b527329165f001` (2026-12-04T14:57:49Z)  
 **External repository references:** Historical only; no host repository is in Phase B scope or is a dependency.  
 **Scope:** `learning_platform` only. Host integration and cross-repository dependencies are explicitly out of scope.
 
