@@ -9,8 +9,9 @@
 - `9566100d5b3df183b4faf8ead2795fbfbf8b43f4` — record validation status
 - `809c87e0560ec1169ce7d256359a0a0597b73982` — record Resource metadata updater provenance
 - `e2179f64bb4677e3f1fe0022fcb3e05589ba31ad` — align API and persistence tests with organization scope
+- `4cc27e537ad46af727b1e1d202a6e5fe6c788268` — update validation evidence and residual-risk record
 
-**Current head:** `66426424972b2a2b606daad14becb2125be3edc1`  
+**Code validation baseline:** `66426424972b2a2b606daad14becb2125be3edc1` (latest source/test commit; the subsequent commit updates this validation record only).  
 **Status:** Source changes committed; runtime validation pending. This is not a certification.
 
 ## Changes included
