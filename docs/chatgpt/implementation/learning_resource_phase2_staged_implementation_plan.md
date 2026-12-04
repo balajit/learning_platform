@@ -1,6 +1,6 @@
 # Learning Resources Phase 2 — Staged Implementation Plan
 
-**Status:** B2 implementation and B2-R1 focused qualification complete at `38b7a37f1fcb1a53b70d3b8b2ea035701af68615`. Next-stage naming/scope requires owner reconciliation: the current Phase B decomposition identifies B3 as canonical snapshot publication/ResourceRevision, while the staged plan's Stage 4 is Resource-scoped source upload and processing. No merge, deployment, or production migration is authorized.  
+**Status:** B2 implementation and B2-R1 focused qualification complete at `38b7a37f1fcb1a53b70d3b8b2ea035701af68615`. B3 is the authoritative Phase B pilot's Upload and attachment slice (engineering_delivery_playbook.md §7.2). A B3 design/gap assessment is drafted in `docs/chatgpt/designs/learning_resource_phaseB_b3_upload_attachment_design.md`; implementation awaits owner approval. No merge, deployment, or production migration is authorized.  
 **Date:** 2026-12-04  
 **Target repository:** `balajit/learning_platform`  
 **Target branch:** `feat/learning_resource_design`  
@@ -830,4 +830,20 @@ No merge, deployment, production migration, or host-repository work has occurred
 
 **Residual evidence limits:** The full live upload-to-PDF-processing-to-publication-to-revocation-to-reprocess workflow was not executed. A real processing failure preserving the previous published revision was not exercised end-to-end. The `lp030` migration rehearsal was previously reported at the original B2 validation head, not rerun at this final B2-R1 head; populated pre-existing ResourceRevision preservation was not demonstrated. See the validation record for details.
 
-**Next-stage sequencing note:** The owner requested progression to “B3 Resource source upload.” This label conflicts with the earlier Phase B decomposition in project history, where B1 was source upload, B2 was processing/reprocessing, B3 was exact canonical snapshot publication/ResourceRevision, and B4 was recovery/reconciliation. The current staged plan separately calls Resource-scoped source upload/processing “Stage 4” and publication “Stage 5”; B2 implementation has already delivered both upload/processing and publication-coordinator code. Do not silently redefine or duplicate a stage. Confirm the intended B3 work package and its boundary before starting implementation.
+**B3 sequencing reconciliation:** The earlier B1=source upload/B2=processing/B3=publication numbering was not the operative Phase B pilot sequence. `docs/chatgpt/implementation/engineering_delivery_playbook.md` §7.2 is authoritative: B1 lifecycle contract, B2 persistence boundary, B3 upload and attachment, B4 processing orchestration, B5 snapshot publication, B6 adversarial acceptance. The separate historical staged plan's Stage 4/Stage 5 labels are not the B0–B6 pilot numbering. B2 implementation already contains partial B3/B4/B5 behavior; B3 must close the upload/attachment gaps without duplicating existing functionality. Draft design: `docs/chatgpt/designs/learning_resource_phaseB_b3_upload_attachment_design.md`. Implementation remains gated on owner approval.
+
+### B3 — Resource source upload and attachment (design checkpoint, 2026-12-04T17:17Z)
+
+**Sequence:** B3 — Upload and attachment, per `engineering_delivery_playbook.md` §7.2. This corrects the prior closeout note that conflated B3 with B5 snapshot publication.
+
+**Baseline inspected:** `d8f7e9647456e9662e4301c3262eea3288f061a9` on `feat/learning_resource_design`.
+
+**Current-state conclusion:** B2 branch already contains a Resource source-upload endpoint and service. It checks current `document.upload` + `learning_resource.update` permissions, validates non-empty/maximum size and sanitized filename, writes an upload directory/compatibility owner marker, registers a canonical document identity, and attaches one immutable document to the Resource. B2-R1 also corrected cleanup behavior for deterministic and ambiguous database failures.
+
+**B3 gaps identified:** no idempotency key or durable upload receipt; retries after a lost successful response return conflict rather than the original result; no Resource-specific API test suite; no PDF media/signature/extension validation; upload byte limit is not independently enforced during copy; preserving bytes on ambiguous commit does not itself provide retry correlation/recovery.
+
+**Design artifact:** `docs/chatgpt/designs/learning_resource_phaseB_b3_upload_attachment_design.md`.
+
+**Proposed boundary:** harden the existing Resource upload path, not a greenfield rewrite. Add a one-to-one durable upload receipt and deterministic same-key replay; validate bounded PDF input; test authorization, validation, duplicate/concurrent requests, storage failures, transaction recovery, and absence of processing/publication side effects.
+
+**Status:** DESIGN DRAFT / OWNER APPROVAL REQUIRED. No B3 source, schema, migration, test, or runtime changes have been made. No implementation authorization inferred from progression to the design step.
