@@ -480,6 +480,8 @@ async def get_learning_resource_processing_status(
         raise HTTPException(status_code=404, detail="Resource processing operation not found") from exc
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except SQLAlchemyError as exc:
+        _raise_authorization_error(exc)
     retryable = process.status == "failed" and run.status == "failed"
     return ResourceProcessingStatusResponse(
         resource_id=resource_id,
@@ -533,6 +535,8 @@ async def retry_learning_resource_processing(
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except IntegrityError as exc:
         raise HTTPException(status_code=409, detail="Resource processing retry conflicts with another operation") from exc
+    except SQLAlchemyError as exc:
+        _raise_authorization_error(exc)
     return ResourceProcessingAcceptedResponse(
         resource_id=resource_id,
         document_id=row.document_id,
