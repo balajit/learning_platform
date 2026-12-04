@@ -177,6 +177,7 @@ class ResourceProcessingContractValidator:
                 if (
                     root is None
                     or root.original_process_id is not None
+                    or root.root_process_id is not None
                     or root.resource_id != resource.id
                     or root.organization_id != organization_id
                     or root.document_id != process.document_id
