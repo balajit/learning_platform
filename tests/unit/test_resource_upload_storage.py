@@ -56,9 +56,10 @@ def test_idempotency_key_is_trimmed_and_only_digest_is_persisted():
     assert idempotency_key_sha256(key) == hashlib.sha256(
         b"stable-resource-key"
     ).hexdigest()
-    assert resource_upload_id(uuid4(), idempotency_key_sha256(key)) == resource_upload_id(
-        uuid4(), idempotency_key_sha256(key)
-    ) is False
+    resource_id = uuid4()
+    digest = idempotency_key_sha256(key)
+    assert resource_upload_id(resource_id, digest) == resource_upload_id(resource_id, digest)
+    assert resource_upload_id(resource_id, digest) != resource_upload_id(uuid4(), digest)
 
 
 def test_media_type_is_canonicalized_and_restricted():
