@@ -93,6 +93,16 @@ Focused tests added/updated:
 6. **Session retention:** Expired/revoked session-row retention and operational cleanup policy still need an explicit deployment decision. Expired login-state rows are purged on login initiation.
 7. **Runtime integration:** Actual Entra/Google tenant registration, reverse-proxy callback behavior, cookie behavior in deployment, and multi-instance session-store behavior have not been exercised.
 
+### Final static-review hardening
+
+After the initial review was written, two small security corrections were applied:
+
+- The interactive token exchange now rejects every non-2xx response, including redirects. A 3xx response is not treated as a successful token response.
+- Non-test deployments with interactive login enabled must keep `OIDC_COOKIE_SECURE=true`; insecure cookies remain available only in test environments.
+- Focused regression tests were added for both conditions.
+
+These changes are included in the current branch head. They have not been executed locally or by CI and therefore remain subject to Luna's test run.
+
 ## 4. Validation status
 
 **ChatGPT did not execute tests, migrations, Ruff, mypy, or an application runtime.** Changes were made through the GitHub repository connector; no local checkout or test runtime was available. The test files are authored, not evidence of passing tests.
