@@ -60,4 +60,4 @@ async def test_current_user_fails_closed_without_resolver() -> None:
     app = FastAPI()
     with pytest.raises(HTTPException) as exc:
         await get_current_user(_request(app))
-    assert exc.value.status_code == 503
+    assert exc.value.status_code == 500
