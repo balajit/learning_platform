@@ -527,6 +527,8 @@ async def retry_learning_resource_processing(
         _raise_authorization_error(exc)
     except LookupError as exc:
         raise HTTPException(status_code=404, detail="Resource processing operation not found") from exc
+    except IdempotencyKeyValidationError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except IntegrityError as exc:
