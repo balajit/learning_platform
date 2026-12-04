@@ -40,6 +40,9 @@ async def test_resource_pipeline_extracts_and_attaches_only_verified_pdf_bytes(
     tmp_path, monkeypatch
 ):
     """Exercise real PyMuPDF extraction and real DB-backed Resource attachment."""
+    import builtins
+    import io
+
     import pymupdf
 
     from learning_platform.core.source_identity import document_id_for_path
@@ -228,6 +231,32 @@ async def test_resource_pipeline_extracts_and_attaches_only_verified_pdf_bytes(
 
         monkeypatch.setattr(pymupdf, "open", _recording_pymupdf_open)
 
+        # Also observe Python-level reads of PDF paths (for example the
+        # archive source digest), not just PyMuPDF opens. The one permitted
+        # read of the logical source is the initial receipt-verification copy.
+        python_pdf_read_paths = []
+        real_builtin_open = builtins.open
+        real_io_open = io.open
+
+        def _record_python_pdf_read(real_open):
+            def _open(file, *args, **kwargs):
+                mode = args[0] if args else kwargs.get("mode", "r")
+                if (
+                    isinstance(file, (str, Path))
+                    and str(file).lower().endswith(".pdf")
+                    and "r" in mode
+                    and not any(flag in mode for flag in ("w", "a", "x"))
+                ):
+                    python_pdf_read_paths.append(str(Path(file).resolve()))
+                return real_open(file, *args, **kwargs)
+
+            return _open
+
+        monkeypatch.setattr(
+            builtins, "open", _record_python_pdf_read(real_builtin_open)
+        )
+        monkeypatch.setattr(io, "open", _record_python_pdf_read(real_io_open))
+
         # deep_capture is a separate legacy/optional pipeline reader. Make
         # accidental invocation observable even if its caller catches errors.
         deep_capture_calls = []
@@ -307,6 +336,16 @@ async def test_resource_pipeline_extracts_and_attaches_only_verified_pdf_bytes(
         assert set(opened_pdf_paths) == {prescan_observation["execution_path"]}, (
             "A Resource PDF reader opened a path other than the verified execution copy: "
             f"{opened_pdf_paths!r}"
+        )
+        logical_path = str(logical_source.resolve())
+        execution_path = prescan_observation["execution_path"]
+        assert python_pdf_read_paths.count(logical_path) == 1, (
+            "The mutable logical PDF must be read exactly once for receipt verification, "
+            f"not by downstream readers: {python_pdf_read_paths!r}"
+        )
+        assert set(python_pdf_read_paths) <= {logical_path, execution_path}, (
+            "A Python-level PDF reader opened an unexpected source path: "
+            f"{python_pdf_read_paths!r}"
         )
         assert not deep_capture_calls, (
             "The Resource run_pipeline path unexpectedly invoked deep_capture_unit"
