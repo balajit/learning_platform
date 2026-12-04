@@ -203,3 +203,22 @@ def test_non_test_interactive_oidc_requires_encrypted_transaction_key() -> None:
 
     with pytest.raises(ValidationError, match="OIDC_REDIRECT_URI"):
         Settings(**kwargs)
+
+
+
+def test_non_test_interactive_oidc_rejects_insecure_session_cookies() -> None:
+    kwargs = _valid_non_test_kwargs()
+    kwargs.update(
+        {
+            "auth_interactive_enabled": True,
+            "oidc_issuer": "https://identity.example.test",
+            "oidc_client_id": "lp-web-client",
+            "oidc_discovery_url": "https://identity.example.test/.well-known/openid-configuration",
+            "oidc_redirect_uri": "https://lp.example.test/auth/callback",
+            "oidc_transaction_encryption_key": "MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA=",
+            "oidc_cookie_secure": False,
+        }
+    )
+
+    with pytest.raises(ValidationError, match="OIDC_COOKIE_SECURE"):
+        Settings(**kwargs)
