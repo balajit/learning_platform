@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 from uuid import uuid4
 
 import pytest
@@ -76,6 +78,13 @@ async def _seed_pipeline_evidence(session, resource, run, document_id, *, operat
     run.provenance_json = provenance
 
     source = f"synthetic://resource/{document_id}"
+    request_fingerprint = hashlib.sha256(
+        json.dumps(
+            {"operation": operation, "document_id": str(document_id)},
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode("utf-8")
+    ).hexdigest()
     process = DocumentProcessRow(
         id=process_id,
         document_id=document_id,
@@ -87,7 +96,7 @@ async def _seed_pipeline_evidence(session, resource, run, document_id, *, operat
         organization_id=resource.organization_id,
         resource_operation=operation,
         idempotency_key_sha256=("1" if operation == "initial_process" else "2") * 64,
-        request_fingerprint_sha256=("3" if operation == "initial_process" else "4") * 64,
+        request_fingerprint_sha256=request_fingerprint,
     )
     session.add(process)
 
