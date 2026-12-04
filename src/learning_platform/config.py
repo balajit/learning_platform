@@ -56,6 +56,7 @@ class Settings(BaseSettings):
     auth_provider: str = ""
     oidc_issuer: str = ""
     oidc_audience: str = ""
+    oidc_client_id: str = ""
     oidc_discovery_url: str = ""
     oidc_algorithms: str = "RS256"
     oidc_roles_claim: str = ""
@@ -109,8 +110,8 @@ class Settings(BaseSettings):
         if auth_provider not in {"", "oidc-jwt"}:
             errors.append("AUTH_PROVIDER must be empty or oidc-jwt")
         if auth_provider == "oidc-jwt":
-            if not self.oidc_issuer.strip() or not self.oidc_audience.strip() or not self.oidc_discovery_url.strip():
-                errors.append("OIDC_ISSUER, OIDC_AUDIENCE, and OIDC_DISCOVERY_URL are required when AUTH_PROVIDER=oidc-jwt")
+            if not self.oidc_issuer.strip() or not self.oidc_audience.strip() or not self.oidc_client_id.strip() or not self.oidc_discovery_url.strip():
+                errors.append("OIDC_ISSUER, OIDC_AUDIENCE, OIDC_CLIENT_ID, and OIDC_DISCOVERY_URL are required when AUTH_PROVIDER=oidc-jwt")
 
         provider = self.llm_provider.strip().lower()
         if provider == "openai" and not (
