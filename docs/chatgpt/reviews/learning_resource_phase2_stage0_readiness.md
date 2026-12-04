@@ -369,16 +369,13 @@ The next step is not broad implementation. It is to resolve and approve the cros
 
 ## 8. Delivery playbook trial — time record
 
-The playbook was authored during this B0 investigation. This initial trial did not have per-subtask timers running before work began, so active effort cannot be reconstructed reliably. The overall wall-clock interval is recorded from the conversation's start timestamp; future slices must record estimates and timestamps before work begins.
+The playbook is recorded at `docs/chatgpt/process/engineering_delivery_playbook.md`. This first B0 run did not have per-subtask timers running before work began, so active effort cannot be reconstructed reliably. The aggregate wall-clock interval is captured from the conversation's recorded start and closeout timestamps.
 
 | Work item | Start (local, UTC-05:00) | End (local, UTC-05:00) | Active effort | Elapsed | Measurement |
 |---|---|---|---:|---:|---|
-| B0-01 — Reopen prior Stage 0 and Phase 2 design evidence | 09:06:00 | Recorded at closeout | Not separately measured | See closeout | Retrospective |
-| B0-02 — Inspect current LP auth, Course/Resource, and publication source | 09:06:00 | Recorded at closeout | Not separately measured | See closeout | Retrospective |
-| B0-03 — Inspect host auth, Course model, provisioning, and mapping source | 09:06:00 | Recorded at closeout | Not separately measured | See closeout | Retrospective |
-| B0-04 — Reconcile findings and author durable evidence/playbook | 09:06:00 | Recorded at closeout | Not separately measured | See closeout | Retrospective |
+| B0-00 — Read-only certification, source investigation, reconciliation, and evidence/playbook authoring | 09:06:00 | 09:09:50 | Not separately measured | 3.83 min | Wall-clock timestamps; active effort unavailable |
 
-**Timing limitation:** The 09:06:00 start is the conversation's recorded local start time. Individual task boundaries were not timestamped during execution; the table intentionally does not invent per-task durations. The next work item must use the playbook template prospectively, including pre-work estimates and task-specific start/end records.
+The investigation contained four logical work items (prior evidence/design review; LP source inspection; host source inspection; findings and documentation), but their individual boundaries were not timestamped. **No per-task durations are claimed for those subtasks.** The next work item must use the playbook template prospectively, with a pre-work estimate and task-specific start/end records.
 
 ## 9. Playbook trial assessment
 
