@@ -1,9 +1,10 @@
 # B3 Resource Source Upload and Attachment — Validation Record
 
-**Status:** QUALIFICATION READY FOR INDEPENDENT REVIEW — authorized Ruff and test-contract corrections validated successfully; no qualification claim is made.
+**Status:** B3 IMPLEMENTATION AND REMEDIATION REVIEWED; QUALIFICATION NOT GRANTED. Luna-reported exact-head validation passed, and ChatGPT reviewed the final staging-cleanup diff. Race-level symlink/TOCTOU and Windows filesystem behavior remain OPEN/UNVERIFIED.
 **Repository:** `balajit/learning_platform` only  
 **Branch:** `feat/learning_resource_design`  
 **Implementation commit:** `8fef14a3eb2e68782447b8d3a94e60273dfb64aa`  
+**Latest remediation commit (pushed):** `b61e4807e91bb67fed8dde4cf65bbe6a43d74fa9`  
 **Owner approval:** 2026-12-04T12:26-05:00  
 **Migration:** `lp031`, parent `lp030`
 
@@ -282,7 +283,7 @@ PostgreSQL concurrency command exited `0`: `4 passed in 0.82s`, no warnings, usi
 
 ### 15. Outstanding storage and failure-path validation
 
-This section supersedes the earlier coverage-gap statement in §11 for the five requested areas. The narrowly authorized production correction is limited to cleanup-helper exception handling in `resource_upload_storage.py`; the new tests and documentation remain uncommitted.
+This section supersedes the earlier coverage-gap statement in §11 for the five requested areas. The narrowly authorized production correction is limited to cleanup-helper exception handling in `resource_upload_storage.py`. The final staging-cleanup correction and its regression test are included in pushed commit `b61e4807e91bb67fed8dde4cf65bbe6a43d74fa9`.
 
 #### 15.1 Staging-directory creation and destination-file write failures
 
@@ -334,6 +335,8 @@ Ruff across every changed Python file passed with exit code `0` and `All checks 
 ruff check src/learning_platform/api/resource_upload_storage.py tests/api/test_learning_resource_source_upload_api.py tests/unit/test_resource_upload_storage.py tests/unit/test_learning_resource_upload_cleanup.py
 ```
 
-The complete focused Resource suite was rerun after this staging-cleanup correction and exited `0`: `108 passed, 1 warning in 21.01s` using the repository's existing `tests/unit/test_learning_resource_authorized_reads.py` path (the alternate `test_resource_authorized_reads.py` filename in the task command does not exist). No migration or PostgreSQL-specific test was required by the unchanged persistence and transaction boundaries. No commit or push was performed.
+The complete focused Resource suite was rerun after this staging-cleanup correction and exited `0`: `108 passed, 1 warning in 21.01s` using the repository's existing `tests/unit/test_learning_resource_authorized_reads.py` path (the alternate `test_resource_authorized_reads.py` filename in the task command does not exist). No migration or PostgreSQL-specific test was required by the unchanged persistence and transaction boundaries.
 
-**REMEDIATION COMPLETE — READY FOR INDEPENDENT REVIEW.** The authorized cleanup defect is corrected and executable evidence passes. B3 is not qualified. Race-level symlink substitution/TOCTOU behavior and Windows filesystem, cleanup, path, and directory-fsync behavior remain explicitly OPEN/UNVERIFIED and are not resolved by this remediation.
+**Validation-run repository state:** The validation run itself made no commit or push. After validation and independent diff review, the correction was committed and pushed as `b61e4807e91bb67fed8dde4cf65bbe6a43d74fa9`, whose parent is `20945f1c4827f106dbfa2a11b63fec87048d3031`. The remote branch `feat/learning_resource_design` points to `b61e4807e91bb67fed8dde4cf65bbe6a43d74fa9`.
+
+**REMEDIATION COMPLETE — INDEPENDENT DIFF REVIEW PASSED.** The authorized cleanup defect is corrected and Luna-reported executable evidence passes. This closes the specific cleanup finding; it does not grant B3 qualification. Race-level symlink substitution/TOCTOU behavior and Windows filesystem, cleanup, path, and directory-fsync behavior remain explicitly OPEN/UNVERIFIED and are not resolved by this remediation.
