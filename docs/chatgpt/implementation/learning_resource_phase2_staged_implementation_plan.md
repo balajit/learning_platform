@@ -711,3 +711,17 @@ The B1 lifecycle contract is owner-approved for implementation. The owner author
 - Start: 2026-12-04T14:53:35Z.
 - Planned estimate: 90 minutes active engineering effort (initial estimate; revise if source investigation changes scope).
 - Actual active effort and elapsed wall-clock time must be recorded at closeout; do not infer active effort from elapsed time.
+
+
+### B2 design refinement — actual pagewise execution seam (2026-12-04)
+
+The active FilePoller does not call DocumentPersister. It invokes pipeline.document.runner.run_pipeline, which calls pipeline.document.structure.attach_book. That function currently combines canonical snapshot/artifact persistence with Book revision assembly and Book readiness publication. The implementation must therefore:
+
+1. Extract the shared canonical persistence portion of attach_book into a Book-neutral internal function.
+2. Keep attach_book as a behavior-preserving Book wrapper over that shared function.
+3. Add a Resource wrapper over the same canonical persistence function that skips BookRevision assembly, Book readiness assessment, agent enqueue, and Book publication.
+4. In the Resource wrapper, invoke the Resource publication coordinator in the same transaction as snapshot/artifact persistence.
+5. Route only explicitly Resource-typed ProcessingRuns to the Resource wrapper. Preserve all non-Resource calls through attach_book.
+6. Make FilePoller startup recovery recognize a Resource run already published with its exact ResourceRevision, completing the queue row without trying to restart the published run. Keep Book recovery unchanged.
+
+DocumentPersister remains outside the direct FilePoller execution path and should not be modified merely to make the pagewise Resource path work. It may only be changed if an identified Resource caller actually uses it.
