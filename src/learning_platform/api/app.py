@@ -22,6 +22,7 @@ from learning_platform.authentication.session_resolver import (
     SessionPrincipalResolver,
 )
 from learning_platform.authentication.session_store import (
+    AuthenticationSessionStore,
     SqlAlchemyAuthenticationSessionStore,
 )
 from learning_platform.config import Settings, get_settings
@@ -121,6 +122,7 @@ def create_app(
     settings: Settings | None = None,
     *,
     principal_resolver: PrincipalResolver | None = None,
+    authentication_session_store: AuthenticationSessionStore | None = None,
 ) -> FastAPI:
     """Create an LP app with an explicitly injected authentication resolver.
 
@@ -195,7 +197,9 @@ def create_app(
 
         if oidc_provider is None or oidc_config is None:
             raise ValueError("Interactive OIDC requires a configured OIDC provider")
-        store = SqlAlchemyAuthenticationSessionStore(get_session_factory(settings))
+        store = authentication_session_store or SqlAlchemyAuthenticationSessionStore(
+            get_session_factory(settings)
+        )
         session_resolver = SessionPrincipalResolver(
             store,
             idle_timeout_seconds=settings.oidc_session_idle_ttl_seconds,
