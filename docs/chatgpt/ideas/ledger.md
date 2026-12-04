@@ -729,3 +729,33 @@ Owner authorized Phase 1 implementation on `feat/learning_resource_design` with 
 - Book integration and all Book pipeline changes remain out of scope.
 
 Canonical design: `docs/chatgpt/designs/learning_resource_design.md`.
+
+
+---
+
+## 2026-12-04 — Owner authorization: organization-based authorization foundation (Increment A)
+
+**Decision owner:** Project owner  
+**Implementation branch:** `eat/learning_resource_design`
+
+### Owner decisions
+
+- Learning Platform owns canonical principals, organizations, memberships, groups, roles, permissions, and organization-scoped authorization.
+- External identity is identified by the trusted `(issuer, subject)` pair and mapped to an LP-generated canonical principal UUID.
+- Email is profile metadata only; identities are never merged by email.
+- A principal may belong to multiple organizations and groups within each organization.
+- Role assignments may be group-based or direct to an organization membership.
+- Effective permissions are additive union; deny rules are deferred.
+- Roles and permission keys are LP-defined. Organizations can configure groups and assign platform roles but cannot redefine permission catalogs in this increment.
+- Default groups are Admins and Instructors. No Student group, role, enrollment, or student-facing policy is included.
+- LearningResource is organization-owned and collaborative. Creator/uploader/processor/publisher identity is provenance, not exclusive ownership.
+- Course and LearningResource each belong to one organization; Course–Resource association must be same-organization.
+- Existing unscoped records remain unscoped and inaccessible to organization-scoped operations. No data backfill or ownership inference is authorized.
+- `lp_courses.owner_id` is retained and non-authoritative pending consumer audit.
+- `document.reprocess` is part of the permission catalog; the reprocessing lifecycle is Increment B.
+- Increment A implementation is authorized on `eat/learning_resource_design`, preserving the existing `feat/learning_resource_design` ancestry.
+- Increment B, production-data migration/backfill, merge, and deployment are not authorized by this decision.
+
+### Scope boundary
+
+Increment A implements identity mapping, organization/membership/group/role/permission persistence, trusted bootstrap, organization-scoped authorization, Course/Resource scope, same-org association integrity, fail-closed missing legacy ownership, and related documentation/tests. Resource-parented upload, document processing/reprocessing, canonical snapshot publication, and revision lifecycle remain Increment B.

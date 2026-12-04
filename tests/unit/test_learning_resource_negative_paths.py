@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from learning_platform.infrastructure.persistence.models import Base
 from learning_platform.infrastructure.persistence.models.course import CourseRow
 from learning_platform.infrastructure.persistence.models.document import CanonicalDocumentRow
+from learning_platform.infrastructure.persistence.models.organization import OrganizationRow, PrincipalRow
 from learning_platform.infrastructure.persistence.models.learning_resource import (
     CourseLearningResourceRow,
     ResourceRevisionRow,
@@ -52,6 +53,14 @@ async def _session_factory(tmp_path):
     async with engine.begin() as connection:
         await connection.run_sync(Base.metadata.create_all)
     return engine, async_sessionmaker(engine, expire_on_commit=False)
+
+
+async def _seed_scope(session):
+    principal = PrincipalRow(id=uuid4())
+    organization = OrganizationRow(id=uuid4(), slug=f"org-{uuid4().hex[:8]}", name="Test Org")
+    session.add_all([principal, organization])
+    await session.flush()
+    return organization.id, principal.id
 
 
 async def _seed_document(session, owner_sub="owner1"):
@@ -101,15 +110,16 @@ async def _seed_published_graph(session, owner_sub="owner1"):
 async def test_duplicate_document_attach_rejected(tmp_path):
     engine, factory = await _session_factory(tmp_path)
     async with factory() as session:
+        organization_id, principal_id = await _seed_scope(session)
         repository = LearningResourceRepository(session)
         document_id = await _seed_document(session)
-        first = await repository.create(owner_sub="owner1", title="First")
-        await repository.attach_document(first.id, "owner1", document_id)
+        first = await repository.create(organization_id=organization_id, created_by_principal_id=principal_id, actor_sub="owner1", title="First")
+        await repository.attach_document(first.id, organization_id, document_id)
         await session.commit()
-        second = await repository.create(owner_sub="owner1", title="Second")
+        second = await repository.create(organization_id=organization_id, created_by_principal_id=principal_id, actor_sub="owner1", title="Second")
         await session.commit()
         with pytest.raises(IntegrityError):
-            await repository.attach_document(second.id, "owner1", document_id)
+            await repository.attach_document(second.id, organization_id, document_id)
         await session.rollback()
     await engine.dispose()
 
@@ -118,11 +128,12 @@ async def test_duplicate_document_attach_rejected(tmp_path):
 async def test_cross_owner_document_attach_rejected(tmp_path):
     engine, factory = await _session_factory(tmp_path)
     async with factory() as session:
+        organization_id, principal_id = await _seed_scope(session)
         repository = LearningResourceRepository(session)
         foreign_id = await _seed_document(session, owner_sub="owner2")
-        resource = await repository.create(owner_sub="owner1", title="Mine")
+        resource = await repository.create(organization_id=organization_id, created_by_principal_id=principal_id, actor_sub="owner1", title="Mine")
         with pytest.raises(ValueError, match="different owner"):
-            await repository.attach_document(resource.id, "owner1", foreign_id)
+            await repository.attach_document(resource.id, organization_id, foreign_id)
         await session.rollback()
     await engine.dispose()
 
@@ -132,11 +143,12 @@ async def test_null_owner_document_attach_rejected(tmp_path):
     """Legacy documents without owner_sub can never satisfy the owner-matching FK."""
     engine, factory = await _session_factory(tmp_path)
     async with factory() as session:
+        organization_id, principal_id = await _seed_scope(session)
         repository = LearningResourceRepository(session)
         legacy_id = await _seed_document(session, owner_sub=None)
-        resource = await repository.create(owner_sub="owner1", title="Mine")
+        resource = await repository.create(organization_id=organization_id, created_by_principal_id=principal_id, actor_sub="owner1", title="Mine")
         with pytest.raises(ValueError, match="missing or has a different owner"):
-            await repository.attach_document(resource.id, "owner1", legacy_id)
+            await repository.attach_document(resource.id, organization_id, legacy_id)
         await session.rollback()
     await engine.dispose()
 
@@ -146,13 +158,14 @@ async def test_reattach_different_document_rejected(tmp_path):
     """v1 immutability: an attached resource cannot be re-pointed at another document."""
     engine, factory = await _session_factory(tmp_path)
     async with factory() as session:
+        organization_id, principal_id = await _seed_scope(session)
         repository = LearningResourceRepository(session)
         first_id = await _seed_document(session)
         second_id = await _seed_document(session)
-        resource = await repository.create(owner_sub="owner1", title="Mine")
-        await repository.attach_document(resource.id, "owner1", first_id)
+        resource = await repository.create(organization_id=organization_id, created_by_principal_id=principal_id, actor_sub="owner1", title="Mine")
+        await repository.attach_document(resource.id, organization_id, first_id)
         with pytest.raises(ValueError, match="cannot replace"):
-            await repository.attach_document(resource.id, "owner1", second_id)
+            await repository.attach_document(resource.id, organization_id, second_id)
         await session.rollback()
     await engine.dispose()
 
@@ -162,10 +175,11 @@ async def test_mismatched_revision_row_rejected_by_fk(tmp_path):
     """Raw revision rows pinning another document's snapshot die at the composite FK."""
     engine, factory = await _session_factory(tmp_path)
     async with factory() as session:
+        organization_id, principal_id = await _seed_scope(session)
         repository = LearningResourceRepository(session)
         document_id = await _seed_document(session)
-        resource = await repository.create(owner_sub="owner1", title="Mine")
-        await repository.attach_document(resource.id, "owner1", document_id)
+        resource = await repository.create(organization_id=organization_id, created_by_principal_id=principal_id, actor_sub="owner1", title="Mine")
+        await repository.attach_document(resource.id, organization_id, document_id)
         session.add(
             ResourceRevisionRow(
                 id=uuid4(), resource_id=resource.id, revision_number=1,
@@ -186,11 +200,12 @@ async def test_cross_document_revision_binding_rejected_by_fk(tmp_path):
     and run A paired with document B's snapshot."""
     engine, factory = await _session_factory(tmp_path)
     async with factory() as session:
+        organization_id, principal_id = await _seed_scope(session)
         repository = LearningResourceRepository(session)
         doc_a, run_a, snap_a = await _seed_published_graph(session, "owner1")
         doc_b, run_b, snap_b = await _seed_published_graph(session, "owner1")
-        resource = await repository.create(owner_sub="owner1", title="Mine")
-        await repository.attach_document(resource.id, "owner1", doc_a)
+        resource = await repository.create(organization_id=organization_id, created_by_principal_id=principal_id, actor_sub="owner1", title="Mine")
+        await repository.attach_document(resource.id, organization_id, doc_a)
         # Capture the plain id: ORM attribute access after rollback would
         # trigger implicit IO, which async sessions forbid.
         resource_id = resource.id
@@ -237,17 +252,20 @@ async def test_cross_document_revision_binding_rejected_by_fk(tmp_path):
 async def test_duplicate_association_rejected(tmp_path):
     engine, factory = await _session_factory(tmp_path)
     async with factory() as session:
+        organization_id, principal_id = await _seed_scope(session)
         associations = CourseLearningResourceRepository(session)
-        course = CourseRow(id=uuid4(), title="Mechanics", description="")
+        course = CourseRow(id=uuid4(), title="Mechanics", description="", organization_id=organization_id)
         session.add(course)
         resources = LearningResourceRepository(session)
         resource = await resources.create(owner_sub="owner1", title="Physics")
         await associations.add(
-            course.id, resource.id, SourceRole.PRIMARY_TEXTBOOK, 0, None, "owner1"
+            course.id, resource.id, organization_id, SourceRole.PRIMARY_TEXTBOOK,
+            0, None, "owner1", principal_id
         )
         with pytest.raises(ValueError, match="already associated"):
             await associations.add(
-                course.id, resource.id, SourceRole.OTHER, 1, None, "owner1"
+                course.id, resource.id, organization_id, SourceRole.OTHER,
+                1, None, "owner1", principal_id
             )
         await session.rollback()
     await engine.dispose()
@@ -257,11 +275,13 @@ async def test_duplicate_association_rejected(tmp_path):
 async def test_ghost_course_association_rejected_by_fk(tmp_path):
     engine, factory = await _session_factory(tmp_path)
     async with factory() as session:
+        organization_id, principal_id = await _seed_scope(session)
         resources = LearningResourceRepository(session)
         resource = await resources.create(owner_sub="owner1", title="Physics")
         session.add(
             CourseLearningResourceRow(
                 course_id=uuid4(), learning_resource_id=resource.id,
+                organization_id=organization_id,
                 source_role=SourceRole.OTHER.value, created_by_sub="owner1",
             )
         )
@@ -275,10 +295,11 @@ async def test_ghost_course_association_rejected_by_fk(tmp_path):
 async def test_record_published_snapshot_success_and_idempotent(tmp_path):
     engine, factory = await _session_factory(tmp_path)
     async with factory() as session:
+        organization_id, principal_id = await _seed_scope(session)
         service = LearningResourceService(session)
         document_id, run_id, snapshot_id = await _seed_published_graph(session)
-        resource = await service.create_resource(owner_sub="owner1", title="Physics")
-        await service.attach_document(resource.id, "owner1", document_id)
+        resource = await service.create_resource(organization_id=organization_id, principal_id=principal_id, actor_sub="owner1", title="Physics")
+        await service.attach_document(resource.id, organization_id, document_id)
         first = await service.record_published_snapshot(
             resource.id, document_id, run_id, snapshot_id, "owner1"
         )
@@ -296,10 +317,11 @@ async def test_record_published_snapshot_success_and_idempotent(tmp_path):
 async def test_record_published_snapshot_mismatch_rejected(tmp_path):
     engine, factory = await _session_factory(tmp_path)
     async with factory() as session:
+        organization_id, principal_id = await _seed_scope(session)
         service = LearningResourceService(session)
         document_id, run_id, _snapshot_id = await _seed_published_graph(session)
-        resource = await service.create_resource(owner_sub="owner1", title="Physics")
-        await service.attach_document(resource.id, "owner1", document_id)
+        resource = await service.create_resource(organization_id=organization_id, principal_id=principal_id, actor_sub="owner1", title="Physics")
+        await service.attach_document(resource.id, organization_id, document_id)
         with pytest.raises(ValueError, match="does not select"):
             await service.record_published_snapshot(
                 resource.id, document_id, run_id, uuid4(), "owner1"
@@ -313,10 +335,11 @@ async def test_metadata_update_creates_no_revision(tmp_path):
     """Metadata edits change the resource row only; revision history stays empty."""
     engine, factory = await _session_factory(tmp_path)
     async with factory() as session:
+        organization_id, principal_id = await _seed_scope(session)
         repository = LearningResourceRepository(session)
         document_id = await _seed_document(session)
-        resource = await repository.create(owner_sub="owner1", title="Physics")
-        await repository.attach_document(resource.id, "owner1", document_id)
+        resource = await repository.create(organization_id=organization_id, created_by_principal_id=principal_id, actor_sub="owner1", title="Physics")
+        await repository.attach_document(resource.id, organization_id, document_id)
         await repository.update_metadata(
             resource.id, "owner1", ResourceMetadataPatch(subject="Physics")
         )

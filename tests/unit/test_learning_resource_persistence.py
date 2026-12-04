@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from learning_platform.infrastructure.persistence.models import Base
 from learning_platform.infrastructure.persistence.models.course import CourseRow
+from learning_platform.infrastructure.persistence.models.organization import OrganizationRow, PrincipalRow
 from learning_platform.infrastructure.persistence.models.learning_resource import (
     CourseLearningResourceRow,
 )
@@ -27,11 +28,13 @@ async def test_resource_metadata_and_course_association_are_separate() -> None:
         repository = LearningResourceRepository(session)
         resource = await repository.create(owner_sub="owner", title="Physics", tags=["Math"])
         await repository.update_metadata(
-            resource.id, "owner", ResourceMetadataPatch(subject="Physics")
+            resource.id, organization.id, ResourceMetadataPatch(subject="Physics")
         )
         association = CourseLearningResourceRow(
             course_id=course.id, learning_resource_id=resource.id,
+            organization_id=organization.id,
             source_role=SourceRole.PRIMARY_TEXTBOOK.value, created_by_sub="owner",
+            created_by_principal_id=principal.id,
         )
         session.add(association)
         await session.flush()

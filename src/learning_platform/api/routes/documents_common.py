@@ -128,10 +128,7 @@ def user_subject(user: dict[str, Any]) -> str:
     sub = user.get("sub")
     if isinstance(sub, str) and sub:
         return sub
-    user_id = user.get("id")
-    if user_id is None:
-        raise HTTPException(status_code=401, detail="Invalid user identity")
-    return str(user_id)
+    raise HTTPException(status_code=401, detail="Invalid user identity")
 
 
 def owner_marker_path(upload_dir: Path) -> Path:
@@ -188,7 +185,7 @@ def authorize_upload_owner(upload_dir: Path, user: dict[str, Any]) -> None:
     """Authorize access to a pre-processed upload directory."""
     owner_sub = read_upload_owner_sub(upload_dir)
     if owner_sub is None:
-        return
+        raise HTTPException(status_code=403, detail="Legacy upload has no verifiable owner")
     if owner_sub != user_subject(user):
         raise HTTPException(status_code=403, detail="Forbidden")
 
@@ -207,9 +204,9 @@ async def authorize_persisted_document_owner(
     else:
         row = None
     if row is None:
-        return
+        raise HTTPException(status_code=403, detail="Legacy document has no verifiable owner")
     owner_sub = getattr(row, "owner_sub", None)
     if not isinstance(owner_sub, str) or not owner_sub:
-        return
+        raise HTTPException(status_code=403, detail="Legacy document has no verifiable owner")
     if owner_sub != user_subject(user):
         raise HTTPException(status_code=403, detail="Forbidden")

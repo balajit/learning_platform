@@ -64,6 +64,21 @@ from learning_platform.infrastructure.persistence.models.learning_resource impor
     ResourceRevisionRow,
 )
 from learning_platform.infrastructure.persistence.models.learning_unit import LearningUnitRow
+
+from learning_platform.infrastructure.persistence.models.organization import (
+    AuthorizationPermissionRow,
+    AuthorizationRoleRow,
+    ExternalIdentityRow,
+    GroupRoleAssignmentRow,
+    MemberRoleAssignmentRow,
+    OrganizationGroupMembershipRow,
+    OrganizationGroupRow,
+    OrganizationMembershipRow,
+    OrganizationRow,
+    PrincipalRow,
+    RolePermissionRow,
+)
+
 from learning_platform.infrastructure.persistence.models.pipeline_log import PipelineLogRow
 from learning_platform.infrastructure.persistence.models.processing_run import (
     CanonicalSourceSnapshotRow,
@@ -89,6 +104,17 @@ from learning_platform.infrastructure.persistence.models.sequence import (
 )
 
 __all__ = [
+    "AuthorizationPermissionRow",
+    "AuthorizationRoleRow",
+    "ExternalIdentityRow",
+    "GroupRoleAssignmentRow",
+    "MemberRoleAssignmentRow",
+    "OrganizationGroupMembershipRow",
+    "OrganizationGroupRow",
+    "OrganizationMembershipRow",
+    "OrganizationRow",
+    "PrincipalRow",
+    "RolePermissionRow",
     "AgentFlashcardRow",
     "AgentLessonCompletionRow",
     "AgentLessonProgressRow",

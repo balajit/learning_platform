@@ -5,16 +5,8 @@ import uuid
 from datetime import datetime
 
 from sqlalchemy import (
-    CheckConstraint,
-    DateTime,
-    ForeignKeyConstraint,
-    Index,
-    Integer,
-    String,
-    Text,
-    UniqueConstraint,
-    func,
-    text,
+    CheckConstraint, DateTime, ForeignKey, ForeignKeyConstraint, Index, Integer,
+    String, Text, UniqueConstraint, func, text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -30,13 +22,22 @@ class LearningResourceRow(Base):
         ),
         UniqueConstraint("document_id", name="uq_lp_learning_resource_document"),
         UniqueConstraint("id", "document_id", name="uq_lp_learning_resource_id_document"),
+        UniqueConstraint("id", "organization_id", name="uq_lp_learning_resource_id_organization"),
         CheckConstraint("length(trim(title)) > 0", name="ck_lp_learning_resource_title_nonempty"),
         Index("ix_lp_learning_resource_owner_updated", "owner_sub", "updated_at"),
         Index("ix_lp_learning_resource_subject", "subject"),
+        Index("ix_lp_learning_resource_organization_updated", "organization_id", "updated_at"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    # Retained for legacy document-link compatibility/provenance only. Never an auth key.
     owner_sub: Mapped[str] = mapped_column(String(255), nullable=False)
+    organization_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("lp_organization.id", ondelete="RESTRICT"), nullable=True
+    )
+    created_by_principal_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("lp_principal.id", ondelete="SET NULL"), nullable=True
+    )
     document_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
     title: Mapped[str] = mapped_column(String(512), nullable=False)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -99,6 +100,9 @@ class ResourceRevisionRow(Base):
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
     created_by_sub: Mapped[str] = mapped_column(String(255), nullable=False)
+    created_by_principal_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("lp_principal.id", ondelete="SET NULL"), nullable=True
+    )
 
 
 class CourseLearningResourceRow(Base):
@@ -112,29 +116,45 @@ class CourseLearningResourceRow(Base):
             ["learning_resource_id"], ["lp_learning_resource.id"],
             name="fk_lp_course_learning_resource_resource", ondelete="RESTRICT",
         ),
+        ForeignKeyConstraint(
+            ["course_id", "organization_id"], ["lp_courses.id", "lp_courses.organization_id"],
+            name="fk_lp_course_resource_course_org", ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["learning_resource_id", "organization_id"],
+            ["lp_learning_resource.id", "lp_learning_resource.organization_id"],
+            name="fk_lp_course_resource_resource_org", ondelete="RESTRICT",
+        ),
         CheckConstraint(
             "source_role IN ('PRIMARY_TEXTBOOK','REFERENCE_MATERIAL','INSTRUCTOR_NOTES',"
             "'COURSE_SYLLABUS','LECTURE_MATERIAL','STUDY_GUIDE',"
             "'ASSESSMENT_EXAMINATION','SUPPLEMENTAL_READING','OTHER')",
             name="ck_lp_course_learning_resource_role",
         ),
-        CheckConstraint(
-            "position IS NULL OR position >= 0", name="ck_lp_course_learning_resource_position"
-        ),
+        CheckConstraint("position IS NULL OR position >= 0", name="ck_lp_course_learning_resource_position"),
         Index("ix_lp_course_learning_resource_resource", "learning_resource_id"),
         Index("ix_lp_course_learning_resource_course_position", "course_id", "position"),
+        Index("ix_lp_course_learning_resource_organization", "organization_id"),
     )
 
     course_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
     learning_resource_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    # Nullable only for pre-lp019 rows; new writes must always set this value.
+    organization_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
     source_role: Mapped[str] = mapped_column(String(32), nullable=False)
     position: Mapped[int | None] = mapped_column(Integer, nullable=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_by_sub: Mapped[str] = mapped_column(String(255), nullable=False)
+    created_by_principal_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("lp_principal.id", ondelete="SET NULL"), nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
     updated_by_sub: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    updated_by_principal_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("lp_principal.id", ondelete="SET NULL"), nullable=True
+    )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
     )

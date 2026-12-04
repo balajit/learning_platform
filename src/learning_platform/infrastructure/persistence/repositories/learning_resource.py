@@ -1,4 +1,4 @@
-"""Persistence repositories for Learning Resource lifecycle and provenance."""
+"""Organization-scoped Learning Resource persistence and revision provenance."""
 from __future__ import annotations
 
 from uuid import UUID, uuid4
@@ -8,14 +8,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from learning_platform.infrastructure.persistence.models.document import CanonicalDocumentRow
 from learning_platform.infrastructure.persistence.models.learning_resource import (
-    LearningResourceRow,
-    ResourceRevisionRow,
+    LearningResourceRow, ResourceRevisionRow,
 )
 from learning_platform.infrastructure.persistence.models.processing_run import (
-    CanonicalSourceSnapshotRow,
-    DocumentCurrentRunRow,
-    DocumentProcessingRunArtifactRow,
-    DocumentProcessingRunRow,
+    CanonicalSourceSnapshotRow, DocumentCurrentRunRow,
+    DocumentProcessingRunArtifactRow, DocumentProcessingRunRow,
 )
 from learning_platform.infrastructure.persistence.repositories.base import BaseRepository
 from learning_platform.models.learning_resource import ResourceMetadataPatch
@@ -28,24 +25,27 @@ class LearningResourceRepository(BaseRepository[LearningResourceRow]):
         super().__init__(session)
 
     async def create(
-        self, *, owner_sub: str, title: str, description: str | None = None,
+        self, *, organization_id: UUID, created_by_principal_id: UUID,
+        actor_sub: str, title: str, description: str | None = None,
         subject: str | None = None, intended_level: str | None = None,
         tags: list[str] | None = None, owner_notes: str | None = None,
     ) -> LearningResourceRow:
         row = LearningResourceRow(
-            id=uuid4(), owner_sub=owner_sub, title=title.strip(),
-            description=description, subject=subject, intended_level=intended_level,
-            tags=tags or [], owner_notes=owner_notes,
+            id=uuid4(), organization_id=organization_id,
+            created_by_principal_id=created_by_principal_id, owner_sub=actor_sub,
+            title=title.strip(), description=description, subject=subject,
+            intended_level=intended_level, tags=tags or [], owner_notes=owner_notes,
         )
         self._session.add(row)
         await self._session.flush()
         return row
 
-    async def find_by_id_for_owner(
-        self, resource_id: UUID, owner_sub: str
+    async def find_by_id_for_organization(
+        self, resource_id: UUID, organization_id: UUID
     ) -> LearningResourceRow | None:
         result = await self._session.execute(select(LearningResourceRow).where(
-            LearningResourceRow.id == resource_id, LearningResourceRow.owner_sub == owner_sub
+            LearningResourceRow.id == resource_id,
+            LearningResourceRow.organization_id == organization_id,
         ))
         return result.scalar_one_or_none()
 
@@ -55,29 +55,28 @@ class LearningResourceRepository(BaseRepository[LearningResourceRow]):
         ))
         return result.scalar_one_or_none()
 
-    async def list_for_owner(
-        self, owner_sub: str, *, subject: str | None = None,
+    async def list_for_organization(
+        self, organization_id: UUID, *, subject: str | None = None,
         search: str | None = None, limit: int = 50, offset: int = 0,
     ) -> list[LearningResourceRow]:
         if not 1 <= limit <= 100 or offset < 0:
             raise ValueError("limit must be 1..100 and offset must be non-negative")
         statement = select(LearningResourceRow).where(
-            LearningResourceRow.owner_sub == owner_sub
+            LearningResourceRow.organization_id == organization_id
         )
         if subject is not None:
             statement = statement.where(LearningResourceRow.subject == subject)
         if search:
             statement = statement.where(LearningResourceRow.title.ilike(f"%{search.strip()}%"))
         result = await self._session.execute(
-            statement.order_by(LearningResourceRow.updated_at.desc())
-            .limit(limit).offset(offset)
+            statement.order_by(LearningResourceRow.updated_at.desc()).limit(limit).offset(offset)
         )
         return list(result.scalars().all())
 
     async def update_metadata(
-        self, resource_id: UUID, owner_sub: str, patch: ResourceMetadataPatch
+        self, resource_id: UUID, organization_id: UUID, patch: ResourceMetadataPatch
     ) -> LearningResourceRow:
-        row = await self.find_by_id_for_owner(resource_id, owner_sub)
+        row = await self.find_by_id_for_organization(resource_id, organization_id)
         if row is None:
             raise LookupError("Learning Resource not found")
         for key, value in patch.model_dump(exclude_unset=True).items():
@@ -86,10 +85,11 @@ class LearningResourceRepository(BaseRepository[LearningResourceRow]):
         return row
 
     async def attach_document(
-        self, resource_id: UUID, owner_sub: str, document_id: UUID
+        self, resource_id: UUID, organization_id: UUID, document_id: UUID
     ) -> LearningResourceRow:
         result = await self._session.execute(select(LearningResourceRow).where(
-            LearningResourceRow.id == resource_id, LearningResourceRow.owner_sub == owner_sub
+            LearningResourceRow.id == resource_id,
+            LearningResourceRow.organization_id == organization_id,
         ).with_for_update())
         row = result.scalar_one_or_none()
         if row is None:
@@ -97,8 +97,10 @@ class LearningResourceRepository(BaseRepository[LearningResourceRow]):
         if row.document_id not in (None, document_id):
             raise ValueError("A Learning Resource cannot replace its attached document in v1")
         document = await self._session.get(CanonicalDocumentRow, document_id)
-        if document is None or document.owner_sub != owner_sub:
-            raise ValueError("Canonical document is missing or has a different owner")
+        # Document-to-Resource lifecycle ownership remains a legacy compatibility
+        # invariant until Increment B introduces Resource-parented source records.
+        if document is None or document.owner_sub != row.owner_sub:
+            raise ValueError("Canonical document is missing or has a different legacy owner")
         row.document_id = document_id
         await self._session.flush()
         return row
@@ -127,6 +129,7 @@ class LearningResourceRepository(BaseRepository[LearningResourceRow]):
     async def create_revision_for_snapshot(
         self, resource_id: UUID, document_id: UUID, processing_run_id: UUID,
         snapshot_id: UUID, created_by_sub: str,
+        created_by_principal_id: UUID | None = None,
     ) -> ResourceRevisionRow:
         resource = await self.lock_for_revision(resource_id)
         if resource.document_id != document_id:
@@ -160,6 +163,7 @@ class LearningResourceRepository(BaseRepository[LearningResourceRow]):
             id=uuid4(), resource_id=resource_id, revision_number=(number or 0) + 1,
             document_id=document_id, processing_run_id=processing_run_id,
             canonical_source_snapshot_id=snapshot_id, created_by_sub=created_by_sub,
+            created_by_principal_id=created_by_principal_id,
         )
         self._session.add(row)
         await self._session.flush()

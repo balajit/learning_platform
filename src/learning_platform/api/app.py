@@ -254,6 +254,11 @@ def create_app(
         prefix="/api/courses",
         tags=["courses"],
     )
+    app.include_router(
+        organizations.router,
+        prefix="/api/organizations",
+        tags=["organizations"],
+    )
 
     return app
 
