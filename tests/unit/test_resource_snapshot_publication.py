@@ -196,7 +196,9 @@ async def test_pending_resource_queue_row_reconciles_after_publication(session_f
             run_sequence=1,
         )
         process_id = uuid4()
-        run.provenance_json["document_process_id"] = str(process_id)
+        run_provenance = dict(run.provenance_json)
+        run_provenance["document_process_id"] = str(process_id)
+        run.provenance_json = run_provenance
         process = DocumentProcessRow(
             id=process_id,
             document_id=document_id,
