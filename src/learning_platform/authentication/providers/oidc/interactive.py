@@ -88,6 +88,7 @@ class InteractiveOIDCService:
             hashlib.sha256(verifier.encode("ascii")).digest()
         ).rstrip(b"=").decode("ascii")
         now = datetime.now(UTC)
+        await self._store.purge_expired_login_states(now)
         await self._store.create_login_state(
             hashlib.sha256(state.encode("ascii")).hexdigest(),
             now + timedelta(seconds=self._config.login_state_ttl_seconds),
@@ -234,6 +235,14 @@ class InteractiveOIDCService:
     @staticmethod
     def _validate_return_to(value: str) -> str:
         parsed = urlparse(value)
-        if parsed.scheme or parsed.netloc or not value.startswith("/") or value.startswith("//"):
+        if (
+            parsed.scheme
+            or parsed.netloc
+            or not value.startswith("/")
+            or value.startswith("//")
+            or "\\r" in value
+            or "\\n" in value
+            or "\\\\" in value
+        ):
             raise InvalidCredentialsError("Post-login destination must be a local path")
         return value
