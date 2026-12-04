@@ -87,7 +87,14 @@ async def upload_api(tmp_path):
             description="Upload API test role",
         )
         session.add_all([organization, principal, collaborator, role])
-        permissions = {"document.upload", "learning_resource.update"}
+        permissions = {
+            "document.upload",
+            "learning_resource.update",
+            "document.process",
+            "document.reprocess",
+            "learning_resource.publish",
+            "learning_resource.view",
+        }
         session.add_all(
             [PermissionRow(key=key, description=key) for key in permissions]
         )
@@ -613,3 +620,141 @@ async def test_legacy_attachment_without_receipt_is_not_rewritten_or_backfilled(
         assert resource is not None
         assert resource.document_id == legacy_document_id
         assert receipt is None
+
+
+@pytest.mark.asyncio
+async def test_resource_processing_api_replay_status_and_explicit_retry_contract(upload_api):
+    client = upload_api["client"]
+    organization_id = upload_api["organization_id"]
+    resource_id = upload_api["resource_id"]
+
+    uploaded = await _upload(
+        client,
+        organization_id,
+        resource_id,
+        key="processing-api-source",
+        content=b"%PDF-1.7\\nresource processing api",
+    )
+    assert uploaded.status_code == 201, uploaded.text
+    document_id = uploaded.json()["document_id"]
+
+    accepted = await client.post(
+        f"/organizations/{organization_id}/{resource_id}/process",
+        headers={"Idempotency-Key": "processing-api-request"},
+    )
+    replay = await client.post(
+        f"/organizations/{organization_id}/{resource_id}/process",
+        headers={"Idempotency-Key": "processing-api-request"},
+    )
+    assert accepted.status_code == 202, accepted.text
+    assert replay.status_code == 202, replay.text
+    assert replay.json() == accepted.json()
+    assert accepted.json()["document_id"] == document_id
+
+    conflicting_operation = await client.post(
+        f"/organizations/{organization_id}/{resource_id}/reprocess",
+        headers={"Idempotency-Key": "processing-api-request"},
+    )
+    assert conflicting_operation.status_code == 409
+
+    process_id = accepted.json()["process_id"]
+    status_response = await client.get(
+        f"/organizations/{organization_id}/{resource_id}/processing/{process_id}"
+    )
+    assert status_response.status_code == 200, status_response.text
+    status_payload = status_response.json()
+    assert status_payload["queue_status"] == "pending"
+    assert status_payload["run_status"] == "queued"
+    assert status_payload["operation"] == "initial_process"
+    assert status_payload["retryable"] is False
+    assert "error_message" not in status_payload
+
+    # Model a terminal worker failure; retry must create a distinct queue/run
+    # pair while retaining the original canonical document and parent lineage.
+    async with upload_api["factory"]() as session:
+        process = await session.get(DocumentProcessRow, process_id)
+        assert process is not None
+        run = await session.get(DocumentProcessingRunRow, process.processing_run_id)
+        assert run is not None
+        process.status = "failed"
+        run.status = "failed"
+        await session.commit()
+
+    retry = await client.post(
+        f"/organizations/{organization_id}/{resource_id}/processing/{process_id}/retry",
+        headers={"Idempotency-Key": "processing-api-retry"},
+    )
+    retry_replay = await client.post(
+        f"/organizations/{organization_id}/{resource_id}/processing/{process_id}/retry",
+        headers={"Idempotency-Key": "processing-api-retry"},
+    )
+    assert retry.status_code == 202, retry.text
+    assert retry_replay.status_code == 202, retry_replay.text
+    assert retry_replay.json() == retry.json()
+    assert retry.json()["process_id"] != process_id
+    assert retry.json()["processing_run_id"] != accepted.json()["processing_run_id"]
+    assert retry.json()["document_id"] == document_id
+
+    retry_status = await client.get(
+        f"/organizations/{organization_id}/{resource_id}/processing/{retry.json()['process_id']}"
+    )
+    assert retry_status.status_code == 200, retry_status.text
+    assert retry_status.json()["queue_status"] == "pending"
+    assert retry_status.json()["run_status"] == "queued"
+
+    async with upload_api["factory"]() as session:
+        original = await session.get(DocumentProcessRow, process_id)
+        retried = await session.get(DocumentProcessRow, retry.json()["process_id"])
+        retried_run = await session.get(
+            DocumentProcessingRunRow, retry.json()["processing_run_id"]
+        )
+        assert original is not None and retried is not None and retried_run is not None
+        assert original.status == "failed"
+        assert retried.original_process_id == original.id
+        assert retried.root_process_id == original.id
+        assert retried.document_id == original.document_id
+        assert retried.resource_id == original.resource_id
+        assert retried_run.document_id == original.document_id
+        assert retried_run.provenance_json["document_process_id"] == str(retried.id)
+        assert retried_run.provenance_json["retry_of_process_id"] == str(original.id)
+        assert retried_run.provenance_json["initiating_principal_id"] == str(
+            upload_api["principal_id"]
+        )
+
+
+@pytest.mark.asyncio
+async def test_resource_processing_replay_and_status_recheck_current_permissions(upload_api):
+    client = upload_api["client"]
+    organization_id = upload_api["organization_id"]
+    resource_id = upload_api["resource_id"]
+    uploaded = await _upload(
+        client,
+        organization_id,
+        resource_id,
+        key="processing-permission-source",
+        content=b"%PDF-1.7\\npermission check",
+    )
+    assert uploaded.status_code == 201, uploaded.text
+    accepted = await client.post(
+        f"/organizations/{organization_id}/{resource_id}/process",
+        headers={"Idempotency-Key": "processing-permission-request"},
+    )
+    assert accepted.status_code == 202, accepted.text
+
+    async with upload_api["factory"]() as session:
+        assignment = await session.get(
+            MemberRoleAssignmentRow, upload_api["assignment_id"]
+        )
+        assert assignment is not None
+        assignment.status = "revoked"
+        await session.commit()
+
+    replay = await client.post(
+        f"/organizations/{organization_id}/{resource_id}/process",
+        headers={"Idempotency-Key": "processing-permission-request"},
+    )
+    status_response = await client.get(
+        f"/organizations/{organization_id}/{resource_id}/processing/{accepted.json()['process_id']}"
+    )
+    assert replay.status_code == 403
+    assert status_response.status_code == 403
