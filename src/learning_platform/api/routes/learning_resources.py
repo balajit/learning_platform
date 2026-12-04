@@ -381,7 +381,7 @@ async def _enqueue_resource_operation(
     operation: str,
     session: AsyncSession,
     principal: AuthenticatedPrincipal,
-    idempotency_key: str,
+    idempotency_key: str | None,
 ) -> ResourceProcessingAcceptedResponse:
     try:
         row = await LearningResourceProcessingService(session).enqueue_resource_processing(
@@ -430,7 +430,7 @@ async def process_learning_resource(
     resource_id: UUID,
     session: AsyncSession = Depends(get_session),
     principal: AuthenticatedPrincipal = Depends(resolve_current_principal),
-    idempotency_key: str = Header(..., alias="Idempotency-Key"),
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
 ) -> ResourceProcessingAcceptedResponse:
     return await _enqueue_resource_operation(
         organization_id, resource_id, "initial_process", session, principal, idempotency_key
