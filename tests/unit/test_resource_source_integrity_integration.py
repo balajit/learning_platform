@@ -271,6 +271,18 @@ async def test_resource_pipeline_extracts_and_attaches_only_verified_pdf_bytes(
             deep_capture, "deep_capture_unit", _unexpected_deep_capture
         )
 
+        deep_capture_batch_calls = []
+
+        def _unexpected_deep_capture_batch(*args, **kwargs):
+            deep_capture_batch_calls.append((args, kwargs))
+            raise AssertionError(
+                "Resource run_pipeline must not invoke deep_capture._run_batch"
+            )
+
+        monkeypatch.setattr(
+            deep_capture, "_run_batch", _unexpected_deep_capture_batch
+        )
+
         legacy_reader_calls = []
 
         async def _unexpected_legacy_scan(*args, **kwargs):
@@ -364,8 +376,14 @@ async def test_resource_pipeline_extracts_and_attaches_only_verified_pdf_bytes(
             "A Python-level PDF reader opened an unexpected source path: "
             f"{python_pdf_read_paths!r}"
         )
+        assert execution_path in python_pdf_read_paths, (
+            "Expected archive source-digest reading from the verified execution copy"
+        )
         assert not deep_capture_calls, (
             "The Resource run_pipeline path unexpectedly invoked deep_capture_unit"
+        )
+        assert not deep_capture_batch_calls, (
+            "The Resource run_pipeline path unexpectedly invoked deep_capture._run_batch"
         )
         assert not legacy_reader_calls, (
             "The Resource run_pipeline path unexpectedly invoked a legacy pagewise reader: "
