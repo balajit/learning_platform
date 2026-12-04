@@ -448,7 +448,7 @@ async def reprocess_learning_resource(
     resource_id: UUID,
     session: AsyncSession = Depends(get_session),
     principal: AuthenticatedPrincipal = Depends(resolve_current_principal),
-    idempotency_key: str = Header(..., alias="Idempotency-Key"),
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
 ) -> ResourceProcessingAcceptedResponse:
     return await _enqueue_resource_operation(
         organization_id, resource_id, "reprocess", session, principal, idempotency_key
@@ -511,7 +511,7 @@ async def retry_learning_resource_processing(
     organization_id: UUID,
     resource_id: UUID,
     process_id: UUID,
-    idempotency_key: str = Header(..., alias="Idempotency-Key"),
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
     session: AsyncSession = Depends(get_session),
     principal: AuthenticatedPrincipal = Depends(resolve_current_principal),
 ) -> ResourceProcessingAcceptedResponse:
