@@ -34,6 +34,9 @@ from learning_platform.authentication.principal import AuthenticatedPrincipal
 from learning_platform.config import Settings
 from learning_platform.models.learning_resource import ResourceMetadataPatch
 from learning_platform.security import InvalidPathError, sanitize_filename
+from learning_platform.services.learning_resource_processing_service import (
+    LearningResourceProcessingService,
+)
 from learning_platform.services.learning_resource_service import LearningResourceService
 from learning_platform.services.organization_authorization_service import (
     OrganizationPermissionDenied,
@@ -215,7 +218,7 @@ async def _enqueue_resource_operation(
     principal: AuthenticatedPrincipal,
 ) -> ResourceProcessingAcceptedResponse:
     try:
-        row = await LearningResourceService(session).enqueue_resource_processing(
+        row = await LearningResourceProcessingService(session).enqueue_resource_processing(
             issuer=principal.issuer,
             subject_identity=principal.subject,
             organization_id=organization_id,
