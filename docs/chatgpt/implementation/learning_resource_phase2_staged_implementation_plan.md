@@ -455,8 +455,8 @@ A stage is not certified by a generic statement that the code "looks good." Ever
 ## 14. Immediate next actions
 
 1. **[CHATGPT — INVESTIGATE/REVIEW]** Perform Stage 0 read-only readiness certification against the latest `feat/learning_resource_design` HEAD and current `master-it-backend/main`.
-2. **[CHATGPT — DOCUMENT]** Commit or otherwise provide the Stage 0 report at `docs/chatgpt/reviews/learning_resource_phase2_stage0_readiness.md` only if separately authorized to write that report; otherwise return it for review.
-3. **[CHATGPT — CHALLENGE]** Adversarially review Luna's Stage 0 report against source and current commits; do not accept unsupported assumptions.
+2. **[CHATGPT — DOCUMENT]** Commit or otherwise provide the Stage 0 report at `docs/chatgpt/reviews/learning_resource_phase2_stage0_readiness.md` as part of the ChatGPT-led read-only certification; no application code changes are permitted.
+3. **[CHATGPT — CHALLENGE]** Adversarially review the Stage 0 report against source and current commits; do not accept unsupported assumptions.
 4. **[USER GATE]** Resolve/accept Stage 0 blockers and authorize Stage 1 implementation scope.
 5. **[CHATGPT — IMPLEMENT]** Implement Stage 1 only after explicit authorization, coordinating both repositories as approved.
 6. **[LUNA — VALIDATE/TEST]** Execute Stage 1 tests and certify the exact resulting commit(s).
@@ -559,7 +559,7 @@ Do not begin A4 request-level authorization or expose administrative APIs until 
 
 ## Engineering delivery playbook adoption — normative role correction (2026-12-04)
 
-The role labels and workflow in this plan are superseded by `docs/chatgpt/process/engineering_delivery_playbook.md` and this explicit contract:
+The role labels and workflow in this plan are superseded by `docs/chatgpt/implementation/engineering_delivery_playbook.md` and this explicit contract:
 
 - **ChatGPT is the implementation lead.** ChatGPT performs source investigation, detailed design, adversarial review, implementation, test design, failure remediation, independent code review, evidence adjudication, and certification recommendation.
 - **Luna is validation-only.** Luna executes the explicitly assigned tests, lint, migration, and runtime validation commands against an exact commit and reports command, environment, duration, and raw result. Luna does not implement or make architecture/scope decisions.
