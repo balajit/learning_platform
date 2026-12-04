@@ -112,14 +112,28 @@ pytest -q \
   tests/unit/test_api.py
 ```
 
-The SQLite migration rehearsal is not a substitute for PostgreSQL migration validation. The `lp027/lp028/lp029` upgrade, downgrade, and re-upgrade must also be exercised against the supported PostgreSQL version. Report the exact environment, command, commit SHA, and outcomes.
+The SQLite migration rehearsal is not a substitute for PostgreSQL migration validation. **PostgreSQL validation completed** against PostgreSQL 16.15 in Docker using the isolated database `lp_migration_evidence_20261204` on `localhost:5433`, at local HEAD `53fb394`. The evidence sequence was:
+
+```text
+DATABASE_URL=postgresql+asyncpg://postgres_user:***@localhost:5433/lp_migration_evidence_20261204 \
+  .venv/bin/alembic -c alembic.lp.ini upgrade lp026
+-- Seeded one legacy Course (owner_id=42), Learning Resource, and Course–Resource association.
+DATABASE_URL=... .venv/bin/alembic -c alembic.lp.ini upgrade head
+-- lp026 -> lp027 -> lp028 -> lp029 succeeded; version lp029.
+DATABASE_URL=... .venv/bin/alembic -c alembic.lp.ini downgrade lp026
+-- lp029 -> lp028 -> lp027 -> lp026 succeeded; version lp026.
+DATABASE_URL=... .venv/bin/alembic -c alembic.lp.ini upgrade head
+-- lp026 -> lp027 -> lp028 -> lp029 succeeded; version lp029.
+```
+
+At `lp029`, `lp_courses.owner_id` was absent; the `organization_id` columns and three organization indexes were present, and the seeded Learning Resource and association remained. At `lp026` after downgrade, `owner_id` was restored as nullable, organization/provenance columns were removed, the seeded Learning Resource and association remained, and the original `owner_id=42` value was not recoverable by design. Final re-upgrade returned the database to `lp029` successfully.
 
 ## 4. Remaining gates before Phase A certification
 
 1. **Luna execution:** **PASSED** — the focused Ruff command and focused pytest command passed against current HEAD; the migration rehearsal passed within the documented SQLite scope.
-2. **PostgreSQL migration evidence:** Upgrade/downgrade/re-upgrade and legacy-row preservation for `lp027/lp028`, now combined with `lp029` Course `owner_id` removal, remain unverified in PostgreSQL. Downgrading `lp029` restores a nullable `owner_id` column but cannot restore values dropped during upgrade.
+2. **PostgreSQL migration evidence:** **PASSED** — PostgreSQL 16.15 Docker validation completed on isolated database `lp_migration_evidence_20261204` at local HEAD `53fb394`. The complete `lp027/lp028/lp029` upgrade, downgrade to `lp026`, re-upgrade to `lp029`, schema transitions, and legacy Learning Resource/association preservation were verified. `lp029` downgrade restored nullable `owner_id`, but the pre-upgrade value was not recoverable after the destructive upgrade, as documented.
 3. **Course owner compatibility decision:** **RESOLVED — OWNER DECISION.** Remove `lp_courses.owner_id`; organization ownership is represented exclusively by `organization_id`, and authorization remains role/permission based. No creator replacement field is added.
-4. **Broader integrated acceptance:** **PASSED within the executed focused scope** — authorization-store outage, current-state authorization behavior, multi-organization isolation, Course/Resource API behavior, association transaction behavior, and legacy document authorization regressions are covered by the `102 passed` focused report. PostgreSQL migration evidence remains separately outstanding under gate 2.
+4. **Broader integrated acceptance:** **PASSED within the executed focused scope** — authorization-store outage, current-state authorization behavior, multi-organization isolation, Course/Resource API behavior, association transaction behavior, and legacy document authorization regressions are covered by the `102 passed` focused report. PostgreSQL migration evidence is now also complete under gate 2.
 5. **No Phase B work:** Resource-parented source upload, processing/reprocessing orchestration, publication, and ResourceRevision writes remain out of scope. Revision read APIs are authorization-protected and do not implement publication.
 
 Phase A must not be marked complete until these gates have evidence. No merge, deployment, or production data migration was performed.

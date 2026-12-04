@@ -54,6 +54,7 @@ class TestBase:
             "lp_agent_lesson_progress",
             "lp_agent_process",
             "lp_annotations",
+            "lp_auth_session",
             "lp_book_content_block",
             "lp_book_content_reference",
             "lp_book_content_source_lineage",
@@ -72,6 +73,7 @@ class TestBase:
             "lp_checkpoints",
             "lp_concept_relationships",
             "lp_concepts",
+            "lp_course_learning_resource",
             "lp_courses",
             "lp_document_current_run",
             "lp_document_images",
@@ -82,20 +84,34 @@ class TestBase:
             "lp_document_processing_run_unit",
             "lp_document_units",
             "lp_documents",
+            "lp_external_identity",
             "lp_graph_edges",
             "lp_graph_nodes",
+            "lp_group",
+            "lp_group_membership",
+            "lp_group_role_assignment",
             "lp_keywords",
             "lp_knowledge_graphs",
+            "lp_learning_resource",
             "lp_learning_unit_identity",
             "lp_learning_unit_lineage",
             "lp_learning_units",
             "lp_lessons",
+            "lp_member_role_assignment",
             "lp_milestones",
+            "lp_oidc_login_state",
+            "lp_organization",
+            "lp_organization_membership",
+            "lp_permission",
             "lp_pipeline_logs",
             "lp_practice_questions",
+            "lp_principal",
             "lp_quiz_questions",
+            "lp_resource_revision",
             "lp_reviewer_page_result",
             "lp_reviewer_run",
+            "lp_role",
+            "lp_role_permission",
             "lp_roll_back_agent_action",
             "lp_study_plans",
             "lp_summaries",
@@ -104,7 +120,7 @@ class TestBase:
         assert table_names == expected
 
     def test_total_table_count(self) -> None:
-        assert len(Base.metadata.tables) == 51
+        assert len(Base.metadata.tables) == 67
 
 
 class TestCourseRow:
