@@ -271,4 +271,16 @@ def get_lp_app() -> FastAPI:
     return _app_instance
 
 
-app = get_lp_app()
+# Standalone deployments configure AUTH_PROVIDER or interactive OIDC. Host
+# integrations with a custom resolver import create_app and compose their own
+# app instance; do not create an unconfigured module-global app first.
+_module_settings = get_settings()
+app = (
+    get_lp_app()
+    if (
+        _module_settings.is_test_environment
+        or _module_settings.auth_provider.strip()
+        or _module_settings.auth_interactive_enabled
+    )
+    else None
+)
