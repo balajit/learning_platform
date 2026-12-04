@@ -175,8 +175,9 @@ async def test_interactive_login_rejects_redirect_from_token_endpoint(
 
     monkeypatch.setattr(httpx, "AsyncClient", client_factory)
     store = FakeSessionStore()
+    config = _config()
     service = InteractiveOIDCService(
-        _config(),
+        config,
         FakeOIDCProvider(),  # type: ignore[arg-type]
         store,  # type: ignore[arg-type]
     )
@@ -185,7 +186,7 @@ async def test_interactive_login_rejects_redirect_from_token_endpoint(
         from cryptography.fernet import Fernet
 
         payload = json.loads(
-            Fernet(_config().transaction_encryption_key.encode()).decrypt(encrypted.encode())
+            Fernet(config.transaction_encryption_key.encode()).decrypt(encrypted.encode())
         )
         with pytest.raises(InvalidCredentialsError):
             await service.complete_login("authorization-code", payload["state"], encrypted)
