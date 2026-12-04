@@ -76,9 +76,6 @@ async def test_resource_pipeline_extracts_and_attaches_only_verified_pdf_bytes(
     from learning_platform.infrastructure.persistence.repositories.learning_resource import (
         LearningResourceRepository,
     )
-    from learning_platform.infrastructure.persistence.repositories.processing_run import (
-        ProcessingRunRepository,
-    )
     from learning_platform.pipeline.document import runner, structure
     from learning_platform.pipeline.document.models import Block, BlockKind
     from learning_platform.pipeline.pagewise import worker
@@ -354,7 +351,7 @@ async def test_resource_pipeline_extracts_and_attaches_only_verified_pdf_bytes(
             assert image_rows
             for image_row in image_rows:
                 assert image_row.source_snapshot_id == snapshot.id
-                rendered = pymupdf.Pixmap(stream=bytes(image_row.image_data))
+                rendered = pymupdf.Pixmap(bytes(image_row.image_data))
                 channel_mean = statistics.mean(rendered.samples)
                 assert channel_mean < 120, (
                     "Persisted figure pixels came from the replacement PDF, "
