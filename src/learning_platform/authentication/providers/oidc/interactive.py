@@ -69,7 +69,7 @@ class InteractiveOIDCService:
             timeout=httpx.Timeout(config.provider.request_timeout_seconds),
             follow_redirects=False,
         )
-        self._trusted_hosts = config.provider.jwks_allowed_hosts or frozenset(
+        self._trusted_hosts = config.provider.trusted_endpoint_hosts or frozenset(
             {urlparse(config.provider.issuer).hostname or ""}
         )
 
