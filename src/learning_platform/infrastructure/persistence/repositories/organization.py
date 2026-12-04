@@ -17,6 +17,14 @@ from learning_platform.infrastructure.persistence.models.organization import (
 )
 from learning_platform.infrastructure.persistence.models.principal import PrincipalRow
 from learning_platform.infrastructure.persistence.repositories.base import BaseRepository
+from learning_platform.infrastructure.persistence.repositories.group_authorization import (
+    GroupAuthorizationRepository,
+)
+from learning_platform.infrastructure.persistence.repositories.organization_admin_guard import (
+    LastAdministratorError,
+    assert_active_administrator_remains,
+    lock_active_organization,
+)
 
 
 _SLUG_PATTERN = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,126}[a-z0-9])?")
@@ -123,9 +131,17 @@ class OrganizationRepository(BaseRepository[OrganizationRow]):
         if row is None:
             raise LookupError("organization not found")
         await self._require_active_org_actor(organization_id, updated_by_principal_id)
+        previous_status = row.status
         row.status = normalized_status
         row.updated_by_principal_id = updated_by_principal_id
         await self._session.flush()
+        if previous_status != "active" and normalized_status == "active":
+            try:
+                await assert_active_administrator_remains(self._session, organization_id)
+            except LastAdministratorError:
+                row.status = previous_status
+                await self._session.flush()
+                raise
         return row
 
     async def create_membership(
@@ -177,6 +193,7 @@ class OrganizationRepository(BaseRepository[OrganizationRow]):
         normalized_status = status.strip().lower()
         if normalized_status not in {"active", "suspended", "removed"}:
             raise ValueError("membership status must be active, suspended, or removed")
+        await lock_active_organization(self._session, organization_id)
         result = await self._session.execute(
             select(OrganizationMembershipRow)
             .where(
@@ -196,9 +213,24 @@ class OrganizationRepository(BaseRepository[OrganizationRow]):
             if principal is None or principal.status != "active":
                 raise LookupError("active LP principal not found")
         await self._require_active_org_actor(organization_id, updated_by_principal_id)
+        before_permissions = frozenset()
+        if row.status == "active" and normalized_status != "active":
+            before_permissions = await GroupAuthorizationRepository(
+                self._session
+            ).effective_permissions(organization_id, principal_id)
+        previous_status = row.status
+        previous_updated_by = row.updated_by_principal_id
         row.status = normalized_status
         row.updated_by_principal_id = updated_by_principal_id
         await self._session.flush()
+        if "organization.manage_members" in before_permissions:
+            try:
+                await assert_active_administrator_remains(self._session, organization_id)
+            except LastAdministratorError:
+                row.status = previous_status
+                row.updated_by_principal_id = previous_updated_by
+                await self._session.flush()
+                raise
         return row
 
     async def list_memberships(
