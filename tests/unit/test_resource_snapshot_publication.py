@@ -210,7 +210,7 @@ async def test_resource_cas_loser_creates_no_revision(session_factory):
         await ProcessingRunRepository(session).transition_run(second.id, "running")
         second_snapshot = await ProcessingRunRepository(session).create_source_snapshot(
             second.id,
-            source="synthetic://resource",
+            source=f"synthetic://resource/{document_id}",
             title="Resource source",
             source_digest="b" * 64,
             metadata_json={},
