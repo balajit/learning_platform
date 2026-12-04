@@ -8,6 +8,7 @@ from pydantic_settings import BaseSettings
 _INSECURE_DB_MARKERS: frozenset[str] = frozenset({"secure_password_here"})
 _INSECURE_S3_VALUES: frozenset[str] = frozenset({"", "minioadmin"})
 
+
 class Settings(BaseSettings):
     """All settings are loaded from environment variables (or .env file)."""
 
@@ -66,9 +67,6 @@ class Settings(BaseSettings):
     oidc_jwks_allowed_hosts: str = ""
     oidc_cache_ttl_seconds: int = 300
     oidc_request_timeout_seconds: float = 3.0
-
-    # Transitional legacy setting; removed when legacy route dependencies migrate.
-    jwt_secret: str = ""
 
     model_config = {
         "env_prefix": "",
