@@ -38,7 +38,6 @@ from learning_platform.services.learning_resource_service import LearningResourc
 pytestmark = pytest.mark.server
 
 _ISSUER = "https://identity.example.test"
-_SUBJECT = "resource-upload-concurrency"
 
 
 @pytest.fixture
@@ -64,6 +63,8 @@ async def session_factory():
 async def _seed_resource(session):
     organization_id = uuid4()
     principal_id = uuid4()
+    subject = f"resource-upload-concurrency-{uuid4().hex}"
+    role_key = f"resource_upload_race_{organization_id.hex[:8]}"
     organization = OrganizationRow(
         id=organization_id,
         slug=f"resource-upload-race-{organization_id.hex[:8]}",
@@ -72,21 +73,30 @@ async def _seed_resource(session):
     )
     principal = PrincipalRow(id=principal_id, status="active")
     role = RoleRow(
-        key="resource_upload_race",
+        key=role_key,
         name="Resource Upload Race",
         description="Concurrency test role",
     )
     session.add_all([organization, principal, role])
     permissions = {"document.upload", "learning_resource.update"}
+    existing_permissions = {
+        row.key
+        for row in (
+            await session.scalars(
+                select(PermissionRow).where(PermissionRow.key.in_(permissions))
+            )
+        ).all()
+    }
     session.add_all(
-        [PermissionRow(key=key, description=key) for key in permissions]
+        [
+            PermissionRow(key=key, description=key)
+            for key in permissions - existing_permissions
+        ]
     )
     await session.flush()
     session.add_all(
         [
-            RolePermissionRow(
-                role_key="resource_upload_race", permission_key=permission
-            )
+            RolePermissionRow(role_key=role_key, permission_key=permission)
             for permission in permissions
         ]
     )
@@ -100,7 +110,7 @@ async def _seed_resource(session):
         id=uuid4(),
         principal_id=principal_id,
         issuer=_ISSUER,
-        subject=_SUBJECT,
+        subject=subject,
     )
     session.add_all([membership, identity])
     await session.flush()
@@ -109,18 +119,18 @@ async def _seed_resource(session):
             id=uuid4(),
             organization_id=organization_id,
             membership_id=membership.id,
-            role_key="resource_upload_race",
+            role_key=role_key,
             status="active",
         )
     )
     resource = await LearningResourceRepository(session).create(
-        owner_sub=_SUBJECT,
+        owner_sub=subject,
         title="Concurrent source upload",
         organization_id=organization_id,
         created_by_principal_id=principal_id,
     )
     await session.commit()
-    return resource.id, organization_id, principal_id
+    return resource.id, organization_id, principal_id, subject
 
 
 async def _upload_transaction(
@@ -129,6 +139,7 @@ async def _upload_transaction(
     resource_id,
     organization_id,
     principal_id,
+    subject,
     upload_id,
     key_digest,
     content_digest,
@@ -139,7 +150,7 @@ async def _upload_transaction(
         service = LearningResourceService(session)
         resource, actor_id, receipt = await service.begin_source_upload(
             issuer=_ISSUER,
-            subject_identity=_SUBJECT,
+            subject_identity=subject,
             organization_id=organization_id,
             resource_id=resource_id,
         )
@@ -177,7 +188,7 @@ async def test_concurrent_same_key_same_payload_creates_one_receipt(
     from learning_platform.api.resource_upload_storage import resource_upload_id
 
     async with session_factory() as session:
-        resource_id, organization_id, principal_id = await _seed_resource(session)
+        resource_id, organization_id, principal_id, subject = await _seed_resource(session)
 
     key_digest = hashlib.sha256(b"same-key").hexdigest()
     upload_id = resource_upload_id(resource_id, key_digest)
@@ -191,6 +202,7 @@ async def test_concurrent_same_key_same_payload_creates_one_receipt(
             resource_id=resource_id,
             organization_id=organization_id,
             principal_id=principal_id,
+            subject=subject,
             upload_id=upload_id,
             key_digest=key_digest,
             content_digest=content_digest,
@@ -222,7 +234,7 @@ async def test_concurrent_different_keys_have_one_attachment_winner(
     from learning_platform.api.resource_upload_storage import resource_upload_id
 
     async with session_factory() as session:
-        resource_id, organization_id, principal_id = await _seed_resource(session)
+        resource_id, organization_id, principal_id, subject = await _seed_resource(session)
 
     async def attempt(key: str):
         key_digest = hashlib.sha256(key.encode("ascii")).hexdigest()
