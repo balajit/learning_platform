@@ -106,6 +106,7 @@ class DocumentProcessRepository(BaseRepository[DocumentProcessRow]):
         cascade_downstream: bool | None = None,
         run_agents: bool = False,
         processing_run_id: UUID | None = None,
+        provenance_json: dict[str, object] | None = None,
     ) -> DocumentProcessRow:
         document = await self._ensure_document_identity(abs_path, source_type)
         if original_process_id is not None:
@@ -123,12 +124,16 @@ class DocumentProcessRepository(BaseRepository[DocumentProcessRow]):
 
         run_repository = ProcessingRunRepository(self._session)
         if processing_run_id is None:
-            run = await run_repository.create_run(document.id)
+            run = await run_repository.create_run(
+                document.id, provenance_json=provenance_json
+            )
             processing_run_id = run.id
         else:
             run = await run_repository.find_run(processing_run_id)
             if run is None or run.document_id != document.id:
                 raise ValueError("Processing run does not belong to this source document")
+            if provenance_json is not None and run.provenance_json != provenance_json:
+                raise ValueError("Processing run provenance does not match the enqueue request")
 
         # Wave 4 — resolve root for retry chains
         resolved_root: UUID | None = root_process_id
