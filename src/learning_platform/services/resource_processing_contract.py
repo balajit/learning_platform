@@ -211,6 +211,7 @@ class ResourceProcessingContractValidator:
             return
 
         from learning_platform.infrastructure.persistence.models.processing_run import (
+            CanonicalSourceSnapshotRow,
             DocumentProcessingRunArtifactRow,
         )
         from learning_platform.infrastructure.persistence.repositories.learning_resource import (
@@ -226,12 +227,26 @@ class ResourceProcessingContractValidator:
                     DocumentProcessingRunArtifactRow.processing_run_id == run.id
                 )
             )
+            snapshot = (
+                await self._session.get(
+                    CanonicalSourceSnapshotRow,
+                    artifact.canonical_source_snapshot_id,
+                )
+                if artifact is not None
+                and artifact.canonical_source_snapshot_id is not None
+                else None
+            )
             if (
                 revision is None
+                or revision.document_id != resource.document_id
+                or revision.document_id != run.document_id
                 or artifact is None
                 or artifact.canonical_source_snapshot_id is None
                 or revision.canonical_source_snapshot_id
                 != artifact.canonical_source_snapshot_id
+                or snapshot is None
+                or snapshot.document_id != run.document_id
+                or snapshot.processing_run_id != run.id
             ):
                 raise ValueError(
                     "Published Resource run has no exact ResourceRevision"
