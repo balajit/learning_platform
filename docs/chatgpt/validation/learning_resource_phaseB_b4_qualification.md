@@ -2,7 +2,7 @@
 
 **Status:** Implementation in progress; Luna validation pending  
 **Branch:** `feat/learning_resource_design`  
-**Implementation checkpoint:** `4bcef47362200eef50cfdebde7534b66ab061366`  
+**Implementation checkpoint:** `365bb005b642d4a03522ecbe4e975b2acf71a30e`  
 **B4 design:** `docs/chatgpt/designs/learning_resource_phaseB_b4_processing_orchestration_design.md`  
 **Scope:** Complete B4 processing orchestration qualification. No merge, deployment, or production migration is authorized.
 
@@ -28,7 +28,7 @@
 - Status and retry persistence failures are mapped to service-unavailable responses; status consistency failures return a sanitized conflict detail rather than internal validator messages.
 - Status retryability is derived from terminal failure plus current lifecycle eligibility: no active same-source operation, source still present, and the original initial/reprocess revision precondition still holds. It is a lifecycle classification, not an authorization grant.
 - Transaction failure tests cover failure after both run/queue flush but before commit, failure before commit, and ambiguous commit acknowledgement during explicit retry with exact replay and no duplicate attempt.
-- API tests cover successful initial publication followed by reprocess acceptance, exact replay of both operations after publication, reprocess explicit retry and lineage, current-permission rechecks after preflight/locks, and retryability suppression while a retry child is active.
+- API tests cover successful initial publication followed by reprocess acceptance, exact replay of both operations after publication and across authorized principals without changing the original actor, reprocess explicit retry and lineage, current-permission rechecks after preflight/locks, and retryability suppression while a retry child is active.
 
 ### Worker and poller
 
@@ -75,8 +75,8 @@
 
 ## Changed/added test files
 
-- `tests/api/test_learning_resource_source_upload_api.py` (expanded for successful reprocess/replay and reprocess retry, exact replay after failure, pre-commit/run-flush rollback, ambiguous process/retry commit, missing key, active conflict, status non-disclosure, preflight-to-lock permission revocation, lifecycle-accurate retryability, retry actor and multi-attempt lineage)
-- `tests/unit/test_resource_processing_poller.py` (added for identity, retry, terminal publication, restart recovery, and per-row isolation)
+- `tests/api/test_learning_resource_source_upload_api.py` (expanded for successful reprocess/replay and reprocess retry, exact replay after failure, pre-commit/run-flush rollback, ambiguous process/retry commit, missing key, active conflict, status non-disclosure, preflight-to-lock permission revocation, lifecycle-accurate retryability, cross-principal replay, retry actor and multi-attempt lineage)
+- `tests/unit/test_resource_processing_poller.py` (added for identity, automatic retry limit, attachment failure, terminal publication, restart recovery, and per-row isolation)
 - `tests/unit/test_resource_snapshot_publication.py` (expanded for failed/incomplete publication, prior-revision preservation, page/stage/lesson/graph/archive evidence, receipt digest, CAS and rollback)
 - `tests/unit/test_lp_migration_chain.py`
 - `tests/unit/test_lp017_migration_rehearsal.py`
