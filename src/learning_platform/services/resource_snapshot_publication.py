@@ -26,7 +26,10 @@ from learning_platform.infrastructure.persistence.models.processing_run import (
     DocumentProcessingRunArtifactRow,
     DocumentProcessingRunUnitRow,
 )
-from learning_platform.infrastructure.persistence.models.sequence import LessonRow, StudyPlanRow
+from learning_platform.infrastructure.persistence.models.sequence import (
+    LessonRow,
+    StudyPlanRow,
+)
 from learning_platform.infrastructure.persistence.repositories.learning_resource import (
     LearningResourceRepository,
 )
@@ -59,7 +62,10 @@ class ResourceSnapshotPublicationService:
             raise ValueError("Resource publication references a missing or foreign run")
 
         provenance = run.provenance_json
-        if not isinstance(provenance, dict) or provenance.get("operation_type") != "learning_resource":
+        if (
+            not isinstance(provenance, dict)
+            or provenance.get("operation_type") != "learning_resource"
+        ):
             raise ValueError("Processing run is not a Resource-owned operation")
         if provenance.get("resource_operation") not in {"initial_process", "reprocess"}:
             raise ValueError("Processing run has an unsupported Resource operation")
@@ -129,6 +135,8 @@ class ResourceSnapshotPublicationService:
             pages_by_unit.setdefault(page.unit_id, []).append(page)
         required_stages = {"segment", "detect", "resolve", "verify"}
         for unit in units:
+            if unit.page_start < 1 or unit.page_end < unit.page_start:
+                raise ValueError("Resource processing has an invalid planned page range")
             expected_pages = set(range(unit.page_start, unit.page_end + 1))
             unit_pages = pages_by_unit.get(unit.id, [])
             actual_pages = {page.page_no for page in unit_pages}
@@ -290,6 +298,10 @@ class ResourceSnapshotPublicationService:
             persisted_values, (list, tuple, set)
         ):
             raise ValueError("Resource processing run has malformed artifact completion evidence")
+        if any(not isinstance(value, str) for value in required_values) or any(
+            not isinstance(value, str) for value in persisted_values
+        ):
+            raise ValueError("Resource processing run has malformed artifact names")
         required = set(required_values)
         persisted = set(persisted_values)
         resource_required = {
