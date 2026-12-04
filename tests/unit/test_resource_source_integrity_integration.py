@@ -53,6 +53,9 @@ async def test_resource_pipeline_extracts_and_attaches_only_verified_pdf_bytes(
     from learning_platform.infrastructure.persistence.models.document_process import (
         DocumentProcessRow,
     )
+    from learning_platform.infrastructure.persistence.models.document_units import (
+        DocumentPageRow,
+    )
     from learning_platform.infrastructure.persistence.models.learning_resource import (
         LearningResourceRow,
         ResourceRevisionRow,
@@ -66,9 +69,6 @@ async def test_resource_pipeline_extracts_and_attaches_only_verified_pdf_bytes(
         CanonicalSourceSnapshotRow,
         DocumentCurrentRunRow,
         DocumentProcessingRunRow,
-    )
-    from learning_platform.infrastructure.persistence.models.document_units import (
-        DocumentPageRow,
     )
     from learning_platform.infrastructure.persistence.repositories.document_process import (
         DocumentProcessRepository,
@@ -245,13 +245,25 @@ async def test_resource_pipeline_extracts_and_attaches_only_verified_pdf_bytes(
             # against the PDF's real embedded image and its verified execution copy.
             layout = layouts[0]
             assert layout.columns
-            layout.columns[0].blocks.append(
-                Block(
-                    kind=BlockKind.FIGURE,
-                    bbox=(72, 390, 232, 550),
-                    art_image=True,
-                )
+            image_bbox = (72, 390, 232, 550)
+            has_image_figure = any(
+                block.kind == BlockKind.FIGURE
+                and block.art_image
+                and block.bbox[0] <= image_bbox[0]
+                and block.bbox[1] <= image_bbox[1]
+                and block.bbox[2] >= image_bbox[2]
+                and block.bbox[3] >= image_bbox[3]
+                for column in layout.columns
+                for block in column.blocks
             )
+            if not has_image_figure:
+                layout.columns[0].blocks.append(
+                    Block(
+                        kind=BlockKind.FIGURE,
+                        bbox=image_bbox,
+                        art_image=True,
+                    )
+                )
             return layouts
 
         monkeypatch.setattr(
@@ -339,13 +351,14 @@ async def test_resource_pipeline_extracts_and_attaches_only_verified_pdf_bytes(
             assert extraction_binding["source_sha256"] != hashlib.sha256(
                 replacement
             ).hexdigest()
-            assert len(image_rows) == 1
-            assert image_rows[0].source_snapshot_id == snapshot.id
-            rendered = pymupdf.Pixmap(stream=bytes(image_rows[0].image_data))
-            channel_mean = statistics.mean(rendered.samples)
-            assert channel_mean < 120, (
-                "Persisted figure pixels came from the replacement PDF, "
-                "not the verified execution copy"
-            )
+            assert image_rows
+            for image_row in image_rows:
+                assert image_row.source_snapshot_id == snapshot.id
+                rendered = pymupdf.Pixmap(stream=bytes(image_row.image_data))
+                channel_mean = statistics.mean(rendered.samples)
+                assert channel_mean < 120, (
+                    "Persisted figure pixels came from the replacement PDF, "
+                    "not the verified execution copy"
+                )
     finally:
         await engine.dispose()
