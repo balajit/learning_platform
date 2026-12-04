@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from learning_platform.infrastructure.persistence.models.document_process import (
@@ -15,7 +15,10 @@ from learning_platform.infrastructure.persistence.models.document_units import (
     DocumentUnitRow,
     UnitStageStatusRow,
 )
-from learning_platform.infrastructure.persistence.models.knowledge_graph import KnowledgeGraphRow
+from learning_platform.infrastructure.persistence.models.knowledge_graph import (
+    GraphNodeRow,
+    KnowledgeGraphRow,
+)
 from learning_platform.infrastructure.persistence.models.learning_unit import LearningUnitRow
 from learning_platform.infrastructure.persistence.models.processing_run import (
     CanonicalSourceSnapshotRow,
@@ -191,6 +194,14 @@ class ResourceSnapshotPublicationService:
         )
         if graph_id is None:
             raise ValueError("Resource processing has no persisted KnowledgeGraph")
+        graph_node_count = await self._session.scalar(
+            select(func.count()).select_from(GraphNodeRow).where(
+                GraphNodeRow.graph_id == graph_id,
+                GraphNodeRow.processing_run_id == processing_run_id,
+            )
+        )
+        if not graph_node_count:
+            raise ValueError("Resource processing has no persisted KnowledgeGraph nodes")
 
         artifact = await self._session.scalar(
             select(DocumentProcessingRunArtifactRow).where(
