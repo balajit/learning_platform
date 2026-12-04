@@ -65,6 +65,10 @@ from learning_platform.infrastructure.persistence.models.learning_resource impor
 )
 from learning_platform.infrastructure.persistence.models.learning_unit import LearningUnitRow
 from learning_platform.infrastructure.persistence.models.pipeline_log import PipelineLogRow
+from learning_platform.infrastructure.persistence.models.principal import (
+    ExternalIdentityRow,
+    PrincipalRow,
+)
 from learning_platform.infrastructure.persistence.models.processing_run import (
     CanonicalSourceSnapshotRow,
     DocumentCurrentRunRow,
@@ -138,6 +142,8 @@ __all__ = [
     "LessonRow",
     "MilestoneRow",
     "PipelineLogRow",
+    "PrincipalRow",
+    "ExternalIdentityRow",
     "PracticeQuestionRow",
     "QuizQuestionRow",
     "ReviewerPageResultRow",
