@@ -46,7 +46,6 @@ async def _seed_resource_candidate(
     session,
     *,
     document_id,
-    resource_id,
     organization_id,
     principal_id,
     run_sequence: int,
@@ -81,8 +80,6 @@ async def _seed_resource_candidate(
         organization_id=organization_id,
         created_by_principal_id=principal_id,
     )
-    if resource_id is not None:
-        resource.id = resource_id
     await session.flush()
     await resources.attach_document_for_organization(
         resource.id, organization_id, document_id
@@ -146,17 +143,11 @@ async def test_resource_publication_is_atomic_idempotent_and_records_actor(
     monkeypatch.setattr(
         BookRepository, "mark_current_revision_for_run", unexpected_book_marker
     )
-    document_id, resource_id, organization_id, principal_id = (
-        uuid4(),
-        uuid4(),
-        uuid4(),
-        uuid4(),
-    )
+    document_id, organization_id, principal_id = uuid4(), uuid4(), uuid4()
     async with session_factory() as session:
         resource, run, snapshot, plan = await _seed_resource_candidate(
             session,
             document_id=document_id,
-            resource_id=resource_id,
             organization_id=organization_id,
             principal_id=principal_id,
             run_sequence=1,
@@ -182,12 +173,7 @@ async def test_resource_publication_is_atomic_idempotent_and_records_actor(
 
 @pytest.mark.asyncio
 async def test_resource_cas_loser_creates_no_revision(session_factory):
-    document_id, resource_id, organization_id, principal_id = (
-        uuid4(),
-        uuid4(),
-        uuid4(),
-        uuid4(),
-    )
+    document_id, organization_id, principal_id = uuid4(), uuid4(), uuid4()
     async with session_factory() as session:
         resource, first, first_snapshot, _ = await _seed_resource_candidate(
             session,
