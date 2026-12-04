@@ -1,7 +1,7 @@
 """SQLite migration rehearsal through lp026 (Phase 1 and auth sessions).
 
 Runs the real Alembic chain on a disposable SQLite file: upgrade to the
-parent revision, seed legacy rows, upgrade through lp026, downgrade, and
+parent revision, seed legacy rows, upgrade through lp023, downgrade, and
 re-upgrade — asserting object creation/removal and legacy-row preservation
 at each step. PostgreSQL execution evidence lives in the validation report
 (docs/chatgpt/validation/learning_resource_phase1_validation.md, V10-V12);
@@ -215,7 +215,7 @@ def _assert_legacy_graph(connection, ids):
 
 def test_lp026_upgrade_downgrade_preserves_legacy_rows(tmp_path):
     database_url = f"sqlite+aiosqlite:///{tmp_path / 'lp026.db'}"
-    sync_url = f"sqlite:///{tmp_path / 'lp024.db'}"
+    sync_url = f"sqlite:///{tmp_path / 'lp026.db'}"
 
     engine = create_engine(sync_url)
     _create_host_stubs(engine)
