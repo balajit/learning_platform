@@ -441,6 +441,8 @@ def _enqueue_test_app(tmp_path: Path):
     application = create_app(_test_settings_with_uploads(tmp_path))
     application.dependency_overrides[get_current_user] = lambda: {
         "id": 1,
+        "iss": "https://test-issuer",
+        "sub": "1",
         "email": "test@test.com",
     }
     return application
@@ -797,6 +799,35 @@ class TestDocumentProcess:
         assert resp.status_code == 403
 
 
+    @pytest.mark.asyncio
+    async def test_process_forbidden_when_upload_owner_missing(self, app, tmp_path: Path) -> None:
+        doc_id = uuid4()
+        upload_dir = tmp_path / "uploads" / str(doc_id)
+        upload_dir.mkdir(parents=True)
+        (upload_dir / "test.pdf").write_bytes(b"fake")
+
+        async def _mock_session_gen() -> AsyncGenerator[AsyncMock, None]:
+            yield AsyncMock()
+
+        app.dependency_overrides[get_session] = _mock_session_gen
+        with patch("learning_platform.api.routes.documents.Path") as mock_path_cls:
+            original_path = Path
+
+            def _path_factory(p: str | Path) -> Path:
+                if isinstance(p, original_path):
+                    return p
+                if p == "uploads":
+                    return tmp_path / "uploads"
+                return original_path(p)
+
+            mock_path_cls.side_effect = _path_factory
+            async with AsyncClient(
+                transport=ASGITransport(app=app), base_url="http://test"
+            ) as client:
+                resp = await client.post(f"/api/documents/{doc_id}/process")
+        assert resp.status_code == 403
+
+
 # ══════════════════════════════════════════════════════════════════════════════
 # Document Tree
 # ══════════════════════════════════════════════════════════════════════════════
@@ -828,6 +859,7 @@ class TestDocumentTree:
         doc_id = uuid4()
 
         mock_repo = AsyncMock()
+        mock_repo.find_by_id = AsyncMock(return_value=SimpleNamespace(owner_sub="1"))
         mock_repo.find_document = AsyncMock(return_value=None)
 
         async def _mock_session_gen() -> AsyncGenerator[AsyncMock, None]:
@@ -845,6 +877,27 @@ class TestDocumentTree:
                 resp = await client.get(f"/api/documents/{doc_id}/tree")
 
         assert resp.status_code == 404
+
+    @pytest.mark.asyncio
+    async def test_tree_forbidden_when_persisted_owner_missing(self, app, _clear_cache: None) -> None:
+        doc_id = uuid4()
+        mock_repo = AsyncMock()
+        mock_repo.find_by_id = AsyncMock(return_value=SimpleNamespace(owner_sub=None))
+
+        async def _mock_session_gen() -> AsyncGenerator[AsyncMock, None]:
+            yield AsyncMock()
+
+        app.dependency_overrides[get_session] = _mock_session_gen
+        with patch(
+            "learning_platform.api.routes.documents.DocumentRepository",
+            return_value=mock_repo,
+        ):
+            async with AsyncClient(
+                transport=ASGITransport(app=app), base_url="http://test"
+            ) as client:
+                resp = await client.get(f"/api/documents/{doc_id}/tree")
+        assert resp.status_code == 403
+
 
     @pytest.mark.asyncio
     async def test_tree_forbidden_when_owner_mismatch(self, app, _clear_cache: None) -> None:

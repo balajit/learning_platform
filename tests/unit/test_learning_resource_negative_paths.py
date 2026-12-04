@@ -266,7 +266,7 @@ async def test_duplicate_association_rejected(tmp_path):
         course = CourseRow(id=uuid4(), title="Mechanics", description="", organization_id=organization_id)
         session.add(course)
         resources = LearningResourceRepository(session)
-        resource = await resources.create(owner_sub="owner1", title="Physics")
+        resource = await resources.create(organization_id=organization_id, created_by_principal_id=principal_id, actor_sub="owner1", title="Physics")
         await associations.add(
             course.id, resource.id, organization_id, SourceRole.PRIMARY_TEXTBOOK,
             0, None, "owner1", principal_id
@@ -286,7 +286,7 @@ async def test_ghost_course_association_rejected_by_fk(tmp_path):
     async with factory() as session:
         organization_id, principal_id = await _seed_scope(session)
         resources = LearningResourceRepository(session)
-        resource = await resources.create(owner_sub="owner1", title="Physics")
+        resource = await resources.create(organization_id=organization_id, created_by_principal_id=principal_id, actor_sub="owner1", title="Physics")
         session.add(
             CourseLearningResourceRow(
                 course_id=uuid4(), learning_resource_id=resource.id,
