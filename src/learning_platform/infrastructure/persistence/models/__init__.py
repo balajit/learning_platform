@@ -15,9 +15,6 @@ from learning_platform.infrastructure.persistence.models.agent_pipeline_outputs 
 )
 from learning_platform.infrastructure.persistence.models.agent_process import AgentProcessRow
 from learning_platform.infrastructure.persistence.models.annotation import AnnotationRow
-from learning_platform.infrastructure.persistence.models.authorization_groups import (
-    GroupMembershipRow, GroupRoleAssignmentRow, GroupRow, MemberRoleAssignmentRow,
-)
 from learning_platform.infrastructure.persistence.models.authentication import (
     AuthenticationSessionRow,
     OIDCLoginStateRow,
@@ -81,6 +78,12 @@ from learning_platform.infrastructure.persistence.models.authorization_catalog i
     RolePermissionRow,
     RoleRow,
 )
+from learning_platform.infrastructure.persistence.models.group import (
+    GroupMembershipRow,
+    GroupRoleAssignmentRow,
+    MemberRoleAssignmentRow,
+    GroupRow,
+)
 from learning_platform.infrastructure.persistence.models.processing_run import (
     CanonicalSourceSnapshotRow,
     DocumentCurrentRunRow,
@@ -110,10 +113,6 @@ __all__ = [
     "AgentLessonProgressRow",
     "AgentProcessRow",
     "AnnotationRow",
-    "GroupMembershipRow",
-    "GroupRoleAssignmentRow",
-    "GroupRow",
-    "MemberRoleAssignmentRow",
     "AuthenticationSessionRow",
     "OIDCLoginStateRow",
     "Base",
@@ -165,6 +164,10 @@ __all__ = [
     "PermissionRow",
     "RoleRow",
     "RolePermissionRow",
+    "GroupRow",
+    "GroupMembershipRow",
+    "GroupRoleAssignmentRow",
+    "MemberRoleAssignmentRow",
     "PracticeQuestionRow",
     "QuizQuestionRow",
     "ReviewerPageResultRow",
