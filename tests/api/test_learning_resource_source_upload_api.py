@@ -788,3 +788,61 @@ async def test_resource_processing_requires_idempotency_key_with_client_error(up
         f"/organizations/{upload_api['organization_id']}/{upload_api['resource_id']}/process"
     )
     assert response.status_code == 400
+
+
+@pytest.mark.asyncio
+async def test_processing_acceptance_ambiguous_commit_replays_original_ids(
+    upload_api, monkeypatch
+):
+    client = upload_api["client"]
+    organization_id = upload_api["organization_id"]
+    resource_id = upload_api["resource_id"]
+    uploaded = await _upload(
+        client,
+        organization_id,
+        resource_id,
+        key="processing-ambiguous-source",
+        content=b"%PDF-1.7\\nambiguous processing commit",
+    )
+    assert uploaded.status_code == 201, uploaded.text
+
+    original_commit = AsyncSession.commit
+    lose_ack = {"enabled": True}
+
+    async def _commit_then_lose_ack(session):
+        await original_commit(session)
+        if lose_ack["enabled"]:
+            lose_ack["enabled"] = False
+            raise OperationalError(
+                "COMMIT",
+                {},
+                Exception("simulated connection loss after processing acceptance commit"),
+                connection_invalidated=True,
+            )
+
+    monkeypatch.setattr(AsyncSession, "commit", _commit_then_lose_ack)
+    first = await client.post(
+        f"/organizations/{organization_id}/{resource_id}/process",
+        headers={"Idempotency-Key": "processing-ambiguous-acceptance"},
+    )
+    assert first.status_code == 503
+
+    async with upload_api["factory"]() as session:
+        processes = (await session.scalars(select(DocumentProcessRow))).all()
+        runs = (await session.scalars(select(DocumentProcessingRunRow))).all()
+        assert len(processes) == 1
+        assert len(runs) == 1
+        accepted_process_id = processes[0].id
+        accepted_run_id = processes[0].processing_run_id
+
+    replay = await client.post(
+        f"/organizations/{organization_id}/{resource_id}/process",
+        headers={"Idempotency-Key": "processing-ambiguous-acceptance"},
+    )
+    assert replay.status_code == 202, replay.text
+    assert replay.json()["process_id"] == str(accepted_process_id)
+    assert replay.json()["processing_run_id"] == str(accepted_run_id)
+
+    async with upload_api["factory"]() as session:
+        assert await session.scalar(select(DocumentProcessRow.id)) == accepted_process_id
+        assert await session.scalar(select(DocumentProcessingRunRow.id)) == accepted_run_id
