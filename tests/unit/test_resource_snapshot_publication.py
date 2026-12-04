@@ -16,7 +16,10 @@ from learning_platform.infrastructure.persistence.models.document_units import (
     DocumentUnitRow,
     UnitStageStatusRow,
 )
-from learning_platform.infrastructure.persistence.models.knowledge_graph import KnowledgeGraphRow
+from learning_platform.infrastructure.persistence.models.knowledge_graph import (
+    GraphNodeRow,
+    KnowledgeGraphRow,
+)
 from learning_platform.infrastructure.persistence.models.learning_resource import (
     ResourceRevisionRow,
     ResourceSourceUploadRow,
@@ -153,12 +156,23 @@ async def _seed_pipeline_evidence(session, resource, run, document_id, *, operat
         )
     )
     plan.total_lessons = 1
+    graph = KnowledgeGraphRow(
+        id=uuid4(),
+        semantic_id=uuid4(),
+        document_id=document_id,
+        processing_run_id=run.id,
+        metadata_json={},
+    )
+    session.add(graph)
     session.add(
-        KnowledgeGraphRow(
+        GraphNodeRow(
             id=uuid4(),
             semantic_id=uuid4(),
-            document_id=document_id,
+            graph_id=graph.id,
             processing_run_id=run.id,
+            node_type="unit",
+            label="Persisted lesson",
+            unit_id=identity_id,
             metadata_json={},
         )
     )
@@ -493,6 +507,7 @@ async def test_incomplete_resource_evidence_cannot_publish(session_factory):
         "degraded_verify",
         "missing_learning_unit",
         "missing_graph",
+        "missing_graph_node",
         "missing_archive",
         "missing_plan_lesson",
         "incomplete_outcome",
@@ -532,13 +547,25 @@ async def test_resource_publication_rejects_missing_persisted_evidence(
                 )
             )
             await session.delete(selection)
-        elif evidence_gap == "missing_graph":
-            graph = await session.scalar(
-                select(KnowledgeGraphRow).where(
-                    KnowledgeGraphRow.processing_run_id == run.id
-                )
+        elif evidence_gap in {"missing_graph", "missing_graph_node"}:
+            graph_nodes = list(
+                (
+                    await session.scalars(
+                        select(GraphNodeRow).where(
+                            GraphNodeRow.processing_run_id == run.id
+                        )
+                    )
+                ).all()
             )
-            await session.delete(graph)
+            for graph_node in graph_nodes:
+                await session.delete(graph_node)
+            if evidence_gap == "missing_graph":
+                graph = await session.scalar(
+                    select(KnowledgeGraphRow).where(
+                        KnowledgeGraphRow.processing_run_id == run.id
+                    )
+                )
+                await session.delete(graph)
         elif evidence_gap == "missing_archive":
             snapshot.source_archive_id = None
         elif evidence_gap == "missing_plan_lesson":
