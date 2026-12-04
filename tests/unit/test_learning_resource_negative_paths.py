@@ -16,6 +16,7 @@ from learning_platform.infrastructure.persistence.models import Base
 from learning_platform.infrastructure.persistence.models.course import CourseRow
 from learning_platform.infrastructure.persistence.models.document import CanonicalDocumentRow
 from learning_platform.infrastructure.persistence.models.organization import OrganizationRow
+from learning_platform.infrastructure.persistence.models.principal import PrincipalRow
 from learning_platform.infrastructure.persistence.models.learning_resource import (
     CourseLearningResourceRow,
     ResourceRevisionRow,
@@ -64,6 +65,31 @@ async def _seed_document(session, owner_sub="owner1"):
     return document.id
 
 
+
+
+async def _resource_scope(session):
+    organization = await session.scalar(select(OrganizationRow).limit(1))
+    if organization is None:
+        organization = OrganizationRow(
+            id=uuid4(), slug="resource-test-org", name="Resource Test Org", status="active"
+        )
+        session.add(organization)
+    principal = await session.scalar(select(PrincipalRow).limit(1))
+    if principal is None:
+        principal = PrincipalRow(id=uuid4(), status="active")
+        session.add(principal)
+    await session.flush()
+    return organization, principal
+
+
+async def _create_resource(session, repository, *, owner_sub, title):
+    organization, principal = await _resource_scope(session)
+    return await repository.create(
+        owner_sub=owner_sub, title=title, organization_id=organization.id,
+        created_by_principal_id=principal.id,
+    )
+
+
 async def _seed_published_graph(session, owner_sub="owner1"):
     """Canonical document with one published run, snapshot, current pointer, artifact.
 
@@ -104,10 +130,10 @@ async def test_duplicate_document_attach_rejected(tmp_path):
     async with factory() as session:
         repository = LearningResourceRepository(session)
         document_id = await _seed_document(session)
-        first = await repository.create(owner_sub="owner1", title="First")
+        first = _create_resource(session, repository, owner_sub="owner1", title="First")
         await repository.attach_document(first.id, "owner1", document_id)
         await session.commit()
-        second = await repository.create(owner_sub="owner1", title="Second")
+        second = _create_resource(session, repository, owner_sub="owner1", title="Second")
         await session.commit()
         with pytest.raises(IntegrityError):
             await repository.attach_document(second.id, "owner1", document_id)
@@ -121,7 +147,7 @@ async def test_cross_owner_document_attach_rejected(tmp_path):
     async with factory() as session:
         repository = LearningResourceRepository(session)
         foreign_id = await _seed_document(session, owner_sub="owner2")
-        resource = await repository.create(owner_sub="owner1", title="Mine")
+        resource = _create_resource(session, repository, owner_sub="owner1", title="Mine")
         with pytest.raises(ValueError, match="different owner"):
             await repository.attach_document(resource.id, "owner1", foreign_id)
         await session.rollback()
@@ -239,16 +265,24 @@ async def test_duplicate_association_rejected(tmp_path):
     engine, factory = await _session_factory(tmp_path)
     async with factory() as session:
         associations = CourseLearningResourceRepository(session)
-        course = CourseRow(id=uuid4(), title="Mechanics", description="")
-        session.add(course)
         resources = LearningResourceRepository(session)
-        resource = await resources.create(owner_sub="owner1", title="Physics")
-        await associations.add(
-            course.id, resource.id, SourceRole.PRIMARY_TEXTBOOK, 0, None, "owner1"
+        resource = await _create_resource(
+            session, resources, owner_sub="owner1", title="Physics"
+        )
+        course = CourseRow(
+            id=uuid4(), title="Mechanics", description="",
+            organization_id=resource.organization_id,
+        )
+        session.add(course)
+        await associations.add_for_organization(
+            course.id, resource.id, resource.organization_id,
+            SourceRole.PRIMARY_TEXTBOOK, 0, None, "owner1",
+            resource.created_by_principal_id,
         )
         with pytest.raises(ValueError, match="already associated"):
-            await associations.add(
-                course.id, resource.id, SourceRole.OTHER, 1, None, "owner1"
+            await associations.add_for_organization(
+                course.id, resource.id, resource.organization_id,
+                SourceRole.OTHER, 1, None, "owner1", resource.created_by_principal_id,
             )
         await session.rollback()
     await engine.dispose()
@@ -263,6 +297,7 @@ async def test_ghost_course_association_rejected_by_fk(tmp_path):
         session.add(
             CourseLearningResourceRow(
                 course_id=uuid4(), learning_resource_id=resource.id,
+                organization_id=resource.organization_id,
                 source_role=SourceRole.OTHER.value, created_by_sub="owner1",
             )
         )
@@ -278,7 +313,7 @@ async def test_record_published_snapshot_success_and_idempotent(tmp_path):
     async with factory() as session:
         service = LearningResourceService(session)
         document_id, run_id, snapshot_id = await _seed_published_graph(session)
-        resource = await service.create_resource(owner_sub="owner1", title="Physics")
+        resource = await _create_resource(session, LearningResourceRepository(session), owner_sub="owner1", title="Physics")
         await service.attach_document(resource.id, "owner1", document_id)
         first = await service.record_published_snapshot(
             resource.id, document_id, run_id, snapshot_id, "owner1"
@@ -299,7 +334,7 @@ async def test_record_published_snapshot_mismatch_rejected(tmp_path):
     async with factory() as session:
         service = LearningResourceService(session)
         document_id, run_id, _snapshot_id = await _seed_published_graph(session)
-        resource = await service.create_resource(owner_sub="owner1", title="Physics")
+        resource = await _create_resource(session, LearningResourceRepository(session), owner_sub="owner1", title="Physics")
         await service.attach_document(resource.id, "owner1", document_id)
         with pytest.raises(ValueError, match="does not select"):
             await service.record_published_snapshot(
@@ -316,10 +351,11 @@ async def test_metadata_update_creates_no_revision(tmp_path):
     async with factory() as session:
         repository = LearningResourceRepository(session)
         document_id = await _seed_document(session)
-        resource = await repository.create(owner_sub="owner1", title="Physics")
+        resource = _create_resource(session, repository, owner_sub="owner1", title="Physics")
         await repository.attach_document(resource.id, "owner1", document_id)
-        await repository.update_metadata(
-            resource.id, "owner1", ResourceMetadataPatch(subject="Physics")
+        await repository.update_metadata_for_organization(
+            resource.id, resource.organization_id,
+            ResourceMetadataPatch(subject="Physics"),
         )
         assert resource.subject == "Physics"
         revisions = await repository.list_revisions(resource.id)
@@ -348,7 +384,8 @@ async def test_course_resource_composite_foreign_keys_reject_cross_organization_
             org_b = OrganizationRow(
                 id=uuid4(), slug="association-org-b", name="Org B", status="active"
             )
-            session.add_all([org_a, org_b])
+            principal = PrincipalRow(id=uuid4(), status="active")
+            session.add_all([org_a, org_b, principal])
             await session.flush()
             course = CourseRow(
                 id=uuid4(), title="Org A Course", description="",
@@ -357,7 +394,7 @@ async def test_course_resource_composite_foreign_keys_reject_cross_organization_
             session.add(course)
             resource = await LearningResourceRepository(session).create(
                 owner_sub="legacy-actor", title="Org B Resource",
-                organization_id=org_b.id,
+                organization_id=org_b.id, created_by_principal_id=principal.id,
             )
             session.add(
                 CourseLearningResourceRow(
