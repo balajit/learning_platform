@@ -255,6 +255,42 @@ async def test_resource_completion_boundary_keeps_automatic_retry_on_same_run(
 
 
 @pytest.mark.asyncio
+async def test_resource_attachment_failure_does_not_complete_or_publish(
+    processing_db, tmp_path
+):
+    async with processing_db() as session:
+        process, resource, _receipt_id = await _create_resource_attempt(session, tmp_path)
+        run = await session.get(DocumentProcessingRunRow, process.processing_run_id)
+        assert run is not None
+        process.status = "processing"
+        run.status = "running"
+        await session.commit()
+        process_id = process.id
+        run_id = run.id
+        resource_id = resource.id
+
+    poller = FilePoller(str(tmp_path), processing_db, service=object())
+    await poller._finish_single(
+        process_id,
+        {
+            "units_total": 1,
+            "units_complete": 1,
+            "units_failed": 0,
+            "attached": 0,
+        },
+    )
+
+    async with processing_db() as session:
+        process = await session.get(DocumentProcessRow, process_id)
+        run = await session.get(DocumentProcessingRunRow, run_id)
+        revisions = await LearningResourceRepository(session).list_revisions(resource_id)
+        assert process is not None and process.status == "pending"
+        assert process.retry_count == 1
+        assert run is not None and run.status == "running"
+        assert revisions == []
+
+
+@pytest.mark.asyncio
 async def test_resource_automatic_retry_stops_at_document_process_limit(
     processing_db, tmp_path
 ):
