@@ -776,3 +776,29 @@ No merge, deployment, production migration, or host-repository work has occurred
 - Waiting time: not separately measured.
 - Rework effort: not separately measured.
 - Status: implementation changes are present on the branch; final source review and runtime verification remain outstanding.
+
+
+
+### B2-R1 — independent validation remediation (2026-12-04)
+
+**Status:** Owner-authorized at 2026-12-04T16:49:42Z; implementation changes recorded on `feat/learning_resource_design`. Runtime validation and Luna requalification remain pending.
+
+**Remediation baseline:** `b795e3c602e592c4f25ea5b326b3ba434ab60b7a`.
+
+**Changes made:**
+1. `tests/unit/test_resource_processing_acceptance.py`: flush RoleRow and PermissionRow before RolePermissionRow insertion; remove the unsupported `filename` argument from `attach_uploaded_source`. The existing scenario still exercises source attachment, initial enqueue, durable acceptance, later role revocation, denial of subsequent initial/reprocess enqueue, and persisted run provenance.
+2. `tests/unit/test_learning_resource_negative_paths.py`: assert the organization-scoped generic not-found contract and verify the Resource remains unattached after the foreign-organization attempt.
+3. `tests/unit/test_resource_snapshot_publication.py`: correct import ordering for Ruff.
+4. `tests/server/test_processing_run_concurrency.py`: remove unsafe metadata-wide teardown. The fixture now disposes its engine; the external qualification runner owns creation and unconditional disposal of the dedicated disposable database.
+5. `src/learning_platform/api/routes/learning_resources.py`: after an IntegrityError, clean uploaded bytes only after rollback succeeds. Other SQLAlchemy failures after commit attempt continue to preserve bytes because the commit outcome may be ambiguous.
+6. Added `tests/unit/test_learning_resource_upload_cleanup.py`: inject a deterministic IntegrityError and an ambiguous OperationalError during commit; assert cleanup versus preservation.
+
+**Required validation (not yet executed by ChatGPT):**
+- Ruff across all B2 changed production and test files.
+- Exact focused Resource unit test set, including the acceptance and upload-cleanup tests.
+- Book/document regression suite.
+- PostgreSQL concurrency test bodies with zero teardown errors; create the database before pytest and drop it externally in a finally/cleanup step even if pytest exits nonzero.
+- lp030 migration upgrade, schema inspection, downgrade, and re-upgrade on a disposable database.
+- Luna independent validation of the exact remediation HEAD.
+
+**Qualification status:** INCOMPLETE / NOT YET REVALIDATED. Source changes are not evidence that the tests pass. No merge, deployment, production migration, host integration, outbox, cleanup worker, or new retry/reconciliation infrastructure is authorized.
