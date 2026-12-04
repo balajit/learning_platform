@@ -373,6 +373,65 @@ async def test_revision_principal_provenance_restricts_principal_deletion(tmp_pa
 
 
 @pytest.mark.asyncio
+async def test_organization_scoped_source_attachment_is_immutable(tmp_path):
+    engine, factory = await _session_factory(tmp_path)
+    async with factory() as session:
+        repository = LearningResourceRepository(session)
+        resource = await _create_resource(
+            session, repository, owner_sub="owner1", title="Attachment"
+        )
+        document_ids = [uuid4(), uuid4(), uuid4()]
+        session.add_all(
+            [
+                CanonicalDocumentRow(
+                    id=document_ids[0],
+                    source="synthetic://resource-attachment/one",
+                    title="One",
+                    owner_sub="owner1",
+                    metadata_json={},
+                    nodes_json=[],
+                ),
+                CanonicalDocumentRow(
+                    id=document_ids[1],
+                    source="synthetic://resource-attachment/two",
+                    title="Two",
+                    owner_sub="owner1",
+                    metadata_json={},
+                    nodes_json=[],
+                ),
+                CanonicalDocumentRow(
+                    id=document_ids[2],
+                    source="synthetic://resource-attachment/foreign",
+                    title="Foreign",
+                    owner_sub="other-owner",
+                    metadata_json={},
+                    nodes_json=[],
+                ),
+            ]
+        )
+        await session.flush()
+
+        with pytest.raises(ValueError, match="organization"):
+            await repository.attach_document_for_organization(
+                resource.id, uuid4(), document_ids[0]
+            )
+        with pytest.raises(ValueError, match="owner"):
+            await repository.attach_document_for_organization(
+                resource.id, resource.organization_id, document_ids[2]
+            )
+
+        await repository.attach_document_for_organization(
+            resource.id, resource.organization_id, document_ids[0]
+        )
+        with pytest.raises(ValueError, match="already attached"):
+            await repository.attach_document_for_organization(
+                resource.id, resource.organization_id, document_ids[1]
+            )
+        await session.commit()
+    await engine.dispose()
+
+
+@pytest.mark.asyncio
 async def test_record_published_snapshot_mismatch_rejected(tmp_path):
     engine, factory = await _session_factory(tmp_path)
     async with factory() as session:
