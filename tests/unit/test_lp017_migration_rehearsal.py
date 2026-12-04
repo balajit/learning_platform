@@ -327,6 +327,13 @@ def test_lp032_upgrade_downgrade_reupgrade_preserves_legacy_queue_rows(tmp_path)
     _run("upgrade", "lp031", database_url=database_url)
     ids["process"] = _seed_legacy_document_process(engine, ids)
     views_before_lp032 = set(inspect(engine).get_view_names())
+    with engine.connect() as connection:
+        view_definition_before_lp032 = connection.execute(
+            text(
+                "SELECT sql FROM sqlite_master "
+                "WHERE type = 'view' AND name = 'v_document_health'"
+            )
+        ).scalar_one_or_none()
 
     _run("upgrade", "head", database_url=database_url)
     with engine.connect() as connection:
@@ -389,6 +396,13 @@ def test_lp032_upgrade_downgrade_reupgrade_preserves_legacy_queue_rows(tmp_path)
             None,
         )
         assert set(inspect(connection).get_view_names()) >= views_before_lp032
+        view_definition_after_lp032 = connection.execute(
+            text(
+                "SELECT sql FROM sqlite_master "
+                "WHERE type = 'view' AND name = 'v_document_health'"
+            )
+        ).scalar_one_or_none()
+        assert view_definition_after_lp032 == view_definition_before_lp032
         assert inspect(connection).has_table("lp_course_learning_resource")
         assert inspect(connection).has_table("lp_auth_session")
         assert inspect(connection).has_table("lp_oidc_login_state")
