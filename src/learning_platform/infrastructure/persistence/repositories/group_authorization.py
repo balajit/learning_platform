@@ -122,9 +122,6 @@ class GroupAuthorizationRepository:
         membership = await self._session.get(OrganizationMembershipRow, membership_id)
         if membership is None or membership.organization_id != organization_id:
             raise LookupError("organization membership not found")
-        before_permissions = await self.effective_permissions(
-            organization_id, membership.principal_id
-        )
         await self._validate_actor(organization_id, removed_by_principal_id)
         result = await self._session.execute(
             select(GroupMembershipRow)
@@ -142,14 +139,13 @@ class GroupAuthorizationRepository:
         row.status = "removed"
         row.updated_by_principal_id = removed_by_principal_id
         await self._session.flush()
-        if "organization.manage_members" in before_permissions:
-            try:
-                await assert_active_administrator_remains(self._session, organization_id)
-            except LastAdministratorError:
-                row.status = "active"
-                row.updated_by_principal_id = previous_updated_by
-                await self._session.flush()
-                raise
+        try:
+            await assert_active_administrator_remains(self._session, organization_id)
+        except LastAdministratorError:
+            row.status = "active"
+            row.updated_by_principal_id = previous_updated_by
+            await self._session.flush()
+            raise
         return row
 
     async def assign_role_to_group(
@@ -266,27 +262,6 @@ class GroupAuthorizationRepository:
         organization = await self._session.get(OrganizationRow, organization_id)
         if organization is None or organization.status != "active":
             raise LookupError("active organization not found")
-        group_memberships = (
-            await self._session.execute(
-                select(OrganizationMembershipRow.principal_id)
-                .join(
-                    GroupMembershipRow,
-                    GroupMembershipRow.membership_id == OrganizationMembershipRow.id,
-                )
-                .where(
-                    GroupMembershipRow.organization_id == organization_id,
-                    GroupMembershipRow.group_id == group_id,
-                    GroupMembershipRow.status == "active",
-                    OrganizationMembershipRow.status == "active",
-                )
-            )
-        ).scalars().all()
-        group_had_administrator = False
-        for principal_id in group_memberships:
-            permissions = await self.effective_permissions(organization_id, principal_id)
-            if "organization.manage_members" in permissions:
-                group_had_administrator = True
-                break
         await self._validate_actor(organization_id, revoked_by_principal_id)
         result = await self._session.execute(
             select(GroupRoleAssignmentRow)
@@ -307,15 +282,14 @@ class GroupAuthorizationRepository:
         row.revoked_by_principal_id = revoked_by_principal_id
         row.revoked_at = datetime.now(UTC)
         await self._session.flush()
-        if group_had_administrator:
-            try:
-                await assert_active_administrator_remains(self._session, organization_id)
-            except LastAdministratorError:
-                row.status = "active"
-                row.revoked_by_principal_id = previous_revoked_by
-                row.revoked_at = previous_revoked_at
-                await self._session.flush()
-                raise
+        try:
+            await assert_active_administrator_remains(self._session, organization_id)
+        except LastAdministratorError:
+            row.status = "active"
+            row.revoked_by_principal_id = previous_revoked_by
+            row.revoked_at = previous_revoked_at
+            await self._session.flush()
+            raise
         return row
 
     async def revoke_member_role(
@@ -333,9 +307,6 @@ class GroupAuthorizationRepository:
         membership = await self._session.get(OrganizationMembershipRow, membership_id)
         if membership is None or membership.organization_id != organization_id:
             raise LookupError("organization membership not found")
-        before_permissions = await self.effective_permissions(
-            organization_id, membership.principal_id
-        )
         await self._validate_actor(organization_id, revoked_by_principal_id)
         result = await self._session.execute(
             select(MemberRoleAssignmentRow)
@@ -356,15 +327,14 @@ class GroupAuthorizationRepository:
         row.revoked_by_principal_id = revoked_by_principal_id
         row.revoked_at = datetime.now(UTC)
         await self._session.flush()
-        if "organization.manage_members" in before_permissions:
-            try:
-                await assert_active_administrator_remains(self._session, organization_id)
-            except LastAdministratorError:
-                row.status = "active"
-                row.revoked_by_principal_id = previous_revoked_by
-                row.revoked_at = previous_revoked_at
-                await self._session.flush()
-                raise
+        try:
+            await assert_active_administrator_remains(self._session, organization_id)
+        except LastAdministratorError:
+            row.status = "active"
+            row.revoked_by_principal_id = previous_revoked_by
+            row.revoked_at = previous_revoked_at
+            await self._session.flush()
+            raise
         return row
 
     async def effective_permissions(
