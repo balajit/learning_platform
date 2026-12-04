@@ -376,7 +376,7 @@ async def test_failed_resource_queue_row_cannot_publish_complete_run(session_fac
             await ResourceSnapshotPublicationService(session).publish_for_run(
                 document_id, run.id, snapshot.id
             )
-        assert run.status == "running"
+        assert run.status == "failed"
         assert await LearningResourceRepository(session).find_revision_for_run(
             resource.id, run.id
         ) is None
@@ -420,6 +420,97 @@ async def test_completed_resource_run_is_published_during_restart_reconciliation
         assert process is not None and process.status == "completed"
         assert run is not None and run.status == "published"
         assert revision is not None and revision.canonical_source_snapshot_id == snapshot.id
+
+@pytest.mark.asyncio
+async def test_incomplete_reprocess_preserves_previous_published_revision(session_factory):
+    document_id, organization_id, principal_id = uuid4(), uuid4(), uuid4()
+    async with session_factory() as session:
+        resource, first_run, first_snapshot, _first_plan, first_process, _first_unit = (
+            await _seed_resource_candidate(
+                session,
+                document_id=document_id,
+                organization_id=organization_id,
+                principal_id=principal_id,
+                run_sequence=1,
+            )
+        )
+        publication = ResourceSnapshotPublicationService(session)
+        assert await publication.publish_for_run(
+            document_id, first_run.id, first_snapshot.id
+        )
+        first_process.status = "completed"
+        await session.commit()
+
+        second_plan = StudyPlanRow(
+            id=uuid4(),
+            document_id=document_id,
+            title="Incomplete reprocess StudyPlan",
+            is_current=False,
+        )
+        session.add(second_plan)
+        await session.flush()
+        second_run = await ProcessingRunRepository(session).create_run(
+            document_id,
+            provenance_json={
+                "operation_type": "learning_resource",
+                "resource_operation": "reprocess",
+                "resource_id": str(resource.id),
+                "organization_id": str(organization_id),
+                "initiating_principal_id": str(principal_id),
+                "initiating_issuer": "https://identity.example.test",
+                "initiating_subject": "resource-actor",
+                "source_integrity": {"policy": "legacy_unverified"},
+            },
+        )
+        await ProcessingRunRepository(session).transition_run(second_run.id, "running")
+        second_process, second_unit = await _seed_pipeline_evidence(
+            session,
+            resource,
+            second_run,
+            document_id,
+            operation="reprocess",
+            plan=second_plan,
+        )
+        second_snapshot = await ProcessingRunRepository(session).create_source_snapshot(
+            second_run.id,
+            source=f"synthetic://resource/{document_id}",
+            title="Incomplete reprocess source",
+            source_digest="f" * 64,
+            source_archive_id="resource-archive-incomplete-reprocess",
+            metadata_json={},
+            nodes_json=[],
+        )
+        await ProcessingRunRepository(session).select_artifact(
+            second_run.id,
+            second_snapshot.id,
+            study_plan_version_id=second_plan.id,
+        )
+        second_process.status = "processing"
+        second_unit.status = "failed"
+        await session.flush()
+
+        with pytest.raises(ValueError, match="missing or failed document units"):
+            await publication.publish_for_run(
+                document_id, second_run.id, second_snapshot.id
+            )
+
+        pointer = await ProcessingRunRepository(session).find_current_pointer(document_id)
+        revisions = (
+            await session.scalars(
+                select(ResourceRevisionRow).where(
+                    ResourceRevisionRow.resource_id == resource.id
+                )
+            )
+        ).all()
+        assert pointer is not None and pointer.processing_run_id == first_run.id
+        assert len(revisions) == 1
+        assert revisions[0].processing_run_id == first_run.id
+        assert revisions[0].canonical_source_snapshot_id == first_snapshot.id
+        assert second_run.status == "running"
+        assert await LearningResourceRepository(session).find_revision_for_run(
+            resource.id, second_run.id
+        ) is None
+
 
 @pytest.mark.asyncio
 async def test_resource_cas_loser_creates_no_revision(session_factory):
