@@ -99,9 +99,11 @@ Routes and domain services must not call provider SDKs directly.
 
 ### 4.3 Default OIDC provider
 
-The default external-provider implementation is a reusable OIDC adapter. Entra ID and Google are configured instances; provider-specific claim mapping remains inside the adapter.
+The default external-provider implementation is a reusable OIDC adapter. Entra ID and Google are configured instances for OIDC discovery and interactive login; API bearer support is limited to JWT access tokens whose audience is the LP API. Provider-specific claim mapping remains inside the adapter.
 
-For API bearer authentication it must validate configured issuer, intended LP API audience, signature with explicit algorithm allow-list, expiry, not-before, required subject, token purpose, and trusted key rotation. Discovery/JWKS caching and network timeouts must be bounded. It must fail closed if validation cannot complete.
+For API bearer authentication the initial built-in adapter validates JWT access tokens against a configured issuer, intended LP API audience, signature with an explicit asymmetric algorithm allow-list, expiry, not-before, required subject, and trusted key rotation. Discovery/JWKS caching and network timeouts are bounded. Provider claim mapping is explicit configuration; roles and permissions are not inferred from arbitrary claim names. The API audience must identify LP, not the OIDC client. ID tokens are not API access tokens.
+
+OIDC itself does not require OAuth access tokens to be JWTs. The built-in JWT/JWKS adapter therefore accepts only authorities that issue JWT access tokens intended for the LP API. Standard Google OAuth access tokens are opaque and are not accepted by this JWT adapter; Google interactive OIDC remains supported by the later login capability. A Google API deployment must supply an independently reviewed access-token validation strategy with a trustworthy resource/audience binding, or a configured authority that issues JWT access tokens for LP. Do not substitute Google ID tokens or use the tokeninfo debugging endpoint as production API authentication.
 
 Never select discovery/JWKS URLs from an untrusted token issuer or request parameter. Do not accept arbitrary issuers/audiences. Do not accept an OIDC ID token as an API bearer token: ID tokens are intended for the OIDC client, while API access tokens must be intended for LP.
 
@@ -287,7 +289,7 @@ Never log bearer tokens, cookies, raw JWTs, session IDs, authorization headers, 
 - [ ] Principal identity is issuer + subject.
 - [ ] LP does not own external credentials or act as an identity provider.
 - [ ] Interactive login, when enabled, uses external OIDC and an optional LP application session.
-- [ ] Default OIDC adapter supports configured Entra ID and Google without provider-specific domain logic.
+- [ ] Default OIDC adapter supports configured Entra ID and Google OIDC; JWT API bearer mode is enabled only where the provider issues audience-bound JWT access tokens for LP.
 - [ ] Custom provider adapters can be installed through trusted application configuration.
 - [ ] API bearer and interactive login flows converge on the same immutable principal.
 - [ ] Interactive sessions, when enabled, are LP-owned, revocable, secure, and optional.
