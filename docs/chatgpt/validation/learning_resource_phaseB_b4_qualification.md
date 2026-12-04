@@ -2,7 +2,7 @@
 
 **Status:** Implementation in progress; Luna validation pending  
 **Branch:** `feat/learning_resource_design`  
-**Implementation checkpoint:** `b9b3c4d64813b2cce1264b0c6e6708bd501d21f5`  
+**Implementation checkpoint:** `7b72e909e1869fb51049f7a4e0a80cae79f1de64`  
 **B4 design:** `docs/chatgpt/designs/learning_resource_phaseB_b4_processing_orchestration_design.md`  
 **Scope:** Complete B4 processing orchestration qualification. No merge, deployment, or production migration is authorized.
 
@@ -21,7 +21,7 @@
 
 - Resource processing status now validates the typed `DocumentProcessRow`, `ProcessingRun`, Resource/document/organization binding, initiating actor provenance, source-integrity policy, receipt tuple/digest, and retry lineage.
 - Exact enqueue replay validates the existing process/run binding before returning the original acceptance IDs. Replay is checked before lifecycle/file preconditions and remains subject to current authorization.
-- Explicit retry locks CanonicalDocument before Resource, revalidates the source tuple after locking, checks the idempotency replay before terminal-state/lifecycle checks, and rejects active work.
+- Enqueue and explicit retry recheck the required current permissions after acquiring the CanonicalDocument-then-Resource locks, closing the preflight-to-acceptance revocation window. Retry revalidates the source tuple after locking, checks the idempotency replay before terminal-state/lifecycle checks, and rejects active work.
 - Explicit retry creates a new process/run, preserves operation and receipt provenance, records the failed parent/root lineage, and attributes the new attempt to the currently authorized retrying principal rather than copying the previous actor.
 - Retry now verifies the parent process and parent run are terminally failed and checks root lineage.
 - Initial/reprocess/retry endpoints accept the header as optional input only so the shared validator can return a controlled HTTP 400 for missing/invalid keys rather than FastAPI's generic missing-header 422.
@@ -73,7 +73,7 @@
 
 ## Changed/added test files
 
-- `tests/api/test_learning_resource_source_upload_api.py` (expanded for successful reprocess/replay, exact replay after failure, pre-commit/run-flush rollback, ambiguous process/retry commit, missing key, active conflict, status non-disclosure, current permission recheck, retry actor and multi-attempt lineage)
+- `tests/api/test_learning_resource_source_upload_api.py` (expanded for successful reprocess/replay, exact replay after failure, pre-commit/run-flush rollback, ambiguous process/retry commit, missing key, active conflict, status non-disclosure, preflight-to-lock permission revocation, retry actor and multi-attempt lineage)
 - `tests/unit/test_resource_processing_poller.py` (added for identity, retry, terminal publication, restart recovery, and per-row isolation)
 - `tests/unit/test_resource_snapshot_publication.py` (expanded for failed/incomplete publication, prior-revision preservation, page/stage/lesson/graph/archive evidence, receipt digest, CAS and rollback)
 - `tests/unit/test_lp_migration_chain.py`
