@@ -725,3 +725,13 @@ The active FilePoller does not call DocumentPersister. It invokes pipeline.docum
 6. Make FilePoller startup recovery recognize a Resource run already published with its exact ResourceRevision, completing the queue row without trying to restart the published run. Keep Book recovery unchanged.
 
 DocumentPersister remains outside the direct FilePoller execution path and should not be modified merely to make the pagewise Resource path work. It may only be changed if an identified Resource caller actually uses it.
+
+
+### B2 publication marker clarification (2026-12-04)
+
+Resource publication uses the existing document-scoped current-run CAS and retains the default Book/StudyPlan compatibility-marker synchronization:
+- No Book row: Book marker synchronization is a no-op.
+- Existing Book with no Book selection in the new Resource run: clear the prior Book revision is_current marker because it no longer represents the canonical current run.
+- This does not assemble a Book, create a BookRevision, run Book readiness, enqueue agents, or require BookProcess.
+- The selected Resource run's StudyPlan marker is updated normally.
+- Do not suppress Book marker synchronization or introduce a separate Resource pointer in B2. The existing test test_publication_without_book_revision_demotes_prior_book_marker is the regression contract.
