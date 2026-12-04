@@ -3,7 +3,7 @@
 **Status:** IMPLEMENTED — VALIDATION REQUIRED  
 **Branch:** `feat/learning_resource_design`  
 **Implementation commit:** `c35ffe8e6c05ad6086d0c3bfd0f0263acaa07c1c`  
-**Test commit:** `d0f309fdc4bf3ba430fa64c74fefec7a95c49b99`
+**Test commits:** `d0f309fdc4bf3ba430fa64c74fefec7a95c49b99`, `1d1d6ed5b393c3ac32c5363654e92b8b9c31ea0c`
 
 ## Scope
 
@@ -27,6 +27,14 @@ The poller marks startup recovery complete after the batch, even if individual r
 
 - `test_restart_recovery_isolates_invalid_resource_row_from_later_rows`: first processing row has typed Resource identity but missing Resource run marker; recovery leaves it processing and successfully requeues a later legacy row.
 - `test_pending_batch_continues_after_one_row_raises`: first pending row raises during worker handling; second row is still attempted.
+
+## Validation feedback and fixture correction
+
+Luna's first poller test run reported 13 passed and 1 failed. The failure occurred before the poller assertion: the test attempted to mutate `ResourceSourceUploadRow.document_id` to a UUID that did not satisfy the Resource/document composite foreign key. The schema correctly rejected that invalid fixture during autoflush.
+
+The test now creates a second, valid Resource/document/upload-receipt tuple and changes only the first run's immutable provenance receipt reference to the second Resource's real receipt. This exercises the poller validator's cross-Resource receipt-binding rejection while both receipts remain valid under database constraints. The expected failure is `ValueError` from the validator, not an integrity error from fixture setup.
+
+This is a test-only correction; no production code or schema constraint was weakened. Luna must rerun the test and combined suite at the new branch head before this result can be considered validated.
 
 ## Validation required from Luna
 
