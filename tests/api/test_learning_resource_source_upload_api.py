@@ -44,6 +44,10 @@ from learning_platform.infrastructure.persistence.models.processing_run import (
 from learning_platform.infrastructure.persistence.repositories.learning_resource import (
     LearningResourceRepository,
 )
+from learning_platform.services.learning_resource_service import LearningResourceService
+from learning_platform.services.organization_authorization_service import (
+    OrganizationPermissionDenied,
+)
 
 
 @pytest.fixture
@@ -464,3 +468,28 @@ async def test_upload_requires_both_current_permissions(upload_api, permission):
     )
     assert response.status_code == 403
     assert not upload_api["upload_root"].exists()
+
+
+@pytest.mark.asyncio
+async def test_permission_revoked_after_preflight_denies_locked_attachment(upload_api, monkeypatch):
+    async def _deny_at_locked_boundary(self, **_kwargs):
+        raise OrganizationPermissionDenied("organization permission denied")
+
+    monkeypatch.setattr(
+        LearningResourceService, "begin_source_upload", _deny_at_locked_boundary
+    )
+    response = await _upload(
+        upload_api["client"],
+        upload_api["organization_id"],
+        upload_api["resource_id"],
+        key="revoked-after-preflight",
+        content=b"%PDF-1.7\\npermission-revoked",
+    )
+    assert response.status_code == 403
+    assert not upload_api["upload_root"].exists()
+
+    async with upload_api["factory"]() as session:
+        resource = await session.get(LearningResourceRow, upload_api["resource_id"])
+        receipt = await session.scalar(select(ResourceSourceUploadRow))
+        assert resource is not None and resource.document_id is None
+        assert receipt is None
