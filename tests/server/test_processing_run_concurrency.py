@@ -14,9 +14,17 @@ from learning_platform.config import get_settings
 from learning_platform.infrastructure.persistence.engine import create_engine
 from learning_platform.infrastructure.persistence.models import Base
 from learning_platform.infrastructure.persistence.models.document import CanonicalDocumentRow
+from learning_platform.infrastructure.persistence.models.learning_resource import (
+    ResourceRevisionRow,
+)
+from learning_platform.infrastructure.persistence.models.organization import OrganizationRow
+from learning_platform.infrastructure.persistence.models.principal import PrincipalRow
 from learning_platform.infrastructure.persistence.models.processing_run import (
     DocumentCurrentRunRow,
     DocumentProcessingRunRow,
+)
+from learning_platform.infrastructure.persistence.repositories.learning_resource import (
+    LearningResourceRepository,
 )
 from learning_platform.infrastructure.persistence.repositories.processing_run import (
     ProcessingRunRepository,
@@ -44,6 +52,88 @@ async def session_factory():
         await connection.run_sync(Base.metadata.drop_all)
     await engine.dispose()
 
+
+
+
+@pytest.mark.asyncio
+async def test_concurrent_resource_revision_creation_is_idempotent(session_factory):
+    document_id, organization_id, principal_id = uuid4(), uuid4(), uuid4()
+    owner_sub = "resource-owner"
+    async with session_factory() as session:
+        session.add_all(
+            [
+                OrganizationRow(
+                    id=organization_id,
+                    slug=f"resource-concurrency-{organization_id.hex[:8]}",
+                    name="Resource concurrency",
+                    status="active",
+                ),
+                PrincipalRow(id=principal_id, status="active"),
+                CanonicalDocumentRow(
+                    id=document_id,
+                    source="synthetic://resource-concurrency",
+                    title="Resource concurrency",
+                    owner_sub=owner_sub,
+                    metadata_json={},
+                    nodes_json=[],
+                ),
+            ]
+        )
+        await session.flush()
+        resources = LearningResourceRepository(session)
+        resource = await resources.create(
+            owner_sub=owner_sub,
+            title="Concurrency Resource",
+            organization_id=organization_id,
+            created_by_principal_id=principal_id,
+        )
+        await resources.attach_document_for_organization(
+            resource.id, organization_id, document_id
+        )
+
+        runs = ProcessingRunRepository(session)
+        run = await runs.create_run(document_id, provenance_json={"kind": "resource-test"})
+        await runs.transition_run(run.id, "running")
+        snapshot = await runs.create_source_snapshot(
+            run.id,
+            source="synthetic://resource-concurrency",
+            title="Resource concurrency",
+            source_digest="c" * 64,
+            metadata_json={},
+            nodes_json=[],
+        )
+        await runs.select_artifact(run.id, snapshot.id)
+        await runs.transition_run(run.id, "completed")
+        assert await runs.publish_run(document_id, run.id)
+        await session.commit()
+
+    async def create_revision():
+        async with session_factory() as session:
+            revision = await LearningResourceRepository(session).create_revision_for_snapshot(
+                resource.id,
+                document_id,
+                run.id,
+                snapshot.id,
+                "resource-actor",
+                created_by_principal_id=principal_id,
+            )
+            await session.commit()
+            return revision.id, revision.revision_number
+
+    results = await asyncio.gather(create_revision(), create_revision())
+    assert results[0] == results[1]
+    assert results[0][1] == 1
+
+    async with session_factory() as session:
+        revisions = (
+            await session.scalars(
+                select(ResourceRevisionRow).where(
+                    ResourceRevisionRow.resource_id == resource.id
+                )
+            )
+        ).all()
+        assert len(revisions) == 1
+        assert revisions[0].created_by_principal_id == principal_id
 
 @pytest.mark.asyncio
 async def test_concurrent_same_document_runs_have_one_cas_publication_winner(session_factory):
