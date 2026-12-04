@@ -35,7 +35,7 @@ class OIDCProviderConfig:
     algorithms: tuple[str, ...] = ("RS256",)
     cache_ttl_seconds: int = 300
     request_timeout_seconds: float = 3.0
-    jwks_allowed_hosts: frozenset[str] = field(default_factory=frozenset)
+    trusted_endpoint_hosts: frozenset[str] = field(default_factory=frozenset)
     access_token_claim: str | None = None
     access_token_claim_value: str | None = None
     roles_claim: str | None = None
@@ -285,7 +285,7 @@ class OIDCJWTBearerProvider:
             if not isinstance(jwks_uri, str):
                 raise AuthenticationUnavailableError("OIDC discovery has no JWKS URI")
             parsed = urlparse(jwks_uri)
-            allowed_hosts = self._config.jwks_allowed_hosts or frozenset(
+            allowed_hosts = self._config.trusted_endpoint_hosts or frozenset(
                 {urlparse(self._config.issuer).hostname or ""}
             )
             if parsed.scheme != "https" or parsed.hostname not in allowed_hosts:
