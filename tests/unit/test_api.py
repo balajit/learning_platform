@@ -1368,3 +1368,79 @@ class TestCoursesEndpoint:
         assert resp.status_code == 500
         data = resp.json()
         assert data["detail"] == "Failed to fetch courses"
+
+
+@pytest.mark.asyncio
+async def test_legacy_document_authorization_denies_missing_upload_marker(tmp_path: Path) -> None:
+    from fastapi import HTTPException
+    from learning_platform.api.routes.documents_common import authorize_upload_owner
+
+    upload_dir = tmp_path / "unowned-upload"
+    upload_dir.mkdir()
+    (upload_dir / "source.pdf").write_bytes(b"test")
+    with pytest.raises(HTTPException) as exc:
+        authorize_upload_owner(upload_dir, {"sub": "caller"})
+    assert exc.value.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_legacy_document_authorization_denies_missing_persisted_owner() -> None:
+    from fastapi import HTTPException
+    from learning_platform.api.routes.documents_common import (
+        authorize_persisted_document_owner,
+    )
+
+    repository = AsyncMock()
+    repository.find_by_id = AsyncMock(return_value=SimpleNamespace(owner_sub=None))
+    with patch(
+        "learning_platform.api.routes.documents_common.get_document_repository_class",
+        return_value=lambda session: repository,
+    ):
+        with pytest.raises(HTTPException) as exc:
+            await authorize_persisted_document_owner(
+                AsyncMock(), uuid4(), {"sub": "caller"}
+            )
+    assert exc.value.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_legacy_document_authorization_denies_missing_persisted_row() -> None:
+    from fastapi import HTTPException
+    from learning_platform.api.routes.documents_common import (
+        authorize_persisted_document_owner,
+    )
+
+    repository = AsyncMock()
+    repository.find_by_id = AsyncMock(return_value=None)
+    with patch(
+        "learning_platform.api.routes.documents_common.get_document_repository_class",
+        return_value=lambda session: repository,
+    ):
+        with pytest.raises(HTTPException) as exc:
+            await authorize_persisted_document_owner(
+                AsyncMock(), uuid4(), {"sub": "caller"}
+            )
+    assert exc.value.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_uploaded_document_can_be_authorized_before_persistence(tmp_path: Path) -> None:
+    from learning_platform.api.routes.documents_common import (
+        authorize_persisted_document_owner,
+        authorize_upload_owner,
+    )
+
+    repository = AsyncMock()
+    repository.find_by_id = AsyncMock(return_value=None)
+    upload_dir = tmp_path / "pending-upload"
+    upload_dir.mkdir()
+    (upload_dir / ".owner_sub").write_text("caller", encoding="utf-8")
+    with patch(
+        "learning_platform.api.routes.documents_common.get_document_repository_class",
+        return_value=lambda session: repository,
+    ):
+        persisted = await authorize_persisted_document_owner(
+            AsyncMock(), uuid4(), {"sub": "caller"}, allow_missing=True
+        )
+    assert persisted is False
+    authorize_upload_owner(upload_dir, {"sub": "caller"})
