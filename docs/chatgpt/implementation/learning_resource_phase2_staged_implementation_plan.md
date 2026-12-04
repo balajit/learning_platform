@@ -576,7 +576,7 @@ The current-head Stage 0 delta is recorded in `docs/chatgpt/reviews/learning_res
 
 - **Historical B0 result superseded:** B0 is now **COMPLETE for progression to B1**. LR2-B0-08 is resolved; LR2-B0-07 is deferred, low priority, and out of scope for this phase. Host authentication, host Course identity mapping/provisioning, host persistence, and external consumer integration are out of scope and must not block Phase B.
 - The Phase B lifecycle pilot sequence is defined in `docs/chatgpt/implementation/engineering_delivery_playbook.md` (B0–B6). Do not confuse that lifecycle sequence with the older numbered Stage 1 authentication/authorization plan above.
-- B1 lifecycle contract design is the next proposed activity, not authorized implementation. Any LP lifecycle code change requires a bounded design and explicit user approval. Host application integration is outside this plan.
+- B1 lifecycle contract design is in progress. The draft is recorded in docs/chatgpt/designs/learning_resource_phase2_lifecycle_contract_design.md; three owner decisions remain open. B1 does not authorize implementation. Any LP lifecycle code change requires an approved bounded design and explicit user authorization. Host application integration is outside this plan.
 - ChatGPT leads B0 source investigation and certification. Luna's role is limited to executing specifically assigned validation commands; no Luna certification or implementation handoff is operative.
 - Task-level estimates and timestamps must be captured prospectively under the engineering delivery playbook. The B0 report records the first run's aggregate elapsed time and explicitly discloses that subtask timing was not measured.
 
