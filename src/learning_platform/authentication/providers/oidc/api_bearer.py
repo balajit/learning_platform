@@ -17,6 +17,7 @@ from fastapi.security.utils import get_authorization_scheme_param
 from starlette.requests import Request
 
 from learning_platform.authentication.exceptions import (
+    AuthenticationConfigurationError,
     AuthenticationUnavailableError,
     InvalidCredentialsError,
 )
@@ -29,7 +30,7 @@ class OIDCProviderConfig:
 
     name: str
     issuer: str
-    audience: str
+    audience: str | None
     client_id: str
     discovery_url: str
     algorithms: tuple[str, ...] = ("RS256",)
@@ -46,12 +47,12 @@ class OIDCProviderConfig:
     def __post_init__(self) -> None:
         name = self.name.strip().lower()
         issuer = self.issuer.strip()
-        audience = self.audience.strip()
+        audience = self.audience.strip() if self.audience else None
         client_id = self.client_id.strip()
         discovery_url = self.discovery_url.strip()
-        if not name or not issuer or not audience or not client_id:
+        if not name or not issuer or not client_id:
             raise ValueError("OIDC provider name, issuer, audience, and client ID are required")
-        if audience == client_id:
+        if audience is not None and audience == client_id:
             raise ValueError("OIDC API audience must differ from the interactive client ID")
         if not self.algorithms or any(
             alg not in {"RS256", "RS384", "RS512", "ES256", "ES384"}
@@ -104,6 +105,8 @@ class OIDCJWTBearerProvider:
         await self._client.aclose()
 
     async def authenticate_api(self, request: Request) -> AuthenticatedPrincipal:
+        if not self._config.audience:
+            raise AuthenticationConfigurationError("OIDC API audience is not configured")
         authorization = request.headers.get("authorization", "")
         scheme, token = get_authorization_scheme_param(authorization)
         if scheme.lower() != "bearer" or not token:
@@ -146,7 +149,11 @@ class OIDCJWTBearerProvider:
             if self._config.client_id in audience_values:
                 raise InvalidCredentialsError("OIDC ID tokens are not accepted as API bearer tokens")
             if self._config.access_token_claim is not None:
-                if claims.get(self._config.access_token_claim) != self._config.access_token_claim_value:
+                claim_value = claims.get(self._config.access_token_claim)
+                if claim_value is None or (
+                    self._config.access_token_claim_value is not None
+                    and claim_value != self._config.access_token_claim_value
+                ):
                     raise InvalidCredentialsError("Token is not an accepted API access token")
             subject = claims.get("sub")
             if not isinstance(subject, str) or not subject.strip():
