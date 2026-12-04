@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 from pathlib import Path
 from uuid import UUID
 
@@ -48,6 +50,22 @@ class ResourceProcessingContractValidator:
         }
         if run.status not in allowed_run_statuses.get(process.status, set()):
             raise ValueError("Resource queue and ProcessingRun lifecycle states are inconsistent")
+
+        fingerprint_payload: dict[str, str] = {
+            "operation": process.resource_operation or "",
+            "document_id": str(process.document_id),
+        }
+        if process.original_process_id is not None:
+            fingerprint_payload["retry_of"] = str(process.original_process_id)
+        expected_fingerprint = hashlib.sha256(
+            json.dumps(
+                fingerprint_payload,
+                sort_keys=True,
+                separators=(",", ":"),
+            ).encode("utf-8")
+        ).hexdigest()
+        if process.request_fingerprint_sha256 != expected_fingerprint:
+            raise ValueError("Resource request fingerprint does not match its typed identity")
 
         if (
             process.resource_id != resource.id
