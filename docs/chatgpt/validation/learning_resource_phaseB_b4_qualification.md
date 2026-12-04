@@ -2,7 +2,7 @@
 
 **Status:** Implementation in progress; Luna validation pending  
 **Branch:** `feat/learning_resource_design`  
-**Implementation checkpoint:** `6754857ec65d10fb4af30d8baf6caa61ee7757c6`  
+**Implementation checkpoint:** `d0f309fdc4bf3ba430fa64c74fefec7a95c49b99`  
 **B4 design:** `docs/chatgpt/designs/learning_resource_phaseB_b4_processing_orchestration_design.md`  
 **Scope:** Complete B4 processing orchestration qualification. No merge, deployment, or production migration is authorized.
 
@@ -49,10 +49,12 @@
   - the snapshot has a persisted source archive identifier;
   - receipt-backed snapshot `metadata_json.extraction.source_sha256` equals the immutable upload receipt digest (the snapshot's separate `source_digest` remains the canonical payload digest).
 - The existing caller-owned transaction still owns publication CAS, ResourceRevision insertion, and rollback.
+- Terminal outcome validation is shared by status, worker completion, and poller recovery: a `published` run must have a ResourceRevision for the exact selected snapshot; `superseded` and `failed` runs must not have a ResourceRevision.
+- An incomplete reprocess negative case proves the prior published pointer and ResourceRevision remain current when a later attempt contains a failed unit.
 
 ### Migration and PostgreSQL concurrency
 
-- lp032's PostgreSQL health-view preservation now checks `to_regclass()` before calling `pg_get_viewdef()`, so an absent view does not abort migration.
+- lp032 uses SQLite-only view preservation around SQLite's batch table rebuild. PostgreSQL uses native additive `ALTER TABLE` operations and leaves `v_document_health` untouched, preserving its owner, grants, options, and comments instead of dropping/recreating it.
 - Migration chain/rehearsal tests now target lp032 and seed a pre-lp032 generic DocumentProcess row to prove all five additive nullable Resource identity columns remain NULL while legacy queue identity survives.
 - Added PostgreSQL-only concurrent enqueue tests for same-key replay, distinct-key active-operation exclusion, same-key/different-operation conflict, and atomic single-worker claim. The test is restricted to the disposable `book_redesign_agent_test` database; the external qualification runner owns cleanup.
 
@@ -69,8 +71,8 @@
 ## Changed/added test files
 
 - `tests/api/test_learning_resource_source_upload_api.py` (expanded for exact replay after failure, ambiguous commit, missing key, active conflict, status non-disclosure, retry actor and multi-attempt lineage)
-- `tests/unit/test_resource_processing_poller.py` (added)
-- `tests/unit/test_resource_snapshot_publication.py` (expanded for failed/incomplete publication, page/stage/lesson/graph/archive evidence, receipt digest, CAS and rollback)
+- `tests/unit/test_resource_processing_poller.py` (added for identity, retry, terminal publication, restart recovery, and per-row isolation)
+- `tests/unit/test_resource_snapshot_publication.py` (expanded for failed/incomplete publication, prior-revision preservation, page/stage/lesson/graph/archive evidence, receipt digest, CAS and rollback)
 - `tests/unit/test_lp_migration_chain.py`
 - `tests/unit/test_lp017_migration_rehearsal.py`
 - `tests/server/test_resource_processing_concurrency.py`
@@ -114,14 +116,14 @@ Use a disposable PostgreSQL database only. Do not point this rehearsal at a shar
 
 1. Upgrade to `lp031`.
 2. Seed a generic legacy `lp_document_process` row associated with an existing document/run.
-3. Capture the `v_document_health` definition when present.
+3. In the view-present database, record the `v_document_health` definition, owner, grants/ACL, reloptions/security options, and comments.
 4. Upgrade to `lp032`.
-5. Verify the five new columns exist, the legacy queue row and its existing values are unchanged, all five new Resource fields are NULL, and the existing health view definition is preserved.
+5. Verify the five new columns exist, the legacy queue row and its existing values are unchanged, all five new Resource fields are NULL, and the health view's definition, owner, grants/ACL, options, and comments are unchanged.
 6. Verify the composite Resource/document and Resource/organization foreign keys, all-or-none Resource field check, operation check, digest checks, and Resource-scoped unique idempotency constraint.
-7. Repeat the upgrade in a disposable database where `v_document_health` is absent; lp032 must not fail.
+7. Repeat the upgrade in a separate disposable database where `v_document_health` is absent; lp032 must succeed and leave the view absent.
 8. Downgrade to `lp031`; verify the five columns/constraints are removed and the legacy queue row remains.
 9. Re-upgrade to `lp032`; verify schema and row state again.
-10. Drop the disposable database and verify it no longer exists.
+10. Drop both disposable databases and verify they no longer exist.
 
 ### PostgreSQL concurrency and cleanup
 
