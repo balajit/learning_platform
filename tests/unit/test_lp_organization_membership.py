@@ -120,7 +120,10 @@ async def test_membership_suspension_and_removal_are_not_active_access() -> None
             assert await organizations.find_membership(
                 organization.id, principal.id, active_only=True
             ) is None
-            await organizations.set_organization_status(organization.id, "disabled")
+            await organizations.set_organization_status(
+                organization.id, "disabled", updated_by_principal_id=principal.id
+            )
+            assert (await organizations.find_organization(organization.id)).updated_by_principal_id == principal.id
             with pytest.raises(LookupError):
                 await organizations.set_membership_status(
                     organization.id, principal.id, "active"

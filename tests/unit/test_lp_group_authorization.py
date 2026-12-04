@@ -246,8 +246,6 @@ async def test_role_assignment_rejects_cross_organization_member_and_actor() -> 
 
 @pytest.mark.asyncio
 async def test_direct_role_assignment_is_unique_and_requires_known_role() -> None:
-    from sqlalchemy.exc import IntegrityError
-
     engine = create_async_engine("sqlite+aiosqlite:///:memory:")
     await _create_schema(engine)
     factory = async_sessionmaker(engine, expire_on_commit=False)
