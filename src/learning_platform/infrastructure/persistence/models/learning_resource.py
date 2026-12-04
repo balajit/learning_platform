@@ -110,6 +110,14 @@ class ResourceRevisionRow(Base):
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
     created_by_sub: Mapped[str] = mapped_column(String(255), nullable=False)
+    created_by_principal_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey(
+            "lp_principal.id",
+            name="fk_lp_resource_revision_created_by_principal",
+            ondelete="RESTRICT",
+        ),
+        nullable=True,
+    )
 
 
 class CourseLearningResourceRow(Base):
