@@ -145,7 +145,7 @@ async def test_organization_resource_access_is_collaborative_and_scope_isolated(
             ).scalars().all()
             session.add_all([
                 MemberRoleAssignmentRow(
-                    id=uuid4(), organization_id=organization.id,
+                    id=uuid4(), organization_id=membership.organization_id,
                     membership_id=membership.id, role_key="resource_editor", status="active",
                 )
                 for membership in memberships
