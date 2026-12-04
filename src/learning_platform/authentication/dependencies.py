@@ -26,7 +26,7 @@ async def resolve_current_principal(request: Request) -> AuthenticatedPrincipal:
     resolver = getattr(request.app.state, "principal_resolver", None)
     if resolver is None:
         raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Authentication is not configured",
         )
     try:
