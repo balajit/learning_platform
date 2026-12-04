@@ -574,9 +574,21 @@ Any remaining historical references to Luna certification or implementation desc
 
 The current-head Stage 0 delta is recorded in `docs/chatgpt/reviews/learning_resource_phase2_stage0_readiness.md`. It supersedes the earlier Stage 0 assumptions where current source evidence differs.
 
-- **B0 result: NOT CERTIFIED.** Host authentication composition, Course identity mapping, host-to-LP persistence boundary, organization-scoped Course provisioning, ResourceRevision publication, and current ownership coverage remain blocking or unverified.
+- **B0 result: NOT CERTIFIED within the LP-only boundary.** The remaining LP-internal questions are ResourceRevision publication at the canonical snapshot boundary and current LP development-data/fixture ownership coverage. Host authentication, host Course identity mapping/provisioning, host persistence, and external consumer integration are out of scope and must not block Phase B.
 - The Phase B lifecycle pilot sequence is defined in `docs/chatgpt/implementation/engineering_delivery_playbook.md` (B0–B6). Do not confuse that lifecycle sequence with the older numbered Stage 1 authentication/authorization plan above.
-- B1 lifecycle contract design is the next proposed activity, not authorized implementation. Any host integration or LP lifecycle code change requires a bounded design and explicit user approval.
+- B1 lifecycle contract design is the next proposed activity, not authorized implementation. Any LP lifecycle code change requires a bounded design and explicit user approval. Host application integration is outside this plan.
 - ChatGPT leads B0 source investigation and certification. Luna's role is limited to executing specifically assigned validation commands; no Luna certification or implementation handoff is operative.
 - Task-level estimates and timestamps must be captured prospectively under the engineering delivery playbook. The B0 report records the first run's aggregate elapsed time and explicitly discloses that subtask timing was not measured.
+
+
+
+## Repository scope correction — 2026-12-04
+
+The Phase B workstream is restricted to the `learning_platform` repository. This explicit boundary supersedes any earlier B0 report language that inspected or treated the host application as a prerequisite.
+
+- Do not inspect or modify the host application or other repositories as part of Phase B.
+- Do not include host authentication, host Course mapping/provisioning, host database state, or host consumer integration in Phase B findings, dependencies, blockers, or acceptance criteria.
+- Assess only LP-owned source, contracts, persistence, migrations, document pipeline, publication lifecycle, tests, and LP development data/fixtures.
+- Provider-neutral LP interfaces may be designed and tested independently; their correctness must not be conditioned on a specific host integration.
+- Any external integration work requires a separate scope and explicit user authorization.
 
