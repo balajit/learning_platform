@@ -7,6 +7,8 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from learning_platform.infrastructure.persistence.models import Base
 from learning_platform.infrastructure.persistence.models.course import CourseRow
+from learning_platform.infrastructure.persistence.models.organization import OrganizationRow
+from learning_platform.infrastructure.persistence.models.principal import PrincipalRow
 from learning_platform.infrastructure.persistence.models.learning_resource import (
     CourseLearningResourceRow,
 )
@@ -23,15 +25,28 @@ async def test_resource_metadata_and_course_association_are_separate() -> None:
         await connection.run_sync(Base.metadata.create_all)
     factory = async_sessionmaker(engine, expire_on_commit=False)
     async with factory() as session:
-        course = CourseRow(id=uuid4(), title="Mechanics", description="")
+        organization = OrganizationRow(
+            id=uuid4(), slug="persistence-org", name="Persistence Org", status="active"
+        )
+        principal = PrincipalRow(id=uuid4(), status="active")
+        session.add_all([organization, principal])
+        await session.flush()
+        course = CourseRow(
+            id=uuid4(), title="Mechanics", description="",
+            organization_id=organization.id,
+        )
         session.add(course)
         repository = LearningResourceRepository(session)
-        resource = await repository.create(owner_sub="owner", title="Physics", tags=["Math"])
-        await repository.update_metadata(
-            resource.id, "owner", ResourceMetadataPatch(subject="Physics")
+        resource = await repository.create(
+            owner_sub="owner", title="Physics", tags=["Math"],
+            organization_id=organization.id, created_by_principal_id=principal.id,
+        )
+        await repository.update_metadata_for_organization(
+            resource.id, organization.id, ResourceMetadataPatch(subject="Physics")
         )
         association = CourseLearningResourceRow(
             course_id=course.id, learning_resource_id=resource.id,
+            organization_id=organization.id, created_by_principal_id=principal.id,
             source_role=SourceRole.PRIMARY_TEXTBOOK.value, created_by_sub="owner",
         )
         session.add(association)
