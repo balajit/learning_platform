@@ -92,6 +92,22 @@ def normalize_pdf_media_type(value: str | None) -> str:
     return "application/pdf"
 
 
+def _fsync_directory(directory: Path) -> None:
+    """Persist directory-entry changes on POSIX filesystems.
+
+    Windows does not expose a portable directory-fsync operation through
+    Python's os API; file contents are still fsynced on every platform.
+    """
+    if os.name != "posix":
+        return
+    flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
+    descriptor = os.open(directory, flags)
+    try:
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
+
+
 def stage_resource_pdf(
     source: BinaryIO,
     *,
@@ -107,6 +123,9 @@ def stage_resource_pdf(
         root.mkdir(parents=True, exist_ok=True)
         staging_dir = Path(tempfile.mkdtemp(prefix=".resource-source-stage-", dir=root))
         write_upload_owner_sub(staging_dir, owner_sub)
+        # Persist marker contents and staged directory entries before promotion.
+        with (staging_dir / ".owner_sub").open("rb") as marker:
+            os.fsync(marker.fileno())
         destination = staging_dir / filename
         digest = hashlib.sha256()
         header = bytearray()
@@ -128,6 +147,7 @@ def stage_resource_pdf(
                 target.write(chunk)
             target.flush()
             os.fsync(target.fileno())
+        _fsync_directory(staging_dir)
         if byte_count == 0:
             raise ResourceUploadValidationError("Uploaded source is empty")
         if b"%PDF-" not in header:
@@ -170,6 +190,9 @@ def promote_resource_upload(
             else:
                 final_dir.unlink()
         os.replace(staging_dir, final_dir)
+        # The database receipt is committed only after this directory entry is
+        # durable, avoiding a committed reference to a rename lost on crash.
+        _fsync_directory(root)
     except OSError as exc:
         raise ResourceUploadStorageError("Unable to persist uploaded source") from exc
     return final_dir
