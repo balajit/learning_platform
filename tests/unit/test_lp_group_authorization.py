@@ -543,3 +543,64 @@ async def test_admin_can_lose_one_grant_while_retaining_another() -> None:
             assert group_assignment.status == "active"
     finally:
         await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_request_authorization_resolves_exact_identity_and_current_permissions() -> None:
+    from learning_platform.services.organization_authorization_service import (
+        OrganizationPermissionDenied,
+    )
+
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    await _create_schema(engine)
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    try:
+        async with factory() as session:
+            identities = PrincipalIdentityRepository(session)
+            principal = await identities.create_principal()
+            await identities.bind_external_identity(
+                principal.id, issuer="https://issuer-a.example", subject="same-subject"
+            )
+            organization = await OrganizationRepository(session).create_organization(
+                slug="request-auth-org", name="Request Auth Org"
+            )
+            membership = await OrganizationRepository(session).create_membership(
+                organization.id, principal.id
+            )
+            groups = GroupAuthorizationRepository(session)
+            await groups.assign_role_to_member(
+                organization.id, membership.id, "instructor"
+            )
+            service = OrganizationAuthorizationService(session)
+
+            resolved_id = await service.require_permission(
+                issuer="https://issuer-a.example",
+                subject="same-subject",
+                organization_id=organization.id,
+                permission="course.view",
+            )
+            assert resolved_id == principal.id
+
+            with pytest.raises(OrganizationPermissionDenied):
+                await service.require_permission(
+                    issuer="https://issuer-b.example",
+                    subject="same-subject",
+                    organization_id=organization.id,
+                    permission="course.view",
+                )
+            with pytest.raises(OrganizationPermissionDenied):
+                await service.require_permission(
+                    issuer="https://issuer-a.example",
+                    subject="same-subject",
+                    organization_id=uuid4(),
+                    permission="course.view",
+                )
+            with pytest.raises(OrganizationPermissionDenied):
+                await service.require_permission(
+                    issuer="https://issuer-a.example",
+                    subject="same-subject",
+                    organization_id=organization.id,
+                    permission="organization.manage_members",
+                )
+    finally:
+        await engine.dispose()

@@ -24,6 +24,13 @@ from learning_platform.infrastructure.persistence.repositories.group_authorizati
 from learning_platform.infrastructure.persistence.repositories.organization import (
     OrganizationRepository,
 )
+from learning_platform.infrastructure.persistence.repositories.principal import (
+    PrincipalIdentityRepository,
+)
+
+
+class OrganizationPermissionDenied(PermissionError):
+    """The authenticated principal lacks current permission in the organization."""
 
 
 class OrganizationAuthorizationService:
@@ -38,6 +45,30 @@ class OrganizationAuthorizationService:
         self._session = session
         self._groups = GroupAuthorizationRepository(session)
         self._organizations = OrganizationRepository(session)
+        self._identities = PrincipalIdentityRepository(session)
+
+    async def require_permission(
+        self,
+        *,
+        issuer: str,
+        subject: str,
+        organization_id: UUID,
+        permission: str,
+    ) -> UUID:
+        """Resolve the canonical principal and require a current LP permission.
+
+        External identity is matched only by exact issuer+subject. Session role
+        and permission claims are deliberately ignored. Missing identity,
+        inactive membership, inactive organization, and missing permission all
+        fail closed with the same domain exception.
+        """
+        principal = await self._identities.find_by_identity(issuer=issuer, subject=subject)
+        if principal is None or principal.status != "active":
+            raise OrganizationPermissionDenied("organization permission denied")
+        permissions = await self._groups.effective_permissions(organization_id, principal.id)
+        if permission not in permissions:
+            raise OrganizationPermissionDenied("organization permission denied")
+        return principal.id
 
     async def remove_group_member(
         self,
