@@ -34,6 +34,7 @@ class ResourceResponse(BaseModel):
     id: UUID
     organization_id: UUID
     created_by_principal_id: UUID | None
+    updated_by_principal_id: UUID | None
     title: str
     description: str | None
     subject: str | None
@@ -55,6 +56,7 @@ def _response(row: LearningResourceRow) -> ResourceResponse:
     return ResourceResponse(
         id=row.id, organization_id=row.organization_id,
         created_by_principal_id=row.created_by_principal_id,
+        updated_by_principal_id=row.updated_by_principal_id,
         title=row.title, description=row.description, subject=row.subject,
         intended_level=row.intended_level, tags=row.tags or [],
         owner_notes=row.owner_notes, created_at=row.created_at, updated_at=row.updated_at,

@@ -87,7 +87,7 @@ Organization administrators can add memberships using an explicit issuer/subject
 - `lp_learning_resource` gains nullable `organization_id` and `created_by_principal_id`.
 - Organization scope, not `owner_id` or `owner_sub`, is authoritative for Course and Learning Resource authorization.
 - Existing `lp_courses.owner_id` is retained and is explicitly non-authoritative. It is not interpreted as a host user ID. Removal is deferred until all consumers are audited.
-- Existing Learning Resource `owner_sub` is retained for legacy document-link compatibility/provenance only. It is not an authorization key. New rows record canonical creator principal ID as well.
+- Existing Learning Resource `owner_sub` is retained for legacy document-link compatibility/provenance only. It is not an authorization key. New rows record canonical creator principal ID; metadata updates record the latest updater principal ID.
 - A Learning Resource can be viewed/managed by any active organization member with the required permission, regardless of which principal created it.
 - Course management and Learning Resource management remain distinct permissions.
 - Associating a resource to a course requires both `learning_resource.attach_to_course` and `course.manage_resources`. Updating/removing an association requires `course.manage_resources`.
@@ -131,7 +131,8 @@ Resource-parented source uploads; CanonicalDocument child relationship; Resource
 1. `lp_courses.owner_id` consumer inventory must be completed before removal. It is retained and non-authoritative here.
 2. Existing document `owner_sub` and `.owner_sub` markers are subject-only. Missing ownership is denied, but same-subject collisions across issuers remain a legacy limitation until the Increment B identity/resource linkage is implemented.
 3. Course creation remains outside this increment; Course listing and Course–Resource association endpoints are organization-scoped. Learning Resource metadata create/list/read/update endpoints are included. Source upload, document processing/reprocessing, and revision publication remain Increment B.
-4. No database migration was applied to a live/development database during authoring. The migration script and rehearsal tests require execution in the repository environment.
+4. Course–Resource association removal is currently a hard delete and does not preserve the removing actor or historical association state. Append-only association audit events should be considered before requiring full lifecycle attribution.
+5. No database migration was applied to a live/development database during authoring. The migration script and rehearsal tests require execution in the repository environment.
 
 ## 13. Source inspection baseline
 

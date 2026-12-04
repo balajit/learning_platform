@@ -38,6 +38,9 @@ class LearningResourceRow(Base):
     created_by_principal_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("lp_principal.id", ondelete="SET NULL"), nullable=True
     )
+    updated_by_principal_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("lp_principal.id", ondelete="SET NULL"), nullable=True
+    )
     document_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
     title: Mapped[str] = mapped_column(String(512), nullable=False)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)

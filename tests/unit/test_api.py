@@ -10,9 +10,12 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import UUID, uuid4
 
 import pytest
+from sqlalchemy.exc import OperationalError
 from httpx import ASGITransport, AsyncClient
 
 from learning_platform.api.app import create_app
+from learning_platform.authentication.dependencies import resolve_current_principal
+from learning_platform.authentication.principal import AuthenticatedPrincipal
 from learning_platform.api.auth import get_current_user
 from learning_platform.api.deps import get_session
 from learning_platform.cache import pipeline_cache
@@ -76,6 +79,8 @@ def app(settings: Settings):
     application = create_app(settings)
     application.dependency_overrides[get_current_user] = lambda: {
         "id": 1,
+        "iss": "https://test-issuer",
+        "sub": "1",
         "email": "test@test.com",
     }
     return application
@@ -854,6 +859,8 @@ class TestDocumentTree:
         app.dependency_overrides[get_session] = _mock_session_gen
         app.dependency_overrides[get_current_user] = lambda: {
             "id": 2,
+            "iss": "https://test-issuer",
+            "sub": "2",
             "email": "other@test.com",
         }
 
@@ -933,6 +940,8 @@ class TestDocumentEnrich:
         app.dependency_overrides[get_session] = _mock_session_gen
         app.dependency_overrides[get_current_user] = lambda: {
             "id": 1,
+            "iss": "https://test-issuer",
+            "sub": "1",
             "email": "other@test.com",
         }
 
@@ -1272,6 +1281,8 @@ class TestJsonExport:
         app.dependency_overrides[get_session] = _mock_get_session
         app.dependency_overrides[get_current_user] = lambda: {
             "id": 999,
+            "iss": "https://test-issuer",
+            "sub": "999",
             "email": "other@test.com",
         }
 
@@ -1292,23 +1303,44 @@ class TestJsonExport:
 # ══════════════════════════════════════════════════════════════════════════════
 
 
+def _authorized_course_test_dependencies(app, course_rows, *, execute_error=None):
+    organization_id = uuid4()
+    principal_id = uuid4()
+    membership = SimpleNamespace(id=uuid4())
+    session = AsyncMock()
+    session.scalar = AsyncMock(side_effect=[organization_id, principal_id, membership])
+    role_result = MagicMock()
+    role_result.all.return_value = ["organization_admin"]
+    permission_result = MagicMock()
+    permission_result.all.return_value = ["course.view"]
+    session.scalars = AsyncMock(side_effect=[role_result, permission_result])
+    result = MagicMock()
+    result.scalars.return_value.all.return_value = course_rows
+    session.execute = AsyncMock(
+        side_effect=execute_error if execute_error is not None else None,
+        return_value=None if execute_error is not None else result,
+    )
+
+    async def _mock_session_gen() -> AsyncGenerator[AsyncMock, None]:
+        yield session
+
+    app.dependency_overrides[get_session] = _mock_session_gen
+    app.dependency_overrides[resolve_current_principal] = lambda: AuthenticatedPrincipal(
+        "https://test-issuer", "1"
+    )
+    return organization_id
+
+
 class TestCoursesEndpoint:
-    """GET /api/courses/"""
+    """GET /api/courses/ is scoped to the active organization."""
 
     @pytest.mark.asyncio
     async def test_list_courses_empty(self, app) -> None:
-        async def _mock_session_gen() -> AsyncGenerator[AsyncMock, None]:
-            mock_session = AsyncMock()
-            mock_result = MagicMock()
-            mock_result.mappings.return_value.all.return_value = []
-            mock_session.execute = AsyncMock(return_value=mock_result)
-            yield mock_session
-
-        app.dependency_overrides[get_session] = _mock_session_gen
-
+        organization_id = _authorized_course_test_dependencies(app, [])
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-            resp = await client.get("/api/courses/")
-
+            resp = await client.get(
+                "/api/courses/", headers={"X-Organization-ID": str(organization_id)}
+            )
         assert resp.status_code == 200
         data = resp.json()
         assert data["courses"] == []
@@ -1316,46 +1348,33 @@ class TestCoursesEndpoint:
 
     @pytest.mark.asyncio
     async def test_list_courses_with_data(self, app) -> None:
-        mock_result = MagicMock()
-        mock_result.mappings.return_value.all.return_value = [
-            {
-                "id": uuid4(),
-                "title": "Python 101",
-                "description": "Learn Python",
-            }
-        ]
-
-        async def _mock_session_gen() -> AsyncGenerator[AsyncMock, None]:
-            mock_session = AsyncMock()
-            mock_session.execute = AsyncMock(return_value=mock_result)
-            yield mock_session
-
-        app.dependency_overrides[get_session] = _mock_session_gen
-
+        course_id = uuid4()
+        course = SimpleNamespace(
+            id=course_id, title="Python 101", description="Learn Python"
+        )
+        organization_id = _authorized_course_test_dependencies(app, [course])
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-            resp = await client.get("/api/courses/")
-
+            resp = await client.get(
+                "/api/courses/", headers={"X-Organization-ID": str(organization_id)}
+            )
         assert resp.status_code == 200
         data = resp.json()
         assert data["count"] == 1
+        assert data["courses"][0]["id"] == str(course_id)
         assert data["courses"][0]["title"] == "Python 101"
         assert data["courses"][0]["description"] == "Learn Python"
 
     @pytest.mark.asyncio
-    async def test_list_courses_db_error_returns_500(self, app) -> None:
-        async def _mock_session_gen() -> AsyncGenerator[AsyncMock, None]:
-            mock_session = AsyncMock()
-            mock_session.execute = AsyncMock(side_effect=RuntimeError("DB down"))
-            yield mock_session
-
-        app.dependency_overrides[get_session] = _mock_session_gen
-
+    async def test_list_courses_db_error_fails_closed(self, app) -> None:
+        organization_id = _authorized_course_test_dependencies(
+            app, [], execute_error=OperationalError("SELECT", {}, RuntimeError("DB down"))
+        )
         async with AsyncClient(
             transport=ASGITransport(app=app, raise_app_exceptions=False),
             base_url="http://test",
         ) as client:
-            resp = await client.get("/api/courses/")
-
-        assert resp.status_code == 500
-        data = resp.json()
-        assert data["detail"] == "Failed to fetch courses"
+            resp = await client.get(
+                "/api/courses/", headers={"X-Organization-ID": str(organization_id)}
+            )
+        assert resp.status_code == 503
+        assert resp.json()["detail"] == "Course authority is unavailable"

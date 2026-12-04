@@ -199,6 +199,8 @@ def test_lp019_upgrade_downgrade_preserves_legacy_rows(tmp_path):
         assert inspect(connection).has_table("lp_authorization_permission")
         assert "organization_id" in {column["name"] for column in inspect(connection).get_columns("lp_courses")}
         assert "organization_id" in {column["name"] for column in inspect(connection).get_columns("lp_learning_resource")}
+        assert "updated_by_principal_id" in {column["name"] for column in inspect(connection).get_columns("lp_learning_resource")}
+        assert "updated_by_principal_id" in {column["name"] for column in inspect(connection).get_columns("lp_learning_resource")}
         assert connection.execute(text("SELECT count(*) FROM lp_authorization_role")).scalar() == 2
         assert connection.execute(text("SELECT count(*) FROM lp_authorization_permission")).scalar() == 15
         _assert_legacy_graph(connection, ids)

@@ -74,13 +74,15 @@ class LearningResourceRepository(BaseRepository[LearningResourceRow]):
         return list(result.scalars().all())
 
     async def update_metadata(
-        self, resource_id: UUID, organization_id: UUID, patch: ResourceMetadataPatch
+        self, resource_id: UUID, organization_id: UUID, patch: ResourceMetadataPatch,
+        *, actor_principal_id: UUID,
     ) -> LearningResourceRow:
         row = await self.find_by_id_for_organization(resource_id, organization_id)
         if row is None:
             raise LookupError("Learning Resource not found")
         for key, value in patch.model_dump(exclude_unset=True).items():
             setattr(row, key, value)
+        row.updated_by_principal_id = actor_principal_id
         await self._session.flush()
         return row
 

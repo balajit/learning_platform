@@ -13,7 +13,7 @@ Implement the approved organization ownership and authorization foundation witho
 ### Persistence and domain
 - Add `src/learning_platform/infrastructure/persistence/models/organization.py`.
 - Extend model exports in `infrastructure/persistence/models/__init__.py`.
-- Extend `CourseRow`, `LearningResourceRow`, `ResourceRevisionRow`, and `CourseLearningResourceRow` with organization/principal provenance fields and integrity constraints.
+- Extend `CourseRow`, `LearningResourceRow`, `ResourceRevisionRow`, and `CourseLearningResourceRow` with organization/principal provenance fields and integrity constraints. Learning Resource metadata updates must record `updated_by_principal_id`.
 - Add `alembic.lp/versions/lp019_organization_authorization.py`.
 - Keep `lp_courses.owner_id` and legacy `owner_sub` fields; do not treat them as authorization.
 

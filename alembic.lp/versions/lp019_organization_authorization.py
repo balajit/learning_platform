@@ -206,9 +206,11 @@ def upgrade() -> None:
     with op.batch_alter_table("lp_learning_resource") as batch:
         batch.add_column(sa.Column("organization_id", sa.Uuid(), nullable=True))
         batch.add_column(sa.Column("created_by_principal_id", sa.Uuid(), nullable=True))
+        batch.add_column(sa.Column("updated_by_principal_id", sa.Uuid(), nullable=True))
         batch.create_unique_constraint("uq_lp_learning_resource_id_organization", ["id", "organization_id"])
         batch.create_foreign_key("fk_lp_learning_resource_organization", "lp_organization", ["organization_id"], ["id"], ondelete="RESTRICT")
         batch.create_foreign_key("fk_lp_learning_resource_creator_principal", "lp_principal", ["created_by_principal_id"], ["id"], ondelete="SET NULL")
+        batch.create_foreign_key("fk_lp_learning_resource_updater_principal", "lp_principal", ["updated_by_principal_id"], ["id"], ondelete="SET NULL")
     op.create_index("ix_lp_learning_resource_organization_updated", "lp_learning_resource", ["organization_id", "updated_at"])
 
     with op.batch_alter_table("lp_resource_revision") as batch:
@@ -239,6 +241,7 @@ def downgrade() -> None:
         batch.drop_constraint("fk_lp_course_resource_resource_org", type_="foreignkey")
         batch.drop_constraint("fk_lp_course_resource_course_org", type_="foreignkey")
         batch.drop_column("updated_by_principal_id")
+        batch.drop_column("updated_by_principal_id")
         batch.drop_column("created_by_principal_id")
         batch.drop_column("organization_id")
     with op.batch_alter_table("lp_resource_revision") as batch:
@@ -246,9 +249,11 @@ def downgrade() -> None:
         batch.drop_column("created_by_principal_id")
     op.drop_index("ix_lp_learning_resource_organization_updated", table_name="lp_learning_resource")
     with op.batch_alter_table("lp_learning_resource") as batch:
+        batch.drop_constraint("fk_lp_learning_resource_updater_principal", type_="foreignkey")
         batch.drop_constraint("fk_lp_learning_resource_creator_principal", type_="foreignkey")
         batch.drop_constraint("fk_lp_learning_resource_organization", type_="foreignkey")
         batch.drop_constraint("uq_lp_learning_resource_id_organization", type_="unique")
+        batch.drop_column("updated_by_principal_id")
         batch.drop_column("created_by_principal_id")
         batch.drop_column("organization_id")
     op.drop_index("ix_lp_courses_organization", table_name="lp_courses")

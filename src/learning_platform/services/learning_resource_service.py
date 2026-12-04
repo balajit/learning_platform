@@ -49,7 +49,8 @@ class LearningResourceService:
     ) -> LearningResourceRow:
         _require(context, "learning_resource.update")
         return await self._resources.update_metadata(
-            resource_id, context.organization_id, patch
+            resource_id, context.organization_id, patch,
+            actor_principal_id=context.principal_id
         )
 
     async def attach_document(

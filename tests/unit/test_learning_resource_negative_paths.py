@@ -350,7 +350,8 @@ async def test_metadata_update_creates_no_revision(tmp_path):
         resource = await repository.create(organization_id=organization_id, created_by_principal_id=principal_id, actor_sub="owner1", title="Physics")
         await repository.attach_document(resource.id, organization_id, document_id)
         await repository.update_metadata(
-            resource.id, "owner1", ResourceMetadataPatch(subject="Physics")
+            resource.id, organization_id, ResourceMetadataPatch(subject="Physics"),
+            actor_principal_id=principal_id,
         )
         assert resource.subject == "Physics"
         revisions = await repository.list_revisions(resource.id)
