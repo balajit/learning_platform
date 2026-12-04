@@ -296,9 +296,7 @@ class ProcessingRunRepository:
         await self._session.flush()
         return existing
 
-    async def publish_run(
-        self, document_id: UUID, processing_run_id: UUID, *, sync_book_markers: bool = True
-    ) -> bool:
+    async def publish_run(self, document_id: UUID, processing_run_id: UUID) -> bool:
         """Publish a completed candidate, returning false if its predecessor is stale.
 
         The document row lock serializes publishers on databases that support row
@@ -366,8 +364,7 @@ class ProcessingRunRepository:
             StudyPlanRepository,
         )
 
-        if sync_book_markers:
-            await BookRepository(self._session).mark_current_revision_for_run(run.id)
+        await BookRepository(self._session).mark_current_revision_for_run(run.id)
         await StudyPlanRepository(self._session).mark_current_for_run(run.id)
         return True
 
