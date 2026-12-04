@@ -6,7 +6,6 @@ import logging
 
 from fastapi import FastAPI
 
-from learning_platform.config import Settings, get_settings
 from learning_platform.authentication.protocols import PrincipalResolver
 from learning_platform.authentication.registry import AuthenticationRegistry
 from learning_platform.authentication.service import ConfiguredProviderResolver
@@ -14,6 +13,7 @@ from learning_platform.authentication.providers.oidc import (
     OIDCJWTBearerProvider,
     OIDCProviderConfig,
 )
+from learning_platform.config import Settings, get_settings
 from learning_platform.core.logging_setup import init_logging
 from learning_platform.poller import AgentProcessPoller, BookProcessPoller, FilePoller
 
