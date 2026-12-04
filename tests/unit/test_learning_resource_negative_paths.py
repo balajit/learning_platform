@@ -411,10 +411,13 @@ async def test_organization_scoped_source_attachment_is_immutable(tmp_path):
         )
         await session.flush()
 
-        with pytest.raises(ValueError, match="organization"):
+        # A foreign organization is deliberately indistinguishable from a
+        # missing Resource; do not disclose cross-organization existence.
+        with pytest.raises(LookupError, match="Learning Resource not found"):
             await repository.attach_document_for_organization(
                 resource.id, uuid4(), document_ids[0]
             )
+        assert resource.document_id is None
         with pytest.raises(ValueError, match="owner"):
             await repository.attach_document_for_organization(
                 resource.id, resource.organization_id, document_ids[2]
