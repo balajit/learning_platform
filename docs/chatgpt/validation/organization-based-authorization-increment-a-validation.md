@@ -4,9 +4,10 @@
 **Implementation commits:**  
 - `1b047ec949bfcb5dd3110c2ca70bf97933c67d85` — organization identity, schema, authorization foundation  
 - `9f0d7e9978e475317d464fea62af45fb1b01ba86` — collaborative Resource and organization administration APIs
-- `f0fafb8d7abc89e4ca62ea2dc7ebf3e17f7ab056` — close multi-permission dependency, admin lifecycle, and test coverage gaps  
+- `f0fafb8d7abc89e4ca62ea2dc7ebf3e17f7ab056` — close multi-permission dependency, admin lifecycle, and test coverage gaps
+- `c5b4de73d3c6f9efd31a060f91167ba1e226d04a` — scope legacy Course listing compatibility and strengthen authorization/migration tests  
 
-**Current head:** `f0fafb8d7abc89e4ca62ea2dc7ebf3e17f7ab056`  
+**Current head:** `c5b4de73d3c6f9efd31a060f91167ba1e226d04a`  
 **Status:** Source changes committed; runtime validation pending. This is not a certification.
 
 ## Changes included
