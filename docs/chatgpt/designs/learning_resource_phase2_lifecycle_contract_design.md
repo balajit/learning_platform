@@ -328,6 +328,6 @@ No code changes, migrations, or tests are authorized by this design draft. After
 
 | Task | Owner | Estimate | Start (UTC) | End (UTC) | Active effort | Elapsed | Waiting | Rework | Result |
 |---|---|---:|---|---|---|---|---|---|---|
-| B1-UNDERSTAND-DESIGN-01 — Inspect LP lifecycle source/tests, reconcile Phase A ownership, define and challenge lifecycle contract | ChatGPT | 25 min active | 2026-12-04T14:26:08Z | Pending closeout | Not separately measured | In progress | Not separately measured | 0 min observed | In progress |
+| B1-UNDERSTAND-DESIGN-01 — Inspect LP lifecycle source/tests, reconcile Phase A ownership, define and challenge lifecycle contract | ChatGPT | 25 min active | 2026-12-04T14:26:08Z | 2026-12-04T14:34:07Z | Not separately measured | 7.98 min | Not separately measured | 0 min observed | Draft prepared; owner decisions pending |
 
 Active effort is not separately measured. The estimate is prospective and will not be rewritten after completion.
