@@ -1,6 +1,6 @@
 # B4 — Learning Resource Processing Orchestration Design
 
-**Status:** DRAFT — DESIGN REFINEMENT IN PROGRESS; CORE DOCUMENT/PROCESSING IDENTITY CONTRACT OWNER-CONFIRMED; REMAINING B4 API/PERSISTENCE DECISIONS REQUIRED. No B4 implementation is authorized.
+**Status:** DESIGN APPROVED — all six B4 owner decisions approved on 2026-12-04T19:16:47Z. Final adversarial refinements recorded; implementation boundary/authorization remains a separate gate.
 **Date:** 2026-12-04
 **Repository:** `balajit/learning_platform` only
 **Branch:** `feat/learning_resource_design`
@@ -146,7 +146,7 @@ The generic path-inference behavior for non-Resource callers must remain unchang
 - do not repair the mismatch by creating a new CanonicalDocument or rewriting the receipt;
 - for legacy attached Resources without a B3 receipt, preserve current compatibility and explicitly classify source-byte integrity as unverifiable rather than fabricating/backfilling a receipt.
 
-This is a new B4 behavior recommendation and requires owner approval before implementation. It should be tested for a matching source, mutated bytes, missing source, receipt/document mismatch, and legacy no-receipt attachment.
+This behavior is owner-approved. The implementation must verify the digest over the exact bytes consumed by extraction, not merely hash the path and then reopen it (which leaves a time-of-check/time-of-use gap). Use a private per-attempt immutable copy or a stream/file-handle design that guarantees the extractor consumes the verified bytes. Preserve the Resource's canonical source path and CanonicalDocument ID as logical identity. Record an immutable run policy in provenance: receipt-backed SHA-256 verification with receipt ID/digest, or legacy-unverified when no receipt exists. Surface legacy-unverified status explicitly; never fabricate/backfill a receipt. Test matching bytes, mutated bytes, missing source, receipt/document mismatch, mutation between verification and extraction, and legacy no-receipt attachment. If the existing path-based runner cannot guarantee same-byte consumption, include only the narrow runner input adaptation required to establish this invariant.
 
 **Authorization catalogue.** learning_resource.view already exists in lp021_authorization_catalog.py; the status endpoint requires no new permission-catalog migration. It should still check current persisted permission on every request.
 
@@ -160,7 +160,7 @@ This is a new B4 behavior recommendation and requires owner approval before impl
 - resource_operation (initial_process or reprocess), representing the underlying operation retained across explicit retries;
 - idempotency_key_sha256 and request_fingerprint_sha256, both 64-character digests.
 
-All five new typed fields are either NULL for legacy/non-Resource queue rows or populated for Resource request rows; the existing document_id must also be non-NULL for a Resource row. Add a unique constraint on (resource_id, idempotency_key_sha256); multiple NULL legacy rows remain valid under PostgreSQL and SQLite uniqueness semantics. Use the existing original_process_id for retry parent linkage; the request fingerprint includes whether the request is a first enqueue or a retry and, for retry, the failed parent process ID. Cross-check these typed fields against the ProcessingRun's immutable Resource provenance at creation, status reads, retry eligibility checks, and worker/recovery boundaries.
+All five new typed fields are either NULL for legacy/non-Resource queue rows or populated for Resource request rows; the existing document_id must also be non-NULL for a Resource row. Add a unique constraint on (resource_id, idempotency_key_sha256); multiple NULL legacy rows remain valid under PostgreSQL and SQLite uniqueness semantics. Use the existing original_process_id for retry parent linkage; the request fingerprint includes whether the request is a first enqueue or a retry and, for retry, the failed parent process ID. Cross-check these typed fields against the ProcessingRun's immutable Resource provenance at creation, status reads, retry eligibility checks, and worker/recovery boundaries. The existing Resource table already has unique keys on (id, organization_id) and (id, document_id), so both composite FK targets are supported by the inspected ORM model. For receipt-backed processing, include the immutable receipt ID, expected SHA-256, and integrity policy in run provenance; for legacy no-receipt processing, record an explicit legacy-unverified policy.
 
 The exact migration must be authored only after confirming the live migration head and testing SQLite/PostgreSQL DDL behavior. Current branch migration head is lp031; a B4 additive migration would be tentatively lp032.
 
@@ -241,14 +241,15 @@ Keep run provenance JSON server-derived and immutable after creation, including 
 
 Acceptance transaction:
 1. authorize against current persisted organization membership/permissions;
-2. lock Resource then canonical document in a consistent lock order;
-3. lookup idempotency key before state preconditions;
-4. if exact replay, return existing process/run after authorization;
-5. validate initial/reprocess or retry preconditions;
-6. create new ProcessingRun and DocumentProcess with matching typed fields and immutable provenance;
-7. commit both atomically before returning 202.
+2. resolve the Resource in the requested organization and read its attached CanonicalDocument ID;
+3. lock the CanonicalDocument row first; then re-read/validate the Resource-to-document and Resource-to-organization binding (lock the Resource row second only if required by the concrete repository operation);
+4. lookup the Resource-scoped idempotency key before state preconditions;
+5. if exact replay, return existing process/run after current authorization; if key fingerprint differs, return 409;
+6. validate initial/reprocess or terminal-retry preconditions;
+7. create new ProcessingRun and DocumentProcess with matching typed fields and immutable provenance;
+8. commit both atomically before returning 202.
 
-The exact lock order must be checked against existing repository methods to avoid introducing Resource/document deadlocks. The current B2 service locks the document; B4 must not add a Resource lock casually without a global lock-order review.
+The lock order is **CanonicalDocument first, Resource second**. The existing B2 enqueue path locks the CanonicalDocument. Publication also acquires the document lock before the Resource lock when creating a ResourceRevision. Reversing this order in B4 could deadlock enqueue/retry against publication. The Resource attachment is immutable after B3, but B4 must still revalidate the Resource/document/organization tuple after acquiring the document lock. If a Resource row lock is needed, acquire it only after the document lock. Add PostgreSQL concurrency/failure tests for enqueue/retry racing publication; do not introduce a Resource-first lock.
 
 Status reads are read-only and should not lock lifecycle rows unless a specific consistency need is demonstrated.
 
@@ -360,17 +361,30 @@ Out of scope:
 
 
 
-**Owner-confirmed identity decision (2026-12-04):** The owner approved the stable CanonicalDocument / new DocumentProcess / new ProcessingRun / new per-attempt snapshot / success-only ResourceRevision contract recorded in §3.1. This does not authorize implementation. The four API/persistence decisions below remain open and require explicit owner disposition.
+**Owner-confirmed identity decision (2026-12-04):** The owner approved the stable CanonicalDocument / new DocumentProcess / new ProcessingRun / new per-attempt snapshot / success-only ResourceRevision contract recorded in §3.1. The owner also approved all six B4 decisions in §10 at 2026-12-04T19:16:47Z. This approves the design, not implementation; the exact implementation boundary and authorization remain separate.
 
-## 10. Owner decisions required before implementation
+## 10. Owner-approved B4 decisions
 
-1. **Enqueue idempotency:** approve required `Idempotency-Key` on process/reprocess/retry, scoped to Resource, with exact replay returning the original accepted process/run IDs; mismatch conflicts.
-2. **Status visibility:** approve `learning_resource.view` as the permission for the Resource-scoped process status endpoint, with sanitized status/error fields only.
-3. **Explicit retry semantics:** approve terminal-failure retry as a new ProcessingRun + DocumentProcess pair, preserving the original operation and linking to the failed attempt; require current permission and an idempotency key.
-4. **Persistence boundary:** approve the five nullable typed Resource fields on `lp_document_process` described in §3.2, including the composite Resource/organization FK and unique Resource/key digest constraint, rather than a separate request/receipt table. Final migration and constraints depend on implementation-time migration/schema verification.
-5. **Explicit retry limit:** approve the recommended policy that each explicit retry is a single new user-initiated attempt; automatic retries remain bounded by the existing per-DocumentProcess max_retries, and B4 imposes no separate lifetime cap on manually authorized retries. One active operation per document and idempotency-key replay still apply. If a manual retry cap is required, its value and whether it is per failed attempt or per retry chain must be specified before implementation.
-6. **Source-byte integrity:** approve worker-boundary SHA-256 verification against the B3 upload receipt for receipt-backed Resources, failing closed before extraction/snapshot creation on mismatch; preserve legacy no-receipt Resources as integrity-unverified without synthetic receipt backfill.
+1. **APPROVED — Enqueue idempotency:** require `Idempotency-Key` on process/reprocess/retry, scoped to Resource, with exact replay returning the original accepted process/run IDs; mismatch conflicts.
+2. **APPROVED — Status visibility:** use `learning_resource.view` for the Resource-scoped process status endpoint, with sanitized status/error fields only.
+3. **APPROVED — Explicit retry semantics:** terminal-failure retry creates a new ProcessingRun + DocumentProcess pair, preserves the original operation, links to the failed attempt, and requires current permission plus an idempotency key.
+4. **APPROVED — Persistence boundary:** add the five nullable typed Resource fields on `lp_document_process` described in §3.2, including composite Resource/organization and Resource/document FKs and a unique Resource/key digest constraint, rather than a separate request/receipt table. Final migration and constraints still require implementation-time schema and migration-head verification.
+5. **APPROVED — Explicit retry limit:** each explicit retry is a single new user-initiated attempt; automatic retries remain bounded by the existing per-DocumentProcess max_retries. B4 imposes no separate lifetime cap on manually authorized retries. One active operation per document and idempotency-key replay still apply.
+6. **APPROVED — Source-byte integrity:** verify receipt-backed source SHA-256 at the worker boundary and fail closed before extraction/snapshot creation on mismatch. The extractor must consume the exact bytes verified, avoiding a hash-then-reopen TOCTOU gap. Preserve legacy no-receipt Resources as explicitly integrity-unverified without synthetic receipt backfill.
 
-**Recommendation:** Approve the six decisions as a coherent B4 contract. This reuses existing lifecycle identities, avoids a second queue/retry subsystem, provides recoverable acceptance, and makes status/retry behavior observable and testable.
+**Disposition:** All six decisions approved by the owner. Design gate is complete subject to the final implementation-boundary review below. This reuses existing lifecycle identities, avoids a second queue/retry subsystem, provides recoverable acceptance, and makes status/retry behavior observable and testable.
 
-**Authorization:** This document is design-only. No B4 source, test, or migration implementation is authorized until the owner approves the design and exact implementation boundary.
+**Implementation gate:** Design approval is recorded. No B4 source, test, or migration implementation is authorized until the owner separately approves the exact implementation boundary and acceptance criteria. B3 remains NOT QUALIFIED; B4 approval does not change B3 disposition.
+
+## 11. Final adversarial design review — 2026-12-04
+
+The following design defects/ambiguities were found and resolved before presenting the implementation boundary:
+
+1. **Lock-order contradiction:** an earlier transaction sequence proposed Resource-then-document locking, conflicting with existing document-first enqueue and publication behavior. The design now mandates CanonicalDocument-first, Resource-second (only if a Resource row lock is needed), with post-lock tuple revalidation. This avoids introducing an enqueue/publication lock inversion.
+2. **Source-integrity TOCTOU:** hashing the source path and then letting the path-based extractor reopen it would not prove that the extracted bytes were the bytes hashed. The approved invariant now requires same-byte consumption via an immutable per-attempt copy or verified stream/file handle. If a narrow runner input adaptation is required, it is in scope; no source identity changes are permitted.
+3. **Canonical identity inference:** generic DocumentProcess creation infers/creates a document from abs_path. Resource enqueue must pass the already-attached document_id explicitly and validate the Resource/document/source tuple; generic non-Resource behavior remains unchanged.
+4. **Retry correlation:** the generic retry helper reuses a ProcessingRun and is incompatible with Resource's exact document_process_id provenance invariant. B4 must create a new run/process pair and preserve parent/root lineage.
+5. **Persistence integrity:** the Resource table already exposes unique (id, organization_id) and (id, document_id) keys, supporting the proposed composite FKs. The migration must still prove SQLite/PostgreSQL behavior and preserve legacy NULL rows.
+6. **StudyPlan scope:** StudyPlan assignment/progress/continuity remains High priority but deferred; no B4 changes to StudyPlan persistence or student state.
+
+No additional architecture expansion is recommended. The remaining work is implementation planning against the bounded scope in §9, then a separate owner authorization to implement. The source-integrity implementation technique must be selected after tracing the actual PyMuPDF/runner input path; the invariant is fixed, but implementation must not claim same-byte verification until demonstrated by a mutation-between-check-and-read test.
