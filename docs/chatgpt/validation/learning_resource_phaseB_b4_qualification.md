@@ -1,0 +1,146 @@
+# Learning Resource Phase B4 — Qualification Record
+
+**Status:** Implementation in progress; Luna validation pending  
+**Branch:** `feat/learning_resource_design`  
+**Implementation checkpoint:** `0949a2882e1d4e54ca408073477ee15fe966f1ed` (later commits extend this checkpoint)  
+**B4 design:** `docs/chatgpt/designs/learning_resource_phaseB_b4_processing_orchestration_design.md`  
+**Scope:** Complete B4 processing orchestration qualification. No merge, deployment, or production migration is authorized.
+
+## Qualification order and dependencies
+
+1. **Acceptance API contract:** permission checks, required Resource-scoped idempotency, exact replay, fingerprint conflict, active-operation exclusion, status authorization/non-disclosure, terminal retry, new attempt correlation and actor provenance.
+2. **Worker/poller/recovery identity:** fail-closed bidirectional typed identity/provenance checks, source receipt binding, retry lineage, and Book-path isolation.
+3. **Source integrity:** Task 2A/2B/2C complete at the preceding source-integrity checkpoint; exact verified execution-copy usage is covered by the real PyMuPDF/DB integration test and runtime reader guards.
+4. **Publication completeness:** only a fully processed Resource run with complete durable page/unit evidence and exact run artifacts can create a ResourceRevision; failed, incomplete, or source-digest-mismatched runs must not publish.
+5. **Database qualification:** SQLite migration chain and PostgreSQL lp032 migration rehearsal, Resource enqueue concurrency, publication CAS, transaction rollback and restart/recovery.
+6. **Regression and evidence reconciliation:** full focused Resource suite, Book/document regression suite, exact HEAD, warnings, DB cleanup, and outstanding-risk disposition.
+
+## Implementation changes in this qualification pass
+
+### Acceptance service and API
+
+- Resource processing status now validates the typed `DocumentProcessRow`, `ProcessingRun`, Resource/document/organization binding, initiating actor provenance, source-integrity policy, receipt tuple/digest, and retry lineage.
+- Exact enqueue replay validates the existing process/run binding before returning the original acceptance IDs. Replay is checked before lifecycle/file preconditions and remains subject to current authorization.
+- Explicit retry locks CanonicalDocument before Resource, revalidates the source tuple after locking, checks the idempotency replay before terminal-state/lifecycle checks, and rejects active work.
+- Explicit retry creates a new process/run, preserves operation and receipt provenance, records the failed parent/root lineage, and attributes the new attempt to the currently authorized retrying principal rather than copying the previous actor.
+- Retry now verifies the parent process and parent run are terminally failed and checks root lineage.
+- Initial/reprocess/retry endpoints accept the header as optional input only so the shared validator can return a controlled HTTP 400 for missing/invalid keys rather than FastAPI's generic missing-header 422.
+- Status and retry persistence failures are mapped to service-unavailable responses.
+
+### Worker and poller
+
+- Poller reconciliation rejects Resource typed identity with missing Resource run provenance, missing run correlation, document mismatch, or typed identity/provenance mismatch.
+- Poller completion applies the same Resource identity/receipt/retry-lineage validation and cannot route a typed Resource queue row through the Book path.
+- Legacy non-Resource queue rows with all Resource typed fields null and no Resource operation marker retain the existing Book path.
+
+### Publication integrity
+
+- Publication now validates the durable DocumentProcess/ProcessingRun/Resource tuple through the shared Resource contract validator.
+- Publication rejects a failed queue row.
+- Publication no longer trusts `detail_json` alone. It verifies:
+  - at least one planned DocumentUnit and all units in `complete` state;
+  - exact page-number coverage for each unit;
+  - every page has full-depth layout and extraction payloads;
+  - required segment/detect/resolve/verify stage statuses are complete;
+  - exact selected LearningUnit versions match persisted run-produced versions;
+  - a KnowledgeGraph exists for the exact run;
+  - the selected StudyPlan, source snapshot, and run artifact tuple belong to the exact document/run;
+  - the snapshot has a persisted source archive identifier;
+  - receipt-backed snapshot digest equals the immutable upload receipt digest.
+- The existing caller-owned transaction still owns publication CAS, ResourceRevision insertion, and rollback.
+
+### Migration and PostgreSQL concurrency
+
+- lp032's PostgreSQL health-view preservation now checks `to_regclass()` before calling `pg_get_viewdef()`, so an absent view does not abort migration.
+- Migration chain/rehearsal tests now target lp032 and seed a pre-lp032 generic DocumentProcess row to prove all five additive nullable Resource identity columns remain NULL while legacy queue identity survives.
+- Added PostgreSQL-only concurrent enqueue tests for same-key replay, distinct-key active-operation exclusion, and same-key/different-operation conflict. The test is restricted to the disposable `book_redesign_agent_test` database; the external qualification runner owns cleanup.
+
+## Changed production files
+
+- `src/learning_platform/services/learning_resource_processing_service.py`
+- `src/learning_platform/api/routes/learning_resources.py`
+- `src/learning_platform/poller.py`
+- `src/learning_platform/services/resource_snapshot_publication.py`
+- `alembic.lp/versions/lp032_resource_processing_identity.py`
+
+## Changed/added test files
+
+- `tests/api/test_learning_resource_source_upload_api.py`
+- `tests/unit/test_resource_processing_poller.py`
+- `tests/unit/test_resource_snapshot_publication.py`
+- `tests/unit/test_lp_migration_chain.py`
+- `tests/unit/test_lp017_migration_rehearsal.py`
+- `tests/server/test_resource_processing_concurrency.py`
+
+Task 2 source-integrity tests remain:
+- `tests/unit/test_resource_source_integrity.py`
+- `tests/unit/test_resource_source_integrity_integration.py`
+
+## Luna validation commands
+
+Run Ruff on all changed Python files, then:
+
+```bash
+pytest -q \
+  tests/api/test_learning_resource_source_upload_api.py \
+  tests/unit/test_resource_processing_acceptance.py \
+  tests/unit/test_resource_processing_poller.py \
+  tests/unit/test_resource_snapshot_publication.py -vv
+
+pytest -q \
+  tests/unit/test_resource_source_integrity.py \
+  tests/unit/test_resource_source_integrity_integration.py \
+  tests/unit/test_resource_processing_acceptance.py \
+  tests/unit/test_resource_processing_poller.py \
+  tests/unit/test_resource_snapshot_publication.py \
+  tests/unit/test_document_extraction.py \
+  tests/unit/test_extraction_resource_limits.py
+
+pytest -q \
+  tests/unit/test_lp_migration_chain.py \
+  tests/unit/test_lp017_migration_rehearsal.py
+```
+
+Then run the complete focused Resource suite, including upload storage/cleanup, negative paths, persistence, authorized reads, append-only persister, processing-run repository, and document ownership authorization tests. Run the established Book/document regression suite unchanged.
+
+### PostgreSQL lp032 migration rehearsal
+
+Use a disposable PostgreSQL database only. Do not point this rehearsal at a shared, staging, or production database.
+
+1. Upgrade to `lp031`.
+2. Seed a generic legacy `lp_document_process` row associated with an existing document/run.
+3. Capture the `v_document_health` definition when present.
+4. Upgrade to `lp032`.
+5. Verify the five new columns exist, the legacy queue row and its existing values are unchanged, all five new Resource fields are NULL, and the existing health view definition is preserved.
+6. Verify the composite Resource/document and Resource/organization foreign keys, all-or-none Resource field check, operation check, digest checks, and Resource-scoped unique idempotency constraint.
+7. Repeat the upgrade in a disposable database where `v_document_health` is absent; lp032 must not fail.
+8. Downgrade to `lp031`; verify the five columns/constraints are removed and the legacy queue row remains.
+9. Re-upgrade to `lp032`; verify schema and row state again.
+10. Drop the disposable database and verify it no longer exists.
+
+### PostgreSQL concurrency and cleanup
+
+```bash
+pytest -m server -q \
+  tests/server/test_resource_processing_concurrency.py \
+  tests/server/test_processing_run_concurrency.py
+```
+
+The runner must confirm it used only `book_redesign_agent_test`, drop the disposable database, and verify the database is absent afterward.
+
+## Evidence record
+
+| Gate | Status | Evidence required |
+|---|---|---|
+| Task 2 source integrity (2A/2B/2C) | Validated by Luna | Prior checkpoint `c51f3d0d775776ac1692be1fad6f906ad7794561`; 24 source-integrity tests and 59 combined source/extraction tests reported passing |
+| API acceptance/idempotency/status/retry | Implementation committed; pending | Ruff, API contract suite, exact replay after failure, ambiguous commit replay, authorization revocation, retry lineage/actor |
+| Poller/worker/recovery provenance | Implementation committed; pending | Unit poller tests, focused Resource suite, Book regressions, restart/recovery server evidence |
+| Publication completeness | Implementation committed; pending | Negative cases for failed units, missing pages, degraded verification, missing selected units/graph/archive, incomplete outcome and receipt digest mismatch; rollback/CAS tests |
+| SQLite lp032 migration | Implementation committed; pending | Updated migration chain and rehearsal tests |
+| PostgreSQL lp032 migration | Pending | Disposable-database upgrade/downgrade/re-upgrade and absent/present view checks |
+| PostgreSQL Resource enqueue concurrency | Implementation committed; pending | Server tests and verified database cleanup |
+| Full Resource + Book/document regressions | Pending | Exact commands, counts, warnings, and exact tested HEAD |
+
+## Qualification rule
+
+B4 is not qualified until every gate above has execution evidence against the exact implementation HEAD, the full focused Resource and Book/document regressions pass, and the PostgreSQL disposable database is confirmed dropped. Report tests executed by Luna separately from ChatGPT's source inspection. No merge, deployment, or production migration is authorized by this record.
