@@ -251,6 +251,8 @@ class FilePoller:
         provenance = run.provenance_json
         if not isinstance(provenance, dict) or provenance.get("operation_type") != "learning_resource":
             return None
+        if provenance.get("document_process_id") != str(row.id):
+            raise ValueError("Resource run queue correlation does not match its DocumentProcessRow")
 
         try:
             resource_id = UUID(str(provenance["resource_id"]))
