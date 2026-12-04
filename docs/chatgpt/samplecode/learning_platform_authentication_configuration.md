@@ -30,7 +30,7 @@ OIDC_DISCOVERY_URL=https://login.microsoftonline.com/<tenant-id>/v2.0/.well-know
 OIDC_AUDIENCE=api://<learning-platform-api-app-id>
 OIDC_CLIENT_ID=<learning-platform-oidc-client-id>
 OIDC_ALGORITHMS=RS256
-OIDC_JWKS_ALLOWED_HOSTS=login.microsoftonline.com
+OIDC_TRUSTED_ENDPOINT_HOSTS=login.microsoftonline.com
 OIDC_PERMISSIONS_CLAIM=scp
 OIDC_ROLES_CLAIM=roles
 ```
@@ -50,7 +50,7 @@ OIDC_AUDIENCE=https://learning-platform.example.test/api
 OIDC_CLIENT_ID=<google-oauth-client-id>
 OIDC_CLIENT_SECRET=<secret-from-secret-manager>
 OIDC_REDIRECT_URI=https://learning-platform.example.test/auth/callback
-OIDC_JWKS_ALLOWED_HOSTS=accounts.google.com,www.googleapis.com,oauth2.googleapis.com
+OIDC_TRUSTED_ENDPOINT_HOSTS=accounts.google.com,www.googleapis.com,oauth2.googleapis.com
 OIDC_COOKIE_SECURE=true
 OIDC_LOGIN_STATE_TTL_SECONDS=300
 OIDC_SESSION_ABSOLUTE_TTL_SECONDS=28800
