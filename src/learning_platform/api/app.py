@@ -151,17 +151,18 @@ def create_app(
     if auth_provider_name == "oidc-jwt" or settings.auth_interactive_enabled:
         if (
             not settings.oidc_issuer.strip()
-            or not settings.oidc_audience.strip()
             or not settings.oidc_client_id.strip()
             or not settings.oidc_discovery_url.strip()
         ):
             raise ValueError(
-                "OIDC_ISSUER, OIDC_AUDIENCE, OIDC_CLIENT_ID, and OIDC_DISCOVERY_URL are required"
+                "OIDC_ISSUER, OIDC_CLIENT_ID, and OIDC_DISCOVERY_URL are required"
             )
+        if auth_provider_name == "oidc-jwt" and not settings.oidc_audience.strip():
+            raise ValueError("OIDC_AUDIENCE is required when AUTH_PROVIDER=oidc-jwt")
         oidc_config = OIDCProviderConfig(
             name="oidc-jwt",
             issuer=settings.oidc_issuer,
-            audience=settings.oidc_audience,
+            audience=settings.oidc_audience.strip() or None,
             client_id=settings.oidc_client_id,
             discovery_url=settings.oidc_discovery_url,
             algorithms=tuple(
@@ -177,6 +178,8 @@ def create_app(
                 if item.strip()
             ),
             roles_claim=settings.oidc_roles_claim.strip() or None,
+            access_token_claim=settings.oidc_access_token_claim.strip() or None,
+            access_token_claim_value=settings.oidc_access_token_claim_value.strip() or None,
             permissions_claim=settings.oidc_permissions_claim.strip() or None,
             email_claim=settings.oidc_email_claim.strip() or None,
             display_name_claim=settings.oidc_display_name_claim.strip() or None,
