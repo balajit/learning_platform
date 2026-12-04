@@ -487,7 +487,7 @@ Luna's independent B2 report recommended INCOMPLETE. ChatGPT adjudicated the fol
 
 Additional test defect confirmed during source inspection: `test_resource_processing_acceptance.py` passed `filename` to `LearningResourceService.attach_uploaded_source`, whose signature does not accept that argument. Removed the invalid argument rather than expanding the service contract.
 
-Added explicit route-level upload cleanup regression coverage for deterministic IntegrityError and ambiguous OperationalError commit failures. The test asserts that uploaded bytes are removed only in the confirmed rollback case and retained in the ambiguous case.
+Added explicit route-level upload cleanup regression coverage for deterministic IntegrityError, ambiguous OperationalError commit failure, and rollback failure. The tests assert cleanup only after confirmed rollback and preservation when the database outcome is ambiguous.
 
 **Implementation files changed for B2-R1:**
 - `tests/unit/test_resource_processing_acceptance.py`
