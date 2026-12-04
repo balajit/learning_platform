@@ -30,6 +30,20 @@ class CourseLearningResourceService:
         self._associations = CourseLearningResourceRepository(session)
         self._authorization = OrganizationAuthorizationService(session)
 
+    async def list_resources_for_course(
+        self, *, organization_id: UUID, course_id: UUID,
+        issuer: str, subject_identity: str,
+    ) -> list[CourseLearningResourceRow]:
+        await self._authorization.require_permission(
+            issuer=issuer, subject=subject_identity, organization_id=organization_id,
+            permission="course.view",
+        )
+        if await self._courses.find_by_id_for_organization(course_id, organization_id) is None:
+            raise LookupError("Course not found")
+        return await self._associations.list_for_course_in_organization(
+            course_id, organization_id
+        )
+
     async def add_resource_to_course(
         self, *, organization_id: UUID, course_id: UUID, resource_id: UUID,
         source_role: SourceRole, position: int | None, notes: str | None,
@@ -67,8 +81,7 @@ class CourseLearningResourceService:
 
     async def update_resource_association(
         self, *, organization_id: UUID, course_id: UUID, resource_id: UUID,
-        issuer: str, subject_identity: str, source_role: SourceRole | None = None,
-        position: int | None = None, notes: str | None = None,
+        issuer: str, subject_identity: str, changes: dict[str, object],
     ) -> CourseLearningResourceRow:
         principal_id = await self._authorization.require_permission(
             issuer=issuer, subject=subject_identity, organization_id=organization_id,
@@ -79,7 +92,6 @@ class CourseLearningResourceService:
         if await self._resources.find_by_id_for_organization(resource_id, organization_id) is None:
             raise LookupError("Learning Resource not found")
         return await self._associations.update_for_organization(
-            course_id, resource_id, organization_id, source_role=source_role,
-            position=position, notes=notes, actor_sub=subject_identity,
-            actor_principal_id=principal_id,
+            course_id, resource_id, organization_id, changes=changes,
+            actor_sub=subject_identity, actor_principal_id=principal_id,
         )

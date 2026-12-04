@@ -55,19 +55,30 @@ class CourseLearningResourceRepository(BaseRepository[CourseLearningResourceRow]
 
     async def update_for_organization(
         self, course_id: UUID, resource_id: UUID, organization_id: UUID, *,
-        source_role: SourceRole | None = None, position: int | None = None,
-        notes: str | None = None, actor_sub: str, actor_principal_id: UUID,
+        changes: dict[str, object], actor_sub: str, actor_principal_id: UUID,
     ) -> CourseLearningResourceRow:
         row = await self.find_for_organization(course_id, resource_id, organization_id)
         if row is None:
             raise LookupError("Course Learning Resource association not found")
-        if position is not None and position < 0:
-            raise ValueError("position must be non-negative")
-        if source_role is not None:
-            row.source_role = source_role.value
-        if position is not None:
+        unknown = set(changes) - {"source_role", "position", "notes"}
+        if unknown:
+            raise ValueError(f"unsupported association fields: {sorted(unknown)}")
+        if "source_role" in changes:
+            source_role = changes["source_role"]
+            if source_role is None:
+                raise ValueError("source_role cannot be null")
+            row.source_role = (
+                source_role.value if isinstance(source_role, SourceRole) else str(source_role)
+            )
+        if "position" in changes:
+            position = changes["position"]
+            if position is not None and (not isinstance(position, int) or position < 0):
+                raise ValueError("position must be a non-negative integer or null")
             row.position = position
-        if notes is not None:
+        if "notes" in changes:
+            notes = changes["notes"]
+            if notes is not None and not isinstance(notes, str):
+                raise ValueError("notes must be a string or null")
             row.notes = notes
         row.updated_by_sub = actor_sub
         row.updated_by_principal_id = actor_principal_id
