@@ -140,6 +140,14 @@ The generic path-inference behavior for non-Resource callers must remain unchang
 
 **Locking and concurrency.** The current Resource service locks the CanonicalDocument before creating a run; ProcessingRunRepository.create_run() also locks that document and captures expected_current_run_id from the current pointer. B4 should retain the CanonicalDocument row as the serialization point for Resource enqueue/retry. Do not add a Resource-first lock without a complete lock-order proof: publication currently locks the CanonicalDocument and later locks the Resource when creating the ResourceRevision. A document-first order avoids introducing a new inversion into the processing/publication path. The active-path partial unique index remains defense in depth; the idempotency unique constraint is a separate guarantee.
 
+**Source-byte integrity is distinct from CanonicalDocument identity.** B3 persists the original PDF content SHA-256 in ResourceSourceUploadRow.content_sha256. The current B2 enqueue path checks that the attached file exists, but does not compare its bytes with that receipt before a new reprocess/retry. A stable path and CanonicalDocument ID alone cannot prove that the file contents remain unchanged. Recommended B4 behavior:
+- for receipt-backed Resources, verify the attached file's SHA-256 against the immutable upload receipt at the worker boundary before extraction or snapshot creation;
+- on mismatch, fail the new attempt with a stable source-integrity error, create no snapshot or ResourceRevision, and retain the same CanonicalDocument ID and previous published revision;
+- do not repair the mismatch by creating a new CanonicalDocument or rewriting the receipt;
+- for legacy attached Resources without a B3 receipt, preserve current compatibility and explicitly classify source-byte integrity as unverifiable rather than fabricating/backfilling a receipt.
+
+This is a new B4 behavior recommendation and requires owner approval before implementation. It should be tested for a matching source, mutated bytes, missing source, receipt/document mismatch, and legacy no-receipt attachment.
+
 **Authorization catalogue.** learning_resource.view already exists in lp021_authorization_catalog.py; the status endpoint requires no new permission-catalog migration. It should still check current persisted permission on every request.
 
 **Retry lineage.** DocumentProcessRow.original_process_id and root_process_id already provide a retry-chain representation. A Resource explicit retry should set original_process_id to the immediately failed attempt and preserve the root chain, while creating a new run and a new immutable document_process_id in provenance. Do not use the generic create_retry_entry() helper because it reuses the old ProcessingRun and conflicts with Resource provenance correlation.
@@ -361,7 +369,8 @@ Out of scope:
 3. **Explicit retry semantics:** approve terminal-failure retry as a new ProcessingRun + DocumentProcess pair, preserving the original operation and linking to the failed attempt; require current permission and an idempotency key.
 4. **Persistence boundary:** approve the five nullable typed Resource fields on `lp_document_process` described in §3.2, including the composite Resource/organization FK and unique Resource/key digest constraint, rather than a separate request/receipt table. Final migration and constraints depend on implementation-time migration/schema verification.
 5. **Explicit retry limit:** approve the recommended policy that each explicit retry is a single new user-initiated attempt; automatic retries remain bounded by the existing per-DocumentProcess max_retries, and B4 imposes no separate lifetime cap on manually authorized retries. One active operation per document and idempotency-key replay still apply. If a manual retry cap is required, its value and whether it is per failed attempt or per retry chain must be specified before implementation.
+6. **Source-byte integrity:** approve worker-boundary SHA-256 verification against the B3 upload receipt for receipt-backed Resources, failing closed before extraction/snapshot creation on mismatch; preserve legacy no-receipt Resources as integrity-unverified without synthetic receipt backfill.
 
-**Recommendation:** Approve the five decisions as a coherent B4 contract. This reuses existing lifecycle identities, avoids a second queue/retry subsystem, provides recoverable acceptance, and makes status/retry behavior observable and testable.
+**Recommendation:** Approve the six decisions as a coherent B4 contract. This reuses existing lifecycle identities, avoids a second queue/retry subsystem, provides recoverable acceptance, and makes status/retry behavior observable and testable.
 
 **Authorization:** This document is design-only. No B4 source, test, or migration implementation is authorized until the owner approves the design and exact implementation boundary.
