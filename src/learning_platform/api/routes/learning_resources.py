@@ -479,7 +479,9 @@ async def get_learning_resource_processing_status(
     except LookupError as exc:
         raise HTTPException(status_code=404, detail="Resource processing operation not found") from exc
     except ValueError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
+        raise HTTPException(
+            status_code=409, detail="Resource processing state is inconsistent"
+        ) from exc
     except SQLAlchemyError as exc:
         _raise_authorization_error(exc)
     retryable = process.status == "failed" and run.status == "failed"
