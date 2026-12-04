@@ -456,16 +456,47 @@ async def run_pipeline(
     if all_layouts:
         try:
             async with session_factory() as session:
-                from learning_platform.pipeline.document.structure import attach_book
-
-                attached = await attach_book(
-                    session,
-                    process_id,
-                    doc_id,
-                    all_layouts,
-                    abs_path,
-                    limits=limits,
+                from learning_platform.infrastructure.persistence.repositories.document_process import (
+                    DocumentProcessRepository,
                 )
+                from learning_platform.infrastructure.persistence.repositories.processing_run import (
+                    ProcessingRunRepository,
+                )
+
+                process = await DocumentProcessRepository(session).find_by_id(process_id)
+                if process is None or process.document_id != doc_id:
+                    raise ValueError("DocumentProcessRow does not match the pagewise document")
+                if process.processing_run_id is None:
+                    raise ValueError("DocumentProcessRow has no durable ProcessingRun")
+                run = await ProcessingRunRepository(session).find_run(process.processing_run_id)
+                if run is None or run.document_id != doc_id:
+                    raise ValueError("DocumentProcessRow references a missing or foreign run")
+                provenance = run.provenance_json if isinstance(run.provenance_json, dict) else {}
+                operation_type = provenance.get("operation_type")
+                if operation_type == "learning_resource":
+                    from learning_platform.pipeline.document.structure import attach_resource
+
+                    attached = await attach_resource(
+                        session,
+                        process_id,
+                        doc_id,
+                        all_layouts,
+                        abs_path,
+                        limits=limits,
+                    )
+                elif operation_type is None:
+                    from learning_platform.pipeline.document.structure import attach_book
+
+                    attached = await attach_book(
+                        session,
+                        process_id,
+                        doc_id,
+                        all_layouts,
+                        abs_path,
+                        limits=limits,
+                    )
+                else:
+                    raise ValueError(f"Unsupported document processing operation: {operation_type}")
                 statuses = UnitStageStatusRepository(session)  # type: ignore[arg-type]
                 for unit in units:
                     await statuses.set_status(
