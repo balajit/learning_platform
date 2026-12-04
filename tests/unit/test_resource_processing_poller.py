@@ -13,7 +13,6 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from learning_platform.core.source_identity import document_id_for_path
 from learning_platform.infrastructure.persistence.models import Base
 from learning_platform.infrastructure.persistence.models.document import CanonicalDocumentRow
-from learning_platform.infrastructure.persistence.models.document_process import DocumentProcessRow
 from learning_platform.infrastructure.persistence.models.learning_resource import (
     ResourceSourceUploadRow,
 )
@@ -180,7 +179,6 @@ async def test_resource_poller_rejects_receipt_bound_to_another_document(process
         receipt = await session.get(ResourceSourceUploadRow, receipt_id)
         assert receipt is not None
         receipt.document_id = uuid4()
-        await session.commit()
 
         poller = FilePoller(str(tmp_path), processing_db, service=object())
         with pytest.raises(ValueError, match="receipt does not match"):
