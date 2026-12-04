@@ -1,8 +1,11 @@
 """Registry of explicitly configured authentication providers."""
 from __future__ import annotations
+
 from collections.abc import Mapping
+
 from learning_platform.authentication.exceptions import UnknownProviderError
 from learning_platform.authentication.protocols import ApiAuthenticationProvider
+
 
 class AuthenticationRegistry:
     """Resolve provider names from deployment-supplied configuration only."""

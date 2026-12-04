@@ -1,8 +1,12 @@
 """Provider-neutral authentication protocols."""
 from __future__ import annotations
+
 from typing import Protocol
+
 from starlette.requests import Request
+
 from learning_platform.authentication.principal import AuthenticatedPrincipal
+
 
 class PrincipalResolver(Protocol):
     """Resolve the authenticated principal for one inbound API request."""

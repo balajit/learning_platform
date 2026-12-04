@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 from datetime import UTC, datetime
+
 from starlette.requests import Request
 
 from learning_platform.authentication.exceptions import InvalidCredentialsError

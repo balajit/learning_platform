@@ -1,6 +1,8 @@
 """Provider-neutral resolver implementations."""
 from __future__ import annotations
+
 from starlette.requests import Request
+
 from learning_platform.authentication.exceptions import (
     AuthenticationConfigurationError,
     AuthenticationUnavailableError,
@@ -8,6 +10,7 @@ from learning_platform.authentication.exceptions import (
 )
 from learning_platform.authentication.principal import AuthenticatedPrincipal
 from learning_platform.authentication.registry import AuthenticationRegistry
+
 
 class ConfiguredProviderResolver:
     """Dispatch requests to one explicitly configured provider.

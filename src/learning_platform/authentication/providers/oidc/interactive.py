@@ -188,21 +188,21 @@ class InteractiveOIDCService:
         if not isinstance(id_token, str) or not id_token:
             raise InvalidCredentialsError("OIDC token response has no ID token")
         claims = await self._provider.validate_interactive_id_token(id_token, nonce)
+        email_claim = (
+            claims.get(self._config.provider.email_claim)
+            if self._config.provider.email_claim
+            else None
+        )
+        display_name_claim = (
+            claims.get(self._config.provider.display_name_claim)
+            if self._config.provider.display_name_claim
+            else None
+        )
         principal = AuthenticatedPrincipal(
             issuer=self._config.provider.issuer,
             subject=str(claims["sub"]),
-            email=(
-                claims.get(self._config.provider.email_claim)
-                if self._config.provider.email_claim
-                and isinstance(claims.get(self._config.provider.email_claim), str)
-                else None
-            ),
-            display_name=(
-                claims.get(self._config.provider.display_name_claim)
-                if self._config.provider.display_name_claim
-                and isinstance(claims.get(self._config.provider.display_name_claim), str)
-                else None
-            ),
+            email=email_claim if isinstance(email_claim, str) else None,
+            display_name=display_name_claim if isinstance(display_name_claim, str) else None,
             roles=frozenset(
                 _claim_values(claims.get(self._config.provider.roles_claim))
                 if self._config.provider.roles_claim else set()

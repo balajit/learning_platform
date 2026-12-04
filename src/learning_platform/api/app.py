@@ -6,6 +6,7 @@ import logging
 
 from fastapi import FastAPI
 
+from learning_platform.authentication.protocols import PrincipalResolver
 from learning_platform.authentication.providers.oidc import (
     OIDCJWTBearerProvider,
     OIDCProviderConfig,
@@ -14,7 +15,6 @@ from learning_platform.authentication.providers.oidc.interactive import (
     InteractiveOIDCConfig,
     InteractiveOIDCService,
 )
-from learning_platform.authentication.protocols import PrincipalResolver
 from learning_platform.authentication.registry import AuthenticationRegistry
 from learning_platform.authentication.service import ConfiguredProviderResolver
 from learning_platform.authentication.session_resolver import (
@@ -199,7 +199,7 @@ def create_app(
         if auth_provider_name == "oidc-jwt" and principal_resolver is None:
             registry = AuthenticationRegistry({"oidc-jwt": oidc_provider})
             bearer_resolver = ConfiguredProviderResolver(registry, "oidc-jwt")
-        app.add_event_handler("shutdown", oidc_provider.aclose)
+        app.router.on_shutdown.append(oidc_provider.aclose)
 
     if settings.auth_interactive_enabled:
         from learning_platform.api.deps import get_session_factory
@@ -227,7 +227,7 @@ def create_app(
         )
         app.state.session_resolver = session_resolver
         app.state.interactive_oidc_service = interactive_service
-        app.add_event_handler("shutdown", interactive_service.aclose)
+        app.router.on_shutdown.append(interactive_service.aclose)
         principal_resolver = CompositePrincipalResolver(
             bearer_resolver=bearer_resolver,
             session_resolver=session_resolver,

@@ -1,6 +1,7 @@
 """Typed authentication failures used across provider adapters."""
 from __future__ import annotations
 
+
 class AuthenticationError(Exception):
     """Base class for expected authentication failures."""
 

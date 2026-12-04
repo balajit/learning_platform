@@ -2,12 +2,10 @@
 from __future__ import annotations
 
 import json
-
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import Any
-from uuid import UUID
 from urllib.parse import parse_qs, urlparse
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import httpx
 import pytest

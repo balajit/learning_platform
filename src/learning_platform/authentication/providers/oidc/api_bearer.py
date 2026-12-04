@@ -267,7 +267,7 @@ class OIDCJWTBearerProvider:
 
     async def _resolve_key(
         self, kid: str, *, refresh: bool, algorithm: str | None = None
-    ) -> object:
+    ) -> jwt.PyJWK:
         async with self._lock:
             if refresh or self._jwks is None or time.monotonic() >= self._cache_expiry:
                 await self._refresh_metadata()
@@ -289,7 +289,7 @@ class OIDCJWTBearerProvider:
                 ):
                     continue
                 try:
-                    return jwt.PyJWK.from_dict(item).key
+                    return jwt.PyJWK.from_dict(item)
                 except (jwt.PyJWTError, ValueError, TypeError) as exc:
                     raise AuthenticationUnavailableError("OIDC signing key is unusable") from exc
             if not refresh:
@@ -315,7 +315,7 @@ class OIDCJWTBearerProvider:
                         ):
                             continue
                         try:
-                            return jwt.PyJWK.from_dict(item).key
+                            return jwt.PyJWK.from_dict(item)
                         except (jwt.PyJWTError, ValueError, TypeError) as exc:
                             raise AuthenticationUnavailableError("OIDC signing key is unusable") from exc
             raise InvalidCredentialsError("Token signing key is unknown")

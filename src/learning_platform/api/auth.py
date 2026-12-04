@@ -12,7 +12,6 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from learning_platform.authentication.dependencies import resolve_current_principal
 
-
 bearer_scheme = HTTPBearer(auto_error=False, scheme_name="LPBearer")
 
 

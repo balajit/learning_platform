@@ -115,8 +115,10 @@ class SqlAlchemyAuthenticationSessionStore:
                             else_=AuthenticationSessionRow.last_seen_at,
                         )
                     )
+                    .returning(AuthenticationSessionRow.id)
+                    .execution_options(synchronize_session=False)
                 )
-                if touch_result.rowcount != 1:
+                if touch_result.scalar_one_or_none() is None:
                     await session.rollback()
                     return None
                 await session.commit()
@@ -191,9 +193,11 @@ class SqlAlchemyAuthenticationSessionStore:
                         OIDCLoginStateRow.state_hash == state_hash,
                         OIDCLoginStateRow.expires_at > now,
                     )
+                    .returning(OIDCLoginStateRow.state_hash)
+                    .execution_options(synchronize_session=False)
                 )
                 await session.commit()
-                return result.rowcount == 1
+                return result.scalar_one_or_none() is not None
         except SQLAlchemyError as exc:
             raise AuthenticationUnavailableError(
                 "LP authentication store is unavailable"

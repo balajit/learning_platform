@@ -30,7 +30,7 @@ async def resolve_current_principal(request: Request) -> AuthenticatedPrincipal:
             detail="Authentication is not configured",
         )
     try:
-        principal = await cast(PrincipalResolver, resolver)(request)
+        principal = await cast("PrincipalResolver", resolver)(request)
     except InvalidCredentialsError as exc:
         headers = (
             {"WWW-Authenticate": "Bearer"}
