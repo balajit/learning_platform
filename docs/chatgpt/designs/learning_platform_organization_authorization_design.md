@@ -219,7 +219,7 @@ The approved Instructor mapping is:
 
 Instructor explicitly excludes `organization.manage_members`, `organization.manage_groups`, and `organization.manage_roles`.
 
-The current migration seeds Organization Administrator with all 15 catalog permissions. This was the implementation recommendation; separate owner confirmation is recorded as an open decision in `docs/chatgpt/reviews/learning_platform_phaseA_a1_a3_persistence_review_20261204.md`. Do not treat that mapping as finally adjudicated until confirmed.
+**Owner-approved (2026-12-04):** Organization Administrator receives all 15 platform-defined permissions, including `organization.manage_members`, `organization.manage_groups`, and `organization.manage_roles`. This mapping is additive with Instructor or other direct/group role grants. The role catalog remains LP-defined and cannot be changed by organization administrators.
 
 Each new organization receives the platform-defined `Admins` and `Instructors` groups, mapped respectively to Organization Administrator and Instructor. Group creation does not add any principal to either group. First-administrator assignment must be performed by a trusted bootstrap path, not self-service.
 
