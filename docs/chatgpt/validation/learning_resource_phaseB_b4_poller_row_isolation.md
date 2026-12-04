@@ -1,9 +1,9 @@
 # B4 qualification — poller row isolation
 
-**Status:** IMPLEMENTED — VALIDATION REQUIRED  
+**Status:** IMPLEMENTED — POLLER SUITE VALIDATED; COMBINED SUITE BLOCKED BY TEST IMPORT (CORRECTED, RETEST REQUIRED)  
 **Branch:** `feat/learning_resource_design`  
 **Implementation commit:** `c35ffe8e6c05ad6086d0c3bfd0f0263acaa07c1c`  
-**Test commits:** `d0f309fdc4bf3ba430fa64c74fefec7a95c49b99`, `1d1d6ed5b393c3ac32c5363654e92b8b9c31ea0c`
+**Test commits:** `d0f309fdc4bf3ba430fa64c74fefec7a95c49b99`, `1d1d6ed5b393c3ac32c5363654e92b8b9c31ea0c`, `3fa7e8aa179f67b8a080fec79eb168ad9a99473f`
 
 ## Scope
 
@@ -35,6 +35,20 @@ Luna's first poller test run reported 13 passed and 1 failed. The failure occurr
 The test now creates a second, valid Resource/document/upload-receipt tuple and changes only the first run's immutable provenance receipt reference to the second Resource's real receipt. This exercises the poller validator's cross-Resource receipt-binding rejection while both receipts remain valid under database constraints. The expected failure is `ValueError` from the validator, not an integrity error from fixture setup.
 
 This is a test-only correction; no production code or schema constraint was weakened. Luna must rerun the test and combined suite at the new branch head before this result can be considered validated.
+
+## Combined-suite collection correction
+
+After the corrected poller test was confirmed on Luna's clean checkout, Luna reported:
+
+- Isolated receipt-mismatch test: **1 passed, 1 warning**.
+- Complete poller test file: **14 passed, 1 warning**.
+- Combined B4 regression suite: collection stopped before test execution with `ImportError: cannot import name 'LearningUnitIdentityRow' from learning_platform.infrastructure.persistence.models.learning_unit`.
+
+Inspection at the reported branch head showed that `LearningUnitIdentityRow` is defined in `models/processing_run.py`, not `models/learning_unit.py`. The publication test imported it from the wrong module. Corrected the test import only; no production model or persistence behavior changed.
+
+Correction commit: `3fa7e8aa179f67b8a080fec79eb168ad9a99473f`.
+
+The combined suite must be rerun against the branch head containing this correction. Its previous collection failure is not a test result for the affected test cases.
 
 ## Validation required from Luna
 
