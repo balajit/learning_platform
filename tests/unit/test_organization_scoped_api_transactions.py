@@ -8,6 +8,8 @@ from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
 import pytest
+from fastapi import HTTPException
+from sqlalchemy.exc import SQLAlchemyError
 
 from learning_platform.api.routes import courses, learning_resources
 from learning_platform.authentication.principal import AuthenticatedPrincipal
@@ -200,3 +202,36 @@ async def test_remove_course_resource_commits_successful_mutation(
         )
     assert response.status_code == 204
     session.commit.assert_awaited_once()
+
+
+
+@pytest.mark.asyncio
+async def test_course_api_fails_closed_when_authorization_store_is_unavailable(
+    session, principal
+) -> None:
+    service = SimpleNamespace(
+        list_courses=AsyncMock(side_effect=SQLAlchemyError("authorization store offline"))
+    )
+    with patch.object(courses, "CourseService", return_value=service):
+        with pytest.raises(HTTPException) as exc:
+            await courses.list_courses(uuid4(), session, principal)
+    assert exc.value.status_code == 503
+
+
+@pytest.mark.asyncio
+async def test_resource_api_fails_closed_when_authorization_store_is_unavailable(
+    session, principal
+) -> None:
+    service = SimpleNamespace(
+        get_resource_for_organization=AsyncMock(
+            side_effect=SQLAlchemyError("authorization store offline")
+        )
+    )
+    with patch.object(
+        learning_resources, "LearningResourceService", return_value=service
+    ):
+        with pytest.raises(HTTPException) as exc:
+            await learning_resources.get_learning_resource(
+                uuid4(), uuid4(), session, principal
+            )
+    assert exc.value.status_code == 503
