@@ -78,7 +78,7 @@ async def test_resource_pipeline_extracts_and_attaches_only_verified_pdf_bytes(
     )
     from learning_platform.pipeline.document import runner, structure
     from learning_platform.pipeline.document.models import Block, BlockKind
-    from learning_platform.pipeline.pagewise import worker
+    from learning_platform.pipeline.pagewise import deep_capture, worker
 
     engine = create_async_engine("sqlite+aiosqlite:///:memory:")
 
@@ -201,6 +201,9 @@ async def test_resource_pipeline_extracts_and_attaches_only_verified_pdf_bytes(
 
         async def _prescan_then_replace(session, process_id, execution_path, **kwargs):
             assert Path(execution_path).read_bytes() == original
+            prescan_observation["execution_path"] = str(
+                Path(execution_path).resolve()
+            )
             units = await real_prescan(
                 session, process_id, execution_path, **kwargs
             )
@@ -210,6 +213,34 @@ async def test_resource_pipeline_extracts_and_attaches_only_verified_pdf_bytes(
             return units
 
         monkeypatch.setattr(worker, "prescan_and_plan", _prescan_then_replace)
+
+        # Observe every PyMuPDF open that names a source file. The Resource
+        # runner may open the verified execution copy repeatedly, but it must
+        # never reopen the mutable logical source or any other PDF path.
+        opened_pdf_paths = []
+        real_pymupdf_open = pymupdf.open
+
+        def _recording_pymupdf_open(*args, **kwargs):
+            filename = args[0] if args else kwargs.get("filename")
+            if isinstance(filename, (str, Path)):
+                opened_pdf_paths.append(str(Path(filename).resolve()))
+            return real_pymupdf_open(*args, **kwargs)
+
+        monkeypatch.setattr(pymupdf, "open", _recording_pymupdf_open)
+
+        # deep_capture is a separate legacy/optional pipeline reader. Make
+        # accidental invocation observable even if its caller catches errors.
+        deep_capture_calls = []
+
+        async def _unexpected_deep_capture(*args, **kwargs):
+            deep_capture_calls.append((args, kwargs))
+            raise AssertionError(
+                "Resource run_pipeline must not invoke deep_capture_unit"
+            )
+
+        monkeypatch.setattr(
+            deep_capture, "deep_capture_unit", _unexpected_deep_capture
+        )
 
         real_process_unit_pages = runner._process_unit_pages
         extraction_observation = {}
@@ -272,6 +303,14 @@ async def test_resource_pipeline_extracts_and_attaches_only_verified_pdf_bytes(
         )
 
         assert prescan_observation["unit_count"] >= 1
+        assert opened_pdf_paths, "Resource processing did not exercise observable PDF readers"
+        assert set(opened_pdf_paths) == {prescan_observation["execution_path"]}, (
+            "A Resource PDF reader opened a path other than the verified execution copy: "
+            f"{opened_pdf_paths!r}"
+        )
+        assert not deep_capture_calls, (
+            "The Resource run_pipeline path unexpectedly invoked deep_capture_unit"
+        )
         assert result["units_total"] >= 1
         assert result["units_failed"] == 0
         assert result["attached"] == 1
