@@ -559,6 +559,7 @@ async def test_resource_publication_rejects_missing_persisted_evidence(
             )
             for graph_node in graph_nodes:
                 await session.delete(graph_node)
+            await session.flush()
             if evidence_gap == "missing_graph":
                 graph = await session.scalar(
                     select(KnowledgeGraphRow).where(
