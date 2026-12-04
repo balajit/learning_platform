@@ -6,6 +6,7 @@ import hashlib
 import os
 import shutil
 import tempfile
+import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 from typing import BinaryIO
@@ -70,7 +71,7 @@ def validate_resource_pdf_filename(filename: str | None) -> str:
         raise ResourceUploadValidationError("No filename provided")
     if "/" in filename or "\\" in filename:
         raise ResourceUploadValidationError("Filename must not include path components")
-    if any(ord(character) < 0x20 or ord(character) == 0x7F for character in filename):
+    if any(unicodedata.category(character) == "Cc" for character in filename):
         raise ResourceUploadValidationError("Filename contains control characters")
     try:
         safe = sanitize_filename(filename)
