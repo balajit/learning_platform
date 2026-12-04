@@ -426,3 +426,18 @@ This final disposition supersedes earlier OPEN and IN_PROGRESS entries for PA-01
 
 
 [2026-12-04] (IN PROGRESS — DESIGN DRAFT / OWNER DECISIONS PENDING) B1 — Learning Resource lifecycle contract — LP-only source inspection and adversarial design are recorded in docs/chatgpt/designs/learning_resource_phase2_lifecycle_contract_design.md. Existing Resource/document/run/snapshot/revision identities are reusable. Principal lifecycle gap: Resource upload/process/reprocess/publication use cases are absent, and the existing generic persister/BookProcess path makes publication dependent on Book readiness. Proposed solution reuses ProcessingRunRepository's no-Book publication path and the existing ResourceRevision tuple writer in one caller-owned transaction; no outbox/reconciliation subsystem. Owner decisions remain on ResourceRevision principal provenance, queued-work revocation semantics, and permission composition/automatic publication. No implementation or migration is authorized. Evidence: B1 design draft and source review at baseline a2a6037088af00e5477250e2ba75aa156282c44f.
+
+
+---
+
+## 2026-12-04 — Learning Resource Phase 2 B1 decisions / B2 authorization
+
+- **B1 lifecycle contract:** OWNER-APPROVED for bounded B2 implementation.
+- **Actor provenance:** Add ResourceRevision.created_by_principal_id → lp_principal.id, retain created_by_sub, and preserve revision history on principal deletion.
+- **Queued work:** authorize at enqueue acceptance; accepted jobs continue after later permission revocation; principal is provenance, not worker-time authority.
+- **Publication:** Option A automatic publication after successful processing. Initial process requires document.process + learning_resource.publish; reprocess requires document.reprocess + learning_resource.publish; source attachment requires document.upload + learning_resource.update.
+- **Adversarial finding (HIGH implementation hazard):** generic DocumentPersister queues BookProcess and FilePoller restart reconciliation assumes BookProcess. B2 must use explicit Resource operation typing, skip BookProcess/Book readiness/shelf propagation, and reconcile Resource run state independently while preserving the existing Book path.
+- **Disposition:** Resolved in approved B2 design; no product decision required. No outbox, event bus, or new durable retry/reconciliation subsystem.
+- **B2:** AUTHORIZED by owner at 2026-12-04T14:53:35Z. Scope restricted to learning_platform; no merge, deployment, or production migration authorization.
+- **Canonical design:** docs/chatgpt/designs/learning_resource_phase2_lifecycle_contract_design.md.
+- **Implementation plan:** docs/chatgpt/implementation/learning_resource_phase2_staged_implementation_plan.md.
