@@ -12,6 +12,7 @@ from learning_platform.infrastructure.persistence.models.processing_run import (
     DocumentCurrentRunRow,
     DocumentProcessingRunArtifactRow,
 )
+from learning_platform.infrastructure.persistence.models.sequence import StudyPlanRow
 from learning_platform.infrastructure.persistence.repositories.learning_resource import (
     LearningResourceRepository,
 )
@@ -71,8 +72,16 @@ class ResourceSnapshotPublicationService:
             artifact is None
             or artifact.document_id != document_id
             or artifact.canonical_source_snapshot_id != snapshot_id
+            or artifact.book_id is not None
+            or artifact.book_revision_id is not None
+            or artifact.study_plan_version_id is None
         ):
-            raise ValueError("Resource run does not select the supplied canonical snapshot")
+            raise ValueError(
+                "Resource run must select the supplied snapshot and a StudyPlan, without a Book"
+            )
+        plan = await self._session.get(StudyPlanRow, artifact.study_plan_version_id)
+        if plan is None or plan.document_id != document_id:
+            raise ValueError("Resource run selects a missing or foreign StudyPlan")
         snapshot = await self._session.get(CanonicalSourceSnapshotRow, snapshot_id)
         if (
             snapshot is None
@@ -89,13 +98,21 @@ class ResourceSnapshotPublicationService:
             if isinstance(outcome, dict)
             else set()
         )
+        resource_required = {
+            "source_snapshot",
+            "learning_units",
+            "annotations",
+            "concepts",
+            "knowledge_graph",
+            "study_plan",
+        }
         if (
             details.get("pipeline_complete") is not True
             or not isinstance(outcome, dict)
             or outcome.get("status") != "complete"
             or outcome.get("units_completed") is not True
-            or not required
-            or not required.issubset(persisted)
+            or not resource_required.issubset(required)
+            or not resource_required.issubset(persisted)
         ):
             raise ValueError("Resource processing run is operationally incomplete")
 
