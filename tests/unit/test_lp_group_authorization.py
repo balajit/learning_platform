@@ -29,11 +29,11 @@ from learning_platform.infrastructure.persistence.models.principal import (
 from learning_platform.infrastructure.persistence.repositories.group_authorization import (
     GroupAuthorizationRepository,
 )
-from learning_platform.infrastructure.persistence.repositories.organization_admin_guard import (
-    LastAdministratorError,
-)
 from learning_platform.infrastructure.persistence.repositories.organization import (
     OrganizationRepository,
+)
+from learning_platform.infrastructure.persistence.repositories.organization_admin_guard import (
+    LastAdministratorError,
 )
 from learning_platform.infrastructure.persistence.repositories.principal import (
     PrincipalIdentityRepository,
