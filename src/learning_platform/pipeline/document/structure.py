@@ -172,6 +172,11 @@ def _archive_binding(
         ExtractionPageBinding,
     )
 
+    if strict_source_reads and (
+        source_read_path is None or not Path(source_read_path).is_file()
+    ):
+        raise ValueError("Resource archive binding requires the verified source read path")
+
     evidence_pages = []
     page_bindings: list[ExtractionPageBinding] = []
     for row in sorted(page_rows, key=lambda item: int(getattr(item, "page_no", 0))):
@@ -214,7 +219,7 @@ def _archive_binding(
         len(page_rows),
         max((layout.page_no for layout in layouts), default=0),
     )
-    read_path = source_read_path or source_path
+    read_path = source_read_path if strict_source_reads else source_read_path or source_path
     if Path(read_path).is_file():
         try:
             import pymupdf
@@ -226,6 +231,8 @@ def _archive_binding(
                 raise
             pass
     source_sha256, source_size = _source_digest(read_path)
+    if strict_source_reads and (source_sha256 is None or source_size is None):
+        raise ValueError("Resource verified source could not be digested")
     document_capture = None
     if Path(read_path).is_file():
         try:
@@ -622,6 +629,7 @@ async def _stage_pagewise_run(
     source_archive_id: str | None = None,
     image_path: str | None = None,
     image_nodes: list[dict] | None = None,
+    strict_source_reads: bool = False,
 ) -> tuple[UUID, object, object, list[object], object]:
     """Append exact source, image, unit, graph, and plan outputs for one process run."""
     from learning_platform.infrastructure.persistence.repositories.annotation import (
@@ -699,6 +707,7 @@ async def _stage_pagewise_run(
             [SimpleNamespace(nodes_json=image_nodes)],
             processing_run_id=processing_run_id,
             source_snapshot_id=snapshot.id,
+            strict_source_reads=strict_source_reads,
         )
     await run_repository.select_artifact(processing_run_id, snapshot.id)
 
@@ -1006,8 +1015,9 @@ async def _attach_pagewise_document(
         document,
         units,
         source_archive_id=source_archive_id,
-        image_path=abs_path,
+        image_path=source_read_path if resource_owned else abs_path,
         image_nodes=node_dicts,
+        strict_source_reads=resource_owned,
     )
     if resource_owned:
         from learning_platform.services.resource_snapshot_publication import (
@@ -1095,8 +1105,8 @@ async def attach_resource(
     layouts: list[PageLayout],
     abs_path: str,
     *,
+    source_read_path: str,
     limits=None,
-    source_read_path: str | None = None,
 ) -> int:
     """Persist canonical outputs and publish the exact Resource snapshot without a Book."""
     return await _attach_pagewise_document(
