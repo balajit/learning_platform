@@ -250,7 +250,7 @@ class FilePoller:
             raise ValueError("DocumentProcess references a missing ProcessingRun")
         provenance = run.provenance_json
         if not isinstance(provenance, dict):
-            return None
+            raise ValueError("ProcessingRun provenance must be a JSON object")
         operation_type = provenance.get("operation_type")
         if operation_type is None:
             return None
@@ -472,11 +472,9 @@ class FilePoller:
             )
             if proc.processing_run_id is not None and run is None:
                 raise ValueError("DocumentProcess references a missing ProcessingRun")
-            provenance = (
-                run.provenance_json
-                if run is not None and isinstance(run.provenance_json, dict)
-                else {}
-            )
+            if run is not None and not isinstance(run.provenance_json, dict):
+                raise ValueError("ProcessingRun provenance must be a JSON object")
+            provenance = run.provenance_json if run is not None else {}
             if provenance.get("operation_type") == "learning_resource":
                 if run is None:
                     raise ValueError("Resource DocumentProcess has no associated ProcessingRun")
