@@ -3,15 +3,15 @@
 from __future__ import annotations
 
 import logging
-import shutil
 from datetime import datetime
 from pathlib import Path
-from uuid import UUID, uuid4
+from uuid import UUID
 
 from fastapi import (
     APIRouter,
     Depends,
     File,
+    Header,
     HTTPException,
     Query,
     UploadFile,
@@ -23,11 +23,19 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from learning_platform.api.deps import get_session, get_settings_dependency
-from learning_platform.api.routes.documents_common import (
-    copy_upload_file,
-    get_path_class,
-    resolve_uploaded_source,
-    write_upload_owner_sub,
+from learning_platform.api.resource_upload_storage import (
+    ResourceUploadStorageError,
+    ResourceUploadTooLargeError,
+    ResourceUploadUnsupportedType,
+    ResourceUploadValidationError,
+    idempotency_key_sha256,
+    normalize_idempotency_key,
+    normalize_pdf_media_type,
+    promote_resource_upload,
+    remove_resource_upload,
+    resource_upload_id,
+    stage_resource_pdf,
+    validate_resource_pdf_filename,
 )
 from learning_platform.authentication.dependencies import resolve_current_principal
 from learning_platform.authentication.principal import AuthenticatedPrincipal
@@ -126,106 +134,211 @@ def _raise_authorization_error(exc: Exception) -> None:
     "/organizations/{organization_id}/{resource_id}/source",
     response_model=LearningResourceSourceUploadResponse,
     status_code=status.HTTP_201_CREATED,
-    summary="Upload the immutable source for a Learning Resource",
+    summary="Upload the immutable PDF source for a Learning Resource",
 )
 async def upload_learning_resource_source(
     organization_id: UUID,
     resource_id: UUID,
     file: UploadFile = File(...),
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
     session: AsyncSession = Depends(get_session),
     principal: AuthenticatedPrincipal = Depends(resolve_current_principal),
     settings: Settings = Depends(get_settings_dependency),
 ) -> LearningResourceSourceUploadResponse:
     service = LearningResourceService(session)
-    upload_id = uuid4()
-    upload_dir: Path | None = None
-    preserve_upload_dir = False
+    staging_dir: Path | None = None
+    final_dir: Path | None = None
+    preserve_final_dir = False
+    commit_attempted = False
     try:
+        # Preflight avoids accepting bytes from a caller who is already denied.
+        # A second check under the Resource lock is mandatory before replay/attach.
         resource = await service.require_source_upload(
             issuer=principal.issuer,
             subject_identity=principal.subject,
             organization_id=organization_id,
             resource_id=resource_id,
         )
-        if not file.filename:
-            raise HTTPException(status_code=400, detail="No filename provided")
-        upload_size = file.size
-        if upload_size is None:
-            await run_in_threadpool(file.file.seek, 0, 2)
-            upload_size = file.file.tell()
-        await file.seek(0)
-        if upload_size <= 0:
-            raise HTTPException(status_code=400, detail="Uploaded source is empty")
-        if upload_size > settings.max_upload_size_bytes:
-            raise HTTPException(status_code=413, detail="Uploaded source exceeds the configured size limit")
         try:
-            safe_filename = sanitize_filename(file.filename)
-        except InvalidPathError as exc:
-            raise HTTPException(status_code=400, detail="Invalid filename") from exc
+            key = normalize_idempotency_key(idempotency_key)
+            safe_filename = validate_resource_pdf_filename(file.filename)
+            media_type = normalize_pdf_media_type(file.content_type)
+        except ResourceUploadUnsupportedType as exc:
+            raise HTTPException(status_code=415, detail=str(exc)) from exc
+        except ResourceUploadValidationError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-        path_class = get_path_class()
-        upload_dir = path_class(settings.upload_path) / str(upload_id)
-        await run_in_threadpool(upload_dir.mkdir, parents=True, exist_ok=False)
-        # The marker is compatibility metadata only. It is never an authorization check.
-        await run_in_threadpool(write_upload_owner_sub, upload_dir, resource.owner_sub)
-        destination = upload_dir / safe_filename
-        await run_in_threadpool(copy_upload_file, file.file, destination)
-        source_path = await run_in_threadpool(
-            resolve_uploaded_source, upload_dir, upload_id
+        staged = await run_in_threadpool(
+            stage_resource_pdf,
+            file.file,
+            upload_root=Path(settings.upload_path),
+            filename=safe_filename,
+            owner_sub=resource.owner_sub,
+            max_bytes=settings.max_upload_size_bytes,
         )
-        attached = await service.attach_uploaded_source(
+        staging_dir = staged.staging_dir
+        key_digest = idempotency_key_sha256(key)
+        upload_id = resource_upload_id(resource_id, key_digest)
+
+        # This call re-checks current permissions, locks the Resource, and reads
+        # its receipt. The lock remains held through filesystem promotion and commit.
+        locked_resource, principal_id, receipt = await service.begin_source_upload(
             issuer=principal.issuer,
             subject_identity=principal.subject,
             organization_id=organization_id,
             resource_id=resource_id,
-            source_path=str(source_path),
         )
-        # Preserve the source once commit is attempted: a connection failure can
-        # leave the database commit outcome ambiguous, and deleting the bytes
-        # could orphan a committed CanonicalDocument reference.
-        preserve_upload_dir = True
-        await session.commit()
-        if attached.document_id is None:
-            raise RuntimeError("Resource source attachment did not persist")
-        return LearningResourceSourceUploadResponse(
-            resource_id=attached.id,
-            document_id=attached.document_id,
+        if receipt is not None:
+            if receipt.idempotency_key_sha256 != key_digest:
+                raise HTTPException(
+                    status_code=409,
+                    detail="A different upload operation already owns this Resource source",
+                )
+            if (
+                receipt.content_sha256 != staged.content_sha256
+                or receipt.filename != safe_filename
+                or receipt.media_type != media_type
+            ):
+                raise HTTPException(
+                    status_code=409,
+                    detail="Idempotency-Key was already used with a different upload",
+                )
+            # End the read/lock transaction before returning the durable result.
+            await session.rollback()
+            return LearningResourceSourceUploadResponse(
+                resource_id=receipt.resource_id,
+                document_id=receipt.document_id,
+                upload_id=receipt.upload_id,
+                filename=receipt.filename,
+            )
+
+        if locked_resource.document_id is not None:
+            raise HTTPException(
+                status_code=409,
+                detail="A Learning Resource already has its immutable source document",
+            )
+
+        final_dir = await run_in_threadpool(
+            promote_resource_upload,
+            staged.staging_dir,
+            upload_root=Path(settings.upload_path),
             upload_id=upload_id,
-            filename=safe_filename,
         )
-    except OrganizationPermissionDenied as exc:
-        await session.rollback()
-        _raise_authorization_error(exc)
-    except IntegrityError as exc:
-        # A constraint violation is a deterministic transaction rejection.
-        # If rollback succeeds, no committed Resource/document reference can
-        # depend on these newly written bytes, so the finally block may clean
-        # up the upload directory. If rollback itself fails, preservation stays
-        # enabled because the database outcome is no longer established.
+        staging_dir = None
+        source_path = final_dir / safe_filename
+        receipt = await service.complete_source_upload(
+            resource=locked_resource,
+            principal_id=principal_id,
+            organization_id=organization_id,
+            source_path=str(source_path),
+            upload_id=upload_id,
+            idempotency_key_sha256=key_digest,
+            content_sha256=staged.content_sha256,
+            filename=safe_filename,
+            media_type=media_type,
+        )
+        commit_attempted = True
+        # A non-integrity commit failure may have committed despite a lost
+        # connection. Preserve the deterministic bytes for receipt-based retry.
+        preserve_final_dir = True
+        await session.commit()
+        return LearningResourceSourceUploadResponse(
+            resource_id=receipt.resource_id,
+            document_id=receipt.document_id,
+            upload_id=receipt.upload_id,
+            filename=receipt.filename,
+        )
+    except HTTPException:
         try:
             await session.rollback()
         except Exception:
-            preserve_upload_dir = True
+            preserve_final_dir = final_dir is not None
             raise
-        preserve_upload_dir = False
+        raise
+    except OrganizationPermissionDenied as exc:
+        try:
+            await session.rollback()
+        except Exception:
+            preserve_final_dir = final_dir is not None
+            raise
         _raise_authorization_error(exc)
-    except SQLAlchemyError as exc:
-        # Non-integrity database errors after COMMIT was attempted may have an
-        # ambiguous outcome. Keep preserve_upload_dir=True in that case.
-        await session.rollback()
-        _raise_authorization_error(exc)
+    except ResourceUploadTooLargeError as exc:
+        try:
+            await session.rollback()
+        except Exception:
+            preserve_final_dir = final_dir is not None
+            raise
+        raise HTTPException(status_code=413, detail=str(exc)) from exc
+    except ResourceUploadUnsupportedType as exc:
+        try:
+            await session.rollback()
+        except Exception:
+            preserve_final_dir = final_dir is not None
+            raise
+        raise HTTPException(status_code=415, detail=str(exc)) from exc
+    except ResourceUploadValidationError as exc:
+        try:
+            await session.rollback()
+        except Exception:
+            preserve_final_dir = final_dir is not None
+            raise
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except IntegrityError as exc:
+        try:
+            await session.rollback()
+        except Exception:
+            preserve_final_dir = final_dir is not None
+            raise
+        # Integrity failures are deterministic transaction rejection; successful
+        # rollback proves the newly promoted directory is not DB-referenced.
+        preserve_final_dir = False
+        raise HTTPException(status_code=409, detail="Resource source upload conflict") from exc
     except LookupError as exc:
-        await session.rollback()
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+        try:
+            await session.rollback()
+        except Exception:
+            preserve_final_dir = final_dir is not None
+            raise
+        raise HTTPException(status_code=404, detail="Learning Resource not found") from exc
     except ValueError as exc:
-        await session.rollback()
+        try:
+            await session.rollback()
+        except Exception:
+            preserve_final_dir = final_dir is not None
+            raise
         raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except SQLAlchemyError as exc:
+        try:
+            await session.rollback()
+        except Exception:
+            preserve_final_dir = final_dir is not None
+            raise
+        if commit_attempted:
+            preserve_final_dir = True
+        _raise_authorization_error(exc)
+    except (ResourceUploadStorageError, OSError) as exc:
+        try:
+            await session.rollback()
+        except Exception:
+            preserve_final_dir = final_dir is not None
+            raise
+        if commit_attempted:
+            preserve_final_dir = True
+        raise HTTPException(status_code=503, detail="Unable to persist uploaded source") from exc
     except Exception:
-        await session.rollback()
+        try:
+            await session.rollback()
+        except Exception:
+            preserve_final_dir = final_dir is not None
+            raise
+        if commit_attempted:
+            preserve_final_dir = True
         raise
     finally:
-        if not preserve_upload_dir and upload_dir is not None and upload_dir.exists():
-            await run_in_threadpool(shutil.rmtree, upload_dir, ignore_errors=True)
+        if staging_dir is not None:
+            await run_in_threadpool(remove_resource_upload, staging_dir)
+        if final_dir is not None and not preserve_final_dir:
+            await run_in_threadpool(remove_resource_upload, final_dir)
 
 
 async def _enqueue_resource_operation(
