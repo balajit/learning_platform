@@ -1,0 +1,159 @@
+"""Persistence tests for LP organizations and organization memberships."""
+from __future__ import annotations
+
+from uuid import uuid4
+
+import pytest
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+from learning_platform.infrastructure.persistence.models.organization import (
+    OrganizationMembershipRow,
+    OrganizationRow,
+)
+from learning_platform.infrastructure.persistence.models.principal import (
+    ExternalIdentityRow,
+    PrincipalRow,
+)
+from learning_platform.infrastructure.persistence.repositories.organization import (
+    OrganizationRepository,
+)
+from learning_platform.infrastructure.persistence.repositories.principal import (
+    PrincipalIdentityRepository,
+)
+
+
+@pytest.mark.asyncio
+async def test_principal_can_belong_to_multiple_organizations() -> None:
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    async with engine.begin() as connection:
+        await connection.run_sync(PrincipalRow.__table__.create)
+        await connection.run_sync(ExternalIdentityRow.__table__.create)
+        await connection.run_sync(OrganizationRow.__table__.create)
+        await connection.run_sync(OrganizationMembershipRow.__table__.create)
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    try:
+        async with factory() as session:
+            principal = await PrincipalIdentityRepository(session).create_principal()
+            organizations = OrganizationRepository(session)
+            first = await organizations.create_organization(slug=" school-one ", name=" School One ")
+            second = await organizations.create_organization(slug="school-two", name="School Two")
+            first_membership = await organizations.create_membership(first.id, principal.id)
+            second_membership = await organizations.create_membership(second.id, principal.id)
+            await session.commit()
+            assert first.slug == "school-one"
+            assert first.name == "School One"
+            assert first_membership.organization_id != second_membership.organization_id
+
+        async with factory() as session:
+            organizations = OrganizationRepository(session)
+            assert await organizations.find_membership(first.id, principal.id, active_only=True)
+            assert await organizations.find_membership(second.id, principal.id, active_only=True)
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_membership_suspension_and_removal_are_not_active_access() -> None:
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    async with engine.begin() as connection:
+        await connection.run_sync(PrincipalRow.__table__.create)
+        await connection.run_sync(OrganizationRow.__table__.create)
+        await connection.run_sync(OrganizationMembershipRow.__table__.create)
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    try:
+        async with factory() as session:
+            principal = await PrincipalIdentityRepository(session).create_principal()
+            organizations = OrganizationRepository(session)
+            organization = await organizations.create_organization(slug="north-campus", name="North")
+            membership = await organizations.create_membership(organization.id, principal.id)
+            await session.commit()
+        async with factory() as session:
+            organizations = OrganizationRepository(session)
+            suspended = await organizations.set_membership_status(
+                organization.id, principal.id, "suspended"
+            )
+            assert suspended.status == "suspended"
+            assert await organizations.find_membership(
+                organization.id, principal.id, active_only=True
+            ) is None
+            await organizations.set_membership_status(
+                organization.id, principal.id, "removed"
+            )
+            assert await organizations.find_membership(
+                organization.id, principal.id, active_only=True
+            ) is None
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_duplicate_membership_is_rejected_by_database_constraint() -> None:
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    async with engine.begin() as connection:
+        await connection.run_sync(PrincipalRow.__table__.create)
+        await connection.run_sync(OrganizationRow.__table__.create)
+        await connection.run_sync(OrganizationMembershipRow.__table__.create)
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    try:
+        async with factory() as session:
+            principal = await PrincipalIdentityRepository(session).create_principal()
+            organizations = OrganizationRepository(session)
+            organization = await organizations.create_organization(slug="east", name="East")
+            await organizations.create_membership(organization.id, principal.id)
+            await session.commit()
+        async with factory() as session:
+            organizations = OrganizationRepository(session)
+            with pytest.raises(IntegrityError):
+                await organizations.create_membership(organization.id, principal.id)
+            await session.rollback()
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_organization_creation_validates_slug_and_active_actor() -> None:
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    async with engine.begin() as connection:
+        await connection.run_sync(PrincipalRow.__table__.create)
+        await connection.run_sync(OrganizationRow.__table__.create)
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    try:
+        async with factory() as session:
+            organizations = OrganizationRepository(session)
+            with pytest.raises(ValueError):
+                await organizations.create_organization(slug="not a slug", name="Bad")
+            with pytest.raises(ValueError):
+                await organizations.create_organization(slug="valid", name=" ")
+            inactive = await PrincipalIdentityRepository(session).create_principal(status="suspended")
+            with pytest.raises(LookupError):
+                await organizations.create_organization(
+                    slug="not-created", name="No", created_by_principal_id=inactive.id
+                )
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_membership_requires_active_organization_and_principal() -> None:
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    async with engine.begin() as connection:
+        await connection.run_sync(PrincipalRow.__table__.create)
+        await connection.run_sync(OrganizationRow.__table__.create)
+        await connection.run_sync(OrganizationMembershipRow.__table__.create)
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    try:
+        async with factory() as session:
+            repository = OrganizationRepository(session)
+            principal = await PrincipalIdentityRepository(session).create_principal(status="disabled")
+            organization = await repository.create_organization(slug="inactive-user", name="X")
+            with pytest.raises(LookupError):
+                await repository.create_membership(organization.id, principal.id)
+            disabled_org = await repository.create_organization(slug="inactive-org", name="Y")
+            disabled_org.status = "disabled"
+            await session.flush()
+            active_principal = await PrincipalIdentityRepository(session).create_principal()
+            with pytest.raises(LookupError):
+                await repository.create_membership(disabled_org.id, active_principal.id)
+    finally:
+        await engine.dispose()

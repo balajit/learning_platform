@@ -35,6 +35,9 @@ from learning_platform.infrastructure.persistence.repositories.pipeline_log impo
 from learning_platform.infrastructure.persistence.repositories.principal import (
     PrincipalIdentityRepository,
 )
+from learning_platform.infrastructure.persistence.repositories.organization import (
+    OrganizationRepository,
+)
 from learning_platform.infrastructure.persistence.repositories.reviewer_run import (
     ReviewerPageResultRepository,
     ReviewerRunRepository,
@@ -59,6 +62,7 @@ __all__ = [
     "CourseLearningResourceRepository",
     "PipelineLogRepository",
     "PrincipalIdentityRepository",
+    "OrganizationRepository",
     "ReviewerPageResultRepository",
     "ReviewerRunRepository",
     "UnitStageStatusRepository",

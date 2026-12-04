@@ -1,0 +1,135 @@
+"""Persistence repository for LP organizations and memberships."""
+from __future__ import annotations
+
+import re
+from uuid import UUID, uuid4
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from learning_platform.infrastructure.persistence.models.organization import (
+    OrganizationMembershipRow,
+    OrganizationRow,
+)
+from learning_platform.infrastructure.persistence.models.principal import PrincipalRow
+from learning_platform.infrastructure.persistence.repositories.base import BaseRepository
+
+
+_SLUG_PATTERN = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,126}[a-z0-9])?\\Z")
+
+
+class OrganizationRepository(BaseRepository[OrganizationRow]):
+    """Create organizations and manage their membership records.
+
+    This repository is an internal persistence boundary. It exposes no HTTP
+    provisioning path and does not itself confer administrator privileges.
+    """
+
+    model_class = OrganizationRow
+
+    def __init__(self, session: AsyncSession) -> None:
+        super().__init__(session)
+
+    async def create_organization(
+        self, *, slug: str, name: str, created_by_principal_id: UUID | None = None
+    ) -> OrganizationRow:
+        normalized_slug = slug.strip().lower()
+        normalized_name = name.strip()
+        if not _SLUG_PATTERN.fullmatch(normalized_slug):
+            raise ValueError("organization slug must be 1-128 lowercase letters, digits, or hyphens")
+        if not normalized_name:
+            raise ValueError("organization name must not be empty")
+        if created_by_principal_id is not None:
+            actor = await self._session.get(PrincipalRow, created_by_principal_id)
+            if actor is None or actor.status != "active":
+                raise LookupError("active creating principal not found")
+        row = OrganizationRow(
+            id=uuid4(),
+            slug=normalized_slug,
+            name=normalized_name,
+            status="active",
+            created_by_principal_id=created_by_principal_id,
+        )
+        self._session.add(row)
+        await self._session.flush()
+        return row
+
+    async def find_organization(self, organization_id: UUID) -> OrganizationRow | None:
+        return await self._session.get(OrganizationRow, organization_id)
+
+    async def create_membership(
+        self,
+        organization_id: UUID,
+        principal_id: UUID,
+        *,
+        created_by_principal_id: UUID | None = None,
+    ) -> OrganizationMembershipRow:
+        """Create a membership; duplicate and cross-scope safety is DB-enforced."""
+        organization = await self._session.get(OrganizationRow, organization_id)
+        if organization is None or organization.status != "active":
+            raise LookupError("active organization not found")
+        principal = await self._session.get(PrincipalRow, principal_id)
+        if principal is None or principal.status != "active":
+            raise LookupError("active LP principal not found")
+        if created_by_principal_id is not None:
+            actor = await self._session.get(PrincipalRow, created_by_principal_id)
+            if actor is None or actor.status != "active":
+                raise LookupError("active membership actor not found")
+        row = OrganizationMembershipRow(
+            id=uuid4(),
+            organization_id=organization_id,
+            principal_id=principal_id,
+            status="active",
+            created_by_principal_id=created_by_principal_id,
+        )
+        self._session.add(row)
+        await self._session.flush()
+        return row
+
+    async def find_membership(
+        self, organization_id: UUID, principal_id: UUID, *, active_only: bool = False
+    ) -> OrganizationMembershipRow | None:
+        statement = select(OrganizationMembershipRow).where(
+            OrganizationMembershipRow.organization_id == organization_id,
+            OrganizationMembershipRow.principal_id == principal_id,
+        )
+        if active_only:
+            statement = statement.where(OrganizationMembershipRow.status == "active")
+        result = await self._session.execute(statement)
+        return result.scalar_one_or_none()
+
+    async def set_membership_status(
+        self,
+        organization_id: UUID,
+        principal_id: UUID,
+        status: str,
+        *,
+        updated_by_principal_id: UUID | None = None,
+    ) -> OrganizationMembershipRow:
+        normalized_status = status.strip().lower()
+        if normalized_status not in {"active", "suspended", "removed"}:
+            raise ValueError("membership status must be active, suspended, or removed")
+        row = await self.find_membership(organization_id, principal_id)
+        if row is None:
+            raise LookupError("organization membership not found")
+        if updated_by_principal_id is not None:
+            actor = await self._session.get(PrincipalRow, updated_by_principal_id)
+            if actor is None or actor.status != "active":
+                raise LookupError("active membership actor not found")
+        row.status = normalized_status
+        row.updated_by_principal_id = updated_by_principal_id
+        await self._session.flush()
+        return row
+
+    async def list_memberships(
+        self, organization_id: UUID, *, active_only: bool = False
+    ) -> list[OrganizationMembershipRow]:
+        statement = select(OrganizationMembershipRow).where(
+            OrganizationMembershipRow.organization_id == organization_id
+        )
+        if active_only:
+            statement = statement.where(OrganizationMembershipRow.status == "active")
+        result = await self._session.execute(
+            statement.order_by(OrganizationMembershipRow.created_at, OrganizationMembershipRow.id)
+        )
+        return list(result.scalars().all())

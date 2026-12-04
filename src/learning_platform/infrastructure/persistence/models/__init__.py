@@ -69,6 +69,10 @@ from learning_platform.infrastructure.persistence.models.principal import (
     ExternalIdentityRow,
     PrincipalRow,
 )
+from learning_platform.infrastructure.persistence.models.organization import (
+    OrganizationMembershipRow,
+    OrganizationRow,
+)
 from learning_platform.infrastructure.persistence.models.processing_run import (
     CanonicalSourceSnapshotRow,
     DocumentCurrentRunRow,
@@ -144,6 +148,8 @@ __all__ = [
     "PipelineLogRow",
     "PrincipalRow",
     "ExternalIdentityRow",
+    "OrganizationRow",
+    "OrganizationMembershipRow",
     "PracticeQuestionRow",
     "QuizQuestionRow",
     "ReviewerPageResultRow",
