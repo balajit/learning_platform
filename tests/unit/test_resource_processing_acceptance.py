@@ -150,7 +150,7 @@ async def test_accepted_resource_job_survives_later_permission_revocation(
         await session.commit()
 
         # Revocation after durable acceptance must not cancel or rewrite the job.
-        await session.delete(assignment)
+        assignment.status = "revoked"
         await session.flush()
         with pytest.raises(OrganizationPermissionDenied):
             await service.enqueue_resource_processing(
