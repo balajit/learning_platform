@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 
 from learning_platform.core.source_identity import document_id_for_path
 from learning_platform.infrastructure.persistence.models.document import CanonicalDocumentRow
@@ -250,14 +250,39 @@ class DocumentProcessRepository(BaseRepository[DocumentProcessRow]):
                 raise ValueError("Document process run belongs to a different document")
         return row
 
-    async def mark_processing(self, row: DocumentProcessRow) -> None:
+    async def mark_processing(self, row: DocumentProcessRow) -> bool:
+        """Atomically claim one pending queue row before starting its worker.
+
+        Multiple poller processes may observe the same pending row. The
+        conditional update is the cross-process claim boundary: exactly one
+        transaction can move pending -> processing. Run creation/transition
+        remains in the same transaction, so a failure rolls the claim back.
+        """
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
+        claimed = await self._session.execute(
+            update(DocumentProcessRow)
+            .where(
+                DocumentProcessRow.id == row.id,
+                DocumentProcessRow.status == "pending",
+            )
+            .values(status="processing", updated_at=now)
+            .returning(DocumentProcessRow.id)
+            .execution_options(synchronize_session=False)
+        )
+        if claimed.scalar_one_or_none() is None:
+            return False
+
+        # Refresh the identity-mapped row after the SQL-level claim before
+        # _ensure_row_run() merges/validates it.
+        await self._session.refresh(row)
         row = await self._ensure_row_run(row)
         await ProcessingRunRepository(self._session).transition_run(
             row.processing_run_id, "running"
         )
         row.status = "processing"
-        row.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
+        row.updated_at = now
         await self._session.flush()
+        return True
 
     async def mark_completed(self, row: DocumentProcessRow) -> None:
         row = await self._ensure_row_run(row)
