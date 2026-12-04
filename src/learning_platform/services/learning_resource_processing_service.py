@@ -15,6 +15,9 @@ from learning_platform.infrastructure.persistence.models.document import Canonic
 from learning_platform.infrastructure.persistence.models.document_process import (
     DocumentProcessRow,
 )
+from learning_platform.infrastructure.persistence.models.processing_run import (
+    DocumentProcessingRunRow,
+)
 from learning_platform.infrastructure.persistence.models.learning_resource import (
     LearningResourceRow,
     ResourceSourceUploadRow,
@@ -139,11 +142,30 @@ class LearningResourceProcessingService:
                 or parent.organization_id != organization_id
                 or parent.document_id != process.document_id
                 or parent.abs_path != process.abs_path
+                or parent.resource_operation != process.resource_operation
+                or parent.status != "failed"
             ):
                 raise ValueError("Resource retry parent binding is inconsistent")
+            parent_run = (
+                await self._session.get(DocumentProcessingRunRow, parent.processing_run_id)
+                if parent.processing_run_id is not None
+                else None
+            )
+            if parent_run is None or parent_run.status != "failed":
+                raise ValueError("Resource retry parent is not a terminal failed attempt")
             expected_root = parent.root_process_id or parent.id
             if process.root_process_id != expected_root:
                 raise ValueError("Resource retry root lineage is inconsistent")
+            if parent.root_process_id is not None:
+                root = await self._session.get(DocumentProcessRow, parent.root_process_id)
+                if (
+                    root is None
+                    or root.original_process_id is not None
+                    or root.resource_id != resource.id
+                    or root.organization_id != organization_id
+                    or root.document_id != process.document_id
+                ):
+                    raise ValueError("Resource retry root process binding is inconsistent")
         elif process.root_process_id is not None:
             raise ValueError("Initial Resource processing operation cannot have a retry root")
 
