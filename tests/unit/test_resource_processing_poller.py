@@ -270,3 +270,18 @@ async def test_resource_completion_boundary_rejects_missing_resource_run_marker(
                 "attached": 1,
             },
         )
+
+
+@pytest.mark.asyncio
+async def test_resource_poller_rejects_queue_run_lifecycle_mismatch(processing_db, tmp_path):
+    async with processing_db() as session:
+        process, _resource, _receipt_id = await _create_resource_attempt(session, tmp_path)
+        run = await session.get(DocumentProcessingRunRow, process.processing_run_id)
+        assert run is not None
+        process.status = "failed"
+        run.status = "running"
+        await session.commit()
+
+        poller = FilePoller(str(tmp_path), processing_db, service=object())
+        with pytest.raises(ValueError, match="lifecycle states are inconsistent"):
+            await poller._reconcile_resource_processing_row(session, process)
