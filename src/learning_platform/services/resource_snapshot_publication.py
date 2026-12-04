@@ -15,8 +15,8 @@ from learning_platform.infrastructure.persistence.models.document_units import (
     DocumentUnitRow,
     UnitStageStatusRow,
 )
-from learning_platform.infrastructure.persistence.models.learning_unit import LearningUnitRow
 from learning_platform.infrastructure.persistence.models.knowledge_graph import KnowledgeGraphRow
+from learning_platform.infrastructure.persistence.models.learning_unit import LearningUnitRow
 from learning_platform.infrastructure.persistence.models.processing_run import (
     CanonicalSourceSnapshotRow,
     DocumentCurrentRunRow,
