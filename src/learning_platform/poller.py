@@ -480,6 +480,31 @@ class FilePoller:
             if provenance.get("operation_type") == "learning_resource":
                 if run is None:
                     raise ValueError("Resource DocumentProcess has no associated ProcessingRun")
+                if run.status == "completed":
+                    from sqlalchemy import select
+
+                    from learning_platform.infrastructure.persistence.models.processing_run import (
+                        DocumentProcessingRunArtifactRow,
+                    )
+                    from learning_platform.services.resource_snapshot_publication import (
+                        ResourceSnapshotPublicationService,
+                    )
+
+                    artifact = await session.scalar(
+                        select(DocumentProcessingRunArtifactRow).where(
+                            DocumentProcessingRunArtifactRow.processing_run_id == run.id
+                        )
+                    )
+                    if artifact is None or artifact.canonical_source_snapshot_id is None:
+                        raise ValueError("Completed Resource run has no selected source snapshot")
+                    await ResourceSnapshotPublicationService(session).publish_for_run(
+                        run.document_id,
+                        run.id,
+                        artifact.canonical_source_snapshot_id,
+                    )
+                    run = await ProcessingRunRepository(session).find_run(run.id)
+                    if run is None:
+                        raise ValueError("Resource ProcessingRun disappeared during completion")
                 if run.status in {"published", "superseded"}:
                     await repo.mark_completed(proc)
                 elif run.status == "failed":
