@@ -23,7 +23,6 @@ from learning_platform.infrastructure.persistence.repositories.organization_admi
     lock_active_organization,
 )
 
-
 _SLUG_PATTERN = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,126}[a-z0-9])?")
 
 
