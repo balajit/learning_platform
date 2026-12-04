@@ -564,9 +564,10 @@ async def test_receipt_backed_resource_snapshot_must_match_verified_digest(sessi
                 "expected_sha256": "e" * 64,
             },
         }
+        snapshot.metadata_json = {"extraction": {"source_sha256": "1" * 64}}
         await session.flush()
 
-        with pytest.raises(ValueError, match="snapshot digest does not match"):
+        with pytest.raises(ValueError, match="source-byte digest does not match"):
             await ResourceSnapshotPublicationService(session).publish_for_run(
                 document_id, run.id, snapshot.id
             )
