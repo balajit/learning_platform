@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from learning_platform.infrastructure.persistence.models.learning_resource import (
     LearningResourceRow,
     ResourceRevisionRow,
+    ResourceSourceUploadRow,
 )
 from learning_platform.infrastructure.persistence.repositories.learning_resource import (
     LearningResourceRepository,
@@ -139,9 +140,93 @@ class LearningResourceService:
         )
         if resource is None:
             raise LookupError("Learning Resource not found")
+        # An existing attachment may have a durable receipt and be an exact replay.
+        # The locked receipt lookup, not this preflight, decides that case.
+        return resource
+
+    async def begin_source_upload(
+        self,
+        *,
+        issuer: str,
+        subject_identity: str,
+        organization_id: UUID,
+        resource_id: UUID,
+    ) -> tuple[LearningResourceRow, UUID, ResourceSourceUploadRow | None]:
+        """Re-authorize and lock the Resource before receipt lookup or storage promotion."""
+        principal_id = await self._authorization.require_permissions(
+            issuer=issuer,
+            subject=subject_identity,
+            organization_id=organization_id,
+            permissions={"document.upload", "learning_resource.update"},
+        )
+        resource = await self._resources.lock_for_source_upload(
+            resource_id, organization_id
+        )
+        receipt = await self._resources.find_source_upload_receipt(resource_id)
+        if receipt is not None and (
+            receipt.organization_id != organization_id
+            or resource.document_id != receipt.document_id
+        ):
+            raise RuntimeError("Resource source upload receipt is inconsistent")
+        return resource, principal_id, receipt
+
+    async def complete_source_upload(
+        self,
+        *,
+        resource: LearningResourceRow,
+        principal_id: UUID,
+        organization_id: UUID,
+        source_path: str,
+        upload_id: UUID,
+        idempotency_key_sha256: str,
+        content_sha256: str,
+        filename: str,
+        media_type: str,
+    ) -> ResourceSourceUploadRow:
+        """Attach the canonical document and immutable receipt in one transaction."""
+        from pathlib import Path
+
+        from learning_platform.core.source_identity import document_id_for_path
+        from learning_platform.infrastructure.persistence.models.document import (
+            CanonicalDocumentRow,
+        )
+        from learning_platform.services.document_persister import DocumentPersister
+
+        if resource.organization_id != organization_id:
+            raise LookupError("Learning Resource not found")
         if resource.document_id is not None:
             raise ValueError("A Learning Resource already has its immutable source document")
-        return resource
+
+        resolved_source = str(Path(source_path).resolve())
+        if not Path(resolved_source).is_file():
+            raise ValueError("Uploaded source file does not exist")
+        document_id = document_id_for_path(resolved_source)
+        await DocumentPersister.ensure_document_identity(
+            self._session,
+            document_id,
+            resolved_source,
+            owner_sub=resource.owner_sub,
+            strict_source=True,
+        )
+        document = await self._session.get(CanonicalDocumentRow, document_id)
+        if document is None:
+            raise ValueError("Canonical document identity was not persisted")
+        document.title = filename
+        await self._session.flush()
+        await self._resources.attach_document_for_organization(
+            resource.id, organization_id, document_id
+        )
+        return await self._resources.create_source_upload_receipt(
+            resource_id=resource.id,
+            organization_id=organization_id,
+            document_id=document_id,
+            upload_id=upload_id,
+            idempotency_key_sha256=idempotency_key_sha256,
+            content_sha256=content_sha256,
+            filename=filename,
+            media_type=media_type,
+            created_by_principal_id=principal_id,
+        )
 
     async def attach_uploaded_source(
         self, *, issuer: str, subject_identity: str, organization_id: UUID,
