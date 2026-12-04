@@ -1,6 +1,8 @@
 """Tests for OIDC interactive authorization and session issuance."""
 from __future__ import annotations
 
+import json
+
 from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
@@ -153,5 +155,40 @@ async def test_interactive_login_rejects_external_return_to() -> None:
     try:
         with pytest.raises(InvalidCredentialsError):
             await service.begin_login("https://attacker.example/")
+    finally:
+        await service.aclose()
+
+
+@pytest.mark.asyncio
+async def test_interactive_login_rejects_redirect_from_token_endpoint(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(302, json={"id_token": "signed-id-token"})
+
+    transport = httpx.MockTransport(handler)
+    original_client = httpx.AsyncClient
+
+    def client_factory(*args: Any, **kwargs: Any) -> httpx.AsyncClient:
+        kwargs["transport"] = transport
+        return original_client(*args, **kwargs)
+
+    monkeypatch.setattr(httpx, "AsyncClient", client_factory)
+    store = FakeSessionStore()
+    service = InteractiveOIDCService(
+        _config(),
+        FakeOIDCProvider(),  # type: ignore[arg-type]
+        store,  # type: ignore[arg-type]
+    )
+    try:
+        _, encrypted = await service.begin_login()
+        from cryptography.fernet import Fernet
+
+        payload = json.loads(
+            Fernet(_config().transaction_encryption_key.encode()).decrypt(encrypted.encode())
+        )
+        with pytest.raises(InvalidCredentialsError):
+            await service.complete_login("authorization-code", payload["state"], encrypted)
+        assert not store.sessions
     finally:
         await service.aclose()
