@@ -1,17 +1,17 @@
 # Increment A — Organization Authorization Validation Record
 
 **Branch:** `eat/learning_resource_design`  
-**Implementation commits:**  
-- `1b047ec949bfcb5dd3110c2ca70bf97933c67d85` — organization identity, schema, authorization foundation  
+**Source/test commits:**
+- `1b047ec949bfcb5dd3110c2ca70bf97933c67d85` — organization identity, schema, authorization foundation
 - `9f0d7e9978e475317d464fea62af45fb1b01ba86` — collaborative Resource and organization administration APIs
-- `f0fafb8d7abc89e4ca62ea2dc7ebf3e17f7ab056` — close multi-permission dependency, admin lifecycle, and test coverage gaps
+- `f0fafb8d7abc89e4ca62ea2dc7ebf3e17f7ab056` — close multi-permission dependency and admin lifecycle gaps
 - `c5b4de73d3c6f9efd31a060f91167ba1e226d04a` — scope legacy Course listing compatibility and strengthen authorization/migration tests
-- `9566100d5b3df183b4faf8ead2795fbfbf8b43f4` — record validation status
 - `809c87e0560ec1169ce7d256359a0a0597b73982` — record Resource metadata updater provenance
 - `e2179f64bb4677e3f1fe0022fcb3e05589ba31ad` — align API and persistence tests with organization scope
-- `4cc27e537ad46af727b1e1d202a6e5fe6c788268` — update validation evidence and residual-risk record
 
-**Code validation baseline:** `66426424972b2a2b606daad14becb2125be3edc1` (latest source/test commit; the subsequent commit updates this validation record only).  
+**Documentation-only commits:** `9566100d5b3df183b4faf8ead2795fbfbf8b43f4`, `4cc27e537ad46af727b1e1d202a6e5fe6c788268`, `454612631ba7dfb56f5944baf3e00db74737aab4`, `8bfd2031bcf22e5ca4ee48af8058a6604030452e`
+
+**Code validation baseline:** `66426424972b2a2b606daad14becb2125be3edc1` (latest source/test commit; subsequent commits update this validation record only).  
 **Status:** Source changes committed; runtime validation pending. This is not a certification.
 
 ## Changes included
