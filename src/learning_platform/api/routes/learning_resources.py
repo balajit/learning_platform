@@ -146,6 +146,15 @@ async def upload_learning_resource_source(
         )
         if not file.filename:
             raise HTTPException(status_code=400, detail="No filename provided")
+        upload_size = file.size
+        if upload_size is None:
+            await file.seek(0, 2)
+            upload_size = file.file.tell()
+        await file.seek(0)
+        if upload_size <= 0:
+            raise HTTPException(status_code=400, detail="Uploaded source is empty")
+        if upload_size > settings.max_upload_size_bytes:
+            raise HTTPException(status_code=413, detail="Uploaded source exceeds the configured size limit")
         try:
             safe_filename = sanitize_filename(file.filename)
         except InvalidPathError as exc:
