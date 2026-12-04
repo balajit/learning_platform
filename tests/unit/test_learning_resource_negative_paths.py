@@ -161,7 +161,7 @@ async def test_null_owner_document_attach_rejected(tmp_path):
     async with factory() as session:
         repository = LearningResourceRepository(session)
         legacy_id = await _seed_document(session, owner_sub=None)
-        resource = await repository.create(owner_sub="owner1", title="Mine")
+        resource = await _create_resource(session, repository, owner_sub="owner1", title="Mine")
         with pytest.raises(ValueError, match="missing or has a different owner"):
             await repository.attach_document(resource.id, "owner1", legacy_id)
         await session.rollback()
@@ -176,7 +176,7 @@ async def test_reattach_different_document_rejected(tmp_path):
         repository = LearningResourceRepository(session)
         first_id = await _seed_document(session)
         second_id = await _seed_document(session)
-        resource = await repository.create(owner_sub="owner1", title="Mine")
+        resource = await _create_resource(session, repository, owner_sub="owner1", title="Mine")
         await repository.attach_document(resource.id, "owner1", first_id)
         with pytest.raises(ValueError, match="cannot replace"):
             await repository.attach_document(resource.id, "owner1", second_id)
@@ -191,7 +191,7 @@ async def test_mismatched_revision_row_rejected_by_fk(tmp_path):
     async with factory() as session:
         repository = LearningResourceRepository(session)
         document_id = await _seed_document(session)
-        resource = await repository.create(owner_sub="owner1", title="Mine")
+        resource = await _create_resource(session, repository, owner_sub="owner1", title="Mine")
         await repository.attach_document(resource.id, "owner1", document_id)
         session.add(
             ResourceRevisionRow(
@@ -216,7 +216,7 @@ async def test_cross_document_revision_binding_rejected_by_fk(tmp_path):
         repository = LearningResourceRepository(session)
         doc_a, run_a, snap_a = await _seed_published_graph(session, "owner1")
         doc_b, run_b, snap_b = await _seed_published_graph(session, "owner1")
-        resource = await repository.create(owner_sub="owner1", title="Mine")
+        resource = await _create_resource(session, repository, owner_sub="owner1", title="Mine")
         await repository.attach_document(resource.id, "owner1", doc_a)
         # Capture the plain id: ORM attribute access after rollback would
         # trigger implicit IO, which async sessions forbid.
