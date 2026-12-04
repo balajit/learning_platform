@@ -201,14 +201,16 @@ async def upload_learning_resource_source(
                     status_code=409,
                     detail="Idempotency-Key was already used with a different upload",
                 )
-            # End the read/lock transaction before returning the durable result.
-            await session.rollback()
-            return LearningResourceSourceUploadResponse(
+            # Materialize response values before rollback expires ORM instances.
+            replay_response = LearningResourceSourceUploadResponse(
                 resource_id=receipt.resource_id,
                 document_id=receipt.document_id,
                 upload_id=receipt.upload_id,
                 filename=receipt.filename,
             )
+            # End the read/lock transaction before returning the durable result.
+            await session.rollback()
+            return replay_response
 
         if locked_resource.document_id is not None:
             raise HTTPException(
