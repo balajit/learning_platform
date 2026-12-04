@@ -46,9 +46,15 @@ async def _create_schema(engine) -> None:
             GroupRow.__table__,
             GroupMembershipRow.__table__,
             GroupRoleAssignmentRow.__table__,
-            GroupRoleAssignmentRow.__table__,
         ):
             await connection.run_sync(table.create)
+        await connection.execute(
+            RoleRow.__table__.insert(),
+            [
+                {"key": "organization_administrator", "name": "Organization Administrator", "description": "Admin"},
+                {"key": "instructor", "name": "Instructor", "description": "Instructor"},
+            ],
+        )
 
 
 @pytest.mark.asyncio

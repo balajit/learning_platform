@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import pytest
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
@@ -26,23 +27,35 @@ from learning_platform.infrastructure.persistence.repositories.principal import 
 )
 
 
+async def _create_schema(engine) -> None:
+    async with engine.begin() as connection:
+        for table in (
+            PrincipalRow.__table__,
+            ExternalIdentityRow.__table__,
+            OrganizationRow.__table__,
+            OrganizationMembershipRow.__table__,
+            RoleRow.__table__,
+            GroupRow.__table__,
+            GroupRoleAssignmentRow.__table__,
+        ):
+            await connection.run_sync(table.create)
+        await connection.execute(
+            RoleRow.__table__.insert(),
+            [
+                {"key": "organization_administrator", "name": "Organization Administrator", "description": "Admin"},
+                {"key": "instructor", "name": "Instructor", "description": "Instructor"},
+            ],
+        )
+
+
 @pytest.mark.asyncio
 async def test_principal_can_belong_to_multiple_organizations() -> None:
     engine = create_async_engine("sqlite+aiosqlite:///:memory:")
-    async with engine.begin() as connection:
-        await connection.run_sync(PrincipalRow.__table__.create)
-        await connection.run_sync(ExternalIdentityRow.__table__.create)
-        await connection.run_sync(OrganizationRow.__table__.create)
-        await connection.run_sync(OrganizationMembershipRow.__table__.create)
+    await _create_schema(engine)
     factory = async_sessionmaker(engine, expire_on_commit=False)
     try:
         async with factory() as session:
             principal = await PrincipalIdentityRepository(session).create_principal()
-            session.add_all([
-                RoleRow(key="organization_administrator", name="Organization Administrator", description="Admin"),
-                RoleRow(key="instructor", name="Instructor", description="Instructor"),
-            ])
-            await session.flush()
             organizations = OrganizationRepository(session)
             first = await organizations.create_organization(slug=" school-one ", name=" School One ")
             second = await organizations.create_organization(slug="school-two", name="School Two")
@@ -59,8 +72,21 @@ async def test_principal_can_belong_to_multiple_organizations() -> None:
             assert {(group.slug, group.system_key) for group in default_groups} == {
                 ("admins", "admins"), ("instructors", "instructors")
             }
+            default_assignments = (
+                await session.execute(
+                    select(GroupRoleAssignmentRow).where(
+                        GroupRoleAssignmentRow.organization_id == first.id
+                    )
+                )
+            ).scalars().all()
+            assert {
+                (assignment.role_key, assignment.group_id)
+                for assignment in default_assignments
+            } == {
+                ("organization_administrator", next(g.id for g in default_groups if g.system_key == "admins")),
+                ("instructor", next(g.id for g in default_groups if g.system_key == "instructors")),
+            }
             assert first_membership.organization_id != second_membership.organization_id
-
         async with factory() as session:
             organizations = OrganizationRepository(session)
             assert await organizations.find_membership(first.id, principal.id, active_only=True)
@@ -72,10 +98,7 @@ async def test_principal_can_belong_to_multiple_organizations() -> None:
 @pytest.mark.asyncio
 async def test_membership_suspension_and_removal_are_not_active_access() -> None:
     engine = create_async_engine("sqlite+aiosqlite:///:memory:")
-    async with engine.begin() as connection:
-        await connection.run_sync(PrincipalRow.__table__.create)
-        await connection.run_sync(OrganizationRow.__table__.create)
-        await connection.run_sync(OrganizationMembershipRow.__table__.create)
+    await _create_schema(engine)
     factory = async_sessionmaker(engine, expire_on_commit=False)
     try:
         async with factory() as session:
@@ -93,9 +116,7 @@ async def test_membership_suspension_and_removal_are_not_active_access() -> None
             assert await organizations.find_membership(
                 organization.id, principal.id, active_only=True
             ) is None
-            await organizations.set_membership_status(
-                organization.id, principal.id, "removed"
-            )
+            await organizations.set_membership_status(organization.id, principal.id, "removed")
             assert await organizations.find_membership(
                 organization.id, principal.id, active_only=True
             ) is None
@@ -111,10 +132,7 @@ async def test_membership_suspension_and_removal_are_not_active_access() -> None
 @pytest.mark.asyncio
 async def test_duplicate_membership_is_rejected_by_database_constraint() -> None:
     engine = create_async_engine("sqlite+aiosqlite:///:memory:")
-    async with engine.begin() as connection:
-        await connection.run_sync(PrincipalRow.__table__.create)
-        await connection.run_sync(OrganizationRow.__table__.create)
-        await connection.run_sync(OrganizationMembershipRow.__table__.create)
+    await _create_schema(engine)
     factory = async_sessionmaker(engine, expire_on_commit=False)
     try:
         async with factory() as session:
@@ -135,9 +153,7 @@ async def test_duplicate_membership_is_rejected_by_database_constraint() -> None
 @pytest.mark.asyncio
 async def test_organization_creation_validates_slug_and_active_actor() -> None:
     engine = create_async_engine("sqlite+aiosqlite:///:memory:")
-    async with engine.begin() as connection:
-        await connection.run_sync(PrincipalRow.__table__.create)
-        await connection.run_sync(OrganizationRow.__table__.create)
+    await _create_schema(engine)
     factory = async_sessionmaker(engine, expire_on_commit=False)
     try:
         async with factory() as session:
@@ -158,10 +174,7 @@ async def test_organization_creation_validates_slug_and_active_actor() -> None:
 @pytest.mark.asyncio
 async def test_membership_requires_active_organization_and_principal() -> None:
     engine = create_async_engine("sqlite+aiosqlite:///:memory:")
-    async with engine.begin() as connection:
-        await connection.run_sync(PrincipalRow.__table__.create)
-        await connection.run_sync(OrganizationRow.__table__.create)
-        await connection.run_sync(OrganizationMembershipRow.__table__.create)
+    await _create_schema(engine)
     factory = async_sessionmaker(engine, expire_on_commit=False)
     try:
         async with factory() as session:

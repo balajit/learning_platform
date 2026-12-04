@@ -97,8 +97,11 @@ class GroupAuthorizationRepository:
         *,
         assigned_by_principal_id: UUID | None = None,
     ) -> GroupRoleAssignmentRow:
+        organization = await self._session.get(OrganizationRow, organization_id)
         group = await self._session.get(GroupRow, group_id)
         role = await self._session.get(RoleRow, role_key)
+        if organization is None or organization.status != "active":
+            raise LookupError("active organization not found")
         if group is None or group.organization_id != organization_id:
             raise LookupError("organization group not found")
         if role is None:
@@ -123,8 +126,11 @@ class GroupAuthorizationRepository:
         *,
         assigned_by_principal_id: UUID | None = None,
     ) -> MemberRoleAssignmentRow:
+        organization = await self._session.get(OrganizationRow, organization_id)
         membership = await self._session.get(OrganizationMembershipRow, membership_id)
         role = await self._session.get(RoleRow, role_key)
+        if organization is None or organization.status != "active":
+            raise LookupError("active organization not found")
         if (
             membership is None
             or membership.organization_id != organization_id
@@ -133,7 +139,7 @@ class GroupAuthorizationRepository:
             raise LookupError("active organization membership not found")
         if role is None:
             raise LookupError("LP-defined role not found")
-        self._validate_actor(assigned_by_principal_id)
+        await self._validate_actor(organization_id, assigned_by_principal_id)
         row = MemberRoleAssignmentRow(
             id=uuid4(),
             organization_id=organization_id,
