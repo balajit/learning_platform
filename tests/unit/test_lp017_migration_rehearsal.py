@@ -1,7 +1,7 @@
-"""SQLite migration rehearsal for lp017 (Phase 1, B2).
+"""SQLite migration rehearsal through lp018 (Phase 1 and auth sessions).
 
 Runs the real Alembic chain on a disposable SQLite file: upgrade to the
-parent revision, seed legacy rows, upgrade through lp017, downgrade, and
+parent revision, seed legacy rows, upgrade through lp018, downgrade, and
 re-upgrade — asserting object creation/removal and legacy-row preservation
 at each step. PostgreSQL execution evidence lives in the validation report
 (docs/chatgpt/validation/learning_resource_phase1_validation.md, V10-V12);
@@ -188,6 +188,8 @@ def test_lp017_upgrade_downgrade_preserves_legacy_rows(tmp_path):
         assert inspect(connection).has_table("lp_learning_resource")
         assert inspect(connection).has_table("lp_resource_revision")
         assert inspect(connection).has_table("lp_course_learning_resource")
+        assert inspect(connection).has_table("lp_auth_session")
+        assert inspect(connection).has_table("lp_oidc_login_state")
         _assert_legacy_graph(connection, ids)
         assert connection.execute(
             text("SELECT count(*) FROM lp_learning_resource")
@@ -197,13 +199,15 @@ def test_lp017_upgrade_downgrade_preserves_legacy_rows(tmp_path):
         ).scalar() == 2
         assert connection.execute(
             text("SELECT version_num FROM alembic_version_lp")
-        ).scalar() == "lp017"
+        ).scalar() == "lp018"
 
     _run("downgrade", "lp013", database_url=database_url)
     with engine.connect() as connection:
         assert not inspect(connection).has_table("lp_learning_resource")
         assert not inspect(connection).has_table("lp_resource_revision")
         assert not inspect(connection).has_table("lp_course_learning_resource")
+        assert not inspect(connection).has_table("lp_auth_session")
+        assert not inspect(connection).has_table("lp_oidc_login_state")
         _assert_legacy_graph(connection, ids)
         assert connection.execute(
             text("SELECT version_num FROM alembic_version_lp")
@@ -212,6 +216,8 @@ def test_lp017_upgrade_downgrade_preserves_legacy_rows(tmp_path):
     _run("upgrade", "head", database_url=database_url)
     with engine.connect() as connection:
         assert inspect(connection).has_table("lp_learning_resource")
+        assert inspect(connection).has_table("lp_auth_session")
+        assert inspect(connection).has_table("lp_oidc_login_state")
         _assert_legacy_graph(connection, ids)
         assert connection.execute(
             text("SELECT version_num FROM alembic_version_lp")
