@@ -448,6 +448,10 @@ async def test_admin_transition_allowed_when_another_active_admin_remains() -> N
                 await authorization.remove_member(
                     organization.id, admins.id, second_membership.id
                 )
+            await session.commit()
+            assert "organization.manage_members" in await authorization.effective_permissions(
+                organization.id, second.id
+            )
     finally:
         await engine.dispose()
 
