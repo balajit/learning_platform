@@ -194,10 +194,7 @@ class OrganizationRepository(BaseRepository[OrganizationRow]):
                 raise LookupError("active organization not found")
             if principal is None or principal.status != "active":
                 raise LookupError("active LP principal not found")
-        if updated_by_principal_id is not None:
-            actor = await self._session.get(PrincipalRow, updated_by_principal_id)
-            if actor is None or actor.status != "active":
-                raise LookupError("active membership actor not found")
+        await self._require_active_org_actor(organization_id, updated_by_principal_id)
         row.status = normalized_status
         row.updated_by_principal_id = updated_by_principal_id
         await self._session.flush()

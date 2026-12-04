@@ -240,6 +240,10 @@ async def test_direct_role_assignment_is_unique_and_requires_known_role() -> Non
             organization = await organizations.create_organization(slug="unique", name="Unique")
             membership = await organizations.create_membership(organization.id, principal.id)
             authorization = GroupAuthorizationRepository(session)
+            with pytest.raises(LookupError, match="LP-defined role"):
+                await authorization.assign_role_to_member(
+                    organization.id, membership.id, "unknown-role"
+                )
             await authorization.assign_role_to_member(
                 organization.id, membership.id, "instructor"
             )
