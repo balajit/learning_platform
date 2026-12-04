@@ -1,6 +1,8 @@
 """Tests for additive organization-scoped role and permission resolution."""
 from __future__ import annotations
 
+from uuid import uuid4
+
 import pytest
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
@@ -169,7 +171,7 @@ async def test_custom_groups_can_be_created_but_system_groups_are_not_redefined(
     factory = async_sessionmaker(engine, expire_on_commit=False)
     try:
         async with factory() as session:
-            principal = await PrincipalIdentityRepository(session).create_principal()
+            await PrincipalIdentityRepository(session).create_principal()
             organization = await OrganizationRepository(session).create_organization(
                 slug="group-admin", name="Group Admin"
             )
@@ -185,7 +187,7 @@ async def test_custom_groups_can_be_created_but_system_groups_are_not_redefined(
                 await groups.create_group(organization.id, slug="empty-name", name=" ")
             with pytest.raises(LookupError):
                 await groups.create_group(
-                    __import__("uuid").uuid4(), slug="outside", name="Outside"
+                    uuid4(), slug="outside", name="Outside"
                 )
     finally:
         await engine.dispose()

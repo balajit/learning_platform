@@ -1,7 +1,7 @@
 """SQLite migration rehearsal through lp023 (Phase 1 and auth sessions).
 
 Runs the real Alembic chain on a disposable SQLite file: upgrade to the
-parent revision, seed legacy rows, upgrade through lp020, downgrade, and
+parent revision, seed legacy rows, upgrade through lp023, downgrade, and
 re-upgrade — asserting object creation/removal and legacy-row preservation
 at each step. PostgreSQL execution evidence lives in the validation report
 (docs/chatgpt/validation/learning_resource_phase1_validation.md, V10-V12);
@@ -213,7 +213,7 @@ def _assert_legacy_graph(connection, ids):
     ) == [(ids["artifact"].hex, doc_owned.hex, run_hex, snap_hex)]
 
 
-def test_lp020_upgrade_downgrade_preserves_legacy_rows(tmp_path):
+def test_lp023_upgrade_downgrade_preserves_legacy_rows(tmp_path):
     database_url = f"sqlite+aiosqlite:///{tmp_path / 'lp023.db'}"
     sync_url = f"sqlite:///{tmp_path / 'lp020.db'}"
 
