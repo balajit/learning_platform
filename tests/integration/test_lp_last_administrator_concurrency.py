@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import os
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import select, text
@@ -167,7 +167,7 @@ async def test_concurrent_demotions_cannot_remove_both_last_administrators() -> 
 
         start = asyncio.Event()
 
-        async def demote(membership_id):
+        async def demote(membership_id: UUID) -> GroupMembershipRow:
             async with factory() as session:
                 async with session.begin():
                     await start.wait()
