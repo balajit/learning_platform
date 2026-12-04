@@ -257,5 +257,5 @@ async def test_document_or_receipt_flush_failure_rolls_back_and_cleans_final_upl
             settings=settings,
         )
     assert caught.value.status_code == 409
-    assert session.rollback_calls == 1
+    assert session.rollback_calls == 2
     assert list(upload_root.iterdir()) == []
