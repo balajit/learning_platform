@@ -9,7 +9,10 @@ envelopes in page rows.
 
 from __future__ import annotations
 
+import hashlib
 import logging
+import os
+import tempfile
 from collections import Counter
 from uuid import UUID
 
@@ -386,11 +389,49 @@ async def run_pipeline(
     )
     from learning_platform.pipeline.pagewise.worker import prescan_and_plan
 
+    execution_path = abs_path
+    private_copy: str | None = None
     async with session_factory() as session:
+        from learning_platform.infrastructure.persistence.models.document_process import (
+            DocumentProcessRow,
+        )
+        from learning_platform.infrastructure.persistence.models.learning_resource import (
+            ResourceSourceUploadRow,
+        )
+        process = await session.get(DocumentProcessRow, process_id)
+        if process is None or process.abs_path != abs_path:
+            raise ValueError("DocumentProcess source identity is inconsistent")
+        provenance = process.processing_run_id
+        run = None
+        if provenance is not None:
+            from learning_platform.infrastructure.persistence.repositories.processing_run import (
+                ProcessingRunRepository,
+            )
+            run = await ProcessingRunRepository(session).find_run(provenance)
+        if isinstance(getattr(run, "provenance_json", None), dict):
+            integrity = run.provenance_json.get("source_integrity")
+            if isinstance(integrity, dict) and integrity.get("policy") == "receipt_sha256":
+                expected = str(integrity.get("expected_sha256", ""))
+                receipt_id = integrity.get("receipt_id")
+                receipt = await session.get(ResourceSourceUploadRow, UUID(str(receipt_id)))
+                if receipt is None or receipt.content_sha256 != expected:
+                    raise ValueError("Resource source integrity receipt is unavailable")
+                digest = hashlib.sha256()
+                with open(abs_path, "rb") as source:
+                    fd, private_copy = tempfile.mkstemp(prefix=".resource-processing-", suffix=".pdf")
+                    with os.fdopen(fd, "wb") as target:
+                        while chunk := source.read(1024 * 1024):
+                            digest.update(chunk)
+                            target.write(chunk)
+                if digest.hexdigest() != expected:
+                    if private_copy is not None:
+                        os.unlink(private_copy)
+                    raise ValueError("Resource source integrity verification failed")
+                execution_path = private_copy
         units = await prescan_and_plan(
             session,
             process_id,
-            abs_path,
+            execution_path,
             max_pages=limits.max_pages if limits is not None else None,
         )
         await session.commit()
@@ -420,8 +461,9 @@ async def run_pipeline(
                     page_repo,
                     process_id,
                     unit,
-                    abs_path,
+                    execution_path,
                     limits=limits,
+                    document_id=doc_id,
                 )
                 await statuses.set_status(unit.id, STAGE_SEGMENT, STAGE_COMPLETE)
                 await statuses.set_status(unit.id, STAGE_DETECT, STAGE_COMPLETE)
@@ -511,6 +553,11 @@ async def run_pipeline(
                 await session.commit()  # type: ignore[union-attr]
         except Exception:  # noqa: BLE001 — attach failure must not lose page work
             _LOG.exception("pipeline: attach failed for process %s", process_id)
+    if private_copy is not None:
+        try:
+            os.unlink(private_copy)
+        except OSError:
+            _LOG.warning("Unable to remove private Resource processing copy", exc_info=True)
     return {
         "units_total": len(units),
         "units_complete": complete,
@@ -619,6 +666,7 @@ async def _process_unit_pages(
     *,
     limits: ExtractionLimits | None = None,
     ocr=None,
+    document_id: UUID | None = None,
 ) -> list[PageLayout]:
     """Segment → detect → resolve → verify every page of one unit."""
     import asyncio
@@ -637,6 +685,7 @@ async def _process_unit_pages(
     from learning_platform.pipeline.document.verify import verify_layout
 
     start, end = int(unit.page_start), int(unit.page_end)  # type: ignore[attr-defined]
+    logical_document_id = document_id or document_id_for_path(abs_path)
     # Native outline once per unit (document-level): titles grouped by
     # 1-based page. Pages without entries get [] → pure geometric logic.
     toc_by_page: dict[int, list[str]] = {}
@@ -659,15 +708,15 @@ async def _process_unit_pages(
             page = doc[pno - 1]
             extraction = capture_page(
                 page,
-                str(document_id_for_path(abs_path)),
+                str(logical_document_id),
                 pno,
                 limits=limits,
-                table_observation_owner=f"{document_id_for_path(abs_path)}:page:{pno}",
+                table_observation_owner=f"{logical_document_id}:page:{pno}",
             )
             layout = segment_page(
                 page,
                 doc_units=_doc_units or None,
-                doc_id=str(document_id_for_path(abs_path)),
+                doc_id=str(logical_document_id),
                 extraction_context=extraction,
             )
             layout = detect_page(

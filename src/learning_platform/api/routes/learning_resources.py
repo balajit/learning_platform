@@ -107,6 +107,24 @@ class ResourceProcessingAcceptedResponse(BaseModel):
     message: str = "Resource processing queued"
 
 
+class ResourceProcessingStatusResponse(BaseModel):
+    resource_id: UUID
+    document_id: UUID
+    process_id: UUID
+    processing_run_id: UUID
+    operation: str
+    queue_status: str
+    run_status: str
+    created_at: datetime
+    updated_at: datetime
+    retry_count: int
+    max_retries: int
+    last_completed_stage: str | None = None
+    failed_stage: str | None = None
+    error_code: str | None = None
+    retryable: bool
+
+
 class ResourceRevisionsListResponse(BaseModel):
     revisions: list[ResourceRevisionResponse]
     count: int
@@ -360,6 +378,7 @@ async def _enqueue_resource_operation(
     operation: str,
     session: AsyncSession,
     principal: AuthenticatedPrincipal,
+    idempotency_key: str,
 ) -> ResourceProcessingAcceptedResponse:
     try:
         row = await LearningResourceProcessingService(session).enqueue_resource_processing(
@@ -368,6 +387,7 @@ async def _enqueue_resource_operation(
             organization_id=organization_id,
             resource_id=resource_id,
             operation=operation,
+            idempotency_key=idempotency_key,
         )
         if row.document_id is None or row.processing_run_id is None:
             raise RuntimeError("Resource enqueue did not create a durable run association")
@@ -405,9 +425,10 @@ async def process_learning_resource(
     resource_id: UUID,
     session: AsyncSession = Depends(get_session),
     principal: AuthenticatedPrincipal = Depends(resolve_current_principal),
+    idempotency_key: str = Header(..., alias="Idempotency-Key"),
 ) -> ResourceProcessingAcceptedResponse:
     return await _enqueue_resource_operation(
-        organization_id, resource_id, "initial_process", session, principal
+        organization_id, resource_id, "initial_process", session, principal, idempotency_key
     )
 
 
@@ -422,9 +443,95 @@ async def reprocess_learning_resource(
     resource_id: UUID,
     session: AsyncSession = Depends(get_session),
     principal: AuthenticatedPrincipal = Depends(resolve_current_principal),
+    idempotency_key: str = Header(..., alias="Idempotency-Key"),
 ) -> ResourceProcessingAcceptedResponse:
     return await _enqueue_resource_operation(
-        organization_id, resource_id, "reprocess", session, principal
+        organization_id, resource_id, "reprocess", session, principal, idempotency_key
+    )
+
+
+@router.get(
+    "/organizations/{organization_id}/{resource_id}/processing/{process_id}",
+    response_model=ResourceProcessingStatusResponse,
+)
+async def get_learning_resource_processing_status(
+    organization_id: UUID,
+    resource_id: UUID,
+    process_id: UUID,
+    session: AsyncSession = Depends(get_session),
+    principal: AuthenticatedPrincipal = Depends(resolve_current_principal),
+) -> ResourceProcessingStatusResponse:
+    try:
+        process, run = await LearningResourceProcessingService(session).get_resource_processing(
+            issuer=principal.issuer,
+            subject_identity=principal.subject,
+            organization_id=organization_id,
+            resource_id=resource_id,
+            process_id=process_id,
+        )
+    except OrganizationPermissionDenied as exc:
+        _raise_authorization_error(exc)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail="Resource processing operation not found") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    retryable = process.status == "failed" and run.status == "failed"
+    return ResourceProcessingStatusResponse(
+        resource_id=resource_id,
+        document_id=process.document_id,
+        process_id=process.id,
+        processing_run_id=process.processing_run_id,
+        operation=process.resource_operation or "unknown",
+        queue_status=process.status,
+        run_status=run.status,
+        created_at=process.created_at,
+        updated_at=process.updated_at,
+        retry_count=process.retry_count,
+        max_retries=process.max_retries,
+        last_completed_stage=process.last_completed_stage,
+        failed_stage=process.failed_stage,
+        error_code=process.error_code,
+        retryable=retryable,
+    )
+
+
+@router.post(
+    "/organizations/{organization_id}/{resource_id}/processing/{process_id}/retry",
+    response_model=ResourceProcessingAcceptedResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+async def retry_learning_resource_processing(
+    organization_id: UUID,
+    resource_id: UUID,
+    process_id: UUID,
+    idempotency_key: str = Header(..., alias="Idempotency-Key"),
+    session: AsyncSession = Depends(get_session),
+    principal: AuthenticatedPrincipal = Depends(resolve_current_principal),
+) -> ResourceProcessingAcceptedResponse:
+    try:
+        row = await LearningResourceProcessingService(session).retry_resource_processing(
+            issuer=principal.issuer,
+            subject_identity=principal.subject,
+            organization_id=organization_id,
+            resource_id=resource_id,
+            process_id=process_id,
+            idempotency_key=idempotency_key,
+        )
+        await session.commit()
+    except OrganizationPermissionDenied as exc:
+        _raise_authorization_error(exc)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail="Resource processing operation not found") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except IntegrityError as exc:
+        raise HTTPException(status_code=409, detail="Resource processing retry conflicts with another operation") from exc
+    return ResourceProcessingAcceptedResponse(
+        resource_id=resource_id,
+        document_id=row.document_id,
+        process_id=row.id,
+        processing_run_id=row.processing_run_id,
+        operation=row.resource_operation or "unknown",
     )
 
 

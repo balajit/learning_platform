@@ -75,6 +75,15 @@ class DocumentProcessRepository(BaseRepository[DocumentProcessRow]):
         )
         return (await self._session.execute(stmt)).scalars().first()
 
+    async def find_resource_by_idempotency(
+        self, resource_id: UUID, key_digest: str
+    ) -> DocumentProcessRow | None:
+        stmt = select(DocumentProcessRow).where(
+            DocumentProcessRow.resource_id == resource_id,
+            DocumentProcessRow.idempotency_key_sha256 == key_digest,
+        )
+        return (await self._session.execute(stmt)).scalars().first()
+
     async def find_pending(self, limit: int = 10) -> list[DocumentProcessRow]:
         stmt = (
             select(DocumentProcessRow)
@@ -107,8 +116,19 @@ class DocumentProcessRepository(BaseRepository[DocumentProcessRow]):
         run_agents: bool = False,
         processing_run_id: UUID | None = None,
         provenance_json: dict[str, object] | None = None,
+        document_id: UUID | None = None,
+        resource_id: UUID | None = None,
+        organization_id: UUID | None = None,
+        resource_operation: str | None = None,
+        idempotency_key_sha256: str | None = None,
+        request_fingerprint_sha256: str | None = None,
     ) -> DocumentProcessRow:
-        document = await self._ensure_document_identity(abs_path, source_type)
+        if document_id is None:
+            document = await self._ensure_document_identity(abs_path, source_type)
+        else:
+            document = await self._session.get(CanonicalDocumentRow, document_id)
+            if document is None or document.source != abs_path:
+                raise ValueError("Explicit document identity does not match the source path")
         if original_process_id is not None:
             original = await self.find_by_id(original_process_id)
             if original is None:
@@ -160,6 +180,11 @@ class DocumentProcessRepository(BaseRepository[DocumentProcessRow]):
             target_stages=list(target_stages) if target_stages is not None else None,
             cascade_downstream=cascade_downstream,
             run_agents=run_agents,
+            resource_id=resource_id,
+            organization_id=organization_id,
+            resource_operation=resource_operation,
+            idempotency_key_sha256=idempotency_key_sha256,
+            request_fingerprint_sha256=request_fingerprint_sha256,
         )
         # Use merge so the row is always attached to the current session,
         # even if callers pass detached instances in future refactors.

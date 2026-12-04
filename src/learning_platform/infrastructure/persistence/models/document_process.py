@@ -13,6 +13,7 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    UniqueConstraint,
     func,
     text,
 )
@@ -41,6 +42,42 @@ class DocumentProcessRow(Base):
             ["lp_document_processing_run.document_id", "lp_document_processing_run.id"],
             name="fk_lp_document_process_run_document",
             ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["resource_id", "organization_id"],
+            ["lp_learning_resource.id", "lp_learning_resource.organization_id"],
+            name="fk_lp_document_process_resource_organization",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["resource_id", "document_id"],
+            ["lp_learning_resource.id", "lp_learning_resource.document_id"],
+            name="fk_lp_document_process_resource_document",
+            ondelete="RESTRICT",
+        ),
+        UniqueConstraint(
+            "resource_id", "idempotency_key_sha256",
+            name="uq_lp_document_process_resource_idempotency",
+        ),
+        CheckConstraint(
+            "(resource_id IS NULL AND organization_id IS NULL AND resource_operation IS NULL "
+            "AND idempotency_key_sha256 IS NULL AND request_fingerprint_sha256 IS NULL) OR "
+            "(resource_id IS NOT NULL AND organization_id IS NOT NULL AND document_id IS NOT NULL "
+            "AND resource_operation IS NOT NULL AND idempotency_key_sha256 IS NOT NULL "
+            "AND request_fingerprint_sha256 IS NOT NULL)",
+            name="ck_lp_document_process_resource_fields",
+        ),
+        CheckConstraint(
+            "resource_operation IS NULL OR resource_operation IN ('initial_process', 'reprocess')",
+            name="ck_lp_document_process_resource_operation",
+        ),
+        CheckConstraint(
+            "idempotency_key_sha256 IS NULL OR length(idempotency_key_sha256) = 64",
+            name="ck_lp_document_process_resource_key_digest",
+        ),
+        CheckConstraint(
+            "request_fingerprint_sha256 IS NULL OR length(request_fingerprint_sha256) = 64",
+            name="ck_lp_document_process_resource_fingerprint_digest",
         ),
     )
 
@@ -72,6 +109,11 @@ class DocumentProcessRow(Base):
     # Targeted reprocessing request (None = full run / legacy resume)
     target_stages: Mapped[list[str] | None] = mapped_column(JsonType, nullable=True)
     cascade_downstream: Mapped[bool | None] = mapped_column(nullable=True)
+    resource_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True, index=True)
+    organization_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True, index=True)
+    resource_operation: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    idempotency_key_sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    request_fingerprint_sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime, server_default=func.now(), onupdate=func.now()
