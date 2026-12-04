@@ -109,6 +109,43 @@ class LearningResourceRepository(BaseRepository[LearningResourceRow]):
         await self._session.flush()
         return row
 
+    async def find_revision_for_run(
+        self, resource_id: UUID, processing_run_id: UUID
+    ) -> ResourceRevisionRow | None:
+        return await self._session.scalar(
+            select(ResourceRevisionRow).where(
+                ResourceRevisionRow.resource_id == resource_id,
+                ResourceRevisionRow.processing_run_id == processing_run_id,
+            )
+        )
+
+    async def attach_document_for_organization(
+        self, resource_id: UUID, organization_id: UUID, document_id: UUID
+    ) -> LearningResourceRow:
+        result = await self._session.execute(
+            select(LearningResourceRow)
+            .where(
+                LearningResourceRow.id == resource_id,
+                LearningResourceRow.organization_id == organization_id,
+            )
+            .with_for_update()
+        )
+        resource = result.scalar_one_or_none()
+        if resource is None:
+            raise LookupError("Learning Resource not found")
+        if resource.document_id not in (None, document_id):
+            raise ValueError("A Learning Resource cannot replace its attached document in v1")
+        document = await self._session.get(CanonicalDocumentRow, document_id)
+        if document is None:
+            raise ValueError("Canonical document does not exist")
+        # owner_sub is retained solely to satisfy the legacy composite FK.
+        # It is not used to authorize this organization-scoped attachment.
+        if document.owner_sub != resource.owner_sub:
+            raise ValueError("Canonical document compatibility owner does not match Resource")
+        resource.document_id = document_id
+        await self._session.flush()
+        return resource
+
     async def lock_for_revision(self, resource_id: UUID) -> LearningResourceRow:
         result = await self._session.execute(select(LearningResourceRow).where(
             LearningResourceRow.id == resource_id
@@ -132,7 +169,8 @@ class LearningResourceRepository(BaseRepository[LearningResourceRow]):
 
     async def create_revision_for_snapshot(
         self, resource_id: UUID, document_id: UUID, processing_run_id: UUID,
-        snapshot_id: UUID, created_by_sub: str,
+        snapshot_id: UUID, created_by_sub: str, *,
+        created_by_principal_id: UUID | None = None,
     ) -> ResourceRevisionRow:
         resource = await self.lock_for_revision(resource_id)
         if resource.document_id != document_id:
@@ -166,6 +204,7 @@ class LearningResourceRepository(BaseRepository[LearningResourceRow]):
             id=uuid4(), resource_id=resource_id, revision_number=(number or 0) + 1,
             document_id=document_id, processing_run_id=processing_run_id,
             canonical_source_snapshot_id=snapshot_id, created_by_sub=created_by_sub,
+            created_by_principal_id=created_by_principal_id,
         )
         self._session.add(row)
         await self._session.flush()
