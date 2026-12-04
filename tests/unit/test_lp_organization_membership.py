@@ -6,10 +6,15 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from learning_platform.infrastructure.persistence.models.authorization_catalog import RoleRow
+from learning_platform.infrastructure.persistence.models.authorization_catalog import (
+    PermissionRow,
+    RolePermissionRow,
+    RoleRow,
+)
 from learning_platform.infrastructure.persistence.models.group import (
     GroupRoleAssignmentRow,
     GroupRow,
+    MemberRoleAssignmentRow,
 )
 from learning_platform.infrastructure.persistence.models.organization import (
     OrganizationMembershipRow,
@@ -34,9 +39,12 @@ async def _create_schema(engine) -> None:
             ExternalIdentityRow.__table__,
             OrganizationRow.__table__,
             OrganizationMembershipRow.__table__,
+            PermissionRow.__table__,
             RoleRow.__table__,
+            RolePermissionRow.__table__,
             GroupRow.__table__,
             GroupRoleAssignmentRow.__table__,
+            MemberRoleAssignmentRow.__table__,
         ):
             await connection.run_sync(table.create)
         await connection.execute(
@@ -45,6 +53,17 @@ async def _create_schema(engine) -> None:
                 {"key": "organization_administrator", "name": "Organization Administrator", "description": "Admin"},
                 {"key": "instructor", "name": "Instructor", "description": "Instructor"},
             ],
+        )
+        await connection.execute(
+            PermissionRow.__table__.insert(),
+            [{"key": "organization.manage_members", "description": "Manage members"}],
+        )
+        await connection.execute(
+            RolePermissionRow.__table__.insert(),
+            [{
+                "role_key": "organization_administrator",
+                "permission_key": "organization.manage_members",
+            }],
         )
 
 
@@ -102,10 +121,23 @@ async def test_membership_suspension_and_removal_are_not_active_access() -> None
     factory = async_sessionmaker(engine, expire_on_commit=False)
     try:
         async with factory() as session:
-            principal = await PrincipalIdentityRepository(session).create_principal()
+            principals = PrincipalIdentityRepository(session)
+            principal = await principals.create_principal()
+            admin_principal = await principals.create_principal()
             organizations = OrganizationRepository(session)
             organization = await organizations.create_organization(slug="north-campus", name="North")
             await organizations.create_membership(organization.id, principal.id)
+            admin_membership = await organizations.create_membership(
+                organization.id, admin_principal.id
+            )
+            session.add(
+                MemberRoleAssignmentRow(
+                    organization_id=organization.id,
+                    membership_id=admin_membership.id,
+                    role_key="organization_administrator",
+                    status="active",
+                )
+            )
             await session.commit()
         async with factory() as session:
             organizations = OrganizationRepository(session)
@@ -121,7 +153,7 @@ async def test_membership_suspension_and_removal_are_not_active_access() -> None
                 organization.id, principal.id, active_only=True
             ) is None
             await organizations.set_organization_status(
-                organization.id, "disabled", updated_by_principal_id=principal.id
+                organization.id, "disabled"
             )
             assert (await organizations.find_organization(organization.id)).updated_by_principal_id == principal.id
             with pytest.raises(LookupError):
