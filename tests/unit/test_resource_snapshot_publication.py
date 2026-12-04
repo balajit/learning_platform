@@ -401,7 +401,14 @@ async def test_incomplete_resource_evidence_cannot_publish(session_factory):
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     "evidence_gap",
-    ["missing_page", "degraded_verify", "missing_learning_unit", "missing_graph"],
+    [
+        "missing_page",
+        "degraded_verify",
+        "missing_learning_unit",
+        "missing_graph",
+        "missing_archive",
+        "incomplete_outcome",
+    ],
 )
 async def test_resource_publication_rejects_missing_persisted_evidence(
     session_factory, evidence_gap
@@ -437,13 +444,24 @@ async def test_resource_publication_rejects_missing_persisted_evidence(
                 )
             )
             await session.delete(selection)
-        else:
+        elif evidence_gap == "missing_graph":
             graph = await session.scalar(
                 select(KnowledgeGraphRow).where(
                     KnowledgeGraphRow.processing_run_id == run.id
                 )
             )
             await session.delete(graph)
+        elif evidence_gap == "missing_archive":
+            snapshot.source_archive_id = None
+        else:
+            run.detail_json = {
+                **run.detail_json,
+                "pipeline_complete": False,
+                "pipeline_stage_outcome": {
+                    **run.detail_json["pipeline_stage_outcome"],
+                    "units_completed": False,
+                },
+            }
         await session.flush()
 
         with pytest.raises(ValueError):
