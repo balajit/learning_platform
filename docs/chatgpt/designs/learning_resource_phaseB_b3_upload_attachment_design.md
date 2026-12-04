@@ -1,6 +1,6 @@
 # Phase B3 — Resource source upload and attachment design
 
-**Status:** Draft design and adversarial review for owner approval. No implementation authorization is implied.  
+**Status:** OWNER APPROVED; B3 implementation in progress. Validation and qualification are pending.  
 **Repository:** `balajit/learning_platform` only  
 **Branch:** `feat/learning_resource_design`  
 **Source baseline inspected:** `d8f7e9647456e9662e4301c3262eea3288f061a9`  
@@ -225,11 +225,15 @@ Expected files:
 - `src/learning_platform/infrastructure/persistence/models/learning_resource.py` — receipt ORM mapping.
 - `src/learning_platform/infrastructure/persistence/repositories/learning_resource.py` — lock/read/insert receipt and immutable attach transaction.
 - `src/learning_platform/services/learning_resource_service.py` — authorized upload orchestration and idempotent replay contract.
-- `src/learning_platform/api/routes/learning_resources.py` — required header, bounded PDF validation/copy, staging/promotion, HTTP mapping.
-- A narrowly scoped Resource upload storage helper if existing package conventions support it; do not modify generic document helpers unless a shared defect is demonstrated.
-- `tests/api/test_learning_resource_source_upload_api.py` — endpoint/auth/validation/replay/error contracts.
-- `tests/unit/test_learning_resource_source_upload_service.py` — authorization, receipt and request-fingerprint semantics.
-- `tests/server/test_learning_resource_source_upload_concurrency.py` — PostgreSQL same-key/different-key races and transaction recovery.
+- `src/learning_platform/api/routes/learning_resources.py` — required header, authorization recheck, replay comparison, and transaction/error mapping.
+- `src/learning_platform/api/resource_upload_storage.py` — PDF validation, actual-byte counting, SHA-256 fingerprinting, private staging, deterministic upload identity, and atomic promotion.
+- `src/learning_platform/infrastructure/persistence/models/learning_resource.py` and `models/__init__.py` — immutable receipt mapping and export.
+- `src/learning_platform/infrastructure/persistence/repositories/learning_resource.py` — Resource row lock and receipt read/insert.
+- `src/learning_platform/services/learning_resource_service.py` — preflight, locked re-authorization, attachment, and receipt orchestration.
+- `alembic.lp/versions/lp031_resource_source_upload_receipt.py` — additive receipt table; parent `lp030`.
+- `tests/api/test_learning_resource_source_upload_api.py` — endpoint authorization, PDF validation, idempotent replay, cross-organization isolation, and ambiguous-commit recovery.
+- `tests/unit/test_resource_upload_storage.py` and `tests/unit/test_learning_resource_upload_cleanup.py` — storage validation, staging/promotion, and rollback cleanup.
+- `tests/server/test_learning_resource_source_upload_concurrency.py` — PostgreSQL same-key/different-key Resource-lock races.
 - Update only relevant B3 design/implementation/validation records.
 
 No B4 processing, B5 publication, B6 acceptance, generic document upload, Book, host, or unrelated files are in scope.
@@ -246,13 +250,31 @@ No B4 processing, B5 publication, B6 acceptance, generic document upload, Book, 
 - Existing Resource focused suite, Book/document regression suite, Ruff, and isolated PostgreSQL migration upgrade/downgrade/re-upgrade.
 - Record exact HEAD, environment, commands, test counts, warnings, and executor. Luna is validation-only; ChatGPT owns implementation/remediation.
 
-## 9. Decisions and assumptions requiring owner confirmation
+## 9. Owner-approved decisions
 
-1. **PDF-only acceptance:** recommended because the current document extraction path inspected uses PyMuPDF. No other source format should be accepted until the pipeline advertises and tests it.
-2. **Durable receipt migration:** recommended as the smallest robust way to persist the idempotency result and source-upload provenance. The receipt is one-to-one with the Resource because v1 permits one immutable source.
-3. **Idempotency scope:** recommended key scope is Resource-specific (one receipt per Resource), not globally unique and not actor-specific. Current organization permissions are checked on every replay; original actor provenance remains in the receipt.
-4. **Ambiguous failure residue:** no background cleanup worker in this slice. Deterministic retry can reuse the same storage location, but an abandoned ambiguous failure may leave bytes. Confirm whether that residual is acceptable under the existing B3 scope.
+The owner approved all four decisions on 2026-12-04T12:26-05:00:
 
-## 10. Approval gate
+1. **PDF-only source uploads.** Require a `.pdf` suffix, accept only declared `application/pdf` or `application/octet-stream`, canonicalize the stored media type to `application/pdf`, and require the PDF header marker within the first 1,024 bytes. PyMuPDF deep parsing/extraction remains in B4 processing.
+2. **One-to-one durable upload receipt.** Add `lp_resource_source_upload`, with a unique Resource FK, exact Resource/organization/document binding, deterministic upload ID, idempotency-key digest, content digest, filename, canonical media type, actor principal, and creation time. The receipt is append-only through the application API.
+3. **Resource-scoped idempotency.** Keys are scoped to one Resource, not globally unique or actor-specific. Persist only SHA-256 of the normalized key. Replay requires the same key digest and request fingerprint (content digest, normalized filename, canonical media type). Current organization permissions are rechecked on every replay; the original actor remains receipt provenance.
+4. **No B3 background cleanup worker.** Accept the residual risk that abandoned ambiguous final directories and process-interrupted staging directories may remain. A same-key retry can reuse its deterministic final directory after the locked receipt lookup confirms no committed receipt. Do not delete bytes when a committed reference may exist.
 
-This is a design proposal and adversarial review only. No source, schema, migration, test, or runtime changes have been made for B3. Implementation requires explicit owner approval of the receipt schema, PDF-only contract, idempotency semantics, and residual storage-cleanup behavior.
+## 10. Adversarial refinement and implementation status
+
+The approved contract is implemented with the following transaction ordering:
+
+1. Preflight current `document.upload` and `learning_resource.update` permissions before accepting bytes. Preflight deliberately does not reject an already-attached Resource because that may be a replay.
+2. Validate key, filename, declared media type, and extension. Stage the stream under the configured upload root, count actual bytes while copying, compute SHA-256, and validate the PDF signature.
+3. Re-check both permissions, lock the Resource row, and read its receipt. The Resource lock is held through replay decision, final-directory promotion, canonical document creation, Resource attachment, receipt insert, and commit.
+4. Exact authorized replay returns the persisted receipt values. A key or fingerprint mismatch returns 409. A Resource attached through a legacy/internal path without a receipt remains non-replaceable and returns 409.
+5. On first acceptance, derive a stable upload ID from Resource ID + key digest, atomically promote the staged directory, derive the canonical document ID from its final path, then persist document identity, Resource attachment, and receipt in the same caller-owned database transaction.
+6. Deterministic transaction rejection plus successful rollback permits best-effort final-directory cleanup. Non-integrity commit errors or rollback failure preserve final bytes. A retry resolves an ambiguous outcome through the durable receipt.
+7. Upload does not enqueue a DocumentProcess/ProcessingRun and does not create a ResourceRevision. Those remain B4 and B5 responsibilities.
+
+**Implementation refinements:** The Resource row lock precedes canonical document creation (not merely the final attachment update); the preflight accepts attached Resources so a receipt can be checked; Windows and POSIX path separators/control characters are rejected; the actual streamed byte count is authoritative rather than multipart size metadata; staging and final directories share the configured filesystem for atomic rename.
+
+**Migration:** `lp031_resource_source_upload_receipt.py`, parent `lp030`.
+
+**Residual risk:** Without a cleanup worker, a process crash during staging can leave a private `.resource-source-stage-*` directory; an ambiguous uncommitted attempt can leave its deterministic final directory. Same-key retry can replace/reuse that final directory only after a locked database lookup confirms there is no receipt. Permanently abandoned bytes require future operational cleanup outside B3.
+
+**Current status:** Source, model, repository, service, route, migration, API/unit/server tests, and cleanup tests have been added or updated on `feat/learning_resource_design`. Validation has not yet been run by ChatGPT; Luna validation is pending. No merge, deployment, or production migration is authorized.
