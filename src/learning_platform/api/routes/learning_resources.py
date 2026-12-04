@@ -157,6 +157,10 @@ async def upload_learning_resource_source(
             organization_id=organization_id,
             resource_id=resource_id,
         )
+        owner_sub = resource.owner_sub
+        # Do not hold a database transaction/connection while streaming a
+        # potentially large upload. The final locked transaction re-authorizes.
+        await session.rollback()
         try:
             key = normalize_idempotency_key(idempotency_key)
             safe_filename = validate_resource_pdf_filename(file.filename)
@@ -171,7 +175,7 @@ async def upload_learning_resource_source(
             file.file,
             upload_root=Path(settings.upload_path),
             filename=safe_filename,
-            owner_sub=resource.owner_sub,
+            owner_sub=owner_sub,
             max_bytes=settings.max_upload_size_bytes,
         )
         staging_dir = staged.staging_dir
