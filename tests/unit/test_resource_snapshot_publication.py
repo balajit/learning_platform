@@ -23,6 +23,7 @@ from learning_platform.infrastructure.persistence.models.learning_unit import (
 )
 from learning_platform.infrastructure.persistence.models.learning_resource import (
     ResourceRevisionRow,
+    ResourceSourceUploadRow,
 )
 from learning_platform.infrastructure.persistence.models.organization import OrganizationRow
 from learning_platform.infrastructure.persistence.models.principal import PrincipalRow
@@ -248,6 +249,7 @@ async def _seed_resource_candidate(
         source=document.source,
         title=document.title,
         source_digest=(f"{run_sequence:x}" * 64)[:64],
+        source_archive_id=f"resource-archive-{run_sequence}",
         metadata_json={},
         nodes_json=[],
     )
@@ -351,6 +353,7 @@ async def test_resource_cas_loser_creates_no_revision(session_factory):
             source=f"synthetic://resource/{document_id}",
             title="Resource source",
             source_digest="b" * 64,
+            source_archive_id="resource-archive-second",
             metadata_json={},
             nodes_json=[],
         )
@@ -453,6 +456,52 @@ async def test_resource_publication_rejects_missing_persisted_evidence(
         ) is None
 
 
+
+@pytest.mark.asyncio
+async def test_receipt_backed_resource_snapshot_must_match_verified_digest(session_factory):
+    document_id, organization_id, principal_id = uuid4(), uuid4(), uuid4()
+    async with session_factory() as session:
+        resource, run, snapshot, _plan, _process, _unit = await _seed_resource_candidate(
+            session,
+            document_id=document_id,
+            organization_id=organization_id,
+            principal_id=principal_id,
+            run_sequence=1,
+        )
+        receipt_id = uuid4()
+        session.add(
+            ResourceSourceUploadRow(
+                id=receipt_id,
+                resource_id=resource.id,
+                organization_id=organization_id,
+                document_id=document_id,
+                upload_id=uuid4(),
+                idempotency_key_sha256="a" * 64,
+                content_sha256="e" * 64,
+                filename="resource.pdf",
+                media_type="application/pdf",
+                created_by_principal_id=principal_id,
+            )
+        )
+        run.provenance_json = {
+            **run.provenance_json,
+            "source_integrity": {
+                "policy": "receipt_sha256",
+                "receipt_id": str(receipt_id),
+                "expected_sha256": "e" * 64,
+            },
+        }
+        await session.flush()
+
+        with pytest.raises(ValueError, match="snapshot digest does not match"):
+            await ResourceSnapshotPublicationService(session).publish_for_run(
+                document_id, run.id, snapshot.id
+            )
+        assert run.status == "running"
+        assert await LearningResourceRepository(session).find_revision_for_run(
+            resource.id, run.id
+        ) is None
+
 @pytest.mark.asyncio
 async def test_revision_failure_rolls_back_snapshot_artifact_and_publication(
     session_factory, monkeypatch
@@ -508,6 +557,7 @@ async def test_revision_failure_rolls_back_snapshot_artifact_and_publication(
             source=f"synthetic://resource/{document_id}",
             title="Resource source",
             source_digest="d" * 64,
+            source_archive_id="resource-archive-rollback",
             metadata_json={},
             nodes_json=[],
         )
