@@ -26,16 +26,14 @@ from learning_platform.infrastructure.persistence.models.learning_resource impor
     ResourceRevisionRow,
     ResourceSourceUploadRow,
 )
-from learning_platform.infrastructure.persistence.models.learning_unit import (
-    LearningUnitIdentityRow,
-    LearningUnitRow,
-)
+from learning_platform.infrastructure.persistence.models.learning_unit import LearningUnitRow
 from learning_platform.infrastructure.persistence.models.organization import OrganizationRow
 from learning_platform.infrastructure.persistence.models.principal import PrincipalRow
 from learning_platform.infrastructure.persistence.models.processing_run import (
     CanonicalSourceSnapshotRow,
     DocumentProcessingRunArtifactRow,
     DocumentProcessingRunUnitRow,
+    LearningUnitIdentityRow,
 )
 from learning_platform.infrastructure.persistence.models.sequence import (
     LessonRow,
