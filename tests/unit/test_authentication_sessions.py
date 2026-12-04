@@ -9,6 +9,7 @@ import pytest
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from starlette.requests import Request
 
+from learning_platform.authentication.exceptions import InvalidCredentialsError
 from learning_platform.authentication.principal import AuthenticatedPrincipal
 from learning_platform.authentication.session_resolver import SessionPrincipalResolver
 from learning_platform.authentication.session_store import SqlAlchemyAuthenticationSessionStore
@@ -106,7 +107,7 @@ async def test_session_resolver_requires_double_submit_csrf_for_writes() -> None
     try:
         resolved = await resolver(request("GET", None))
         assert resolved.identity_key == principal.identity_key
-        with pytest.raises(Exception):
+        with pytest.raises(InvalidCredentialsError):
             await resolver(request("POST", None))
         resolved_write = await resolver(request("POST", csrf))
         assert resolved_write.identity_key == principal.identity_key
