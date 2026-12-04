@@ -743,7 +743,8 @@ Resource publication uses the existing document-scoped current-run CAS and retai
 
 - `lp030_resource_revision_actor_principal.py`: additive nullable FK from ResourceRevision to canonical `lp_principal.id`, with RESTRICT deletion.
 - `learning_resource.py` model/repository: actor principal provenance, organization-scoped immutable document attachment, and exact revision lookup by run.
-- `learning_resource_service.py`: upload preflight/attachment and initial/reprocess enqueue use cases with the approved permission composition; enqueue locks the canonical document before checking revision history and active work.
+- `learning_resource_service.py`: upload preflight and immutable source attachment under the approved permissions.
+- `learning_resource_processing_service.py`: initial/reprocess enqueue use cases with the approved permission composition; enqueue locks the canonical document before checking revision history and active work.
 - `api/routes/learning_resources.py`: Resource source upload, initial process, and reprocess endpoints. Upload size is configurable through `MAX_UPLOAD_SIZE_BYTES` (default 100 MiB).
 - `document_process.py`: durable Resource run provenance includes the server-generated DocumentProcessRow ID for queue/run correlation.
 - `resource_snapshot_publication.py`: automatic publication coordinator validates the exact snapshot, full canonical artifact inventory, selected StudyPlan, Resource/document/organization binding, and actor provenance; it performs CAS publication and ResourceRevision insertion in the caller-owned transaction.
