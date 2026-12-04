@@ -207,6 +207,7 @@ async def upload_api(tmp_path):
             "other_resource_id": other_resource_id,
             "assignment_id": assignment_id,
             "principal_id": principal_id,
+            "collaborator_id": collaborator_id,
             "principal_holder": principal_holder,
             "collaborator_subject": collaborator_subject,
             "issuer": issuer,
@@ -680,6 +681,9 @@ async def test_resource_processing_api_replay_status_and_explicit_retry_contract
         run.status = "failed"
         await session.commit()
 
+    # A different currently authorized organization member may retry. The
+    # new run must attribute the new accepted attempt to that member.
+    upload_api["principal_holder"]["subject"] = upload_api["collaborator_subject"]
     retry = await client.post(
         f"/organizations/{organization_id}/{resource_id}/processing/{process_id}/retry",
         headers={"Idempotency-Key": "processing-api-retry"},
@@ -718,7 +722,10 @@ async def test_resource_processing_api_replay_status_and_explicit_retry_contract
         assert retried_run.provenance_json["document_process_id"] == str(retried.id)
         assert retried_run.provenance_json["retry_of_process_id"] == str(original.id)
         assert retried_run.provenance_json["initiating_principal_id"] == str(
-            upload_api["principal_id"]
+            upload_api["collaborator_id"]
+        )
+        assert retried_run.provenance_json["initiating_subject"] == (
+            upload_api["collaborator_subject"]
         )
 
 
