@@ -426,3 +426,19 @@ The correct seam is inside pipeline.document.structure:
 ### 13.4 Corrected adversarial disposition
 
 The high-severity finding is a pipeline-boundary defect, not merely a missing BookProcess queue branch. The implementation must split canonical pagewise persistence from Book assembly/readiness at the existing attach_book seam. This remains within the owner-approved B2 requirement that Resource processing be independent of Book creation/readiness; it does not introduce a new document identity, a new processing engine, an outbox, or another durable queue.
+
+
+---
+
+## 14. Shared current-run pointer and legacy Book marker semantics
+
+The canonical current-run pointer is document-scoped and shared by consumers. Resource publication must preserve the existing ProcessingRunRepository.publish_run marker synchronization; it must not suppress it.
+
+- A Resource-owned run publishes through the same document-level CAS. The run artifact selects the canonical source snapshot and StudyPlan, but no Book revision.
+- If no Book exists for the document, BookRepository.mark_current_revision_for_run is a no-op.
+- If a Book exists but the newly published run has no Book selection, the existing repository deliberately clears the Book revisions' legacy is_current marker. The prior Book revision no longer corresponds to the document's current canonical run.
+- This marker update is a compatibility consequence of the shared document-level pointer, not Book assembly or Book readiness. Resource processing must not create a BookRevision, call validate_and_record_book_study_plan, enqueue agents, or wait for BookProcess.
+- StudyPlanRepository.mark_current_for_run continues to select the StudyPlan version associated with the newly published Resource run.
+- Do not add a switch to suppress Book marker synchronization or introduce a separate Resource current-run pointer in B2. Current reads remain based on the document pointer and exact run artifact, not the legacy Book is_current flag.
+
+The existing unit test test_publication_without_book_revision_demotes_prior_book_marker establishes the marker behavior. B2 must retain that contract.
