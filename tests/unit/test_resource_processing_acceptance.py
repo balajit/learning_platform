@@ -164,7 +164,7 @@ async def test_accepted_resource_job_survives_later_permission_revocation(
                 operation="reprocess",
             )
 
-        process = await service.enqueue_resource_processing(
+        process = await processing_service.enqueue_resource_processing(
             issuer=issuer,
             subject_identity=subject,
             organization_id=organization_id,
@@ -179,7 +179,7 @@ async def test_accepted_resource_job_survives_later_permission_revocation(
         assignment.status = "revoked"
         await session.flush()
         with pytest.raises(OrganizationPermissionDenied):
-            await service.enqueue_resource_processing(
+            await processing_service.enqueue_resource_processing(
                 issuer=issuer,
                 subject_identity=subject,
                 organization_id=organization_id,
@@ -187,7 +187,7 @@ async def test_accepted_resource_job_survives_later_permission_revocation(
                 operation="initial_process",
             )
         with pytest.raises(OrganizationPermissionDenied):
-            await service.enqueue_resource_processing(
+            await processing_service.enqueue_resource_processing(
                 issuer=issuer,
                 subject_identity=subject,
                 organization_id=organization_id,
