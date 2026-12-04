@@ -41,7 +41,7 @@ git rev-parse HEAD
 git status --short --branch
 ```
 
-Expected implementation SHA: `5c46c2e29ff0ec53a964ba4b39e5416512fbeff3`.
+Expected implementation SHA: `8fef14a3eb2e68782447b8d3a94e60273dfb64aa`.
 
 The branch may contain documentation-only commits after this implementation commit. If validating the current branch head instead, first verify that all commits after the implementation SHA change only B3 documentation records; report both SHAs and the diff.
 
