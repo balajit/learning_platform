@@ -123,6 +123,8 @@ class Settings(BaseSettings):
         if auth_provider == "oidc-jwt" and not self.oidc_audience.strip():
             errors.append("OIDC_AUDIENCE is required when AUTH_PROVIDER=oidc-jwt")
         if self.auth_interactive_enabled:
+            if not self.oidc_cookie_secure:
+                errors.append("OIDC_COOKIE_SECURE must be true outside test environments")
             if not self.oidc_redirect_uri.strip() or not self.oidc_transaction_encryption_key.strip():
                 errors.append("OIDC_REDIRECT_URI and OIDC_TRANSACTION_ENCRYPTION_KEY are required when interactive login is enabled")
             if self.oidc_login_state_ttl_seconds <= 0 or self.oidc_session_absolute_ttl_seconds <= 0 or self.oidc_session_idle_ttl_seconds <= 0:
