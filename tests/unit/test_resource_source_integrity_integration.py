@@ -169,6 +169,16 @@ async def test_resource_pipeline_extracts_and_attaches_only_verified_pdf_bytes(
             )
             await session.flush()
 
+            request_fingerprint = hashlib.sha256(
+                json.dumps(
+                    {
+                        "operation": "initial_process",
+                        "document_id": str(document_id),
+                    },
+                    sort_keys=True,
+                    separators=(",", ":"),
+                ).encode("utf-8")
+            ).hexdigest()
             process = await DocumentProcessRepository(session).create_entry(
                 source=str(logical_source),
                 abs_path=str(logical_source),
@@ -177,7 +187,7 @@ async def test_resource_pipeline_extracts_and_attaches_only_verified_pdf_bytes(
                 organization_id=organization_id,
                 resource_operation="initial_process",
                 idempotency_key_sha256="2" * 64,
-                request_fingerprint_sha256="3" * 64,
+                request_fingerprint_sha256=request_fingerprint,
                 provenance_json={
                     "operation_type": "learning_resource",
                     "resource_operation": "initial_process",
