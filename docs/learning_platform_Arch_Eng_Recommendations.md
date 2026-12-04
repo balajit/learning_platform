@@ -409,3 +409,6 @@ This final disposition supersedes earlier OPEN and IN_PROGRESS entries for PA-01
 
 [2026-12-04] (RESOLVED — STATIC SOURCE COMPOSITION) LR2-B0-10 duplicated LP mount prefix concern — Current LP app registers `/api/...` routes and host mounts the LP app at `/lp`, yielding `/lp/api/...`; the former duplicated-`/lp` concern is not supported by current source. Runtime route composition still requires an integration test when host integration is authorized. Evidence: B0 readiness delta §3–4.
 
+
+
+[2026-12-04] (SCOPE CORRECTION — OUT OF SCOPE / WITHDRAWN FROM PHASE B) LR2-B0-01 through LR2-B0-06, LR2-B0-09, and LR2-B0-10 — These entries arose from host-application or external-consumer inspection during B0. The user reaffirmed that all Phase B work is restricted to the `learning_platform` repository. These findings are withdrawn as Phase B blockers, dependencies, tasks, and acceptance criteria; do not pursue them in this workstream. Historical text is retained only for auditability. The only retained B0 items are LR2-B0-07 (LP-internal ResourceRevision publication boundary) and LR2-B0-08 (LP development database/fixture ownership coverage). Authoritative correction: `docs/chatgpt/reviews/learning_resource_phase2_stage0_readiness.md`, “Scope correction — LP repository only”.
