@@ -385,3 +385,44 @@ B2 does not introduce an outbox, event bus, reconciliation subsystem, new durabl
 ### 12.5 Design and implementation status
 
 The owner decisions above are resolved. The design is approved for the bounded B2 implementation. B2 implementation is authorized by the owner on 2026-12-04T14:53:35Z, subject to the scope and invariants above. This authorization does not authorize merge, deployment, production migration, or production data operations.
+
+
+---
+
+## 13. B2 source-path correction from final adversarial review (2026-12-04)
+
+This section supersedes any implication in Sections 4.3 and 12.2 that DocumentPersister is the active FilePoller execution path.
+
+### 13.1 Actual active pagewise execution path
+
+The active FilePoller path is:
+1. FilePoller claims a DocumentProcessRow and transitions its associated ProcessingRun to running.
+2. FilePoller invokes pipeline.document.runner.run_pipeline.
+3. run_pipeline performs prescan/pagewise extraction and calls pipeline.document.structure.attach_book.
+4. attach_book constructs the CanonicalDocument, extraction archive/binding, and pagewise units; _stage_pagewise_run persists the exact source snapshot, images, LearningUnit versions/lineage, annotations, concepts, graph, and StudyPlan.
+5. attach_book then hydrates figures, assembles a Book revision, and calls validate_and_record_book_study_plan.
+6. validate_and_record_book_study_plan validates Book readiness, seals the Book artifact tuple, transitions the ProcessingRun to completed, and invokes ProcessingRunRepository.publish_run. The publication path is therefore reached through Book readiness in this active runner.
+
+DocumentPersister is a separate persistence orchestration path that also queues BookProcess rows for complete outputs. It is not the direct FilePoller -> run_pipeline -> attach_book path described above. It must not be assumed to be the active Resource processing implementation.
+
+### 13.2 Required B2 extraction/assembly separation
+
+The correct seam is inside pipeline.document.structure:
+- Factor the shared pagewise canonical persistence work from attach_book into a Book-neutral internal operation. It must continue to produce the exact CanonicalDocument, immutable CanonicalSourceSnapshot, selected run artifact, images, units, lineage, annotations, concepts, graph, and StudyPlan.
+- Keep attach_book as the existing Book-specific wrapper: invoke the shared canonical persistence operation, hydrate Book-facing figures as currently required, assemble the Book revision, and execute Book readiness/publication without behavior change.
+- Add a Resource-specific wrapper that invokes the same canonical persistence operation but does not assemble a Book, create a BookRevision, call validate_and_record_book_study_plan, enqueue agents, or depend on Book readiness.
+- The Resource-specific wrapper must invoke the internal Resource publication coordinator in the same SQLAlchemy transaction as canonical output persistence. The coordinator transitions the run to completed, uses the existing ProcessingRunRepository.publish_run CAS, verifies the exact current pointer and selected snapshot, and inserts the ResourceRevision with actor provenance. If any step fails, the transaction rolls back all output/publication/revision writes made in that transaction.
+- run_pipeline must select the wrapper only from an explicit, server-created Resource operation discriminator persisted in the durable ProcessingRun provenance linked from DocumentProcessRow. It must not infer Resource mode from owner_sub, request fields, or incidental lookup.
+- Preserve the generic non-Resource Book execution path exactly.
+
+### 13.3 Restart and terminal-state behavior
+
+- Resource publication and ResourceRevision insertion are atomic with canonical output persistence. A committed published run must have its matching ResourceRevision.
+- If the process crashes after the Resource transaction commits but before FilePoller marks the queue row completed, Resource-aware startup recovery must detect the published run plus exact ResourceRevision and mark the DocumentProcess row completed without re-running the published run.
+- If the run remains queued/running because the Resource transaction did not commit, the existing retry/requeue behavior may resume it. A published run must never be transitioned back to running.
+- Resource-owned processing rows must not be reconciled by requiring BookProcess or Book readiness. The existing Book reconciliation path remains unchanged for Book-owned work.
+- CAS losers are terminal superseded attempts, not successful Resource revisions. They create no ResourceRevision and must not displace the previous current revision.
+
+### 13.4 Corrected adversarial disposition
+
+The high-severity finding is a pipeline-boundary defect, not merely a missing BookProcess queue branch. The implementation must split canonical pagewise persistence from Book assembly/readiness at the existing attach_book seam. This remains within the owner-approved B2 requirement that Resource processing be independent of Book creation/readiness; it does not introduce a new document identity, a new processing engine, an outbox, or another durable queue.
