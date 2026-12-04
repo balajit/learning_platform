@@ -88,9 +88,11 @@ class OIDCJWTBearerProvider:
             algorithm = header.get("alg")
             if not isinstance(kid, str) or not kid:
                 raise InvalidCredentialsError("Token signing key identifier is missing")
+            if header.get("crit"):
+                raise InvalidCredentialsError("Critical JWT headers are not supported")
             if algorithm not in self._config.algorithms:
                 raise InvalidCredentialsError("Token signing algorithm is not allowed")
-            key = await self._resolve_key(kid, refresh=False)
+            key = await self._resolve_key(kid, refresh=False, algorithm=algorithm)
             try:
                 claims = jwt.decode(
                     token,
@@ -104,7 +106,7 @@ class OIDCJWTBearerProvider:
                 # One bounded refresh handles normal signing-key rotation.
                 if "key" not in str(exc).lower() and "signature" not in str(exc).lower():
                     raise
-                key = await self._resolve_key(kid, refresh=True)
+                key = await self._resolve_key(kid, refresh=True, algorithm=algorithm)
                 claims = jwt.decode(
                     token,
                     key=key,
@@ -171,6 +173,8 @@ class OIDCJWTBearerProvider:
             algorithm = header.get("alg")
             if not isinstance(kid, str) or not kid:
                 raise InvalidCredentialsError("ID token signing key identifier is missing")
+            if header.get("crit"):
+                raise InvalidCredentialsError("Critical JWT headers are not supported")
             if algorithm not in self._config.algorithms:
                 raise InvalidCredentialsError("ID token signing algorithm is not allowed")
             key = await self._resolve_key(kid, refresh=False)
@@ -225,7 +229,9 @@ class OIDCJWTBearerProvider:
             return {item for item in value if isinstance(item, str)}
         return set()
 
-    async def _resolve_key(self, kid: str, *, refresh: bool) -> object:
+    async def _resolve_key(
+        self, kid: str, *, refresh: bool, algorithm: str | None = None
+    ) -> object:
         async with self._lock:
             if refresh or self._jwks is None or time.monotonic() >= self._cache_expiry:
                 await self._refresh_metadata()
@@ -237,6 +243,11 @@ class OIDCJWTBearerProvider:
                 if isinstance(item, dict) and item.get("kid") == kid:
                     if item.get("use", "sig") != "sig":
                         continue
+                    if item.get("alg") not in (None, algorithm):
+                        continue
+                    key_ops = item.get("key_ops")
+                    if isinstance(key_ops, list) and "verify" not in key_ops:
+                        continue
                     try:
                         return jwt.PyJWK.from_dict(item).key
                     except (jwt.PyJWTError, ValueError, TypeError) as exc:
@@ -247,7 +258,13 @@ class OIDCJWTBearerProvider:
                 refreshed_keys = self._jwks.get("keys")
                 if isinstance(refreshed_keys, list):
                     for item in refreshed_keys:
-                        if isinstance(item, dict) and item.get("kid") == kid and item.get("use", "sig") == "sig":
+                        if (
+                            isinstance(item, dict)
+                            and item.get("kid") == kid
+                            and item.get("use", "sig") == "sig"
+                            and item.get("alg") in (None, algorithm)
+                            and ("key_ops" not in item or "verify" in item.get("key_ops", []))
+                        ):
                             try:
                                 return jwt.PyJWK.from_dict(item).key
                             except (jwt.PyJWTError, ValueError, TypeError) as exc:
@@ -258,7 +275,10 @@ class OIDCJWTBearerProvider:
         try:
             discovery_response = await self._client.get(self._config.discovery_url)
             discovery_response.raise_for_status()
-            discovery = discovery_response.json()
+            try:
+                discovery = discovery_response.json()
+            except ValueError as exc:
+                raise AuthenticationUnavailableError("OIDC discovery response is malformed") from exc
             if not isinstance(discovery, dict) or discovery.get("issuer") != self._config.issuer:
                 raise AuthenticationUnavailableError("OIDC discovery issuer mismatch")
             jwks_uri = discovery.get("jwks_uri")
@@ -272,7 +292,10 @@ class OIDCJWTBearerProvider:
                 raise AuthenticationUnavailableError("OIDC JWKS host is not trusted")
             jwks_response = await self._client.get(jwks_uri)
             jwks_response.raise_for_status()
-            jwks = jwks_response.json()
+            try:
+                jwks = jwks_response.json()
+            except ValueError as exc:
+                raise AuthenticationUnavailableError("OIDC JWKS response is malformed") from exc
             if not isinstance(jwks, dict) or not isinstance(jwks.get("keys"), list):
                 raise AuthenticationUnavailableError("OIDC JWKS response is malformed")
             self._discovery = discovery
