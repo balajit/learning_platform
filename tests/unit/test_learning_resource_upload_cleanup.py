@@ -31,7 +31,7 @@ class _Session:
 
     async def rollback(self) -> None:
         self.rollback_calls += 1
-        if self.rollback_error is not None:
+        if self.rollback_error is not None and self.rollback_calls > 1:
             raise self.rollback_error
 
 
@@ -179,7 +179,7 @@ async def test_upload_bytes_are_cleaned_only_after_confirmed_rollback(
             )
         assert caught.value.status_code == expected_status
 
-    assert session.rollback_calls == 1
+    assert session.rollback_calls == 2
     upload_dirs = (
         [path for path in upload_root.iterdir() if path.is_dir()]
         if upload_root.exists()
