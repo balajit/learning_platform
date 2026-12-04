@@ -123,8 +123,22 @@ async def _seed_resource_candidate(
         "pipeline_stage_outcome": {
             "status": "complete",
             "units_completed": True,
-            "required_artifacts": ["source_snapshot", "study_plan"],
-            "artifact_outputs_persisted": ["source_snapshot", "study_plan"],
+            "required_artifacts": [
+                "source_snapshot",
+                "learning_units",
+                "annotations",
+                "concepts",
+                "knowledge_graph",
+                "study_plan",
+            ],
+            "artifact_outputs_persisted": [
+                "source_snapshot",
+                "learning_units",
+                "annotations",
+                "concepts",
+                "knowledge_graph",
+                "study_plan",
+            ],
         },
     }
     await session.flush()
