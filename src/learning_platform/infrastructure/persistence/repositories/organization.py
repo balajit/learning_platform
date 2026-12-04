@@ -17,9 +17,6 @@ from learning_platform.infrastructure.persistence.models.organization import (
 )
 from learning_platform.infrastructure.persistence.models.principal import PrincipalRow
 from learning_platform.infrastructure.persistence.repositories.base import BaseRepository
-from learning_platform.infrastructure.persistence.repositories.group_authorization import (
-    GroupAuthorizationRepository,
-)
 from learning_platform.infrastructure.persistence.repositories.organization_admin_guard import (
     LastAdministratorError,
     assert_active_administrator_remains,
@@ -215,17 +212,12 @@ class OrganizationRepository(BaseRepository[OrganizationRow]):
             if principal is None or principal.status != "active":
                 raise LookupError("active LP principal not found")
         await self._require_active_org_actor(organization_id, updated_by_principal_id)
-        before_permissions = frozenset()
-        if row.status == "active" and normalized_status != "active":
-            before_permissions = await GroupAuthorizationRepository(
-                self._session
-            ).effective_permissions(organization_id, principal_id)
         previous_status = row.status
         previous_updated_by = row.updated_by_principal_id
         row.status = normalized_status
         row.updated_by_principal_id = updated_by_principal_id
         await self._session.flush()
-        if "organization.manage_members" in before_permissions:
+        if previous_status == "active" and normalized_status != "active":
             try:
                 await assert_active_administrator_remains(self._session, organization_id)
             except LastAdministratorError:
