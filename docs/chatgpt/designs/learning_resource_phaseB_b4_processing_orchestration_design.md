@@ -1,0 +1,304 @@
+# B4 — Learning Resource Processing Orchestration Design
+
+**Status:** DRAFT — UNDERSTAND / DESIGN / ADVERSARIAL CHALLENGE COMPLETE; OWNER DECISIONS REQUIRED. No B4 implementation is authorized.
+**Date:** 2026-12-04
+**Repository:** `balajit/learning_platform` only
+**Branch:** `feat/learning_resource_design`
+**Inspected source HEAD:** `b61e4807e91bb67fed8dde4cf65bbe6a43d74fa9` (application source unchanged by subsequent documentation-only commits)
+**Governing sequence:** `docs/chatgpt/implementation/engineering_delivery_playbook.md` §7.2
+**Prerequisite contract:** `docs/chatgpt/designs/learning_resource_phase2_lifecycle_contract_design.md`
+**Technical lead:** ChatGPT
+**Validation executor:** Luna, when explicitly assigned
+
+---
+
+## 1. Executive recommendation
+
+B4 is **Processing orchestration**: define and complete one bounded Resource enqueue/status/retry contract with immutable provenance. Do not rewrite the processing engine or create a second queue.
+
+B2 already implements substantial processing behavior:
+- Organization-authorized initial-process and reprocess POST endpoints.
+- Server-derived Resource, organization, initiating principal, operation, issuer/subject, and DocumentProcess correlation in ProcessingRun provenance.
+- A DocumentProcess row and ProcessingRun created in the enqueue transaction.
+- A per-document lock and an active-row partial unique index.
+- Resource-aware FilePoller execution, completion, publication handoff, and restart reconciliation.
+- Bounded automatic retries using DocumentProcess retry_count/max_retries.
+
+The remaining B4 gap is the **public and durable orchestration contract** around those primitives: replay-safe acceptance, authorized status retrieval, explicit terminal-failure retry semantics, and exact behavior across duplicate requests, concurrency, failure, and restart. The recommendation is to extend existing identities and state transitions minimally, not introduce a new queue, outbox, or retry subsystem.
+
+## 2. Source inspected and current behavior
+
+Inspected at `b61e4807e91bb67fed8dde4cf65bbe6a43d74fa9`:
+- `src/learning_platform/services/learning_resource_processing_service.py`
+- `src/learning_platform/api/routes/learning_resources.py`
+- `src/learning_platform/infrastructure/persistence/models/document_process.py`
+- `src/learning_platform/infrastructure/persistence/models/processing_run.py`
+- `src/learning_platform/infrastructure/persistence/repositories/document_process.py`
+- `src/learning_platform/infrastructure/persistence/repositories/processing_run.py`
+- `src/learning_platform/poller.py`
+- `src/learning_platform/pipeline/document/runner.py`
+- `src/learning_platform/services/resource_snapshot_publication.py`
+- `tests/unit/test_resource_processing_acceptance.py`
+- `tests/unit/test_resource_snapshot_publication.py`
+- `tests/server/test_processing_run_concurrency.py`
+- `tests/api/test_learning_resource_source_upload_api.py`
+- B1 lifecycle contract and B4 playbook definition.
+
+### 2.1 Enqueue
+
+`LearningResourceProcessingService.enqueue_resource_processing()`:
+1. Checks current persisted permissions: initial process requires `document.process` + `learning_resource.publish`; reprocess requires `document.reprocess` + `learning_resource.publish`.
+2. Resolves the Resource in the requested organization.
+3. Requires an attached document and locks the CanonicalDocument row.
+4. Checks initial-vs-reprocess preconditions against the current ResourceRevision.
+5. Resolves the attached source path and requires a file.
+6. Rejects an already active DocumentProcess for that path.
+7. Creates a DocumentProcess and a new queued ProcessingRun with server-derived provenance.
+
+The API commits before returning 202 and returns Resource, document, process, and run IDs.
+
+Concurrency protection currently consists of the document row lock plus the partial unique index `uq_lp_document_process_active_abs_path` for `pending/processing` rows. A duplicate active request is returned as 409, not as the original accepted response.
+
+### 2.2 Status
+
+The Resource router exposes process and reprocess POST endpoints, Resource metadata reads, and revision reads. It does **not** expose a Resource-specific processing status endpoint. The queue and run states are persisted, but callers have no Resource-scoped API contract to retrieve them.
+
+### 2.3 Retry
+
+The generic DocumentProcess machinery has:
+- `retry_count` and `max_retries` (default 3);
+- automatic in-place retry by returning the same DocumentProcess row to pending;
+- resume state and stage markers;
+- generic retry-chain helpers.
+
+The Resource poller reuses the same queue row and ProcessingRun for automatic resume while the run remains queued/running. A failed ProcessingRun is reconciled as terminal failure. There is no Resource-specific user-initiated retry endpoint.
+
+Important constraint: `DocumentProcessRepository.create_retry_entry()` reuses the original ProcessingRun. That is unsuitable as-is for a Resource retry because the immutable run provenance contains the original `document_process_id`, while the new queue row has a different ID; Resource runner/recovery explicitly requires exact equality. A terminal failed ProcessingRun also cannot transition back to running. A user retry therefore must not reuse that helper unchanged.
+
+### 2.4 Provenance and recovery
+
+The Resource discriminator and queue correlation are stored in ProcessingRun.provenance_json. The runner and poller verify `operation_type == "learning_resource"` and exact `document_process_id` association. The poller:
+- resumes queued/running runs;
+- attempts publication for a completed run with an exact selected snapshot;
+- requires an exact ResourceRevision for published runs;
+- completes superseded runs only when no revision exists;
+- treats failed runs as terminal.
+
+The existing Resource tests cover authorization-at-acceptance after permission revocation, publication idempotency/CAS, and one pending-row-after-publication recovery case. The API test directory currently contains the B3 source-upload API suite; no dedicated Resource processing API contract suite was found in the inspected directory.
+
+## 3. Contract invariants
+
+1. **Organization is authority.** Every enqueue, replay, status read, and explicit retry resolves the Resource in the requested organization and checks current persisted permissions appropriate to that operation.
+2. **Accepted work is durable.** Once the enqueue transaction commits, later revocation does not cancel or re-authorize the accepted work (B1 decision).
+3. **One accepted request maps to one queue/run pair.** A replay of the same idempotent request returns the original process and run IDs, including after completion or a lost response.
+4. **No active duplicate execution.** Distinct requests for the same Resource/document cannot create concurrent active processing operations. The existing lock and partial unique index remain defense in depth.
+5. **Immutable provenance.** Resource ID, organization ID, operation, initiating principal/issuer/subject, ProcessingRun ID, and queue-row correlation are server-derived and cannot be overwritten by clients or retries.
+6. **Run identity follows lifecycle semantics.** A processing attempt that reaches terminal failed state is not reset to running. A new user-authorized retry creates a new ProcessingRun with a new DocumentProcess correlation.
+7. **Automatic retry is bounded.** Transient in-place resume uses the same queue/run pair only while that run remains resumable (queued/running), and remains bounded by max_retries.
+8. **Publication is not duplicated here.** B4 does not change B5's exact snapshot publication contract or B2's ResourceSnapshotPublicationService. A successful run continues through the existing publication path.
+9. **Previous revision survives failure.** A failed reprocess creates no ResourceRevision and does not alter the current published revision.
+10. **No Book dependency.** Resource processing does not create BookProcess, invoke Book readiness, or require Book state.
+
+## 4. Proposed API contract
+
+### 4.1 Enqueue and idempotency
+
+Keep the existing routes:
+- `POST /organizations/{organization_id}/{resource_id}/process`
+- `POST /organizations/{organization_id}/{resource_id}/reprocess`
+
+Require an `Idempotency-Key` header, normalized and hashed using the same principles as B3. Scope the key to the Resource, not to the initiating principal. The persisted request fingerprint must include the operation and canonical document identity (and any other request parameters if later added).
+
+Recommended behavior:
+- First authorized request creates one durable acceptance record, one DocumentProcess, and one ProcessingRun in the same transaction; return 202 and their IDs.
+- Exact same-key/same-fingerprint replay rechecks current authorization and returns the original acceptance response, even if the job is now completed or failed.
+- Same key with a different operation/fingerprint returns 409.
+- Different key while another operation for that document is active returns 409.
+- Different key after a terminal operation may create a new operation only if initial/reprocess lifecycle preconditions still hold.
+- Perform receipt lookup under the Resource/document lock before checking active-work or current-revision preconditions, so an exact replay is not rejected after the original operation changes state.
+
+**Persistence recommendation:** extend the existing DocumentProcess acceptance identity with nullable Resource-specific typed columns (Resource FK, operation, key digest, request fingerprint) and a unique partial constraint on Resource + key digest. Preserve ProcessingRun.provenance_json as the immutable execution provenance and verify typed columns agree with it. This avoids a separate queue or receipt subsystem while allowing database-enforced replay uniqueness. Confirm migration-head and SQLite/PostgreSQL partial-index behavior before implementation.
+
+### 4.2 Status
+
+Add an organization-scoped read endpoint, recommended shape:
+
+`GET /organizations/{organization_id}/{resource_id}/processing/{process_id}`
+
+Require current `learning_resource.view`. Resolve the Resource in the organization, then verify the DocumentProcess → ProcessingRun → provenance/typed Resource binding exactly matches the requested Resource and organization. Do not trust a caller-supplied run/resource association.
+
+Return a bounded response:
+- resource_id, document_id, process_id, processing_run_id, operation;
+- queue status and ProcessingRun status;
+- created_at / updated_at;
+- retry_count / max_retries;
+- last_completed_stage and failed_stage where safe;
+- stable error_code and a server-authored retryability classification.
+
+Do not return raw exception text, stack traces, filesystem paths, issuer/subject, or internal provenance JSON. Cross-organization and mismatched IDs must not disclose whether another organization's process exists.
+
+### 4.3 Explicit retry
+
+Add an organization-scoped retry operation for a terminal failed Resource process, recommended shape:
+
+`POST /organizations/{organization_id}/{resource_id}/processing/{process_id}/retry`
+
+Require current permission composition matching the original operation:
+- original initial process: `document.process` + `learning_resource.publish`;
+- original reprocess: `document.reprocess` + `learning_resource.publish`.
+
+Recommended semantics:
+- Only a terminal failed Resource operation is eligible; pending/processing returns 409; published/completed/superseded is not retryable.
+- Retry acceptance is a new user action and therefore rechecks current authorization. This does not alter the B1 rule for already accepted work.
+- Create a **new** ProcessingRun and DocumentProcess row, with new immutable `document_process_id` provenance and a durable parent link to the failed process. Preserve the original operation type and Resource/document/organization binding.
+- The new run captures the current published run as its expected predecessor. A failed reprocess leaves the prior published revision current.
+- The retry request itself uses an Idempotency-Key and exact replay returns the same new acceptance.
+- Do not call `create_retry_entry()` unchanged: it reuses the old ProcessingRun and violates Resource queue/run correlation. A dedicated Resource orchestration method may reuse lower-level repository primitives.
+
+### 4.4 Automatic retry versus explicit retry
+
+Keep these distinct:
+- **Automatic retry:** bounded transient resume of the same DocumentProcess/ProcessingRun while the run remains queued/running; no new user request and no new run identity.
+- **Explicit retry:** after terminal failure, current authorization is checked and a new DocumentProcess/ProcessingRun pair is accepted, linked to the failed attempt.
+
+Do not reset a terminal failed ProcessingRun to queued/running. Do not create unbounded retries. Preserve existing max-retry policy unless evidence shows it is not correctly applied to Resource work.
+
+## 5. Persistence and transaction design
+
+No new queue table, outbox, event bus, or generic retry subsystem.
+
+Recommended additive migration (tentative `lp032`, subject to migration-head inspection):
+- nullable Resource-specific typed association and request idempotency fields on `lp_document_process`;
+- unique Resource/key digest constraint/index;
+- appropriate FK/check constraints ensuring Resource operation fields are all-null for non-Resource rows and complete/consistent for Resource rows.
+
+Keep run provenance JSON server-derived and immutable after creation, including the queue correlation. Do not mutate the provenance of an existing run to point to a retry row.
+
+Acceptance transaction:
+1. authorize against current persisted organization membership/permissions;
+2. lock Resource then canonical document in a consistent lock order;
+3. lookup idempotency key before state preconditions;
+4. if exact replay, return existing process/run after authorization;
+5. validate initial/reprocess or retry preconditions;
+6. create new ProcessingRun and DocumentProcess with matching typed fields and immutable provenance;
+7. commit both atomically before returning 202.
+
+The exact lock order must be checked against existing repository methods to avoid introducing Resource/document deadlocks. The current B2 service locks the document; B4 must not add a Resource lock casually without a global lock-order review.
+
+Status reads are read-only and should not lock lifecycle rows unless a specific consistency need is demonstrated.
+
+## 6. State model
+
+Queue and run status remain separate projections with explicit correlation:
+
+| Lifecycle situation | DocumentProcess | ProcessingRun | API interpretation |
+|---|---|---|---|
+| Accepted | pending | queued | accepted |
+| Executing | processing | running | processing |
+| Automatic retry scheduled | pending | queued/running | retrying |
+| Successful publication | completed | published | completed |
+| CAS loser | completed | superseded | superseded |
+| Terminal failure | failed | failed | failed / explicit retry eligible |
+| Restart after committed publication, queue not finalized | pending/processing then completed | published + exact revision | recovery completes queue row |
+| Restart before processing transaction commits | pending after recovery | queued/running | resumable |
+
+The API must not infer success solely from DocumentProcess.status=completed. For Resource work, verify the associated run terminal state and exact ResourceRevision (or superseded/no-revision condition).
+
+## 7. Adversarial challenge
+
+### 7.1 Duplicate and concurrent requests
+
+- Two simultaneous same-key requests must produce one process/run pair and identical 202 response IDs.
+- Same key with different operation/fingerprint must conflict.
+- Two different keys racing for one Resource must produce at most one active operation.
+- Lost response after commit must be recoverable by exact replay.
+- Database unique constraints, not only preflight queries, must decide races.
+
+### 7.2 Transaction and failure injection
+
+Test failures:
+- before run creation;
+- after run flush but before queue row flush;
+- after both flushes but before commit;
+- commit acknowledged but HTTP response lost;
+- commit outcome ambiguous;
+- duplicate key constraint race;
+- queue row references missing/foreign run;
+- provenance/typed columns disagree;
+- current permission revoked before a replay/status/retry request;
+- retry accepted, then actor permission revoked (accepted retry continues);
+- retry fails again and a second explicit retry is bounded and correlated.
+
+No half-created accepted request may be visible. On ambiguous commit, exact idempotent replay must resolve whether the operation was accepted.
+
+### 7.3 Poller/recovery
+
+Test Resource-specific behavior at:
+- accepted/pending before worker start;
+- queue row processing with run queued;
+- queue row processing with run running;
+- pipeline failure before snapshot;
+- partial output followed by retry;
+- completed run with selected snapshot before publication;
+- publication transaction rollback;
+- publication commit before queue row completion;
+- published run with exact revision;
+- published run missing/mismatched revision (fail closed);
+- superseded run with no revision;
+- failed run;
+- duplicate poller delivery / concurrent worker claim.
+
+The existing startup recovery and pending-row pre-execution reconciliation paths must agree. A published run must never transition back to running.
+
+### 7.4 Authorization and information disclosure
+
+- Enqueue, replay, status, and explicit retry all use current persisted organization authorization.
+- Status must not disclose foreign Resource/process existence or internal exception text.
+- Workers do not re-authorize an already accepted operation.
+- No authority is inferred from owner_sub or provenance fields; those fields prove correlation/provenance only.
+
+### 7.5 Existing retry helper incompatibility
+
+The generic `create_retry_entry()` reuses the original ProcessingRun while creating a new DocumentProcess ID. Resource runner and recovery require `provenance_json["document_process_id"] == str(row.id)`. Reusing this helper for Resource jobs would violate the invariant. A Resource explicit retry must allocate a new ProcessingRun and immutable queue correlation.
+
+## 8. Required validation evidence
+
+- API tests for enqueue, exact replay, key mismatch, status, retry, authorization, and non-disclosure.
+- Unit tests for lifecycle preconditions and immutable provenance.
+- PostgreSQL concurrency tests for same-key and different-key acceptance races.
+- Failure injection for transaction boundaries and ambiguous commit/replay.
+- Poller tests for automatic retry, terminal failure, explicit retry, duplicate delivery, and each durable recovery boundary.
+- Existing Resource publication/CAS tests.
+- Existing Book/document regressions proving no Book behavior change.
+- Ruff for all changed production/test files.
+- Migration upgrade/downgrade/re-upgrade if additive persistence changes are approved.
+- Exact HEAD, environment, commands, executor, counts, warnings, and DB cleanup evidence.
+
+## 9. Scope boundary
+
+In scope for a future B4 implementation, after owner approval:
+- Resource processing service and Resource API routes;
+- minimal DocumentProcess typed persistence additions if approved;
+- narrow repository/poller changes required for the contract;
+- Resource API, unit, and PostgreSQL concurrency tests;
+- B4 design, validation, and recommendation records.
+
+Out of scope:
+- B5 snapshot publication redesign or new publication identities;
+- B6 broad adversarial acceptance;
+- new queue, outbox, event bus, cleanup worker, or generic retry framework;
+- Book pipeline behavior changes;
+- host repository/integration;
+- source upload changes except direct regression dependencies;
+- production deployment, merge, or production migration.
+
+## 10. Owner decisions required before implementation
+
+1. **Enqueue idempotency:** approve required `Idempotency-Key` on process/reprocess/retry, scoped to Resource, with exact replay returning the original accepted process/run IDs; mismatch conflicts.
+2. **Status visibility:** approve `learning_resource.view` as the permission for the Resource-scoped process status endpoint, with sanitized status/error fields only.
+3. **Explicit retry semantics:** approve terminal-failure retry as a new ProcessingRun + DocumentProcess pair, preserving the original operation and linking to the failed attempt; require current permission and an idempotency key.
+4. **Persistence boundary:** approve nullable typed Resource association/operation/idempotency fields on `lp_document_process` with a unique Resource/key digest constraint, rather than a separate request/receipt table. Final migration and constraints depend on inspection of actual migration head and schema conventions.
+
+**Recommendation:** Approve the four decisions as a coherent B4 contract. This reuses existing lifecycle identities, avoids a second queue/retry subsystem, provides recoverable acceptance, and makes status/retry behavior observable and testable.
+
+**Authorization:** This document is design-only. No B4 source, test, or migration implementation is authorized until the owner approves the design and exact implementation boundary.
