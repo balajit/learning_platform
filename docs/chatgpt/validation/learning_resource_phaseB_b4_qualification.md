@@ -2,7 +2,7 @@
 
 **Status:** Implementation in progress; Luna validation pending  
 **Branch:** `feat/learning_resource_design`  
-**Implementation checkpoint:** `994a75b28abf515cdca98f16d561f461849e83b4`  
+**Implementation checkpoint:** `6754857ec65d10fb4af30d8baf6caa61ee7757c6`  
 **B4 design:** `docs/chatgpt/designs/learning_resource_phaseB_b4_processing_orchestration_design.md`  
 **Scope:** Complete B4 processing orchestration qualification. No merge, deployment, or production migration is authorized.
 
@@ -25,7 +25,7 @@
 - Explicit retry creates a new process/run, preserves operation and receipt provenance, records the failed parent/root lineage, and attributes the new attempt to the currently authorized retrying principal rather than copying the previous actor.
 - Retry now verifies the parent process and parent run are terminally failed and checks root lineage.
 - Initial/reprocess/retry endpoints accept the header as optional input only so the shared validator can return a controlled HTTP 400 for missing/invalid keys rather than FastAPI's generic missing-header 422.
-- Status and retry persistence failures are mapped to service-unavailable responses.
+- Status and retry persistence failures are mapped to service-unavailable responses; status consistency failures return a sanitized conflict detail rather than internal validator messages.
 
 ### Worker and poller
 
