@@ -424,29 +424,45 @@ async def _run_pipeline_impl(
                 ProcessingRunRepository,
             )
             run = await ProcessingRunRepository(session).find_run(provenance)
-        if process.resource_id is not None:
+        resource_owned = process.resource_id is not None
+        if resource_owned:
+            if any(
+                value is None
+                for value in (
+                    process.organization_id,
+                    process.resource_operation,
+                    process.idempotency_key_sha256,
+                    process.request_fingerprint_sha256,
+                )
+            ):
+                raise ValueError("Resource DocumentProcess typed identity is incomplete")
             if run is None or not isinstance(run.provenance_json, dict):
                 raise ValueError("Resource run provenance is missing or malformed")
             integrity = run.provenance_json.get("source_integrity")
-            if process.resource_id is not None:
-                if (
-                    run is None
-                    or run.document_id != doc_id
-                    or run.provenance_json.get("operation_type") != "learning_resource"
-                    or run.provenance_json.get("document_process_id") != str(process.id)
-                    or run.provenance_json.get("resource_id") != str(process.resource_id)
-                    or run.provenance_json.get("organization_id") != str(process.organization_id)
-                    or run.provenance_json.get("resource_operation") != process.resource_operation
-                ):
-                    raise ValueError("Resource process and run identity is inconsistent")
-                if not isinstance(integrity, dict):
-                    raise ValueError("Resource source integrity policy is missing")
-                if integrity.get("policy") not in {"receipt_sha256", "legacy_unverified"}:
-                    raise ValueError("Resource source integrity policy is invalid")
-            if isinstance(integrity, dict) and integrity.get("policy") == "receipt_sha256":
+            if (
+                run.document_id != doc_id
+                or run.provenance_json.get("operation_type") != "learning_resource"
+                or run.provenance_json.get("document_process_id") != str(process.id)
+                or run.provenance_json.get("resource_id") != str(process.resource_id)
+                or run.provenance_json.get("organization_id") != str(process.organization_id)
+                or run.provenance_json.get("resource_operation") != process.resource_operation
+            ):
+                raise ValueError("Resource process and run identity is inconsistent")
+            if not isinstance(integrity, dict):
+                raise ValueError("Resource source integrity policy is missing")
+            policy = integrity.get("policy")
+            if policy not in {"receipt_sha256", "legacy_unverified"}:
+                raise ValueError("Resource source integrity policy is invalid")
+            if policy == "receipt_sha256":
                 expected = str(integrity.get("expected_sha256", ""))
                 receipt_id = integrity.get("receipt_id")
-                receipt = await session.get(ResourceSourceUploadRow, UUID(str(receipt_id)))
+                if not receipt_id or len(expected) != 64:
+                    raise ValueError("Resource source integrity receipt provenance is malformed")
+                try:
+                    receipt_uuid = UUID(str(receipt_id))
+                except (TypeError, ValueError) as exc:
+                    raise ValueError("Resource source integrity receipt ID is malformed") from exc
+                receipt = await session.get(ResourceSourceUploadRow, receipt_uuid)
                 if (
                     receipt is None
                     or receipt.content_sha256 != expected
@@ -456,36 +472,43 @@ async def _run_pipeline_impl(
                 ):
                     raise ValueError("Resource source integrity receipt is unavailable")
                 digest = hashlib.sha256()
-                try:
-                    with open(abs_path, "rb") as source:
-                        fd, private_copy = tempfile.mkstemp(
-                            prefix=".resource-processing-", suffix=".pdf"
-                        )
-                        if private_copy_holder is not None:
-                            private_copy_holder["path"] = private_copy
-                        with os.fdopen(fd, "wb") as target:
-                            while chunk := source.read(1024 * 1024):
-                                digest.update(chunk)
-                                target.write(chunk)
-                except Exception:
-                    raise
+                with open(abs_path, "rb") as source:
+                    fd, private_copy = tempfile.mkstemp(
+                        prefix=".resource-processing-", suffix=".pdf"
+                    )
+                    if private_copy_holder is not None:
+                        private_copy_holder["path"] = private_copy
+                    with os.fdopen(fd, "wb") as target:
+                        while chunk := source.read(1024 * 1024):
+                            digest.update(chunk)
+                            target.write(chunk)
                 if digest.hexdigest() != expected:
                     raise ValueError("Resource source integrity verification failed")
                 execution_path = private_copy
-        elif isinstance(getattr(run, "provenance_json", None), dict):
-            integrity = run.provenance_json.get("source_integrity")
-            if isinstance(integrity, dict) and integrity.get("policy") == "receipt_sha256":
-                raise ValueError("Receipt integrity is not valid for a legacy process")
-        try:
-            units = await prescan_and_plan(
+        else:
+            if run is not None:
+                run_provenance = run.provenance_json
+                if (
+                    isinstance(run_provenance, dict)
+                    and run_provenance.get("operation_type") == "learning_resource"
+                ):
+                    raise ValueError(
+                        "Resource ProcessingRun cannot be associated with a legacy DocumentProcess"
+                    )
+                integrity = (
+                    run_provenance.get("source_integrity")
+                    if isinstance(run_provenance, dict)
+                    else None
+                )
+                if isinstance(integrity, dict) and integrity.get("policy") == "receipt_sha256":
+                    raise ValueError("Receipt integrity is not valid for a legacy process")
+        units = await prescan_and_plan(
                 session,
                 process_id,
                 execution_path,
                 max_pages=limits.max_pages if limits is not None else None,
             )
-            await session.commit()
-        except Exception:
-            raise
+        await session.commit()
 
     _LOG.info("pipeline: process %s -> document %s", process_id, doc_id)
 
@@ -545,6 +568,21 @@ async def _run_pipeline_impl(
             failed += 1
 
     attached = 0
+    if resource_owned and (failed > 0 or complete != len(units)):
+        _LOG.warning(
+            "pipeline: withholding Resource attachment for incomplete process %s "
+            "(%d/%d units complete, %d failed)",
+            process_id,
+            complete,
+            len(units),
+            failed,
+        )
+        return {
+            "units_total": len(units),
+            "units_complete": complete,
+            "units_failed": failed,
+            "attached": 0,
+        }
     if all_layouts:
         try:
             async with session_factory() as session:
@@ -568,8 +606,19 @@ async def _run_pipeline_impl(
                 provenance = run.provenance_json
                 operation_type = provenance.get("operation_type")
                 if operation_type == "learning_resource":
-                    if provenance.get("document_process_id") != str(process.id):
-                        raise ValueError("Resource run queue correlation does not match its DocumentProcessRow")
+                    if (
+                        not resource_owned
+                        or process.resource_id is None
+                        or process.organization_id is None
+                        or process.resource_operation is None
+                        or process.idempotency_key_sha256 is None
+                        or process.request_fingerprint_sha256 is None
+                        or provenance.get("document_process_id") != str(process.id)
+                        or provenance.get("resource_id") != str(process.resource_id)
+                        or provenance.get("organization_id") != str(process.organization_id)
+                        or provenance.get("resource_operation") != process.resource_operation
+                    ):
+                        raise ValueError("Resource process and run identity is inconsistent at attachment")
                     from learning_platform.pipeline.document.structure import attach_resource
 
                     attached = await attach_resource(
@@ -582,6 +631,8 @@ async def _run_pipeline_impl(
                         source_read_path=execution_path,
                     )
                 elif operation_type is None:
+                    if resource_owned:
+                        raise ValueError("Resource DocumentProcess cannot attach through the Book path")
                     from learning_platform.pipeline.document.structure import attach_book
 
                     attached = await attach_book(
