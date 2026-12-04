@@ -7,7 +7,10 @@ from uuid import UUID, uuid4
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from learning_platform.infrastructure.persistence.models.group import GroupRow
+from learning_platform.infrastructure.persistence.models.group import (
+    GroupRoleAssignmentRow,
+    GroupRow,
+)
 from learning_platform.infrastructure.persistence.models.organization import (
     OrganizationMembershipRow,
     OrganizationRow,
@@ -66,6 +69,29 @@ class OrganizationRepository(BaseRepository[OrganizationRow]):
                     slug="instructors",
                     name="Instructors",
                     system_key="instructors",
+                ),
+            ]
+        )
+        await self._session.flush()
+        admins, instructors = (
+            await self._session.execute(
+                select(GroupRow).where(
+                    GroupRow.organization_id == row.id,
+                    GroupRow.system_key.in_(("admins", "instructors")),
+                )
+            )
+        ).scalars().all()
+        self._session.add_all(
+            [
+                GroupRoleAssignmentRow(
+                    organization_id=row.id,
+                    group_id=admins.id,
+                    role_key="organization_administrator",
+                ),
+                GroupRoleAssignmentRow(
+                    organization_id=row.id,
+                    group_id=instructors.id,
+                    role_key="instructor",
                 ),
             ]
         )

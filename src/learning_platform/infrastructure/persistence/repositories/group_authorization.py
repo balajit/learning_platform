@@ -1,0 +1,231 @@
+"""Organization-scoped group, role assignment, and permission resolution."""
+from __future__ import annotations
+
+from uuid import UUID, uuid4
+
+from sqlalchemy import delete, select, union
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from learning_platform.infrastructure.persistence.models.authorization_catalog import (
+    RolePermissionRow,
+    RoleRow,
+)
+from learning_platform.infrastructure.persistence.models.group import (
+    GroupMembershipRow,
+    GroupRoleAssignmentRow,
+    GroupRow,
+    MemberRoleAssignmentRow,
+)
+from learning_platform.infrastructure.persistence.models.organization import (
+    OrganizationMembershipRow,
+    OrganizationRow,
+)
+from learning_platform.infrastructure.persistence.models.principal import PrincipalRow
+
+
+class GroupAuthorizationRepository:
+    """Manage organization-local group membership and additive role grants.
+
+    Callers must authorize administrative operations before using this
+    repository. It enforces persistence scope and resolves effective grants.
+    """
+
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def add_member(
+        self, organization_id: UUID, group_id: UUID, membership_id: UUID
+    ) -> GroupMembershipRow:
+        group = await self._session.get(GroupRow, group_id)
+        membership = await self._session.get(OrganizationMembershipRow, membership_id)
+        if group is None or group.organization_id != organization_id:
+            raise LookupError("organization group not found")
+        if membership is None or membership.organization_id != organization_id or membership.status != "active":
+            raise LookupError("active organization membership not found")
+        result = await self._session.execute(
+            select(GroupMembershipRow)
+            .where(
+                GroupMembershipRow.group_id == group_id,
+                GroupMembershipRow.membership_id == membership_id,
+            )
+            .with_for_update()
+        )
+        row = result.scalar_one_or_none()
+        if row is not None:
+            if row.status == "active":
+                raise ValueError("member is already active in this group")
+            row.status = "active"
+        else:
+            row = GroupMembershipRow(
+                id=uuid4(),
+                organization_id=organization_id,
+                group_id=group_id,
+                membership_id=membership_id,
+                status="active",
+            )
+            self._session.add(row)
+        await self._session.flush()
+        return row
+
+    async def remove_member(
+        self, organization_id: UUID, group_id: UUID, membership_id: UUID
+    ) -> GroupMembershipRow:
+        result = await self._session.execute(
+            select(GroupMembershipRow)
+            .where(
+                GroupMembershipRow.organization_id == organization_id,
+                GroupMembershipRow.group_id == group_id,
+                GroupMembershipRow.membership_id == membership_id,
+            )
+            .with_for_update()
+        )
+        row = result.scalar_one_or_none()
+        if row is None:
+            raise LookupError("group membership not found")
+        row.status = "removed"
+        await self._session.flush()
+        return row
+
+    async def assign_role_to_group(
+        self,
+        organization_id: UUID,
+        group_id: UUID,
+        role_key: str,
+        *,
+        assigned_by_principal_id: UUID | None = None,
+    ) -> GroupRoleAssignmentRow:
+        group = await self._session.get(GroupRow, group_id)
+        role = await self._session.get(RoleRow, role_key)
+        if group is None or group.organization_id != organization_id:
+            raise LookupError("organization group not found")
+        if role is None:
+            raise LookupError("LP-defined role not found")
+        self._validate_actor(assigned_by_principal_id)
+        row = GroupRoleAssignmentRow(
+            id=uuid4(),
+            organization_id=organization_id,
+            group_id=group_id,
+            role_key=role_key,
+            assigned_by_principal_id=assigned_by_principal_id,
+        )
+        self._session.add(row)
+        await self._session.flush()
+        return row
+
+    async def assign_role_to_member(
+        self,
+        organization_id: UUID,
+        membership_id: UUID,
+        role_key: str,
+        *,
+        assigned_by_principal_id: UUID | None = None,
+    ) -> MemberRoleAssignmentRow:
+        membership = await self._session.get(OrganizationMembershipRow, membership_id)
+        role = await self._session.get(RoleRow, role_key)
+        if (
+            membership is None
+            or membership.organization_id != organization_id
+            or membership.status != "active"
+        ):
+            raise LookupError("active organization membership not found")
+        if role is None:
+            raise LookupError("LP-defined role not found")
+        self._validate_actor(assigned_by_principal_id)
+        row = MemberRoleAssignmentRow(
+            id=uuid4(),
+            organization_id=organization_id,
+            membership_id=membership_id,
+            role_key=role_key,
+            assigned_by_principal_id=assigned_by_principal_id,
+        )
+        self._session.add(row)
+        await self._session.flush()
+        return row
+
+    async def revoke_group_role(
+        self, organization_id: UUID, group_id: UUID, role_key: str
+    ) -> None:
+        await self._session.execute(
+            delete(GroupRoleAssignmentRow).where(
+                GroupRoleAssignmentRow.organization_id == organization_id,
+                GroupRoleAssignmentRow.group_id == group_id,
+                GroupRoleAssignmentRow.role_key == role_key,
+            )
+        )
+
+    async def revoke_member_role(
+        self, organization_id: UUID, membership_id: UUID, role_key: str
+    ) -> None:
+        await self._session.execute(
+            delete(MemberRoleAssignmentRow).where(
+                MemberRoleAssignmentRow.organization_id == organization_id,
+                MemberRoleAssignmentRow.membership_id == membership_id,
+                MemberRoleAssignmentRow.role_key == role_key,
+            )
+        )
+
+    async def effective_permissions(
+        self, organization_id: UUID, principal_id: UUID
+    ) -> frozenset[str]:
+        """Resolve current permissions from persistence; no session claims/cache."""
+        result = await self._session.execute(
+            select(OrganizationRow.id)
+            .join(
+                OrganizationMembershipRow,
+                OrganizationMembershipRow.organization_id == OrganizationRow.id,
+            )
+            .join(PrincipalRow, PrincipalRow.id == OrganizationMembershipRow.principal_id)
+            .where(
+                OrganizationRow.id == organization_id,
+                OrganizationRow.status == "active",
+                OrganizationMembershipRow.principal_id == principal_id,
+                OrganizationMembershipRow.status == "active",
+                PrincipalRow.status == "active",
+            )
+        )
+        if result.scalar_one_or_none() is None:
+            return frozenset()
+
+        group_permissions = (
+            select(RolePermissionRow.permission_key)
+            .select_from(GroupMembershipRow)
+            .join(
+                GroupRoleAssignmentRow,
+                (GroupRoleAssignmentRow.group_id == GroupMembershipRow.group_id)
+                & (GroupRoleAssignmentRow.organization_id == GroupMembershipRow.organization_id),
+            )
+            .join(RolePermissionRow, RolePermissionRow.role_key == GroupRoleAssignmentRow.role_key)
+            .join(
+                OrganizationMembershipRow,
+                OrganizationMembershipRow.id == GroupMembershipRow.membership_id,
+            )
+            .where(
+                GroupMembershipRow.organization_id == organization_id,
+                GroupMembershipRow.status == "active",
+                OrganizationMembershipRow.principal_id == principal_id,
+                OrganizationMembershipRow.status == "active",
+            )
+        )
+        direct_permissions = (
+            select(RolePermissionRow.permission_key)
+            .select_from(MemberRoleAssignmentRow)
+            .join(RolePermissionRow, RolePermissionRow.role_key == MemberRoleAssignmentRow.role_key)
+            .join(
+                OrganizationMembershipRow,
+                OrganizationMembershipRow.id == MemberRoleAssignmentRow.membership_id,
+            )
+            .where(
+                MemberRoleAssignmentRow.organization_id == organization_id,
+                OrganizationMembershipRow.principal_id == principal_id,
+                OrganizationMembershipRow.status == "active",
+            )
+        )
+        permissions = await self._session.execute(union(group_permissions, direct_permissions))
+        return frozenset(permissions.scalars().all())
+
+    async def _validate_actor(self, actor_id: UUID | None) -> None:
+        if actor_id is None:
+            return
+        actor = await self._session.get(PrincipalRow, actor_id)
+        if actor is None or actor.status != "active":
+            raise LookupError("active assigning principal not found")
