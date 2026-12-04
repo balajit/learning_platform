@@ -92,12 +92,16 @@ class ResourceSnapshotPublicationService:
 
         details = run.detail_json if isinstance(run.detail_json, dict) else {}
         outcome = details.get("pipeline_stage_outcome")
-        required = set(outcome.get("required_artifacts", [])) if isinstance(outcome, dict) else set()
-        persisted = (
-            set(outcome.get("artifact_outputs_persisted", []))
-            if isinstance(outcome, dict)
-            else set()
-        )
+        if not isinstance(outcome, dict):
+            raise ValueError("Resource processing run has no pipeline completion evidence")
+        required_values = outcome.get("required_artifacts")
+        persisted_values = outcome.get("artifact_outputs_persisted")
+        if not isinstance(required_values, (list, tuple, set)) or not isinstance(
+            persisted_values, (list, tuple, set)
+        ):
+            raise ValueError("Resource processing run has malformed artifact completion evidence")
+        required = set(required_values)
+        persisted = set(persisted_values)
         resource_required = {
             "source_snapshot",
             "learning_units",
