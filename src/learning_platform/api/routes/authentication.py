@@ -60,6 +60,9 @@ async def callback(request: Request) -> RedirectResponse:
     except AuthenticationUnavailableError as exc:
         raise HTTPException(status_code=503, detail="Identity provider is unavailable") from exc
 
+    previous_session = request.cookies.get(_SESSION_COOKIE, "")
+    if previous_session:
+        await service.logout(previous_session)
     settings = request.app.state.settings
     response = RedirectResponse(result.return_to, status_code=status.HTTP_303_SEE_OTHER)
     response.set_cookie(
@@ -97,7 +100,6 @@ async def logout(request: Request) -> Response:
         raise HTTPException(status_code=401, detail="LP session is invalid") from exc
     token = request.cookies.get(_SESSION_COOKIE, "")
     await service.logout(token)
-    settings = request.app.state.settings
     response = Response(status_code=status.HTTP_204_NO_CONTENT)
     response.delete_cookie(_SESSION_COOKIE, path="/")
     response.delete_cookie(_CSRF_COOKIE, path="/")
