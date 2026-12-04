@@ -13,11 +13,11 @@ from learning_platform.infrastructure.persistence.models.document import Canonic
 from learning_platform.infrastructure.persistence.models.document_process import DocumentProcessRow
 from learning_platform.infrastructure.persistence.models.learning_resource import ResourceRevisionRow
 from learning_platform.infrastructure.persistence.models.organization import OrganizationRow
+from learning_platform.infrastructure.persistence.models.principal import PrincipalRow
 from learning_platform.infrastructure.persistence.models.processing_run import (
     CanonicalSourceSnapshotRow,
     DocumentProcessingRunArtifactRow,
 )
-from learning_platform.infrastructure.persistence.models.principal import PrincipalRow
 from learning_platform.infrastructure.persistence.models.sequence import StudyPlanRow
 from learning_platform.infrastructure.persistence.repositories.learning_resource import (
     LearningResourceRepository,
