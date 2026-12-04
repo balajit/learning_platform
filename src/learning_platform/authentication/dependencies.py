@@ -32,10 +32,15 @@ async def resolve_current_principal(request: Request) -> AuthenticatedPrincipal:
     try:
         principal = await cast(PrincipalResolver, resolver)(request)
     except InvalidCredentialsError as exc:
+        headers = (
+            {"WWW-Authenticate": "Bearer"}
+            if request.headers.get("authorization", "").lower().startswith("bearer ")
+            else {}
+        )
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid authentication credentials",
-            headers={"WWW-Authenticate": "Bearer"},
+            headers=headers,
         ) from exc
     except AuthenticationUnavailableError as exc:
         raise HTTPException(
