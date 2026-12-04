@@ -3,7 +3,7 @@
 **Status:** Normative delivery process  
 **Owner:** User (scope and decision authority)  
 **Technical lead:** ChatGPT (investigation, design, implementation, review, and evidence adjudication)  
-**Validation agent:** Luna (test execution and explicitly assigned read-only validation)  
+**Validation agent:** Luna (test, lint, migration, and runtime command execution only)  
 **Initial pilot:** Learning Platform Phase B  
 **Effective date:** 2026-12-04
 
@@ -34,13 +34,13 @@ This playbook governs engineering work in `learning_platform`. It does not itsel
 | Source-code implementation | **ChatGPT** | Implement the approved scope directly; maintain traceability to requirements and tests |
 | Test strategy and test design | ChatGPT | Define focused, negative-path, integration, concurrency, migration, and regression tests |
 | Test execution | **Luna** | Run the exact approved commands against the exact commit/environment and report raw outcomes |
-| Read-only validation/certification | Luna, when assigned | Independently inspect specified evidence or prerequisites; do not modify source |
+| Test/validation execution | **Luna** | Execute explicitly assigned tests, lint, migration, and runtime commands against the exact SHA; report raw results, environment, and duration |
 | Failure investigation and remediation | ChatGPT | Diagnose failures, inspect actual code, implement corrections, and request targeted reruns |
 | Independent implementation review | ChatGPT | Review the resulting diff and exact commit against the approved design |
 | Evidence adjudication and closure recommendation | ChatGPT | Distinguish verified facts from reports, static inspection, and unresolved assumptions |
 | Phase acceptance | User | Accept or reject the completion/certification recommendation |
 
-**Luna is not the implementation agent.** Luna must not be asked to implement source changes, make architecture decisions, or resolve design ambiguity. A user-approved, explicit delegation is required to change this division.
+**Luna is validation-only.** Luna executes explicitly assigned validation commands; it does not own source investigation/certification, design, implementation, architecture decisions, or remediation. ChatGPT investigates and reviews source, designs and implements approved scope, adjudicates results, and prepares certification recommendations.
 
 ## 3. Mandatory delivery lifecycle
 
