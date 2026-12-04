@@ -7,12 +7,19 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import Request
+from fastapi import Depends, Request
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from learning_platform.authentication.dependencies import resolve_current_principal
 
 
-async def get_current_user(request: Request) -> dict[str, Any]:
+bearer_scheme = HTTPBearer(auto_error=False, scheme_name="LPBearer")
+
+
+async def get_current_user(
+    request: Request,
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+) -> dict[str, Any]:
     """Return a compatibility mapping derived only from a verified principal.
 
     Existing document routes still consume a mapping while they are migrated
