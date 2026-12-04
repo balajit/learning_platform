@@ -14,6 +14,7 @@ from learning_platform.infrastructure.persistence.models.authorization_catalog i
 )
 from learning_platform.infrastructure.persistence.models.group import (
     GroupMembershipRow,
+    GroupRoleAssignmentRow,
     GroupRow,
     MemberRoleAssignmentRow,
 )
