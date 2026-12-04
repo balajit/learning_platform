@@ -168,8 +168,11 @@ async def upload_learning_resource_source(
             resource_id=resource_id,
             source_path=str(source_path),
         )
-        await session.commit()
+        # Preserve the source once commit is attempted: a connection failure can
+        # leave the database commit outcome ambiguous, and deleting the bytes
+        # could orphan a committed CanonicalDocument reference.
         upload_persisted = True
+        await session.commit()
         if attached.document_id is None:
             raise RuntimeError("Resource source attachment did not persist")
         return LearningResourceSourceUploadResponse(
