@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 from typing import Protocol
 from uuid import UUID
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import case, delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from learning_platform.authentication.principal import AuthenticatedPrincipal
@@ -81,8 +81,27 @@ class SqlAlchemyAuthenticationSessionStore:
             )
             if row is None:
                 return None
-            row.last_seen_at = now
+            touch_result = await session.execute(
+                update(AuthenticationSessionRow)
+                .where(
+                    AuthenticationSessionRow.id == row.id,
+                    AuthenticationSessionRow.revoked_at.is_(None),
+                    AuthenticationSessionRow.expires_at > now,
+                    AuthenticationSessionRow.last_seen_at
+                    > now - timedelta(seconds=idle_timeout_seconds),
+                )
+                .values(
+                    last_seen_at=case(
+                        (AuthenticationSessionRow.last_seen_at < now, now),
+                        else_=AuthenticationSessionRow.last_seen_at,
+                    )
+                )
+            )
+            if touch_result.rowcount != 1:
+                await session.rollback()
+                return None
             await session.commit()
+            await session.refresh(row)
             principal = AuthenticatedPrincipal(
                 issuer=row.issuer,
                 subject=row.subject,
@@ -98,7 +117,7 @@ class SqlAlchemyAuthenticationSessionStore:
                 principal=principal,
                 csrf_token_hash=row.csrf_token_hash,
                 created_at=row.created_at,
-                last_seen_at=now,
+                last_seen_at=row.last_seen_at,
                 expires_at=row.expires_at,
             )
 
