@@ -391,3 +391,52 @@ The investigation contained four logical work items (prior evidence/design revie
 | Incremental evidence updates reduce end-of-phase reconciliation | This B0 delta preserves the prior report and records new findings in place. | **Provisionally supported.** |
 
 **Process adjustment before B1:** Pin exact SHAs for every repository before source inspection; create task records before starting each work item; separately time design, implementation, Luna validation wait/execution, remediation, and review. B1 remains unauthorized.
+
+
+---
+
+# Scope correction — LP repository only (2026-12-04)
+
+**Owner direction:** Phase B is limited to the `learning_platform` repository. The host application must not be considered. This correction is authoritative and supersedes the cross-repository portions of the B0 delta above.
+
+The prior B0 delta inspected `balajit/master-it-backend` and recorded host authentication, host Course mapping/provisioning, and host persistence findings. That investigation exceeded the agreed boundary and was scope creep. No host source was changed, but those findings are withdrawn from the Phase B assessment. They must not appear as Phase B blockers, dependencies, acceptance criteria, or implementation tasks.
+
+## Corrected B0 finding disposition
+
+| Earlier finding | Corrected disposition |
+|---|---|
+| LR2-B0-01 — Host authentication resolver integration | **OUT OF SCOPE — withdrawn from Phase B** |
+| LR2-B0-02 — Host Course UUID mapping | **OUT OF SCOPE — withdrawn from Phase B** |
+| LR2-B0-03 — Host provisioning ORM incompatibility | **OUT OF SCOPE — withdrawn from Phase B** |
+| LR2-B0-04 — Host provisioning false-ready behavior | **OUT OF SCOPE — withdrawn from Phase B** |
+| LR2-B0-05 — Host direct persistence access | **OUT OF SCOPE — withdrawn from Phase B** |
+| LR2-B0-06 — Host Course organization provisioning | **OUT OF SCOPE — withdrawn from Phase B** |
+| LR2-B0-07 — ResourceRevision publication at canonical snapshot boundary | **RETAINED — LP-internal, unresolved** |
+| LR2-B0-08 — LP development database and fixture ownership coverage | **RETAINED — LP-internal, unresolved** |
+| LR2-B0-09 — External consumer/legacy-route inventory | **OUT OF SCOPE for Phase B — withdrawn** |
+| LR2-B0-10 — Host mount-prefix composition | **OUT OF SCOPE — withdrawn** |
+
+## Corrected scope and certification decision
+
+Phase B investigation, design, implementation, validation, and acceptance are confined to `learning_platform`. Relevant evidence includes LP source, LP-owned APIs/services, persistence models and migrations, document processing, canonical snapshot publication, tests, and LP development databases/fixtures.
+
+LP's provider-neutral principal resolver and app-scoped injection remain LP-owned capabilities. They may be assessed for their internal contract and fail-closed behavior, but a particular host adapter, external issuer, host token format, or host app composition is not a prerequisite for Phase B.
+
+**B0 remains NOT CERTIFIED, but only for the two retained LP-internal questions:**
+
+1. Trace the exact successful canonical snapshot publication boundary and establish whether ResourceRevision creation is atomic or durably recoverable and idempotent.
+2. Establish current LP development database and fixture ownership coverage before any change whose safety depends on existing data classification.
+
+No host application work is required to resolve either question. The next B0 continuation should inspect only LP-owned source and LP development data evidence. B1 must remain gated until the retained LP-internal contracts are designed, challenged, and approved.
+
+## Process correction
+
+The engineering delivery playbook and Phase 2 staged plan now state the LP-only repository boundary. Future B0/B1+ tasks must not search, inspect, or change another repository. If an external integration request arises, it is excluded and requires a separate scope authorization.
+
+## Time record — scope correction
+
+| Work item | Estimate | Start (UTC) | End (UTC) | Active effort | Elapsed | Result |
+|---|---|---|---|---|---:|---|
+| B0-COR-01 — Correct scope boundary and amend playbook, staged plan, and B0 dispositions | Not captured before start | 2026-12-04T14:13:20Z | 2026-12-04T14:13:55Z | Not separately measured | 0.58 min | Completed |
+
+This is wall-clock elapsed time; active effort was not separately measured.
