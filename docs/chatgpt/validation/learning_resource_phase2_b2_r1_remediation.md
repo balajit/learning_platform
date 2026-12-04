@@ -70,3 +70,13 @@ No host application or other repository changes. No outbox, event bus, cleanup w
 **INCOMPLETE — REMEDIATION IMPLEMENTED, NOT YET VALIDATED.**
 
 Implementation changes and documentation updates are not evidence of correctness. B2 remains incomplete until the required commands execute successfully and Luna reports on the exact resulting commit.
+
+
+## 8. Timing checkpoint
+
+- Authorization/start: 2026-12-04T16:49:42Z.
+- Checkpoint: 2026-12-04T16:56:05Z.
+- Planned estimate: 45–75 minutes active engineering plus 20–35 minutes validation.
+- Elapsed wall-clock time: 6 minutes 23 seconds.
+- Active effort: not separately measured.
+- Waiting/rework: not separately measured.
