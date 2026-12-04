@@ -19,6 +19,9 @@ from learning_platform.infrastructure.persistence.models.learning_resource impor
     LearningResourceRow,
     ResourceSourceUploadRow,
 )
+from learning_platform.infrastructure.persistence.models.processing_run import (
+    DocumentProcessingRunRow,
+)
 from learning_platform.infrastructure.persistence.repositories.learning_resource import (
     LearningResourceRepository,
 )
@@ -195,7 +198,7 @@ class LearningResourceProcessingService:
         organization_id: UUID,
         resource_id: UUID,
         process_id: UUID,
-    ) -> tuple[DocumentProcessRow, object]:
+    ) -> tuple[DocumentProcessRow, DocumentProcessingRunRow]:
         await self._authorization.require_permission(
             issuer=issuer,
             subject_identity=subject_identity,
@@ -309,9 +312,13 @@ class LearningResourceProcessingService:
             or process.abs_path != str(Path(document.source).resolve())
         ):
             raise ValueError("Resource retry source/document binding is inconsistent")
-        run = await ProcessingRunRepository(self._session).find_run(
-            process.processing_run_id
-        ) if process.processing_run_id is not None else None
+        run = (
+            await ProcessingRunRepository(self._session).find_run(
+                process.processing_run_id
+            )
+            if process.processing_run_id is not None
+            else None
+        )
         if run is None:
             raise ValueError("Resource retry references a missing ProcessingRun")
         await self._contract.validate(
