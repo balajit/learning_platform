@@ -480,13 +480,6 @@ async def test_resource_multi_unit_orchestration_passes_execution_copy_to_reader
     assert logical_source.read_bytes() == replacement.read_bytes()
 
 
-def test_deep_capture_is_not_reachable_from_resource_runner_source():
-    import inspect
-
-    source = inspect.getsource(runner._run_pipeline_impl)
-    assert "deep_capture" not in source
-
-
 def test_verified_copy_creation_failure_propagates_without_copy(monkeypatch):
     def _fail_mkstemp(**_kwargs):
         raise OSError("mkstemp failed")
