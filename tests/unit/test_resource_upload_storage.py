@@ -10,6 +10,7 @@ from uuid import uuid4
 import pytest
 
 from learning_platform.api.resource_upload_storage import (
+    ResourceUploadStorageError,
     ResourceUploadTooLargeError,
     ResourceUploadUnsupportedType,
     ResourceUploadValidationError,
@@ -127,3 +128,21 @@ def test_promotion_reuses_only_the_deterministic_upload_directory(tmp_path):
     assert promoted == final_dir
     assert (promoted / "source.pdf").read_bytes() == b"%PDF-1.7\nnew"
     assert not (promoted / "old.pdf").exists()
+
+
+def test_promotion_failure_is_reported_without_claiming_success(tmp_path, monkeypatch):
+    root = tmp_path / "uploads"
+    root.mkdir()
+    staging_dir = root / ".stage"
+    staging_dir.mkdir()
+    (staging_dir / "source.pdf").write_bytes(b"%PDF-1.7\\nsource")
+
+    def _fail_replace(_source, _destination):
+        raise OSError("simulated atomic rename failure")
+
+    monkeypatch.setattr("learning_platform.api.resource_upload_storage.os.replace", _fail_replace)
+    with pytest.raises(ResourceUploadStorageError):
+        promote_resource_upload(
+            staging_dir, upload_root=root, upload_id=uuid4()
+        )
+    assert staging_dir.exists()
