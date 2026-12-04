@@ -27,7 +27,7 @@ Recommended target:
 5. In the same existing SQLAlchemy transaction, create the ResourceRevision for the exact published snapshot. The existing repository method already validates the tuple and is idempotent for the same resource/run/snapshot.
 6. Preserve the existing Book path for non-Resource document processing. Do not change Book domain behavior or make Learning Resource correctness depend on it.
 
-This is a contract recommendation, not implementation authorization.
+This is the owner-approved B1 contract. Implementation is authorized only within the bounded B2 scope recorded in Section 12.5.
 
 ## 2. Scope and authoritative decisions
 
@@ -316,13 +316,16 @@ The eventual implementation design should require:
 - PostgreSQL concurrency evidence where the behavior depends on row locks/CAS.
 - No tests or migrations are claimed until executed against an exact commit.
 
-## 11. Open owner decisions
+## 11. Original draft owner decisions — superseded by Section 12
+
+This section is retained for audit history. None of the decisions below remain open; Section 12 is the authoritative owner decision record.
+
 
 1. **ResourceRevision actor provenance:** approve an additive created_by_principal_id FK for new revisions while retaining created_by_sub as legacy provenance, or specify a different canonical principal provenance contract.
 2. **Queued-work revocation semantics:** should an already-authorized queued process continue if the initiating principal later loses the relevant organization permission, or should the worker revalidate and cancel before processing/publication? Recommendation: preserve the accepted request and its server-recorded provenance; do not silently turn a queue into a second user request. If immediate revocation of queued work is required, define it explicitly.
 3. **Permission composition:** recommendation is document.upload + learning_resource.update for source attachment; document.process for initial processing; document.reprocess for later processing; learning_resource.publish for ResourceRevision publication. Confirm whether publication is an automatic consequence of an authorized processing request or a separately authorized action.
 
-No code changes, migrations, or tests are authorized by this design draft. After owner decisions and approval, the next step is to split implementation into bounded B2 persistence/attachment and B3/B4 processing/publication slices, each with its own approved scope.
+This paragraph records the pre-approval draft state and is superseded by Section 12.5. The owner resolved the decisions and authorized the bounded B2 implementation at 2026-12-04T14:53:35Z.
 
 ## 12. B1 time record
 
@@ -369,7 +372,7 @@ B2 must therefore:
 - If ResourceRevision insertion fails after the run pointer is tentatively updated, the entire transaction rolls back; no published pointer may exist without the matching ResourceRevision.
 - Repeated delivery for the same Resource/run/snapshot is idempotent. A run must never be rebound to a different snapshot.
 - Publication must verify the Resource/document/organization relationship and the exact selected snapshot before writing.
-- Existing Book and StudyPlan marker updates in ProcessingRunRepository.publish_run must be inspected and tested for harmless no-op behavior on Resource-owned documents. Resource correctness must not depend on Book readiness or Book records.
+- Preserve the existing Book/StudyPlan marker synchronization in ProcessingRunRepository.publish_run. With no Book row it is a no-op; if a Book exists but the Resource run selects no Book revision, clear the prior Book is_current marker because the shared document current-run pointer changed. This is compatibility-marker maintenance, not Book readiness or a Resource dependency.
 
 ### 12.4 B2 implementation boundary
 
@@ -412,13 +415,13 @@ The correct seam is inside pipeline.document.structure:
 - Keep attach_book as the existing Book-specific wrapper: invoke the shared canonical persistence operation, hydrate Book-facing figures as currently required, assemble the Book revision, and execute Book readiness/publication without behavior change.
 - Add a Resource-specific wrapper that invokes the same canonical persistence operation but does not assemble a Book, create a BookRevision, call validate_and_record_book_study_plan, enqueue agents, or depend on Book readiness.
 - The Resource-specific wrapper must invoke the internal Resource publication coordinator in the same SQLAlchemy transaction as canonical output persistence. The coordinator transitions the run to completed, uses the existing ProcessingRunRepository.publish_run CAS, verifies the exact current pointer and selected snapshot, and inserts the ResourceRevision with actor provenance. If any step fails, the transaction rolls back all output/publication/revision writes made in that transaction.
-- run_pipeline must select the wrapper only from an explicit, server-created Resource operation discriminator persisted in the durable ProcessingRun provenance linked from DocumentProcessRow. It must not infer Resource mode from owner_sub, request fields, or incidental lookup.
+- run_pipeline must select the wrapper only from an explicit, server-created Resource operation discriminator persisted in durable ProcessingRun provenance linked from DocumentProcessRow. The repository also persists the server-generated DocumentProcessRow ID in provenance, and the runner/recovery path verify the exact association. It must not infer Resource mode from owner_sub, request fields, or incidental lookup.
 - Preserve the generic non-Resource Book execution path exactly.
 
 ### 13.3 Restart and terminal-state behavior
 
 - Resource publication and ResourceRevision insertion are atomic with canonical output persistence. A committed published run must have its matching ResourceRevision.
-- If the process crashes after the Resource transaction commits but before FilePoller marks the queue row completed, Resource-aware startup recovery must detect the published run plus exact ResourceRevision and mark the DocumentProcess row completed without re-running the published run.
+- If the process crashes after the Resource transaction commits but before FilePoller marks the queue row completed, both startup recovery and the pending-row pre-execution check must detect the published run plus exact ResourceRevision and mark the DocumentProcess row completed without re-running or transitioning the published run.
 - If the run remains queued/running because the Resource transaction did not commit, the existing retry/requeue behavior may resume it. A published run must never be transitioned back to running.
 - Resource-owned processing rows must not be reconciled by requiring BookProcess or Book readiness. The existing Book reconciliation path remains unchanged for Book-owned work.
 - CAS losers are terminal superseded attempts, not successful Resource revisions. They create no ResourceRevision and must not displace the previous current revision.
@@ -442,3 +445,10 @@ The canonical current-run pointer is document-scoped and shared by consumers. Re
 - Do not add a switch to suppress Book marker synchronization or introduce a separate Resource current-run pointer in B2. Current reads remain based on the document pointer and exact run artifact, not the legacy Book is_current flag.
 
 The existing unit test test_publication_without_book_revision_demotes_prior_book_marker establishes the marker behavior. B2 must retain that contract.
+
+
+## 15. B2 implementation-level source upload constraints
+
+- The Resource source upload endpoint enforces a configurable maximum upload size through `MAX_UPLOAD_SIZE_BYTES`; the default is 100 MiB.
+- File bytes are stored under a server-generated upload UUID directory. The canonical document ID is derived from the resolved source path; the upload UUID is storage correlation, not the document identity.
+- If registration fails before a database commit is attempted, the new upload directory is removed best-effort. Once commit is attempted, the directory is preserved if the commit result is ambiguous, avoiding deletion of bytes potentially referenced by a committed CanonicalDocument. This can leave an orphan directory after a failed commit; no cleanup worker is introduced in B2.
