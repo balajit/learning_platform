@@ -2,7 +2,7 @@
 
 **Status:** Implementation in progress; Luna validation pending  
 **Branch:** `feat/learning_resource_design`  
-**Implementation checkpoint:** `bd87d57210a70668d020669199f7871c256bf55b`  
+**Implementation checkpoint:** `4bcef47362200eef50cfdebde7534b66ab061366`  
 **B4 design:** `docs/chatgpt/designs/learning_resource_phaseB_b4_processing_orchestration_design.md`  
 **Scope:** Complete B4 processing orchestration qualification. No merge, deployment, or production migration is authorized.
 
@@ -35,6 +35,7 @@
 - Poller reconciliation rejects Resource typed identity with missing Resource run provenance, missing run correlation, document mismatch, or typed identity/provenance mismatch.
 - Poller completion applies the same Resource identity/receipt/retry-lineage validation and cannot route a typed Resource queue row through the Book path.
 - Pending queue rows are claimed with a conditional `UPDATE ... WHERE status='pending' RETURNING id`; the poller checks the claim result before running work, preventing two pollers from executing the same process concurrently.
+- Automatic transient retries resume the same process/run and stop at the existing per-process retry limit; an attachment failure with otherwise complete units leaves the queue pending and creates no revision.
 - Pending-batch and restart-recovery failures are isolated per queue row; malformed rows remain unresolved and are logged without preventing later independent rows from progressing.
 - Legacy non-Resource queue rows with all Resource typed fields null and no Resource operation marker retain the existing Book path.
 
