@@ -92,9 +92,7 @@ class LearningResourceProcessingService:
         ):
             raise ValueError("Resource/document/organization binding is inconsistent")
 
-        key_value = normalize_idempotency_key(
-            idempotency_key or f"internal-{resource_id}-{operation}"
-        )
+        key_value = normalize_idempotency_key(idempotency_key)
         key_digest = hashlib.sha256(key_value.encode("ascii")).hexdigest()
         fingerprint = hashlib.sha256(
             json.dumps(
@@ -198,8 +196,26 @@ class LearningResourceProcessingService:
         if run is None or run.document_id != resource.document_id:
             raise LookupError("Resource processing operation not found")
         provenance = run.provenance_json
-        if not isinstance(provenance, dict) or provenance.get("document_process_id") != str(process.id):
+        if not isinstance(provenance, dict):
+            raise ValueError("Resource processing provenance is malformed")
+        if (
+            process.organization_id != organization_id
+            or process.resource_operation not in {"initial_process", "reprocess"}
+            or process.idempotency_key_sha256 is None
+            or process.request_fingerprint_sha256 is None
+            or provenance.get("operation_type") != "learning_resource"
+            or provenance.get("document_process_id") != str(process.id)
+            or provenance.get("resource_id") != str(resource_id)
+            or provenance.get("organization_id") != str(organization_id)
+            or provenance.get("resource_operation") != process.resource_operation
+        ):
             raise ValueError("Resource processing provenance is inconsistent")
+        integrity = provenance.get("source_integrity")
+        if not isinstance(integrity, dict) or integrity.get("policy") not in {
+            "receipt_sha256",
+            "legacy_unverified",
+        }:
+            raise ValueError("Resource source integrity provenance is inconsistent")
         return process, run
 
     async def retry_resource_processing(
@@ -233,7 +249,8 @@ class LearningResourceProcessingService:
         )
         if process.status != "failed" or run.status != "failed":
             raise ValueError("Only a terminal failed Resource operation can be retried")
-        key_digest = hashlib.sha256(idempotency_key.strip().encode("ascii")).hexdigest()
+        key_value = normalize_idempotency_key(idempotency_key)
+        key_digest = hashlib.sha256(key_value.encode("ascii")).hexdigest()
         fingerprint = hashlib.sha256(
             json.dumps(
                 {"operation": operation, "document_id": str(process.document_id), "retry_of": str(process_id)},
