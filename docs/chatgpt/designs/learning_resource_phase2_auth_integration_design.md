@@ -101,9 +101,12 @@ Stage 0 delta must still establish:
 The existing Phase 2 scope remains unchanged: authentication, authorization, APIs, Course association, upload/processing lifecycle, canonical publication, and staged legacy-route deprecation. Book integration remains excluded.
 
 The revised stages are:
-- Stage 0: read-only delta certification against this correction.
-- Stage 1: LP authentication core and configured trusted resolver; host adapter integration.
-- Stage 2: issuer-scoped ownership persistence, LP authorization policies, and host-owned mapping implementation in the host repository.
+- Stage 0: read-only delta certification against this correction (completed as a NOT CERTIFIED readiness assessment with explicit blockers).
+- Stage 1A: provider-neutral authentication core, immutable principal, resolver/provider contracts, explicit registry, app-scoped injection, and fail-closed dependency.
+- Stage 1B: default OIDC JWT API bearer adapter with configured discovery/JWKS, issuer and LP API audience validation, trusted endpoint allow-list, algorithm allow-list, key rotation, and explicit claim mapping.
+- Stage 1C: interactive OIDC Authorization Code + PKCE, state/nonce validation, encrypted transaction cookie, one-time state persistence, and optional LP-owned revocable sessions with CSRF.
+- Stage 1D: generic custom provider callback adapter. Host-specific validation and active-session lookup remain in the embedding application; no host repository code is part of this LP-only implementation.
+- Stage 2: issuer-scoped ownership persistence and LP authorization policies; host-owned Course mapping remains a separate host concern.
 - Stage 3: LP Resource and Course association APIs.
 - Stage 4: Resource-scoped upload/processing.
 - Stage 5: canonical snapshot publication and ResourceRevision.
@@ -111,7 +114,7 @@ The revised stages are:
 - Stage 7: adversarial acceptance and release readiness.
 - Stage 8: separate sunset decision.
 
-This is a design correction, not implementation authorization. No production code, schema, migration, route, or host-auth behavior is authorized by this document.
+The user has authorized implementation of Stages 1A–1D in the LP repository branch only. That authorization does not extend to host repository changes, Stage 2 ownership/policy migrations, later Phase 2 work, or Book integration.
 
 
 ## 2. Existing architecture and evidence
