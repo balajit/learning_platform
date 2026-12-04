@@ -138,9 +138,9 @@ def create_app(
         ),
         version="0.1.0",
         debug=settings.debug,
-        docs_url="/lp/docs",
-        redoc_url="/lp/redoc",
-        openapi_url="/lp/openapi.json",
+        docs_url="/docs",
+        redoc_url="/redoc",
+        openapi_url="/openapi.json",
     )
     app.state.settings = settings
     auth_provider_name = settings.auth_provider.strip().lower()
@@ -246,12 +246,12 @@ def create_app(
         app.include_router(authentication.router)
     app.include_router(
         documents.router,
-        prefix="/lp/api/documents",
+        prefix="/api/documents",
         tags=["documents"],
     )
     app.include_router(
         courses.router,
-        prefix="/lp/api/courses",
+        prefix="/api/courses",
         tags=["courses"],
     )
 

@@ -44,7 +44,6 @@ Important variables:
 - `ENVIRONMENT`
 - `DATABASE_URL`
 - `UPLOAD_PATH`
-- `JWT_SECRET`
 - `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_BUCKET`
 - `LLM_PROVIDER`, `LLM_MODEL`, `LLM_BASE_URL`
 - provider-specific keys (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`)

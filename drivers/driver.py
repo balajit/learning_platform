@@ -9,7 +9,6 @@ Usage:
     uv run learning_platform/driver.py [path_to_document]
 
 Requires environment variables:
-    JWT_SECRET       – shared secret for token validation
     MAIN_APP_URL     – base URL of the main FastAPI app  (default http://localhost:5000)
     LP_APP_URL       – base URL of the learning_platform API (default http://localhost:8000)
     AUTH_EMAIL       – email for login                 (required)

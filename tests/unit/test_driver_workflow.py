@@ -50,7 +50,6 @@ class TestDriverWithRealPDF:
             debug=True,
             s3_access_key="minioadmin",
             s3_secret_key="minioadmin",
-            jwt_secret="test-jwt-secret",
             upload_path=str(tmp_path / "uploads"),
         )
         application = create_app(settings)
