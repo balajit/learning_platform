@@ -134,3 +134,18 @@ def test_application_factory_keeps_principal_resolvers_app_scoped() -> None:
     assert first_app.state.principal_resolver is first
     assert second_app.state.principal_resolver is second
     assert first_app.state.principal_resolver is not second_app.state.principal_resolver
+
+
+def test_non_test_app_rejects_missing_authentication_configuration() -> None:
+    from learning_platform.api.app import create_app
+    from learning_platform.config import Settings
+
+    settings = Settings(
+        environment="production",
+        database_url="postgresql+asyncpg://lp_user:strongpass@localhost:5433/lp_prod",
+        s3_access_key="lp-access",
+        s3_secret_key="lp-secret",
+        _env_file=None,
+    )
+    with pytest.raises(ValueError, match="Authentication must be configured"):
+        create_app(settings)
