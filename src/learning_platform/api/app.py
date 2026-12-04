@@ -146,6 +146,15 @@ def create_app(
     auth_provider_name = settings.auth_provider.strip().lower()
     if auth_provider_name not in {"", "oidc-jwt"}:
         raise ValueError(f"Unsupported AUTH_PROVIDER: {settings.auth_provider}")
+    if (
+        not settings.is_test_environment
+        and principal_resolver is None
+        and not auth_provider_name
+        and not settings.auth_interactive_enabled
+    ):
+        raise ValueError(
+            "Authentication must be configured through AUTH_PROVIDER or an injected principal_resolver"
+        )
 
     oidc_provider: OIDCJWTBearerProvider | None = None
     oidc_config: OIDCProviderConfig | None = None
