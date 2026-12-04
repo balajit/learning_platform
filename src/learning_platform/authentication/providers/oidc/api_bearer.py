@@ -47,7 +47,7 @@ class OIDCProviderConfig:
     def __post_init__(self) -> None:
         name = self.name.strip().lower()
         issuer = self.issuer.strip()
-        audience = self.audience.strip() if self.audience else None
+        audience = self.audience.strip() if self.audience and self.audience.strip() else None
         client_id = self.client_id.strip()
         discovery_url = self.discovery_url.strip()
         if not name or not issuer or not client_id:
@@ -66,6 +66,7 @@ class OIDCProviderConfig:
                 or not parsed.hostname
                 or parsed.username
                 or parsed.password
+                or parsed.query
                 or parsed.fragment
                 or parsed.port not in (None, 443)
             ):
@@ -81,8 +82,10 @@ class OIDCProviderConfig:
         if urlparse(discovery_url).hostname not in trusted_hosts:
             raise ValueError("OIDC discovery URL host is not in the trusted endpoint allow-list")
         object.__setattr__(self, "trusted_endpoint_hosts", trusted_hosts)
-        if self.cache_ttl_seconds <= 0 or self.request_timeout_seconds <= 0:
-            raise ValueError("OIDC cache TTL and request timeout must be positive")
+        if not 1 <= self.cache_ttl_seconds <= 86400:
+            raise ValueError("OIDC cache TTL must be between 1 and 86400 seconds")
+        if not 0.1 <= self.request_timeout_seconds <= 30:
+            raise ValueError("OIDC request timeout must be between 0.1 and 30 seconds")
 
 
 class OIDCJWTBearerProvider:
