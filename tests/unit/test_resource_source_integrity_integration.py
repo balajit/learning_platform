@@ -115,7 +115,6 @@ async def test_resource_pipeline_extracts_and_attaches_only_verified_pdf_bytes(
 
     organization_id = uuid4()
     principal_id = uuid4()
-    resource_id = uuid4()
     receipt_id = uuid4()
     document_id = document_id_for_path(str(logical_source))
     owner_sub = "resource-integrity-test-actor"
@@ -150,7 +149,6 @@ async def test_resource_pipeline_extracts_and_attaches_only_verified_pdf_bytes(
                 organization_id=organization_id,
                 created_by_principal_id=principal_id,
             )
-            assert resource.id == resource_id or resource.id != UUID(int=0)
             resource_id = resource.id
             await resources.attach_document_for_organization(
                 resource_id, organization_id, document_id
