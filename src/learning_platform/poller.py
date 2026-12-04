@@ -183,6 +183,19 @@ class FilePoller:
             repo = DocumentProcessRepository(session)
             processing = await repo.find_processing()
             for row in processing:
+                resource_reconciled = await self._reconcile_resource_processing_row(
+                    session, row
+                )
+                if resource_reconciled is not None:
+                    if resource_reconciled:
+                        reconciled_count += 1
+                    else:
+                        await repo.requeue_processing_after_restart(
+                            row,
+                            "Recovered Resource processing row after restart",
+                        )
+                        recovered_count += 1
+                    continue
                 if getattr(row, "last_completed_stage", None) == "pipeline":
                     reconciled = await self._reconcile_pipeline_waiting_row(session, row)
                     if reconciled:
@@ -202,6 +215,97 @@ class FilePoller:
             _LOG.info("Recovered %d in-flight processing rows", recovered_count)
         if reconciled_count > 0:
             _LOG.info("Reconciled %d pipeline-waiting rows", reconciled_count)
+
+    async def _reconcile_resource_processing_row(self, session, row) -> bool | None:
+        """Reconcile Resource-owned runs without requiring BookProcess evidence.
+
+        None means this is not a Resource operation. False means the accepted
+        run is still resumable and should be requeued. True means the queue row
+        was reconciled to a terminal state.
+        """
+        from learning_platform.infrastructure.persistence.repositories.document_process import (
+            DocumentProcessRepository,
+        )
+        from learning_platform.infrastructure.persistence.repositories.learning_resource import (
+            LearningResourceRepository,
+        )
+        from learning_platform.infrastructure.persistence.repositories.processing_run import (
+            ProcessingRunRepository,
+        )
+        from learning_platform.services.resource_snapshot_publication import (
+            ResourceSnapshotPublicationService,
+        )
+
+        run_id = getattr(row, "processing_run_id", None)
+        if run_id is None:
+            return None
+        runs = ProcessingRunRepository(session)
+        run = await runs.find_run(run_id)
+        if run is None:
+            return None
+        provenance = run.provenance_json
+        if not isinstance(provenance, dict) or provenance.get("operation_type") != "learning_resource":
+            return None
+
+        try:
+            resource_id = UUID(str(provenance["resource_id"]))
+            organization_id = UUID(str(provenance["organization_id"]))
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ValueError("Resource processing run has invalid durable provenance") from exc
+
+        resources = LearningResourceRepository(session)
+        resource = await resources.find_by_id_for_organization(
+            resource_id, organization_id
+        )
+        if resource is None or resource.document_id != run.document_id:
+            raise ValueError("Resource processing run no longer matches its Resource binding")
+
+        if run.status in {"queued", "running"}:
+            return False
+        if run.status == "completed":
+            from sqlalchemy import select
+
+            from learning_platform.infrastructure.persistence.models.processing_run import (
+                DocumentProcessingRunArtifactRow,
+            )
+
+            artifact = await session.scalar(
+                select(DocumentProcessingRunArtifactRow).where(
+                    DocumentProcessingRunArtifactRow.processing_run_id == run.id
+                )
+            )
+            if artifact is None or artifact.canonical_source_snapshot_id is None:
+                raise ValueError("Completed Resource run has no selected source snapshot")
+            await ResourceSnapshotPublicationService(session).publish_for_run(
+                run.document_id,
+                run.id,
+                artifact.canonical_source_snapshot_id,
+            )
+            run = await runs.find_run(run.id)
+
+        process_repo = DocumentProcessRepository(session)
+        if run.status == "published":
+            revision = await resources.find_revision_for_run(resource_id, run.id)
+            if (
+                revision is None
+                or revision.canonical_source_snapshot_id
+                != (await runs.find_run_artifact(run.id)).canonical_source_snapshot_id
+            ):
+                raise ValueError("Published Resource run has no exact ResourceRevision")
+            await process_repo.mark_completed(row)
+            return True
+        if run.status == "superseded":
+            revision = await resources.find_revision_for_run(resource_id, run.id)
+            if revision is not None:
+                raise ValueError("Superseded Resource run must not have a ResourceRevision")
+            await process_repo.mark_completed(row)
+            return True
+        if run.status == "failed":
+            await process_repo.mark_failed(
+                row, "Resource processing run failed before publication"
+            )
+            return True
+        raise ValueError(f"Unexpected Resource processing run state during recovery: {run.status}")
 
     async def _reconcile_pipeline_waiting_row(self, session, row) -> bool:
         """Reconcile a ``processing`` row that is waiting on BookPipeline.
