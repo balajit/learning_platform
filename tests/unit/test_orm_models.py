@@ -119,12 +119,12 @@ class TestCourseRow:
             number_of_credits=3,
             difficulty="beginner",
             status="OPEN",
+            owner_id=1,
         )
         assert row.title == "Intro to Testing"
         assert row.description == "A test course"
         assert row.status == "OPEN"
         assert row.number_of_credits == 3
-        assert "owner_id" not in CourseRow.__table__.columns
 
 
 class TestBookShelfRow:

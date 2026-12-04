@@ -112,7 +112,7 @@ pytest -q \
   tests/unit/test_api.py
 ```
 
-The SQLite migration rehearsal is not a substitute for PostgreSQL migration validation. The `lp027/lp028` upgrade, downgrade, and re-upgrade must also be exercised against the supported PostgreSQL version. Report the exact environment, command, commit SHA, and outcomes.
+The SQLite migration rehearsal is not a substitute for PostgreSQL migration validation. The `lp027/lp028/lp029` upgrade, downgrade, and re-upgrade must also be exercised against the supported PostgreSQL version. Report the exact environment, command, commit SHA, and outcomes.
 
 ## 4. Remaining gates before Phase A certification
 

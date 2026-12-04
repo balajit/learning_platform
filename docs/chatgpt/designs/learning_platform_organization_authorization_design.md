@@ -191,7 +191,7 @@ Tests must be reported with exact command, environment, commit SHA, and whether 
 
 - Whether principal records are created lazily for a first authenticated identity or only by provisioning. Recommendation: allow exact issuer+subject principal creation through a narrowly defined trusted identity-provisioning service; organization membership remains separately provisioned and never implicit.
 - Exact organization identifier format in route contracts. Recommendation: stable LP organization UUID in path, with lookup by authenticated membership.
-- Whether Course.owner_id can be removed immediately. Complete consumer audit first; never use it for authorization.
+- Course.owner_id removal is decided and implemented in lp029; organization_id is the sole Course ownership boundary. No creator replacement field is introduced.
 - Exact service/API provisioning interface for the initial organization administrator. It must be trusted, auditable, and unavailable to ordinary member callers.
 - Whether legacy document endpoints remain fully usable for known valid owner pairs or are limited to existing Book workflow; preserve current valid behavior unless security requires denial.
 

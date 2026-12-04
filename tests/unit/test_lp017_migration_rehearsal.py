@@ -1,7 +1,7 @@
 """SQLite migration rehearsal through lp029 (Phase 1 and auth sessions).
 
 Runs the real Alembic chain on a disposable SQLite file: upgrade to the
-parent revision, seed legacy rows, upgrade through lp023, downgrade, and
+parent revision, seed legacy rows, upgrade through the current head, downgrade, and
 re-upgrade — asserting object creation/removal and legacy-row preservation
 at each step. PostgreSQL execution evidence lives in the validation report
 (docs/chatgpt/validation/learning_resource_phase1_validation.md, V10-V12);
