@@ -3,9 +3,8 @@
 from __future__ import annotations
 
 import logging
-from uuid import UUID
-
 from datetime import datetime
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel, ConfigDict, Field
@@ -16,10 +15,10 @@ from learning_platform.api.deps import get_session
 from learning_platform.authentication.dependencies import resolve_current_principal
 from learning_platform.authentication.principal import AuthenticatedPrincipal
 from learning_platform.infrastructure.persistence.models.course import CourseRow
-from learning_platform.models.learning_resource import SourceRole
 from learning_platform.infrastructure.persistence.models.learning_resource import (
     CourseLearningResourceRow,
 )
+from learning_platform.models.learning_resource import SourceRole
 from learning_platform.services.course_learning_resource_service import (
     CourseLearningResourceService,
 )
