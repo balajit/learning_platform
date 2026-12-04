@@ -311,7 +311,10 @@ async def upload_learning_resource_source(
         except Exception:
             preserve_final_dir = final_dir is not None
             raise
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
+        raise HTTPException(
+            status_code=409,
+            detail="Resource source cannot be attached",
+        ) from exc
     except SQLAlchemyError as exc:
         try:
             await session.rollback()
