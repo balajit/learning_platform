@@ -23,6 +23,91 @@ Phase 2 must solve six related concerns:
 
 This document is a target design and implementation contract. It does not authorize production code changes, migrations, route removal, or deployment.
 
+
+## Architecture correction — LP independence and host-managed relationship (2026-12-04)
+
+**Normative status:** This correction supersedes any conflicting earlier wording in this document. Learning Platform (LP) is an independently operable module. The host application manages its relationship to LP; the host is not the owner of LP's Course identity or domain model.
+
+### A. Bounded-context ownership
+
+1. LP owns LP Course UUIDs, Learning Resources, ResourceRevisions, CourseLearningResource associations, canonical document lifecycle, and LP persistence.
+2. LP allocates its own Course UUID. It does not derive that UUID from a host integer Course ID.
+3. The host provisions an LP Course and persists the relationship between its own Course ID and the LP Course UUID returned by LP. That mapping is host-owned, durable, unique, and managed entirely by the host.
+4. LP must not persist host Course IDs, add host Course foreign keys, query host Course tables, or import host Course models/repositories.
+5. Host provisioning must define idempotency and failure recovery: retrying a provision request must not create duplicate LP Courses or ambiguous mappings. If LP creation succeeds but host mapping persistence fails, the host must be able to recover the LP Course identity safely.
+6. LP remains independently usable. It can create/manage LP Courses without a host Course or host mapping.
+
+The current deterministic host integer-to-LP UUID helper is not the target identity contract. Replace it with LP-generated identity and a host-persisted mapping in the coordinated integration work.
+
+### B. Authentication and principal identity
+
+LP authentication is provider-neutral and adapter-based. The LP application defines a PrincipalResolver contract and receives a trusted resolver through application configuration. The host supplies an adapter when embedding LP; a standalone LP deployment supplies its own trusted identity adapter.
+
+The normalized principal is identified by the pair (issuer, subject). Subject alone is not globally unique. Host integer user IDs are not LP ownership foreign keys. Persist issuer and subject for ownership/audit provenance, or use an equivalently collision-safe canonical principal key. Do not make LP persistence depend on the host users table.
+
+The host adapter must validate credentials and resolve active host sessions using the host's authoritative mechanism. LP must not accept a token solely because its signature and expiry validate. LP must not import host auth/session/database internals. A missing resolver on a protected deployment fails closed; there is no local JWT-only fallback.
+
+See the separate Learning Platform Authentication Architecture document for the complete authentication contract.
+
+### C. Authorization boundary
+
+Authentication establishes the principal; it does not grant blanket access.
+
+- Host authorizes host-Course-scoped actions using its own Course mapping, ownership, enrollment, and permission rules before invoking LP.
+- LP enforces LP-owned Resource ownership and LP Course/association policies.
+- LP never resolves an LP Course UUID to a host integer Course ID and never queries host authorization tables.
+- A principal alone does not prove host Course management authority.
+- Any delegated host authorization context must be supplied over a trusted authenticated integration boundary, scoped to the target LP Course and operation, and validated by the configured adapter. Caller-controlled booleans or role fields are prohibited.
+- Standalone LP uses LP-owned authorization policy or an explicitly configured policy adapter.
+
+The host mapping does not create Resource ownership or sharing rights. Course association and Resource ownership remain separate decisions.
+
+### D. Ownership and schema correction
+
+Reassess the Phase 1 nullable LP Course owner field. It must not be interpreted as a host user ID. Inspect every consumer before deciding whether it represents a legitimate LP-owned concept or should be removed.
+
+Review LearningResource owner/creator fields, document owner fields, and upload ownership markers. Subject-only ownership is insufficient across multiple issuers. The target identity is issuer + subject. Make owner identity non-null for user-owned protected resources; if system-owned resources are legitimate, represent them explicitly with an owner kind and service principal rather than NULL or a sentinel user.
+
+This is a pre-production system, so correct schema and consumers directly when evidence justifies it; do not retain compatibility solely for hypothetical production data. However, inspect all development databases and fixtures before destructive changes. The Stage 0 isolated database being empty does not prove every development database is empty. Do not infer ownership from a host Course mapping, filename, path, title, or caller-supplied identifier.
+
+### E. Decisions and remaining gates
+
+Settled:
+- LP Course identity is LP-owned; host mapping is host-owned.
+- LP has no host Course/user schema dependency.
+- Authentication is adapter-based and provider-neutral.
+- Principal identity is issuer + subject.
+- Host authorizes host-Course-scoped operations; LP authorizes LP-owned operations.
+- LP standalone operation remains supported.
+
+Stage 0 delta must still establish:
+1. Host mapping storage, uniqueness, provisioning idempotency, and recovery behavior.
+2. Every consumer and actual semantics of the LP Course owner field.
+3. Ownership field/marker inventory across development databases and fixtures, and the required migration.
+4. Host resolver composition point and active-session contract.
+5. LP standalone resolver and Course policy configuration.
+6. Whether host integration is in-process or service-to-service and the corresponding trusted delegation mechanism.
+7. Same-transaction ResourceRevision publication or durable outbox/reconciliation.
+8. Actual mounted route paths and consumer inventory.
+
+### F. Scope and implementation sequence
+
+The existing Phase 2 scope remains unchanged: authentication, authorization, APIs, Course association, upload/processing lifecycle, canonical publication, and staged legacy-route deprecation. Book integration remains excluded.
+
+The revised stages are:
+- Stage 0: read-only delta certification against this correction.
+- Stage 1: LP authentication core and configured trusted resolver; host adapter integration.
+- Stage 2: issuer-scoped ownership persistence, LP authorization policies, and host-owned mapping implementation in the host repository.
+- Stage 3: LP Resource and Course association APIs.
+- Stage 4: Resource-scoped upload/processing.
+- Stage 5: canonical snapshot publication and ResourceRevision.
+- Stage 6: legacy route/client migration.
+- Stage 7: adversarial acceptance and release readiness.
+- Stage 8: separate sunset decision.
+
+This is a design correction, not implementation authorization. No production code, schema, migration, route, or host-auth behavior is authorized by this document.
+
+
 ## 2. Existing architecture and evidence
 
 ### 2.1 Phase 1 foundation
