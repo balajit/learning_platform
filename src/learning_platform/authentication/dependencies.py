@@ -45,7 +45,7 @@ async def resolve_current_principal(request: Request) -> AuthenticatedPrincipal:
     except AuthenticationConfigurationError as exc:
         _LOG.error("Authentication configuration failure: %s", type(exc).__name__)
         raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Authentication is not configured",
         ) from exc
     if not isinstance(principal, AuthenticatedPrincipal):
