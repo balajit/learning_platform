@@ -441,3 +441,10 @@ This final disposition supersedes earlier OPEN and IN_PROGRESS entries for PA-01
 - **B2:** AUTHORIZED by owner at 2026-12-04T14:53:35Z. Scope restricted to learning_platform; no merge, deployment, or production migration authorization.
 - **Canonical design:** docs/chatgpt/designs/learning_resource_phase2_lifecycle_contract_design.md.
 - **Implementation plan:** docs/chatgpt/implementation/learning_resource_phase2_staged_implementation_plan.md.
+
+
+### B2 adversarial refinement — active pagewise pipeline seam (2026-12-04)
+
+The active FilePoller execution path is FilePoller → pipeline.document.runner.run_pipeline → pipeline.document.structure.attach_book. attach_book persists canonical source/run artifacts, then assembles a Book revision and invokes Book readiness, which currently owns run completion/publication. DocumentPersister is a separate orchestration path, not the direct FilePoller path.
+
+**Required B2 resolution:** factor Book-neutral canonical pagewise persistence from attach_book; preserve attach_book as the Book wrapper; add a Resource wrapper that skips Book assembly/readiness/agent enqueue and performs Resource CAS publication plus ResourceRevision insertion in the same transaction as canonical persistence. Route by explicit server-created ProcessingRun provenance. Restart recovery must recognize committed Resource publication and must not transition a published run back to running. No changes to non-Resource Book behavior.
