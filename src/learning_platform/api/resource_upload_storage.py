@@ -124,7 +124,7 @@ def stage_resource_pdf(
         staging_dir = Path(tempfile.mkdtemp(prefix=".resource-source-stage-", dir=root))
         write_upload_owner_sub(staging_dir, owner_sub)
         # Persist marker contents and staged directory entries before promotion.
-        with (staging_dir / ".owner_sub").open("rb") as marker:
+        with (staging_dir / ".owner_sub").open("rb+") as marker:
             os.fsync(marker.fileno())
         destination = staging_dir / filename
         digest = hashlib.sha256()
