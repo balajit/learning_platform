@@ -5,6 +5,9 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from learning_platform.infrastructure.persistence.models.document_process import (
+    DocumentProcessRow,
+)
 from learning_platform.infrastructure.persistence.models.learning_resource import (
     LearningResourceRow,
     ResourceRevisionRow,
@@ -194,7 +197,7 @@ class LearningResourceService:
     async def enqueue_resource_processing(
         self, *, issuer: str, subject_identity: str, organization_id: UUID,
         resource_id: UUID, operation: str,
-    ):
+    ) -> DocumentProcessRow:
         """Authorize and durably enqueue initial processing or reprocessing.
 
         Permission is evaluated at acceptance. The server-derived run provenance
