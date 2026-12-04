@@ -43,6 +43,9 @@ class GroupRow(Base):
     slug: Mapped[str] = mapped_column(String(128), nullable=False)
     name: Mapped[str] = mapped_column(String(128), nullable=False)
     system_key: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    created_by_principal_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("lp_principal.id", ondelete="SET NULL"), nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
@@ -83,6 +86,12 @@ class GroupMembershipRow(Base):
     group_id: Mapped[uuid.UUID] = mapped_column(nullable=False)
     membership_id: Mapped[uuid.UUID] = mapped_column(nullable=False)
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="active")
+    created_by_principal_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("lp_principal.id", ondelete="SET NULL"), nullable=True
+    )
+    updated_by_principal_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("lp_principal.id", ondelete="SET NULL"), nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )

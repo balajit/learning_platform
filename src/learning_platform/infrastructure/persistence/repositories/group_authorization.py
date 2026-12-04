@@ -38,7 +38,8 @@ class GroupAuthorizationRepository:
         self._session = session
 
     async def create_group(
-        self, organization_id: UUID, *, slug: str, name: str
+        self, organization_id: UUID, *, slug: str, name: str,
+        created_by_principal_id: UUID | None = None,
     ) -> GroupRow:
         organization = await self._session.get(OrganizationRow, organization_id)
         normalized_slug = slug.strip().lower()
@@ -49,19 +50,22 @@ class GroupAuthorizationRepository:
             raise ValueError("group slug must be 1-128 lowercase letters, digits, or hyphens")
         if not normalized_name:
             raise ValueError("group name must not be empty")
+        await self._validate_actor(organization_id, created_by_principal_id)
         row = GroupRow(
             id=uuid4(),
             organization_id=organization_id,
             slug=normalized_slug,
             name=normalized_name,
             system_key=None,
+            created_by_principal_id=created_by_principal_id,
         )
         self._session.add(row)
         await self._session.flush()
         return row
 
     async def add_member(
-        self, organization_id: UUID, group_id: UUID, membership_id: UUID
+        self, organization_id: UUID, group_id: UUID, membership_id: UUID,
+        *, added_by_principal_id: UUID | None = None,
     ) -> GroupMembershipRow:
         organization = await self._session.get(OrganizationRow, organization_id)
         group = await self._session.get(GroupRow, group_id)
@@ -72,6 +76,7 @@ class GroupAuthorizationRepository:
             raise LookupError("organization group not found")
         if membership is None or membership.organization_id != organization_id or membership.status != "active":
             raise LookupError("active organization membership not found")
+        await self._validate_actor(organization_id, added_by_principal_id)
         result = await self._session.execute(
             select(GroupMembershipRow)
             .where(
@@ -85,6 +90,7 @@ class GroupAuthorizationRepository:
             if row.status == "active":
                 raise ValueError("member is already active in this group")
             row.status = "active"
+            row.updated_by_principal_id = added_by_principal_id
         else:
             row = GroupMembershipRow(
                 id=uuid4(),
@@ -92,13 +98,15 @@ class GroupAuthorizationRepository:
                 group_id=group_id,
                 membership_id=membership_id,
                 status="active",
+                created_by_principal_id=added_by_principal_id,
             )
             self._session.add(row)
         await self._session.flush()
         return row
 
     async def remove_member(
-        self, organization_id: UUID, group_id: UUID, membership_id: UUID
+        self, organization_id: UUID, group_id: UUID, membership_id: UUID,
+        *, removed_by_principal_id: UUID | None = None,
     ) -> GroupMembershipRow:
         result = await self._session.execute(
             select(GroupMembershipRow)
@@ -112,7 +120,9 @@ class GroupAuthorizationRepository:
         row = result.scalar_one_or_none()
         if row is None:
             raise LookupError("group membership not found")
+        await self._validate_actor(organization_id, removed_by_principal_id)
         row.status = "removed"
+        row.updated_by_principal_id = removed_by_principal_id
         await self._session.flush()
         return row
 
