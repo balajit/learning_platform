@@ -5,7 +5,11 @@ import pytest
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from learning_platform.infrastructure.persistence.models.group import GroupRow
+from learning_platform.infrastructure.persistence.models.authorization_catalog import RoleRow
+from learning_platform.infrastructure.persistence.models.group import (
+    GroupRoleAssignmentRow,
+    GroupRow,
+)
 from learning_platform.infrastructure.persistence.models.organization import (
     OrganizationMembershipRow,
     OrganizationRow,
@@ -34,6 +38,11 @@ async def test_principal_can_belong_to_multiple_organizations() -> None:
     try:
         async with factory() as session:
             principal = await PrincipalIdentityRepository(session).create_principal()
+            session.add_all([
+                RoleRow(key="organization_administrator", name="Organization Administrator", description="Admin"),
+                RoleRow(key="instructor", name="Instructor", description="Instructor"),
+            ])
+            await session.flush()
             organizations = OrganizationRepository(session)
             first = await organizations.create_organization(slug=" school-one ", name=" School One ")
             second = await organizations.create_organization(slug="school-two", name="School Two")

@@ -13,6 +13,7 @@ from learning_platform.infrastructure.persistence.models.authorization_catalog i
 )
 from learning_platform.infrastructure.persistence.models.group import (
     GroupMembershipRow,
+    GroupRoleAssignmentRow,
     GroupRow,
 )
 from learning_platform.infrastructure.persistence.models.organization import (
@@ -44,6 +45,8 @@ async def _create_schema(engine) -> None:
             RolePermissionRow.__table__,
             GroupRow.__table__,
             GroupMembershipRow.__table__,
+            GroupRoleAssignmentRow.__table__,
+            GroupRoleAssignmentRow.__table__,
         ):
             await connection.run_sync(table.create)
 

@@ -73,7 +73,7 @@ class OrganizationRepository(BaseRepository[OrganizationRow]):
             ]
         )
         await self._session.flush()
-        admins, instructors = (
+        default_groups = (
             await self._session.execute(
                 select(GroupRow).where(
                     GroupRow.organization_id == row.id,
@@ -81,16 +81,19 @@ class OrganizationRepository(BaseRepository[OrganizationRow]):
                 )
             )
         ).scalars().all()
+        groups_by_key = {group.system_key: group for group in default_groups}
+        if set(groups_by_key) != {"admins", "instructors"}:
+            raise RuntimeError("default organization groups were not created")
         self._session.add_all(
             [
                 GroupRoleAssignmentRow(
                     organization_id=row.id,
-                    group_id=admins.id,
+                    group_id=groups_by_key["admins"].id,
                     role_key="organization_administrator",
                 ),
                 GroupRoleAssignmentRow(
                     organization_id=row.id,
-                    group_id=instructors.id,
+                    group_id=groups_by_key["instructors"].id,
                     role_key="instructor",
                 ),
             ]

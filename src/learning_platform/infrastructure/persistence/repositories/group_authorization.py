@@ -36,8 +36,11 @@ class GroupAuthorizationRepository:
     async def add_member(
         self, organization_id: UUID, group_id: UUID, membership_id: UUID
     ) -> GroupMembershipRow:
+        organization = await self._session.get(OrganizationRow, organization_id)
         group = await self._session.get(GroupRow, group_id)
         membership = await self._session.get(OrganizationMembershipRow, membership_id)
+        if organization is None or organization.status != "active":
+            raise LookupError("active organization not found")
         if group is None or group.organization_id != organization_id:
             raise LookupError("organization group not found")
         if membership is None or membership.organization_id != organization_id or membership.status != "active":
@@ -100,7 +103,7 @@ class GroupAuthorizationRepository:
             raise LookupError("organization group not found")
         if role is None:
             raise LookupError("LP-defined role not found")
-        self._validate_actor(assigned_by_principal_id)
+        await self._validate_actor(organization_id, assigned_by_principal_id)
         row = GroupRoleAssignmentRow(
             id=uuid4(),
             organization_id=organization_id,
@@ -223,9 +226,18 @@ class GroupAuthorizationRepository:
         permissions = await self._session.execute(union(group_permissions, direct_permissions))
         return frozenset(permissions.scalars().all())
 
-    async def _validate_actor(self, actor_id: UUID | None) -> None:
+    async def _validate_actor(
+        self, organization_id: UUID, actor_id: UUID | None
+    ) -> None:
         if actor_id is None:
             return
         actor = await self._session.get(PrincipalRow, actor_id)
-        if actor is None or actor.status != "active":
-            raise LookupError("active assigning principal not found")
+        membership = await self._session.execute(
+            select(OrganizationMembershipRow.id).where(
+                OrganizationMembershipRow.organization_id == organization_id,
+                OrganizationMembershipRow.principal_id == actor_id,
+                OrganizationMembershipRow.status == "active",
+            )
+        )
+        if actor is None or actor.status != "active" or membership.scalar_one_or_none() is None:
+            raise LookupError("active assigning organization member not found")
