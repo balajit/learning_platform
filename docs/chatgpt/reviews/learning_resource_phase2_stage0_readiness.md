@@ -472,3 +472,50 @@ B0 has established the LP-only baseline, current branch certification is accepte
 | B0-CLOSE-01 — Reconcile owner database clarification, inspect LP test fixtures, and update B0 dispositions | 10 min | 2026-12-04T14:24:27Z | 2026-12-04T14:26:08.508Z | Not separately measured | Calculated from timestamps | 0 min observed | 0 min observed | Completed |
 
 Elapsed is wall-clock from the user's instruction to completion of the B0 documentation update. Active effort is not separately measured; the estimate is retained unchanged.
+
+
+# B1 lifecycle contract — source understanding, design, and challenge (2026-12-04)
+
+**Status:** Draft design prepared; awaiting owner decisions. B1 is not yet approved for implementation.
+
+## Inspected LP source
+
+At baseline HEAD a2a6037088af00e5477250e2ba75aa156282c44f, inspected:
+- Canonical design: docs/chatgpt/designs/learning_resource_design.md and docs/chatgpt/designs/learning_resource_phase2_auth_integration_design.md.
+- Phase A ownership contract: docs/chatgpt/designs/learning_platform_organization_authorization_design.md.
+- Resource model/repository/service/routes: LearningResourceRow, ResourceRevisionRow, LearningResourceRepository, LearningResourceService, and learning_resources.py.
+- Canonical document and processing persistence: CanonicalDocumentRow, DocumentRepository, DocumentProcessingRunRow, CanonicalSourceSnapshotRow, DocumentProcessRow, ProcessingRunRepository, and DocumentProcessRepository.
+- Pipeline orchestration: DocumentPersister, document runner, FilePoller, BookProcessPoller, BookPipeline, and Book readiness publication.
+- Relevant Resource, snapshot, run, Book revision, and PostgreSQL concurrency tests.
+
+## Key findings
+
+1. The core identity/persistence model already exists: Resource, CanonicalDocument, ProcessingRun, canonical source snapshot, and ResourceRevision.
+2. ResourceRevision has composite FKs enforcing the exact Resource/document/run/snapshot tuple. Its repository writer validates a published current run, selected artifact, and exact snapshot; it locks the Resource, is idempotent for the same Resource/run, and flushes without committing.
+3. The Resource application service/API currently has no source upload, processing, reprocessing, or publication use case. The ResourceRevision write path is tested directly at repository level rather than through an application publication service.
+4. Current document persistence queues BookProcess work for complete outputs. The BookProcess publication path requires a Book readiness assessment. This is incompatible with the Phase B invariant that a Learning Resource can process and publish without Book creation/readiness.
+5. The existing ProcessingRunRepository publication operation supports a no-Book selected artifact and has unit coverage for no-Book publication. It can be reused by a Resource publication coordinator; no outbox or new reliability subsystem is needed.
+6. Existing attach_document is owner_sub-scoped. It must not be reused as the authorization boundary; new lifecycle operations must use organization scope and current LP permissions.
+7. Existing tests cover important repository invariants, but not the complete Resource upload-to-publication workflow.
+
+## Design and challenge outcome
+
+The proposed B1 contract is recorded in docs/chatgpt/designs/learning_resource_phase2_lifecycle_contract_design.md. It reuses existing identities, keeps organization_id as the sole Resource authorization scope, uses the Phase A document lifecycle permissions, and proposes a Resource-owned publication path that bypasses BookProcess/Book readiness while preserving the existing Book path for non-Resource documents.
+
+The design explicitly excludes an outbox, event bus, reconciliation worker, new durable retry subsystem, host integration, and Book redesign. Resource run publication and ResourceRevision insertion are proposed in one existing database transaction, using the same session and existing flush-only repository methods.
+
+## Owner decisions requested
+
+1. ResourceRevision actor provenance: approve an additive created_by_principal_id FK for new revisions while retaining created_by_sub as compatibility provenance, or specify another exact-principal representation.
+2. Queued-work revocation: decide whether already-authorized queued work continues after the initiating principal loses permission, or whether workers revalidate and cancel.
+3. Permission composition: confirm document.upload + learning_resource.update for source attachment; document.process for initial processing; document.reprocess for later processing; learning_resource.publish for ResourceRevision publication, and whether publication is automatic or separately authorized.
+
+No code, schema, or test files were changed. No tests were executed. B1 remains design-only until the owner decisions are resolved and the design is approved.
+
+## Time record — B1 Understand/Design/Challenge
+
+| Task | Estimate | Start (UTC) | End (UTC) | Active effort | Elapsed | Waiting/blocked | Rework | Result |
+|---|---:|---|---|---|---:|---:|---:|---|
+| B1-UNDERSTAND-DESIGN-01 — Inspect LP lifecycle source/tests, reconcile Phase A ownership, define and challenge lifecycle contract | 25 min active | 2026-12-04T14:26:08Z | 2026-12-04T14:34:07Z | Not separately measured | 7.98 min | Not separately measured | 0 min observed | Draft prepared; owner decisions pending |
+
+The estimate is retained unchanged. Elapsed is wall-clock; active effort and waiting were not separately measured.
