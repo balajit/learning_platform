@@ -828,6 +828,12 @@ async def test_resource_processing_replay_and_status_recheck_current_permissions
             MemberRoleAssignmentRow, upload_api["assignment_id"]
         )
         assert assignment is not None
+        process = await session.get(DocumentProcessRow, accepted.json()["process_id"])
+        assert process is not None
+        run = await session.get(DocumentProcessingRunRow, process.processing_run_id)
+        assert run is not None
+        process.status = "failed"
+        run.status = "failed"
         assignment.status = "revoked"
         await session.commit()
 
@@ -838,8 +844,13 @@ async def test_resource_processing_replay_and_status_recheck_current_permissions
     status_response = await client.get(
         f"/organizations/{organization_id}/{resource_id}/processing/{accepted.json()['process_id']}"
     )
+    retry_response = await client.post(
+        f"/organizations/{organization_id}/{resource_id}/processing/{accepted.json()['process_id']}/retry",
+        headers={"Idempotency-Key": "processing-retry-after-revocation"},
+    )
     assert replay.status_code == 403
     assert status_response.status_code == 403
+    assert retry_response.status_code == 403
 
 
 @pytest.mark.asyncio
