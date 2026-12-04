@@ -247,6 +247,7 @@ async def test_concurrent_different_keys_have_one_attachment_winner(
             resource_id=resource_id,
             organization_id=organization_id,
             principal_id=principal_id,
+            subject=subject,
             upload_id=upload_id,
             key_digest=key_digest,
             content_digest=content_digest,
