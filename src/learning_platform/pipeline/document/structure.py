@@ -818,7 +818,7 @@ async def _stage_pagewise_run(
     return processing_run_id, snapshot, document, saved_units, process
 
 
-async def attach_book(
+async def _attach_pagewise_document(
     session: object,
     process_id: UUID,
     document_id: UUID,
@@ -826,8 +826,9 @@ async def attach_book(
     abs_path: str,
     *,
     limits=None,
+    resource_owned: bool = False,
 ) -> int:
-    """Assemble + persist the book. Returns 1 on success, 0 otherwise.
+    """Persist canonical pagewise outputs and optionally assemble a Book.
 
     The canonical document row uses the file's absolute path as its
     source, so ``lp_documents.source`` joins back to
@@ -979,7 +980,7 @@ async def attach_book(
 
     (
         processing_run_id,
-        _snapshot,
+        snapshot,
         revision_document,
         run_units,
         process,
@@ -993,6 +994,18 @@ async def attach_book(
         image_path=abs_path,
         image_nodes=node_dicts,
     )
+    if resource_owned:
+        from learning_platform.services.resource_snapshot_publication import (
+            ResourceSnapshotPublicationService,
+        )
+
+        published = await ResourceSnapshotPublicationService(session).publish_for_run(
+            document_id,
+            processing_run_id,
+            snapshot.id,
+        )
+        return 1 if published else 0
+
     await hydrate_figures(
         session,
         document_id,
@@ -1031,3 +1044,45 @@ async def attach_book(
     # Mark units complete-ish: stages already recorded per-page; attach
     # itself is recorded by the caller.
     return 1
+
+
+async def attach_book(
+    session: object,
+    process_id: UUID,
+    document_id: UUID,
+    layouts: list[PageLayout],
+    abs_path: str,
+    *,
+    limits=None,
+) -> int:
+    """Persist canonical outputs and perform the existing Book assembly/readiness flow."""
+    return await _attach_pagewise_document(
+        session,
+        process_id,
+        document_id,
+        layouts,
+        abs_path,
+        limits=limits,
+        resource_owned=False,
+    )
+
+
+async def attach_resource(
+    session: object,
+    process_id: UUID,
+    document_id: UUID,
+    layouts: list[PageLayout],
+    abs_path: str,
+    *,
+    limits=None,
+) -> int:
+    """Persist canonical outputs and publish the exact Resource snapshot without a Book."""
+    return await _attach_pagewise_document(
+        session,
+        process_id,
+        document_id,
+        layouts,
+        abs_path,
+        limits=limits,
+        resource_owned=True,
+    )
