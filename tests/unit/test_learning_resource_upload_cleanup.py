@@ -1,7 +1,9 @@
-"""Upload-directory cleanup behavior for Resource source registration failures."""
+"""Upload-directory cleanup and ambiguous-commit preservation tests."""
 
 from __future__ import annotations
 
+import hashlib
+import os
 from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace
@@ -10,8 +12,9 @@ from uuid import uuid4
 import pytest
 from fastapi import HTTPException
 from sqlalchemy.exc import IntegrityError, OperationalError
-from starlette.datastructures import UploadFile
+from starlette.datastructures import Headers, UploadFile
 
+from learning_platform.api import resource_upload_storage
 from learning_platform.api.routes import learning_resources
 
 
@@ -33,24 +36,46 @@ class _Session:
 
 
 class _ResourceService:
+    resource_id = uuid4()
+    principal_id = uuid4()
+    document_id = uuid4()
+
     def __init__(self, _session) -> None:
         pass
 
     async def require_source_upload(self, **_kwargs):
         return SimpleNamespace(owner_sub="resource-owner")
 
-    async def attach_uploaded_source(self, *, resource_id, **_kwargs):
-        return SimpleNamespace(id=resource_id, document_id=uuid4())
+    async def begin_source_upload(self, **_kwargs):
+        return (
+            SimpleNamespace(
+                id=self.resource_id,
+                owner_sub="resource-owner",
+                organization_id=uuid4(),
+                document_id=None,
+            ),
+            self.principal_id,
+            None,
+        )
+
+    async def complete_source_upload(self, **kwargs):
+        return SimpleNamespace(
+            resource_id=self.resource_id,
+            document_id=self.document_id,
+            upload_id=kwargs["upload_id"],
+            filename=kwargs["filename"],
+        )
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    ("commit_error", "rollback_error", "preserve_upload"),
+    ("commit_error", "rollback_error", "preserve_upload", "expected_status"),
     [
         (
             IntegrityError("INSERT", {}, Exception("constraint rejected")),
             None,
             False,
+            409,
         ),
         (
             OperationalError(
@@ -61,11 +86,13 @@ class _ResourceService:
             ),
             None,
             True,
+            503,
         ),
         (
             IntegrityError("INSERT", {}, Exception("constraint rejected")),
             RuntimeError("rollback outcome unknown"),
             True,
+            None,
         ),
     ],
     ids=(
@@ -75,12 +102,17 @@ class _ResourceService:
     ),
 )
 async def test_upload_bytes_are_cleaned_only_after_confirmed_rollback(
-    monkeypatch, tmp_path, commit_error, rollback_error, preserve_upload
+    monkeypatch,
+    tmp_path,
+    commit_error,
+    rollback_error,
+    preserve_upload,
+    expected_status,
 ):
     upload_root = tmp_path / "uploads"
     session = _Session(commit_error, rollback_error)
-    resource_id = uuid4()
     organization_id = uuid4()
+    resource_id = _ResourceService.resource_id
     principal = SimpleNamespace(
         issuer="https://identity.example.test",
         subject="resource-uploader",
@@ -93,46 +125,68 @@ async def test_upload_bytes_are_cleaned_only_after_confirmed_rollback(
     monkeypatch.setattr(
         learning_resources, "LearningResourceService", _ResourceService
     )
-    monkeypatch.setattr(learning_resources, "get_path_class", lambda: Path)
-    monkeypatch.setattr(
-        learning_resources, "write_upload_owner_sub", lambda *_args: None
-    )
 
-    def copy_file(source, destination):
-        Path(destination).write_bytes(source.read())
-        source.seek(0)
-
-    monkeypatch.setattr(learning_resources, "copy_upload_file", copy_file)
-    monkeypatch.setattr(
-        learning_resources,
-        "resolve_uploaded_source",
-        lambda directory, _upload_id: str(Path(directory) / "source.pdf"),
-    )
-
-    upload = UploadFile(
-        filename="source.pdf",
-        file=BytesIO(b"%PDF-1.7 test"),
-        size=len(b"%PDF-1.7 test"),
-    )
-
-    if rollback_error is None:
-        expected_error = HTTPException
-    else:
-        expected_error = RuntimeError
-    with pytest.raises(expected_error):
-        await learning_resources.upload_learning_resource_source(
-            organization_id=organization_id,
-            resource_id=resource_id,
-            file=upload,
-            session=session,
-            principal=principal,
-            settings=settings,
+    def stage(source, *, upload_root, filename, owner_sub, max_bytes):
+        staging_dir = upload_root / ".staging"
+        staging_dir.mkdir(parents=True, exist_ok=True)
+        payload = source.read()
+        assert len(payload) <= max_bytes
+        (staging_dir / filename).write_bytes(payload)
+        return resource_upload_storage.StagedResourceUpload(
+            staging_dir=staging_dir,
+            filename=filename,
+            byte_count=len(payload),
+            content_sha256=hashlib.sha256(payload).hexdigest(),
         )
 
+    def promote(staging_dir, *, upload_root, upload_id):
+        final_dir = upload_root / str(upload_id)
+        os.replace(staging_dir, final_dir)
+        return final_dir
+
+    monkeypatch.setattr(learning_resources, "stage_resource_pdf", stage)
+    monkeypatch.setattr(learning_resources, "promote_resource_upload", promote)
+
+    payload = b"%PDF-1.7 test"
+    upload = UploadFile(
+        filename="source.pdf",
+        file=BytesIO(payload),
+        size=len(payload),
+        headers=Headers({"content-type": "application/pdf"}),
+    )
+
+    if rollback_error is not None:
+        with pytest.raises(RuntimeError, match="rollback outcome unknown"):
+            await learning_resources.upload_learning_resource_source(
+                organization_id=organization_id,
+                resource_id=resource_id,
+                file=upload,
+                idempotency_key="cleanup-test-key",
+                session=session,
+                principal=principal,
+                settings=settings,
+            )
+    else:
+        with pytest.raises(HTTPException) as caught:
+            await learning_resources.upload_learning_resource_source(
+                organization_id=organization_id,
+                resource_id=resource_id,
+                file=upload,
+                idempotency_key="cleanup-test-key",
+                session=session,
+                principal=principal,
+                settings=settings,
+            )
+        assert caught.value.status_code == expected_status
+
     assert session.rollback_calls == 1
-    upload_dirs = list(upload_root.iterdir()) if upload_root.exists() else []
+    upload_dirs = (
+        [path for path in upload_root.iterdir() if path.is_dir()]
+        if upload_root.exists()
+        else []
+    )
     if preserve_upload:
         assert len(upload_dirs) == 1
-        assert (upload_dirs[0] / "source.pdf").read_bytes() == b"%PDF-1.7 test"
+        assert (upload_dirs[0] / "source.pdf").read_bytes() == payload
     else:
         assert upload_dirs == []
