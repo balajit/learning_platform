@@ -13,6 +13,7 @@ import hashlib
 import logging
 import os
 import tempfile
+from pathlib import Path
 from collections import Counter
 from uuid import UUID
 
