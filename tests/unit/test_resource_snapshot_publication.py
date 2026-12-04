@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from learning_platform.infrastructure.persistence.models import Base
 from learning_platform.infrastructure.persistence.models.document import CanonicalDocumentRow
+from learning_platform.infrastructure.persistence.models.document_process import DocumentProcessRow
 from learning_platform.infrastructure.persistence.models.learning_resource import ResourceRevisionRow
 from learning_platform.infrastructure.persistence.models.organization import OrganizationRow
 from learning_platform.infrastructure.persistence.models.processing_run import (
@@ -179,6 +180,46 @@ async def test_resource_publication_is_atomic_idempotent_and_records_actor(
         assert revisions[0].canonical_source_snapshot_id == snapshot.id
         assert run.status == "published"
         assert plan.is_current is True
+
+
+@pytest.mark.asyncio
+async def test_pending_resource_queue_row_reconciles_after_publication(session_factory):
+    from learning_platform.poller import FilePoller
+
+    document_id, organization_id, principal_id = uuid4(), uuid4(), uuid4()
+    async with session_factory() as session:
+        resource, run, snapshot, _ = await _seed_resource_candidate(
+            session,
+            document_id=document_id,
+            organization_id=organization_id,
+            principal_id=principal_id,
+            run_sequence=1,
+        )
+        process_id = uuid4()
+        run.provenance_json["document_process_id"] = str(process_id)
+        process = DocumentProcessRow(
+            id=process_id,
+            document_id=document_id,
+            source=f"synthetic://resource/{document_id}",
+            abs_path=f"synthetic://resource/{document_id}",
+            status="pending",
+            processing_run_id=run.id,
+        )
+        session.add(process)
+        await session.flush()
+        assert await ResourceSnapshotPublicationService(session).publish_for_run(
+            document_id, run.id, snapshot.id
+        )
+        await session.commit()
+
+    async with session_factory() as session:
+        process = await session.get(DocumentProcessRow, process_id)
+        assert process is not None and process.status == "pending"
+        poller = FilePoller("unused", session_factory, service=object())
+        reconciled = await poller._reconcile_resource_processing_row(session, process)
+        assert reconciled is True
+        await session.commit()
+        assert process.status == "completed"
 
 
 @pytest.mark.asyncio
