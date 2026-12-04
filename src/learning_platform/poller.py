@@ -247,10 +247,15 @@ class FilePoller:
         runs = ProcessingRunRepository(session)
         run = await runs.find_run(run_id)
         if run is None:
-            return None
+            raise ValueError("DocumentProcess references a missing ProcessingRun")
         provenance = run.provenance_json
-        if not isinstance(provenance, dict) or provenance.get("operation_type") != "learning_resource":
+        if not isinstance(provenance, dict):
             return None
+        operation_type = provenance.get("operation_type")
+        if operation_type is None:
+            return None
+        if operation_type != "learning_resource":
+            raise ValueError(f"Unsupported document processing operation: {operation_type}")
         if provenance.get("document_process_id") != str(row.id):
             raise ValueError("Resource run queue correlation does not match its DocumentProcessRow")
 
@@ -465,6 +470,8 @@ class FilePoller:
                 if proc.processing_run_id is not None
                 else None
             )
+            if proc.processing_run_id is not None and run is None:
+                raise ValueError("DocumentProcess references a missing ProcessingRun")
             provenance = (
                 run.provenance_json
                 if run is not None and isinstance(run.provenance_json, dict)
