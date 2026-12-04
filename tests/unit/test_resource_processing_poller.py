@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from datetime import datetime
 from pathlib import Path
 from uuid import uuid4
 
@@ -381,6 +382,8 @@ async def test_restart_recovery_isolates_invalid_resource_row_from_later_rows(
             document_id=legacy_document_id,
         )
         later.status = "processing"
+        invalid.created_at = datetime(2000, 1, 1)
+        later.created_at = datetime(2001, 1, 1)
         invalid_id, later_id = invalid.id, later.id
         await session.commit()
 
@@ -417,6 +420,10 @@ async def test_pending_batch_continues_after_one_row_raises(processing_db, tmp_p
             abs_path=str(legacy_source),
             document_id=legacy_document_id,
         )
+        # find_pending() orders by created_at then id; make the failing row
+        # deterministically first so the test proves later-row isolation.
+        first.created_at = datetime(2000, 1, 1)
+        second.created_at = datetime(2001, 1, 1)
         first_id, second_id = first.id, second.id
         await session.commit()
 
