@@ -12,6 +12,10 @@ from learning_platform.infrastructure.persistence.models import Base
 from learning_platform.infrastructure.persistence.models.document import CanonicalDocumentRow
 from learning_platform.infrastructure.persistence.models.learning_resource import ResourceRevisionRow
 from learning_platform.infrastructure.persistence.models.organization import OrganizationRow
+from learning_platform.infrastructure.persistence.models.processing_run import (
+    CanonicalSourceSnapshotRow,
+    DocumentProcessingRunArtifactRow,
+)
 from learning_platform.infrastructure.persistence.models.principal import PrincipalRow
 from learning_platform.infrastructure.persistence.models.sequence import StudyPlanRow
 from learning_platform.infrastructure.persistence.repositories.learning_resource import (
@@ -230,20 +234,57 @@ async def test_resource_cas_loser_creates_no_revision(session_factory):
 
 
 @pytest.mark.asyncio
-async def test_revision_failure_rolls_back_run_publication_and_pointer(
+async def test_revision_failure_rolls_back_snapshot_artifact_and_publication(
     session_factory, monkeypatch
 ):
     document_id, organization_id, principal_id = uuid4(), uuid4(), uuid4()
+    owner_sub = "resource-owner"
+    provenance = {
+        "operation_type": "learning_resource",
+        "resource_operation": "initial_process",
+        "resource_id": None,
+        "organization_id": str(organization_id),
+        "initiating_principal_id": str(principal_id),
+        "initiating_issuer": "https://identity.example.test",
+        "initiating_subject": "resource-actor",
+    }
     async with session_factory() as session:
-        resource, run, snapshot, _ = await _seed_resource_candidate(
-            session,
-            document_id=document_id,
-            organization_id=organization_id,
-            principal_id=principal_id,
-            run_sequence=1,
+        session.add_all(
+            [
+                OrganizationRow(
+                    id=organization_id,
+                    slug=f"resource-rollback-{organization_id.hex[:8]}",
+                    name="Resource rollback",
+                    status="active",
+                ),
+                PrincipalRow(id=principal_id, status="active"),
+                CanonicalDocumentRow(
+                    id=document_id,
+                    source="synthetic://resource-rollback",
+                    title="Resource rollback",
+                    owner_sub=owner_sub,
+                    metadata_json={},
+                    nodes_json=[],
+                ),
+            ]
         )
-        run_id, snapshot_id = run.id, snapshot.id
-        resource_id = resource.id
+        await session.flush()
+        resources = LearningResourceRepository(session)
+        resource = await resources.create(
+            owner_sub=owner_sub,
+            title="Rollback Resource",
+            organization_id=organization_id,
+            created_by_principal_id=principal_id,
+        )
+        await resources.attach_document_for_organization(
+            resource.id, organization_id, document_id
+        )
+        provenance["resource_id"] = str(resource.id)
+        run = await ProcessingRunRepository(session).create_run(
+            document_id, provenance_json=provenance
+        )
+        await ProcessingRunRepository(session).transition_run(run.id, "running")
+        run_id, resource_id = run.id, resource.id
         await session.commit()
 
     async def fail_revision(*_args, **_kwargs):
@@ -253,18 +294,80 @@ async def test_revision_failure_rolls_back_run_publication_and_pointer(
         LearningResourceRepository, "create_revision_for_snapshot", fail_revision
     )
     async with session_factory() as session:
+        plan = StudyPlanRow(
+            id=uuid4(),
+            document_id=document_id,
+            title="Rollback StudyPlan",
+            is_current=False,
+        )
+        session.add(plan)
+        await session.flush()
+        run = await ProcessingRunRepository(session).find_run(run_id)
+        assert run is not None
+        snapshot = await ProcessingRunRepository(session).create_source_snapshot(
+            run_id,
+            source="synthetic://resource-rollback",
+            title="Resource rollback",
+            source_digest="d" * 64,
+            metadata_json={},
+            nodes_json=[],
+        )
+        await ProcessingRunRepository(session).select_artifact(
+            run_id, snapshot.id, study_plan_version_id=plan.id
+        )
+        run.detail_json = {
+            "pipeline_complete": True,
+            "pipeline_stage_outcome": {
+                "status": "complete",
+                "units_completed": True,
+                "required_artifacts": [
+                    "source_snapshot",
+                    "learning_units",
+                    "annotations",
+                    "concepts",
+                    "knowledge_graph",
+                    "study_plan",
+                ],
+                "artifact_outputs_persisted": [
+                    "source_snapshot",
+                    "learning_units",
+                    "annotations",
+                    "concepts",
+                    "knowledge_graph",
+                    "study_plan",
+                ],
+            },
+        }
+        await session.flush()
         with pytest.raises(RuntimeError, match="injected"):
             await ResourceSnapshotPublicationService(session).publish_for_run(
-                document_id, run_id, snapshot_id
+                document_id, run_id, snapshot.id
             )
         await session.rollback()
 
     async with session_factory() as session:
         run = await ProcessingRunRepository(session).find_run(run_id)
         pointer = await ProcessingRunRepository(session).find_current_pointer(document_id)
+        snapshot = await session.scalar(
+            select(CanonicalSourceSnapshotRow).where(
+                CanonicalSourceSnapshotRow.processing_run_id == run_id
+            )
+        )
+        artifact = await session.scalar(
+            select(DocumentProcessingRunArtifactRow).where(
+                DocumentProcessingRunArtifactRow.processing_run_id == run_id
+            )
+        )
         revision = await LearningResourceRepository(session).find_revision_for_run(
             resource_id, run_id
         )
+        plan = await session.scalar(
+            select(StudyPlanRow).where(StudyPlanRow.document_id == document_id)
+        )
         assert run is not None and run.status == "running"
         assert pointer is None
+        assert snapshot is None
+        assert artifact is None
         assert revision is None
+        assert plan is None
+
