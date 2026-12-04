@@ -6,9 +6,6 @@ import logging
 
 from fastapi import FastAPI
 
-from learning_platform.authentication.protocols import PrincipalResolver
-from learning_platform.authentication.registry import AuthenticationRegistry
-from learning_platform.authentication.service import ConfiguredProviderResolver
 from learning_platform.authentication.providers.oidc import (
     OIDCJWTBearerProvider,
     OIDCProviderConfig,
@@ -17,6 +14,9 @@ from learning_platform.authentication.providers.oidc.interactive import (
     InteractiveOIDCConfig,
     InteractiveOIDCService,
 )
+from learning_platform.authentication.protocols import PrincipalResolver
+from learning_platform.authentication.registry import AuthenticationRegistry
+from learning_platform.authentication.service import ConfiguredProviderResolver
 from learning_platform.authentication.session_resolver import (
     CompositePrincipalResolver,
     SessionPrincipalResolver,
