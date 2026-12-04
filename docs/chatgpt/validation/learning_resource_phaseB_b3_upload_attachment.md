@@ -166,3 +166,27 @@ If the database guard or setup rejects the command, report that as blocked; do n
 ## 10. Validation provenance
 
 **No Ruff, pytest, migration, or PostgreSQL concurrency command has been executed by ChatGPT for this B3 implementation.** This record remains pending until Luna reports exact-checkout results and ChatGPT independently reviews the evidence and source diffs.
+
+
+## 11. ChatGPT source-level review checkpoint (2026-12-04)
+
+Reviewed the current branch source at the implementation commit and confirmed the four documentation commits preceding the storage-durability refinement did not change production source or tests. The current implementation includes a POSIX durability refinement:
+
+- fsync the owner marker and PDF file;
+- fsync the staging directory before promotion;
+- atomically rename the staging directory;
+- fsync the upload root before the caller can commit the database receipt.
+
+A local OS-level primitive check executed in the ChatGPT container confirmed that the current POSIX runtime accepts fsync on a writable file descriptor and on an opened directory descriptor. This was **not** a project test and does not replace running the Resource test suite. Windows has no portable directory-fsync operation through Python's `os` API; file fsync remains enabled there.
+
+### Remaining test-coverage items to adjudicate during validation
+
+The design's §8 validation evidence list is broader than the currently added tests. Static inspection indicates these cases are not yet directly covered by dedicated tests:
+
+- staging directory creation failure and destination-file write failure;
+- cleanup failure behavior;
+- symlink substitution / upload-root containment at the filesystem boundary (filename traversal rejection and atomic promotion failure are covered, but are not equivalent to symlink-race tests);
+- a route-level request whose `UploadFile.size` is false or absent, proving actual copied bytes remain authoritative;
+- promotion failure through the API route, proving no canonical document or receipt is committed.
+
+These are coverage gaps, not confirmed production defects. Luna should report them explicitly; do not claim the broader §8 storage-failure matrix is covered unless tests are added and run. Migration rehearsal and PostgreSQL concurrency qualification also remain pending.
