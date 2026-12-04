@@ -41,7 +41,6 @@ from learning_platform.authentication.dependencies import resolve_current_princi
 from learning_platform.authentication.principal import AuthenticatedPrincipal
 from learning_platform.config import Settings
 from learning_platform.models.learning_resource import ResourceMetadataPatch
-from learning_platform.security import InvalidPathError, sanitize_filename
 from learning_platform.services.learning_resource_processing_service import (
     LearningResourceProcessingService,
 )
