@@ -153,6 +153,14 @@ class OIDCJWTBearerProvider:
         except (jwt.PyJWTError, KeyError, TypeError, ValueError) as exc:
             raise InvalidCredentialsError("Bearer token is invalid") from exc
 
+    async def get_metadata(self) -> dict[str, object]:
+        """Return trusted OIDC metadata after bounded discovery refresh."""
+        async with self._lock:
+            if self._discovery is None or time.monotonic() >= self._cache_expiry:
+                await self._refresh_metadata()
+            assert self._discovery is not None
+            return dict(self._discovery)
+
     async def validate_interactive_id_token(
         self, token: str, expected_nonce: str
     ) -> dict[str, object]:
