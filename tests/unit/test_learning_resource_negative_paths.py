@@ -313,7 +313,9 @@ async def test_record_published_snapshot_success_and_idempotent(tmp_path):
     async with factory() as session:
         service = LearningResourceService(session)
         document_id, run_id, snapshot_id = await _seed_published_graph(session)
-        resource = await _create_resource(session, LearningResourceRepository(session), owner_sub="owner1", title="Physics")
+        resource = await _create_resource(
+            session, LearningResourceRepository(session), owner_sub="owner1", title="Physics"
+        )
         await service.attach_document(resource.id, "owner1", document_id)
         first = await service.record_published_snapshot(
             resource.id, document_id, run_id, snapshot_id, "owner1"
@@ -334,7 +336,9 @@ async def test_record_published_snapshot_mismatch_rejected(tmp_path):
     async with factory() as session:
         service = LearningResourceService(session)
         document_id, run_id, _snapshot_id = await _seed_published_graph(session)
-        resource = await _create_resource(session, LearningResourceRepository(session), owner_sub="owner1", title="Physics")
+        resource = await _create_resource(
+            session, LearningResourceRepository(session), owner_sub="owner1", title="Physics"
+        )
         await service.attach_document(resource.id, "owner1", document_id)
         with pytest.raises(ValueError, match="does not select"):
             await service.record_published_snapshot(
