@@ -169,4 +169,5 @@ async def test_accepted_resource_job_survives_later_permission_revocation(
         assert run.provenance_json["organization_id"] == str(organization_id)
         assert run.provenance_json["initiating_principal_id"] == str(principal_id)
         assert run.provenance_json["initiating_subject"] == subject
+        assert run.provenance_json["document_process_id"] == str(process.id)
         assert process.status == "pending"
