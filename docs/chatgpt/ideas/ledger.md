@@ -761,3 +761,14 @@ A1–A3 source increments are present on `feat/learning_resource_design`, throug
 The A1–A3 static review is `docs/chatgpt/reviews/learning_platform_phaseA_a1_a3_persistence_review_20261204.md`. Open findings: role revocation currently deletes assignment evidence; organization status actor provenance is not persisted; transactional last-administrator protection is not yet designed/implemented; Organization Administrator's all-15-permission mapping needs separate confirmation; and runtime test/PostgreSQL migration evidence is absent.
 
 A4 request-level authorization and A5–A8 Course/Resource scope, association integrity, legacy document fail-closed corrections, and integrated acceptance remain unimplemented. No tests or migrations are claimed as executed by ChatGPT. Continue with small commits; no merge/deployment or Phase B work.
+
+
+## 2026-12-04 — A3 review delta: role revocation and organization actor provenance
+
+Follow-up static inspection on `feat/learning_resource_design` at `d4a12810d7c07b637c764dc074b3a502c62d0c9d` confirms:
+- Role assignment revocation now preserves the assignment row, revoker principal, and timestamp; reassignment reactivates the same row. `lp025`.
+- Organization status transitions now persist the updating principal. `lp026`.
+
+The remaining A3 security design gate is last-administrator protection. Canonical Section 12 specifies an organization-row lock, transactional after-mutation invariant (`organization.manage_members` retained by at least one active member), and a trusted-only first-admin bootstrap path. This needs owner approval before implementation. The all-15 Organization Administrator permission mapping also needs separate confirmation; Instructor's 12-permission mapping is approved.
+
+Review delta: `docs/chatgpt/reviews/learning_platform_phaseA_a1_a3_review_delta_20261204.md`. Runtime tests and PostgreSQL migrations remain unexecuted.

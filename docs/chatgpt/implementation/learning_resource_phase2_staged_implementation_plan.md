@@ -538,3 +538,20 @@ Resource-parented upload/source persistence, CanonicalDocument child linkage, in
 **Validation status:** No tests or migrations were executed by ChatGPT. Source and migration files were inspected through GitHub. GitHub Actions had no run evidence for this branch when checked. Do not report A1–A3 as runtime-verified or Phase A as certified.
 
 **Next bounded increment:** remediate A3-R1/A3-R2, settle A3-R4, and design/implement the transactional last-administrator invariant before moving to A4 request integration.
+
+
+## A3 persistence review delta — revocation and actor provenance (2026-12-04)
+
+Static follow-up review against source HEAD `d4a12810d7c07b637c764dc074b3a502c62d0c9d` found the following corrections committed:
+
+- **A3-R1 resolved in source:** role assignment revocation is now a persisted `active` → `revoked` transition with revoking principal and timestamp; reactivation reuses the row, and effective-permission queries filter to active assignments. Migration `lp025`.
+- **A3-R2 resolved in source:** organization status transitions persist `updated_by_principal_id`. Migration `lp026`.
+
+These are static-review dispositions only. The new migration and tests have not been executed.
+
+Still open:
+- **A3-R3:** transactional last-administrator protection and trusted first-administrator bootstrap. The proposed invariant and transaction boundary are now specified in Section 12 of the canonical design; owner approval is required before implementation.
+- **A3-R4:** confirm whether Organization Administrator should receive all 15 catalog permissions. Instructor's 12-permission mapping is approved.
+- **A3-R5:** execute tests and PostgreSQL migration rehearsal.
+
+Do not begin A4 request-level authorization or expose administrative APIs until A3-R3 is implemented and the permission-matrix decision is settled.

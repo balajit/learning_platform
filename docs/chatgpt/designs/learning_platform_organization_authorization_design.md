@@ -224,3 +224,29 @@ The current migration seeds Organization Administrator with all 15 catalog permi
 Each new organization receives the platform-defined `Admins` and `Instructors` groups, mapped respectively to Organization Administrator and Instructor. Group creation does not add any principal to either group. First-administrator assignment must be performed by a trusted bootstrap path, not self-service.
 
 The permission catalog includes `document.reprocess`, but Phase A does not implement upload, processing, reprocessing, or publication lifecycle operations; those remain Phase B.
+
+
+## 12. Administrative transition safety and first-administrator bootstrap
+
+All operations that can remove or reduce organization-administration capability must execute in one database transaction while holding a row-level lock on the target `lp_organization` row (`SELECT ... FOR UPDATE`). The lock serializes competing administrative transitions within one organization.
+
+The invariant is: after every committed administrative transition, at least one active principal in an active organization must retain the `organization.manage_members` permission. This capability is derived from active direct-member or active group-role assignments, active group membership, active organization membership, and an active principal. It is not inferred from the creator identity or a role label in the authentication session.
+
+The invariant applies to at least:
+- Suspending or removing an organization membership.
+- Removing a member from a group.
+- Revoking a role from a group.
+- Revoking a direct member role.
+
+The operation must evaluate the invariant after applying the proposed mutation but before commit. If no active administrator remains, reject the mutation and roll back the entire transaction. This must be implemented in a service transaction boundary; repository-level row locking alone is insufficient. PostgreSQL concurrency tests must prove two concurrent demotions cannot both remove the last administrators.
+
+First-administrator bootstrap is a separate trusted provisioning operation:
+1. The organization must exist and be active.
+2. The target external identity must already resolve by exact issuer+subject to an active LP principal.
+3. The organization must have zero active administrators.
+4. In one locked transaction, create or reactivate the target's organization membership and add it to the system `Admins` group, whose Organization Administrator role assignment is platform-provisioned.
+5. The operation is not exposed as a member-facing API and cannot accept an arbitrary caller-supplied principal as proof of authority. It is callable only from a trusted provisioning boundary.
+
+Ordinary membership/group/role management always requires current persisted permission checks. It cannot invoke the bootstrap bypass. A bootstrap retry after an administrator already exists must fail rather than silently transfer or add bootstrap authority.
+
+Acceptance tests must cover last-admin membership suspension/removal, last-admin group removal, last-admin role revocation, preservation when another administrator remains, concurrent attempts, rollback, and trusted bootstrap rejection when an administrator already exists.
