@@ -143,6 +143,7 @@ async def _upload_transaction(
             organization_id=organization_id,
             resource_id=resource_id,
         )
+        assert actor_id == principal_id
         if receipt is not None:
             await session.rollback()
             return ("replay" if receipt.idempotency_key_sha256 == key_digest else "conflict",
