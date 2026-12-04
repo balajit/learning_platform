@@ -334,6 +334,29 @@ async def test_pending_resource_queue_row_reconciles_after_publication(session_f
         assert process.status == "completed"
 
 
+
+@pytest.mark.asyncio
+async def test_failed_resource_queue_row_cannot_publish_complete_run(session_factory):
+    document_id, organization_id, principal_id = uuid4(), uuid4(), uuid4()
+    async with session_factory() as session:
+        resource, run, snapshot, _plan, process, _unit = await _seed_resource_candidate(
+            session,
+            document_id=document_id,
+            organization_id=organization_id,
+            principal_id=principal_id,
+            run_sequence=1,
+        )
+        process.status = "failed"
+        await session.flush()
+        with pytest.raises(ValueError, match="no publishable DocumentProcess"):
+            await ResourceSnapshotPublicationService(session).publish_for_run(
+                document_id, run.id, snapshot.id
+            )
+        assert run.status == "running"
+        assert await LearningResourceRepository(session).find_revision_for_run(
+            resource.id, run.id
+        ) is None
+
 @pytest.mark.asyncio
 async def test_resource_cas_loser_creates_no_revision(session_factory):
     document_id, organization_id, principal_id = uuid4(), uuid4(), uuid4()
