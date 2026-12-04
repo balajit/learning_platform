@@ -210,3 +210,62 @@ async def test_legacy_document_process_remains_on_non_resource_path(processing_d
 
         poller = FilePoller(str(tmp_path), processing_db, service=object())
         assert await poller._reconcile_resource_processing_row(session, process) is None
+
+
+@pytest.mark.asyncio
+async def test_resource_completion_boundary_keeps_automatic_retry_on_same_run(
+    processing_db, tmp_path
+):
+    async with processing_db() as session:
+        process, _resource, _receipt_id = await _create_resource_attempt(session, tmp_path)
+        run = await session.get(DocumentProcessingRunRow, process.processing_run_id)
+        assert run is not None
+        process.status = "processing"
+        run.status = "running"
+        await session.commit()
+        process_id = process.id
+        run_id = run.id
+
+    poller = FilePoller(str(tmp_path), processing_db, service=object())
+    await poller._finish_single(
+        process_id,
+        {
+            "units_total": 1,
+            "units_complete": 0,
+            "units_failed": 1,
+            "attached": 0,
+        },
+    )
+    async with processing_db() as session:
+        process = await session.get(DocumentProcessRow, process_id)
+        run = await session.get(DocumentProcessingRunRow, run_id)
+        assert process is not None and process.status == "pending"
+        assert process.retry_count == 1
+        assert run is not None and run.status == "running"
+
+
+@pytest.mark.asyncio
+async def test_resource_completion_boundary_rejects_missing_resource_run_marker(
+    processing_db, tmp_path
+):
+    async with processing_db() as session:
+        process, _resource, _receipt_id = await _create_resource_attempt(session, tmp_path)
+        run = await session.get(DocumentProcessingRunRow, process.processing_run_id)
+        assert run is not None
+        process.status = "processing"
+        run.status = "running"
+        run.provenance_json = {}
+        await session.commit()
+        process_id = process.id
+
+    poller = FilePoller(str(tmp_path), processing_db, service=object())
+    with pytest.raises(ValueError, match="typed identity has no Resource run provenance"):
+        await poller._finish_single(
+            process_id,
+            {
+                "units_total": 1,
+                "units_complete": 1,
+                "units_failed": 0,
+                "attached": 1,
+            },
+        )
