@@ -137,7 +137,9 @@ async def test_organization_resource_access_is_collaborative_and_scope_isolated(
             memberships = (
                 await session.execute(
                     select(OrganizationMembershipRow).where(
-                        OrganizationMembershipRow.organization_id == organization.id
+                        OrganizationMembershipRow.organization_id.in_(
+                            [organization.id, other_organization.id]
+                        )
                     )
                 )
             ).scalars().all()
@@ -179,8 +181,16 @@ async def test_organization_resource_access_is_collaborative_and_scope_isolated(
                     organization_id=organization.id, resource_id=resource.id,
                 )
 
-            # The creator is not a member of Org B, so the explicit org selector
-            # cannot be used to bypass the current membership check.
+            # A principal who is authorized in Org B still cannot retrieve
+            # a Resource owned by Org A through an alternate organization selector.
+            with pytest.raises(LookupError, match="Learning Resource not found"):
+                await service.get_resource_for_organization(
+                    issuer=issuer, subject_identity="outsider",
+                    organization_id=other_organization.id, resource_id=resource.id,
+                )
+
+            # The creator is not a member of Org B and cannot select it to bypass
+            # the current membership check.
             with pytest.raises(OrganizationPermissionDenied):
                 await service.get_resource_for_organization(
                     issuer=issuer, subject_identity="creator",
