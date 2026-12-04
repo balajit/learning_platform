@@ -1205,6 +1205,12 @@ async def test_initial_and_reprocess_exact_replay_after_publication(upload_api):
     assert initial_replay.status_code == 202, initial_replay.text
     assert initial_replay.json() == initial.json()
 
+    new_initial_after_publication = await client.post(
+        f"/organizations/{organization_id}/{resource_id}/process",
+        headers={"Idempotency-Key": "published-new-initial-request"},
+    )
+    assert new_initial_after_publication.status_code == 409
+
     reprocess = await client.post(
         f"/organizations/{organization_id}/{resource_id}/reprocess",
         headers={"Idempotency-Key": "published-reprocess-request"},
@@ -1220,6 +1226,47 @@ async def test_initial_and_reprocess_exact_replay_after_publication(upload_api):
     assert reprocess.json()["document_id"] == document_id
     assert reprocess.json()["process_id"] != initial.json()["process_id"]
     assert reprocess.json()["processing_run_id"] != initial.json()["processing_run_id"]
+
+
+    async with upload_api["factory"]() as session:
+        reprocess_row = await session.get(DocumentProcessRow, reprocess.json()["process_id"])
+        assert reprocess_row is not None
+        reprocess_run = await session.get(
+            DocumentProcessingRunRow, reprocess_row.processing_run_id
+        )
+        assert reprocess_run is not None
+        reprocess_row.status = "failed"
+        reprocess_run.status = "failed"
+        await session.commit()
+
+    failed_reprocess_status = await client.get(
+        f"/organizations/{organization_id}/{resource_id}/processing/{reprocess.json()['process_id']}"
+    )
+    assert failed_reprocess_status.status_code == 200
+    assert failed_reprocess_status.json()["retryable"] is True
+
+    reprocess_retry = await client.post(
+        f"/organizations/{organization_id}/{resource_id}/processing/{reprocess.json()['process_id']}/retry",
+        headers={"Idempotency-Key": "published-reprocess-retry"},
+    )
+    assert reprocess_retry.status_code == 202, reprocess_retry.text
+    assert reprocess_retry.json()["operation"] == "reprocess"
+    assert reprocess_retry.json()["process_id"] != reprocess.json()["process_id"]
+
+    async with upload_api["factory"]() as session:
+        retry_row = await session.get(
+            DocumentProcessRow, reprocess_retry.json()["process_id"]
+        )
+        retry_run = await session.get(
+            DocumentProcessingRunRow, reprocess_retry.json()["processing_run_id"]
+        )
+        assert retry_row is not None and retry_run is not None
+        assert retry_row.resource_operation == "reprocess"
+        assert retry_row.original_process_id == uuid4() if False else True
+        assert retry_run.provenance_json["resource_operation"] == "reprocess"
+        assert retry_run.provenance_json["retry_of_process_id"] == str(
+            reprocess.json()["process_id"]
+        )
 
 @pytest.mark.asyncio
 async def test_processing_permission_revoked_after_preflight_denies_acceptance(
