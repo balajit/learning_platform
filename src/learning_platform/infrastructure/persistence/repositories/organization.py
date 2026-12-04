@@ -132,6 +132,7 @@ class OrganizationRepository(BaseRepository[OrganizationRow]):
             raise LookupError("organization not found")
         await self._require_active_org_actor(organization_id, updated_by_principal_id)
         previous_status = row.status
+        previous_updated_by = row.updated_by_principal_id
         row.status = normalized_status
         row.updated_by_principal_id = updated_by_principal_id
         await self._session.flush()
@@ -140,6 +141,7 @@ class OrganizationRepository(BaseRepository[OrganizationRow]):
                 await assert_active_administrator_remains(self._session, organization_id)
             except LastAdministratorError:
                 row.status = previous_status
+                row.updated_by_principal_id = previous_updated_by
                 await self._session.flush()
                 raise
         return row
