@@ -108,6 +108,10 @@ class GroupAuthorizationRepository:
         self, organization_id: UUID, group_id: UUID, membership_id: UUID,
         *, removed_by_principal_id: UUID | None = None,
     ) -> GroupMembershipRow:
+        organization = await self._session.get(OrganizationRow, organization_id)
+        if organization is None or organization.status != "active":
+            raise LookupError("active organization not found")
+        await self._validate_actor(organization_id, removed_by_principal_id)
         result = await self._session.execute(
             select(GroupMembershipRow)
             .where(
@@ -120,7 +124,6 @@ class GroupAuthorizationRepository:
         row = result.scalar_one_or_none()
         if row is None:
             raise LookupError("group membership not found")
-        await self._validate_actor(organization_id, removed_by_principal_id)
         row.status = "removed"
         row.updated_by_principal_id = removed_by_principal_id
         await self._session.flush()

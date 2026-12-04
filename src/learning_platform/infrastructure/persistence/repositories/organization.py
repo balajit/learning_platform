@@ -122,10 +122,7 @@ class OrganizationRepository(BaseRepository[OrganizationRow]):
         row = result.scalar_one_or_none()
         if row is None:
             raise LookupError("organization not found")
-        if updated_by_principal_id is not None:
-            actor = await self._session.get(PrincipalRow, updated_by_principal_id)
-            if actor is None or actor.status != "active":
-                raise LookupError("active organization actor not found")
+        await self._require_active_org_actor(organization_id, updated_by_principal_id)
         row.status = normalized_status
         await self._session.flush()
         return row
@@ -144,10 +141,7 @@ class OrganizationRepository(BaseRepository[OrganizationRow]):
         principal = await self._session.get(PrincipalRow, principal_id)
         if principal is None or principal.status != "active":
             raise LookupError("active LP principal not found")
-        if created_by_principal_id is not None:
-            actor = await self._session.get(PrincipalRow, created_by_principal_id)
-            if actor is None or actor.status != "active":
-                raise LookupError("active membership actor not found")
+        await self._require_active_org_actor(organization_id, created_by_principal_id)
         row = OrganizationMembershipRow(
             id=uuid4(),
             organization_id=organization_id,
@@ -221,3 +215,20 @@ class OrganizationRepository(BaseRepository[OrganizationRow]):
             statement.order_by(OrganizationMembershipRow.created_at, OrganizationMembershipRow.id)
         )
         return list(result.scalars().all())
+
+
+    async def _require_active_org_actor(
+        self, organization_id: UUID, actor_id: UUID | None
+    ) -> None:
+        if actor_id is None:
+            return
+        actor = await self._session.get(PrincipalRow, actor_id)
+        membership = await self._session.execute(
+            select(OrganizationMembershipRow.id).where(
+                OrganizationMembershipRow.organization_id == organization_id,
+                OrganizationMembershipRow.principal_id == actor_id,
+                OrganizationMembershipRow.status == "active",
+            )
+        )
+        if actor is None or actor.status != "active" or membership.scalar_one_or_none() is None:
+            raise LookupError("active organization actor not found")
