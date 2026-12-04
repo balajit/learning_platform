@@ -24,7 +24,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from learning_platform.api.deps import get_session, get_settings_dependency
 from learning_platform.api.resource_upload_storage import (
-    ResourceUploadStorageError,
     ResourceUploadTooLargeError,
     ResourceUploadUnsupportedType,
     ResourceUploadValidationError,
@@ -319,7 +318,7 @@ async def upload_learning_resource_source(
             status_code=503,
             detail="Resource source upload could not be confirmed",
         ) from exc
-    except (ResourceUploadStorageError, OSError) as exc:
+    except OSError as exc:
         try:
             await session.rollback()
         except Exception:
