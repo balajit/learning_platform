@@ -97,6 +97,11 @@ async def _seed_pipeline_evidence(session, resource, run, document_id, *, operat
         request_fingerprint_sha256=request_fingerprint,
     )
     session.add(process)
+    # This fixture intentionally uses scalar FK IDs rather than ORM
+    # relationships. Flush each parent before adding its dependent rows so
+    # SQLite's immediate FK enforcement does not depend on unit-of-work
+    # ordering between unrelated pending objects.
+    await session.flush()
 
     document_unit = DocumentUnitRow(
         id=uuid4(),
@@ -109,6 +114,8 @@ async def _seed_pipeline_evidence(session, resource, run, document_id, *, operat
         status="complete",
     )
     session.add(document_unit)
+    await session.flush()
+
     session.add(
         DocumentPageRow(
             id=uuid4(),
