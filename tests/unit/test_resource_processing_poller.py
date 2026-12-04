@@ -348,3 +348,87 @@ async def test_resource_completion_rejects_published_run_without_exact_revision(
         assert process is not None and process.status == "processing"
         assert run is not None and run.status == "published"
 
+
+
+@pytest.mark.asyncio
+async def test_restart_recovery_isolates_invalid_resource_row_from_later_rows(
+    processing_db, tmp_path
+):
+    async with processing_db() as session:
+        invalid, _resource, _receipt_id = await _create_resource_attempt(session, tmp_path)
+        invalid.status = "processing"
+        invalid_run = await session.get(
+            DocumentProcessingRunRow, invalid.processing_run_id
+        )
+        assert invalid_run is not None
+        invalid_run.provenance_json = {}
+        legacy_source = (tmp_path / "later-legacy.pdf").resolve()
+        legacy_source.write_bytes(b"%PDF-1.7 later legacy")
+        legacy_document_id = document_id_for_path(str(legacy_source))
+        session.add(
+            CanonicalDocumentRow(
+                id=legacy_document_id,
+                source=str(legacy_source),
+                title=legacy_source.name,
+                metadata_json={},
+                nodes_json=[],
+            )
+        )
+        await session.flush()
+        later = await DocumentProcessRepository(session).create_entry(
+            source=legacy_source.name,
+            abs_path=str(legacy_source),
+            document_id=legacy_document_id,
+        )
+        later.status = "processing"
+        invalid_id, later_id = invalid.id, later.id
+        await session.commit()
+
+    poller = FilePoller(str(tmp_path), processing_db, service=object())
+    await poller._recover_processing_rows_after_restart()
+
+    async with processing_db() as session:
+        invalid = await session.get(DocumentProcessRow, invalid_id)
+        later = await session.get(DocumentProcessRow, later_id)
+        assert invalid is not None and invalid.status == "processing"
+        assert later is not None and later.status == "pending"
+        assert poller._processing_recovery_done is True
+
+
+@pytest.mark.asyncio
+async def test_pending_batch_continues_after_one_row_raises(processing_db, tmp_path):
+    async with processing_db() as session:
+        first, _resource, _receipt_id = await _create_resource_attempt(session, tmp_path)
+        legacy_source = (tmp_path / "later-pending.pdf").resolve()
+        legacy_source.write_bytes(b"%PDF-1.7 later pending")
+        legacy_document_id = document_id_for_path(str(legacy_source))
+        session.add(
+            CanonicalDocumentRow(
+                id=legacy_document_id,
+                source=str(legacy_source),
+                title=legacy_source.name,
+                metadata_json={},
+                nodes_json=[],
+            )
+        )
+        await session.flush()
+        second = await DocumentProcessRepository(session).create_entry(
+            source=legacy_source.name,
+            abs_path=str(legacy_source),
+            document_id=legacy_document_id,
+        )
+        first_id, second_id = first.id, second.id
+        await session.commit()
+
+    poller = FilePoller(str(tmp_path), processing_db, service=object())
+    poller._processing_recovery_done = True
+    attempted = []
+
+    async def _try_process(row):
+        attempted.append(row.id)
+        if row.id == first_id:
+            raise ValueError("simulated malformed row")
+
+    poller._try_process = _try_process
+    await poller._process_pending()
+    assert attempted == [first_id, second_id]
