@@ -369,7 +369,7 @@ The next step is not broad implementation. It is to resolve and approve the cros
 
 ## 8. Delivery playbook trial — time record
 
-The playbook is recorded at `docs/chatgpt/process/engineering_delivery_playbook.md`. This first B0 run did not have per-subtask timers running before work began, so active effort cannot be reconstructed reliably. The aggregate wall-clock interval is captured from the conversation's recorded start and closeout timestamps.
+The playbook is recorded at `docs/chatgpt/implementation/engineering_delivery_playbook.md`. This first B0 run did not have per-subtask timers running before work began, so active effort cannot be reconstructed reliably. The aggregate wall-clock interval is captured from the conversation's recorded start and closeout timestamps.
 
 | Work item | Start (local, UTC-05:00) | End (local, UTC-05:00) | Active effort | Elapsed | Measurement |
 |---|---|---|---:|---:|---|
