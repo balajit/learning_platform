@@ -199,3 +199,44 @@ class ResourceProcessingContractValidator:
             raise ValueError("Initial Resource processing operation cannot have a retry root")
 
         return document
+
+    async def validate_terminal_outcome(
+        self,
+        *,
+        resource: LearningResourceRow,
+        run: DocumentProcessingRunRow,
+    ) -> None:
+        """Verify the ResourceRevision projection for terminal run states."""
+        if run.status not in {"published", "superseded", "failed"}:
+            return
+
+        from learning_platform.infrastructure.persistence.models.processing_run import (
+            DocumentProcessingRunArtifactRow,
+        )
+        from learning_platform.infrastructure.persistence.repositories.learning_resource import (
+            LearningResourceRepository,
+        )
+
+        revision = await LearningResourceRepository(self._session).find_revision_for_run(
+            resource.id, run.id
+        )
+        if run.status == "published":
+            artifact = await self._session.scalar(
+                select(DocumentProcessingRunArtifactRow).where(
+                    DocumentProcessingRunArtifactRow.processing_run_id == run.id
+                )
+            )
+            if (
+                revision is None
+                or artifact is None
+                or artifact.canonical_source_snapshot_id is None
+                or revision.canonical_source_snapshot_id
+                != artifact.canonical_source_snapshot_id
+            ):
+                raise ValueError(
+                    "Published Resource run has no exact ResourceRevision"
+                )
+        elif revision is not None:
+            raise ValueError(
+                f"{run.status.capitalize()} Resource run must not have a ResourceRevision"
+            )
