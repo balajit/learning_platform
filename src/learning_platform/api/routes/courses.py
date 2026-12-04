@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from learning_platform.api.deps import get_session
 from learning_platform.authentication.dependencies import resolve_current_principal
 from learning_platform.authentication.principal import AuthenticatedPrincipal
+from learning_platform.infrastructure.persistence.models.course import CourseRow
 from learning_platform.services.course_service import CourseService
 from learning_platform.services.organization_authorization_service import (
     OrganizationPermissionDenied,
@@ -75,7 +76,7 @@ def _raise_course_error(exc: Exception) -> None:
     raise exc
 
 
-def _response(row) -> CourseResponse:
+def _response(row: CourseRow) -> CourseResponse:
     return CourseResponse(
         id=row.id, title=row.title, description=row.description,
         number_of_credits=row.number_of_credits, difficulty=row.difficulty,
@@ -97,7 +98,7 @@ async def create_course(
 ) -> CourseResponse:
     try:
         row = await CourseService(session).create_course(
-            issuer=principal.issuer, subject=principal.subject,
+            issuer=principal.issuer, subject_identity=principal.subject,
             organization_id=organization_id, **payload.model_dump(),
         )
     except (OrganizationPermissionDenied, LookupError, ValueError, SQLAlchemyError) as exc:
@@ -117,7 +118,7 @@ async def list_courses(
 ) -> CoursesListResponse:
     try:
         rows = await CourseService(session).list_courses(
-            issuer=principal.issuer, subject=principal.subject,
+            issuer=principal.issuer, subject_identity=principal.subject,
             organization_id=organization_id,
         )
     except (OrganizationPermissionDenied, LookupError, ValueError, SQLAlchemyError) as exc:
@@ -139,7 +140,7 @@ async def get_course(
 ) -> CourseResponse:
     try:
         row = await CourseService(session).get_course(
-            issuer=principal.issuer, subject=principal.subject,
+            issuer=principal.issuer, subject_identity=principal.subject,
             organization_id=organization_id, course_id=course_id,
         )
     except (OrganizationPermissionDenied, LookupError, ValueError, SQLAlchemyError) as exc:
@@ -166,7 +167,7 @@ async def update_course(
         raise HTTPException(status_code=422, detail="Course fields cannot be set to null")
     try:
         row = await CourseService(session).update_course(
-            issuer=principal.issuer, subject=principal.subject,
+            issuer=principal.issuer, subject_identity=principal.subject,
             organization_id=organization_id, course_id=course_id, changes=changes,
         )
     except (OrganizationPermissionDenied, LookupError, ValueError, SQLAlchemyError) as exc:
