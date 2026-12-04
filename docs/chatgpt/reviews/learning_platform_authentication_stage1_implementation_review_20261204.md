@@ -3,7 +3,7 @@
 **Date:** 2026-12-04  
 **Repository:** `balajit/learning_platform`  
 **Branch:** `feat/learning_resource_design`  
-**Status:** <badge>IMPLEMENTED — NOT CERTIFIED</badge>  
+**Status:** IMPLEMENTED — NOT CERTIFIED  
 **Scope:** LP authentication Stages 1A–1D only. No host repository changes, Learning Resource authorization/persistence changes beyond the authentication session tables, Book integration, or later Phase 2 work.
 
 ## 1. Implementation summary
@@ -79,7 +79,7 @@ Focused tests added/updated:
 - Invalid credentials map to 401; identity authority/store unavailability maps to 503; configuration defects map to 500.
 - Provider selection is fixed by trusted application composition, not request headers, query parameters, or token issuer claims.
 - API access-token validation is distinct from interactive ID-token validation.
-- Interactive state is one-time and replay-resistant; PKCE verifier is encrypted at rest in the browser transaction cookie and is not persisted in plaintext.
+- Interactive state is one-time and replay-resistant; PKCE verifier is carried only inside an encrypted HttpOnly transaction cookie and is not persisted in plaintext in the LP database.
 - Raw session and CSRF tokens are not stored in the LP database.
 - Host-specific authentication/session code is not imported into LP.
 
