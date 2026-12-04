@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from typing import Any
+from uuid import UUID
 from urllib.parse import parse_qs, urlparse
 from uuid import uuid4
 
@@ -59,7 +60,7 @@ class FakeSessionStore:
         csrf_token_hash: str,
         principal: AuthenticatedPrincipal,
         expires_at: datetime,
-    ) -> object:
+    ) -> UUID:
         session_id = uuid4()
         self.sessions[token_hash] = {
             "csrf": csrf_token_hash,
