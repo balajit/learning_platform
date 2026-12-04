@@ -299,3 +299,54 @@ async def test_oidc_provider_rejects_untrusted_jwks_host(
             await provider.get_metadata()
     finally:
         await provider.aclose()
+
+
+@pytest.mark.asyncio
+async def test_oidc_interactive_id_token_validates_nonce_and_client_audience(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    issuer = "https://identity.example.test"
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    jwk = json.loads(jwt.algorithms.RSAAlgorithm.to_jwk(key.public_key()))
+    jwk.update({"kid": "key-1", "use": "sig", "alg": "RS256"})
+    token = jwt.encode(
+        {
+            "iss": issuer,
+            "sub": "person-7",
+            "aud": "learning-platform-web",
+            "exp": int(time.time()) + 600,
+            "nonce": "expected-nonce",
+        },
+        key,
+        algorithm="RS256",
+        headers={"kid": "key-1"},
+    )
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/.well-known/openid-configuration":
+            return httpx.Response(200, json={"issuer": issuer, "jwks_uri": f"{issuer}/keys"})
+        return httpx.Response(200, json={"keys": [jwk]})
+
+    transport = httpx.MockTransport(handler)
+    original = httpx.AsyncClient
+    monkeypatch.setattr(
+        httpx,
+        "AsyncClient",
+        lambda *args, **kwargs: original(*args, transport=transport, **kwargs),
+    )
+    provider = OIDCJWTBearerProvider(
+        OIDCProviderConfig(
+            name="test-oidc",
+            issuer=issuer,
+            audience="learning-platform-api",
+            client_id="learning-platform-web",
+            discovery_url=f"{issuer}/.well-known/openid-configuration",
+        )
+    )
+    try:
+        claims = await provider.validate_interactive_id_token(token, "expected-nonce")
+        assert claims["sub"] == "person-7"
+        with pytest.raises(InvalidCredentialsError):
+            await provider.validate_interactive_id_token(token, "wrong-nonce")
+    finally:
+        await provider.aclose()
