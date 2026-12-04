@@ -478,6 +478,10 @@ class FilePoller:
             if provenance.get("operation_type") == "learning_resource":
                 if run is None:
                     raise ValueError("Resource DocumentProcess has no associated ProcessingRun")
+                if provenance.get("document_process_id") != str(proc.id):
+                    raise ValueError(
+                        "Resource run queue correlation does not match its DocumentProcessRow"
+                    )
                 if run.status == "completed":
                     from sqlalchemy import select
 
