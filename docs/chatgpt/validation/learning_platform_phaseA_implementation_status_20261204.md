@@ -1,0 +1,125 @@
+# Learning Platform Phase A — implementation status
+
+**Date:** 2026-12-04  
+**Repository:** `balajit/learning_platform`  
+**Branch:** `feat/learning_resource_design`  
+**Reviewed HEAD before this status document:** `1de204d54527839b5eaf1716fb7892ea112f4e64`  
+**Status:** Implementation substantially advanced; not yet certified complete.
+
+This status supplements the approved Phase A design and staged implementation plan. It does not supersede their invariants or turn static inspection into test evidence.
+
+## 1. Implementation delivered
+
+### A4 — current-state authorization and request enforcement
+
+- Course and Learning Resource HTTP operations resolve the provider-neutral authenticated principal and pass exact issuer+subject to their application services.
+- Application services resolve the LP principal from persisted external identity and call current effective-permission resolution for the selected organization.
+- Effective permissions require an active principal, active organization, and active organization membership, and union active direct/group role grants. Session role/permission claims are not used by these services.
+- Authorization persistence failures are translated to service-unavailable responses by the Course and Learning Resource routes.
+- Added API regression coverage for authorization-store outage fail-closed behavior.
+
+Relevant implementation: `OrganizationAuthorizationService`, `GroupAuthorizationRepository.effective_permissions`, `CourseService`, `LearningResourceService`, and the organization-scoped route modules.
+
+### A5 — organization-owned Course and Learning Resource
+
+- Added nullable organization scope to Course and Learning Resource persistence. Nullable values preserve unadjudicated legacy rows; organization-scoped repository methods do not return those rows.
+- Course create/list/get/update require `course.create`, `course.view`, or `course.update` and scope all repository operations by organization.
+- Learning Resource create/list/get/metadata update require `learning_resource.create`, `learning_resource.view`, or `learning_resource.update` and scope all repository operations by organization.
+- Creator principal is recorded as provenance. Authorized collaborators are not restricted by the creator's subject.
+- Added a collaboration/isolation test for Learning Resources and Course organization-isolation tests.
+- Successful Course and Learning Resource mutations now commit in the route transaction boundary. The session dependency itself does not auto-commit.
+- Removed unscoped Learning Resource lifecycle wrappers from the application service; the document attachment/revision persistence operations remain internal repository compatibility operations for the deferred lifecycle work.
+
+**Course owner field audit:** The inspected Course, Learning Resource, document, Book, service, repository, and API paths show no application-level read/write use of `CourseRow.owner_id`; it remains in the ORM and legacy migration fixture as historical data. It is not an authorization predicate. The audit is bounded to the inspected application paths and is not a proof that no external consumer depends on the column. Do not remove it until that compatibility question is explicitly closed.
+
+### A6 — Course–Resource association integrity
+
+- Added organization scope and actor-principal provenance to association persistence.
+- Migration `lp028` adds composite foreign keys from the association to both Course and Learning Resource organization keys. Legacy NULL-scoped associations remain unmodified and are excluded from scoped operations.
+- Application service checks:
+  - list: `course.view`;
+  - add: both `learning_resource.attach_to_course` and `course.manage_resources`;
+  - update/remove: `course.manage_resources`.
+- Added Course association list/add/update/remove API operations under the explicit organization/Course path.
+- Association update distinguishes omitted fields from explicit NULL. Nullable `position` and `notes` can be cleared; `source_role` cannot be set to NULL and is validated against the enum.
+- Mutation routes commit explicitly.
+- Added tests for the permission matrix, duplicate association, cross-organization composite-FK rejection, nullable metadata clearing, and mutation transaction commits.
+
+### A7 — legacy document fail-closed corrections
+
+- Missing or malformed upload owner markers, symlinked owner markers, malformed authenticated subjects, missing persisted rows, missing persisted owner evidence, and owner mismatch now deny access.
+- Persisted-document authorization occurs before cache reads in the protected read/enrichment paths. An upload that has not yet produced a persisted row is accepted only through the explicit upload-marker path.
+- Valid existing owner-matched Book/document behavior is retained; no Resource-parented upload or processing path was added.
+
+Relevant tests include `test_document_ownership_authorization.py` and the existing API regression suite.
+
+### A8 — migration and legacy preservation
+
+- `lp027` adds nullable organization scope to Courses and Learning Resources.
+- `lp028` adds nullable organization scope and actor provenance to Course–Resource associations, with same-organization composite foreign keys.
+- The migration-chain assertion now expects the single head `lp028`.
+- The SQLite Alembic rehearsal now seeds a legacy Learning Resource and Course association at `lp026`, then verifies the `lp027/lp028` upgrade leaves both records intact and their new organization/provenance columns NULL.
+
+## 2. Logical commit groups
+
+The implementation was pushed as small commits rather than one aggregate change. Key commits after the earlier A5/A6 baseline include:
+
+- Course/Resource route authorization and transaction boundary: `dba2da42`, `4dacd78a`, `d7d86a7e`.
+- Legacy document ownership hardening: `cf81a639`, `855ad77b`, `92eea5cb`.
+- Organization-scoped association service and API: `21939dc2`, `64d77a52`, `af6f2bcb`, `2fd23c97`.
+- Compatibility fixture updates and nullable association patch tests: `2581c235`, `e54a0da6`, `a53db952`, `29f06cd4`, `bbdfe98c`, `ca374426`, `16111aaa`, `ee569c2a`.
+- Migration legacy Resource/association preservation rehearsal: `436c658d`, `fb36a4f0`, `71ebba23`.
+- Authorized Resource revision read APIs and tests: `59b2e9f2`, `930df607`, `dcb005fd`.
+- Removal of unscoped Resource lifecycle service wrappers: `0b0bb88a`.
+- Course organization isolation and authorization-store outage tests: `2b614589`, `82352bc9`, `1de204d5`.
+
+## 3. Verification status
+
+**Tests executed by ChatGPT for these changes: none.** Changes were authored through the GitHub repository integration; this environment did not execute the project test suite or Ruff.
+
+The following focused suite should be run by Luna against the current branch head:
+
+```bash
+ruff check \
+  src/learning_platform/api/routes/courses.py \
+  src/learning_platform/api/routes/learning_resources.py \
+  src/learning_platform/services/course_service.py \
+  src/learning_platform/services/learning_resource_service.py \
+  src/learning_platform/services/course_learning_resource_service.py \
+  src/learning_platform/infrastructure/persistence/repositories/course_learning_resource.py \
+  tests/unit/test_course_organization_scope.py \
+  tests/unit/test_document_ownership_authorization.py \
+  tests/unit/test_learning_resource_authorized_reads.py \
+  tests/unit/test_learning_resource_negative_paths.py \
+  tests/unit/test_learning_resource_persistence.py \
+  tests/unit/test_lp017_migration_rehearsal.py \
+  tests/unit/test_lp_migration_chain.py \
+  tests/unit/test_organization_scoped_api_transactions.py
+
+pytest -q \
+  tests/unit/test_lp_authorization_catalog.py \
+  tests/unit/test_lp_group_authorization.py \
+  tests/unit/test_lp_organization_membership.py \
+  tests/unit/test_course_organization_scope.py \
+  tests/unit/test_document_ownership_authorization.py \
+  tests/unit/test_learning_resource_authorized_reads.py \
+  tests/unit/test_learning_resource_domain.py \
+  tests/unit/test_learning_resource_negative_paths.py \
+  tests/unit/test_learning_resource_persistence.py \
+  tests/unit/test_lp_migration_chain.py \
+  tests/unit/test_lp017_migration_rehearsal.py \
+  tests/unit/test_organization_scoped_api_transactions.py \
+  tests/unit/test_api.py
+```
+
+The SQLite migration rehearsal is not a substitute for PostgreSQL migration validation. The `lp027/lp028` upgrade, downgrade, and re-upgrade must also be exercised against the supported PostgreSQL version. Report the exact environment, command, commit SHA, and outcomes.
+
+## 4. Remaining gates before Phase A certification
+
+1. **Luna execution:** Ruff and the focused tests above, including the migration rehearsal, must pass against the current HEAD.
+2. **PostgreSQL migration evidence:** Upgrade/downgrade/re-upgrade and legacy-row preservation for `lp027/lp028` remain unverified in PostgreSQL.
+3. **Course owner compatibility decision:** The inspected application paths do not consume `CourseRow.owner_id`, but external/operational compatibility has not been proven absent. Keep the column non-authoritative until the owner approves removal or explicitly retains it as legacy compatibility data.
+4. **Broader integrated acceptance:** Confirm authorization-store outage, current-state revocation, multi-organization isolation, Course/Resource API behavior, association transaction rollback, and legacy Book regressions in the executed test report.
+5. **No Phase B work:** Resource-parented source upload, processing/reprocessing orchestration, publication, and ResourceRevision writes remain out of scope. Revision read APIs are authorization-protected and do not implement publication.
+
+Phase A must not be marked complete until these gates have evidence. No merge, deployment, or production data migration was performed.
