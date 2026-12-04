@@ -153,14 +153,16 @@ class LearningResourceService:
         resource_id: UUID,
     ) -> tuple[LearningResourceRow, UUID, ResourceSourceUploadRow | None]:
         """Re-authorize and lock the Resource before receipt lookup or storage promotion."""
+        resource = await self._resources.lock_for_source_upload(
+            resource_id, organization_id
+        )
+        # Re-authorize after acquiring the lock so a long wait behind another
+        # upload cannot carry forward a permission check made before the wait.
         principal_id = await self._authorization.require_permissions(
             issuer=issuer,
             subject=subject_identity,
             organization_id=organization_id,
             permissions={"document.upload", "learning_resource.update"},
-        )
-        resource = await self._resources.lock_for_source_upload(
-            resource_id, organization_id
         )
         receipt = await self._resources.find_source_upload_receipt(resource_id)
         if receipt is not None and (
