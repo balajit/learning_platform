@@ -561,8 +561,8 @@ class FilePoller:
                 from learning_platform.infrastructure.persistence.repositories.learning_resource import (
                     LearningResourceRepository,
                 )
-                from learning_platform.services.learning_resource_processing_service import (
-                    LearningResourceProcessingService,
+                from learning_platform.services.resource_processing_contract import (
+                    ResourceProcessingContractValidator,
                 )
 
                 resource = await LearningResourceRepository(session).find_by_id_for_organization(
