@@ -467,7 +467,7 @@ B0 has established the LP-only baseline, current branch certification is accepte
 
 | Work item | Estimate (active) | Start (UTC) | End (UTC) | Active effort | Elapsed | Waiting/blocked | Rework | Result |
 |---|---:|---|---|---|---:|---:|---:|---|
-| B0-CLOSE-01 — Reconcile owner database clarification, inspect LP test fixtures, and update B0 dispositions | 10 min | 2026-12-04T14:24:27Z | 2026-12-04T14:26:08.508Z | Not separately measured | Calculated from timestamps | 0 min observed | 0 min observed | Completed |
+| B0-CLOSE-01 — Reconcile owner database clarification, inspect LP test fixtures, and update B0 dispositions | 10 min | 2026-12-04T14:24:27Z | 2026-12-04T14:26:08.508Z | Not separately measured | 1.69 min | 0 min observed | 0 min observed | Completed |
 
 Elapsed is wall-clock from the user's instruction to completion of the B0 documentation update. Active effort is not separately measured; the estimate is retained unchanged.
 
