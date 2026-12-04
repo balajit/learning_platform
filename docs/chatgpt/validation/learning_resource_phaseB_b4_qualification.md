@@ -46,7 +46,7 @@
   - a KnowledgeGraph exists for the exact run;
   - the selected StudyPlan, source snapshot, and run artifact tuple belong to the exact document/run;
   - the snapshot has a persisted source archive identifier;
-  - receipt-backed snapshot digest equals the immutable upload receipt digest.
+  - receipt-backed snapshot `metadata_json.extraction.source_sha256` equals the immutable upload receipt digest (the snapshot's separate `source_digest` remains the canonical payload digest).
 - The existing caller-owned transaction still owns publication CAS, ResourceRevision insertion, and rollback.
 
 ### Migration and PostgreSQL concurrency
@@ -62,7 +62,6 @@
 - `src/learning_platform/api/routes/learning_resources.py`
 - `src/learning_platform/poller.py`
 - `src/learning_platform/services/resource_snapshot_publication.py`
-- `src/learning_platform/services/resource_processing_contract.py`
 - `alembic.lp/versions/lp032_resource_processing_identity.py`
 
 ## Changed/added test files
