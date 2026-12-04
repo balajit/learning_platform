@@ -54,6 +54,7 @@ from learning_platform.infrastructure.persistence.repositories.learning_resource
 from learning_platform.services.document_persister import DocumentPersister
 from learning_platform.services.learning_resource_service import LearningResourceService
 from learning_platform.services.organization_authorization_service import (
+    OrganizationAuthorizationService,
     OrganizationPermissionDenied,
 )
 
@@ -1190,4 +1191,113 @@ async def test_initial_and_reprocess_exact_replay_after_publication(upload_api):
     assert reprocess.json()["document_id"] == document_id
     assert reprocess.json()["process_id"] != initial.json()["process_id"]
     assert reprocess.json()["processing_run_id"] != initial.json()["processing_run_id"]
+
+@pytest.mark.asyncio
+async def test_processing_permission_revoked_after_preflight_denies_acceptance(
+    upload_api, monkeypatch
+):
+    client = upload_api["client"]
+    organization_id = upload_api["organization_id"]
+    resource_id = upload_api["resource_id"]
+    uploaded = await _upload(
+        client,
+        organization_id,
+        resource_id,
+        key="processing-lock-revocation-source",
+        content=b"%PDF-1.7\\nprocessing lock revocation",
+    )
+    assert uploaded.status_code == 201, uploaded.text
+
+    original = OrganizationAuthorizationService.require_permissions
+    calls = {"count": 0}
+
+    async def _revoke_after_preflight(self, *args, **kwargs):
+        calls["count"] += 1
+        principal_id = await original(self, *args, **kwargs)
+        if calls["count"] == 1:
+            assignment = await self._session.get(
+                MemberRoleAssignmentRow, upload_api["assignment_id"]
+            )
+            assert assignment is not None
+            assignment.status = "revoked"
+            await self._session.flush()
+            return principal_id
+        return principal_id
+
+    monkeypatch.setattr(
+        OrganizationAuthorizationService, "require_permissions", _revoke_after_preflight
+    )
+    response = await client.post(
+        f"/organizations/{organization_id}/{resource_id}/process",
+        headers={"Idempotency-Key": "processing-lock-revocation"},
+    )
+    assert response.status_code == 403
+    assert calls["count"] == 2
+
+    async with upload_api["factory"]() as session:
+        assert (await session.scalars(select(DocumentProcessRow))).all() == []
+        assert (await session.scalars(select(DocumentProcessingRunRow))).all() == []
+
+
+@pytest.mark.asyncio
+async def test_retry_permission_revoked_after_preflight_denies_new_attempt(
+    upload_api, monkeypatch
+):
+    client = upload_api["client"]
+    organization_id = upload_api["organization_id"]
+    resource_id = upload_api["resource_id"]
+    uploaded = await _upload(
+        client,
+        organization_id,
+        resource_id,
+        key="retry-lock-revocation-source",
+        content=b"%PDF-1.7\\nretry lock revocation",
+    )
+    assert uploaded.status_code == 201, uploaded.text
+    accepted = await client.post(
+        f"/organizations/{organization_id}/{resource_id}/process",
+        headers={"Idempotency-Key": "retry-lock-revocation-parent"},
+    )
+    assert accepted.status_code == 202, accepted.text
+    process_id = accepted.json()["process_id"]
+
+    async with upload_api["factory"]() as session:
+        process = await session.get(DocumentProcessRow, process_id)
+        assert process is not None
+        run = await session.get(DocumentProcessingRunRow, process.processing_run_id)
+        assert run is not None
+        process.status = "failed"
+        run.status = "failed"
+        await session.commit()
+
+    original = OrganizationAuthorizationService.require_permissions
+    calls = {"count": 0}
+
+    async def _revoke_after_preflight(self, *args, **kwargs):
+        calls["count"] += 1
+        principal_id = await original(self, *args, **kwargs)
+        if calls["count"] == 1:
+            assignment = await self._session.get(
+                MemberRoleAssignmentRow, upload_api["assignment_id"]
+            )
+            assert assignment is not None
+            assignment.status = "revoked"
+            await self._session.flush()
+        return principal_id
+
+    monkeypatch.setattr(
+        OrganizationAuthorizationService, "require_permissions", _revoke_after_preflight
+    )
+    response = await client.post(
+        f"/organizations/{organization_id}/{resource_id}/processing/{process_id}/retry",
+        headers={"Idempotency-Key": "retry-lock-revocation"},
+    )
+    assert response.status_code == 403
+    assert calls["count"] == 2
+
+    async with upload_api["factory"]() as session:
+        processes = (await session.scalars(select(DocumentProcessRow))).all()
+        runs = (await session.scalars(select(DocumentProcessingRunRow))).all()
+        assert len(processes) == 1
+        assert len(runs) == 1
 
