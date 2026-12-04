@@ -744,6 +744,12 @@ async def test_resource_processing_api_replay_status_and_explicit_retry_contract
     assert retry_status.json()["queue_status"] == "pending"
     assert retry_status.json()["run_status"] == "queued"
 
+    parent_status_while_retry_active = await client.get(
+        f"/organizations/{organization_id}/{resource_id}/processing/{process_id}"
+    )
+    assert parent_status_while_retry_active.status_code == 200
+    assert parent_status_while_retry_active.json()["retryable"] is False
+
     async with upload_api["factory"]() as session:
         original = await session.get(DocumentProcessRow, process_id)
         retried = await session.get(DocumentProcessRow, retry.json()["process_id"])
@@ -789,6 +795,12 @@ async def test_resource_processing_api_replay_status_and_explicit_retry_contract
         retry.json()["process_id"],
     }
 
+    first_retry_status_while_second_active = await client.get(
+        f"/organizations/{organization_id}/{resource_id}/processing/{retry.json()['process_id']}"
+    )
+    assert first_retry_status_while_second_active.status_code == 200
+    assert first_retry_status_while_second_active.json()["retryable"] is False
+
     async with upload_api["factory"]() as session:
         root = await session.get(DocumentProcessRow, process_id)
         first_retry = await session.get(DocumentProcessRow, retry.json()["process_id"])
@@ -807,6 +819,23 @@ async def test_resource_processing_api_replay_status_and_explicit_retry_contract
         assert second_run.provenance_json["retry_of_process_id"] == str(first_retry.id)
         assert second_run.provenance_json["document_process_id"] == str(second_retry_row.id)
 
+    async with upload_api["factory"]() as session:
+        second_retry_row = await session.get(
+            DocumentProcessRow, second_retry.json()["process_id"]
+        )
+        second_retry_run = await session.get(
+            DocumentProcessingRunRow, second_retry.json()["processing_run_id"]
+        )
+        assert second_retry_row is not None and second_retry_run is not None
+        second_retry_row.status = "failed"
+        second_retry_run.status = "failed"
+        await session.commit()
+
+    parent_status_after_all_retries_failed = await client.get(
+        f"/organizations/{organization_id}/{resource_id}/processing/{process_id}"
+    )
+    assert parent_status_after_all_retries_failed.status_code == 200
+    assert parent_status_after_all_retries_failed.json()["retryable"] is True
 
 @pytest.mark.asyncio
 async def test_resource_processing_replay_and_status_recheck_current_permissions(upload_api):
