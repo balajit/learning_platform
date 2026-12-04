@@ -185,13 +185,30 @@ async def test_resource_poller_rejects_run_queue_correlation_mismatch(processing
 @pytest.mark.asyncio
 async def test_resource_poller_rejects_receipt_bound_to_another_document(processing_db, tmp_path):
     async with processing_db() as session:
-        process, _resource, receipt_id = await _create_resource_attempt(session, tmp_path)
-        receipt = await session.get(ResourceSourceUploadRow, receipt_id)
-        assert receipt is not None
-        receipt.document_id = uuid4()
+        process, _resource, _receipt_id = await _create_resource_attempt(session, tmp_path)
+
+        # A receipt's composite FK intentionally prevents rebinding its
+        # document_id to an unrelated document on the same Resource. Model
+        # corrupted/mismatched provenance instead: point this run at a real,
+        # independently valid receipt belonging to another Resource/document.
+        other_source_dir = tmp_path / "other-resource"
+        other_source_dir.mkdir()
+        _other_process, _other_resource, other_receipt_id = (
+            await _create_resource_attempt(session, other_source_dir)
+        )
+        run = await session.get(DocumentProcessingRunRow, process.processing_run_id)
+        assert run is not None
+        run.provenance_json = {
+            **run.provenance_json,
+            "source_integrity": {
+                **run.provenance_json["source_integrity"],
+                "receipt_id": str(other_receipt_id),
+            },
+        }
+        await session.flush()
 
         poller = FilePoller(str(tmp_path), processing_db, service=object())
-        with pytest.raises(ValueError, match="receipt does not match"):
+        with pytest.raises(ValueError, match="source receipt does not match"):
             await poller._reconcile_resource_processing_row(session, process)
 
 
