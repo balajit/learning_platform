@@ -229,8 +229,23 @@ class LearningResourceProcessingService:
         if existing is not None:
             if existing.request_fingerprint_sha256 != fingerprint:
                 raise ValueError("Idempotency-Key was already used with a different operation")
-            if existing.document_id != resource.document_id:
+            if existing.document_id != resource.document_id or existing.processing_run_id is None:
                 raise ValueError("Resource idempotency record has a foreign document binding")
+            from learning_platform.infrastructure.persistence.repositories.processing_run import (
+                ProcessingRunRepository,
+            )
+
+            existing_run = await ProcessingRunRepository(self._session).find_run(
+                existing.processing_run_id
+            )
+            if existing_run is None:
+                raise ValueError("Resource idempotency record references a missing run")
+            await self._validate_resource_operation(
+                resource=resource,
+                process=existing,
+                run=existing_run,
+                organization_id=organization_id,
+            )
             return existing
 
         source_path = str(Path(document.source).resolve())
@@ -430,12 +445,31 @@ class LearningResourceProcessingService:
         if existing is not None:
             if existing.request_fingerprint_sha256 != fingerprint:
                 raise ValueError("Idempotency-Key was already used with a different retry")
-            if existing.original_process_id != process_id:
+            if (
+                existing.original_process_id != process_id
+                or existing.processing_run_id is None
+            ):
                 raise ValueError("Resource retry idempotency record has a foreign parent")
+            existing_run = await ProcessingRunRepository(self._session).find_run(
+                existing.processing_run_id
+            )
+            if existing_run is None:
+                raise ValueError("Resource retry idempotency record references a missing run")
+            await self._validate_resource_operation(
+                resource=resource,
+                process=existing,
+                run=existing_run,
+                organization_id=organization_id,
+            )
             return existing
 
         if process.status != "failed" or run.status != "failed":
             raise ValueError("Only a terminal failed Resource operation can be retried")
+        current_revision = await self._resources.get_current_revision(resource_id)
+        if operation == "initial_process" and current_revision is not None:
+            raise ValueError("Resource already has a published revision; retry as reprocess")
+        if operation == "reprocess" and current_revision is None:
+            raise ValueError("Resource has no published revision to reprocess")
         source_path = str(Path(document.source).resolve())
         if not Path(source_path).is_file():
             raise LookupError("Attached source file is unavailable")
