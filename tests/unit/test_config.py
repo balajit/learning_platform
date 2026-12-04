@@ -17,7 +17,6 @@ def _valid_non_test_kwargs() -> dict[str, object]:
         "database_url": "postgresql+asyncpg://lp_user:strongpass@localhost:5433/lp_prod",
         "s3_access_key": "lp-access",
         "s3_secret_key": "lp-secret",
-        "jwt_secret": "lp-prod-jwt-secret",
     }
 
 
@@ -39,21 +38,12 @@ def test_non_test_rejects_placeholder_database_url() -> None:
         Settings(**kwargs)
 
 
-def test_non_test_requires_s3_and_jwt_secrets() -> None:
+def test_non_test_requires_s3_secrets() -> None:
     kwargs = _valid_non_test_kwargs()
     kwargs["s3_access_key"] = ""
     kwargs["s3_secret_key"] = ""
-    kwargs["jwt_secret"] = ""
 
     with pytest.raises(ValidationError, match="S3_ACCESS_KEY"):
-        Settings(**kwargs)
-
-
-def test_non_test_rejects_insecure_jwt_placeholders() -> None:
-    kwargs = _valid_non_test_kwargs()
-    kwargs["jwt_secret"] = "change_me_to_a_long_random_string"
-
-    with pytest.raises(ValidationError, match="JWT_SECRET"):
         Settings(**kwargs)
 
 
@@ -169,7 +159,47 @@ def test_test_environment_allows_insecure_defaults() -> None:
         database_url="postgresql+asyncpg://postgres_user:secure_password_here@localhost:5433/learning_platform_testing",
         s3_access_key="minioadmin",
         s3_secret_key="minioadmin",
-        jwt_secret="",
     )
 
     assert settings.is_test_environment is True
+
+
+def test_non_test_oidc_provider_requires_trusted_configuration() -> None:
+    kwargs = _valid_non_test_kwargs()
+    kwargs["auth_provider"] = "oidc-jwt"
+
+    with pytest.raises(ValidationError, match="OIDC_ISSUER"):
+        Settings(**kwargs)
+
+
+def test_non_test_accepts_configured_oidc_provider() -> None:
+    kwargs = _valid_non_test_kwargs()
+    kwargs.update(
+        {
+            "auth_provider": "oidc-jwt",
+            "oidc_issuer": "https://identity.example.test",
+            "oidc_audience": "https://lp-api.example.test",
+            "oidc_client_id": "lp-web-client",
+            "oidc_discovery_url": "https://identity.example.test/.well-known/openid-configuration",
+        }
+    )
+
+    settings = Settings(**kwargs)
+    assert settings.auth_provider == "oidc-jwt"
+
+
+def test_non_test_interactive_oidc_requires_encrypted_transaction_key() -> None:
+    kwargs = _valid_non_test_kwargs()
+    kwargs.update(
+        {
+            "auth_interactive_enabled": True,
+            "oidc_issuer": "https://identity.example.test",
+            "oidc_audience": "https://lp-api.example.test",
+            "oidc_client_id": "lp-web-client",
+            "oidc_discovery_url": "https://identity.example.test/.well-known/openid-configuration",
+            "oidc_redirect_uri": "https://lp.example.test/auth/callback",
+        }
+    )
+
+    with pytest.raises(ValidationError, match="OIDC_REDIRECT_URI"):
+        Settings(**kwargs)
