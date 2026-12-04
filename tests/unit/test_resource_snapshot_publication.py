@@ -357,6 +357,46 @@ async def test_failed_resource_queue_row_cannot_publish_complete_run(session_fac
             resource.id, run.id
         ) is None
 
+
+@pytest.mark.asyncio
+async def test_completed_resource_run_is_published_during_restart_reconciliation(
+    session_factory,
+):
+    from learning_platform.poller import FilePoller
+
+    document_id, organization_id, principal_id = uuid4(), uuid4(), uuid4()
+    async with session_factory() as session:
+        resource, run, snapshot, _plan, process, _unit = await _seed_resource_candidate(
+            session,
+            document_id=document_id,
+            organization_id=organization_id,
+            principal_id=principal_id,
+            run_sequence=1,
+        )
+        await ProcessingRunRepository(session).transition_run(run.id, "completed")
+        await session.commit()
+        run_id = run.id
+        process_id = process.id
+        resource_id = resource.id
+
+    async with session_factory() as session:
+        process = await session.get(DocumentProcessRow, process_id)
+        assert process is not None and process.status == "pending"
+        poller = FilePoller("unused", session_factory, service=object())
+        reconciled = await poller._reconcile_resource_processing_row(session, process)
+        assert reconciled is True
+        await session.commit()
+
+    async with session_factory() as session:
+        process = await session.get(DocumentProcessRow, process_id)
+        run = await ProcessingRunRepository(session).find_run(run_id)
+        revision = await LearningResourceRepository(session).find_revision_for_run(
+            resource_id, run_id
+        )
+        assert process is not None and process.status == "completed"
+        assert run is not None and run.status == "published"
+        assert revision is not None and revision.canonical_source_snapshot_id == snapshot.id
+
 @pytest.mark.asyncio
 async def test_resource_cas_loser_creates_no_revision(session_factory):
     document_id, organization_id, principal_id = uuid4(), uuid4(), uuid4()
