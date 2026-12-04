@@ -15,7 +15,6 @@ from learning_platform.infrastructure.persistence.engine import create_engine
 from learning_platform.infrastructure.persistence.models import Base
 from learning_platform.infrastructure.persistence.models.document import CanonicalDocumentRow
 from learning_platform.infrastructure.persistence.models.document_process import DocumentProcessRow
-from learning_platform.infrastructure.persistence.models.learning_resource import LearningResourceRow
 from learning_platform.infrastructure.persistence.models.organization import OrganizationRow
 from learning_platform.infrastructure.persistence.models.principal import PrincipalRow
 from learning_platform.infrastructure.persistence.models.processing_run import (
