@@ -24,6 +24,7 @@ class Settings(BaseSettings):
 
     # --- File paths ---
     upload_path: str = "uploads"
+    max_upload_size_bytes: int = Field(default=100 * 1024 * 1024, gt=0)
 
     # --- Parser backend ---
     parser_backend: str = "parser2"
