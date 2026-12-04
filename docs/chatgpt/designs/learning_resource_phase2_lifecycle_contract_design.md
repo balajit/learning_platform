@@ -452,3 +452,29 @@ The existing unit test test_publication_without_book_revision_demotes_prior_book
 - The Resource source upload endpoint enforces a configurable maximum upload size through `MAX_UPLOAD_SIZE_BYTES`; the default is 100 MiB.
 - File bytes are stored under a server-generated upload UUID directory. The canonical document ID is derived from the resolved source path; the upload UUID is storage correlation, not the document identity.
 - If registration fails before a database commit is attempted, the new upload directory is removed best-effort. Once commit is attempted, the directory is preserved if the commit result is ambiguous, avoiding deletion of bytes potentially referenced by a committed CanonicalDocument. This can leave an orphan directory after a failed commit; no cleanup worker is introduced in B2.
+
+
+
+## 16. B2-R1 validation remediation contract (2026-12-04)
+
+B2-R1 is an owner-authorized, bounded remediation of the independent validation findings against B2 HEAD `b795e3c602e592c4f25ea5b326b3ba434ab60b7a`. It does not reopen the approved lifecycle architecture or expand the B2 boundary.
+
+### 16.1 Required corrections
+
+- Repair the Resource acceptance fixture so RoleRow and PermissionRow records are flushed before RolePermissionRow association records are inserted. The test must call the actual `LearningResourceService.attach_uploaded_source` signature; the service does not accept a filename argument.
+- Preserve organization non-disclosure: an organization-scoped lookup for a Resource outside the requested organization returns the generic Resource-not-found contract. The negative test must assert that no attachment mutation occurred.
+- Sort the Resource publication test imports so the changed-file Ruff gate can pass.
+- Keep PostgreSQL concurrency tests isolated to a dedicated disposable database. The pytest fixture may create schema objects and dispose its engine, but must not call broad `Base.metadata.drop_all()` against legacy dependent objects. The external qualification runner owns database creation and unconditional database disposal.
+- Distinguish a deterministic `IntegrityError` from an ambiguous database/connection failure during upload registration. After a successful rollback of an IntegrityError, remove the upload directory best-effort. If commit outcome remains ambiguous, preserve uploaded bytes to avoid deleting a file potentially referenced by a committed CanonicalDocument. If rollback itself fails, preserve bytes.
+
+### 16.2 Required regression evidence
+
+- The authorization-at-acceptance test executes the complete accepted-enqueue, permission-revocation, subsequent-enqueue-denial, and persisted-run-provenance assertions.
+- The upload cleanup test injects a deterministic integrity failure and an ambiguous commit/connection failure, proving cleanup in the first case and preservation in the second.
+- The foreign-organization attachment test verifies the generic not-found contract and unchanged Resource attachment.
+- PostgreSQL concurrency qualification exits with zero test and teardown errors; the external runner drops the disposable database even if pytest fails.
+- Ruff and the focused Resource, Book/document, migration, and PostgreSQL qualification commands are rerun against the exact resulting commit.
+
+### 16.3 Scope guard
+
+B2-R1 adds no outbox, event bus, cleanup worker, reconciliation subsystem, retry infrastructure, Book redesign, host integration, production migration, merge, or deployment. No qualification claim is made until Luna validates the exact remediation commit and reports the executed commands and results.
