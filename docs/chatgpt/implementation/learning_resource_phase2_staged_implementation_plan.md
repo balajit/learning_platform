@@ -1,6 +1,6 @@
 # Learning Resources Phase 2 — Staged Implementation Plan
 
-**Status:** B2 implementation and B2-R1 focused qualification complete at `38b7a37f1fcb1a53b70d3b8b2ea035701af68615`. B3 is the authoritative Phase B pilot's Upload and attachment slice (engineering_delivery_playbook.md §7.2). The B3 design is owner-approved (2026-12-04T12:26-05:00); implementation is committed at `7fb890b17606f9238339fc088088079aa0002a94`; validation/qualification are pending. No merge, deployment, or production migration is authorized.  
+**Status:** B2 implementation and B2-R1 focused qualification complete at `38b7a37f1fcb1a53b70d3b8b2ea035701af68615`. B3 is the authoritative Phase B pilot's Upload and attachment slice (engineering_delivery_playbook.md §7.2). The B3 design is owner-approved (2026-12-04T12:26-05:00); implementation is committed at `5c46c2e29ff0ec53a964ba4b39e5416512fbeff3`; validation/qualification are pending. No merge, deployment, or production migration is authorized.  
 **Date:** 2026-12-04  
 **Target repository:** `balajit/learning_platform`  
 **Target branch:** `feat/learning_resource_design`  
@@ -848,7 +848,7 @@ No merge, deployment, production migration, or host-repository work has occurred
 
 **Owner approval:** Received 2026-12-04T12:26-05:00 for PDF-only uploads, one-to-one durable receipt, Resource-scoped idempotency with current authorization on every replay, and no B3 cleanup worker (documented orphan-storage residual accepted).
 
-**Implementation baseline:** Source state inspected at `d8f7e9647456e9662e4301c3262eea3288f061a9`. B3 implementation and subsequent adversarial refinements are committed at exact HEAD `7fb890b17606f9238339fc088088079aa0002a94` on `feat/learning_resource_design`.
+**Implementation baseline:** Source state inspected at `d8f7e9647456e9662e4301c3262eea3288f061a9`. B3 implementation and subsequent adversarial refinements are committed at exact HEAD `5c46c2e29ff0ec53a964ba4b39e5416512fbeff3` on `feat/learning_resource_design`.
 
 **Implemented boundary:** `lp031` receipt migration (parent `lp030`); receipt ORM/export; Resource-lock and receipt repository methods; preflight + locked re-authorization + receipt-backed service orchestration; PDF-only upload validation, streamed size enforcement and SHA-256, deterministic Resource/key upload ID, private staging and atomic promotion, exact replay and mismatch conflicts, commit ambiguity preservation; no processing enqueue or ResourceRevision creation.
 
@@ -858,4 +858,4 @@ No merge, deployment, production migration, or host-repository work has occurred
 
 **Residual risk accepted:** With no B3 cleanup worker, process interruption can leave private staging directories or uncommitted deterministic final directories. Same-key retry can reuse the final location only after the locked receipt lookup confirms no committed receipt. No bytes are deleted when a committed reference may exist. The byte limit is enforced while copying from Starlette's UploadFile spool; this does not limit request bytes before multipart parsing/spooling, which remains an operational ingress/temp-disk control.
 
-**Status:** IMPLEMENTATION COMMITTED at `7fb890b17606f9238339fc088088079aa0002a94` / VALIDATION PENDING. ChatGPT has not executed Ruff, pytest, migrations, or PostgreSQL concurrency tests. Luna must validate the exact implementation commit and report commands, environment, and results. No merge, deployment, or production migration is authorized.
+**Status:** IMPLEMENTATION COMMITTED at `5c46c2e29ff0ec53a964ba4b39e5416512fbeff3` / VALIDATION PENDING. ChatGPT has not executed Ruff, pytest, migrations, or PostgreSQL concurrency tests. Luna must validate the exact implementation commit and report commands, environment, and results. No merge, deployment, or production migration is authorized.
