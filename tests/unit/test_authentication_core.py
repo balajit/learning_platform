@@ -96,3 +96,16 @@ def test_registry_rejects_unknown_provider() -> None:
 def test_registry_rejects_registration_name_mismatch() -> None:
     with pytest.raises(ValueError, match="does not match"):
         AuthenticationRegistry({"other": FakeProvider(AuthenticatedPrincipal("i", "s"))})
+
+
+@pytest.mark.asyncio
+async def test_custom_callback_provider_returns_normalized_principal() -> None:
+    from learning_platform.authentication.providers.custom import CallbackAuthenticationProvider
+
+    principal = AuthenticatedPrincipal("https://host.example.test", "host-user-3")
+
+    async def authenticate(request: Request) -> AuthenticatedPrincipal:
+        return principal
+
+    provider = CallbackAuthenticationProvider("host", authenticate)
+    assert await provider.authenticate_api(_request()) is principal
