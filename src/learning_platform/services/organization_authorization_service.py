@@ -47,28 +47,30 @@ class OrganizationAuthorizationService:
         self._organizations = OrganizationRepository(session)
         self._identities = PrincipalIdentityRepository(session)
 
-    async def require_permission(
-        self,
-        *,
-        issuer: str,
-        subject: str,
-        organization_id: UUID,
-        permission: str,
+    async def require_permissions(
+        self, *, issuer: str, subject: str, organization_id: UUID,
+        permissions: set[str] | frozenset[str],
     ) -> UUID:
-        """Resolve the canonical principal and require a current LP permission.
-
-        External identity is matched only by exact issuer+subject. Session role
-        and permission claims are deliberately ignored. Missing identity,
-        inactive membership, inactive organization, and missing permission all
-        fail closed with the same domain exception.
-        """
+        """Resolve one principal and check all required current grants."""
+        required = frozenset(permission.strip() for permission in permissions)
+        if not required or any(not permission for permission in required):
+            raise ValueError("at least one non-empty permission is required")
         principal = await self._identities.find_by_identity(issuer=issuer, subject=subject)
         if principal is None or principal.status != "active":
             raise OrganizationPermissionDenied("organization permission denied")
-        permissions = await self._groups.effective_permissions(organization_id, principal.id)
-        if permission not in permissions:
+        effective = await self._groups.effective_permissions(organization_id, principal.id)
+        if not required.issubset(effective):
             raise OrganizationPermissionDenied("organization permission denied")
         return principal.id
+
+    async def require_permission(
+        self, *, issuer: str, subject: str, organization_id: UUID, permission: str,
+    ) -> UUID:
+        """Resolve the canonical principal and require one current LP permission."""
+        return await self.require_permissions(
+            issuer=issuer, subject=subject, organization_id=organization_id,
+            permissions={permission},
+        )
 
     async def remove_group_member(
         self,

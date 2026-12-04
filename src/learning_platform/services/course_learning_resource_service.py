@@ -35,16 +35,10 @@ class CourseLearningResourceService:
         source_role: SourceRole, position: int | None, notes: str | None,
         issuer: str, subject_identity: str,
     ) -> CourseLearningResourceRow:
-        principal_id = await self._authorization.require_permission(
+        principal_id = await self._authorization.require_permissions(
             issuer=issuer, subject=subject_identity, organization_id=organization_id,
-            permission="learning_resource.attach_to_course",
+            permissions={"learning_resource.attach_to_course", "course.manage_resources"},
         )
-        second_principal_id = await self._authorization.require_permission(
-            issuer=issuer, subject=subject_identity, organization_id=organization_id,
-            permission="course.manage_resources",
-        )
-        if principal_id != second_principal_id:
-            raise PermissionError("organization permission denied")
         if await self._courses.find_by_id_for_organization(course_id, organization_id) is None:
             raise LookupError("Course not found")
         resource = await self._resources.find_by_id_for_organization(resource_id, organization_id)

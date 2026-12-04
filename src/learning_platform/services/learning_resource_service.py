@@ -19,30 +19,11 @@ from learning_platform.models.learning_resource import LearningResource, Resourc
 
 
 class LearningResourceService:
-    """Transactional use cases; caller owns commit/rollback.
-
-    Organization-scoped methods resolve exact external identity and enforce
-    current LP permissions. Legacy methods remain internal compatibility paths.
-    """
+    """Organization-scoped use cases; caller owns commit/rollback."""
 
     def __init__(self, session: AsyncSession) -> None:
         self._resources = LearningResourceRepository(session)
         self._authorization = OrganizationAuthorizationService(session)
-
-    async def create_resource(
-        self, *, owner_sub: str, title: str, description: str | None = None,
-        subject: str | None = None, intended_level: str | None = None,
-        tags: list[str] | None = None, owner_notes: str | None = None,
-    ) -> LearningResourceRow:
-        contract = LearningResource(
-            owner_sub=owner_sub, title=title, description=description, subject=subject,
-            intended_level=intended_level, tags=tags or [], owner_notes=owner_notes,
-        )
-        return await self._resources.create(
-            owner_sub=contract.owner_sub, title=contract.title, description=contract.description,
-            subject=contract.subject, intended_level=contract.intended_level,
-            tags=contract.tags, owner_notes=contract.owner_notes,
-        )
 
     async def create_resource_for_organization(
         self, *, issuer: str, subject_identity: str, organization_id: UUID,
@@ -109,11 +90,6 @@ class LearningResourceService:
         return await self._resources.update_metadata_for_organization(
             resource_id, organization_id, patch
         )
-
-    async def update_metadata(
-        self, resource_id: UUID, owner_sub: str, patch: ResourceMetadataPatch,
-    ) -> LearningResourceRow:
-        return await self._resources.update_metadata(resource_id, owner_sub, patch)
 
     async def attach_document(
         self, resource_id: UUID, owner_sub: str, document_id: UUID

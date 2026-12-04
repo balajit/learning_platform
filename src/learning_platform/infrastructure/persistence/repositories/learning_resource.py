@@ -30,9 +30,9 @@ class LearningResourceRepository(BaseRepository[LearningResourceRow]):
     async def create(
         self, *, owner_sub: str, title: str, description: str | None = None,
         subject: str | None = None, intended_level: str | None = None,
+        organization_id: UUID,
+        created_by_principal_id: UUID,
         tags: list[str] | None = None, owner_notes: str | None = None,
-        organization_id: UUID | None = None,
-        created_by_principal_id: UUID | None = None,
     ) -> LearningResourceRow:
         row = LearningResourceRow(
             id=uuid4(), owner_sub=owner_sub, organization_id=organization_id,
@@ -43,14 +43,6 @@ class LearningResourceRepository(BaseRepository[LearningResourceRow]):
         self._session.add(row)
         await self._session.flush()
         return row
-
-    async def find_by_id_for_owner(
-        self, resource_id: UUID, owner_sub: str
-    ) -> LearningResourceRow | None:
-        result = await self._session.execute(select(LearningResourceRow).where(
-            LearningResourceRow.id == resource_id, LearningResourceRow.owner_sub == owner_sub
-        ))
-        return result.scalar_one_or_none()
 
     async def find_by_id_for_organization(
         self, resource_id: UUID, organization_id: UUID
@@ -98,36 +90,6 @@ class LearningResourceRepository(BaseRepository[LearningResourceRow]):
             LearningResourceRow.document_id == document_id
         ))
         return result.scalar_one_or_none()
-
-    async def list_for_owner(
-        self, owner_sub: str, *, subject: str | None = None,
-        search: str | None = None, limit: int = 50, offset: int = 0,
-    ) -> list[LearningResourceRow]:
-        if not 1 <= limit <= 100 or offset < 0:
-            raise ValueError("limit must be 1..100 and offset must be non-negative")
-        statement = select(LearningResourceRow).where(
-            LearningResourceRow.owner_sub == owner_sub
-        )
-        if subject is not None:
-            statement = statement.where(LearningResourceRow.subject == subject)
-        if search:
-            statement = statement.where(LearningResourceRow.title.ilike(f"%{search.strip()}%"))
-        result = await self._session.execute(
-            statement.order_by(LearningResourceRow.updated_at.desc())
-            .limit(limit).offset(offset)
-        )
-        return list(result.scalars().all())
-
-    async def update_metadata(
-        self, resource_id: UUID, owner_sub: str, patch: ResourceMetadataPatch
-    ) -> LearningResourceRow:
-        row = await self.find_by_id_for_owner(resource_id, owner_sub)
-        if row is None:
-            raise LookupError("Learning Resource not found")
-        for key, value in patch.model_dump(exclude_unset=True).items():
-            setattr(row, key, value)
-        await self._session.flush()
-        return row
 
     async def attach_document(
         self, resource_id: UUID, owner_sub: str, document_id: UUID
