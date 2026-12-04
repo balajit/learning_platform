@@ -3,8 +3,8 @@
 Runs the real Alembic chain on a disposable SQLite file: upgrade to the
 parent revision, seed legacy rows, upgrade through the current head, downgrade, and
 re-upgrade — asserting object creation/removal and legacy-row preservation
-at each step. PostgreSQL execution evidence lives in the validation report
-(docs/chatgpt/validation/learning_resource_phase1_validation.md, V10-V12);
+at each step. PostgreSQL lp032 execution evidence is recorded in
+docs/chatgpt/validation/learning_resource_phaseB_b4_qualification.md;
 this test guards operation ordering and downgrade completeness in CI.
 """
 
@@ -300,8 +300,8 @@ def _assert_legacy_resource_association(connection, ids):
 
 
 def test_lp032_upgrade_downgrade_reupgrade_preserves_legacy_queue_rows(tmp_path):
-    database_url = f"sqlite+aiosqlite:///{tmp_path / 'lp029.db'}"
-    sync_url = f"sqlite:///{tmp_path / 'lp029.db'}"
+    database_url = f"sqlite+aiosqlite:///{tmp_path / 'lp032.db'}"
+    sync_url = f"sqlite:///{tmp_path / 'lp032.db'}"
 
     engine = create_engine(sync_url)
     _create_host_stubs(engine)
@@ -342,6 +342,33 @@ def test_lp032_upgrade_downgrade_reupgrade_preserves_legacy_queue_rows(tmp_path)
             "idempotency_key_sha256",
             "request_fingerprint_sha256",
         } <= process_columns
+        process_checks = {
+            constraint["name"]
+            for constraint in inspect(connection).get_check_constraints(
+                "lp_document_process"
+            )
+        }
+        assert {
+            "ck_lp_document_process_resource_fields",
+            "ck_lp_document_process_resource_operation",
+            "ck_lp_document_process_resource_key_digest",
+            "ck_lp_document_process_resource_fingerprint_digest",
+        } <= process_checks
+        process_foreign_keys = {
+            constraint["name"]
+            for constraint in inspect(connection).get_foreign_keys("lp_document_process")
+        }
+        assert {
+            "fk_lp_document_process_resource_organization",
+            "fk_lp_document_process_resource_document",
+        } <= process_foreign_keys
+        process_unique = {
+            constraint["name"]
+            for constraint in inspect(connection).get_unique_constraints(
+                "lp_document_process"
+            )
+        }
+        assert "uq_lp_document_process_resource_idempotency" in process_unique
         process_row = connection.execute(
             text(
                 "SELECT id, document_id, processing_run_id, status, resource_id, "
@@ -428,6 +455,18 @@ def test_lp032_upgrade_downgrade_reupgrade_preserves_legacy_queue_rows(tmp_path)
         assert connection.execute(
             text("SELECT version_num FROM alembic_version_lp")
         ).scalar() == "lp013"
+        if inspect(connection).has_table("lp_document_process"):
+            downgraded_process_columns = {
+                column["name"]
+                for column in inspect(connection).get_columns("lp_document_process")
+            }
+            assert {
+                "resource_id",
+                "organization_id",
+                "resource_operation",
+                "idempotency_key_sha256",
+                "request_fingerprint_sha256",
+            }.isdisjoint(downgraded_process_columns)
 
     _run("upgrade", "head", database_url=database_url)
     with engine.connect() as connection:
