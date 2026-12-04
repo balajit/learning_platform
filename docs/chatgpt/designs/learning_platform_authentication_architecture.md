@@ -142,10 +142,6 @@ The application composition root configures provider instances, issuer/audience 
 - Mounted and standalone deployments use the same principal contract.
 - Missing resolver/provider configuration fails closed for protected routes.
 
-### 4.7 Ownership and persistence identity
-
-LP persistence must not depend on host integer IDs or host user foreign keys. Persist issuer and subject for owner/creator provenance; include issuer in lookup predicates and uniqueness constraints. Assign ownership only from the authenticated principal. User-owned protected resources require non-null ownership. System/service ownership must be explicit, never NULL or a sentinel. Inspect all development databases and fixtures before destructive migrations. Email/display name are not ownership keys.
-
 ## 5. Credential and session semantics
 
 ### 5.1 API bearer tokens
@@ -204,12 +200,12 @@ Email/display name must not be used as a foreign key or ownership key.
 | Condition | HTTP behavior |
 |---|---|
 | Missing credentials on protected route | 401 |
-| Malformed, invalid, or expired token | 401 |
-| Revoked, deleted, or expired host session | 401 |
+| Malformed, invalid, expired, or wrong-audience token | 401 |
+| Revoked, deleted, or expired host/LP session | 401 |
 | Token/session identity mismatch | 401 |
 | Authenticated but operation denied | 403 or deliberate 404 concealment |
-| Resolver not configured | Startup failure or 500 configuration error; never allow |
-| Identity authority temporarily unavailable | 503 where distinguishable |
+| Resolver/provider not configured | Startup failure or 500 configuration error; never allow |
+| Identity authority, discovery/JWKS, or session store unavailable | 503 where distinguishable |
 | Unexpected resolver defect | 500 with sanitized client response |
 
 Never log bearer tokens, cookies, raw JWTs, session IDs, authorization headers, or secrets. Safe diagnostics may include request correlation ID, adapter name/version, issuer identifier, outcome category, and latency. Avoid logging subject unless a documented audit requirement exists.
@@ -218,6 +214,10 @@ Never log bearer tokens, cookies, raw JWTs, session IDs, authorization headers, 
 
 - Resolver absent: protected routes fail closed; startup validation should catch it before serving traffic.
 - Session store unavailable: do not downgrade to JWT-only acceptance; fail unavailable.
+- Issuer/audience confusion: use configured allow-lists; never trust arbitrary token-provided issuers or discovery URLs.
+- Token substitution: do not accept OIDC ID tokens as API access tokens.
+- Interactive CSRF/open redirect/replay: validate state, nonce, PKCE, callback replay, and allow-listed return destinations; enforce CSRF for cookie-authenticated writes.
+- Multi-instance sessions: use durable shared session storage, not process-local state.
 - Role changes: use current trusted role/permission state where the authority supports it.
 - Session revocation race: authentication is evaluated when the resolver confirms the session. Long-running work must re-check or carry an explicit bounded authorization snapshot where revocation during execution matters.
 - Key rotation: support the provider's rotation model and fail closed on unverifiable credentials.
@@ -241,10 +241,15 @@ Never log bearer tokens, cookies, raw JWTs, session IDs, authorization headers, 
 
 ### 10.2 API bearer/OIDC provider tests
 
-- valid token + active session accepted;
+- valid API access token for configured issuer and LP audience accepted;
+- wrong issuer/audience/signature/algorithm/expiry/not-before/token purpose rejected;
+- ID token presented to API endpoint rejected;
+- unconfigured issuer rejected without arbitrary discovery;
+- JWKS rotation and outage behavior fail closed;
+- Entra tenant/issuer and Google issuer/audience validation covered;
 - missing/deleted/expired/revoked session rejected;
 - token subject and session user mismatch rejected;
-- current roles/permissions sourced from host state;
+- current roles/permissions sourced from trusted provider mapping or host session state;
 - host auth authority outage does not fall back to token-only validation;
 - no host ORM imports in LP package;
 - host-to-LP app composition passes the intended resolver.
@@ -270,7 +275,8 @@ Never log bearer tokens, cookies, raw JWTs, session IDs, authorization headers, 
 - missing, malformed, expired, and revoked credentials return defined status;
 - authenticated unauthorized principal is denied separately;
 - public endpoints, if any, are explicitly allow-listed;
-- credentials and session identifiers are absent from logs and error responses;
+- credentials, authorization codes, PKCE verifiers, and session identifiers are absent from logs and error responses;
+- cookie-authenticated state-changing requests without valid CSRF protection are rejected;
 - forged identity/role headers and request-body fields have no effect.
 
 ### 10.5 Acceptance criteria
@@ -279,7 +285,8 @@ Never log bearer tokens, cookies, raw JWTs, session IDs, authorization headers, 
 - [ ] Every protected route uses the configured resolver.
 - [ ] Host adapter preserves active-session revocation semantics.
 - [ ] Principal identity is issuer + subject.
-- [ ] LP has no local password, login, or token-issuance subsystem.
+- [ ] LP does not own external credentials or act as an identity provider.
+- [ ] Interactive login, when enabled, uses external OIDC and an optional LP application session.
 - [ ] Default OIDC adapter supports configured Entra ID and Google without provider-specific domain logic.
 - [ ] Custom provider adapters can be installed through trusted application configuration.
 - [ ] API bearer and interactive login flows converge on the same immutable principal.
