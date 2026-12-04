@@ -319,15 +319,56 @@ async def test_record_published_snapshot_success_and_idempotent(tmp_path):
         repository = LearningResourceRepository(session)
         await repository.attach_document(resource.id, "owner1", document_id)
         first = await repository.create_revision_for_snapshot(
-            resource.id, document_id, run_id, snapshot_id, "owner1"
+            resource.id,
+            document_id,
+            run_id,
+            snapshot_id,
+            "owner1",
+            created_by_principal_id=resource.created_by_principal_id,
         )
         assert first.revision_number == 1
+        assert first.created_by_principal_id == resource.created_by_principal_id
         second = await LearningResourceRepository(session).create_revision_for_snapshot(
-            resource.id, document_id, run_id, snapshot_id, "owner1"
+            resource.id,
+            document_id,
+            run_id,
+            snapshot_id,
+            "owner1",
+            created_by_principal_id=resource.created_by_principal_id,
         )
         assert second.id == first.id
         assert second.revision_number == 1
+        assert second.created_by_principal_id == resource.created_by_principal_id
         await session.commit()
+    await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_revision_principal_provenance_restricts_principal_deletion(tmp_path):
+    engine, factory = await _session_factory(tmp_path)
+    async with factory() as session:
+        repository = LearningResourceRepository(session)
+        document_id, run_id, snapshot_id = await _seed_published_graph(session)
+        resource = await _create_resource(
+            session, repository, owner_sub="owner1", title="Physics"
+        )
+        await repository.attach_document(resource.id, "owner1", document_id)
+        principal_id = resource.created_by_principal_id
+        await repository.create_revision_for_snapshot(
+            resource.id,
+            document_id,
+            run_id,
+            snapshot_id,
+            "owner1",
+            created_by_principal_id=principal_id,
+        )
+        await session.commit()
+        principal = await session.get(PrincipalRow, principal_id)
+        assert principal is not None
+        await session.delete(principal)
+        with pytest.raises(IntegrityError):
+            await session.flush()
+        await session.rollback()
     await engine.dispose()
 
 
