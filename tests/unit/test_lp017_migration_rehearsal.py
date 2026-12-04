@@ -213,7 +213,63 @@ def _assert_legacy_graph(connection, ids):
     ) == [(ids["artifact"].hex, doc_owned.hex, run_hex, snap_hex)]
 
 
-def test_lp028_upgrade_downgrade_preserves_legacy_rows(tmp_path):
+
+
+def _seed_legacy_resource_association(engine, ids):
+    """Seed Phase 1 Resource/association rows before the organization migrations."""
+    from datetime import datetime
+
+    from sqlalchemy.orm import Session
+
+    now = datetime.now().isoformat()
+    resource_id = uuid.uuid4()
+    course_id = ids["courses"][0]
+    document_id = ids["documents"][0]
+    with Session(engine) as session:
+        session.execute(
+            text(
+                "INSERT INTO lp_learning_resource "
+                "(id, owner_sub, document_id, title, description, subject, "
+                "intended_level, tags, owner_notes, created_at, updated_at) "
+                "VALUES (:id, 'legacy-owner', :document_id, 'Legacy Resource', "
+                "NULL, NULL, NULL, '[]', NULL, :now, :now)"
+            ),
+            {"id": resource_id.hex, "document_id": document_id.hex, "now": now},
+        )
+        session.execute(
+            text(
+                "INSERT INTO lp_course_learning_resource "
+                "(course_id, learning_resource_id, source_role, position, notes, "
+                "created_by_sub, created_at, updated_by_sub, updated_at) "
+                "VALUES (:course_id, :resource_id, 'OTHER', NULL, NULL, "
+                "'legacy-owner', :now, NULL, :now)"
+            ),
+            {"course_id": course_id.hex, "resource_id": resource_id.hex, "now": now},
+        )
+        session.commit()
+    return resource_id
+
+
+def _assert_legacy_resource_association(connection, ids):
+    resource_id = ids["resource"].hex
+    course_id = ids["courses"][0].hex
+    assert connection.execute(
+        text(
+            "SELECT owner_sub, organization_id, created_by_principal_id "
+            "FROM lp_learning_resource WHERE id = :id"
+        ),
+        {"id": resource_id},
+    ).one() == ("legacy-owner", None, None)
+    assert connection.execute(
+        text(
+            "SELECT organization_id, created_by_principal_id, updated_by_principal_id "
+            "FROM lp_course_learning_resource "
+            "WHERE course_id = :course_id AND learning_resource_id = :resource_id"
+        ),
+        {"course_id": course_id, "resource_id": resource_id},
+    ).one() == (None, None, None)
+
+\ndef test_lp028_upgrade_downgrade_preserves_legacy_rows(tmp_path):
     database_url = f"sqlite+aiosqlite:///{tmp_path / 'lp028.db'}"
     sync_url = f"sqlite:///{tmp_path / 'lp028.db'}"
 
@@ -221,6 +277,8 @@ def test_lp028_upgrade_downgrade_preserves_legacy_rows(tmp_path):
     _create_host_stubs(engine)
     _run("upgrade", "lp013", database_url=database_url)
     ids = _seed_legacy(engine)
+    _run("upgrade", "lp026", database_url=database_url)
+    ids["resource"] = _seed_legacy_resource_association(engine, ids)
 
     _run("upgrade", "head", database_url=database_url)
     with engine.connect() as connection:
@@ -250,6 +308,7 @@ def test_lp028_upgrade_downgrade_preserves_legacy_rows(tmp_path):
         assert "created_by_principal_id" in {column["name"] for column in inspect(connection).get_columns("lp_group_membership")}
         assert "updated_by_principal_id" in {column["name"] for column in inspect(connection).get_columns("lp_group_membership")}
         _assert_legacy_graph(connection, ids)
+        _assert_legacy_resource_association(connection, ids)
         _assert_seeded_authorization_catalog(connection)
         assert connection.execute(
             text("SELECT count(*) FROM lp_learning_resource")
