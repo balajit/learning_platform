@@ -609,7 +609,7 @@ For B1, retain the LP-only repository boundary. Define the relationships among L
 
 | Task | Estimate | Start (UTC) | End (UTC) | Active effort | Elapsed | Waiting | Rework | Result |
 |---|---:|---|---|---:|---:|---:|---:|---|
-| B0-CLOSE-01 — Resolve database/fixture and publication-boundary dispositions; update B0 artifacts | 10 min | 2026-12-04T14:24:27Z | 2026-12-04T14:26:08.508Z | Not separately measured | Wall-clock; see timestamps | 0 min observed | 0 min observed | Complete |
+| B0-CLOSE-01 — Resolve database/fixture and publication-boundary dispositions; update B0 artifacts | 10 min | 2026-12-04T14:24:27Z | 2026-12-04T14:26:08.508Z | Not separately measured | 1.69 min | 0 min observed | 0 min observed | Complete |
 
 
 ## B1 lifecycle contract — design draft (2026-12-04)
