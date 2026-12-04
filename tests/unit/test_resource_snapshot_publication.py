@@ -19,6 +19,7 @@ from learning_platform.infrastructure.persistence.models.document_units import (
     UnitStageStatusRow,
 )
 from learning_platform.infrastructure.persistence.models.knowledge_graph import (
+    GraphEdgeRow,
     GraphNodeRow,
     KnowledgeGraphRow,
 )
@@ -141,6 +142,7 @@ async def _seed_pipeline_evidence(session, resource, run, document_id, *, operat
     session.add(
         LearningUnitIdentityRow(id=identity_id, document_id=document_id)
     )
+    await session.flush()
     session.add(
         LearningUnitRow(
             id=version_id,
@@ -151,6 +153,7 @@ async def _seed_pipeline_evidence(session, resource, run, document_id, *, operat
             title="Persisted lesson",
         )
     )
+    await session.flush()
     session.add(
         DocumentProcessingRunUnitRow(
             document_id=document_id,
@@ -182,6 +185,9 @@ async def _seed_pipeline_evidence(session, resource, run, document_id, *, operat
         metadata_json={},
     )
     session.add(graph)
+    # GraphNodeRow also has a composite FK to the graph container. Persist the
+    # graph before staging its dependent node for SQLite's immediate checks.
+    await session.flush()
     session.add(
         GraphNodeRow(
             id=uuid4(),
@@ -525,13 +531,19 @@ async def test_incomplete_reprocess_preserves_previous_published_revision(sessio
 async def test_resource_cas_loser_creates_no_revision(session_factory):
     document_id, organization_id, principal_id = uuid4(), uuid4(), uuid4()
     async with session_factory() as session:
-        resource, first, first_snapshot, _plan, _process, _unit = await _seed_resource_candidate(
+        resource, first, first_snapshot, _plan, first_process, _unit = await _seed_resource_candidate(
             session,
             document_id=document_id,
             organization_id=organization_id,
             principal_id=principal_id,
             run_sequence=1,
         )
+        # The active-path uniqueness constraint permits only one pending or
+        # processing queue row for a canonical source. The CAS loser is a
+        # second run created after the first queue row is no longer active.
+        first_process.status = "completed"
+        first.status = "completed"
+        await session.flush()
         second = await ProcessingRunRepository(session).create_run(
             document_id,
             provenance_json={
@@ -681,12 +693,48 @@ async def test_resource_publication_rejects_missing_persisted_evidence(
             )
             stage.status = "degraded"
         elif evidence_gap == "missing_learning_unit":
+            graph_nodes = list(
+                (
+                    await session.scalars(
+                        select(GraphNodeRow).where(
+                            GraphNodeRow.processing_run_id == run.id
+                        )
+                    )
+                ).all()
+            )
+            for graph_node in graph_nodes:
+                await session.delete(graph_node)
+            graph_edges = list(
+                (
+                    await session.scalars(
+                        select(GraphEdgeRow).where(
+                            GraphEdgeRow.processing_run_id == run.id
+                        )
+                    )
+                ).all()
+            )
+            for graph_edge in graph_edges:
+                await session.delete(graph_edge)
+            await session.flush()
             selection = await session.scalar(
                 select(DocumentProcessingRunUnitRow).where(
                     DocumentProcessingRunUnitRow.processing_run_id == run.id
                 )
             )
             await session.delete(selection)
+            await session.flush()
+            learning_units = list(
+                (
+                    await session.scalars(
+                        select(LearningUnitRow).where(
+                            LearningUnitRow.processing_run_id == run.id
+                        )
+                    )
+                ).all()
+            )
+            for learning_unit in learning_units:
+                await session.delete(learning_unit)
+            await session.flush()
         elif evidence_gap in {"missing_graph", "missing_graph_node"}:
             graph_nodes = list(
                 (
@@ -814,6 +862,7 @@ async def test_revision_failure_rolls_back_snapshot_artifact_and_publication(
             select(StudyPlanRow).where(StudyPlanRow.document_id == document_id)
         )
         await session.delete(artifact)
+        await session.flush()
         await session.delete(snapshot)
         lessons = list(
             (

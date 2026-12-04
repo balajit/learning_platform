@@ -45,7 +45,11 @@ class ResourceProcessingContractValidator:
         allowed_run_statuses = {
             "pending": {"queued", "running", "completed", "published", "superseded", "failed"},
             "processing": {"running", "completed", "published", "superseded", "failed"},
-            "completed": {"published", "superseded"},
+            # Publication is invoked after the processing run reaches
+            # ``completed`` and is responsible for advancing it to
+            # ``published``. Recovery may subsequently observe published or
+            # superseded states.
+            "completed": {"completed", "published", "superseded"},
             "failed": {"failed"},
         }
         if run.status not in allowed_run_statuses.get(process.status, set()):
