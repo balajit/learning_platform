@@ -174,9 +174,9 @@ def _assert_legacy_graph(connection, ids):
     ) == [(ids["artifact"].hex, doc_owned.hex, run_hex, snap_hex)]
 
 
-def test_lp019_upgrade_downgrade_preserves_legacy_rows(tmp_path):
+def test_lp020_upgrade_downgrade_preserves_legacy_rows(tmp_path):
     database_url = f"sqlite+aiosqlite:///{tmp_path / 'lp020.db'}"
-    sync_url = f"sqlite:///{tmp_path / 'lp019.db'}"
+    sync_url = f"sqlite:///{tmp_path / 'lp020.db'}"
 
     engine = create_engine(sync_url)
     _create_host_stubs(engine)
@@ -228,6 +228,8 @@ def test_lp019_upgrade_downgrade_preserves_legacy_rows(tmp_path):
         assert inspect(connection).has_table("lp_oidc_login_state")
         assert inspect(connection).has_table("lp_principal")
         assert inspect(connection).has_table("lp_external_identity")
+        assert inspect(connection).has_table("lp_organization")
+        assert inspect(connection).has_table("lp_organization_membership")
         _assert_legacy_graph(connection, ids)
         assert connection.execute(
             text("SELECT version_num FROM alembic_version_lp")

@@ -66,7 +66,7 @@ async def test_membership_suspension_and_removal_are_not_active_access() -> None
             principal = await PrincipalIdentityRepository(session).create_principal()
             organizations = OrganizationRepository(session)
             organization = await organizations.create_organization(slug="north-campus", name="North")
-            membership = await organizations.create_membership(organization.id, principal.id)
+            await organizations.create_membership(organization.id, principal.id)
             await session.commit()
         async with factory() as session:
             organizations = OrganizationRepository(session)
@@ -83,6 +83,10 @@ async def test_membership_suspension_and_removal_are_not_active_access() -> None
             assert await organizations.find_membership(
                 organization.id, principal.id, active_only=True
             ) is None
+            with pytest.raises(LookupError):
+                await organizations.set_membership_status(
+                    organization.id, principal.id, "active"
+                )
     finally:
         await engine.dispose()
 
@@ -150,8 +154,7 @@ async def test_membership_requires_active_organization_and_principal() -> None:
             with pytest.raises(LookupError):
                 await repository.create_membership(organization.id, principal.id)
             disabled_org = await repository.create_organization(slug="inactive-org", name="Y")
-            disabled_org.status = "disabled"
-            await session.flush()
+            await repository.set_organization_status(disabled_org.id, "disabled")
             active_principal = await PrincipalIdentityRepository(session).create_principal()
             with pytest.raises(LookupError):
                 await repository.create_membership(disabled_org.id, active_principal.id)

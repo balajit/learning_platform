@@ -57,6 +57,32 @@ class OrganizationRepository(BaseRepository[OrganizationRow]):
     async def find_organization(self, organization_id: UUID) -> OrganizationRow | None:
         return await self._session.get(OrganizationRow, organization_id)
 
+    async def set_organization_status(
+        self,
+        organization_id: UUID,
+        status: str,
+        *,
+        updated_by_principal_id: UUID | None = None,
+    ) -> OrganizationRow:
+        normalized_status = status.strip().lower()
+        if normalized_status not in {"active", "suspended", "disabled"}:
+            raise ValueError("organization status must be active, suspended, or disabled")
+        result = await self._session.execute(
+            select(OrganizationRow)
+            .where(OrganizationRow.id == organization_id)
+            .with_for_update()
+        )
+        row = result.scalar_one_or_none()
+        if row is None:
+            raise LookupError("organization not found")
+        if updated_by_principal_id is not None:
+            actor = await self._session.get(PrincipalRow, updated_by_principal_id)
+            if actor is None or actor.status != "active":
+                raise LookupError("active organization actor not found")
+        row.status = normalized_status
+        await self._session.flush()
+        return row
+
     async def create_membership(
         self,
         organization_id: UUID,
@@ -109,9 +135,24 @@ class OrganizationRepository(BaseRepository[OrganizationRow]):
         normalized_status = status.strip().lower()
         if normalized_status not in {"active", "suspended", "removed"}:
             raise ValueError("membership status must be active, suspended, or removed")
-        row = await self.find_membership(organization_id, principal_id)
+        result = await self._session.execute(
+            select(OrganizationMembershipRow)
+            .where(
+                OrganizationMembershipRow.organization_id == organization_id,
+                OrganizationMembershipRow.principal_id == principal_id,
+            )
+            .with_for_update()
+        )
+        row = result.scalar_one_or_none()
         if row is None:
             raise LookupError("organization membership not found")
+        if normalized_status == "active":
+            organization = await self._session.get(OrganizationRow, organization_id)
+            principal = await self._session.get(PrincipalRow, principal_id)
+            if organization is None or organization.status != "active":
+                raise LookupError("active organization not found")
+            if principal is None or principal.status != "active":
+                raise LookupError("active LP principal not found")
         if updated_by_principal_id is not None:
             actor = await self._session.get(PrincipalRow, updated_by_principal_id)
             if actor is None or actor.status != "active":
