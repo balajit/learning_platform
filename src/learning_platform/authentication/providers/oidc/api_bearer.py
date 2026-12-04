@@ -143,7 +143,7 @@ class OIDCJWTBearerProvider:
                     if self._config.roles_claim else set()
                 ),
                 permissions=frozenset(
-                    self._string_values(claims.get(self._config.permissions_claim))
+                    self._string_values(claims.get(self._config.permissions_claim), split_string=True)
                     if self._config.permissions_claim else set()
                 ),
                 authentication_method="oidc-bearer",
@@ -222,9 +222,9 @@ class OIDCJWTBearerProvider:
             raise InvalidCredentialsError("OIDC ID token is invalid") from exc
 
     @staticmethod
-    def _string_values(value: object) -> set[str]:
+    def _string_values(value: object, *, split_string: bool = False) -> set[str]:
         if isinstance(value, str):
-            return {value}
+            return set(value.split()) if split_string else {value}
         if isinstance(value, list):
             return {item for item in value if isinstance(item, str)}
         return set()
