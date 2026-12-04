@@ -74,11 +74,12 @@ class OIDCProviderConfig:
         object.__setattr__(self, "audience", audience)
         object.__setattr__(self, "client_id", client_id)
         object.__setattr__(self, "discovery_url", discovery_url)
-        object.__setattr__(
-            self,
-            "trusted_endpoint_hosts",
-            frozenset(host.strip().lower() for host in self.trusted_endpoint_hosts if host.strip()),
-        )
+        trusted_hosts = frozenset(
+            host.strip().lower() for host in self.trusted_endpoint_hosts if host.strip()
+        ) or frozenset({urlparse(issuer).hostname or ""})
+        if urlparse(discovery_url).hostname not in trusted_hosts:
+            raise ValueError("OIDC discovery URL host is not in the trusted endpoint allow-list")
+        object.__setattr__(self, "trusted_endpoint_hosts", trusted_hosts)
         if self.cache_ttl_seconds <= 0 or self.request_timeout_seconds <= 0:
             raise ValueError("OIDC cache TTL and request timeout must be positive")
 
