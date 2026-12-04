@@ -64,6 +64,8 @@ Implement the approved organization ownership and authorization foundation witho
 - A membership deactivation blocks the next request without waiting for session expiry.
 - Group role and direct role permissions union; absence of one does not cancel the other.
 - An inactive membership cannot inherit group permissions.
+- An organization cannot deactivate or remove the last active administrator; an administrator must transfer the role first.
+- Repeated group/member role PUT assignments are idempotent; DELETE operations revoke the selected assignment without crossing organization scope.
 - A group from organization A cannot contain a membership from organization B.
 - A Course in A cannot be associated with a Resource in B.
 - Missing/unknown organization header is denied.

@@ -11,7 +11,10 @@ from learning_platform.authentication.principal import AuthenticatedPrincipal
 from learning_platform.authorization.provisioning import (
     OrganizationAdministrationService, OrganizationProvisioningService,
 )
-from learning_platform.authorization.service import OrganizationAuthorizationService
+from learning_platform.authorization.service import AuthorizationContext, OrganizationAuthorizationService
+from learning_platform.services.course_learning_resource_service import CourseLearningResourceService
+from learning_platform.services.learning_resource_service import LearningResourceService
+from learning_platform.models.learning_resource import SourceRole
 from learning_platform.infrastructure.persistence.models import Base
 from learning_platform.infrastructure.persistence.models.organization import (
     AuthorizationPermissionRow, AuthorizationRoleRow, ExternalIdentityRow,
@@ -59,7 +62,11 @@ async def test_issuer_subject_mapping_prevents_bare_subject_collision(session_fa
             AuthenticatedPrincipal("https://issuer-a", "same-subject"), org.id
         )
         denied = await OrganizationAuthorizationService(session).resolve(
-            AuthenticatedPrincipal("https://issuer-b", "same-subject"), org.id
+            AuthenticatedPrincipal(
+                "https://issuer-b", "same-subject",
+                roles=frozenset({"organization_admin"}),
+                permissions=frozenset({"*"}),
+            ), org.id
         )
         assert allowed is not None
         assert allowed.principal_id == principal_a.id
@@ -197,3 +204,32 @@ async def test_last_active_organization_administrator_cannot_be_removed(session_
         assert await service.deactivate_member(organization.id, first_admin.id)
         await session.flush()
         assert first_admin.status == "inactive"
+
+
+@pytest.mark.asyncio
+async def test_course_resource_association_requires_both_permissions():
+    context = AuthorizationContext(
+        organization_id=uuid4(), principal_id=uuid4(), membership_id=uuid4(),
+        role_keys=frozenset({"instructor"}),
+        permissions=frozenset({"learning_resource.attach_to_course"}),
+    )
+    service = CourseLearningResourceService(None)
+    with pytest.raises(PermissionError, match="required organization permission"):
+        await service.add_resource_to_course(
+            context=context, course_id=uuid4(), resource_id=uuid4(),
+            source_role=SourceRole.OTHER, position=None, notes=None,
+            actor_sub="actor", actor_principal_id=context.principal_id,
+        )
+
+
+@pytest.mark.asyncio
+async def test_learning_resource_creation_requires_persisted_permission_context():
+    context = AuthorizationContext(
+        organization_id=uuid4(), principal_id=uuid4(), membership_id=uuid4(),
+        role_keys=frozenset(), permissions=frozenset(),
+    )
+    service = LearningResourceService(None)
+    with pytest.raises(PermissionError, match="required organization permission"):
+        await service.create_resource(
+            context=context, actor_sub="actor", title="Should be denied"
+        )

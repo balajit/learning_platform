@@ -7,8 +7,10 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from learning_platform.infrastructure.persistence.models.course import CourseRow
-from learning_platform.infrastructure.persistence.models.learning_resource import LearningResourceRow
-from learning_platform.infrastructure.persistence.models.learning_resource import CourseLearningResourceRow
+from learning_platform.infrastructure.persistence.models.learning_resource import (
+    CourseLearningResourceRow,
+    LearningResourceRow,
+)
 from learning_platform.infrastructure.persistence.repositories.base import BaseRepository
 from learning_platform.models.learning_resource import SourceRole
 

@@ -146,7 +146,7 @@ async def create_group(
             organization_id, slug=payload.slug, name=payload.name
         )
         await session.commit()
-    except ValueError as exc:
+    except (ValueError, IntegrityError) as exc:
         await session.rollback()
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return IdResponse(id=group.id)
