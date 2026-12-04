@@ -574,7 +574,7 @@ Any remaining historical references to Luna certification or implementation desc
 
 The current-head Stage 0 delta is recorded in `docs/chatgpt/reviews/learning_resource_phase2_stage0_readiness.md`. It supersedes the earlier Stage 0 assumptions where current source evidence differs.
 
-- **B0 result: NOT CERTIFIED within the LP-only boundary.** The remaining LP-internal questions are ResourceRevision publication at the canonical snapshot boundary and current LP development-data/fixture ownership coverage. Host authentication, host Course identity mapping/provisioning, host persistence, and external consumer integration are out of scope and must not block Phase B.
+- **Historical B0 result superseded:** B0 is now **COMPLETE for progression to B1**. LR2-B0-08 is resolved; LR2-B0-07 is deferred, low priority, and out of scope for this phase. Host authentication, host Course identity mapping/provisioning, host persistence, and external consumer integration are out of scope and must not block Phase B.
 - The Phase B lifecycle pilot sequence is defined in `docs/chatgpt/implementation/engineering_delivery_playbook.md` (B0–B6). Do not confuse that lifecycle sequence with the older numbered Stage 1 authentication/authorization plan above.
 - B1 lifecycle contract design is the next proposed activity, not authorized implementation. Any LP lifecycle code change requires a bounded design and explicit user approval. Host application integration is outside this plan.
 - ChatGPT leads B0 source investigation and certification. Luna's role is limited to executing specifically assigned validation commands; no Luna certification or implementation handoff is operative.
