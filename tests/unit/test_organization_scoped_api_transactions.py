@@ -7,8 +7,8 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
-import pytest
 from fastapi import HTTPException
+import pytest
 from sqlalchemy.exc import SQLAlchemyError
 
 from learning_platform.api.routes import courses, learning_resources
