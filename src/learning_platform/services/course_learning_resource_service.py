@@ -1,4 +1,4 @@
-"""Internal Course association use cases; authorization is intentionally Phase 2."""
+"""Organization-scoped Course–Resource association use cases."""
 from __future__ import annotations
 
 from uuid import UUID
@@ -22,7 +22,7 @@ from learning_platform.services.organization_authorization_service import (
 
 
 class CourseLearningResourceService:
-    """Internal-only association service. Do not expose to untrusted callers in Phase 1."""
+    """Enforce both authorization permissions and organization scope for associations."""
 
     def __init__(self, session: AsyncSession) -> None:
         self._courses = CourseRepository(session)

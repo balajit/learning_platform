@@ -72,6 +72,19 @@ class LearningResourceService:
             created_by_principal_id=principal_id,
         )
 
+    async def list_resources_for_organization(
+        self, *, issuer: str, subject_identity: str, organization_id: UUID,
+        subject: str | None = None, search: str | None = None,
+        limit: int = 50, offset: int = 0,
+    ) -> list[LearningResourceRow]:
+        await self._authorization.require_permission(
+            issuer=issuer, subject=subject_identity, organization_id=organization_id,
+            permission="learning_resource.view",
+        )
+        return await self._resources.list_for_organization(
+            organization_id, subject=subject, search=search, limit=limit, offset=offset
+        )
+
     async def get_resource_for_organization(
         self, *, issuer: str, subject_identity: str, organization_id: UUID,
         resource_id: UUID,
