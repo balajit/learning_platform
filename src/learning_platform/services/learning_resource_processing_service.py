@@ -352,7 +352,7 @@ class LearningResourceProcessingService:
         organization_id: UUID,
         resource_id: UUID,
         process_id: UUID,
-        idempotency_key: str,
+        idempotency_key: str | None,
     ) -> DocumentProcessRow:
         """Create a new correlated run for an explicitly retried terminal failure."""
         resource = await self._resources.find_by_id_for_organization(
