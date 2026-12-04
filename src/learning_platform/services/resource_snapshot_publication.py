@@ -79,8 +79,12 @@ class ResourceSnapshotPublicationService:
         except (TypeError, ValueError, AttributeError) as exc:
             raise ValueError("Resource run has invalid DocumentProcess correlation") from exc
         process = await self._session.get(DocumentProcessRow, process_id)
-        if process is None or process.processing_run_id != processing_run_id:
-            raise ValueError("Resource run has no matching DocumentProcess row")
+        if (
+            process is None
+            or process.processing_run_id != processing_run_id
+            or process.status == "failed"
+        ):
+            raise ValueError("Resource run has no publishable DocumentProcess row")
         from learning_platform.services.learning_resource_processing_service import (
             LearningResourceProcessingService,
         )
