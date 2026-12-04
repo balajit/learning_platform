@@ -237,17 +237,18 @@ async def upload_learning_resource_source(
             filename=safe_filename,
             media_type=media_type,
         )
-        commit_attempted = True
-        # A non-integrity commit failure may have committed despite a lost
-        # connection. Preserve the deterministic bytes for receipt-based retry.
-        preserve_final_dir = True
-        await session.commit()
-        return LearningResourceSourceUploadResponse(
+        response = LearningResourceSourceUploadResponse(
             resource_id=receipt.resource_id,
             document_id=receipt.document_id,
             upload_id=receipt.upload_id,
             filename=receipt.filename,
         )
+        commit_attempted = True
+        # A non-integrity commit failure may have committed despite a lost
+        # connection. Preserve the deterministic bytes for receipt-based retry.
+        preserve_final_dir = True
+        await session.commit()
+        return response
     except HTTPException:
         try:
             await session.rollback()
