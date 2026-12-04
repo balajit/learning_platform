@@ -55,6 +55,7 @@ async def test_oidc_provider_validates_issuer_audience_and_signature(
         "iat": int(time.time()),
         "exp": int(time.time()) + 600,
         "roles": ["learner"],
+        "scp": "resource.read resource.write",
     }
     token = jwt.encode(payload, private_key, algorithm="RS256", headers={"kid": "key-1"})
 
@@ -87,12 +88,14 @@ async def test_oidc_provider_validates_issuer_audience_and_signature(
             client_id="learning-platform-web",
             discovery_url=f"{issuer}/.well-known/openid-configuration",
             roles_claim="roles",
+            permissions_claim="scp",
         )
     )
     try:
         principal = await provider.authenticate_api(_request(token))
         assert principal.identity_key == (issuer, "person-7")
         assert principal.roles == frozenset({"learner"})
+        assert principal.permissions == frozenset({"resource.read", "resource.write"})
     finally:
         await provider.aclose()
 
