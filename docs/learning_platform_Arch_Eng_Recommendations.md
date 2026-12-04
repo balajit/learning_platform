@@ -457,7 +457,7 @@ Resource publication retains ProcessingRunRepository.publish_run's existing Book
 
 ### B2 implementation progress (2026-12-04)
 
-Owner authorization recorded at 2026-12-04T14:53:35Z. B2 implementation is in progress on `feat/learning_resource_design`, limited to `learning_platform`. Implemented: lp030 actor-principal provenance migration/model; organization-scoped Resource source attachment and upload/process/reprocess routes; server-derived ProcessingRun provenance and queue correlation; Book-neutral pagewise persistence wrapper; automatic Resource CAS publication and exact ResourceRevision creation; Resource-aware poller completion/recovery; unit and PostgreSQL concurrency test additions.
+Owner authorization recorded at 2026-12-04T14:53:35Z. B2 implementation is in progress on `feat/learning_resource_design`, limited to `learning_platform`. Implemented: lp030 actor-principal provenance migration/model; organization-scoped Resource source attachment and upload/process/reprocess routes; a dedicated LearningResourceProcessingService; server-derived ProcessingRun provenance and queue correlation; Book-neutral pagewise persistence wrapper; automatic Resource CAS publication and exact ResourceRevision creation; Resource-aware poller completion/recovery; unit and PostgreSQL concurrency test additions.
 
 Adversarial refinements:
 - Resource publication requires the complete canonical artifact inventory and the exact selected StudyPlan, not a self-reported partial artifact set.
