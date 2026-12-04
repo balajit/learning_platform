@@ -448,6 +448,54 @@ class FilePoller:
             if proc is None or proc.status != "processing":
                 return
             abs_path = proc.abs_path
+            from learning_platform.infrastructure.persistence.repositories.processing_run import (
+                ProcessingRunRepository,
+            )
+
+            run = (
+                await ProcessingRunRepository(session).find_run(proc.processing_run_id)
+                if proc.processing_run_id is not None
+                else None
+            )
+            provenance = (
+                run.provenance_json
+                if run is not None and isinstance(run.provenance_json, dict)
+                else {}
+            )
+            if provenance.get("operation_type") == "learning_resource":
+                if run is None:
+                    raise ValueError("Resource DocumentProcess has no associated ProcessingRun")
+                if run.status in {"published", "superseded"}:
+                    await repo.mark_completed(proc)
+                elif run.status == "failed":
+                    await repo.mark_failed(
+                        proc, "Resource processing run failed before publication"
+                    )
+                elif run.status in {"queued", "running"}:
+                    if proc.retry_count + 1 >= proc.max_retries:
+                        await repo.mark_failed(
+                            proc, "Resource pipeline did not produce a publishable snapshot"
+                        )
+                    else:
+                        await repo.mark_retry(
+                            proc, "Resource pipeline did not produce a publishable snapshot"
+                        )
+                else:
+                    raise ValueError(
+                        f"Unexpected Resource processing state at completion: {run.status}"
+                    )
+                if complete > 0 or attached > 0:
+                    from learning_platform.cache import pipeline_cache
+                    from learning_platform.core.source_identity import (
+                        document_id_for_path,
+                        stable_doc_id,
+                    )
+
+                    pipeline_cache.invalidate(stable_doc_id(abs_path))
+                    pipeline_cache.invalidate(str(document_id_for_path(abs_path)))
+                await session.commit()
+                return
+
             if total and failed == 0:
                 await repo.mark_completed(proc)
                 _LOG.info(
