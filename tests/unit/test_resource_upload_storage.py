@@ -32,6 +32,7 @@ from learning_platform.api.resource_upload_storage import (
         r"..\\source.pdf",
         "bad\x00name.pdf",
         "bad\nname.pdf",
+        "bad\x85name.pdf",
     ],
 )
 def test_pdf_filename_rejects_paths_and_control_characters(filename):
