@@ -119,12 +119,17 @@ async def test_effective_permissions_union_group_and_direct_roles_and_revoke_imm
     factory = async_sessionmaker(engine, expire_on_commit=False)
     try:
         async with factory() as session:
-            principal = await PrincipalIdentityRepository(session).create_principal()
+            principals = PrincipalIdentityRepository(session)
+            principal = await principals.create_principal()
+            admin_principal = await principals.create_principal()
             organizations = OrganizationRepository(session)
             organization = await organizations.create_organization(
                 slug="learning-org", name="Learning Org"
             )
             membership = await organizations.create_membership(organization.id, principal.id)
+            admin_membership = await organizations.create_membership(
+                organization.id, admin_principal.id
+            )
             groups = (
                 await session.execute(
                     select(GroupRow).where(
@@ -135,6 +140,17 @@ async def test_effective_permissions_union_group_and_direct_roles_and_revoke_imm
             ).scalar_one()
             authorization = GroupAuthorizationRepository(session)
             await authorization.add_member(organization.id, groups.id, membership.id)
+            admins_group = (
+                await session.execute(
+                    select(GroupRow).where(
+                        GroupRow.organization_id == organization.id,
+                        GroupRow.system_key == "admins",
+                    )
+                )
+            ).scalar_one()
+            await authorization.add_member(
+                organization.id, admins_group.id, admin_membership.id
+            )
 
             assert await authorization.effective_permissions(
                 organization.id, principal.id
