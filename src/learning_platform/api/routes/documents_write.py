@@ -318,7 +318,15 @@ async def enrich_document(
     ``agents_only`` skips the document run and queues just the agent
     pipeline for the existing book (404 when no book exists yet).
     """
-    await authorize_persisted_document_owner(session, doc_id, user)
+    persisted_document = await authorize_persisted_document_owner(
+        session, doc_id, user, allow_missing=True
+    )
+    if not persisted_document:
+        path_class = get_path_class()
+        upload_dir = path_class(settings.upload_path) / str(doc_id)
+        if not await run_in_threadpool(upload_dir.exists):
+            raise HTTPException(status_code=404, detail=f"Document {doc_id} not found")
+        await run_in_threadpool(authorize_upload_owner, upload_dir, user)
 
     if agents_only:
         path_class = get_path_class()

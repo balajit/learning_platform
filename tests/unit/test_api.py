@@ -259,6 +259,7 @@ def _make_pipeline_result(doc_id: UUID) -> PipelineResult:
 async def _mock_get_session() -> AsyncGenerator[AsyncMock, None]:
     """Mock get_session dependency that yields a mock session."""
     session = AsyncMock()
+    session.get = AsyncMock(return_value=SimpleNamespace(owner_sub="1"))
     yield session
 
 
@@ -449,6 +450,7 @@ class TestDocumentProcess:
         doc_id = uuid4()
         upload_dir = tmp_path / "uploads" / str(doc_id)
         upload_dir.mkdir(parents=True)
+        (upload_dir / ".owner_sub").write_text("1", encoding="utf-8")
         (upload_dir / "test.pdf").write_bytes(b"fake")
 
         application = _enqueue_test_app(tmp_path)
@@ -489,6 +491,7 @@ class TestDocumentProcess:
         doc_id = uuid4()
         upload_dir = tmp_path / "uploads" / str(doc_id)
         upload_dir.mkdir(parents=True)
+        (upload_dir / ".owner_sub").write_text("1", encoding="utf-8")
         (upload_dir / "test.pdf").write_bytes(b"fake")
 
         application = _enqueue_test_app(tmp_path)
@@ -531,6 +534,7 @@ class TestDocumentProcess:
         doc_id = uuid4()
         upload_dir = tmp_path / "uploads" / str(doc_id)
         upload_dir.mkdir(parents=True)
+        (upload_dir / ".owner_sub").write_text("1", encoding="utf-8")
         source_path = upload_dir / "test.pdf"
         source_path.write_bytes(b"fake")
         canonical_document_id = document_id_for_path(str(source_path.resolve()))
@@ -626,6 +630,7 @@ class TestDocumentProcess:
         doc_id = uuid4()
         upload_dir = tmp_path / "uploads" / str(doc_id)
         upload_dir.mkdir(parents=True)
+        (upload_dir / ".owner_sub").write_text("1", encoding="utf-8")
         (upload_dir / "test.pdf").write_bytes(b"fake")
         revision_id = uuid4()
         plan_version_id = uuid4()
@@ -700,6 +705,7 @@ class TestDocumentProcess:
         doc_id = uuid4()
         upload_dir = tmp_path / "uploads" / str(doc_id)
         upload_dir.mkdir(parents=True)
+        (upload_dir / ".owner_sub").write_text("1", encoding="utf-8")
         (upload_dir / "test.pdf").write_bytes(b"fake")
 
         application = _enqueue_test_app(tmp_path)
@@ -764,6 +770,7 @@ class TestDocumentProcess:
         doc_id = uuid4()
         upload_dir = tmp_path / "uploads" / str(doc_id)
         upload_dir.mkdir(parents=True)
+        (upload_dir / ".owner_sub").write_text("1", encoding="utf-8")
         (upload_dir / "test.pdf").write_bytes(b"fake")
         (upload_dir / ".owner_sub").write_text("another-user", encoding="utf-8")
 
@@ -896,6 +903,7 @@ class TestDocumentEnrich:
         doc_id = uuid4()
         upload_dir = tmp_path / "uploads" / str(doc_id)
         upload_dir.mkdir(parents=True)
+        (upload_dir / ".owner_sub").write_text("1", encoding="utf-8")
         (upload_dir / "test.pdf").write_bytes(b"fake")
 
         application = _enqueue_test_app(tmp_path)
@@ -952,6 +960,7 @@ class TestDocumentEnrich:
         doc_id = uuid4()
         upload_dir = tmp_path / "uploads" / str(doc_id)
         upload_dir.mkdir(parents=True)
+        (upload_dir / ".owner_sub").write_text("1", encoding="utf-8")
         (upload_dir / "test.pdf").write_bytes(b"fake")
 
         application = _enqueue_test_app(tmp_path)

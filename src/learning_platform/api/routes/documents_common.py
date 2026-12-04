@@ -188,7 +188,7 @@ def authorize_upload_owner(upload_dir: Path, user: dict[str, Any]) -> None:
     """Authorize access to a pre-processed upload directory."""
     owner_sub = read_upload_owner_sub(upload_dir)
     if owner_sub is None:
-        return
+        raise HTTPException(status_code=403, detail="Ownership evidence is missing")
     if owner_sub != user_subject(user):
         raise HTTPException(status_code=403, detail="Forbidden")
 
@@ -197,8 +197,15 @@ async def authorize_persisted_document_owner(
     session: AsyncSession,
     doc_id: UUID,
     user: dict[str, Any],
-) -> None:
-    """Authorize access to a persisted document by owner."""
+    *,
+    allow_missing: bool = False,
+) -> bool:
+    """Authorize a persisted document using explicit legacy ownership evidence.
+
+    Returns False only when the row is absent and the caller explicitly allows
+    an uploaded-but-not-yet-persisted document. Missing ownership evidence on
+    an existing row always denies access.
+    """
     repo_class = get_document_repository_class()
     repo = repo_class(session)
     maybe_row = repo.find_by_id(doc_id)
@@ -207,9 +214,12 @@ async def authorize_persisted_document_owner(
     else:
         row = None
     if row is None:
-        return
+        if allow_missing:
+            return False
+        raise HTTPException(status_code=404, detail="Document not found")
     owner_sub = getattr(row, "owner_sub", None)
     if not isinstance(owner_sub, str) or not owner_sub:
-        return
+        raise HTTPException(status_code=403, detail="Ownership evidence is missing")
     if owner_sub != user_subject(user):
         raise HTTPException(status_code=403, detail="Forbidden")
+    return True
