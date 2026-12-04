@@ -109,3 +109,28 @@ async def test_custom_callback_provider_returns_normalized_principal() -> None:
 
     provider = CallbackAuthenticationProvider("host", authenticate)
     assert await provider.authenticate_api(_request()) is principal
+
+
+def test_application_factory_keeps_principal_resolvers_app_scoped() -> None:
+    from learning_platform.api.app import create_app
+    from learning_platform.config import Settings
+
+    settings = Settings(
+        environment="test",
+        database_url="sqlite+aiosqlite:///:memory:",
+        s3_access_key="minioadmin",
+        s3_secret_key="minioadmin",
+    )
+
+    async def first(request: Request) -> AuthenticatedPrincipal:
+        return AuthenticatedPrincipal("issuer-a", "subject")
+
+    async def second(request: Request) -> AuthenticatedPrincipal:
+        return AuthenticatedPrincipal("issuer-b", "subject")
+
+    first_app = create_app(settings, principal_resolver=first)
+    second_app = create_app(settings, principal_resolver=second)
+
+    assert first_app.state.principal_resolver is first
+    assert second_app.state.principal_resolver is second
+    assert first_app.state.principal_resolver is not second_app.state.principal_resolver
