@@ -62,6 +62,7 @@ from learning_platform.infrastructure.persistence.models.learning_resource impor
     CourseLearningResourceRow,
     LearningResourceRow,
     ResourceRevisionRow,
+    ResourceSourceUploadRow,
 )
 from learning_platform.infrastructure.persistence.models.learning_unit import LearningUnitRow
 from learning_platform.infrastructure.persistence.models.pipeline_log import PipelineLogRow
@@ -151,6 +152,7 @@ __all__ = [
     "LearningUnitRow",
     "LearningResourceRow",
     "ResourceRevisionRow",
+    "ResourceSourceUploadRow",
     "CourseLearningResourceRow",
     "LearningUnitIdentityRow",
     "LearningUnitLineageRow",
