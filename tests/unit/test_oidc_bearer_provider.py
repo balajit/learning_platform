@@ -84,6 +84,7 @@ async def test_oidc_provider_validates_issuer_audience_and_signature(
             name="test-oidc",
             issuer=issuer,
             audience="learning-platform-api",
+            client_id="learning-platform-web",
             discovery_url=f"{issuer}/.well-known/openid-configuration",
             roles_claim="roles",
         )
@@ -134,6 +135,7 @@ async def test_oidc_provider_rejects_wrong_audience(
             name="test-oidc",
             issuer=issuer,
             audience="learning-platform-api",
+            client_id="learning-platform-web",
             discovery_url=f"{issuer}/.well-known/openid-configuration",
         )
     )
@@ -150,5 +152,6 @@ def test_oidc_configuration_rejects_http_discovery_url() -> None:
             name="bad",
             issuer="https://identity.example.test",
             audience="lp-api",
+            client_id="lp-web",
             discovery_url="http://identity.example.test/.well-known/openid-configuration",
         )
