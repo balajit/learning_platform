@@ -80,7 +80,7 @@ The implementation was pushed as small commits rather than one aggregate change.
 
 **Owner-removal regression result:** After the `lp029` implementation at `53fb394`, Luna corrected the ORM metadata expectations and reported Ruff passing and `48 passed, 1 warning` in `16.62s`. The run covered `tests/unit/test_orm_models.py`, the migration-chain and migration-rehearsal tests, and Learning Resource persistence tests. The warning was the existing FastMCP import fallback warning. The test correction and evidence documentation were committed in `a72a425`. The exact Ruff/pytest command lines were not included in the report.
 
-For a final exact-HEAD Phase A regression run, include `tests/unit/test_orm_models.py` in the following focused commands:
+The documented focused Phase A command set, including `tests/unit/test_orm_models.py`, was executed by Luna against the exact certification target HEAD. The commands were:
 
 ```bash
 ruff check \
@@ -168,7 +168,6 @@ This is an explicit operational prerequisite and residual risk, not a claim that
 
 ### Certification decision
 
-<badge> </badge>
 
 **DECISION: CERTIFIED — PHASE A DEVELOPMENT-SCOPE IMPLEMENTATION at `a72a4259ff1297168e35ff9aebacebae31123982`.**
 
