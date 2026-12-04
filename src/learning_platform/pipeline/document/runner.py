@@ -471,7 +471,9 @@ async def run_pipeline(
                 run = await ProcessingRunRepository(session).find_run(process.processing_run_id)
                 if run is None or run.document_id != doc_id:
                     raise ValueError("DocumentProcessRow references a missing or foreign run")
-                provenance = run.provenance_json if isinstance(run.provenance_json, dict) else {}
+                if not isinstance(run.provenance_json, dict):
+                    raise ValueError("ProcessingRun provenance must be a JSON object")
+                provenance = run.provenance_json
                 operation_type = provenance.get("operation_type")
                 if operation_type == "learning_resource":
                     if provenance.get("document_process_id") != str(process.id):
