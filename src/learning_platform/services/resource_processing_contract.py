@@ -40,6 +40,15 @@ class ResourceProcessingContractValidator:
         organization_id: UUID,
     ) -> CanonicalDocumentRow:
         """Fail closed unless typed queue identity, run provenance and receipt agree."""
+        allowed_run_statuses = {
+            "pending": {"queued", "running", "completed", "published", "superseded", "failed"},
+            "processing": {"running", "completed", "published", "superseded", "failed"},
+            "completed": {"published", "superseded"},
+            "failed": {"failed"},
+        }
+        if run.status not in allowed_run_statuses.get(process.status, set()):
+            raise ValueError("Resource queue and ProcessingRun lifecycle states are inconsistent")
+
         if (
             process.resource_id != resource.id
             or process.organization_id != organization_id
