@@ -2,7 +2,7 @@
 
 **Status:** Implementation in progress; Luna validation pending  
 **Branch:** `feat/learning_resource_design`  
-**Implementation checkpoint:** `4faf75828f24509854b2aedfe3b70cea51ef3411`  
+**Implementation checkpoint:** `b9b3c4d64813b2cce1264b0c6e6708bd501d21f5`  
 **B4 design:** `docs/chatgpt/designs/learning_resource_phaseB_b4_processing_orchestration_design.md`  
 **Scope:** Complete B4 processing orchestration qualification. No merge, deployment, or production migration is authorized.
 
@@ -27,6 +27,7 @@
 - Initial/reprocess/retry endpoints accept the header as optional input only so the shared validator can return a controlled HTTP 400 for missing/invalid keys rather than FastAPI's generic missing-header 422.
 - Status and retry persistence failures are mapped to service-unavailable responses; status consistency failures return a sanitized conflict detail rather than internal validator messages.
 - Transaction failure tests cover failure after both run/queue flush but before commit, failure before commit, and ambiguous commit acknowledgement during explicit retry with exact replay and no duplicate attempt.
+- API tests cover successful initial publication followed by reprocess acceptance, exact replay of both operations after publication, and current-permission rechecks for retry.
 
 ### Worker and poller
 
@@ -58,7 +59,7 @@
 
 - lp032 uses SQLite-only view preservation around SQLite's batch table rebuild. PostgreSQL uses native additive `ALTER TABLE` operations and leaves `v_document_health` untouched, preserving its owner, grants, options, and comments instead of dropping/recreating it.
 - Migration chain/rehearsal tests now target lp032 and seed a pre-lp032 generic DocumentProcess row to prove all five additive nullable Resource identity columns remain NULL while legacy queue identity survives.
-- Added PostgreSQL-only concurrent enqueue tests for same-key replay, distinct-key active-operation exclusion, same-key/different-operation conflict, and atomic single-worker claim. The test is restricted to the disposable `book_redesign_agent_test` database; the external qualification runner owns cleanup.
+- Added PostgreSQL-only concurrent enqueue/retry tests for same-key replay, distinct-key active-operation exclusion, same-key/different-operation conflict, same-key retry replay, distinct-key retry exclusion, and atomic single-worker claim. The tests are restricted to the disposable `book_redesign_agent_test` database; the external qualification runner owns cleanup.
 
 ## Changed production files
 
@@ -72,7 +73,7 @@
 
 ## Changed/added test files
 
-- `tests/api/test_learning_resource_source_upload_api.py` (expanded for exact replay after failure, pre-commit/run-flush rollback, ambiguous process/retry commit, missing key, active conflict, status non-disclosure, retry actor and multi-attempt lineage)
+- `tests/api/test_learning_resource_source_upload_api.py` (expanded for successful reprocess/replay, exact replay after failure, pre-commit/run-flush rollback, ambiguous process/retry commit, missing key, active conflict, status non-disclosure, current permission recheck, retry actor and multi-attempt lineage)
 - `tests/unit/test_resource_processing_poller.py` (added for identity, retry, terminal publication, restart recovery, and per-row isolation)
 - `tests/unit/test_resource_snapshot_publication.py` (expanded for failed/incomplete publication, prior-revision preservation, page/stage/lesson/graph/archive evidence, receipt digest, CAS and rollback)
 - `tests/unit/test_lp_migration_chain.py`
