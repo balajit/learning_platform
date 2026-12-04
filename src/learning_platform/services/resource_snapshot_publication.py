@@ -121,9 +121,9 @@ class ResourceSnapshotPublicationService:
             return False
 
         if run.status == "queued":
-            await self._runs.transition_run(processing_run_id, "running")
-        if run.status in {"queued", "running"}:
-            await self._runs.transition_run(processing_run_id, "completed")
+            run = await self._runs.transition_run(processing_run_id, "running")
+        if run.status == "running":
+            run = await self._runs.transition_run(processing_run_id, "completed")
         elif run.status != "completed":
             raise ValueError(f"Cannot publish Resource run in state {run.status}")
 
