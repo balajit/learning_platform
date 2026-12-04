@@ -148,10 +148,11 @@ The generic path-inference behavior for non-Resource callers must remain unchang
 
 **Persistence refinement (proposed, not approved).** Prefer these nullable typed fields on lp_document_process:
 - resource_id and organization_id, bound together by a composite FK to lp_learning_resource(id, organization_id);
+- resource_id and the existing document_id, bound together by a second composite FK to lp_learning_resource(id, document_id), proving the queue row references the Resource's actual attached document;
 - resource_operation (initial_process or reprocess), representing the underlying operation retained across explicit retries;
 - idempotency_key_sha256 and request_fingerprint_sha256, both 64-character digests.
 
-All five fields are either NULL for legacy/non-Resource queue rows or populated for Resource request rows. Add a unique constraint on (resource_id, idempotency_key_sha256); multiple NULL legacy rows remain valid under PostgreSQL and SQLite uniqueness semantics. Use the existing original_process_id for retry parent linkage; the request fingerprint includes whether the request is a first enqueue or a retry and, for retry, the failed parent process ID. Cross-check these typed fields against the ProcessingRun's immutable Resource provenance at creation, status reads, retry eligibility checks, and worker/recovery boundaries.
+All five new typed fields are either NULL for legacy/non-Resource queue rows or populated for Resource request rows; the existing document_id must also be non-NULL for a Resource row. Add a unique constraint on (resource_id, idempotency_key_sha256); multiple NULL legacy rows remain valid under PostgreSQL and SQLite uniqueness semantics. Use the existing original_process_id for retry parent linkage; the request fingerprint includes whether the request is a first enqueue or a retry and, for retry, the failed parent process ID. Cross-check these typed fields against the ProcessingRun's immutable Resource provenance at creation, status reads, retry eligibility checks, and worker/recovery boundaries.
 
 The exact migration must be authored only after confirming the live migration head and testing SQLite/PostgreSQL DDL behavior. Current branch migration head is lp031; a B4 additive migration would be tentatively lp032.
 
