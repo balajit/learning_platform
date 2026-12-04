@@ -78,6 +78,10 @@ from learning_platform.infrastructure.persistence.models.authorization_catalog i
     RolePermissionRow,
     RoleRow,
 )
+from learning_platform.infrastructure.persistence.models.group import (
+    GroupMembershipRow,
+    GroupRow,
+)
 from learning_platform.infrastructure.persistence.models.processing_run import (
     CanonicalSourceSnapshotRow,
     DocumentCurrentRunRow,
@@ -158,6 +162,8 @@ __all__ = [
     "PermissionRow",
     "RoleRow",
     "RolePermissionRow",
+    "GroupRow",
+    "GroupMembershipRow",
     "PracticeQuestionRow",
     "QuizQuestionRow",
     "ReviewerPageResultRow",
