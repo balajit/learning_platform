@@ -107,7 +107,7 @@ class OIDCJWTBearerProvider:
                     algorithms=list(self._config.algorithms),
                     issuer=self._config.issuer,
                     audience=self._config.audience,
-                    options={"require": ["exp", "iat", "iss", "sub", "aud"]},
+                    options={"require": ["exp", "iss", "sub", "aud"]},
                 )
             if self._config.access_token_claim is not None:
                 if claims.get(self._config.access_token_claim) != self._config.access_token_claim_value:
