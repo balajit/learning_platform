@@ -228,6 +228,47 @@ async def test_publication_without_book_revision_demotes_prior_book_marker(sessi
 
 
 @pytest.mark.asyncio
+async def test_resource_publication_can_preserve_existing_book_current_marker(
+    session_factory,
+) -> None:
+    """A Resource-only run must not clear a Book marker for the same document."""
+    async with session_factory() as session:
+        document_id = await _seed_document(session)
+        book, prior_revision, plan = await _seed_book_revision_and_plan(session, document_id)
+        repository = ProcessingRunRepository(session)
+        prior_run = await _complete_with_selected_artifact(
+            repository,
+            document_id,
+            book.id,
+            prior_revision.id,
+            plan.id,
+            source_digest="a" * 64,
+        )
+        assert await repository.publish_run(document_id, prior_run.id)
+        assert prior_revision.is_current is True
+
+        resource_run = await repository.create_run(document_id)
+        await repository.transition_run(resource_run.id, "running")
+        snapshot = await repository.create_source_snapshot(
+            resource_run.id,
+            source="synthetic source",
+            title="Synthetic document",
+            source_digest="b" * 64,
+        )
+        artifact = await repository.select_artifact(
+            resource_run.id, snapshot.id, study_plan_version_id=plan.id
+        )
+        await repository.transition_run(resource_run.id, "completed")
+        assert artifact.book_id is None and artifact.book_revision_id is None
+
+        assert await repository.publish_run(
+            document_id, resource_run.id, sync_book_markers=False
+        )
+        assert prior_revision.is_current is True
+        assert plan.is_current is True
+
+
+@pytest.mark.asyncio
 async def test_new_run_captures_current_predecessor_and_increments_sequence(session_factory) -> None:
     async with session_factory() as session:
         document_id = await _seed_document(session)
