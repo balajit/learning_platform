@@ -17,13 +17,13 @@ from learning_platform.infrastructure.persistence.models.document_units import (
     UnitStageStatusRow,
 )
 from learning_platform.infrastructure.persistence.models.knowledge_graph import KnowledgeGraphRow
-from learning_platform.infrastructure.persistence.models.learning_unit import (
-    LearningUnitIdentityRow,
-    LearningUnitRow,
-)
 from learning_platform.infrastructure.persistence.models.learning_resource import (
     ResourceRevisionRow,
     ResourceSourceUploadRow,
+)
+from learning_platform.infrastructure.persistence.models.learning_unit import (
+    LearningUnitIdentityRow,
+    LearningUnitRow,
 )
 from learning_platform.infrastructure.persistence.models.organization import OrganizationRow
 from learning_platform.infrastructure.persistence.models.principal import PrincipalRow
