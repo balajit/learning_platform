@@ -44,6 +44,7 @@ from learning_platform.infrastructure.persistence.models.processing_run import (
 from learning_platform.infrastructure.persistence.repositories.learning_resource import (
     LearningResourceRepository,
 )
+from learning_platform.services.document_persister import DocumentPersister
 from learning_platform.services.learning_resource_service import LearningResourceService
 from learning_platform.services.organization_authorization_service import (
     OrganizationPermissionDenied,
@@ -493,4 +494,42 @@ async def test_permission_revoked_after_preflight_denies_locked_attachment(uploa
         resource = await session.get(LearningResourceRow, upload_api["resource_id"])
         receipt = await session.scalar(select(ResourceSourceUploadRow))
         assert resource is not None and resource.document_id is None
+        assert receipt is None
+
+
+@pytest.mark.asyncio
+async def test_legacy_attachment_without_receipt_is_not_rewritten_or_backfilled(upload_api, tmp_path):
+    legacy_document_id = uuid4()
+    legacy_source = tmp_path / "legacy-source.pdf"
+    legacy_source.write_bytes(b"%PDF-1.7\\nlegacy")
+    async with upload_api["factory"]() as session:
+        await DocumentPersister.ensure_document_identity(
+            session,
+            legacy_document_id,
+            str(legacy_source),
+            owner_sub=upload_api["subject"],
+            strict_source=True,
+        )
+        await LearningResourceRepository(session).attach_document_for_organization(
+            upload_api["resource_id"],
+            upload_api["organization_id"],
+            legacy_document_id,
+        )
+        await session.commit()
+
+    response = await _upload(
+        upload_api["client"],
+        upload_api["organization_id"],
+        upload_api["resource_id"],
+        key="legacy-resource-key",
+        content=b"%PDF-1.7\\nnew-upload",
+    )
+    assert response.status_code == 409
+    assert list(upload_api["upload_root"].iterdir()) == []
+
+    async with upload_api["factory"]() as session:
+        resource = await session.get(LearningResourceRow, upload_api["resource_id"])
+        receipt = await session.scalar(select(ResourceSourceUploadRow))
+        assert resource is not None
+        assert resource.document_id == legacy_document_id
         assert receipt is None
