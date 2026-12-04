@@ -652,6 +652,12 @@ async def test_resource_processing_api_replay_status_and_explicit_retry_contract
     assert replay.json() == accepted.json()
     assert accepted.json()["document_id"] == document_id
 
+    active_duplicate = await client.post(
+        f"/organizations/{organization_id}/{resource_id}/process",
+        headers={"Idempotency-Key": "different-active-processing-request"},
+    )
+    assert active_duplicate.status_code == 409
+
     conflicting_operation = await client.post(
         f"/organizations/{organization_id}/{resource_id}/reprocess",
         headers={"Idempotency-Key": "processing-api-request"},
@@ -680,6 +686,15 @@ async def test_resource_processing_api_replay_status_and_explicit_retry_contract
         process.status = "failed"
         run.status = "failed"
         await session.commit()
+
+    # Exact replay remains the original acceptance after the worker has
+    # reached a terminal failure; it must not enqueue a replacement attempt.
+    failed_replay = await client.post(
+        f"/organizations/{organization_id}/{resource_id}/process",
+        headers={"Idempotency-Key": "processing-api-request"},
+    )
+    assert failed_replay.status_code == 202, failed_replay.text
+    assert failed_replay.json() == accepted.json()
 
     # A different currently authorized organization member may retry. The
     # new run must attribute the new accepted attempt to that member.
@@ -765,3 +780,11 @@ async def test_resource_processing_replay_and_status_recheck_current_permissions
     )
     assert replay.status_code == 403
     assert status_response.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_resource_processing_requires_idempotency_key_with_client_error(upload_api):
+    response = await upload_api["client"].post(
+        f"/organizations/{upload_api['organization_id']}/{upload_api['resource_id']}/process"
+    )
+    assert response.status_code == 400
