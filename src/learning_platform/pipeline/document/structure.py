@@ -163,6 +163,8 @@ def _archive_binding(
     page_rows: list[object],
     layouts: list[PageLayout],
     limits=None,
+    source_read_path: str | None = None,
+    strict_source_reads: bool = False,
 ) -> tuple[object | None, ExtractionArchive | None]:
     from learning_platform.models.document import (
         ExtractionBinding,
@@ -212,29 +214,34 @@ def _archive_binding(
         len(page_rows),
         max((layout.page_no for layout in layouts), default=0),
     )
-    if Path(source_path).is_file():
+    read_path = source_read_path or source_path
+    if Path(read_path).is_file():
         try:
             import pymupdf
 
-            with pymupdf.open(source_path) as document:
+            with pymupdf.open(read_path) as document:
                 page_count = max(page_count, int(document.page_count))
         except Exception:  # noqa: BLE001 — source page count remains bounded by rows
+            if strict_source_reads:
+                raise
             pass
-    source_sha256, source_size = _source_digest(source_path)
+    source_sha256, source_size = _source_digest(read_path)
     document_capture = None
-    if Path(source_path).is_file():
+    if Path(read_path).is_file():
         try:
             import pymupdf
 
             from learning_platform.pipeline.document.extraction import capture_document
 
-            with pymupdf.open(source_path) as source_document:
+            with pymupdf.open(read_path) as source_document:
                 document_capture = capture_document(
                     source_document,
                     str(document_id),
                     pages=[],
                 )
         except Exception:  # noqa: BLE001 — document facets remain explicit below
+            if strict_source_reads:
+                raise
             _LOG.exception("document-level capture failed for %s", source_path)
     if document_capture is not None:
         evidence = document_capture.model_copy(
@@ -827,6 +834,7 @@ async def _attach_pagewise_document(
     *,
     limits=None,
     resource_owned: bool = False,
+    source_read_path: str | None = None,
 ) -> int:
     """Persist canonical pagewise outputs and optionally assemble a Book.
 
@@ -852,6 +860,11 @@ async def _attach_pagewise_document(
     else:
         _, units, nodes = built
 
+    if resource_owned and (
+        source_read_path is None or not Path(source_read_path).is_file()
+    ):
+        raise ValueError("Resource attachment requires a verified source read path")
+
     try:
         page_rows = await DocumentPageRepository(session).find_by_process(process_id)  # type: ignore[arg-type]
     except AttributeError:
@@ -862,22 +875,27 @@ async def _attach_pagewise_document(
         page_rows,
         layouts,
         limits,
+        source_read_path=source_read_path,
+        strict_source_reads=resource_owned,
     )
     completeness_report = None
     native_census: dict[int, dict] | None = None
     native_census_status = "unavailable"
-    if Path(abs_path).is_file():
+    extraction_path = source_read_path if resource_owned else source_read_path or abs_path
+    if Path(extraction_path).is_file():
         try:
             import pymupdf
 
             from learning_platform.verification.census import native_census as _native_census
 
-            with pymupdf.open(abs_path) as source_document:
+            with pymupdf.open(extraction_path) as source_document:
                 native_census = {
                     index + 1: _native_census(page) for index, page in enumerate(source_document)
                 }
                 native_census_status = "succeeded"
         except Exception:  # noqa: BLE001 — completeness remains explicit below
+            if resource_owned:
+                raise
             _LOG.exception("independent native census failed for %s", abs_path)
     if extraction_binding is not None:
         from learning_platform.pipeline.document.extraction import PageExtraction
@@ -1055,6 +1073,7 @@ async def attach_book(
     abs_path: str,
     *,
     limits=None,
+    source_read_path: str | None = None,
 ) -> int:
     """Persist canonical outputs and perform the existing Book assembly/readiness flow."""
     return await _attach_pagewise_document(
@@ -1065,6 +1084,7 @@ async def attach_book(
         abs_path,
         limits=limits,
         resource_owned=False,
+        source_read_path=source_read_path,
     )
 
 
@@ -1076,6 +1096,7 @@ async def attach_resource(
     abs_path: str,
     *,
     limits=None,
+    source_read_path: str | None = None,
 ) -> int:
     """Persist canonical outputs and publish the exact Resource snapshot without a Book."""
     return await _attach_pagewise_document(
@@ -1086,4 +1107,5 @@ async def attach_resource(
         abs_path,
         limits=limits,
         resource_owned=True,
+        source_read_path=source_read_path,
     )

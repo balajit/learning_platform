@@ -28,7 +28,6 @@ from learning_platform.api.resource_upload_storage import (
     ResourceUploadUnsupportedTypeError,
     ResourceUploadValidationError,
     idempotency_key_sha256,
-    normalize_idempotency_key,
     normalize_pdf_media_type,
     promote_resource_upload,
     remove_resource_upload,
@@ -40,6 +39,10 @@ from learning_platform.api.routes.documents_common import resolve_uploaded_sourc
 from learning_platform.authentication.dependencies import resolve_current_principal
 from learning_platform.authentication.principal import AuthenticatedPrincipal
 from learning_platform.config import Settings
+from learning_platform.core.idempotency import (
+    IdempotencyKeyValidationError,
+    normalize_idempotency_key,
+)
 from learning_platform.models.learning_resource import ResourceMetadataPatch
 from learning_platform.services.learning_resource_processing_service import (
     LearningResourceProcessingService,
@@ -186,7 +189,7 @@ async def upload_learning_resource_source(
             media_type = normalize_pdf_media_type(file.content_type)
         except ResourceUploadUnsupportedTypeError as exc:
             raise HTTPException(status_code=415, detail=str(exc)) from exc
-        except ResourceUploadValidationError as exc:
+        except (ResourceUploadValidationError, IdempotencyKeyValidationError) as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
         staged = await run_in_threadpool(
@@ -396,6 +399,8 @@ async def _enqueue_resource_operation(
         _raise_authorization_error(exc)
     except LookupError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except IdempotencyKeyValidationError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except IntegrityError as exc:

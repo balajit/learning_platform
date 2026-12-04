@@ -8,6 +8,7 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from learning_platform.core.idempotency import normalize_idempotency_key
 from learning_platform.infrastructure.persistence.models.document import CanonicalDocumentRow
 from learning_platform.infrastructure.persistence.models.document_process import (
     DocumentProcessRow,
@@ -77,8 +78,24 @@ class LearningResourceProcessingService:
         if document is None or document.owner_sub != resource.owner_sub:
             raise ValueError("Resource source document identity is inconsistent")
 
-        key_value = idempotency_key or f"internal-{resource_id}-{operation}"
-        key_digest = hashlib.sha256(key_value.strip().encode("ascii")).hexdigest()
+        resource = await self._session.scalar(
+            select(type(resource))
+            .where(type(resource).id == resource_id)
+            .where(type(resource).organization_id == organization_id)
+            .with_for_update()
+        )
+        if (
+            resource is None
+            or resource.organization_id != organization_id
+            or resource.document_id != document.id
+            or resource.owner_sub != document.owner_sub
+        ):
+            raise ValueError("Resource/document/organization binding is inconsistent")
+
+        key_value = normalize_idempotency_key(
+            idempotency_key or f"internal-{resource_id}-{operation}"
+        )
+        key_digest = hashlib.sha256(key_value.encode("ascii")).hexdigest()
         fingerprint = hashlib.sha256(
             json.dumps(
                 {"operation": operation, "document_id": str(resource.document_id)},
@@ -87,24 +104,23 @@ class LearningResourceProcessingService:
             ).encode("utf-8")
         ).hexdigest()
 
-        # Serialize lifecycle decisions with all other operations on this
-        # canonical document before checking revision history or active work.
-        current_revision = await self._resources.get_current_revision(resource_id)
-        if operation == "initial_process" and current_revision is not None:
-            raise ValueError("Resource already has a published revision; use reprocess")
-        if operation == "reprocess" and current_revision is None:
-            raise ValueError("Resource has no published revision to reprocess")
-
         source_path = str(Path(document.source).resolve())
-        if not Path(source_path).is_file():
-            raise LookupError("Attached source file is unavailable")
-
         processes = DocumentProcessRepository(self._session)
         existing = await processes.find_resource_by_idempotency(resource_id, key_digest)
         if existing is not None:
             if existing.request_fingerprint_sha256 != fingerprint:
                 raise ValueError("Idempotency-Key was already used with a different operation")
             return existing
+        if not Path(source_path).is_file():
+            raise LookupError("Attached source file is unavailable")
+
+        # Serialize lifecycle decisions only for a new acceptance. Exact replay
+        # must remain valid after the Resource lifecycle has advanced.
+        current_revision = await self._resources.get_current_revision(resource_id)
+        if operation == "initial_process" and current_revision is not None:
+            raise ValueError("Resource already has a published revision; use reprocess")
+        if operation == "reprocess" and current_revision is None:
+            raise ValueError("Resource has no published revision to reprocess")
         if await processes.find_active_by_abs_path(source_path) is not None:
             raise ValueError("Resource source is already pending or processing")
 

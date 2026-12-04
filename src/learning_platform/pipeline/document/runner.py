@@ -32,6 +32,18 @@ STAGE_VERIFY = "verify"
 STAGE_STRUCTURE = "structure"
 STAGE_ATTACH = "attach"
 
+
+def _cleanup_private_copy(path: str | None) -> None:
+    """Best-effort private-source cleanup that never masks processing errors."""
+    if path is None:
+        return
+    try:
+        os.unlink(path)
+    except FileNotFoundError:
+        return
+    except OSError:
+        _LOG.warning("Unable to remove private Resource processing copy", exc_info=True)
+
 # Extraction-loop budget: a page gets at most this many segment→verify
 # attempts. Attempt 1 is today's chain; attempts 2+ apply scoped repairs
 # to issue areas only. Count, not a measurement: same on every document.
@@ -369,12 +381,13 @@ def extract_page_layout(
     return best, history
 
 
-async def run_pipeline(
+async def _run_pipeline_impl(
     process_id: UUID,
     abs_path: str,
     session_factory: async_sessionmaker,
     *,
     limits: ExtractionLimits | None = None,
+    private_copy_holder: dict[str, str | None] | None = None,
 ) -> dict[str, int]:
     """Execute the document pipeline chain for one document process row."""
     from learning_platform.infrastructure.persistence.models.document_units import (
@@ -401,6 +414,9 @@ async def run_pipeline(
         process = await session.get(DocumentProcessRow, process_id)
         if process is None or process.abs_path != abs_path:
             raise ValueError("DocumentProcess source identity is inconsistent")
+        doc_id = process.document_id
+        if doc_id is None:
+            raise ValueError("DocumentProcess has no canonical document identity")
         provenance = process.processing_run_id
         run = None
         if provenance is not None:
@@ -408,35 +424,69 @@ async def run_pipeline(
                 ProcessingRunRepository,
             )
             run = await ProcessingRunRepository(session).find_run(provenance)
-        if isinstance(getattr(run, "provenance_json", None), dict):
+        if process.resource_id is not None:
+            if run is None or not isinstance(run.provenance_json, dict):
+                raise ValueError("Resource run provenance is missing or malformed")
             integrity = run.provenance_json.get("source_integrity")
+            if process.resource_id is not None:
+                if (
+                    run is None
+                    or run.document_id != doc_id
+                    or run.provenance_json.get("operation_type") != "learning_resource"
+                    or run.provenance_json.get("document_process_id") != str(process.id)
+                    or run.provenance_json.get("resource_id") != str(process.resource_id)
+                    or run.provenance_json.get("organization_id") != str(process.organization_id)
+                    or run.provenance_json.get("resource_operation") != process.resource_operation
+                ):
+                    raise ValueError("Resource process and run identity is inconsistent")
+                if not isinstance(integrity, dict):
+                    raise ValueError("Resource source integrity policy is missing")
+                if integrity.get("policy") not in {"receipt_sha256", "legacy_unverified"}:
+                    raise ValueError("Resource source integrity policy is invalid")
             if isinstance(integrity, dict) and integrity.get("policy") == "receipt_sha256":
                 expected = str(integrity.get("expected_sha256", ""))
                 receipt_id = integrity.get("receipt_id")
                 receipt = await session.get(ResourceSourceUploadRow, UUID(str(receipt_id)))
-                if receipt is None or receipt.content_sha256 != expected:
+                if (
+                    receipt is None
+                    or receipt.content_sha256 != expected
+                    or receipt.resource_id != process.resource_id
+                    or receipt.organization_id != process.organization_id
+                    or receipt.document_id != doc_id
+                ):
                     raise ValueError("Resource source integrity receipt is unavailable")
                 digest = hashlib.sha256()
-                with open(abs_path, "rb") as source:
-                    fd, private_copy = tempfile.mkstemp(prefix=".resource-processing-", suffix=".pdf")
-                    with os.fdopen(fd, "wb") as target:
-                        while chunk := source.read(1024 * 1024):
-                            digest.update(chunk)
-                            target.write(chunk)
+                try:
+                    with open(abs_path, "rb") as source:
+                        fd, private_copy = tempfile.mkstemp(
+                            prefix=".resource-processing-", suffix=".pdf"
+                        )
+                        if private_copy_holder is not None:
+                            private_copy_holder["path"] = private_copy
+                        with os.fdopen(fd, "wb") as target:
+                            while chunk := source.read(1024 * 1024):
+                                digest.update(chunk)
+                                target.write(chunk)
+                except Exception:
+                    raise
                 if digest.hexdigest() != expected:
-                    if private_copy is not None:
-                        os.unlink(private_copy)
                     raise ValueError("Resource source integrity verification failed")
                 execution_path = private_copy
-        units = await prescan_and_plan(
-            session,
-            process_id,
-            execution_path,
-            max_pages=limits.max_pages if limits is not None else None,
-        )
-        await session.commit()
+        elif isinstance(getattr(run, "provenance_json", None), dict):
+            integrity = run.provenance_json.get("source_integrity")
+            if isinstance(integrity, dict) and integrity.get("policy") == "receipt_sha256":
+                raise ValueError("Receipt integrity is not valid for a legacy process")
+        try:
+            units = await prescan_and_plan(
+                session,
+                process_id,
+                execution_path,
+                max_pages=limits.max_pages if limits is not None else None,
+            )
+            await session.commit()
+        except Exception:
+            raise
 
-    doc_id = document_id_for_path(abs_path)
     _LOG.info("pipeline: process %s -> document %s", process_id, doc_id)
 
     all_layouts: list[PageLayout] = []
@@ -529,6 +579,7 @@ async def run_pipeline(
                         all_layouts,
                         abs_path,
                         limits=limits,
+                        source_read_path=execution_path,
                     )
                 elif operation_type is None:
                     from learning_platform.pipeline.document.structure import attach_book
@@ -553,17 +604,33 @@ async def run_pipeline(
                 await session.commit()  # type: ignore[union-attr]
         except Exception:  # noqa: BLE001 — attach failure must not lose page work
             _LOG.exception("pipeline: attach failed for process %s", process_id)
-    if private_copy is not None:
-        try:
-            os.unlink(private_copy)
-        except OSError:
-            _LOG.warning("Unable to remove private Resource processing copy", exc_info=True)
     return {
         "units_total": len(units),
         "units_complete": complete,
         "units_failed": failed,
         "attached": attached,
     }
+
+
+async def run_pipeline(
+    process_id: UUID,
+    abs_path: str,
+    session_factory: async_sessionmaker,
+    *,
+    limits: ExtractionLimits | None = None,
+) -> dict[str, int]:
+    """Run processing with exception-safe cleanup of any verified copy."""
+    private_copy_holder: dict[str, str | None] = {"path": None}
+    try:
+        return await _run_pipeline_impl(
+            process_id,
+            abs_path,
+            session_factory,
+            limits=limits,
+            private_copy_holder=private_copy_holder,
+        )
+    finally:
+        _cleanup_private_copy(private_copy_holder["path"])
 
 
 async def _load_unit_layouts(

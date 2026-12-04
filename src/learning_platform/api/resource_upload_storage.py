@@ -14,6 +14,12 @@ from typing import BinaryIO
 from uuid import UUID, uuid5
 
 from learning_platform.api.routes.documents_common import write_upload_owner_sub
+from learning_platform.core.idempotency import (
+    IdempotencyKeyValidationError,
+)
+from learning_platform.core.idempotency import (
+    normalize_idempotency_key as _normalize_idempotency_key,
+)
 from learning_platform.security import InvalidPathError, sanitize_filename
 
 _RESOURCE_UPLOAD_NAMESPACE = UUID("c49b42d8-bb27-5e2f-a19a-32d56b2a8f21")
@@ -37,24 +43,20 @@ class ResourceUploadStorageError(OSError):
     """Resource upload staging or promotion failed."""
 
 
+def normalize_idempotency_key(value: str | None) -> str:
+    """Compatibility wrapper preserving the upload API validation exception."""
+    try:
+        return _normalize_idempotency_key(value)
+    except IdempotencyKeyValidationError as exc:
+        raise ResourceUploadValidationError(str(exc)) from exc
+
+
 @dataclass(frozen=True)
 class StagedResourceUpload:
     staging_dir: Path
     filename: str
     byte_count: int
     content_sha256: str
-
-
-def normalize_idempotency_key(value: str | None) -> str:
-    """Validate and normalize the required opaque idempotency key."""
-    if value is None:
-        raise ResourceUploadValidationError("Idempotency-Key is required")
-    normalized = value.strip()
-    if not 1 <= len(normalized) <= 128:
-        raise ResourceUploadValidationError("Idempotency-Key must contain 1..128 characters")
-    if any(ord(character) < 0x20 or ord(character) > 0x7E for character in normalized):
-        raise ResourceUploadValidationError("Idempotency-Key must contain printable ASCII")
-    return normalized
 
 
 def idempotency_key_sha256(value: str) -> str:
