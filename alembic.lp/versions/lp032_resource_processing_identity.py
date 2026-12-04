@@ -28,8 +28,9 @@ def _preserve_document_health_view() -> str | None:
     elif bind.dialect.name == "postgresql":
         definition = bind.execute(
             sa.text(
-                "SELECT 'CREATE VIEW v_document_health AS ' || pg_get_viewdef(" 
-                "'v_document_health'::regclass, true)"
+                "SELECT CASE WHEN to_regclass('v_document_health') IS NULL THEN NULL "
+                "ELSE 'CREATE VIEW v_document_health AS ' || "
+                "pg_get_viewdef(to_regclass('v_document_health'), true) END"
             )
         ).scalar_one_or_none()
     else:
