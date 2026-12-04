@@ -25,6 +25,14 @@ from learning_platform.authentication.providers.oidc.api_bearer import (
 from learning_platform.authentication.session_store import AuthenticationSessionStore
 
 
+def _claim_values(value: object, *, split_string: bool = False) -> set[str]:
+    if isinstance(value, str):
+        return set(value.split()) if split_string else {value}
+    if isinstance(value, list):
+        return {item for item in value if isinstance(item, str)}
+    return set()
+
+
 @dataclass(frozen=True, slots=True)
 class InteractiveOIDCConfig:
     provider: OIDCProviderConfig
@@ -196,11 +204,11 @@ class InteractiveOIDCService:
                 else None
             ),
             roles=frozenset(
-                self._provider._string_values(claims.get(self._config.provider.roles_claim))
+                _claim_values(claims.get(self._config.provider.roles_claim))
                 if self._config.provider.roles_claim else set()
             ),
             permissions=frozenset(
-                self._provider._string_values(
+                _claim_values(
                     claims.get(self._config.provider.permissions_claim), split_string=True
                 )
                 if self._config.provider.permissions_claim else set()
