@@ -7,11 +7,11 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from learning_platform.infrastructure.persistence.models import Base
 from learning_platform.infrastructure.persistence.models.course import CourseRow
-from learning_platform.infrastructure.persistence.models.organization import OrganizationRow
-from learning_platform.infrastructure.persistence.models.principal import PrincipalRow
 from learning_platform.infrastructure.persistence.models.learning_resource import (
     CourseLearningResourceRow,
 )
+from learning_platform.infrastructure.persistence.models.organization import OrganizationRow
+from learning_platform.infrastructure.persistence.models.principal import PrincipalRow
 from learning_platform.infrastructure.persistence.repositories.learning_resource import (
     LearningResourceRepository,
 )
