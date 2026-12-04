@@ -23,7 +23,7 @@ from learning_platform.infrastructure.persistence.models.processing_run import (
     DocumentProcessingRunArtifactRow,
     DocumentProcessingRunUnitRow,
 )
-from learning_platform.infrastructure.persistence.models.sequence import StudyPlanRow
+from learning_platform.infrastructure.persistence.models.sequence import LessonRow, StudyPlanRow
 from learning_platform.infrastructure.persistence.repositories.learning_resource import (
     LearningResourceRepository,
 )
@@ -211,6 +211,20 @@ class ResourceSnapshotPublicationService:
         plan = await self._session.get(StudyPlanRow, artifact.study_plan_version_id)
         if plan is None or plan.document_id != document_id:
             raise ValueError("Resource run selects a missing or foreign StudyPlan")
+        lessons = list(
+            (
+                await self._session.scalars(
+                    select(LessonRow).where(LessonRow.study_plan_id == plan.id)
+                )
+            ).all()
+        )
+        selected_identity_ids = {selection.identity_id for selection in selections}
+        if (
+            plan.total_lessons <= 0
+            or len(lessons) != plan.total_lessons
+            or any(lesson.unit_id not in selected_identity_ids for lesson in lessons)
+        ):
+            raise ValueError("Resource processing has an incomplete or foreign StudyPlan")
         snapshot = await self._session.get(CanonicalSourceSnapshotRow, snapshot_id)
         if (
             snapshot is None
