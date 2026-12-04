@@ -15,6 +15,7 @@ from learning_platform.infrastructure.persistence.models.authorization_catalog i
 from learning_platform.infrastructure.persistence.models.group import (
     GroupMembershipRow,
     GroupRow,
+    MemberRoleAssignmentRow,
 )
 from learning_platform.infrastructure.persistence.models.organization import (
     OrganizationMembershipRow,
@@ -142,8 +143,25 @@ async def test_effective_permissions_union_group_and_direct_roles_and_revoke_imm
                 organization.id, principal.id
             ) == frozenset(ADMIN_PERMISSIONS)
 
+            revoked = await authorization.revoke_member_role(
+                organization.id, membership.id, "organization_administrator",
+                revoked_by_principal_id=principal.id,
+            )
+            assert revoked.status == "revoked"
+            assert revoked.revoked_by_principal_id == principal.id
+            assert revoked.revoked_at is not None
+            assert await authorization.effective_permissions(
+                organization.id, principal.id
+            ) == frozenset(INSTRUCTOR_PERMISSIONS)
+            reactivated = await authorization.assign_role_to_member(
+                organization.id, membership.id, "organization_administrator",
+                assigned_by_principal_id=principal.id,
+            )
+            assert reactivated.status == "active"
+            assert reactivated.revoked_at is None
             await authorization.revoke_member_role(
-                organization.id, membership.id, "organization_administrator"
+                organization.id, membership.id, "organization_administrator",
+                revoked_by_principal_id=principal.id,
             )
             assert await authorization.effective_permissions(
                 organization.id, principal.id
@@ -247,7 +265,7 @@ async def test_direct_role_assignment_is_unique_and_requires_known_role() -> Non
             await authorization.assign_role_to_member(
                 organization.id, membership.id, "instructor"
             )
-            with pytest.raises(IntegrityError):
+            with pytest.raises(ValueError, match="already assigned"):
                 await authorization.assign_role_to_member(
                     organization.id, membership.id, "instructor"
                 )
