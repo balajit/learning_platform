@@ -36,6 +36,10 @@ class OIDCProviderConfig:
     jwks_allowed_hosts: frozenset[str] = field(default_factory=frozenset)
     access_token_claim: str | None = None
     access_token_claim_value: str | None = None
+    roles_claim: str | None = None
+    permissions_claim: str | None = None
+    email_claim: str | None = "email"
+    display_name_claim: str | None = "name"
 
     def __post_init__(self) -> None:
         if not self.name.strip() or not self.issuer.strip() or not self.audience.strip():
@@ -114,12 +118,24 @@ class OIDCJWTBearerProvider:
             return AuthenticatedPrincipal(
                 issuer=self._config.issuer,
                 subject=subject,
-                email=claims.get("email") if isinstance(claims.get("email"), str) else None,
-                display_name=(
-                    claims.get("name") if isinstance(claims.get("name"), str) else None
+                email=(
+                    claims.get(self._config.email_claim)
+                    if self._config.email_claim and isinstance(claims.get(self._config.email_claim), str)
+                    else None
                 ),
-                roles=frozenset(self._string_values(claims.get("roles"))),
-                permissions=frozenset(self._string_values(claims.get("permissions"))),
+                display_name=(
+                    claims.get(self._config.display_name_claim)
+                    if self._config.display_name_claim and isinstance(claims.get(self._config.display_name_claim), str)
+                    else None
+                ),
+                roles=frozenset(
+                    self._string_values(claims.get(self._config.roles_claim))
+                    if self._config.roles_claim else set()
+                ),
+                permissions=frozenset(
+                    self._string_values(claims.get(self._config.permissions_claim))
+                    if self._config.permissions_claim else set()
+                ),
                 authentication_method="oidc-bearer",
             )
         except InvalidCredentialsError:
