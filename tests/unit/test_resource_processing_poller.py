@@ -255,6 +255,41 @@ async def test_resource_completion_boundary_keeps_automatic_retry_on_same_run(
 
 
 @pytest.mark.asyncio
+async def test_resource_automatic_retry_stops_at_document_process_limit(
+    processing_db, tmp_path
+):
+    async with processing_db() as session:
+        process, _resource, _receipt_id = await _create_resource_attempt(session, tmp_path)
+        run = await session.get(DocumentProcessingRunRow, process.processing_run_id)
+        assert run is not None
+        process.status = "processing"
+        process.retry_count = process.max_retries
+        run.status = "running"
+        await session.commit()
+        process_id = process.id
+        run_id = run.id
+        max_retries = process.max_retries
+
+    poller = FilePoller(str(tmp_path), processing_db, service=object())
+    await poller._finish_single(
+        process_id,
+        {
+            "units_total": 1,
+            "units_complete": 0,
+            "units_failed": 1,
+            "attached": 0,
+        },
+    )
+
+    async with processing_db() as session:
+        process = await session.get(DocumentProcessRow, process_id)
+        run = await session.get(DocumentProcessingRunRow, run_id)
+        assert process is not None and process.status == "failed"
+        assert process.retry_count == max_retries
+        assert run is not None and run.status == "failed"
+
+
+@pytest.mark.asyncio
 async def test_resource_completion_boundary_rejects_missing_resource_run_marker(
     processing_db, tmp_path
 ):
