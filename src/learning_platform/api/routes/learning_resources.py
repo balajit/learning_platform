@@ -8,21 +8,29 @@ from datetime import datetime
 from pathlib import Path
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    HTTPException,
+    Query,
+    UploadFile,
+    status,
+)
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from learning_platform.api.deps import get_session, get_settings_dependency
-from learning_platform.authentication.dependencies import resolve_current_principal
-from learning_platform.authentication.principal import AuthenticatedPrincipal
 from learning_platform.api.routes.documents_common import (
     copy_upload_file,
     get_path_class,
     resolve_uploaded_source,
     write_upload_owner_sub,
 )
+from learning_platform.authentication.dependencies import resolve_current_principal
+from learning_platform.authentication.principal import AuthenticatedPrincipal
 from learning_platform.config import Settings
 from learning_platform.models.learning_resource import ResourceMetadataPatch
 from learning_platform.security import InvalidPathError, sanitize_filename
