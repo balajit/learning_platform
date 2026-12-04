@@ -237,13 +237,24 @@ class ResourceSnapshotPublicationService:
                 "Canonical snapshot does not belong to the Resource run or has no source archive"
             )
         integrity = provenance.get("source_integrity")
+        snapshot_metadata = snapshot.metadata_json
+        extraction_metadata = (
+            snapshot_metadata.get("extraction")
+            if isinstance(snapshot_metadata, dict)
+            else None
+        )
+        snapshot_source_sha256 = (
+            extraction_metadata.get("source_sha256")
+            if isinstance(extraction_metadata, dict)
+            else None
+        )
         if (
             isinstance(integrity, dict)
             and integrity.get("policy") == "receipt_sha256"
-            and snapshot.source_digest != integrity.get("expected_sha256")
+            and snapshot_source_sha256 != integrity.get("expected_sha256")
         ):
             raise ValueError(
-                "Resource snapshot digest does not match its immutable upload receipt"
+                "Resource snapshot source-byte digest does not match its immutable upload receipt"
             )
 
         details = run.detail_json if isinstance(run.detail_json, dict) else {}
