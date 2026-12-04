@@ -140,7 +140,7 @@ The Phase 1 services explicitly state that Phase 2 must supply authenticated act
 
 `master-it-backend/src/database/session.py` checks session expiry and returns no active session when the session is missing or expired. It also resolves roles and permissions from the database. The host authorization module separately checks instructor/admin capability and Course ownership for management operations.
 
-**Required authority rule:** `master-it-backend` remains the source of truth for authentication, active sessions, host user identity, roles, permissions, and host Course ownership. Learning Platform must not independently decide that a JWT is still active merely because its signature and `exp` validate.
+**Required host-integration rule:** for requests authenticated through the current host adapter, `master-it-backend` remains the source of truth for host authentication, active sessions, host user identity, roles, permissions, and host Course ownership. This host-specific rule does not constrain standalone LP deployments using other configured providers. Learning Platform must not independently decide that a host JWT is still active merely because its signature and `exp` validate.
 
 ### 2.3 Current Learning Platform authentication gap
 
@@ -173,8 +173,10 @@ Host user IDs are not LP ownership identifiers. LP principals use the trusted id
 
 ### 3.1 Goals
 
-- A request to any protected Learning Platform endpoint is rejected if the host session is missing, expired, or revoked.
-- All authenticated requests use a normalized principal with a stable host identity.
+- A request to any protected Learning Platform endpoint is rejected unless it is authenticated through an explicitly configured provider and authentication mode.
+- API bearer-token and interactive OIDC authentication converge on the same normalized principal with issuer-scoped identity.
+- The default OIDC implementation supports Microsoft Entra ID and Google through configuration; custom provider adapters support host-specific or proprietary identity authorities.
+- When embedded in the current host, the host adapter rejects missing, expired, or revoked host sessions.
 - Learning Resource ownership is checked independently from Course management rights.
 - Course associations require authorization for both the target Course and the Learning Resource.
 - New upload/processing work is initiated through a Learning Resource lifecycle.
