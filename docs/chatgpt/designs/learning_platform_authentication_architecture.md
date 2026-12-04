@@ -1,6 +1,6 @@
 # Learning Platform Authentication Architecture
 
-**Status:** Design baseline for Phase 2; implementation not authorized by this document alone  
+**Status:** Approved architecture; staged implementation in progress  
 **Date:** 2026-12-04  
 **Repository:** balajit/learning_platform  
 **Branch:** feat/learning_resource_design  
@@ -299,29 +299,38 @@ Never log bearer tokens, cookies, raw JWTs, session IDs, authorization headers, 
 
 ## 11. Implementation boundary and sequence
 
-This design defines the target contract; it does not authorize implementation.
+Implementation is approved in the following strict order. Each increment is independently reviewed and tested before the next begins:
 
-1. Stage 0: verify API auth, app composition, route protection, settings/secrets conventions, deployment model, and host active-session behavior.
-2. Stage 1A — provider-neutral core: principal, typed errors, provider/resolver protocols, registry, configuration validation, dependency, and fake-provider tests.
-3. Stage 1B — default OIDC API adapter: discovery/JWKS, issuer/audience/token-purpose checks, key rotation, Entra/Google configuration tests.
-4. Stage 1C — interactive OIDC: Authorization Code + PKCE, state/nonce, callback validation, optional LP session lifecycle, CSRF/logout tests.
-5. Stage 1D — custom/host adapter: host canonical token and active-session authority; no host-specific code in LP core.
-6. Stage 2 — LP authorization and issuer-scoped ownership persistence correction after data inventory.
+1. Stage 1A — provider-neutral core: immutable principal, typed errors, provider/resolver protocols, explicit registry, app-scoped resolver injection, fail-closed dependency, and fake-provider tests. **Implemented in part** on the current branch; see the implementation ledger below.
+2. Stage 1B — default OIDC API adapter: configured discovery/JWKS, issuer/audience/token-purpose checks, key rotation, Entra/Google configuration tests.
+3. Stage 1C — interactive OIDC: Authorization Code + PKCE, state/nonce, callback validation, optional LP session lifecycle, CSRF/logout tests.
+4. Stage 1D — custom host adapter: adapt the host's canonical token and active-session authority to the same principal contract. Keep host-specific implementation outside LP; LP may contain only generic extension interfaces and test doubles.
+5. Stage 2 — LP authorization and issuer-scoped ownership persistence correction after actual data inventory.
 
-Keep each increment bounded. Do not mix host Course mapping, document lifecycle, publication hooks, or legacy route removal into the authentication-core increment.
+The API bearer and interactive flows must converge on the same principal. No provider-specific behavior may enter Learning Resource domain services. Do not mix host Course mapping, document lifecycle, publication hooks, or legacy route removal into Stages 1A–1D.
 
-## 12. Open design points
+### 11.1 Implementation progress
 
-1. Exact Python protocol/type decomposition and package placement.
-2. Whether API bearer mode is delivered before interactive login while both remain in the target architecture.
-3. Single-issuer versus explicitly configured multi-issuer deployment cardinality.
-4. LP-owned session persistence choice for interactive mode.
-5. Whether token refresh is needed for interactive session duration.
-6. Provider role/permission mapping into LP policy capabilities.
-7. Host adapter composition point and reusable host active-session service.
-8. Public versus protected route inventory; default is protected for Resource/Course APIs.
-9. Whether system-owned Resources/documents exist; if so, define explicit service principal/owner-kind.
-10. In-process versus service-to-service host integration and trust mechanism.
+- [x] Immutable issuer+subject principal and typed authentication failures.
+- [x] Provider and resolver protocols plus explicit configured-provider registry.
+- [x] App-instance-scoped resolver injection; no process-global resolver.
+- [x] Fail-closed FastAPI principal dependency.
+- [x] Initial unit tests for principal identity, immutability, registry, and resolver dispatch (execution pending).
+- [ ] Replace legacy local JWT dependency on protected routes with the configured resolver.
+- [ ] Default OIDC API bearer adapter.
+- [ ] Interactive OIDC and optional LP session lifecycle.
+- [ ] Custom host adapter contract/integration certification.
+
+## 12. Remaining implementation decisions
+
+1. Single-issuer versus explicitly configured multi-issuer deployment cardinality.
+2. LP-owned session persistence choice for interactive mode and operational deployment requirements.
+3. Whether token refresh is needed for interactive session duration; default is not to persist external refresh tokens.
+4. Provider role/permission mapping into LP policy capabilities.
+5. Host adapter composition point and reusable host active-session service.
+6. Public versus protected route inventory; default is protected for Resource/Course APIs.
+7. Whether system-owned Resources/documents exist; if so, define explicit service principal/owner-kind.
+8. In-process versus service-to-service host integration and trust mechanism.
 
 ## 13. Source and design references
 
