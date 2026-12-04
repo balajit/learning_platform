@@ -221,7 +221,7 @@ def test_lp017_upgrade_downgrade_preserves_legacy_rows(tmp_path):
         _assert_legacy_graph(connection, ids)
         assert connection.execute(
             text("SELECT version_num FROM alembic_version_lp")
-        ).scalar() == "lp017"
+        ).scalar() == "lp018"
         assert connection.execute(text("SELECT count(*) FROM lp_courses")).scalar() == 2
 
     assert ids["courses"][0] != ids["courses"][1]
