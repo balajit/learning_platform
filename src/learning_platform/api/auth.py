@@ -18,7 +18,7 @@ bearer_scheme = HTTPBearer(auto_error=False, scheme_name="LPBearer")
 
 async def get_current_user(
     request: Request,
-    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+    _credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
 ) -> dict[str, Any]:
     """Return a compatibility mapping derived only from a verified principal.
 
