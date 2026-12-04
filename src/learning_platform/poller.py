@@ -152,11 +152,6 @@ class FilePoller:
     async def _process_pending(self) -> None:
         """Pick up pending entries from ``lp_document_process`` and process
         them, updating state along the way."""
-        from sqlalchemy import select
-
-        from learning_platform.infrastructure.persistence.models.processing_run import (
-            DocumentProcessingRunArtifactRow,
-        )
         from learning_platform.infrastructure.persistence.repositories.document_process import (
             DocumentProcessRepository,
         )
