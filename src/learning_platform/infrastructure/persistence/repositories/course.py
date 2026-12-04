@@ -27,17 +27,17 @@ class CourseRepository(BaseRepository[CourseRow]):
         ))
         return result.scalar_one_or_none()
 
-    async def list_for_organization(self, organization_id: UUID) -> list[CourseRow]:
-        result = await self._session.execute(
-            select(CourseRow).where(CourseRow.organization_id == organization_id)
-            .order_by(CourseRow.title)
-        )
-        return list(result.scalars().all())
-
-    async def list_by_subject(self, subject: str | None = None) -> list[CourseRow]:
-        """Legacy internal query; authorization callers must use list_for_organization."""
-        statement = select(CourseRow)
+    async def list_for_organization(
+        self, organization_id: UUID, *, subject: str | None = None
+    ) -> list[CourseRow]:
+        statement = select(CourseRow).where(CourseRow.organization_id == organization_id)
         if subject is not None:
             statement = statement.where(CourseRow.subject == subject)
         result = await self._session.execute(statement.order_by(CourseRow.title))
         return list(result.scalars().all())
+
+    async def list_by_subject(
+        self, subject: str | None = None, *, organization_id: UUID
+    ) -> list[CourseRow]:
+        """Compatibility alias that remains organization-scoped."""
+        return await self.list_for_organization(organization_id, subject=subject)

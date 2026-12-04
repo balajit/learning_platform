@@ -12,14 +12,15 @@ from sqlalchemy import event, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
+from learning_platform.authorization.service import AuthorizationContext
 from learning_platform.infrastructure.persistence.models import Base
 from learning_platform.infrastructure.persistence.models.course import CourseRow
 from learning_platform.infrastructure.persistence.models.document import CanonicalDocumentRow
-from learning_platform.infrastructure.persistence.models.organization import OrganizationRow, PrincipalRow
 from learning_platform.infrastructure.persistence.models.learning_resource import (
     CourseLearningResourceRow,
     ResourceRevisionRow,
 )
+from learning_platform.infrastructure.persistence.models.organization import OrganizationRow, PrincipalRow
 from learning_platform.infrastructure.persistence.models.processing_run import (
     CanonicalSourceSnapshotRow,
     DocumentCurrentRunRow,
@@ -32,7 +33,6 @@ from learning_platform.infrastructure.persistence.repositories.course_learning_r
 from learning_platform.infrastructure.persistence.repositories.learning_resource import (
     LearningResourceRepository,
 )
-from learning_platform.authorization.service import AuthorizationContext
 from learning_platform.models.learning_resource import ResourceMetadataPatch, SourceRole
 from learning_platform.services.learning_resource_service import LearningResourceService
 

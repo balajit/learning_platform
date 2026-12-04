@@ -9,19 +9,30 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from learning_platform.authentication.principal import AuthenticatedPrincipal
 from learning_platform.authorization.provisioning import (
-    OrganizationAdministrationService, OrganizationProvisioningService,
+    OrganizationAdministrationService,
+    OrganizationProvisioningService,
 )
-from learning_platform.authorization.service import AuthorizationContext, OrganizationAuthorizationService
-from learning_platform.services.course_learning_resource_service import CourseLearningResourceService
-from learning_platform.services.learning_resource_service import LearningResourceService
-from learning_platform.models.learning_resource import SourceRole
+from learning_platform.authorization.service import (
+    AuthorizationContext,
+    OrganizationAuthorizationService,
+)
 from learning_platform.infrastructure.persistence.models import Base
 from learning_platform.infrastructure.persistence.models.organization import (
-    AuthorizationPermissionRow, AuthorizationRoleRow, ExternalIdentityRow,
-    GroupRoleAssignmentRow, MemberRoleAssignmentRow, OrganizationGroupMembershipRow,
-    OrganizationGroupRow, OrganizationMembershipRow, OrganizationRow, PrincipalRow,
+    AuthorizationPermissionRow,
+    AuthorizationRoleRow,
+    ExternalIdentityRow,
+    GroupRoleAssignmentRow,
+    MemberRoleAssignmentRow,
+    OrganizationGroupMembershipRow,
+    OrganizationGroupRow,
+    OrganizationMembershipRow,
+    OrganizationRow,
+    PrincipalRow,
     RolePermissionRow,
 )
+from learning_platform.models.learning_resource import SourceRole
+from learning_platform.services.course_learning_resource_service import CourseLearningResourceService
+from learning_platform.services.learning_resource_service import LearningResourceService
 
 
 @pytest.fixture
@@ -155,7 +166,7 @@ async def test_trusted_bootstrap_creates_admin_and_instructor_groups(session_fac
             )
         )).all()
         group_roles = (await session.scalars(
-            __import__("sqlalchemy").select(GroupRoleAssignmentRow)
+            select(GroupRoleAssignmentRow)
             .where(GroupRoleAssignmentRow.group_id.in_([group.id for group in groups]))
         )).all()
         assert {group.slug for group in groups} == {"admins", "instructors"}

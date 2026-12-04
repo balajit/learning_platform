@@ -3,8 +3,10 @@
 **Branch:** `eat/learning_resource_design`  
 **Implementation commits:**  
 - `1b047ec949bfcb5dd3110c2ca70bf97933c67d85` — organization identity, schema, authorization foundation  
-- `9f0d7e9978e475317d464fea62af45fb1b01ba86` — collaborative Resource and organization administration APIs  
+- `9f0d7e9978e475317d464fea62af45fb1b01ba86` — collaborative Resource and organization administration APIs
+- `f0fafb8d7abc89e4ca62ea2dc7ebf3e17f7ab056` — close multi-permission dependency, admin lifecycle, and test coverage gaps  
 
+**Current head:** `f0fafb8d7abc89e4ca62ea2dc7ebf3e17f7ab056`  
 **Status:** Source changes committed; runtime validation pending. This is not a certification.
 
 ## Changes included
