@@ -641,7 +641,7 @@ Unit and seam tests remain useful, but cannot close a workflow-level requirement
 
 ### 11.7 Revised implementation planning recommendation
 
-Retain the canonical snapshot-integrity increment as a bounded Track A slice. In parallel, complete the Track B source-to-canonical evidence inventory and fixture matrix. Do not begin production changes merely because Track A's model/persistence invariants are well specified. Before implementation authorization, present the owner with:
+Retain the canonical snapshot-integrity increment as a bounded Track A slice. For Track B, begin with an inventory and evidence mapping of the existing corpus under `tests/unit/fixtures/pdfs/` and its associated manifests/tests; the repository tree currently contains 316 PDFs (69 top-level fixture PDFs and 247 `m6_source_pages_20261130` source-page PDFs). Do not acquire or generate additional PDFs unless the inventory demonstrates a specific missing source case. Map existing PDFs to consuming tests, actual pipeline paths, expected-result provenance and assertion strength. Do not begin production changes merely because Track A's model/persistence invariants are well specified. Before implementation authorization, present the owner with:
 
 1. The capability profile and representative PDF fixtures.
 2. The source-to-output trace for each relevant structure/context.
@@ -651,3 +651,6 @@ Retain the canonical snapshot-integrity increment as a bounded Track A slice. In
 6. A bounded implementation plan identifying exact files, invariants, tests, non-goals and residual risks.
 
 No production implementation, test changes, migration, API change or runtime change is authorized by this impact analysis.
+
+
+The initial corpus/test inventory is recorded in `docs/chatgpt/reviews/canonical-document-processing-gap-review-20261205.md` §9. Its counts are repository-tree observations, not claims that all fixtures are currently exercised or behaviorally qualified.
