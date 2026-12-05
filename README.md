@@ -75,7 +75,7 @@ This exports LP variables (including `DATABASE_URL`) for test-safe operations.
 From repo root:
 
 ```bash
-./learning_platform/start_lp.sh --testing
+./scripts/start_lp.sh --testing
 ```
 
 ### Start main app (with LP mounted)
@@ -89,31 +89,21 @@ uv run fastapi dev src/main.py --port 5000
 ### Quality checks
 
 ```bash
-uv run ruff check learning_platform
-uv run ruff format learning_platform
-uv run pytest learning_platform/tests
+uv run ruff check src/learning_platform tests
+uv run ruff format src/learning_platform tests
+uv run pytest
 ```
 
 ### Migrations
 
-Use the migration wrapper script:
+The LP schema uses the separate Alembic chain configured by alembic.lp.ini. Set DATABASE_URL to the intended database and verify it before applying changes.
 
 ```bash
-./scripts/migrate.sh testing
-./scripts/migrate.sh production
-./scripts/migrate.sh
+uv run alembic -c alembic.lp.ini current
+uv run alembic -c alembic.lp.ini upgrade head
 ```
 
-Expected result:
-
-- Migrations apply successfully for the selected environment(s).
-
-Optional validation commands:
-
-```bash
-DATABASE_URL="$(uv run python -c "from dotenv import dotenv_values; print((dotenv_values('.env.testing').get('DATABASE_URL') or '').strip())")" uv run python scripts/check_migrations.py --check-current
-DATABASE_URL="$(uv run python -c "from dotenv import dotenv_values; print((dotenv_values('.env.testing').get('DATABASE_URL') or '').strip())")" uv run python scripts/migration_smoke_test.py
-```
+The upgrade command applies migrations to the database selected by DATABASE_URL; it is not a production-safe wrapper or environment selector.
 
 ## Dependency Map
 
