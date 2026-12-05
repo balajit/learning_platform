@@ -225,7 +225,11 @@ The canonical hierarchy must support nested block content where the source seman
 
 The existing `ListItem` and `CanTableCell` payloads do not fully express this requirement: list items currently contain one `StyledText`; table cells currently contain text runs only. This is a real model gap, not something to solve by flattening nested content into strings or opaque metadata.
 
-The formal contract requires independently identifiable nested content elements with stable ordering and source provenance. The precise compatible encoding—extending the existing payloads versus introducing row/cell/list-item container nodes—must be resolved in the adversarial type-design review. No new type is authorized merely by naming it in this conceptual contract.
+**Owner decision — container model:** Structural containers describe what a structure is; they are not themselves the source content carried inside that structure. Containers provide typed organization and ordered ownership for their child content. Examples include sections, list items, table rows and table cells. Their child content remains independently typed and is not flattened into container text.
+
+A structural container may have a stable identity when needed to preserve containment, ordering, provenance or references, but it does not have to be a `DocumentNode` or a content-bearing `ContentBlock`. Independently meaningful content elements remain content nodes. Inline values such as `TextRun` and formatting spans remain owned values unless independent identity is demonstrably required.
+
+The model supports heterogeneous nested content in source-supported combinations—for example, a list item containing paragraphs and a nested list, or a table cell containing paragraphs, equations or lists. It is not an unrestricted arbitrary-recursion framework. The exact allowed containment combinations and the compatible encoding of the existing list/table payloads remain to be finalized from real document examples and source-pipeline capabilities.
 
 ### 5.5 Unknown, unsupported and unresolved content
 
@@ -296,24 +300,13 @@ Spatial annotations belong to nodes when they describe that node's placement. Sp
 
 Coordinates must be finite, non-negative where the coordinate domain requires it, and valid against the declared page/surface transform. Unknown geometry remains unknown; zero-valued defaults must not be interpreted as a measured zero-size box.
 
-### 7.4 Semantic relationships
+### 7.4 Source-provided links and references
 
-Semantic relationships express typed meaning between canonical nodes and are independent of containment and reading order.
+Only source-provided links and references are represented in this contract. The source must actually carry the link/reference information; a textual phrase such as “see Figure 3” is ordinary text unless the PDF provides an actual link or reference annotation/target. The pipeline must not infer, synthesize or generate references or semantic relationships from wording, proximity or document structure.
 
-A semantic relationship must have:
-- stable relationship identity;
-- relationship kind from a controlled vocabulary;
-- source and target node IDs in the same canonical snapshot;
-- directionality and cardinality defined by that kind;
-- supporting evidence references or a qualified derivation record;
-- producer/algorithm version and confidence only when actually measured;
-- an explicit status when target resolution or interpretation is unresolved.
+A source-provided link/reference remains associated with the content element that carries it and preserves the target information available from the PDF. A web link is a supported example. If the source does not provide link/reference metadata, the canonical representation is the text itself.
 
-Examples include `CAPTION_OF`, `REFERENCES`, `LINKS_TO`, `DEFINES`, `FOOTNOTE_OF`, and `CONTINUES`. This list is illustrative; each kind needs a precise definition before adoption.
-
-Existing `Figure.caption_node_id`, `Definition.source_node_id`, `Reference.target_id`, and `Link.target_id` are embedded cross-node references. They must be validated against the snapshot and eventually normalized or projected through the semantic relationship contract. They must not be treated as valid merely because they contain a UUID.
-
-A relationship that cannot be resolved must remain explicitly unresolved; do not silently drop it or point it at a nearest-text node.
+The source element owns its source-provided references. A document-wide lookup index may be derived for efficient lookup, but it is not a second source of truth. Do not introduce a general semantic relationship graph in v1.
 
 ## 8. Source evidence and provenance
 
@@ -424,7 +417,7 @@ A canonical snapshot may be certified only when all mandatory conditions for its
 - every represented target exists in the exact canonical snapshot;
 - all canonical node IDs are unique and all nodes are reachable from the document root;
 - parent/child links are reciprocal, acyclic and single-parent;
-- reading-order and semantic relationship references resolve and validate;
+- reading-order and source-provided link/reference targets validate against the information actually present in the source;
 - spatial annotations declare coordinate basis and valid transform;
 - required typed content is represented without silent flattening or loss;
 - no required source facet remains failed, unresolved, unaccounted or unsupported;
@@ -543,7 +536,7 @@ The following are mandatory contract tests before production adoption.
 13. Every node has exactly one valid discriminated ContentBlock.
 14. Nested list/table content preserves order, identity and provenance without flattening.
 15. Unsupported/unknown content retains evidence and an explicit disposition.
-16. Inline links/references and cross-node pointers resolve or remain explicitly unresolved.
+16. Source-provided links/references preserve their source target information; no inferred or generated references are introduced.
 17. Figure caption relationships are consistent; image resource and occurrence identity are not conflated.
 
 ### Relationships and spatial data
@@ -572,20 +565,19 @@ The following are mandatory contract tests before production adoption.
 
 ## 16. Open decisions for adversarial design review
 
-The contract deliberately makes the root semantics and core invariants explicit. The following type-level and compatibility decisions still require challenge before implementation:
+The owner decisions recorded in §19 close several exploratory questions. The following remain open and require focused design work:
 
-1. **Section representation:** should a Section become a dedicated typed structural content block, or should section boundaries be represented through existing heading/container relationships?
-2. **Nested content encoding:** should list items and table cells own recursively typed block elements, or should row/cell/list-item containers become first-class canonical nodes? The choice must preserve stable IDs and provenance.
-3. **Inline references:** define a typed inline representation that preserves exact text offsets and link/reference targets without flattening `StyledText`.
-4. **Relationship storage:** choose between a normalized relationship collection and validated typed references projected from existing payload fields; avoid two conflicting sources of truth.
-5. **Reading-order representation:** define sequence scope, sequence membership cardinality, and relationship to existing `seq` and child-list order.
-6. **Canonical spatial model:** define a format-neutral coordinate abstraction that can represent PDF points, pixel-based formats and unknown geometry without leaking provider types.
-7. **Provenance schema:** define typed node-to-evidence and node-to-transformation links, including the exact serialization location and cardinality.
-8. **Source-atom policy:** determine whether the v1 one-terminal-target rule is sufficient for all required canonical transformations; any split/merge mapping requires explicit conservation semantics.
-9. **Canonical schema versioning:** decide where the version lives and how Pydantic model evolution, old snapshots and API schemas are coordinated.
-10. **Document identity hydration:** define the compatible correction for `CanonicalDocument.id` and the legacy first-node-derived persistence fallback.
-11. **Certification profiles:** define required versus optional source facets per adapter and how optional unsupported/unavailable outcomes affect certification.
-12. **Legacy tree API migration:** choose the versioned multi-root response and compatibility period.
+1. **Allowed containment combinations:** the container model is agreed. Define the initial supported combinations from concrete document examples; do not add arbitrary recursive combinations.
+2. **Container encoding:** determine the smallest compatible representation for section, list-item, table-row and table-cell containers, including when stable container identity is required. Containers are structural representation, not content-bearing `DocumentNode` payloads by default.
+3. **Reading order:** define sequence scope and its relationship to sibling/container order. The column-major default is agreed, but full-width elements interrupting text flow across multiple columns remain an open technical problem.
+4. **Canonical spatial model:** define the minimum format-neutral coordinate abstraction for page geometry, columns and layout regions without leaking PDF provider types.
+5. **Provenance and triage evidence:** derive the minimal diagnostic evidence schema and capture controls from actual pipeline decision points. The original extracted element is retained as-is for triage, not as a second downstream content representation.
+6. **Source-provided link/reference representation:** preserve only link/reference metadata actually carried by the source; do not infer or generate references. Define only the minimal representation required by the source evidence.
+7. **Source-atom policy:** determine whether the v1 one-terminal-target rule is sufficient for the required canonical transformations; any split/merge mapping requires explicit conservation semantics.
+8. **Canonical schema versioning:** decide where the version lives and how Pydantic model evolution, old snapshots and API schemas are coordinated.
+9. **Document identity hydration:** define the compatible correction for `CanonicalDocument.id` and the legacy first-node-derived persistence fallback.
+10. **Certification profiles:** define required versus optional source facets per adapter and how optional unsupported/unavailable outcomes affect certification.
+11. **Legacy tree API migration:** choose the versioned multi-root response and compatibility period.
 
 These decisions must be resolved with concrete PDF examples, persisted-snapshot fixtures and consumer tests. They must not be delegated to an implementation agent as open-ended design work.
 
@@ -627,8 +619,38 @@ Inspected at branch HEAD `95eaaddfa32cf3b1ecac9aeff5d12a8beac2c776`. The followi
 
 The inspection was static source review. No tests were executed for this design deliverable.
 
-## 19. Approval and implementation boundary
+## 19. Owner decisions recorded during design review
 
-This document is the formal proposed Canonical Document Contract v1. It is ready for adversarial design review and owner decisions on the open items in §16.
+The following decisions were confirmed after the initial contract draft. They supersede conflicting exploratory wording earlier in this document.
+
+### 19.1 Content and structural containers
+
+- Containers represent structure; they are not the content contained within them.
+- Containers provide typed organization and ordered ownership for nested content. Examples include sections, list items, table rows and table cells.
+- Content remains independently typed within those containers. It must not be flattened into container text.
+- A container may have a stable identity when needed for containment, ordering, provenance or references, but it need not be a `DocumentNode` or content-bearing `ContentBlock`.
+- Inline values such as text runs and formatting spans remain owned values by default.
+- Nested content is heterogeneous where source examples require it, but the contract will not permit arbitrary recursion without demonstrated need.
+
+### 19.2 Reading order and multi-column interruption
+
+- The default multi-column reading order is column-major: top-to-bottom within the first column, then top-to-bottom within the next column.
+- A full-width image or table may be associated with the column geography in which it is encountered. This association alone does not resolve how text flow in the other columns is interrupted and resumed.
+- The full-width-element/multi-column-flow problem remains an open technical problem for pipeline design. The canonical contract must not pretend that a column assignment solves it.
+
+### 19.3 Source-provided links and references
+
+- Preserve links/references only when the source PDF actually carries the relevant information (for example, a web-link annotation/target).
+- Do not infer or generate references from text such as “see Figure 3”, proximity or structural interpretation. Without source-provided reference information, represent the text as text.
+- The source element owns its references. A document-wide lookup index may be derived, but is not another source of truth.
+
+### 19.4 Original extracted element for triage
+
+- Preserve the original extracted element as-is for triage and debugging.
+- It is not a second canonical content representation and is not intended as downstream content for consumers.
+
+## 20. Approval and implementation boundary
+
+This document is the formal proposed Canonical Document Contract v1. Owner decisions recorded in §19 close the corresponding exploratory questions; the remaining items in §16 require focused design closure before adversarial review.
 
 **It does not authorize implementation.** Production changes, migrations, API changes, runtime behavior changes, or changes to the PDF qualification profile require a separately approved implementation plan.
