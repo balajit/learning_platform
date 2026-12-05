@@ -1,3 +1,5 @@
+Project-wide engineering principles and architecture guidance live in the parent `docs/` tree, including [`docs/architecture/design-evolution-and-scope-discipline.md`](../architecture/design-evolution-and-scope-discipline.md). This directory is reserved for ChatGPT-specific working notes, reviews, designs, and coding-agent artifacts.
+
 This directory is the repo for all chatGPT thoughts, ideas, designs, solutions
 and copies of modified code.
 reviews/  for the review documents
