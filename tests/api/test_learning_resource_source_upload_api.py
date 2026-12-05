@@ -2023,7 +2023,7 @@ async def test_retry_without_any_retry_permission_is_denied_before_resource_read
 
 @pytest.mark.asyncio
 async def test_retry_with_wrong_operation_capability_does_not_disclose_process(
-    upload_api,
+    upload_api, monkeypatch
 ):
     client = upload_api["client"]
     organization_id = upload_api["organization_id"]
@@ -2059,6 +2059,14 @@ async def test_retry_with_wrong_operation_capability_does_not_disclose_process(
         )
         await session.commit()
 
+    async def _unexpected_resource_read(*_args, **_kwargs):
+        raise AssertionError("Resource lookup occurred for an unauthorized operation")
+
+    monkeypatch.setattr(
+        LearningResourceRepository,
+        "find_by_id_for_organization",
+        _unexpected_resource_read,
+    )
     response = await client.post(
         f"/organizations/{organization_id}/{resource_id}/processing/{process_id}/retry",
         headers={"Idempotency-Key": "retry-wrong-operation-capability"},
