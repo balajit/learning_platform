@@ -2,7 +2,7 @@
 
 > **Working Solution Design — revised 2026-12-05**
 >
-> Defines geometric reconstruction methods for mathematical relationships that PyMuPDF does not identify. It is a bounded set of evidence-based structural detectors, not a general symbolic algebra engine.
+> Defines geometric reconstruction methods for mathematical and scientific notation relationships that PyMuPDF does not identify. It is a bounded set of evidence-based structural detectors, not a general symbolic algebra engine.
 
 ## Design status
 
@@ -21,7 +21,7 @@ Use framework-provided math structure first. Apply the algorithms below only to 
 
 ### Inputs
 
-- Math candidate regions from SD-05.
+- Mathematical/scientific candidate regions and matched notation-family productions from SD-05.
 - Character/run geometry and script relations from SD-06.
 - TextPage `dict`/`rawdict` observations.
 - `get_drawings()`/`get_cdrawings()` path items and paint properties.
@@ -39,7 +39,7 @@ Create a temporary graph for each SD-05 math candidate:
 - **Nodes:** text atoms/runs, script runs, drawing primitives, image regions, and framework-supplied components.
 - **Node attributes:** source reference, type (text/path/image), raw content, bbox, direction, baseline, size, font context, paint sequence and evidence status.
 - **Edges:** ordered-before, above/below, overlaps, horizontally/vertically aligned, contains, enclosed-by, adjacent-to, and possible-base-of.
-- **Edge attributes:** measured geometry, normalized distance, source sequence evidence and confidence.
+- **Edge attributes:** measured geometry, normalized distance, source sequence evidence, producer and rule-profile version. Do not use an opaque aggregate confidence score.
 
 This graph is an algorithmic working structure, not a new canonical AST. Preserve observations independently of inferred edges.
 
@@ -60,9 +60,9 @@ Run detectors from local/simple to enclosing/compound structures. A detector may
 1. Find a horizontal stroke/path, or a horizontal text glyph known to be a fraction separator, inside a math candidate.
 2. Identify text/component clusters above and below the stroke whose horizontal projections overlap the stroke interval.
 3. Require at least one plausible numerator component above and one denominator component below; compare their horizontal centers and distances to the stroke.
-4. Score alignment, vertical separation, overlap, stroke length relative to cluster width, and whether the clusters are locally bounded by delimiters.
-5. Reject/down-rank candidates that resemble table rules, underlines, paragraph separators, or page decoration: e.g. stroke extends across unrelated text/columns, aligns with other table rules, or lacks balanced content above and below.
-6. Emit a fraction relation only when the numerator/denominator assignment is uniquely supported. Otherwise retain a `possible_fraction_bar` and the competing components.
+4. Evaluate alignment, vertical separation, overlap, stroke length relative to cluster width, and delimiter bounds using a versioned deterministic rule profile with calibrated limits; retain each measured value.
+5. Reject candidates that violate required structural predicates or match configured negative patterns such as table rules, underlines, paragraph separators, or page decoration (for example, a stroke extends across unrelated text/columns or aligns with repeated table rules).
+6. Emit a fraction relation only when exactly one numerator/denominator assignment satisfies the acceptance rules. Otherwise retain a `possible_fraction_bar` and all competing components.
 
 Nested fractions are resolved bottom-up: establish the most local fraction candidates first, then allow their resulting groups to participate as numerator/denominator components of larger candidates.
 
@@ -116,7 +116,7 @@ Use extracted text order and geometry to retain left-to-right (or writing-direct
 2. Prefer a candidate that uses fewer conflicting components and has stronger normalized geometric support.
 3. Do not allow one drawing path to become two incompatible structural marks unless the source geometry demonstrably contains distinct segments.
 4. Permit nested structures only when bounding/containment relationships are consistent.
-5. If two candidate parses remain close under calibrated scoring, emit an unresolved relation set rather than choosing one.
+5. If multiple candidate relations satisfy the configured rules and cannot be distinguished by explicit precedence rules, emit an unresolved relation set rather than choosing one.
 6. Preserve the original ordered component list alongside all accepted derived relations.
 
 No universal thresholds are specified. Calibrate ratios, tolerances and score margins on labelled examples across font sizes, rotations and document styles.
@@ -127,8 +127,8 @@ For every accepted structure, record:
 
 - structure kind and component references (e.g. numerator/denominator, radical/radicand, delimiter pair/contents, matrix row/column/cell, operator/limits);
 - source observations and page coordinates;
-- detector name/version and measured features;
-- confidence and rejected alternatives;
+- detector name/version, rule-profile version and measured features;
+- accepted and rejected alternatives with the predicates that decided them;
 - unresolved status/reason where applicable.
 
 This is a derived relation graph over source elements. It must not replace raw text, glyph or path evidence. A full MathML/LaTeX serializer is outside this SD unless separately required and designed.
@@ -137,7 +137,7 @@ This is a derived relation graph over source elements. It must not replace raw t
 
 - Image-only mathematics cannot be structurally recovered from image placement metadata. Preserve the image and mark the content unavailable to this algorithm.
 - Type 3 glyphs and font-encoded symbols may require PD-23/PD-01 investigation before identity is known.
-- Complex piecewise notation, tensor layouts, chemical structures and arbitrary nested constructs are not automatically solved by the detectors above.
+- Complex piecewise notation, tensor layouts, chemical structural diagrams (bond-line/skeletal structures), reaction mechanisms and arbitrary nested constructs are not automatically solved by the detectors above. Simple chemical formula and reaction notation is in scope when SD-05 has identified the notation family and required text/geometry evidence is available.
 - A visual path is not a semantic symbol merely because it is near an equation.
 - No symbolic simplification, algebraic equivalence, or mathematical correctness checking is performed.
 
@@ -154,14 +154,16 @@ For each detector, include positive, negative and ambiguous examples. Tests must
 | Large operator | sum/integral with upper/lower limits | ordinary large glyph, unrelated raised text |
 | Arrow/accent | vector arrow above symbol | implication arrow between terms, decorative arrow |
 | Operator sequence | simple expressions and relation signs | prose punctuation and ambiguous adjacency |
+| Chemical formula components | element symbols with subscripts, charges and isotope positions | ordinary words matching element-symbol spellings; ambiguous capitalization or tokenization |
+| Chemical reaction layout | coefficients, species separators, reaction arrow, phase markers and arrow-attached conditions | arrows in prose/diagrams, nearby unrelated labels, ambiguous condition attachment |
 
-Measure precision/recall per structure and component attachment error. Validate rotated text, mixed fonts, different scales, and path/text combinations. Do not report a structure as supported solely because a canonical renderer can display it.
+Measure precision/recall per structure and component attachment error. Validate rotated text, mixed fonts, different scales, path/text combinations and chemical notation. Do not report a structure as supported solely because a canonical renderer can display it.
 
 ## 6. Dependencies and ownership
 
 PD-00 coordinate context; PD-01 character identity; PD-04 geometry; PD-05 candidate regions; PD-06 script relationships; PD-13/14 image evidence; PD-17 drawing primitives; PD-20 ambiguity; PD-21 provenance; PD-22 completeness.
 
-SD-07 owns expression-component relationships. SD-05 owns region detection; SD-08/09 own expression placement in prose/display layout.
+SD-07 owns evidence-backed geometric component relationships. SD-05 owns mathematical/scientific region and notation-family recognition; SD-08/09 own expression placement in prose/display layout. SD-07 does not identify chemical elements or infer chemical meaning; it establishes positional relationships consumed by SD-05's configured chemical productions.
 
 ## 7. PyMuPDF references
 
