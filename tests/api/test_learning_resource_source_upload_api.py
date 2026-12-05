@@ -1911,7 +1911,7 @@ async def test_failed_reprocess_preserves_current_revision_and_successful_retry_
         successful_run = await session.get(
             DocumentProcessingRunRow, UUID(retry.json()["processing_run_id"])
         )
-        pointer = await session.get(DocumentCurrentRunRow, document_id)
+        pointer = await session.get(DocumentCurrentRunRow, document_uuid)
         revisions = list(
             (
                 await session.scalars(
