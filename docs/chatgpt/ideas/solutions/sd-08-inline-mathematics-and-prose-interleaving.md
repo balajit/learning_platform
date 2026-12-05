@@ -101,3 +101,13 @@ Validation must include simple inline variables, multi-character expressions, fr
 1. Does the selected framework expose a mixed-content sequence or only flattened text plus separate math elements?
 2. What is the smallest existing canonical construct that can preserve inline expression position without adding a parallel model?
 3. Which inline boundaries are already established by the framework, and which remain genuinely unresolved?
+
+## 7. PyMuPDF references
+
+- [TextPage and extraction hierarchy](https://pymupdf.readthedocs.io/en/latest/textpage.html)
+- [Text extraction details](https://pymupdf.readthedocs.io/en/latest/app1.html)
+- [Page text, drawing and image APIs](https://pymupdf.readthedocs.io/en/latest/page.html)
+- [Low-level text trace](https://pymupdf.readthedocs.io/en/latest/functions.html)
+- [Text extraction flags](https://pymupdf.readthedocs.io/en/latest/vars.html)
+
+The repository declares `pymupdf>=1.28.0`, not an exact version. Confirm the resolved runtime version and its API behavior before implementation; these references describe the documented framework surface and are not a substitute for that check.
