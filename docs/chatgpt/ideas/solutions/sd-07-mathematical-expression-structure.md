@@ -9,7 +9,7 @@
 | Field | Value |
 |---|---|
 | Parent Problem Definition | PD-07 — Mathematical Expression Structure |
-| Group | Mathematical Reconstruction (PD-05–PD-09) |
+| Group | Mathematical and Scientific Notation Reconstruction (PD-05–PD-09) |
 | Status | Proposed; algorithms specified, thresholds and corpus validation remain |
 | Implementation | No production changes authorized |
 
