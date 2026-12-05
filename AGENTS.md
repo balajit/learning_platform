@@ -54,6 +54,29 @@ Do not create global constants or accumulate numeric thresholds merely because t
 
 For material rules and parameters, record the requirement or decision that authorizes them, their evidence and scope, and the tests that validate them. Avoid creating a separate configuration or policy framework unless a demonstrated requirement justifies one. Revisit a rule when new evidence contradicts its assumptions; do not treat a prior implementation or passing test as permanent proof.
 
+### 1.3 Repository fixtures are not authoritative sources
+
+**NON-NEGOTIABLE: A sample PDF or other example document stored in the repository is a test fixture, not an authoritative source for defining the document-processing system.**
+
+Repository fixtures may be used to reproduce defects, exercise behavior, verify explicitly stated expectations for that fixture, and provide regression coverage. They MUST NOT, by themselves:
+- define general processing requirements, architecture, algorithms, classification rules, or supported-document scope;
+- establish universal constants, thresholds, heuristics, or assumptions about PDFs generally;
+- be treated as representative evidence that a behavior generalizes beyond the fixture; or
+- turn a fixture-specific observation or expected output into a production rule.
+
+Derive general requirements and contracts from authoritative specifications, documented library/framework behavior, approved project requirements, and independently justified engineering constraints. Use controlled synthetic documents to isolate and test specific behaviors. Use diverse, independently sourced documents to investigate generalization, while stating the limits of the corpus and the evidence it provides.
+
+Keep the evidence roles distinct:
+- **Specification or library contract:** establishes documented requirements and behavior within its stated scope.
+- **Individual source document:** establishes what that particular document contains or exhibits.
+- **Repository fixture:** establishes behavior against that selected test case only.
+- **Controlled synthetic document:** establishes behavior under the deliberately constructed conditions it exercises.
+- **Diverse independent corpus:** provides empirical evidence about generalization only within its demonstrated coverage; it does not establish universal correctness.
+
+A passing test against repository fixtures proves only that the tested cases passed. It does not prove general correctness, completeness, or support for documents outside those cases. Tests validate requirements; fixtures do not define requirements.
+
+When a fixture exposes behavior not covered by an approved requirement, record it as an observation or candidate requirement. Do not silently promote it into a production rule. Establish its broader relevance and obtain the appropriate design decision before implementation.
+
 ## 2. Establish the Complete Work Inventory Before Execution
 
 Before beginning a substantial task, phase, remediation, or multi-item assignment:
