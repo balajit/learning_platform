@@ -24,6 +24,7 @@ from learning_platform.models.document import (
     TextRun,
 )
 from learning_platform.models.learning_unit import Difficulty, NodeRef, UnitType
+from learning_platform.models.page_context import PageContext
 from learning_platform.stages.unit_builder.builder import LearningUnitBuilder
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -97,6 +98,64 @@ def _ex_ann(node_id, title: str = "Example 1") -> ExampleAnnotation:
 
 
 class TestBasicConstruction:
+    def test_headingless_page_content_creates_course_unit(self) -> None:
+        paragraph = _para("Headingless content remains teachable course material.")
+        figure = _figure("A verified figure")
+        table = _table()
+        equation = _equation()
+        exercise = _exercise()
+        units = LearningUnitBuilder().build_pages(
+            [
+                PageContext(
+                    page_number=1,
+                    nodes=[paragraph, figure, table, equation, exercise],
+                    page_text="",
+                )
+            ]
+        )
+
+        assert len(units) == 1
+        assert units[0].unit_type == UnitType.COURSE
+        assert {
+            paragraph.id,
+            figure.id,
+            table.id,
+            equation.id,
+            exercise.id,
+        }.issubset(set(units[0].source_node_ids))
+        assert paragraph.id in {ref.node_id for ref in units[0].content_references}
+        assert figure.id in {ref.node_id for ref in units[0].figures}
+        assert table.id in {ref.node_id for ref in units[0].tables}
+        assert equation.id in {ref.node_id for ref in units[0].equations}
+        assert exercise.id in {ref.node_id for ref in units[0].exercises}
+
+    def test_metadata_only_and_page_break_only_input_has_no_synthetic_course(self) -> None:
+        units = LearningUnitBuilder().build_pages(
+            [
+                PageContext(
+                    page_number=1,
+                    nodes=[DocumentNode(content=PageBreak())],
+                    page_text="",
+                )
+            ]
+        )
+
+        assert units == []
+
+    def test_heading_hierarchy_does_not_receive_unnecessary_synthetic_course(
+        self,
+    ) -> None:
+        heading = _heading("Course", level=1)
+        lesson = _heading("Lesson 1", level=2)
+        paragraph = _para("Heading-owned content.")
+        units = LearningUnitBuilder().build_pages(
+            [PageContext(page_number=1, nodes=[heading, lesson, paragraph], page_text="")]
+        )
+
+        assert [unit.unit_type for unit in units] == [UnitType.COURSE, UnitType.LESSON]
+        assert all(unit.title != "Course" or unit is units[0] for unit in units)
+        assert paragraph.id in {ref.node_id for ref in units[1].content_references}
+
     def test_empty_document(self) -> None:
         doc = _doc()
         units = LearningUnitBuilder().build(doc)

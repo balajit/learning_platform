@@ -366,6 +366,11 @@ class LearningUnitBuilder:
         course_unit: LearningUnit | None = None
         current_unit: LearningUnit | None = None
         pending_preamble_ids: list[UUID] = []
+        pending_preamble_text_nodes: list[DocumentNode] = []
+        pending_preamble_exercise_nodes: list[DocumentNode] = []
+        pending_preamble_figure_nodes: list[DocumentNode] = []
+        pending_preamble_table_nodes: list[DocumentNode] = []
+        pending_preamble_equation_nodes: list[DocumentNode] = []
         current_text_nodes: list[DocumentNode] = []
         current_exercise_nodes: list[DocumentNode] = []
         current_figure_nodes: list[DocumentNode] = []
@@ -504,6 +509,11 @@ class LearningUnitBuilder:
         course_unit: LearningUnit | None = None
         current_unit: LearningUnit | None = None
         pending_preamble_ids: list[UUID] = []
+        pending_preamble_text_nodes: list[DocumentNode] = []
+        pending_preamble_exercise_nodes: list[DocumentNode] = []
+        pending_preamble_figure_nodes: list[DocumentNode] = []
+        pending_preamble_table_nodes: list[DocumentNode] = []
+        pending_preamble_equation_nodes: list[DocumentNode] = []
         current_text_nodes: list[DocumentNode] = []
         current_exercise_nodes: list[DocumentNode] = []
         current_figure_nodes: list[DocumentNode] = []
@@ -570,6 +580,11 @@ class LearningUnitBuilder:
                         # Adopt nodes seen before the first heading.
                         new_unit.source_node_ids.extend(pending_preamble_ids)
                         pending_preamble_ids.clear()
+                        pending_preamble_text_nodes.clear()
+                        pending_preamble_exercise_nodes.clear()
+                        pending_preamble_figure_nodes.clear()
+                        pending_preamble_table_nodes.clear()
+                        pending_preamble_equation_nodes.clear()
                     continue
 
                 # ── Skip non-content node types ──
@@ -585,6 +600,24 @@ class LearningUnitBuilder:
                         # Buffer preamble nodes (before the first heading) so
                         # the first created unit can adopt them below.
                         pending_preamble_ids.append(node.id)
+                        from learning_platform.models.document import (
+                            Equation,
+                            Exercise,
+                            Figure,
+                            Question,
+                            TableBlock,
+                        )
+
+                        if isinstance(content, Figure):
+                            pending_preamble_figure_nodes.append(node)
+                        elif isinstance(content, TableBlock):
+                            pending_preamble_table_nodes.append(node)
+                        elif isinstance(content, Equation):
+                            pending_preamble_equation_nodes.append(node)
+                        elif isinstance(content, (Exercise, Question)):
+                            pending_preamble_exercise_nodes.append(node)
+                        else:
+                            pending_preamble_text_nodes.append(node)
                     continue
 
                 current_unit.source_node_ids.append(node.id)
@@ -657,7 +690,23 @@ class LearningUnitBuilder:
                 dict(Counter(u.unit_type.value for u in units).most_common()),
             )
         _LOG.info("Built %d learning units from pages", len(units))
-        if pending_preamble_ids:
+        if pending_preamble_ids and not units:
+            course_unit = LearningUnit(
+                unit_type=UnitType.COURSE,
+                title="Course",
+                source_node_ids=list(pending_preamble_ids),
+            )
+            _flush_unit(
+                course_unit,
+                pending_preamble_text_nodes,
+                pending_preamble_exercise_nodes,
+                pending_preamble_figure_nodes,
+                pending_preamble_table_nodes,
+                pending_preamble_equation_nodes,
+                last_page_annotations,
+            )
+            units.append(course_unit)
+        elif pending_preamble_ids:
             _LOG.warning(
                 "Dropping %d preamble node(s) with no heading to attach to",
                 len(pending_preamble_ids),

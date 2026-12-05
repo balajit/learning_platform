@@ -14,11 +14,23 @@ def teachable_units(units: list[LearningUnit]) -> list[LearningUnit]:
     The unit builder emits course/module granularity while the sequence
     planner only teaches lesson/topic units. Copies (persisted rows and
     caller data untouched) with ``module`` mapped to ``lesson``; the
-    course container stays as-is and is skipped by the planner.
+    course containers stay as-is and are skipped by the planner. A
+    content-bearing leaf Course is copied as a Lesson so headingless
+    documents remain teachable without changing the persisted unit type.
     """
     teachable: list[LearningUnit] = []
     for unit in units:
-        if unit.unit_type == UnitType.MODULE:
+        if unit.unit_type == UnitType.MODULE or (
+            unit.unit_type == UnitType.COURSE
+            and not unit.children_ids
+            and (
+                unit.content_references
+                or unit.figures
+                or unit.tables
+                or unit.equations
+                or unit.exercises
+            )
+        ):
             teachable.append(unit.model_copy(update={"unit_type": UnitType.LESSON}))
         else:
             teachable.append(unit)

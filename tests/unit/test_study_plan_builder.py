@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections import Counter
 from uuid import UUID, uuid4
 
-from learning_platform.models.learning_unit import LearningUnit, UnitType
+from learning_platform.models.learning_unit import LearningUnit, NodeRef, UnitType
 from learning_platform.pipeline.document.models import (
     Block,
     BlockKind,
@@ -54,6 +54,39 @@ def test_teachable_units_map_modules_to_lessons() -> None:
     assert out[1].unit_type == UnitType.LESSON
     assert out[1].title == "Module"
     assert module.unit_type == UnitType.MODULE
+
+
+def test_teachable_units_map_content_bearing_leaf_course_to_lesson() -> None:
+    course = LearningUnit(unit_type=UnitType.COURSE, title="Headingless Course")
+    course.content_references = [NodeRef(node_id=uuid4(), summary="content")]
+    course.description = "Persisted description"
+    course_id = course.id
+    content = list(course.content_references)
+
+    out = teachable_units([course])
+
+    assert len(out) == 1
+    assert out[0] is not course
+    assert out[0].id == course_id
+    assert out[0].unit_type == UnitType.LESSON
+    assert out[0].content_references == content
+    assert out[0].description == "Persisted description"
+    assert out[0].parent_id == course.parent_id
+    assert out[0].children_ids == course.children_ids
+    assert course.unit_type == UnitType.COURSE
+
+
+def test_teachable_units_keeps_content_bearing_course_with_children_as_container() -> None:
+    child_id = uuid4()
+    course = LearningUnit(unit_type=UnitType.COURSE, title="Container Course")
+    course.content_references = [NodeRef(node_id=uuid4(), summary="course content")]
+    course.children_ids = [child_id]
+
+    out = teachable_units([course])
+
+    assert out[0] is course
+    assert out[0].unit_type == UnitType.COURSE
+    assert out[0].children_ids == [child_id]
 
 
 def test_stabilize_unit_ids_uses_document_scoped_anchors_not_titles_or_order() -> None:
