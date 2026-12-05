@@ -4,7 +4,7 @@ Explore PyMuPDF's native table-detection and extraction capabilities.
 
 This is an investigation tool, not a production table detector and not part of
 the learning_platform processing pipeline. It runs a bounded set of documented
-find_tables() configurations and preserves each result independently.
+find_tables() API strategy and option combinations and preserves each result independently.
 
 Example:
     uv run python scripts/explore_pymupdf_tables.py path/to/document.pdf
@@ -14,7 +14,7 @@ Example:
 The existing export_pymupdf_observations.py script remains the source-observation
 capture. Run it alongside this script when detailed character, text, drawing,
 and image evidence is needed. This script records lightweight source counts
-plus the complete native table results.
+plus the complete native table results, including refined structure projections.
 
 No attempt is made to select a "best" result, regularize grids, infer semantic
 table meaning, repair content, or merge results from different attempts.
