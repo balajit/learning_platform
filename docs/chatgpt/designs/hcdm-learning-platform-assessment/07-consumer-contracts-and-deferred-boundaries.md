@@ -201,8 +201,12 @@ The current pagewise implementation's use of LearningUnitBuilder, NetworkxGraphB
 - src/learning_platform/infrastructure/persistence/models/book_revision.py
 - src/learning_platform/infrastructure/persistence/models/sequence.py
 - src/learning_platform/infrastructure/persistence/models/processing_run.py
+- src/learning_platform/infrastructure/persistence/repositories/agent_process.py
+- src/learning_platform/infrastructure/persistence/models/agent_process.py
+- src/learning_platform/pipeline/agent_pipeline.py
+- src/learning_platform/infrastructure/persistence/repositories/agent_pipeline_outputs.py
 
-## 9. Confidence and verification
+## 11. Confidence and verification
 
 The findings are based on direct source inspection on intg/main_with_content_model. They are static source findings, not runtime observations. No tests were executed.
 
