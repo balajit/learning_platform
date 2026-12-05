@@ -174,15 +174,6 @@ Validation must include positive, negative, ambiguous and unavailable outcomes. 
 4. Which normalization forms, if any, are required by canonical consumers? Raw text must remain unchanged regardless.
 5. Does the canonical document need individual character records, or are span-level text plus source references sufficient for ordinary content?
 
-## 7. Decision log
-
-| Decision | Rationale |
-|---|---|
-| Use PyMuPDF's native character extraction; do not build a PDF/font decoding engine. | The reader's responsibility is to consume the selected framework, not reimplement its internals. |
-| Preserve raw Unicode independently of normalized/display text. | Normalization or font-specific display handling must never destroy the source evidence. |
-| Do not routinely correlate every rawdict character with text-trace glyph events. | The extra work is justified only for selected unresolved cases; rawdict is sufficient for ordinary text extraction. |
-| Do not assign semantic roles in SD-01. | Meaning such as exponent, vector marker or footnote role belongs to downstream structural problems. |
-
 ## Change history
 
 | Date | Change |
