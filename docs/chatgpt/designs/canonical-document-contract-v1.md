@@ -1,0 +1,634 @@
+# Canonical Document Contract v1
+
+**Status:** Proposed formal contract — design review required  
+**Version:** 1.0  
+**Repository:** `balajit/learning_platform`  
+**Branch baseline:** `intg/main_with_content_model`  
+**Inspected HEAD:** `95eaaddfa32cf3b1ecac9aeff5d12a8beac2c776`  
+**Owner authorization:** Produce the formal contract; design only  
+**Production implementation authorized:** No
+
+## 1. Purpose and governing direction
+
+This document defines the proposed production contract for the Learning Platform's canonical document representation. It formalizes the boundary between captured source evidence, format-specific interpretation, verified canonical content, and downstream Book projection.
+
+The contract evolves the existing production model. It does **not** introduce a parallel HCDM canonical tree or replace the existing PDF specialist pipeline.
+
+The governing separation is:
+
+1. **Capture** records immutable facts and outcomes observed from the source.
+2. **Interpretation** builds mutable, format-specific working structures from captured evidence.
+3. **Verification** evaluates interpretation against evidence and explicit structural rules.
+4. **Canonical emission** projects verified interpretation into the stable, format-neutral document contract.
+5. **Reconciliation and certification** account for source evidence and validate the emitted canonical representation.
+6. **Book projection** consumes the canonical representation while retaining source disposition and provenance.
+
+For PDF, the existing PyMuPDF capture and specialist stages remain authoritative. The canonical contract is the destination and consumer boundary, not a replacement for those specialists.
+
+### 1.1 Existing production contracts to preserve
+
+| Existing module/type | Contract responsibility |
+|---|---|
+| `pipeline/document/extraction/models.py` | Immutable, typed source evidence; stable source references; coordinate systems; transformations; coverage and failures |
+| `pipeline/document/extraction/archive.py` | Versioned immutable evidence archive, manifest, content-addressed assets, digest validation and reload |
+| `pipeline/document/models.py` | Mutable PDF PageLayout and its page/column/block/line/span interpretation hierarchy |
+| `segment.py` | Spatial segmentation |
+| `detect.py` / `resolve.py` | Classification, candidate interpretation and structural reconstruction |
+| `table_contracts.py` / `table_topology.py` | Table source ownership, physical/logical mappings, topology, coverage and flow reconciliation |
+| `verify.py` | Structural verification of the resolved layout and emitted view |
+| `emit.py` | Projection from verified PageLayout into existing canonical content nodes |
+| `structure.py` | Canonical document construction, extraction binding and downstream integration |
+| `completeness.py` | Evidence accounting, provenance reconciliation, findings and certification status |
+| `models/document.py` | Existing CanonicalDocument, DocumentNode, DocumentMetadata and discriminated ContentBlock vocabulary |
+| `DocumentRepository` | Immutable canonical source snapshots, deterministic snapshot digest, reload and current-run selection |
+
+These responsibilities must not be duplicated in a new generic evidence model. New types are justified only where the contract identifies an actual semantic gap.
+
+### 1.2 Explicit scope exclusions
+
+This contract covers canonical source content and its evidence/provenance boundary, through Book consumption.
+
+It does not design or authorize:
+- LearningUnit generation or hierarchy redesign;
+- Objective, Annotation, Concept, KnowledgeGraph or StudyPlan generation;
+- the old `DocumentLoop` learning-stage chain or its resume/checkpoint model;
+- Book readiness or ProcessingRun publication redesign;
+- DOCX/HTML adapter implementation;
+- OCR expansion or new PDF feature qualification;
+- persistence migrations, API changes, runtime changes or production code.
+
+Existing downstream learning types are compatibility dependencies only. Book remains the in-scope canonical-content consumer.
+
+## 2. Terminology
+
+**Source document** — the immutable input bytes or externally identified source whose identity is captured for a processing run.
+
+**Extraction** — a versioned capture of source-native evidence and capture outcomes. It is not the canonical document.
+
+**Source evidence** — a typed immutable observation, including source-native text, geometry, image/table/drawing/link/annotation/widget objects, coverage declarations, transformations and failures.
+
+**PageLayout** — a mutable derived interpretation used by the PDF specialist pipeline. It is not source evidence and is not the canonical model.
+
+**Canonical node** — a format-neutral content element represented by a `DocumentNode` and exactly one typed `ContentBlock` payload.
+
+**Document root** — the logical document container that owns the complete set of top-level canonical nodes. It is not source-derived content.
+
+**Canonical snapshot** — the immutable canonical payload selected for a particular document processing run.
+
+**Source atom** — a terminal evidence unit included in an authoritative inventory for a particular reconciliation contract. For current PDF text-flow reconciliation, a captured `TextRunAtom` is the terminal text atom; its containing block/line and character/word projections are not additional terminal text ownership units.
+
+**Disposition** — the explicit outcome that accounts for a source atom or source facet in canonical projection.
+
+**Certification** — a claim that the evidence, projection, provenance and structural invariants required by a declared qualification profile have been satisfied. Certification is not synonymous with extraction completion.
+
+## 3. Canonical document shape and root contract
+
+### 3.1 Proposed root decision
+
+**The `CanonicalDocument` envelope is the one logical document root. It owns an ordered forest of top-level `DocumentNode` instances. A synthetic `DocumentNode` is not introduced as a fake content node.**
+
+The logical shape is:
+
+```text
+CanonicalDocument (document root/container)
+├── DocumentMetadata
+├── ExtractionBinding
+├── Content roots (ordered)
+│   ├── DocumentNode
+│   │   ├── typed ContentBlock
+│   │   └── child DocumentNodes
+│   ├── DocumentNode
+│   └── ...
+├── Reading-order sequences
+├── Semantic relationships
+├── Spatial annotations/relationships
+└── Certification and reconciliation reference
+```
+
+This refines the earlier synthetic-root recommendation. The document needs one unambiguous root, but a synthetic content node would have no source location, page geometry or natural `ContentBlock`. It would also be exposed to consumers that currently inventory all `DocumentNode` instances, potentially becoming a false source element in Book assembly and source accounting. The existing `CanonicalDocument` already serves as the aggregate envelope; formalize that role rather than inventing a content node.
+
+A presentation layer may render a synthetic wrapper for UI convenience, but that wrapper is not persisted canonical content and must not enter the source-node inventory or Book projection.
+
+### 3.2 Top-level roots and node inventory
+
+- Every content node belongs to exactly one `CanonicalDocument`.
+- A top-level content node has `parent_id = None`; this means its parent is the document container.
+- Every non-root content node has exactly one existing parent node in the same canonical snapshot.
+- Multiple top-level nodes are valid and expected. They are not an incomplete tree.
+- `CanonicalDocument.nodes` remains the flat inventory/index of all content nodes, not a single-root pointer.
+- The canonical root set is derived as the ordered set of nodes with no parent. It must be exposed explicitly by the domain/API projection; consumers must not infer that `nodes[0]` is the document root.
+- The flat inventory and nested child representation are two views of the same node graph, not independent copies. Every node identity appears exactly once in the inventory.
+
+### 3.3 Root ordering
+
+Top-level content roots must have deterministic document order. The ordering contract must be independent of UUID lexical order and must not rely on incidental list insertion order.
+
+The canonical contract requires an explicit ordered root sequence and explicit sibling order. Existing `seq` values and the order in `DocumentNode.children` are compatibility inputs, not sufficient proof of a document-wide reading order: PDF emission resets its local order per page and can produce multiple roots.
+
+The formal model should represent the ordered roots and sibling ordering through the reading-order contract in §7. Until that contract is populated, the producer must preserve deterministic source order in the serialized root/node inventory and must not claim a globally verified reading order.
+
+### 3.4 Current-state gap
+
+The current `CanonicalDocument` has no `root` field. `rebuild_index()` supports multiple parentless nodes and retains orphans rather than rejecting them. The PDF emitter commonly emits parentless nodes. The `GET /documents/{doc_id}/tree` route chooses only `document.nodes[0]`, calculates `has_images` only in that subtree, and can therefore omit other roots while reporting `total_nodes` for the full inventory.
+
+The canonical model's own docstrings describe a single root inconsistently with the actual multi-root behavior. The contract above resolves the domain semantics; it does not authorize changing the existing endpoint in this design-only stage.
+
+## 4. Document and node identity
+
+### 4.1 Identity domains
+
+These identities have different lifetimes and must not be conflated:
+
+| Identity | Meaning | Lifetime |
+|---|---|---|
+| `document_id` | Stable Learning Platform document aggregate identity | Across processing runs |
+| `processing_run_id` | One processing attempt and publication candidate | One run |
+| `extraction_id` | One capture identity for source evidence | One extraction |
+| `SourceReference.stable_id` | Address of one source-native observation in one extraction | One extraction |
+| `CanonicalSourceSnapshot.id` | Persisted canonical snapshot identity | Immutable snapshot |
+| `DocumentNode.id` | Identity of one canonical content node in one snapshot | Immutable snapshot |
+| `AssetReference.sha256` | Content identity for an extracted binary asset | Content-addressed |
+
+A canonical node ID is not a learning-unit identity, concept identity, source object ID, or cross-run semantic identity.
+
+### 4.2 Node identity rules
+
+- Node IDs are unique within a canonical snapshot.
+- Node IDs are immutable after snapshot staging.
+- Every parent, child, reading-order entry and relationship target refers to the exact node ID in that snapshot.
+- Node IDs must not be silently regenerated during serialization, reload, index rebuild or API projection.
+- Same-run retries that stage the same canonical result must reproduce the same node IDs and canonical payload digest.
+- Cross-run node identity continuity is **not** guaranteed by matching text, page position, geometry or UUID similarity. Any future cross-run correspondence requires a separate explicit lineage contract; it is not inferred by this document contract.
+- Deterministic identity generation should be based on stable run/extraction identity plus source reference and semantic emission role where possible. Random fallback IDs are not sufficient for idempotent same-run retries.
+
+### 4.3 Document identity correction
+
+The current `CanonicalDocument.id` has a UUID default, but snapshot hydration constructs a new `CanonicalDocument` without restoring that field. `save_document()` can also derive a document row ID from the first node when no explicit ID is passed. These behaviors make node ordering influence aggregate identity and can make the in-memory domain ID ephemeral after reload.
+
+The target contract requires `document_id` to be the stable aggregate identity supplied by the repository/run context. It must never be derived from the first content node. Hydration must restore the stable document identity. Whether the public model retains `id` or renames it to `document_id` is a compatibility decision; its semantics are not optional.
+
+## 5. Canonical node and typed content contract
+
+### 5.1 Node envelope
+
+A canonical node consists of:
+
+- stable snapshot-local `id`;
+- optional `parent_id` for a top-level root or exactly one parent node;
+- ordered child-node references;
+- exactly one discriminated `ContentBlock` payload;
+- page/source compatibility coordinates;
+- typed spatial annotation;
+- typed provenance/evidence links;
+- producer/interpretation diagnostics where qualified;
+- namespaced, versioned extension metadata only where a typed field is not yet justified.
+
+The node envelope owns identity, containment, source linkage and cross-content relationships. The `ContentBlock` owns the semantic payload. Provider-native Python objects must never be stored in canonical content.
+
+### 5.2 Existing content vocabulary — reuse first
+
+The current `ContentBlock` discriminated union already includes:
+
+- `Paragraph`, `TextItem`, `Heading`;
+- `ListBlock`, `FormAreaBlock`;
+- `TableBlock`, `LinedFieldGroupBlock`;
+- `Figure`, `Equation`, `CodeBlock`;
+- `Exercise`, `Question`, `Definition`, `Note`, `Callout`;
+- `Reference`, `MetadataBlock`, `Link`;
+- `PageBreak`, `PageHeader`, `PageFooter`, `TableOfContents`.
+
+This is the starting vocabulary. Do not introduce duplicate HCDM classes for content that is already adequately represented.
+
+### 5.3 Conceptual hierarchy mapping
+
+| Conceptual content | Existing representation | Contract disposition |
+|---|---|---|
+| Section | No dedicated Section content variant; represented indirectly through node containment/headings | Structural section semantics need an explicit rule; do not assume a heading alone is a section |
+| Heading | `Heading` | Reuse; preserve level, number, styled text and line evidence |
+| Paragraph | `Paragraph` | Reuse; preserve ordered styled runs and positioned lines |
+| TextRun | `TextRun` inside `StyledText` / table cells | Inline element, not a `DocumentNode` by default |
+| Equation | `Equation` | Reuse; retain LaTeX/MathML/label and inline-vs-block distinction |
+| InlineReference | No dedicated typed inline-reference object; `TextRun.link_target`, `Link`, and `Reference` partially cover it | Gap: define typed inline target semantics and validate target resolution |
+| List / ListItem | `ListBlock` and embedded `ListItem`; nested lists use child `DocumentNode` instances | Reuse the existing type initially, but formalize item-to-child association and nested block ordering |
+| Table / Row / Cell | `TableBlock`, `TableRow`, `CanTableCell` | Reuse topology and cell semantics; current cell content is only `list[TextRun]`, insufficient for nested paragraphs/lists/tables |
+| Figure / Image | `Figure` | Reuse; image resource bytes are externalized from canonical snapshot; preserve occurrence/resource distinction and asset linkage |
+| Caption | `Figure.caption_text` or sibling node via `caption_node_id` | Reuse with a validated caption relationship; inline and sibling caption forms must not conflict |
+| Additional pages | `DocumentNode.page`, `PageBreak`, `PageHeader`, `PageFooter` | Page is source/spatial scope, not automatically a content section |
+
+### 5.4 Recursive block content
+
+The canonical hierarchy must support nested block content where the source semantics require it, including:
+- multiple paragraphs and nested lists in one list item;
+- paragraphs, lists, figures and nested tables in table cells;
+- captions and explanatory content associated with figures;
+- nested sections and headings without a fixed depth limit.
+
+The existing `ListItem` and `CanTableCell` payloads do not fully express this requirement: list items currently contain one `StyledText`; table cells currently contain text runs only. This is a real model gap, not something to solve by flattening nested content into strings or opaque metadata.
+
+The formal contract requires independently identifiable nested content elements with stable ordering and source provenance. The precise compatible encoding—extending the existing payloads versus introducing row/cell/list-item container nodes—must be resolved in the adversarial type-design review. No new type is authorized merely by naming it in this conceptual contract.
+
+### 5.5 Unknown, unsupported and unresolved content
+
+- Unknown source structures must not be coerced into an unrelated known content type.
+- Unsupported native evidence remains in the immutable extraction archive and receives an explicit disposition.
+- An unresolved interpretation remains distinguishable from unsupported capability and extraction failure.
+- A canonical placeholder may be emitted only when its type explicitly denotes an unresolved/unsupported representation and it retains the supporting evidence references.
+- Lossless evidence retention does not imply that unsupported content is fully represented in the canonical content tree.
+- The canonical model must not silently discard a source facet merely because no current `ContentBlock` variant exists.
+
+## 6. Hierarchy and containment invariants
+
+Hierarchy represents structural containment only.
+
+For every canonical snapshot:
+
+1. Every node ID is unique.
+2. Every node is reachable from exactly one top-level root by following child links.
+3. Every non-root node has exactly one parent.
+4. Parent and child representations agree in both directions.
+5. No node is its own ancestor; cycles are forbidden.
+6. No child reference points to a missing or foreign node.
+7. No node is reachable from two parents.
+8. The flat node inventory contains each reachable node exactly once.
+9. Top-level roots are exactly the nodes with no parent.
+10. The canonical document may contain zero content nodes only when the extraction/projection outcome explicitly explains why; an empty node list is not proof of a valid empty source.
+11. Child order is deterministic and preserved by serialization/reload.
+12. A malformed hierarchy is rejected or marked non-certifiable; invalid orphans are not silently appended as though valid.
+
+The current `rebuild_index()` is a compatibility reconstruction helper, not a validator. It can rebuild a forest from flat parent pointers, overwrite duplicate IDs in `node_map`, and retain orphans at the end. It does not establish the above invariants. The target contract requires validation to be a separate explicit operation; index rebuilding must not be treated as certification.
+
+## 7. Relationship contracts
+
+Containment, reading order, spatial relationships and semantic relationships are different concepts. They must not be collapsed into one untyped edge list.
+
+### 7.1 Hierarchy relationships
+
+Hierarchy is represented by the canonical parent/child structure in §6. It is acyclic and single-parent. It does not assert reading order across separate roots or unrelated branches.
+
+### 7.2 Reading-order sequences
+
+Reading order is an ordered sequence of canonical node IDs, independent of containment.
+
+A reading-order sequence must define:
+- sequence identity and scope (document, page, column, region or content container);
+- ordered member node IDs;
+- sequence origin (native order, layout inference, explicit structure, or qualified reconciliation);
+- evidence and algorithm/configuration provenance;
+- whether the order is verified, inferred, partial or unresolved.
+
+A node may participate in more than one sequence when the sequences have distinct scopes or purposes. Sequence membership must not create additional source ownership. Missing, duplicate or foreign node IDs invalidate that sequence.
+
+The existing `children` ordering and `DocumentNode.seq` remain useful compatibility data, but they do not alone establish a document-wide reading-order contract.
+
+### 7.3 Spatial annotations and relationships
+
+Every persisted spatial coordinate must declare:
+- coordinate system identifier;
+- unit;
+- origin and axis direction;
+- page/surface identity;
+- transform/rotation context;
+- whether coordinates are source-native, normalized or display-space.
+
+The PDF evidence model already records coordinate systems and original/normalized/display page geometry. The canonical `BoundingBox` currently stores numeric values and page dimensions but does not carry an explicit coordinate-system object. The target canonical spatial contract must close that ambiguity.
+
+Spatial annotations belong to nodes when they describe that node's placement. Spatial relationships (overlap, containment, alignment, proximity, continuation across regions) are explicit only when they carry meaning not safely derivable from geometry. Geometry alone must not be promoted into semantic ownership or table structure.
+
+Coordinates must be finite, non-negative where the coordinate domain requires it, and valid against the declared page/surface transform. Unknown geometry remains unknown; zero-valued defaults must not be interpreted as a measured zero-size box.
+
+### 7.4 Semantic relationships
+
+Semantic relationships express typed meaning between canonical nodes and are independent of containment and reading order.
+
+A semantic relationship must have:
+- stable relationship identity;
+- relationship kind from a controlled vocabulary;
+- source and target node IDs in the same canonical snapshot;
+- directionality and cardinality defined by that kind;
+- supporting evidence references or a qualified derivation record;
+- producer/algorithm version and confidence only when actually measured;
+- an explicit status when target resolution or interpretation is unresolved.
+
+Examples include `CAPTION_OF`, `REFERENCES`, `LINKS_TO`, `DEFINES`, `FOOTNOTE_OF`, and `CONTINUES`. This list is illustrative; each kind needs a precise definition before adoption.
+
+Existing `Figure.caption_node_id`, `Definition.source_node_id`, `Reference.target_id`, and `Link.target_id` are embedded cross-node references. They must be validated against the snapshot and eventually normalized or projected through the semantic relationship contract. They must not be treated as valid merely because they contain a UUID.
+
+A relationship that cannot be resolved must remain explicitly unresolved; do not silently drop it or point it at a nearest-text node.
+
+## 8. Source evidence and provenance
+
+### 8.1 Evidence ownership boundary
+
+The extraction archive remains the authoritative record of captured source evidence. It is immutable and independent of canonical content.
+
+The current evidence model already provides:
+- frozen evidence models with forbidden extra fields;
+- stable `SourceReference` identities scoped by document, page, element type, native position and extraction ID;
+- explicit `CoordinateSystem` and typed bounding boxes;
+- typed raw text blocks, lines, text-run atoms, characters and words;
+- image resources and image occurrences as separate concepts;
+- drawings, tables/cells, links, annotations and widgets;
+- text representations and deterministic `TextTransformation` records;
+- extraction coverage, warnings and failures;
+- page and document evidence digests.
+
+The archive adds a versioned manifest, extraction/provider/runtime/configuration identity, page outcomes, evidence digest and content-addressed binary assets. Archive reload validates evidence and asset digests.
+
+### 8.2 Canonical-to-evidence binding
+
+Every source-backed canonical node must have a typed provenance binding to the exact evidence archive and the source references that support it.
+
+The binding must be sufficient to resolve:
+- document ID and source digest;
+- processing run and extraction/archive identity;
+- source reference stable ID;
+- page and native locator;
+- source geometry and coordinate system where present;
+- transformation IDs and their input/output values;
+- canonical node ID(s) receiving the derived result;
+- the producer/stage/algorithm and version that created the projection.
+
+The existing `ExtractionBinding` on `DocumentMetadata` is the document-level archive binding. Existing `DocumentNode.source`, `bbox`, and open `metadata` fields are compatibility projections; they are not by themselves a complete typed evidence-link contract.
+
+The canonical model must not copy all raw evidence into each node. It references the immutable archive. It must also not rely on a metadata convention whose keys or payload shape are undocumented and unvalidated.
+
+### 8.3 Source ownership and cardinality
+
+The current document-flow contract establishes an important invariant: every source atom in the authoritative inventory receives exactly one final flow assignment; missing, duplicate, foreign or invalid-target assignments fail validation. Current PDF text ownership treats `TextRunAtom` as the terminal text-content atom, not its aggregate block/line or derived character/word views.
+
+For Canonical Document v1:
+
+- Many distinct source atoms may support one canonical node.
+- Each terminal source atom has exactly one terminal disposition.
+- A represented source atom resolves to one canonical target node in the v1 ownership contract.
+- One source atom must not be assigned to multiple canonical nodes through duplicate flow rows.
+- If a future transformation legitimately splits one source atom into multiple independently represented canonical outputs, it must introduce an explicit transformation/output identity contract and conservation rule before such output can be certified. It must not bypass exactly-once source ownership.
+- Non-text facets (image resources/occurrences, drawings, links, annotations, widgets, table topology, document metadata) have their own inventories and reconciliation rules; text-run cardinality must not be applied blindly to all evidence types.
+
+### 8.4 Transformation provenance
+
+A transformation is a deterministic, auditable change from captured evidence to derived content. It must identify:
+- transformation ID;
+- transformation type and reason;
+- algorithm and version;
+- input evidence references;
+- output canonical node or derived evidence references;
+- relevant parameter/configuration digest;
+- confidence/diagnostics only when defined.
+
+Existing `TextTransformation` captures original and resulting text, reason, algorithm/version and optional confidence. The canonical contract references these records; it does not duplicate their payload as a second transformation log.
+
+## 9. Source disposition and uncertainty
+
+The canonical pipeline must preserve the difference between:
+- **represented** — source evidence has a valid canonical target;
+- **transformed** — source evidence is represented through an explicit recorded transformation (not merely changed text);
+- **excluded** — a named, versioned policy intentionally excludes it and records the reason;
+- **unsupported** — the adapter does not support the source capability;
+- **unresolved** — the source was captured but interpretation or ownership is ambiguous;
+- **failed / extraction_failure** — capture or required processing failed;
+- **absent** — the source facet was checked and is absent;
+- **unavailable** — the source facet could not be observed or its evidence is unavailable;
+- **not_applicable** — the facet does not apply to this source/profile.
+
+These statuses are not interchangeable. In particular, absent is not failure; unsupported is not absent; unresolved is not unsupported; and a failed extraction must not be converted into an empty canonical node.
+
+The current table flow and completeness contracts have overlapping but non-identical status vocabularies. The target canonical disposition vocabulary must be one controlled contract with explicit mappings from existing table-flow and completeness statuses. It must not silently coerce `empty`, `absent`, `excluded`, `unresolved`, `failed`, `extraction_failure` and `unsupported` into one generic outcome.
+
+A source disposition must include scope, source identity, outcome, target (when represented), reason/policy (when excluded or unsupported), and evidence/producer identity. Every authoritative inventory item must be accounted for exactly once.
+
+## 10. Completeness, validation and certification
+
+### 10.1 Separate status dimensions
+
+The contract separates:
+
+1. **Capture status** — whether source evidence capture completed, partially completed or failed.
+2. **Projection status** — whether captured evidence was projected into canonical content without structural/provenance defects.
+3. **Structural validation status** — whether canonical hierarchy, IDs, relationships, ordering and typed content validate.
+4. **Reconciliation status** — whether all authoritative source inventories have complete, valid dispositions.
+5. **Certification status** — whether the declared qualification profile's required invariants are satisfied.
+
+A single `complete` boolean must not hide these dimensions. Existing `CompletenessReport` already distinguishes extraction, projection and certification status and records inventories, findings, accounting and reconciliation.
+
+### 10.2 Certification preconditions
+
+A canonical snapshot may be certified only when all mandatory conditions for its declared profile hold:
+
+- exact source identity and source digest are established;
+- extraction archive/manifest identity matches the canonical `ExtractionBinding`;
+- evidence and external asset digests validate;
+- expected pages/facets are inventoried, or a profile explicitly declares a facet optional/unavailable with an allowed disposition;
+- required source inventories are authoritative and reconciled;
+- every required source atom has exactly one valid terminal disposition;
+- every represented target exists in the exact canonical snapshot;
+- all canonical node IDs are unique and all nodes are reachable from the document root;
+- parent/child links are reciprocal, acyclic and single-parent;
+- reading-order and semantic relationship references resolve and validate;
+- spatial annotations declare coordinate basis and valid transform;
+- required typed content is represented without silent flattening or loss;
+- no required source facet remains failed, unresolved, unaccounted or unsupported;
+- producer, adapter, algorithm and effective configuration identities needed for reproducibility are recorded.
+
+A source facet explicitly declared optional may be unsupported or unavailable without blocking a profile, but that disposition must remain visible. A profile must not silently downgrade a required facet to optional.
+
+### 10.3 Certification does not mean semantic perfection
+
+Certification establishes conformance to a declared evidence and projection profile. It does not claim that every semantic inference is objectively correct or that a PDF's authoring intent can always be recovered. Interpretation confidence and unresolved findings remain explicit.
+
+A captured source can be complete while canonical projection is partial or uncertified. A structurally valid canonical tree can remain uncertified if source evidence reconciliation is incomplete. A Book may preserve unresolved/unsupported source material without converting it into certified semantic content.
+
+## 11. Serialization, snapshot and persistence contract
+
+### 11.1 Deterministic canonical serialization
+
+Canonical serialization must:
+- use a declared canonical schema version;
+- serialize typed payloads with stable discriminators;
+- preserve node IDs, hierarchy, root ordering, sibling ordering, reading-order sequences, relationships and provenance references;
+- use deterministic object-key ordering and stable numeric/string representations for digest computation;
+- distinguish omitted, null, empty, absent and unavailable values where semantics differ;
+- avoid serializing live provider objects;
+- externalize binary assets and validate content digests;
+- round-trip without losing unknown-but-preserved evidence or typed outcomes.
+
+A schema version must be explicit in the canonical payload or snapshot envelope. The current canonical model has no explicit canonical schema version; extraction evidence has its own schema version. These versions are independent and must not be conflated.
+
+### 11.2 Immutable snapshot behavior
+
+The existing `DocumentRepository.stage_source_snapshot()` behavior is retained as the lifecycle boundary:
+- one canonical source snapshot is associated with one document and one processing run;
+- an identical repeat is idempotent;
+- a different payload or archive identity for the same run is rejected;
+- the snapshot digest covers source, source type, title, metadata and serialized nodes;
+- image bytes are stripped from canonical node JSON and stored separately;
+- historical snapshots are reconstructed from their exact stored payload;
+- the current document read resolves through the published run and selected artifact when run history exists.
+
+The canonical contract strengthens the payload invariants but does not redesign run publication.
+
+### 11.3 Hydration and index rebuilding
+
+Hydration must restore stable document identity, typed metadata, content nodes and evidence binding. It must then validate the canonical structure before consumers rely on it.
+
+Index rebuilding is a derived operation. It must not:
+- silently overwrite duplicate node IDs;
+- silently retain orphan nodes as valid;
+- invent missing parent relationships;
+- reorder nodes using nondeterministic map iteration;
+- convert multiple roots into a single arbitrary root.
+
+Legacy snapshots that fail new invariants require an explicit compatibility classification. They must not be silently rewritten in place.
+
+## 12. Consumer boundary: Book
+
+Book assembly is the first in-scope downstream consumer of the canonical source-content contract.
+
+The Book projection:
+- consumes all canonical content roots/nodes, not only the first root;
+- preserves source identity and node references needed for traceability;
+- records represented, unsupported, unresolved and excluded source disposition;
+- preserves typed content and hierarchy where the Book vocabulary supports it;
+- does not promote unresolved or unsupported content to fully understood semantic content;
+- must not depend on LearningUnit, Concept, KnowledgeGraph or StudyPlan generation as part of the canonical contract.
+
+The current BookAssembler inventories all canonical nodes and creates Book structure/content/source disposition. Its current LearningUnit-based mapping input is a deferred integration seam, not an architectural requirement of the canonical document model. That seam must be revisited only in the separate future learning-intelligence/knowledge-management design.
+
+## 13. API projection contract
+
+The domain contract is authoritative; API trees are projections.
+
+A future API projection must:
+- expose all top-level roots, not just `nodes[0]`;
+- preserve child ordering and all node IDs;
+- distinguish the document container from source-derived content nodes;
+- report total node count consistently with the returned roots;
+- compute image presence across the entire document;
+- expose provenance/disposition only through an explicitly versioned and authorized response shape.
+
+The existing singular `DocumentTreeResponse.root` is a legacy compatibility shape. This design does not authorize changing it. A migration must define a versioned `roots[]` contract or a documented presentation wrapper and preserve existing clients during transition. It must never silently return only the first root while claiming the entire document tree is present.
+
+## 14. Compatibility and migration principles
+
+- Existing extraction archive schema and evidence IDs remain readable; canonical schema version is independent.
+- Existing `ContentBlock` discriminators and payloads remain supported during a defined compatibility window.
+- New nested list/table content must not be introduced by silently changing the meaning of existing fields.
+- Existing snapshots remain immutable. New validators classify legacy defects; they do not rewrite historical content.
+- API changes are versioned and consumer compatibility is tested.
+- Existing Book assembly and source accounting must be tested against multi-root documents before root/API migration.
+- The first implementation proposal must identify any migration needed for document identity, canonical schema version, typed provenance, relationship indexes and nested content.
+- No migration or implementation is authorized by this contract.
+
+## 15. Required invariants — acceptance oracle for future implementation
+
+The following are mandatory contract tests before production adoption.
+
+### Identity and serialization
+1. A canonical snapshot has one stable document ID, distinct from node IDs.
+2. Node IDs are unique; duplicate IDs fail closed.
+3. Same-run identical replay yields the same canonical digest and IDs.
+4. Snapshot serialization/reload preserves all typed content, root ordering, child ordering, relationships and evidence references.
+5. Canonical schema version and extraction schema version are independently recorded.
+6. Binary assets are content-addressed and digest-verified; canonical JSON does not embed uncontrolled image payloads.
+
+### Hierarchy and root
+7. Zero, one and multiple top-level content roots are valid when explicitly represented.
+8. Every node appears exactly once in the flat inventory and is reachable from exactly one top-level root.
+9. Parent/child links are reciprocal, single-parent and acyclic.
+10. Missing parents, orphan nodes, duplicate children, duplicate IDs and cycles fail validation.
+11. Root and sibling ordering is deterministic and independent of UUID values.
+12. The document container is not emitted as a source content node.
+
+### Typed content
+13. Every node has exactly one valid discriminated ContentBlock.
+14. Nested list/table content preserves order, identity and provenance without flattening.
+15. Unsupported/unknown content retains evidence and an explicit disposition.
+16. Inline links/references and cross-node pointers resolve or remain explicitly unresolved.
+17. Figure caption relationships are consistent; image resource and occurrence identity are not conflated.
+
+### Relationships and spatial data
+18. Hierarchy, reading order, semantic and spatial relationships validate independently.
+19. Reading-order sequences reject duplicate, missing and foreign node IDs.
+20. Semantic relationship kind, directionality and cardinality are enforced.
+21. Every spatial annotation declares its coordinate system, unit, origin, page/surface and transform context.
+22. Invalid or unknown coordinates are not silently defaulted to measured geometry.
+
+### Evidence and certification
+23. Every required source atom has exactly one terminal disposition.
+24. Every represented source atom targets a node in the exact snapshot.
+25. Foreign, duplicate, missing or unaccounted source references block certification.
+26. Excluded outcomes require a named versioned policy.
+27. Unsupported, absent, unavailable, unresolved and failed remain distinct.
+28. Evidence/archive/asset digest mismatches block certification.
+29. A structurally valid tree with incomplete source reconciliation is not certified.
+30. Required failed or unresolved evidence blocks certification under the declared profile.
+
+### Consumer and API behavior
+31. Book assembly receives all roots/nodes and preserves source disposition.
+32. No synthetic document container is mistaken for source content.
+33. Tree API projections expose all roots under the versioned contract.
+34. Image presence and total-node counts are computed across the entire document.
+35. Existing immutable snapshots and legacy API behavior remain unchanged until an approved migration.
+
+## 16. Open decisions for adversarial design review
+
+The contract deliberately makes the root semantics and core invariants explicit. The following type-level and compatibility decisions still require challenge before implementation:
+
+1. **Section representation:** should a Section become a dedicated typed structural content block, or should section boundaries be represented through existing heading/container relationships?
+2. **Nested content encoding:** should list items and table cells own recursively typed block elements, or should row/cell/list-item containers become first-class canonical nodes? The choice must preserve stable IDs and provenance.
+3. **Inline references:** define a typed inline representation that preserves exact text offsets and link/reference targets without flattening `StyledText`.
+4. **Relationship storage:** choose between a normalized relationship collection and validated typed references projected from existing payload fields; avoid two conflicting sources of truth.
+5. **Reading-order representation:** define sequence scope, sequence membership cardinality, and relationship to existing `seq` and child-list order.
+6. **Canonical spatial model:** define a format-neutral coordinate abstraction that can represent PDF points, pixel-based formats and unknown geometry without leaking provider types.
+7. **Provenance schema:** define typed node-to-evidence and node-to-transformation links, including the exact serialization location and cardinality.
+8. **Source-atom policy:** determine whether the v1 one-terminal-target rule is sufficient for all required canonical transformations; any split/merge mapping requires explicit conservation semantics.
+9. **Canonical schema versioning:** decide where the version lives and how Pydantic model evolution, old snapshots and API schemas are coordinated.
+10. **Document identity hydration:** define the compatible correction for `CanonicalDocument.id` and the legacy first-node-derived persistence fallback.
+11. **Certification profiles:** define required versus optional source facets per adapter and how optional unsupported/unavailable outcomes affect certification.
+12. **Legacy tree API migration:** choose the versioned multi-root response and compatibility period.
+
+These decisions must be resolved with concrete PDF examples, persisted-snapshot fixtures and consumer tests. They must not be delegated to an implementation agent as open-ended design work.
+
+## 17. Adversarial risks identified before implementation
+
+- **False-root risk:** adding a synthetic `DocumentNode` would pollute content inventories and consumers. This contract instead uses `CanonicalDocument` as the root container.
+- **Dual-tree drift:** maintaining nested children and a flat node index without strict reconciliation allows duplicate, orphaned or inconsistent nodes.
+- **Order ambiguity:** page-local sequence values cannot prove document-wide reading order.
+- **Identity drift:** UUID defaults and first-node-derived document IDs can undermine idempotent replay and stable aggregate identity.
+- **Provenance dilution:** open metadata and `SourceLocation` alone do not guarantee resolvable source evidence.
+- **Content flattening:** current list-item and table-cell payloads cannot fully represent nested block content.
+- **Relationship ambiguity:** payload UUID fields can point to missing or foreign nodes unless validated.
+- **Coordinate ambiguity:** canonical bounding boxes do not currently carry the explicit coordinate-system contract already present in extraction evidence.
+- **Certification overclaim:** a complete-looking tree is not certified unless the authoritative source inventory and archive are reconciled.
+- **Compatibility regression:** changing the canonical node shape can affect Book assembly, image persistence, historical snapshots and tree API clients.
+
+## 18. Source inspection record
+
+Inspected at branch HEAD `95eaaddfa32cf3b1ecac9aeff5d12a8beac2c776`. The following files were read for this contract; SHA values identify the inspected versions.
+
+| File | Inspected blob SHA |
+|---|---|
+| `src/learning_platform/models/document.py` | `8c9d5a92eef0e80d431f909a503f752cc5d15e52` |
+| `src/learning_platform/pipeline/document/extraction/models.py` | `dc6a0215d93d79d1bcd2fe2a232f2707c0691cdd` |
+| `src/learning_platform/pipeline/document/extraction/archive.py` | `2bb15ef2a4b44cf520b0013161966cbe75eb5bf5` |
+| `src/learning_platform/pipeline/document/models.py` | `a5efa9a0f9878edc2238656f1c9c19147e4a5788` |
+| `src/learning_platform/pipeline/document/segment.py` | `b03e0f6f3c47ed870ca79de3db525b0720e6b552` |
+| `src/learning_platform/pipeline/document/detect.py` | `f500d54ce0b888c15ad9337307537d0093369c11` |
+| `src/learning_platform/pipeline/document/resolve.py` | `238fae03620e28bf9154af06cf609a6052f690b9` |
+| `src/learning_platform/pipeline/document/table_contracts.py` | `03fe5dfa353cba6a00c64abb7b693a62de787c07` |
+| `src/learning_platform/pipeline/document/table_topology.py` | `04218d02afdcc1c197929c62ae9d5cb572093612` |
+| `src/learning_platform/pipeline/document/verify.py` | `3e2e0cc2077b91eec8dbc550b662d142c5a54c15` |
+| `src/learning_platform/pipeline/document/emit.py` | `290f0d88fb03b6122b37a5087a8bd22b779e178a` |
+| `src/learning_platform/pipeline/document/structure.py` | `d2cc65890e4bc3a0981eaa3e88e49b52ee6e0c5a` |
+| `src/learning_platform/pipeline/document/completeness.py` | `b09262f90927f8d612cc5363257c169768d451d8` |
+| `src/learning_platform/infrastructure/persistence/repositories/document.py` | `c6ed88e7dbcc8c57a82240c6baac6344b2814090` |
+| `src/learning_platform/api/routes/documents_read.py` | `c220f19adf3e55ebb31981b90bb8e75ed30c0842` |
+| `src/learning_platform/api/schemas.py` | `88870f442805384f546a2bdde3afb069ff3f7fc4` |
+
+The inspection was static source review. No tests were executed for this design deliverable.
+
+## 19. Approval and implementation boundary
+
+This document is the formal proposed Canonical Document Contract v1. It is ready for adversarial design review and owner decisions on the open items in §16.
+
+**It does not authorize implementation.** Production changes, migrations, API changes, runtime behavior changes, or changes to the PDF qualification profile require a separately approved implementation plan.
