@@ -180,9 +180,9 @@ async def test_processing_status_mismatch_matrix_has_identical_not_found_respons
         learning_resources, "LearningResourceProcessingService", service_factory
     )
     if lookup == "missing_resource":
-            organization_id, resource_id, process_id = (
-                state["organization_a"], uuid4(), state["process_a"]
-            )
+        organization_id, resource_id, process_id = (
+            state["organization_a"], uuid4(), state["process_a"]
+        )
     elif lookup == "resource_in_wrong_organization":
         organization_id, resource_id, process_id = (
             state["organization_a"], state["resource_b"], state["process_b"]
