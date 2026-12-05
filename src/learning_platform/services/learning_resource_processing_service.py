@@ -309,11 +309,17 @@ class LearningResourceProcessingService:
         # at least one complete retry capability. This prevents callers with no
         # retry authority from probing Resource/process existence.
         retry_capabilities = (
-            frozenset({"document.process", "learning_resource.publish"}),
-            frozenset({"document.reprocess", "learning_resource.publish"}),
+            (
+                frozenset({"document.process", "learning_resource.publish"}),
+                "initial_process",
+            ),
+            (
+                frozenset({"document.reprocess", "learning_resource.publish"}),
+                "reprocess",
+            ),
         )
-        authorized_capabilities: set[frozenset[str]] = set()
-        for capability in retry_capabilities:
+        authorized_operations: set[str] = set()
+        for capability, operation_name in retry_capabilities:
             try:
                 await self._authorization.require_permissions(
                     issuer=issuer,
@@ -323,15 +329,10 @@ class LearningResourceProcessingService:
                 )
             except OrganizationPermissionDenied:
                 continue
-            authorized_capabilities.add(capability)
-        if not authorized_capabilities:
+            authorized_operations.add(operation_name)
+        if not authorized_operations:
             raise OrganizationPermissionDenied("organization permission denied")
 
-        resource = await self._resources.find_by_id_for_organization(
-            resource_id, organization_id
-        )
-        if resource is None:
-            raise LookupError("Resource processing operation not found")
         from learning_platform.infrastructure.persistence.repositories.document_process import (
             DocumentProcessRepository,
         )
@@ -339,26 +340,33 @@ class LearningResourceProcessingService:
             ProcessingRunRepository,
         )
 
-        processes = DocumentProcessRepository(self._session)
-        process = await processes.find_by_id(process_id)
-        if (
-            process is None
-            or process.resource_id != resource_id
-            or process.organization_id != organization_id
-            or process.document_id != resource.document_id
-        ):
+        # Filter the protected process lookup by the operation classes the
+        # caller is authorized to retry. A caller authorized only for initial
+        # processing cannot retrieve a reprocess row (or vice versa).
+        process = await self._session.scalar(
+            select(DocumentProcessRow).where(
+                DocumentProcessRow.id == process_id,
+                DocumentProcessRow.resource_id == resource_id,
+                DocumentProcessRow.organization_id == organization_id,
+                DocumentProcessRow.resource_operation.in_(authorized_operations),
+            )
+        )
+        if process is None:
             raise LookupError("Resource processing operation not found")
         operation = process.resource_operation
-        if operation == "initial_process":
-            required = frozenset({"document.process", "learning_resource.publish"})
-        elif operation == "reprocess":
-            required = frozenset({"document.reprocess", "learning_resource.publish"})
-        else:
+        required = (
+            frozenset({"document.process", "learning_resource.publish"})
+            if operation == "initial_process"
+            else frozenset({"document.reprocess", "learning_resource.publish"})
+        )
+
+        resource = await self._resources.find_by_id_for_organization(
+            resource_id, organization_id
+        )
+        if resource is None or process.document_id != resource.document_id:
             raise LookupError("Resource processing operation not found")
-        if required not in authorized_capabilities:
-            # The caller may be authorized to retry the other operation class,
-            # but must not learn whether this Resource/process pair exists.
-            raise LookupError("Resource processing operation not found")
+
+        processes = DocumentProcessRepository(self._session)
 
         # Match the enqueue/publication lock order before checking replay,
         # lifecycle state, and the active-operation invariant.
