@@ -282,7 +282,7 @@ For each complete or partial parse:
 - Parse each line independently unless an established structural observation connects lines.
 - Multi-line systems, derivations, chemical reactions with line-broken species/conditions, and aligned equations require explicit line/group relationships; SD-09 owns display grouping and alignment.
 - Fractions, radicals, matrices, integral limits, vector arrows and other two-dimensional constructs require neutral geometry observations from SD-07 Phase 1 (for example, measured bars, enclosures, arrow-like paths and above/below or containment relations). SD-05 may use those facts to support region recognition but must not assign graphical structure roles or reconstruct them from flattened text/proximity alone; SD-07 Phase 2 performs candidate-bound structural reconstruction.
-- If graphical structure is missing or ambiguous, preserve the affected expression as partial, ambiguous or insufficiently evidenced.
+- If graphical structure is missing or ambiguous, preserve the affected expression as partial, ambiguous or insufficiently evidenced. If only SD-07 Phase 2 can establish a required mathematical relationship, SD-05 must not promote the candidate beyond the outcome justified by its own grammar and Phase 1 neutral geometry evidence; Phase 2 remains downstream and does not feed back into the same recognition pass.
 
 ## 9. Mixed-domain composition example
 
