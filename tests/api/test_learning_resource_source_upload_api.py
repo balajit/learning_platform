@@ -40,6 +40,9 @@ from learning_platform.infrastructure.persistence.models.principal import (
     PrincipalRow,
 )
 from learning_platform.infrastructure.persistence.models.processing_run import (
+    CanonicalSourceSnapshotRow,
+    DocumentCurrentRunRow,
+    DocumentProcessingRunArtifactRow,
     DocumentProcessingRunRow,
 )
 from learning_platform.infrastructure.persistence.repositories.document_process import (
@@ -208,6 +211,7 @@ async def upload_api(tmp_path):
     ) as client:
         yield {
             "client": client,
+            "app": app,
             "factory": factory,
             "organization_id": organization_id,
             "resource_id": resource_id,
@@ -1400,3 +1404,154 @@ async def test_retry_permission_revoked_after_preflight_denies_new_attempt(
         assert len(processes) == 1
         assert len(runs) == 1
 
+
+
+@pytest.mark.asyncio
+async def test_resource_upload_process_poller_publishes_exact_snapshot_and_revision(
+    upload_api, monkeypatch
+):
+    """Exercise upload API -> acceptance API -> real FilePoller -> real PDF pipeline."""
+    import hashlib
+
+    import pymupdf
+
+    from learning_platform.infrastructure.persistence.models.learning_resource import (
+        ResourceRevisionRow,
+    )
+    from learning_platform.poller import FilePoller
+    from learning_platform.pipeline.document import structure
+
+    client = upload_api["client"]
+    organization_id = upload_api["organization_id"]
+    resource_id = upload_api["resource_id"]
+
+    # The shared upload fixture uses a deliberately tiny limit for validation
+    # tests. This lifecycle case needs room for a real generated PDF.
+    upload_api["app"].dependency_overrides[get_settings_dependency] = lambda: Settings(
+        environment="test",
+        upload_path=str(upload_api["upload_root"]),
+        max_upload_size_bytes=2 * 1024 * 1024,
+    )
+
+    pdf = pymupdf.open()
+    for heading, body in (
+        (
+            "Chapter 1: Resource Processing",
+            "This chapter describes canonical source evidence, extraction, "
+            "document identity, and durable learning content. " * 8,
+        ),
+        (
+            "Chapter 2: Snapshot Publication",
+            "This chapter describes immutable snapshots, publication winners, "
+            "resource revisions, and recovery after worker interruption. " * 8,
+        ),
+    ):
+        page = pdf.new_page(width=612, height=792)
+        page.insert_text((72, 78), heading, fontsize=20)
+        page.insert_textbox(
+            pymupdf.Rect(72, 120, 530, 700), body, fontsize=12, lineheight=1.4
+        )
+    source_bytes = pdf.tobytes()
+    pdf.close()
+    expected_digest = hashlib.sha256(source_bytes).hexdigest()
+
+    uploaded = await _upload(
+        client,
+        organization_id,
+        resource_id,
+        key="b5-a-real-pdf-upload",
+        content=source_bytes,
+        filename="b5-resource.pdf",
+    )
+    assert uploaded.status_code == 201, uploaded.text
+    document_id = uploaded.json()["document_id"]
+
+    accepted = await client.post(
+        f"/organizations/{organization_id}/{resource_id}/process",
+        headers={"Idempotency-Key": "b5-a-initial-process"},
+    )
+    assert accepted.status_code == 202, accepted.text
+    assert accepted.json()["document_id"] == document_id
+
+    async with upload_api["factory"]() as session:
+        process = await session.get(DocumentProcessRow, accepted.json()["process_id"])
+        assert process is not None
+        assert process.status == "pending"
+        assert process.processing_run_id is not None
+        assert str(process.processing_run_id) == accepted.json()["processing_run_id"]
+        process_id = process.id
+        run_id = process.processing_run_id
+        logical_source = process.abs_path
+
+    # Resource execution must use attach_resource and never fall through the
+    # legacy Book assembler/readiness path.
+    book_path_calls = []
+
+    async def reject_book_path(*_args, **_kwargs):
+        book_path_calls.append(True)
+        raise AssertionError("Resource processing must not invoke attach_book")
+
+    monkeypatch.setattr(structure, "attach_book", reject_book_path)
+
+    poller = FilePoller(
+        str(upload_api["upload_root"]),
+        upload_api["factory"],
+        service=object(),
+    )
+    await poller._try_process(process)
+
+    async with upload_api["factory"]() as session:
+        persisted_process = await session.get(DocumentProcessRow, process_id)
+        run = await session.get(DocumentProcessingRunRow, run_id)
+        resource = await session.get(LearningResourceRow, resource_id)
+        document = await session.get(CanonicalDocumentRow, document_id)
+        receipt = await session.scalar(
+            select(ResourceSourceUploadRow).where(
+                ResourceSourceUploadRow.resource_id == resource_id,
+                ResourceSourceUploadRow.document_id == document_id,
+            )
+        )
+        snapshot = await session.scalar(
+            select(CanonicalSourceSnapshotRow).where(
+                CanonicalSourceSnapshotRow.processing_run_id == run_id
+            )
+        )
+        artifact = await session.scalar(
+            select(DocumentProcessingRunArtifactRow).where(
+                DocumentProcessingRunArtifactRow.processing_run_id == run_id
+            )
+        )
+        pointer = await session.get(DocumentCurrentRunRow, document_id)
+        revisions = list(
+            (
+                await session.scalars(
+                    select(ResourceRevisionRow).where(
+                        ResourceRevisionRow.resource_id == resource_id
+                    )
+                )
+            ).all()
+        )
+
+        assert persisted_process is not None and persisted_process.status == "completed"
+        assert run is not None and run.status == "published"
+        assert resource is not None and str(resource.document_id) == document_id
+        assert document is not None and document.source == logical_source
+        assert receipt is not None and receipt.content_sha256 == expected_digest
+        assert snapshot is not None and snapshot.processing_run_id == run_id
+        assert artifact is not None
+        assert artifact.canonical_source_snapshot_id == snapshot.id
+        assert pointer is not None and pointer.processing_run_id == run_id
+        assert len(revisions) == 1
+        assert revisions[0].processing_run_id == run_id
+        assert revisions[0].canonical_source_snapshot_id == snapshot.id
+        assert run.provenance_json["source_integrity"]["policy"] == "receipt_sha256"
+        assert run.provenance_json["source_integrity"]["receipt_id"] == str(receipt.id)
+        assert run.provenance_json["source_integrity"]["expected_sha256"] == expected_digest
+        assert not book_path_calls
+
+    status = await client.get(
+        f"/organizations/{organization_id}/{resource_id}/processing/{process_id}"
+    )
+    assert status.status_code == 200, status.text
+    assert status.json()["queue_status"] == "completed"
+    assert status.json()["run_status"] == "published"
