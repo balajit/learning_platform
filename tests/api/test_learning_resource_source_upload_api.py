@@ -1823,7 +1823,11 @@ async def test_failed_reprocess_preserves_current_revision_and_successful_retry_
 
     real_process_unit_pages = runner._process_unit_pages
 
+    extraction_failure_calls = 0
+
     async def fail_extraction(*_args, **_kwargs):
+        nonlocal extraction_failure_calls
+        extraction_failure_calls += 1
         raise RuntimeError("B5-D injected extraction failure")
 
     monkeypatch.setattr(runner, "_process_unit_pages", fail_extraction)
@@ -1834,6 +1838,7 @@ async def test_failed_reprocess_preserves_current_revision_and_successful_retry_
     assert failed_process is not None
     await worker._try_process(failed_process)
     monkeypatch.setattr(runner, "_process_unit_pages", real_process_unit_pages)
+    assert extraction_failure_calls >= 1, "The injected extraction failure was not exercised"
 
     async with upload_api["factory"]() as session:
         failed_process = await session.get(
