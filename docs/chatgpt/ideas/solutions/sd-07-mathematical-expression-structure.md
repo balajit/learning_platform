@@ -52,7 +52,7 @@ This graph is an algorithmic working structure, not a new canonical AST. Preserv
 1. From text nodes, identify visible operator/delimiter glyphs, relation signs, large operators, and script relations from SD-06.
 2. From drawing nodes, classify geometric primitives only: horizontal/vertical strokes, line segments, curves, closed paths, rectangles/quads and arrow-like path shapes.
 3. Retain path paint properties and sequence numbers. Exclude or down-rank paths that are invisible, clipped, covered, or part of page furniture where evidence permits.
-4. Normalize primitive dimensions against local character height and expression-region scale.
+4. Normalize primitive dimensions against local character height and local text/graphic cluster scale.
 5. Do not assign semantic roles at this stage.
 
 ### 2.3 Apply structure detectors in dependency order
@@ -127,7 +127,9 @@ No universal thresholds are specified. Calibrate ratios, tolerances and score ma
 
 ## 3. Output contract
 
-For every accepted structure, record:
+**Phase 1 — candidate-agnostic evidence output:** record source primitive references, primitive classifications (stroke, curve, enclosure, arrow-like path, text/image component), measured geometry, coordinate frame, paint/sequence evidence, local cluster membership, and detector/version. Relations must remain neutral (for example, above/below, overlaps, aligned, enclosed-by); do not emit fraction/radical/vector/matrix/chemical-role labels in this phase. This is the only SD-07 output SD-05 may consume.
+
+**Phase 2 — candidate-bound structure output:** for every accepted structure, record:
 
 - structure kind and component references (e.g. numerator/denominator, radical/radicand, delimiter pair/contents, matrix row/column/cell, operator/limits);
 - source observations and page coordinates;
