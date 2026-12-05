@@ -1,278 +1,460 @@
-# PyMuPDF-to-Document Reconstruction: Algorithm Problem Definitions
+# PyMuPDF Source-to-Document Reconstruction: Problem Definitions
 
-This document identifies the algorithmic problems to investigate in the independent source-to-document reconstruction exercise. These are problem definitions, not proposed algorithms or approved implementation designs.
+## Purpose
 
-The investigation must use the original PDFs and captured PyMuPDF observations as its evidence. The existing learning-platform pipeline and its output are excluded from establishing expected behavior.
+Identify the independent problems for which we must investigate and develop evidence-based reconstruction algorithms.
+
+The investigation must use the original PDF and PyMuPDF observations as its source of evidence. The existing learning platform pipeline must not be used to define expected behavior or influence the reconstruction.
 
 ## Problem Definitions
 
-### PD-01 — Character Identity and Source Fidelity
+### PD-01 — Character Extraction and Identity
 
 #### 1. Problem identification and scope
 
 | Field | Purpose / Value |
 |---|---|
 | Problem ID | PD-01 |
-| Problem name | Character Identity and Source Fidelity |
-| Problem statement | Represent the characters reported by the source while preserving Unicode values, glyph-related information, character boundaries, and source association. |
-| Scope | Character-level identity and source fidelity. |
-| Out of scope | Semantic interpretation of character sequences. |
+| Problem name | Character Extraction and Identity |
+| Problem statement | Establish the characters represented in the PDF, including Unicode values, glyph information where available, character boundaries, and any discrepancies between extracted characters and their visual representation. |
+| Scope | Character identity, Unicode values, glyph information where available, character boundaries, and discrepancies between extracted and visually represented characters. |
+| Out of scope | Semantic interpretation of character sequences or relationships not established by character extraction evidence. |
 | Dependencies | To be identified during investigation. |
 | Status | Not investigated |
 
 #### Problem definition
 
-Given PyMuPDF character-level observations, determine how to represent the characters actually reported by the source while preserving their Unicode values, glyph-related information where available, original character boundaries, and source association. Identify cases where the reported character information is missing, ambiguous, substituted, or insufficient to establish the visible character.
+Establish the characters represented in the PDF, including Unicode values, glyph information where available, character boundaries, and any discrepancies between extracted characters and their visual representation.
 
-### PD-02 — Character Ordering and Reading Sequence
+### PD-02 — Text Ordering and Reading Sequence
 
 #### 1. Problem identification and scope
 
 | Field | Purpose / Value |
 |---|---|
 | Problem ID | PD-02 |
-| Problem name | Character Ordering and Reading Sequence |
-| Problem statement | Establish native extraction order and determine when source geometry supports a human-readable sequence. |
-| Scope | Character ordering and reading sequence. |
-| Out of scope | Assuming native extraction order is always visual reading order. |
-| Dependencies | PD-01; PD-05; PD-11. |
+| Problem name | Text Ordering and Reading Sequence |
+| Problem statement | Determine the actual ordering of characters, spans, lines, and text blocks. Establish when native extraction order corresponds to human reading order and identify cases where it does not. |
+| Scope | Ordering of characters, spans, lines, and text blocks; comparison of native extraction order with human reading order. |
+| Out of scope | Assuming native extraction order always corresponds to human reading order. |
+| Dependencies | To be identified during investigation. |
 | Status | Not investigated |
 
 #### Problem definition
 
-Determine what character ordering is explicitly provided by PyMuPDF and what ordering, if any, can be established as the human-readable sequence from source geometry and other observations. Distinguish native extraction order from visually supported reading order. Identify cases where the evidence does not establish a unique order.
+Determine the actual ordering of characters, spans, lines, and text blocks. Establish when native extraction order corresponds to human reading order and identify cases where it does not.
 
-### PD-03 — Character, Word, Span, Line, and Block Grouping
+### PD-03 — Text Grouping and Continuity
 
 #### 1. Problem identification and scope
 
 | Field | Purpose / Value |
 |---|---|
 | Problem ID | PD-03 |
-| Problem name | Character, Word, Span, Line, and Block Grouping |
-| Problem statement | Establish which text groupings are directly reported and which can be reconstructed while preserving source boundaries. |
-| Scope | Text grouping from character through block level. |
-| Out of scope | Inventing or silently changing content or grouping. |
-| Dependencies | PD-01; PD-02; PD-05; PD-11. |
+| Problem name | Text Grouping and Continuity |
+| Problem statement | Determine how individual characters and spans form words, sentences, paragraphs, and other continuous text regions without introducing unsupported spaces, boundaries, or relationships. |
+| Scope | Grouping characters and spans into words, sentences, paragraphs, and other continuous text regions. |
+| Out of scope | Introducing unsupported spaces, boundaries, or relationships. |
+| Dependencies | To be identified during investigation. |
 | Status | Not investigated |
 
 #### Problem definition
 
-Determine how individual characters relate to words, spans, lines, and blocks, and which groupings are directly reported versus reconstructed. Establish how grouping can preserve source boundaries and spatial relationships without silently inserting, deleting, or reordering content.
+Determine how individual characters and spans form words, sentences, paragraphs, and other continuous text regions without introducing unsupported spaces, boundaries, or relationships.
 
-### PD-04 — Whitespace and Text Boundary Reconstruction
+### PD-04 — Text Geometry and Baseline Reconstruction
 
 #### 1. Problem identification and scope
 
 | Field | Purpose / Value |
 |---|---|
 | Problem ID | PD-04 |
-| Problem name | Whitespace and Text Boundary Reconstruction |
-| Problem statement | Distinguish explicit whitespace from boundaries inferred from visual gaps and identify when geometry is inconclusive. |
-| Scope | Whitespace and text-boundary evidence. |
-| Out of scope | Treating inferred gaps as source characters or certain word boundaries. |
-| Dependencies | PD-01; PD-03; PD-05. |
+| Problem name | Text Geometry and Baseline Reconstruction |
+| Problem statement | Establish the spatial relationships between characters, including bounding boxes, origins, baselines, line alignment, vertical displacement, and relative positioning. |
+| Scope | Character geometry, bounding boxes, origins, baselines, line alignment, vertical displacement, and relative positioning. |
+| Out of scope | Semantic conclusions based solely on geometric position. |
+| Dependencies | To be identified during investigation. |
 | Status | Not investigated |
 
 #### Problem definition
 
-Determine where whitespace and other text boundaries are explicitly present in the extracted observations and where visual gaps may indicate boundaries that are not represented as characters. Distinguish source whitespace from any reconstructed boundary, and identify cases where geometry cannot reliably distinguish a word gap from other spacing.
+Establish the spatial relationships between characters, including bounding boxes, origins, baselines, line alignment, vertical displacement, and relative positioning.
 
-### PD-05 — Coordinate Systems and Geometric Relationships
+### PD-05 — Mathematical Content Recognition
 
 #### 1. Problem identification and scope
 
 | Field | Purpose / Value |
 |---|---|
 | Problem ID | PD-05 |
-| Problem name | Coordinate Systems and Geometric Relationships |
-| Problem statement | Establish consistent interpretation of page geometry, transformations, origins, and bounding boxes. |
-| Scope | Coordinate systems and geometric relationships. |
-| Out of scope | Discarding original coordinates or assuming coordinate spaces are interchangeable. |
-| Dependencies | None identified; foundational input to geometry-dependent problems. |
+| Problem name | Mathematical Content Recognition |
+| Problem statement | Determine how mathematical expressions can be distinguished from ordinary prose using available source evidence, while preserving the relationship between mathematical content and surrounding text. |
+| Scope | Evidence-based distinction of mathematical expressions from ordinary prose and preservation of their relationship to surrounding text. |
+| Out of scope | Mathematical interpretation that is not supported by available source evidence. |
+| Dependencies | To be identified during investigation. |
 | Status | Not investigated |
 
 #### Problem definition
 
-Determine how page geometry, crop boxes, rotation, transformation matrices, character origins, and bounding boxes relate to one another. Establish how positions can be compared consistently while preserving the original reported coordinates and transformations. Identify cases where coordinate evidence is incomplete or inconsistent.
+Determine how mathematical expressions can be distinguished from ordinary prose using available source evidence, while preserving the relationship between mathematical content and surrounding text.
 
-### PD-06 — Baseline and Relative Text Position
+### PD-06 — Subscript and Superscript Reconstruction
 
 #### 1. Problem identification and scope
 
 | Field | Purpose / Value |
 |---|---|
 | Problem ID | PD-06 |
-| Problem name | Baseline and Relative Text Position |
-| Problem statement | Establish baselines and relative vertical positions from available origins, boxes, font metrics, and traces. |
-| Scope | Baseline and relative text positioning. |
-| Out of scope | Assigning semantic meaning from vertical position alone. |
-| Dependencies | PD-05; PD-11. |
+| Problem name | Subscript and Superscript Reconstruction |
+| Problem statement | Determine whether character position, baseline displacement, font size, font properties, and surrounding characters provide sufficient evidence to establish subscript and superscript relationships. |
+| Scope | Use of character position, baseline displacement, font size, font properties, and surrounding characters to establish subscript and superscript relationships. |
+| Out of scope | Treating positional or typographic indicators as conclusive where they do not establish the relationship. |
+| Dependencies | To be identified during investigation. |
 | Status | Not investigated |
 
 #### Problem definition
 
-Determine how baselines and relative vertical positions can be established from character and span origins, bounding boxes, font metrics, and text traces where available. Identify the evidence and limitations involved in comparing characters across spans, lines, and fonts.
+Determine whether character position, baseline displacement, font size, font properties, and surrounding characters provide sufficient evidence to establish subscript and superscript relationships.
 
-### PD-07 — Superscript and Subscript Identification and Association
+### PD-07 — Mathematical Expression Structure
 
 #### 1. Problem identification and scope
 
 | Field | Purpose / Value |
 |---|---|
 | Problem ID | PD-07 |
-| Problem name | Superscript and Subscript Identification and Association |
-| Problem statement | Determine whether relative positioning supports superscript/subscript classification and association with a base. |
-| Scope | Superscript/subscript positioning and association. |
-| Out of scope | Assuming every raised or lowered character is mathematical notation. |
-| Dependencies | PD-01; PD-05; PD-06; PD-12. |
+| Problem name | Mathematical Expression Structure |
+| Problem statement | Investigate the reconstruction of mathematical structures, including fractions, radicals, exponents, indices, summations, integrals, matrices, operators, delimiters, and multi-line expressions. Establish which structures can be reconstructed from character and geometric observations, and which require additional evidence. |
+| Scope | Reconstruction of the listed mathematical structures from character and geometric observations, and identification of structures requiring additional evidence. |
+| Out of scope | Claiming structures that cannot be established from the available character and geometric observations. |
+| Dependencies | To be identified during investigation. |
 | Status | Not investigated |
 
 #### Problem definition
 
-Determine whether a character or character sequence is positioned as a superscript or subscript relative to surrounding text, and whether the evidence supports associating it with a particular base character or expression. Distinguish positional evidence from semantic meaning. Account for alternative explanations such as footnote markers, annotations, and ordinary text at a different vertical position.
+Investigate the reconstruction of mathematical structures, including fractions, radicals, exponents, indices, summations, integrals, matrices, operators, delimiters, and multi-line expressions.
 
-### PD-08 — Inline Mathematics and Prose Relationship
+Establish which structures can be reconstructed from character and geometric observations, and which require additional evidence.
+
+### PD-08 — Inline Mathematics and Prose Interleaving
 
 #### 1. Problem identification and scope
 
 | Field | Purpose / Value |
 |---|---|
 | Problem ID | PD-08 |
-| Problem name | Inline Mathematics and Prose Relationship |
-| Problem statement | Determine how mathematical-looking content embedded in running text relates spatially and structurally to surrounding prose. |
-| Scope | Mixed prose and inline mathematical content. |
-| Out of scope | Semantic interpretation not justified by source observations. |
-| Dependencies | PD-02; PD-03; PD-05; PD-07; PD-09; PD-12. |
+| Problem name | Inline Mathematics and Prose Interleaving |
+| Problem statement | Reconstruct sentences containing mathematical expressions while preserving prose order, mathematical structure, character relationships, and the position of expressions within the sentence. |
+| Scope | Sentences containing inline mathematical expressions, preserving prose order, mathematical structure, character relationships, and expression position. |
+| Out of scope | Separating or flattening inline mathematics in a way that loses its relationship to surrounding prose. |
+| Dependencies | To be identified during investigation. |
 | Status | Not investigated |
 
 #### Problem definition
 
-Determine how mathematical-looking content embedded in running text can be distinguished spatially and structurally from surrounding prose, and how its original position and relationship to the sentence can be preserved. Establish how to represent mixed prose and mathematics without splitting, flattening, or reordering their content.
+Reconstruct sentences containing mathematical expressions while preserving prose order, mathematical structure, character relationships, and the position of expressions within the sentence.
 
-### PD-09 — Mathematical Layout Structure Reconstruction
+### PD-09 — Display Mathematics and Equation Layout
 
 #### 1. Problem identification and scope
 
 | Field | Purpose / Value |
 |---|---|
 | Problem ID | PD-09 |
-| Problem name | Mathematical Layout Structure Reconstruction |
-| Problem statement | Determine which mathematical structures can be reconstructed from text, geometry, font, and drawing observations. |
-| Scope | Mathematical layout structures represented in the corpus. |
-| Out of scope | Claiming mathematical semantics where layout evidence is insufficient. |
-| Dependencies | PD-05; PD-06; PD-07; PD-10; PD-11; PD-12. |
+| Problem name | Display Mathematics and Equation Layout |
+| Problem statement | Reconstruct equations presented separately from prose, including multi-line equations, alignment, continuation, grouping, and relationships between equation components. |
+| Scope | Display equations, including multi-line layout, alignment, continuation, grouping, and component relationships. |
+| Out of scope | Treating display equations as ordinary prose or losing their layout relationships. |
+| Dependencies | To be identified during investigation. |
 | Status | Not investigated |
 
 #### Problem definition
 
-Determine which mathematical structures can be reconstructed from character positions, font properties, spans, lines, and drawing observations. The investigation includes, where represented in the corpus:
+Reconstruct equations presented separately from prose, including multi-line equations, alignment, continuation, grouping, and relationships between equation components.
 
-- Fractions and numerator/denominator relationships.
-- Radicals and the relationship between the radical symbol and its contents.
-- Superscripts, subscripts, and exponent/base relationships.
-- Multi-character operators and mathematical symbols.
-- Aligned, stacked, or multi-line expressions.
-
-For each structure, distinguish directly observed facts, evidence-supported relationships, and unresolved interpretations.
-
-### PD-10 — Drawing and Non-Text Observation Association
+### PD-10 — Table Detection and Boundary Reconstruction
 
 #### 1. Problem identification and scope
 
 | Field | Purpose / Value |
 |---|---|
 | Problem ID | PD-10 |
-| Problem name | Drawing and Non-Text Observation Association |
-| Problem statement | Determine when drawings and other non-text observations provide evidence about nearby text or mathematical layout. |
-| Scope | Association of non-text observations with text or layout regions. |
-| Out of scope | Assuming proximity alone proves semantic association. |
-| Dependencies | PD-05; PD-11; PD-12. |
+| Problem name | Table Detection and Boundary Reconstruction |
+| Problem statement | Determine whether a page region represents a table and establish its boundaries, position, extent, and relationship to surrounding content. Investigate both tables with visible ruling lines and tables whose structure is indicated primarily through text alignment and spacing. |
+| Scope | Detection and boundary reconstruction for ruled tables and tables indicated primarily through text alignment and spacing; position, extent, and relationship to surrounding content. |
+| Out of scope | Assuming ruling lines are required for a table or inferring table structure without sufficient evidence. |
+| Dependencies | To be identified during investigation. |
 | Status | Not investigated |
 
 #### Problem definition
 
-Determine when drawings, lines, shapes, image observations, or other non-text elements provide evidence about nearby text or mathematical layout. Establish whether an observed graphic can be associated with a particular expression or region, and identify cases where proximity alone is insufficient to establish that relationship.
+Determine whether a page region represents a table and establish its boundaries, position, extent, and relationship to surrounding content.
 
-### PD-11 — Cross-Observation Reconciliation and Ambiguity
+Investigate both tables with visible ruling lines and tables whose structure is indicated primarily through text alignment and spacing.
+
+### PD-11 — Table Topology Reconstruction
 
 #### 1. Problem identification and scope
 
 | Field | Purpose / Value |
 |---|---|
 | Problem ID | PD-11 |
-| Problem name | Cross-Observation Reconciliation and Ambiguity |
-| Problem statement | Compare overlapping PyMuPDF observations without duplicating content or silently resolving disagreements. |
-| Scope | Reconciliation of overlapping observations and conflicts. |
-| Out of scope | Treating alternate extraction views as independent content or silently choosing a conflicting view. |
-| Dependencies | PD-01; PD-02; PD-03; PD-05; PD-10. |
+| Problem name | Table Topology Reconstruction |
+| Problem statement | Determine the table's structural organization: - Rows and columns.
+- Cell boundaries and cell geometry.
+- Row and column spans.
+- Merged cells.
+- Header rows and columns.
+- Nested or irregular structures.
+- Missing, empty, or visually implied cells. The reconstruction must preserve the actual table topology rather than infer a regular grid where one does not exist. |
+| Scope | Rows, columns, cell geometry and boundaries, spans, merged cells, headers, nested or irregular structures, and missing, empty, or visually implied cells. |
+| Out of scope | Imposing a regular grid where the source does not establish one. |
+| Dependencies | To be identified during investigation. |
 | Status | Not investigated |
 
 #### Problem definition
 
-Determine how to compare overlapping PyMuPDF observations—such as rawdict, dict, words, blocks, text traces, fonts, drawings, and bounding-box logs—without treating duplicate representations as independent content or silently choosing one when they disagree. Preserve the origin of each observation and explicitly identify conflicts, omissions, and uncertainty.
+Determine the table's structural organization:
 
-### PD-12 — Evidence-Bounded Reconstruction and Uncertainty
+- Rows and columns.
+- Cell boundaries and cell geometry.
+- Row and column spans.
+- Merged cells.
+- Header rows and columns.
+- Nested or irregular structures.
+- Missing, empty, or visually implied cells.
+
+The reconstruction must preserve the actual table topology rather than infer a regular grid where one does not exist.
+
+### PD-12 — Table Cell Content Reconstruction
 
 #### 1. Problem identification and scope
 
 | Field | Purpose / Value |
 |---|---|
 | Problem ID | PD-12 |
-| Problem name | Evidence-Bounded Reconstruction and Uncertainty |
-| Problem statement | Classify conclusions by evidentiary strength and preserve alternative interpretations and missing evidence. |
-| Scope | Evidence classification and uncertainty handling across reconstruction. |
-| Out of scope | Presenting heuristic conclusions as facts directly reported by PyMuPDF. |
-| Dependencies | Applies across all problem definitions. |
+| Problem name | Table Cell Content Reconstruction |
+| Problem statement | Reconstruct the content of individual cells, including prose, mathematical expressions, symbols, lists, and other embedded structures. Preserve the relationship between each cell and its content, including reading order and internal layout. |
+| Scope | Cell content including prose, mathematics, symbols, lists, and embedded structures, with cell ownership, reading order, and internal layout. |
+| Out of scope | Reconstructing table topology itself except where needed to identify cell ownership; topology is addressed by PD-11. |
+| Dependencies | To be identified during investigation. |
 | Status | Not investigated |
 
 #### Problem definition
 
-Determine how a reconstructed relationship can be classified as directly observed, supported by available evidence, ambiguous, or undetermined. Establish how alternative interpretations and missing evidence remain visible rather than being converted into asserted structure. No algorithm may present a heuristic conclusion as a fact reported by PyMuPDF.
+Reconstruct the content of individual cells, including prose, mathematical expressions, symbols, lists, and other embedded structures.
 
-### PD-13 — Source-to-Reconstruction Traceability
+Preserve the relationship between each cell and its content, including reading order and internal layout.
+
+### PD-13 — Image and Figure Region Identification
 
 #### 1. Problem identification and scope
 
 | Field | Purpose / Value |
 |---|---|
 | Problem ID | PD-13 |
-| Problem name | Source-to-Reconstruction Traceability |
-| Problem statement | Preserve traceable links from reconstructed content and relationships to original observations and source locations. |
-| Scope | Source provenance and traceability. |
-| Out of scope | Losing source addresses or geometry during grouping and reconstruction. |
-| Dependencies | PD-01; PD-03; PD-05; PD-11. |
+| Problem name | Image and Figure Region Identification |
+| Problem statement | Identify image and figure regions and establish their page locations, bounding boxes, dimensions, and relationships to the surrounding page content. Distinguish embedded raster images from vector drawings and other graphical content. |
+| Scope | Identification and geometry of image and figure regions; distinction between embedded raster images, vector drawings, and other graphical content. |
+| Out of scope | Reconstructing the internal semantic composition of figures; addressed separately by PD-15 and PD-17. |
+| Dependencies | To be identified during investigation. |
 | Status | Not investigated |
 
 #### Problem definition
 
-Determine how every reconstructed character, grouping, and relationship can retain a traceable association to its original PyMuPDF observation and source location. Preserve original source addresses and geometry even when a later representation groups or relates multiple observations.
+Identify image and figure regions and establish their page locations, bounding boxes, dimensions, and relationships to the surrounding page content.
 
-### PD-14 — Reconstruction Fidelity and Completeness Assessment
+Distinguish embedded raster images from vector drawings and other graphical content.
+
+### PD-14 — Image Content and Source Representation
 
 #### 1. Problem identification and scope
 
 | Field | Purpose / Value |
 |---|---|
 | Problem ID | PD-14 |
-| Problem name | Reconstruction Fidelity and Completeness Assessment |
-| Problem statement | Assess preservation of source content, order, spatial relationships, and prose/math relationships against independent expectations. |
-| Scope | Fidelity and completeness assessment. |
-| Out of scope | Using counts or metrics alone as proof of correctness; using existing pipeline output as the oracle. |
-| Dependencies | PD-01 through PD-13. |
+| Problem name | Image Content and Source Representation |
+| Problem statement | Establish what image information PyMuPDF actually exposes, including image references, dimensions, placement, masks, transformations, and available image metadata. Determine what additional source access or visual examination is required when image payloads or their visual content are not available in the captured observations. |
+| Scope | PyMuPDF-exposed image references, dimensions, placement, masks, transformations, metadata, and identification of additional access or visual examination needs. |
+| Out of scope | Claiming visual image content from metadata or references when the image payload or visual evidence is unavailable. |
+| Dependencies | To be identified during investigation. |
 | Status | Not investigated |
 
 #### Problem definition
 
-Determine how to assess whether a reconstructed representation preserves the source's content, ordering, spatial relationships, and mathematical/prose relationships. The assessment must use independently established expectations from the original PDF and PyMuPDF evidence; counts, presence checks, or metrics alone are not sufficient to establish correctness.
+Establish what image information PyMuPDF actually exposes, including image references, dimensions, placement, masks, transformations, and available image metadata.
+
+Determine what additional source access or visual examination is required when image payloads or their visual content are not available in the captured observations.
+
+### PD-15 — Figure Composition and Internal Structure
+
+#### 1. Problem identification and scope
+
+| Field | Purpose / Value |
+|---|---|
+| Problem ID | PD-15 |
+| Problem name | Figure Composition and Internal Structure |
+| Problem statement | Investigate figures containing multiple components, such as diagrams, labels, arrows, shapes, embedded text, subfigures, and annotations. Determine how their individual components and spatial relationships can be reconstructed without assuming that a figure is a single indivisible image. |
+| Scope | Multi-component figure composition and spatial relationships among diagrams, labels, arrows, shapes, embedded text, subfigures, and annotations. |
+| Out of scope | Treating every figure as a single indivisible image or asserting component semantics without evidence. |
+| Dependencies | To be identified during investigation. |
+| Status | Not investigated |
+
+#### Problem definition
+
+Investigate figures containing multiple components, such as diagrams, labels, arrows, shapes, embedded text, subfigures, and annotations.
+
+Determine how their individual components and spatial relationships can be reconstructed without assuming that a figure is a single indivisible image.
+
+### PD-16 — Captions, Labels, and Figure Relationships
+
+#### 1. Problem identification and scope
+
+| Field | Purpose / Value |
+|---|---|
+| Problem ID | PD-16 |
+| Problem name | Captions, Labels, and Figure Relationships |
+| Problem statement | Establish relationships between figures, captions, labels, references in surrounding prose, and other page elements. Determine when proximity, alignment, numbering, or textual references provide sufficient evidence to associate these elements. |
+| Scope | Evidence-based association of figures with captions, labels, surrounding prose references, and other page elements. |
+| Out of scope | Associating elements solely by proximity where the evidence is insufficient. |
+| Dependencies | To be identified during investigation. |
+| Status | Not investigated |
+
+#### Problem definition
+
+Establish relationships between figures, captions, labels, references in surrounding prose, and other page elements.
+
+Determine when proximity, alignment, numbering, or textual references provide sufficient evidence to associate these elements.
+
+### PD-17 — Vector Graphics and Drawing Reconstruction
+
+#### 1. Problem identification and scope
+
+| Field | Purpose / Value |
+|---|---|
+| Problem ID | PD-17 |
+| Problem name | Vector Graphics and Drawing Reconstruction |
+| Problem statement | Investigate the use of drawing observations to reconstruct lines, curves, rectangles, paths, borders, connectors, and other graphical structures. Determine how these observations contribute to tables, diagrams, mathematical notation, and general page layout. |
+| Scope | Reconstruction of vector drawing primitives and their contribution to tables, diagrams, mathematical notation, and page layout. |
+| Out of scope | Assuming a drawing primitive's semantic purpose without supporting contextual evidence. |
+| Dependencies | To be identified during investigation. |
+| Status | Not investigated |
+
+#### Problem definition
+
+Investigate the use of drawing observations to reconstruct lines, curves, rectangles, paths, borders, connectors, and other graphical structures.
+
+Determine how these observations contribute to tables, diagrams, mathematical notation, and general page layout.
+
+### PD-18 — Page Layout and Spatial Organization
+
+#### 1. Problem identification and scope
+
+| Field | Purpose / Value |
+|---|---|
+| Problem ID | PD-18 |
+| Problem name | Page Layout and Spatial Organization |
+| Problem statement | Reconstruct the spatial organization of a page, including regions, columns, margins, headers, footers, sidebars, and content alignment. Establish how page geometry and text/graphic positioning contribute to reading order and content grouping. |
+| Scope | Page regions, columns, margins, headers, footers, sidebars, content alignment, and spatial contribution to reading order and grouping. |
+| Out of scope | Cross-page continuity or semantic relationships beyond page-level spatial organization; addressed by PD-19 where applicable. |
+| Dependencies | To be identified during investigation. |
+| Status | Not investigated |
+
+#### Problem definition
+
+Reconstruct the spatial organization of a page, including regions, columns, margins, headers, footers, sidebars, and content alignment.
+
+Establish how page geometry and text/graphic positioning contribute to reading order and content grouping.
+
+### PD-19 — Cross-Region and Cross-Page Relationships
+
+#### 1. Problem identification and scope
+
+| Field | Purpose / Value |
+|---|---|
+| Problem ID | PD-19 |
+| Problem name | Cross-Region and Cross-Page Relationships |
+| Problem statement | Determine relationships between content distributed across regions or pages, including continued paragraphs, tables, figures, equations, headings, and references. Establish when continuity is supported by source evidence and when it remains uncertain. |
+| Scope | Relationships and continuity across page regions and pages for paragraphs, tables, figures, equations, headings, and references. |
+| Out of scope | Assuming continuity solely from adjacency or position without source evidence. |
+| Dependencies | To be identified during investigation. |
+| Status | Not investigated |
+
+#### Problem definition
+
+Determine relationships between content distributed across regions or pages, including continued paragraphs, tables, figures, equations, headings, and references.
+
+Establish when continuity is supported by source evidence and when it remains uncertain.
+
+### PD-20 — Structural Ambiguity and Confidence
+
+#### 1. Problem identification and scope
+
+| Field | Purpose / Value |
+|---|---|
+| Problem ID | PD-20 |
+| Problem name | Structural Ambiguity and Confidence |
+| Problem statement | Identify cases where the available observations support multiple plausible interpretations. Distinguish directly observed facts, reliably reconstructed relationships, tentative interpretations, and unresolved relationships. Do not convert uncertainty into invented structure. |
+| Scope | Classification and preservation of directly observed facts, reliably reconstructed relationships, tentative interpretations, and unresolved relationships. |
+| Out of scope | Converting uncertainty into asserted or invented structure. |
+| Dependencies | To be identified during investigation. |
+| Status | Not investigated |
+
+#### Problem definition
+
+Identify cases where the available observations support multiple plausible interpretations.
+
+Distinguish directly observed facts, reliably reconstructed relationships, tentative interpretations, and unresolved relationships. Do not convert uncertainty into invented structure.
+
+### PD-21 — Source Fidelity and Provenance
+
+#### 1. Problem identification and scope
+
+| Field | Purpose / Value |
+|---|---|
+| Problem ID | PD-21 |
+| Problem name | Source Fidelity and Provenance |
+| Problem statement | Ensure every reconstructed element and relationship can be traced back to its original source observations and page location. Preserve original character information, geometry, ordering, and source addresses even when the reconstructed representation groups or organizes the content differently. |
+| Scope | Traceability of reconstructed elements and relationships to source observations and page locations, preserving original character information, geometry, ordering, and source addresses. |
+| Out of scope | Losing or replacing original source evidence when constructing grouped representations. |
+| Dependencies | To be identified during investigation. |
+| Status | Not investigated |
+
+#### Problem definition
+
+Ensure every reconstructed element and relationship can be traced back to its original source observations and page location.
+
+Preserve original character information, geometry, ordering, and source addresses even when the reconstructed representation groups or organizes the content differently.
+
+### PD-22 — Completeness and Information Loss
+
+#### 1. Problem identification and scope
+
+| Field | Purpose / Value |
+|---|---|
+| Problem ID | PD-22 |
+| Problem name | Completeness and Information Loss |
+| Problem statement | Determine whether the reconstructed representation preserves all relevant source information and identify information that cannot be represented, recovered, or established from the available observations. Make information loss and unsupported reconstruction explicit. |
+| Scope | Assessment of preserved source information and explicit identification of information that cannot be represented, recovered, or established. |
+| Out of scope | Concealing information loss or presenting unsupported reconstruction as complete. |
+| Dependencies | To be identified during investigation. |
+| Status | Not investigated |
+
+#### Problem definition
+
+Determine whether the reconstructed representation preserves all relevant source information and identify information that cannot be represented, recovered, or established from the available observations.
+
+Make information loss and unsupported reconstruction explicit.
 
 ## Investigation Boundary
 
-These problem definitions identify questions that require investigation. They do not assert that every problem can be solved from PyMuPDF observations alone. Each investigation must establish:
+For every problem definition:
 
-1. What PyMuPDF directly reports.
-2. What relationships can be reconstructed from that evidence.
-3. What remains ambiguous or undetermined.
-4. What source information or additional observation would be needed to resolve the ambiguity.
+1. Identify the relevant PyMuPDF observations.
+2. Establish what those observations directly demonstrate.
+3. Determine what can be reliably reconstructed from them.
+4. Identify alternative interpretations and unresolved cases.
+5. Determine what additional evidence, if any, is required.
+6. Develop and validate an algorithm only after the evidence and problem boundaries are understood.
 
-The initial investigation starts with `e_equations.pdf` and then applies the same analysis to the remaining six corpus PDFs. No existing pipeline output is to be used as the expected result or as evidence for these definitions.
+**The objective is not to make the parser produce a plausible document. It is to establish how faithfully a parser can reconstruct the source document from the evidence actually available.**
