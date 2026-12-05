@@ -111,37 +111,39 @@ This is an important existing design boundary. Do not add a version ID to Lesson
 
 StudyPlan objectives are still JSON strings on LessonRow. The Objective Model Design's compatibility projection preserves this behavior during transition.
 
-## 6. Confirmed gaps and recommendations
+## 6. Scope disposition — learning intelligence and knowledge management deferred
 
-1. **No annotation/concept producer in pagewise path.** Add a deliberate stage or bounded integration seam; do not invent another annotation model.
-2. **Objective source production is unresolved.** ObjectiveAnnotation exists, but current PDF flow does not populate it.
-3. **Objective strings have no stable identity or structured provenance.** Use the approved Objective version/association design only after the producer contract is specified.
-4. **Prerequisite semantics are weakly normalized.** Validate self-reference, unknown endpoints, same-run membership and cycles. Preserve current graph behavior until consumers are mapped.
-5. **Unit source relationships are partly redundant.** Clarify source_node_ids versus role-specific NodeRefs and parent_id versus children_ids before adding more associations.
-6. **StudyPlan lessons reference logical unit identity.** Exact version is resolved by the run-unit selection; document and test this contract.
-7. **StudyPlan fingerprint is semantic.** Preserve semantic deduplication and run-artifact selection; do not make the plan itself the run authority.
+This part is retained as a **current-state source trace only**. It documents the types and persisted contracts encountered on the existing PDF path. It is not a target design for learning intelligence or knowledge management.
 
-## 7. Recommended treatment of types
+Per the 2026-12-05 architecture direction:
 
-- Retain and strengthen LearningUnit, NodeRef, LearningUnitVersion, identity and lineage types.
-- Retain Annotation and ObjectiveAnnotation; add a real producer to the pagewise path if product scope requires them.
-- Retain Concept/ConceptMap/ConceptRelationship and run-scoped persistence. Do not persist an empty inventory as if concept extraction had run successfully; terminal stage outcome should distinguish not-run from completed-empty.
-- Retain KnowledgeGraph as a derived planning representation. It is not the canonical source of learning-domain truth.
-- Retain StudyPlan/Lesson/Milestone/Checkpoint and semantic versioning.
-- Do not add learner progress or assignment state to these content models.
+- Do not preserve the old DocumentLoop orchestration as a target.
+- Do not design or implement the SemanticEnricher → LearningUnitBuilder → ConceptExtractor → KnowledgeGraphBuilder → StudyPlanBuilder chain in this HCDM work.
+- Do not carry forward its stage ordering, resume/checkpoint model, or assumptions about stage boundaries.
+- Learning intelligence and knowledge management will be redesigned as separate future architecture work.
 
-## 8. Validation evidence required
+The existing LearningUnit, Annotation, Concept, KnowledgeGraph and StudyPlan types remain relevant only as current persisted data and consumer contracts that must be understood before those systems are rebuilt. Their future responsibilities, relationships, production algorithms, and orchestration are deliberately undecided.
 
-- Tests that a pagewise run produces objective annotations only when a producer actually ran.
-- Tests for objective-to-node and objective-to-unit provenance against the exact run snapshot.
-- LearningUnit source-node membership and hierarchy consistency tests.
-- Identity/lineage tests for unchanged, revised, split, merged, removed and unresolved units.
-- Prerequisite tests for missing, cross-run, self-referential and cyclic edges.
-- StudyPlan semantic replay and historical artifact-resolution tests.
-- Tests proving Lesson.unit_id resolves to the exact run-selected LearningUnit version for historical runs.
+## 7. Current compatibility boundaries to retain in the assessment
 
-No tests were executed as part of this assessment.
+1. LearningUnitRepository persists run-scoped logical identity, immutable version, exact run selection and lineage. This is current data history, not approval to preserve the current builder.
+2. StudyPlanRepository stores immutable semantic plan versions and the run artifact selects the version. The StudyPlan API exposes a read projection of that selected version.
+3. BookAssembler currently accepts LearningUnit objects and produces BookLearningUnitMapping records. Its manifest fingerprint includes the mapping inventory. This is a real coupling that must be addressed when learning intelligence is redesigned; this document does not choose the replacement input contract.
+4. BookReadinessAssessment evaluates a Book revision against an exact StudyPlan version and eligible LearningUnit identities. It is a product/publishing compatibility boundary, not a design endorsement of the existing planning algorithm.
+5. Resource publication currently requires LearningUnit versions, a KnowledgeGraph, and a StudyPlan even though it does not create a Book. That coupling is recorded in Part 07 and must be revisited when knowledge management and learning intelligence are designed.
 
+## 8. Explicitly deferred design decisions
+
+- LearningUnit hierarchy semantics, source-node association model and pedagogical identity policy.
+- Objective detection, ObjectiveAnnotation production and Objective version lifecycle.
+- Concept extraction, concept identity and relationship semantics.
+- KnowledgeGraph ownership, graph schema and construction.
+- StudyPlan generation, lesson/prerequisite semantics and pedagogical ordering.
+- Resume/checkpoint support for any future learning-intelligence or knowledge-management stages.
+- Replacement of current LearningUnit inputs to Book mapping and readiness.
+- Resource publication prerequisites that currently require graph and plan artifacts.
+
+These topics are not being solved by the HCDM canonical-document design. They will be handled in dedicated learning-intelligence and knowledge-management designs with their own source trace, adversarial review and approval.
 
 ## 9. Additional orchestration finding — persisted empty artifacts are not completed producers
 
