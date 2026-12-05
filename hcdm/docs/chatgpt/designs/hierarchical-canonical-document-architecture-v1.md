@@ -1,9 +1,9 @@
 # Hierarchical Canonical Document Architecture (HCDM) v1
 
-**Status:** Proposed architecture and isolated scaffold  
+**Status:** Reference architecture and isolated scaffold; not the approved production type model  
 **Repository baseline inspected:** `feat/pdf-extraction-integrity-post-implementation`  
 **Inspected HEAD:** `25afaaf08c7d7101c750af591b6b045ae55ba023`  
-**Scope:** New format-neutral canonical model and generic pipeline with format-specific adapters  
+**Scope:** Architectural reference for a format-neutral canonical contract and format-specific adapters  
 **Production changes authorized:** No
 
 ## 1. Executive architecture decision
@@ -15,6 +15,24 @@ This is the governing architectural rule.
 A generic canonical model describes document meaning and structural containment without importing assumptions from PDF, DOCX, or HTML. A generic pipeline coordinates capture, interpretation, validation, reconciliation, and result packaging. Each adapter owns source-format APIs, native object identity, layout/DOM semantics, format-specific reconstruction, and fidelity diagnostics.
 
 The adapter boundary is not a thin file loader. It is a substantial anti-corruption layer between a source format and the canonical model.
+
+## 1A. Relationship to the current Learning Platform production model
+
+This document describes the isolated HCDM scaffold and its generic architectural concepts. It is not authorization to introduce a second production canonical tree, and its illustrative types (for example, CanonicalNode, SourceEvidence, EvidenceBundle, and Transformation) are not automatically the target production types.
+
+The current owner-approved direction, recorded in the source-traced assessment at docs/chatgpt/designs/hcdm-learning-platform-assessment/, is to evolve the existing production types first:
+
+- CanonicalDocument, DocumentNode, DocumentMetadata, and the existing discriminated ContentBlock variants remain the authoritative canonical model.
+- DocumentExtraction, PageExtraction, SourceReference, typed Raw* evidence, ExtractionArchive, ExtractionBinding, completeness reports, and source-flow validation are existing evidence foundations to preserve and strengthen.
+- Immutable DocumentExtraction/PageExtraction evidence remains distinct from mutable derived PageLayout.
+- The existing PDF specialist pipeline remains authoritative: capture, segment, detect, resolve, table evidence/topology/ownership, verify, emit, structure, and completeness.
+- The HCDM scaffold is a reference for adapter boundaries, generic orchestration concepts, typed relationships, and reconciliation principles. Each proposed concept must be mapped to an existing production contract before a new type is considered.
+
+The approved next deliverable is a formal Canonical Document Contract, followed by adversarial design review. That contract will resolve root/hierarchy semantics, content vocabulary, relationship classes, typed provenance, serialization, and certification. A synthetic document root is the leading recommendation because current PDF emission commonly produces multiple parentless nodes and the tree API exposes only the first; it remains provisional pending producer, snapshot, and API compatibility analysis.
+
+The conceptual production shape is based on CanonicalDocument/DocumentNode and existing ContentBlock types: metadata; document-root semantics; sections, headings, text runs, paragraphs, equations, inline references, lists/list items, tables/rows/cells, figures/images/captions, and additional sections/pages; plus distinct semantic, spatial, reading-order, and source-provenance contracts. This is not a claim that every named concept already has a dedicated production class.
+
+Learning intelligence and knowledge management are explicitly deferred. The old DocumentLoop learning-stage chain and its resume/checkpoint model are not target architecture.
 
 ## 2. Why this architecture is required
 
@@ -97,9 +115,9 @@ HTML tag parser internals, or provider-specific geometry classes.
 
 Adapters may expose normalized values and opaque native payloads. Canonical nodes must not store live provider objects.
 
-## 4. Canonical hierarchy
+## 4. Canonical hierarchy (scaffold reference; production root contract pending)
 
-The canonical tree is recursive. It is not a fixed-depth schema.
+The scaffold's recursive DocumentRoot example is illustrative, not a finalized production root decision or a mandate to introduce a new root type. The production CanonicalDocument/DocumentNode root and hierarchy contract is to be defined in the approved formal Canonical Document Contract. It must reconcile the current multi-root PDF emitter, permissive snapshot reconstruction, and single-root tree API projection.
 
 ```text
 CanonicalDocument
@@ -129,7 +147,9 @@ CanonicalDocument
 
 The model must not encode every concept as a parent-child relationship. A caption may be a sibling in source order but related to a figure by `CAPTION_OF`. Footnotes, references, continuation, annotation, and reading-order edges are also explicit relationships.
 
-## 5. Core canonical entities
+## 5. Core canonical entities (scaffold vocabulary; map to production types before adoption)
+
+The entities below describe the isolated scaffold. They must not be copied into production as parallel equivalents without an explicit gap analysis against existing CanonicalDocument, DocumentNode, DocumentMetadata, ContentBlock, and extraction evidence types.
 
 ### CanonicalDocument
 - schema version
@@ -281,6 +301,8 @@ A gate does not authorize the next gate automatically. Luna must stop on unmet a
 - No unsupported table/OCR/resource capability is silently promoted to success.
 
 ## 13. Open decisions for owner/Luna review
+
+The following scaffold decisions are inputs to, not substitutes for, the formal production Canonical Document Contract. The production contract is governed by the existing-type-first direction in §1A.
 
 1. Final canonical node vocabulary and typed attribute schemas.
 2. Whether canonical text should be a node or a leaf payload (scaffold uses `TEXT_RUN`).
