@@ -39,7 +39,7 @@ The recognizer consumes source-preserving observations, not flattened page text:
 - Text grouping, direction and reading-sequence observations.
 - Explicit operator and delimiter tokens, retaining lexical alternatives where identity is uncertain.
 - Neutral positional-attachment observations, when available.
-- Geometry-backed structural observations for graphical notation, when available.
+- Neutral geometry observations from SD-07 Phase 1 (measured primitives and spatial relations only; no mathematical-role labels).
 - Framework-supplied structural markers, with their provenance and limitations retained.
 
 Rawdict is the primary source for extracted character sequences. Dict/span observations provide grouping and typography context. Text trace is a targeted diagnostic source for character/glyph discrepancies, paint order and visibility; it is not assumed to correspond one-to-one with rawdict characters. Drawings and images remain separate graphical observations and are never fabricated into text characters.
@@ -132,10 +132,12 @@ The following are grammar extensions within one parser. They are not separate re
 | Vector and vector calculus | Vector decoration, gradient, divergence, curl, Laplacian, dot/cross products and nested operator applications |
 | Matrices, arrays and systems | Rows, columns, entries, delimiters, separators and system membership; each entry is recursively parsed by the shared grammar |
 | Quantities and units | Numeric expression plus unit expression; unit products, quotients and powers; recognition does not establish dimensional validity |
-| Chemical formulae and reactions | Element-symbol sequences, formula groups, atom-count subscripts, isotope/charge notation, stoichiometric coefficients, species separators, reaction/equilibrium arrows, phase markers and geometrically associated arrow conditions; recognition does not establish chemical validity |
+| Chemical formulae and reactions | Case-sensitive configured element-symbol tokens, formula groups, atom-count subscripts, isotope/charge notation, stoichiometric coefficients, species separators, reaction/equilibrium arrows, phase markers and geometrically associated arrow conditions; recognition does not establish chemical validity |
 | Sets, logic and geometry notation | Membership, set construction, quantifiers, logical operators, implication, angle/segment/parallel/perpendicular and related explicitly configured notation |
 
 The list is extensible. Adding a family adds productions and tests; it must not introduce a parallel top-level classifier or prevent that family's notation from composing with existing productions.
+
+Chemical symbol tokenization uses a versioned, case-sensitive element-symbol vocabulary. Do not normalize case, split arbitrary strings to force element matches, or treat a vocabulary match as proof of a chemical formula. Where ordinary text and element-symbol tokenization are both supported by the source (for example, a capitalized word that is also an element symbol), retain the lexical alternatives; without discriminating structural evidence, the result remains `AMBIGUOUS` or `PATTERN_ONLY`. Physics-style notation is likewise a configured notation-family pattern, not a conclusion about physical meaning. An expression such as `F=ma` may be recognized as a mathematical relation, but its physical interpretation cannot be established from those symbols alone.
 
 ### 4.1 Adjacency and implicit operations
 
@@ -252,7 +254,7 @@ Use explicit outcomes:
 - UNSUPPORTED — the observed notation is outside the configured grammar.
 - INSUFFICIENT_EVIDENCE — observations do not justify a classification.
 
-A recognized family label (for example, algebraic expression, physics notation, chemical formula or chemical reaction) reports which configured productions matched; it does not assert real-world meaning or validity. Failure to match the configured grammar is not evidence that content is prose. Do not emit a definitive non-mathematical classification solely because no production matched. Preserve unresolved content for downstream handling.
+A recognized family label (for example, algebraic expression, physics-style notation pattern, chemical formula or chemical reaction) reports which configured productions matched; it does not assert real-world meaning or validity. Failure to match the configured grammar is not evidence that content is prose. Do not emit a definitive non-mathematical classification solely because no production matched. Preserve unresolved content for downstream handling.
 
 ## 7. Candidate-region boundaries and source preservation
 
