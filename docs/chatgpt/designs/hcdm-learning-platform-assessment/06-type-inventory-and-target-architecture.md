@@ -1,214 +1,194 @@
-# Part 06 — Cross-Stage Type Inventory, Gap Disposition, and Target Architecture
+# Part 06 — Canonical Type Inventory, HCDM Target, and Bounded Scope
 
 ## 1. Executive recommendation
 
-Evolve the existing production types into the HCDM architecture. Do not add a second canonical document tree.
+Evolve the existing production canonical document and extraction-evidence types into HCDM. Do not add a parallel canonical document tree.
 
-The production code already contains most of the building blocks HCDM describes:
-- immutable native evidence and stable SourceReferences;
-- a rich mutable PageLayout and specialized PDF pipeline;
-- typed canonical DocumentNodes and ContentBlock variants;
-- extraction archives and completeness/source-flow reconciliation;
-- run-scoped LearningUnit identity/version/lineage;
-- Annotation and Concept models;
-- graph and StudyPlan builders;
-- revisioned Book structure/content/source disposition/LearningUnit mappings;
-- immutable source snapshots and one ProcessingRun publication authority.
+The target architecture in this assessment covers:
+- PDF source capture and specialist layout interpretation;
+- immutable extraction evidence and reconciliation;
+- canonical document projection and its invariants;
+- Book assembly as a source-content/presentation projection;
+- persistence, source snapshots, Book revision selection, readiness and publication contracts.
 
-The real gaps are not primarily missing class names. They are incomplete cross-stage contracts, inconsistent identity/provenance representations, weak canonical hierarchy invariants, and missing orchestration in the current pagewise PDF path.
+**Learning intelligence and knowledge management are explicitly out of scope.** Their current types and persistence are inventoried only where they are unavoidable compatibility dependencies of Book, StudyPlan and Resource publication. Their builders, stage sequence, algorithms, checkpoint/resume behavior and future contracts will be rebuilt in separate designs.
 
-## 2. Type inventory and disposition
+## 2. Existing type inventory and disposition
 
-| Stage | Existing type(s) | Current responsibility | Recommended disposition |
-|---|---|---|---|
-| PDF capture | SourceReference, PageGeometry, TextRunAtom, RawCharacter, RawLine, RawTextBlock, RawWord, RawImage*, RawDrawing, RawTable*, RawNativeObject | Immutable native PDF evidence | RETAIN; strengthen generic adapter boundary |
-| Evidence | PageExtraction, DocumentExtraction, ExtractionCoverage, ExtractionFailure, ElementInventory, OcrRegionOutcome | Page/document evidence and coverage | RETAIN; define common aggregation semantics |
-| Transformations | TextTransformation, TransformationRecord, SpanProvenance | Text and layout transformation provenance | CONSOLIDATE semantics; avoid third parallel type |
-| Layout | PageLayout, Column, Block, Line, Span, BlockKind, Detector | PDF-specific interpreted layout | RETAIN inside PDF adapter |
-| Layout verification | layout findings, table observations/topology, verify_layout, verify_completeness | Structural and source fidelity checks | RETAIN; separate layout validity from canonical completeness |
-| Canonical source | CanonicalDocument, DocumentNode, DocumentMetadata | Authoritative document content | RETAIN and REFACTOR invariants |
-| Canonical content | ContentBlock union and typed payloads; TextRun, StyledText, TableRow, CanTableCell, Figure, Equation, etc. | Typed semantic content payloads | RETAIN; extend only where format-neutral semantics are missing |
-| Canonical provenance | SourceLocation, BoundingBox, ExtractionBinding | Location and archive binding | EXTEND with typed evidence links and explicit coordinate basis |
-| Page grouping | PageContext | Page-level input to unit builder | RETAIN as transient build context; do not persist as canonical domain |
-| Pedagogical units | LearningUnit, NodeRef, UnitType, Difficulty | Learning structure and source references | RETAIN; clarify redundant hierarchy/source fields |
-| Unit versioning | LearningUnitIdentity, LearningUnitVersion, SourceNodeEvidence, LearningUnitLineage* | Stable identity, immutable versions and continuity | RETAIN; preserve run-scoped authority |
-| Annotation | Annotation variants, ObjectiveAnnotation | Detector-produced node annotations | RETAIN; connect a real producer to pagewise path |
-| Concepts | Concept, ConceptDescription, ConceptRelationship, ConceptMap | Domain knowledge and concept links | RETAIN; current pagewise path does not populate them |
-| Graph | GraphNode, GraphEdge, KnowledgeGraph | Derived unit/concept graph for planning | RETAIN as a derived model; validate all source relationships before graph projection |
-| Study plan | StudyPlan, Lesson, Milestone, Checkpoint | Ordered pedagogical sequence | RETAIN; clarify exact unit-version resolution through run selection |
-| Book | Book, BookRevision, BookRevisionManifest | Stable Book and immutable semantic revisions | RETAIN |
-| Book structure/content | BookStructureNode, BookContentBlock, BookContentReference, BookFigureContent, UnknownBookContent | Presentation hierarchy and typed content | RETAIN; preserve source lineage |
-| Book interpretation | BookStructuralCandidate, CandidateEvidence, ValidationDiagnostic, BookValidationReport | Evidence and uncertainty in structural interpretation | RETAIN |
-| Book source accounting | BookSourceDisposition, SourceDispositionType | Exactly one canonical-node disposition per Book revision | RETAIN; do not confuse with native source-atom disposition |
-| Book learning mapping | BookLearningUnitMapping, LearningMappingEvidence, LearningUnitMappingInput | Map unit identity to Book structure/content | RETAIN; verify exact version context via run artifact |
-| Readiness | BookReadinessAssessment, BookRevisionReadiness | Immutable Book/StudyPlan readiness evaluation | RETAIN; separate from assembly/publication |
-| Run lifecycle | DocumentProcessingRunRow, DocumentCurrentRunRow, CanonicalSourceSnapshotRow, DocumentProcessingRunArtifactRow | Run, immutable source, selected outputs, publication | RETAIN as sole lifecycle/publication authority |
+| Concern | Existing production types | Disposition in this work |
+|---|---|---|
+| PDF native evidence | SourceReference, PageGeometry, TextRunAtom, RawCharacter, RawLine, RawTextBlock, RawWord, RawImage*, RawDrawing, RawTable*, RawNativeObject | RETAIN; format-specific evidence owned by PDF adapter |
+| Extraction coverage | PageExtraction, DocumentExtraction, ExtractionCoverage, ExtractionFailure, ElementInventory, OcrRegionOutcome | RETAIN; strengthen aggregation and terminal evidence semantics |
+| Transformation evidence | TextTransformation, TransformationRecord, SpanProvenance | CONSOLIDATE semantics; do not create another parallel transformation class |
+| PDF layout | PageLayout, Column, Block, Line, Span, BlockKind, Detector | RETAIN as PDF-specific interpretation types |
+| Canonical document | CanonicalDocument, DocumentNode, DocumentMetadata, ContentBlock variants | RETAIN and REFACTOR invariants; one authoritative canonical representation |
+| Canonical provenance | SourceLocation, BoundingBox, ExtractionBinding | EXTEND with typed source evidence and coordinate-system references where justified |
+| Extraction archive | ExtractionArchive, ExtractionManifest, ExtractionBinding | RETAIN; establish archive lifecycle/retention policy |
+| Book aggregate/revision | Book, BookRevision, BookRevisionManifest | RETAIN |
+| Book structure/content | BookStructureNode, BookContentBlock, BookContentReference, BookFigureContent, UnknownBookContent | RETAIN; preserve typed payloads and unknown content |
+| Book interpretation | BookStructuralCandidate, CandidateEvidence, BookValidationReport, ValidationDiagnostic | RETAIN; preserve uncertainty and evidence |
+| Book source accounting | BookSourceDisposition, SourceDispositionType | RETAIN; distinct from native extraction flow assignment |
+| Book mapping | BookLearningUnitMapping, LearningMappingEvidence, LearningUnitMappingInput | RETAIN as current persisted contract; future input boundary is deferred with learning intelligence |
+| Readiness | BookReadinessAssessment, BookRevisionReadiness | RETAIN as exact Book/StudyPlan compatibility contract; do not redesign readiness here |
+| Processing lifecycle | DocumentProcessingRunRow, DocumentCurrentRunRow, CanonicalSourceSnapshotRow, DocumentProcessingRunArtifactRow | RETAIN as sole run and publication authority |
+| Learning domain (inventory only) | LearningUnit, LearningUnitIdentity/Version/Lineage, Annotation, ObjectiveAnnotation, Concept, ConceptRelationship | DEFER target design; preserve current persisted data while future learning-intelligence/knowledge-management work is scoped |
+| Graph/planning (inventory only) | KnowledgeGraph, GraphNode, GraphEdge, StudyPlan, Lesson, Milestone, Checkpoint | DEFER target design; current artifact and API dependencies are documented, not endorsed as future architecture |
 
-## 3. What is genuinely missing
+## 3. Confirmed canonical/HCDM capability gaps
 
-### 3.1 Production adapter contract
+### 3.1 No production format-adapter contract
 
-The isolated HCDM scaffold has BaseAdapter/DocumentAdapter protocols, but the production package does not yet have a generic format adapter contract. This is a genuine architectural capability gap. Add the contract at the boundary; keep PyMuPDF types out of the core.
+The HCDM scaffold has adapter protocol concepts, but the production PDF path is implemented directly in runner and structure modules. Add a format-neutral boundary around the existing PDF capture and specialist pipeline. Do not move PyMuPDF provider objects into the generic core and do not replace PDF specialists with a simplistic raw-text adapter.
 
-### 3.2 Unified evidence-to-canonical mapping contract
+### 3.2 No single validated evidence-to-canonical mapping contract
 
-Production has SourceReference, transformation records, text-run inventory, FlowAssignment/FlowRepresentation, completeness reports, and BookSourceDisposition. These are strong partial implementations, but they operate at different granularities and stages.
+Production already has SourceReference, transformation records, terminal text-run inventory, FlowAssignment/FlowRepresentation, completeness reports and BookSourceDisposition. These operate at different granularities and stages.
 
-The missing capability is a documented and validated mapping contract spanning native evidence → intermediate interpretation → canonical node → downstream product.
+The target needs explicit contracts connecting:
+native evidence → interpreted layout → canonical DocumentNode → Book content/source lineage.
 
-Do not automatically add a new EvidenceDisposition type. First assess whether the existing flow assignment and completeness contracts can be generalized without conflating terminal text atoms, non-text assets, and canonical-node disposition. A new type is justified only if it represents a distinct inventory and lifecycle.
+Do not collapse source-atom disposition and canonical-node disposition. Decide whether a new generic disposition type is necessary only after these distinct inventories and lifecycles are formally compared.
 
-### 3.3 Canonical provenance and relationship invariants
+### 3.3 Canonical hierarchy and identity invariants are insufficiently strict
 
-DocumentNode has SourceLocation, BoundingBox, metadata and children, but no strongly typed, general source-evidence/transformation references. CanonicalDocument hierarchy/index integrity is permissive.
+Existing CanonicalDocument and DocumentNode should be strengthened:
+- duplicate node IDs rejected;
+- missing parent IDs rejected;
+- cycles rejected;
+- parent_id and children consistency validated;
+- reading order deterministic;
+- root semantics explicit;
+- flat index derived from the authoritative hierarchy rather than maintained as a competing mutable truth;
+- repeated object references and distinct objects sharing an ID rejected.
 
-Extend existing DocumentNode/CanonicalDocument types with:
-- typed source evidence references;
-- typed transformation references;
-- explicit coordinate basis where geometry is retained;
-- strict node ID, parent/child, ordering and cycle validation;
-- one canonical ownership rule for hierarchy and flat index.
+The current rebuild_index() reconstructs or preserves trees permissively and retains orphan nodes. The current PDF emitter commonly emits nodes with parent_id=None and children=[]. The model therefore needs an explicit document-root/multi-root contract, not an assumption that the first emitted node is the root.
 
-A generic CanonicalRelationship is not automatically required. Link, Reference, caption IDs, specialized association annotations, ConceptRelationship and graph edges already represent several relationship types. Add a generic canonical relationship type only if a concrete cross-format non-containment relationship cannot be represented and validated by existing typed fields.
+### 3.4 Canonical source provenance is partly implicit
 
-### 3.4 Pagewise annotation/concept orchestration
+DocumentNode currently carries SourceLocation, BoundingBox and metadata. Extraction evidence uses SourceReference and explicit coordinate systems. The mapping is bridged partly through metadata conventions and flow validation.
 
-This is a concrete functional gap. The pagewise PDF path persists empty annotation and Concept inventories and builds the graph/StudyPlan from units alone. If objectives or concept-derived prerequisites are required, add explicit producer stages and lifecycle outcomes. Do not infer that the existence of model/repository types means the stage ran.
+Extend the existing DocumentNode/DocumentMetadata types with typed source-evidence and transformation references, plus explicit coordinate-basis references where required. Do not introduce a second canonical node type.
 
-### 3.5 Objective identity and versioning
+### 3.5 Canonical content vocabulary and Book support are intentionally non-identical
 
-The approved Objective Model Design v1 addresses the lack of objective identity/version and normalized LearningUnit association. It is additive and uses the existing run/snapshot authority. Its upstream annotation producer dependency remains unresolved by this trace.
+DocumentNode's ContentBlock union is richer than the set of content types directly materialized by BookAssembler. BookAssembler classifies page markers/TOC as non-content and wraps unsupported payloads as UnknownBookContent. Preserve this distinction: unsupported canonical content must remain represented and receive an explicit Book disposition rather than being silently dropped.
 
-### 3.6 Format-neutral terminal result
+## 4. Consumer and compatibility findings that constrain the canonical design
 
-The current pipeline has unit-stage statuses, ExtractionBinding status, CompletenessReport, pipeline_stage_outcome in run detail, and publication status. The architecture needs a documented terminal-result contract that distinguishes:
-- capture complete/partial/failed;
-- canonical projection valid/degraded/failed;
-- evidence certification status;
-- learning-domain stage executed/not-run/empty/failed;
-- downstream artifact completeness;
-- publication won/lost/superseded.
+1. The canonical model is not wholly private: /documents/{doc_id}/tree exposes a deliberately reduced tree response. The full internal model is not returned, but IDs, types, page/level, text/image projections and child structure are externally observable.
+2. The current tree route selects document.nodes[0] as its sole response root. The PDF emitter commonly emits each node with no parent and no children. Consequently the route can return only the first top-level node even though the canonical document and Book assembler contain many nodes. This is a confirmed mismatch between current model/emitter and API projection, and requires an explicit root/multi-root decision.
+3. BookAssembler consumes every canonical node from CanonicalDocument.nodes (including nested occurrences), orders them by page/sequence/ID, and preserves content payloads, source locations and canonical child IDs. It does not rely on the tree API projection.
+4. BookAssembler currently consumes LearningUnit objects to create BookLearningUnitMapping and includes their mapping inventory/digest in the Book revision fingerprint. This is a deferred learning-intelligence integration seam, not a target dependency contract.
+5. StudyPlan is exposed by /documents/{doc_id}/study-plan; Book readiness requires an exact selected StudyPlan version and uses its lesson unit identities. Keep this as a current product compatibility boundary only.
+6. Resource processing does not assemble a Book, but ResourceSnapshotPublicationService currently requires run-selected LearningUnit versions, KnowledgeGraph nodes and a StudyPlan. Rebuilding learning intelligence/knowledge management will require revisiting this publication contract before removing those outputs.
+7. The ProcessingRun artifact and DocumentCurrentRun pointer select the exact canonical snapshot and downstream Book/StudyPlan outputs. These remain the only current-publication authority.
 
-This may be an extension of existing result/status types and ProcessingRun detail contract; do not create a parallel run state machine.
+Detailed evidence and paths are in Part 07.
 
-## 4. Target architecture using existing types
+## 5. Focused target architecture
 
-### Layer A — Format adapter and source evidence
+### Layer A — Format adapter and immutable source evidence
 
-For PDF:
-- PyMuPDF capture produces PageExtraction/DocumentExtraction.
-- Existing segment/detect/resolve/verify specialists produce PageLayout.
-- ExtractionArchive preserves immutable evidence and effective configuration.
-- A production adapter contract orchestrates these steps without exposing PyMuPDF classes to the generic core.
-
-For DOCX/HTML:
-- future adapters produce equivalent evidence and canonical projections;
-- they must preserve native identities and logical structure;
-- they are not implemented by this assessment.
+For PDF, preserve the existing PyMuPDF capture and segment/detect/resolve/verify specialists. The adapter boundary owns format-specific provider APIs, native identities, layout interpretation and extraction diagnostics.
 
 ### Layer B — Canonical document
 
-CanonicalDocument, DocumentNode, DocumentMetadata, ContentBlock variants and ExtractionBinding are the authoritative format-neutral source representation.
+Evolve CanonicalDocument, DocumentNode, DocumentMetadata, ContentBlock variants and ExtractionBinding into the authoritative HCDM representation. Enforce identity, hierarchy, source-evidence, transformation and coordinate invariants.
 
-The canonical model should not contain PDF-only concepts such as PyMuPDF block indices as core semantics. PDF source references and geometry remain attached as typed provenance.
+### Layer C — Book projection
 
-### Layer C — Learning domain
+Book remains a derived, immutable semantic/presentation projection of canonical content. Preserve BookStructureNode, BookContentBlock, structural candidates, source dispositions, source lineage, validation reports and revision fingerprints.
 
-LearningUnit and its identity/version/lineage model, Annotation, Objective versions, Concept and relationships form the pedagogical/domain representation. All source links must resolve against the exact CanonicalSourceSnapshot for the same ProcessingRun.
+The current LearningUnit mapping input is a known coupling. Do not redesign learning intelligence here. Before implementation, decide whether the existing mapping contract can be preserved temporarily behind an explicit input boundary or whether Book assembly needs a source-only mode during the learning-intelligence rebuild. That decision belongs to the later cross-domain design.
 
-### Layer D — Product projections
+### Layer D — Persistence and publication
 
-- KnowledgeGraph is a derived relationship projection used by planning.
-- StudyPlan is an immutable semantic sequence selected by the run artifact.
-- BookRevision is an immutable semantic/presentation projection of canonical source nodes and LearningUnits.
-- BookReadinessAssessment evaluates the exact BookRevision and StudyPlan version.
+Preserve immutable CanonicalSourceSnapshot, run artifact selection, Book revision persistence, readiness assessment and ProcessingRun compare-and-swap publication. The current pointer/artifact pair remains the publication authority.
 
-### Layer E — Persistence and publication
+StudyPlan and learning-domain artifacts are outside this target architecture except as compatibility dependencies documented in Parts 03, 05 and 07.
 
-ProcessingRun, CanonicalSourceSnapshot, DocumentProcessingRunArtifact and DocumentCurrentRun remain authoritative. Do not add independent current pointers for canonical documents, Book, StudyPlan, Objective, or Concept.
+## 6. Implementation sequence proposed for later approval
 
-## 5. Implementation sequencing recommendation
+This is a design recommendation, not implementation authorization.
 
-This is a proposed sequence for later design and owner approval. It is not implementation authorization.
+### Phase 0 — Consumer contracts and baseline
 
-### Phase 0 — Contract and invariants
-- Inventory every DocumentNode/content payload producer and consumer.
-- Define canonical identity, hierarchy, source evidence, transformation and coordinate contracts.
-- Define exact terminal result semantics.
-- Define evidence inventory granularity and reconciliation ownership.
-- Pin the current PDF output corpus and completeness baseline.
+- Inventory canonical model producers and all known consumers.
+- Freeze current PDF corpus outputs and extraction archive/completeness results.
+- Capture canonical node inventories, IDs, source references, hierarchy and payloads.
+- Capture Book structure/content/disposition/mapping and revision fingerprints.
+- Capture current API response behavior, including the tree-root mismatch.
+- Record current Resource publication prerequisites without changing them.
 
-### Phase 1 — Canonical type cleanup
-- Strengthen CanonicalDocument and DocumentNode invariants.
-- Consolidate source/evidence/transformation references.
-- Preserve all existing content payloads and source locations.
-- Establish serialization/snapshot compatibility and migration policy.
-- Add adversarial tests for malformed trees, duplicate IDs and foreign evidence links.
+### Phase 1 — Canonical model invariants
 
-### Phase 2 — PDF adapter facade
-- Introduce the production adapter protocol.
-- Wrap existing PyMuPDF capture and specialist stages.
-- Do not recapture or simplify PDF content.
-- Preserve pagewise durability, resume behavior, resource limits and archive contracts.
-- Prove output/completeness parity before switching callers.
+- Define root/multi-root semantics.
+- Define authoritative hierarchy and derive flat index.
+- Add strict identity, parent/child, cycle and order validation.
+- Define typed source-evidence, transformation and coordinate references.
+- Preserve ContentBlock payload compatibility and unknown content.
+- Define persisted snapshot schema compatibility and migration/reconstruction strategy.
 
-### Phase 3 — Learning-domain orchestration
-- Add explicit annotation/concept stage outcomes and producers where required.
-- Integrate ObjectiveAnnotation producer and the approved Objective model only after the producer contract is agreed.
-- Normalize/validate prerequisite and source associations only where consumer inventory proves the need.
-- Preserve LearningUnit identity/version/lineage.
+### Phase 2 — PDF adapter boundary
 
-### Phase 4 — Book and StudyPlan projection integration
-- Keep existing assemblers/builders and their output types.
-- Ensure every projection references the exact canonical snapshot and run-selected LearningUnit versions.
-- Verify the indirect identity-to-version resolution used by Lesson and Book mappings.
-- Preserve uncertainty, readiness and publication boundaries.
+- Define a format-neutral adapter protocol.
+- Wrap existing capture and specialist stages without simplifying them.
+- Preserve page persistence, bounded resource use, source-byte integrity and archive behavior.
+- Prove output and completeness parity before switching the caller.
 
-### Phase 5 — Additional format adapters
-- DOCX and HTML adapter slices, each with native-identity and structural fidelity fixtures.
-- No cross-format release based only on the PDF adapter.
-- Each adapter must declare supported, absent, unavailable and failed facets.
+### Phase 3 — Book projection boundary
 
-Each phase must have its own design review, acceptance criteria and owner authorization before implementation.
+- Preserve Book revision, source disposition, structural uncertainty and content lineage.
+- Reassess Book's dependency on LearningUnit mapping as part of the separate learning-intelligence design.
+- Ensure every Book content/source reference resolves against the exact canonical snapshot.
+- Keep readiness and publication separate from assembly.
 
-## 6. Highest-priority findings
+### Phase 4 — Additional formats
 
-| ID | Priority | Finding | Recommended action |
+- Design DOCX and HTML adapters independently, using native identity and structural-fidelity fixtures.
+- Do not claim cross-format readiness from PDF validation alone.
+- Each adapter must distinguish supported, absent, unavailable, unsupported and failed facets.
+
+No learning-intelligence or knowledge-management builder is part of these phases.
+
+## 7. Highest-priority findings
+
+| ID | Priority | Finding | Action |
 |---|---|---|---|
-| HCDM-01 | High | CanonicalDocument/DocumentNode hierarchy and index invariants are permissive | Refactor existing types and validate strictly |
-| HCDM-02 | High | Canonical source evidence and transformation links rely partly on metadata conventions | Add typed links to existing types |
-| HCDM-03 | High | Pagewise PDF path does not execute annotation/concept extraction | Add explicit producer/orchestration seam |
-| HCDM-04 | High | ObjectiveAnnotation producer is absent from the traced path | Resolve producer contract before Objective implementation |
-| HCDM-05 | High | No production format adapter contract | Add a generic protocol around existing format-specific specialists |
-| HCDM-06 | Medium | TextTransformation and TransformationRecord overlap | Consolidate their semantics |
-| HCDM-07 | Medium | Unit source/hierarchy relationships have redundant representations | Define authority and derive compatibility fields |
-| HCDM-08 | Medium | Lesson/Book mappings use logical unit IDs and rely on run selection for version resolution | Prove all historical consumers resolve through run context |
-| HCDM-09 | Medium | Terminal outcomes are spread across several statuses and run detail JSON | Define a unified terminal-result contract by extending existing status types |
-| HCDM-10 | Medium | Archive sidecar lifecycle is separate from DB snapshot lifecycle | Define retention, backup, integrity and orphan cleanup |
+| HCDM-01 | High | Canonical hierarchy/index invariants are permissive | Refactor existing types and validate strictly |
+| HCDM-02 | High | PDF emitter is flat/multi-root while API assumes one root | Define root contract and correct API projection in a separately approved change |
+| HCDM-03 | High | Source-evidence/transformation links partly rely on metadata conventions | Add typed links to existing canonical types |
+| HCDM-04 | High | No production format-adapter contract | Add generic adapter boundary around existing specialists |
+| HCDM-05 | High | Evidence mapping is fragmented across source atoms, canonical nodes and Book dispositions | Define staged mapping/reconciliation contracts |
+| HCDM-06 | Medium | TextTransformation and TransformationRecord overlap | Consolidate semantics |
+| HCDM-07 | Medium | Book mapping fingerprint depends on current LearningUnit inventory | Revisit at learning-intelligence integration |
+| HCDM-08 | Medium | Resource publication requires KnowledgeGraph and StudyPlan artifacts | Revisit at knowledge-management/learning-intelligence integration |
+| HCDM-09 | Medium | Archive sidecar lifecycle is separate from DB snapshot lifecycle | Define retention, backup, integrity and orphan cleanup |
 
-## 7. Explicit non-decisions
+## 8. Explicit exclusions and non-decisions
 
-This assessment does not decide:
-- final canonical node vocabulary;
-- whether DocumentNode must have one explicit root or an implicit document root;
-- whether generic CanonicalRelationship or EvidenceDisposition types are required;
-- whether all native evidence or only terminal atoms receive terminal dispositions;
-- whether Book/StudyPlan mapping rows should carry direct LearningUnit version IDs;
-- objective producer algorithm and multi-annotation grouping;
-- exact archive storage/retention implementation;
-- DOCX/HTML initial capability subsets.
+This assessment does not design:
+- LearningUnit construction or hierarchy policy;
+- Objective detection or ObjectiveAnnotation production;
+- Concept extraction or concept identity;
+- KnowledgeGraph ownership or construction;
+- StudyPlan/lesson/prerequisite generation;
+- old DocumentLoop stage sequence or its resume/checkpoint model;
+- replacements for current Book mapping inputs;
+- replacements for Resource publication prerequisites.
 
-These need concrete source examples and consumer evidence, not class-name-driven assumptions.
+These are reserved for future learning-intelligence and knowledge-management designs.
 
-## 8. Validation standard
+Also undecided:
+- whether canonical document structure uses one explicit root or an implicit document root over multiple top-level nodes;
+- whether a generic CanonicalRelationship or EvidenceDisposition type is necessary;
+- whether every native evidence facet or only terminal atoms require terminal disposition;
+- whether Book mappings should carry direct LearningUnit version IDs;
+- archive storage and retention implementation;
+- initial DOCX/HTML support subsets.
 
-Before implementation, capture a pinned baseline for page capture/layout output; archive and evidence digests; canonical node inventory and source mappings; LearningUnit identities/lineage; graph and StudyPlan output; Book revision fingerprint, structure, content and dispositions; readiness assessment and run artifact; publication CAS under concurrent candidate runs.
+## 9. Validation standard
 
-Validation must include negative-path and failure-injection tests. A coding agent's report is not independent evidence; distinguish tests actually executed from reported results and static inspection.
+Before implementation, pin a baseline for PDF capture/layout; archive/evidence digests; canonical node identity/hierarchy/source mappings; Book revision fingerprint, content, source dispositions and mapping; API tree response; readiness assessment; artifact selection and publication CAS.
 
-
-## 9. Additional confirmed run-outcome gap
-
-The pagewise run detail marks pipeline_complete=true and pagewise_attach as the completed stage. It lists annotations and concepts as required and persisted artifacts because the code writes empty repository inventories. No annotation/concept producer ran in that path. Therefore artifact persistence is currently conflated with producer execution/completion.
-
-The terminal-result contract must distinguish not-run, completed-empty, partial/degraded and failed for each optional/required producer. This is an extension of existing run detail and stage outcome semantics unless later evidence demonstrates a separate lifecycle.
+Validation must include malformed hierarchy, duplicate/foreign evidence, serialization/reload, unknown content preservation, failure injection, stale publication and Resource publication regression. Tests must be reported as executed only when actually run.
