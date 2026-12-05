@@ -4,7 +4,7 @@ Use this document to capture one or more candidate solutions for a problem defin
 
 Problem identification, scope, dependencies, and status belong in the problem register; do not duplicate that register here.
 
-The investigation is independent of the existing learning-platform pipeline's output. Establish expected behavior from the original source material and the captured PyMuPDF observations. For downstream processing, identify the actual available input: do not assume the original PDF remains accessible after Scan/capture.
+The investigation is independent of the existing learning-platform pipeline's output. Establish expected behavior from the original source material and the captured PyMuPDF observations. For downstream processing, identify the actual available input: do not assume the original PDF remains accessible after Ingest.
 
 ## 1. Problem Context and Evidence Boundary
 
@@ -184,7 +184,7 @@ The lifecycle rows above are the required SD qualification points. They describe
 
 In the current `src/learning_platform/pipeline/document` package documentation and implementation:
 
-- **Ingest / Prescan** is documented as the entry stage, including prescan, unit creation, and per-unit processing.
+- **Ingest** is the entry stage; the package documentation describes prescan, unit creation, and per-unit processing within this entry stage.
 - **Segment**, **Detect**, **Resolve**, and **Verify** are documented processing stages.
 - **Emit** is implemented in `emit.py` as the translation from verified layout blocks to canonical node dictionaries; it is a distinct transformation responsibility even though the package's numbered stage summary does not list it as a numbered stage.
 - **Structure** builds units/book structures from the emitted representation.
