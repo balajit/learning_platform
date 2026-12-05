@@ -1,0 +1,3 @@
+# Review before merging into the repository's authoritative pyproject.toml.
+# Core scaffold is stdlib-only. Optional adapter dependencies are intentionally not
+# declared here until repository dependency/extra conventions are inspected.
