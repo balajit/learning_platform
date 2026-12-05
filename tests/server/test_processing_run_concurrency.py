@@ -284,6 +284,13 @@ async def test_concurrent_resource_publication_cas_and_revision_are_one_atomic_o
             await ProcessingRunRepository(session).select_artifact(
                 run.id, snapshot.id, study_plan_version_id=plan.id
             )
+            # The two candidates are already-completed worker outputs awaiting
+            # publication. This preserves the production invariant of one
+            # active DocumentProcess per canonical source while allowing two
+            # completed runs to race at the document-scoped publication CAS.
+            process.status = "completed"
+            await ProcessingRunRepository(session).transition_run(run.id, "completed")
+            await session.flush()
             candidates.append((run.id, snapshot.id, process.id))
         await session.commit()
 
