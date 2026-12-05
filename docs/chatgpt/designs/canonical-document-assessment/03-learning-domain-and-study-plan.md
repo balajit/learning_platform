@@ -118,7 +118,7 @@ This part is retained as a **current-state source trace only**. It documents the
 Per the 2026-12-05 architecture direction:
 
 - Do not preserve the old DocumentLoop orchestration as a target.
-- Do not design or implement the SemanticEnricher → LearningUnitBuilder → ConceptExtractor → KnowledgeGraphBuilder → StudyPlanBuilder chain in this HCDM work.
+- Do not design or implement the SemanticEnricher → LearningUnitBuilder → ConceptExtractor → KnowledgeGraphBuilder → StudyPlanBuilder chain in this canonical-document work.
 - Do not carry forward its stage ordering, resume/checkpoint model, or assumptions about stage boundaries.
 - Learning intelligence and knowledge management will be redesigned as separate future architecture work.
 
@@ -143,7 +143,7 @@ The existing LearningUnit, Annotation, Concept, KnowledgeGraph and StudyPlan typ
 - Replacement of current LearningUnit inputs to Book mapping and readiness.
 - Resource publication prerequisites that currently require graph and plan artifacts.
 
-These topics are not being solved by the HCDM canonical-document design. They will be handled in dedicated learning-intelligence and knowledge-management designs with their own source trace, adversarial review and approval.
+These topics are not being solved by the canonical-document design. They will be handled in dedicated learning-intelligence and knowledge-management designs with their own source trace, adversarial review and approval.
 
 ## 9. Additional orchestration finding — persisted empty artifacts are not completed producers
 

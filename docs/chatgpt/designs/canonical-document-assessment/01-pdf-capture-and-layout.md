@@ -4,7 +4,7 @@
 
 The existing PDF path is a specialized extraction pipeline, not a generic call to PyMuPDF text extraction. Its responsibility is to preserve native evidence, infer page layout under explicit constraints, and produce a verified page representation suitable for canonical projection.
 
-The architectural boundary is deliberate: DocumentExtraction/PageExtraction are immutable records of source observations; PageLayout is a mutable, derived interpretation used by the specialist stages. The canonical model is emitted only after those interpretation stages and verification. The HCDM design must preserve this distinction rather than merging raw evidence into a mutable semantic tree.
+The architectural boundary is deliberate: DocumentExtraction/PageExtraction are immutable records of source observations; PageLayout is a mutable, derived interpretation used by the specialist stages. The canonical model is emitted only after those interpretation stages and verification. The target design must preserve this distinction rather than merging raw evidence into a mutable semantic tree.
 
 Primary sources:
 - src/learning_platform/pipeline/document/runner.py
@@ -61,7 +61,7 @@ However, the inspected _process_unit_pages() implementation does not call this h
 
 ### 3.1 Immutable source evidence
 
-The production extraction models already provide substantial HCDM-equivalent capability:
+The production extraction models already provide substantial immutable evidence and provenance capability:
 
 | Existing type | Responsibility |
 |---|---|
@@ -126,7 +126,7 @@ The extraction evidence is immutable; PageLayout is a mutable derived working mo
 
 ### Gaps to address in the target architecture
 
-1. **Generic adapter contract is not in production.** HCDM has a BaseAdapter/DocumentAdapter concept, but production does not yet expose a format-neutral adapter protocol. This belongs at the format boundary; it does not require replacing the PDF specialist types.
+1. **Generic adapter contract is not in production.** Production does not yet expose a format-neutral adapter protocol. If additional source formats are introduced, define that boundary at the format-specific adapter layer without replacing the PDF specialist types.
 2. **Capture and interpretation lifecycle needs a format-neutral orchestration contract.** The current PDF path has strong stages, but the lifecycle is embedded in runner functions. Define a generic lifecycle around source admission, capture, interpretation, validation, archive, and terminal result; PDF-specific specialists remain an adapter implementation detail.
 3. **Transformation provenance is represented in more than one type.** TextTransformation and TransformationRecord have overlapping fields and related purposes. Consolidate semantics and ownership before adding a third generic Transformation class.
 4. **Evidence completeness is fragmented by scope.** Page/document coverage, extraction failures, OCR outcomes, resource failures, table observations, and terminal completeness findings exist. The architecture should define one authoritative aggregation contract without flattening their distinct evidence.
@@ -138,7 +138,7 @@ The extraction evidence is immutable; PageLayout is a mutable derived working mo
 - Retain PageExtraction, DocumentExtraction, SourceReference, TextRunAtom, PageGeometry, and the typed Raw* evidence models.
 - Retain PageLayout and the existing PDF specialist types as the PDF adapter's interpretation model.
 - Refactor runner orchestration only after documenting the current durable unit/page lifecycle and resume semantics.
-- Consolidate TextTransformation and TransformationRecord semantics; do not introduce a parallel HCDM Transformation record until the mapping is explicit.
+- Consolidate TextTransformation and TransformationRecord semantics; do not introduce a second transformation record until the mapping is explicit.
 - Add adapter contracts at the boundary, not a second set of PDF evidence classes.
 - Keep native PDF extraction OCR-free by default; OCR remains a separately qualified capability.
 

@@ -2,7 +2,7 @@
 
 ## 1. Stage responsibility
 
-This stage converts verified PageLayout output into the existing canonical content vocabulary, constructs a CanonicalDocument, binds it to immutable extraction evidence, and evaluates source completeness. The canonical document is the stable, format-independent source-content contract. BookAssembler is an in-scope consumer; current LearningUnit construction is recorded only as a compatibility fact and is not part of the target HCDM design.
+This stage converts verified PageLayout output into the existing canonical content vocabulary, constructs a CanonicalDocument, binds it to immutable extraction evidence, and evaluates source completeness. The canonical document is the stable, format-independent source-content contract. BookAssembler is an in-scope consumer; current LearningUnit construction is recorded only as a compatibility fact and is not part of the target canonical-document design.
 
 The architectural responsibility split is:
 
@@ -73,7 +73,7 @@ The ContentBlock union already supports Paragraph, TextItem, Heading, ListBlock,
 
 Supporting models include TextRun, StyledText, PositionedLine, FontInfo, InlineStyle, BlockStyle, CellStyle, TableRow, CanTableCell, AnswerOption, QuestionOption, FillInBlank, QuestionStatement, TableOfContentsEntry, and the other typed content payloads.
 
-This is materially richer than the HCDM scaffold's generic NodeKind plus attributes dictionary. Do not replace this vocabulary with the scaffold vocabulary.
+The existing discriminated content union provides typed, domain-specific payloads. Preserve and extend this vocabulary where needed rather than replacing it with an untyped kind-plus-attributes structure.
 
 ### 3.2 CanonicalDocument and DocumentMetadata
 
@@ -81,7 +81,7 @@ CanonicalDocument holds source, title, DocumentMetadata, a flat pre-order nodes 
 
 DocumentMetadata holds source metadata and an optional ExtractionBinding. ExtractionBinding is the canonical pointer to the immutable extraction archive and completeness result.
 
-CanonicalDocument is therefore already the natural type to evolve into the HCDM canonical document. It should remain the one authoritative canonical representation.
+CanonicalDocument is the authoritative document aggregate to formalize and evolve. It remains the one canonical representation.
 
 ## 4. Confirmed design weaknesses
 
@@ -110,18 +110,9 @@ The current pipeline has several distinct but related contracts:
 
 The distinction between source-atom disposition and canonical-node disposition is important. They are different stages and should not be collapsed into one status field.
 
-## 6. HCDM alignment
+## 6. Target architecture implications
 
-| HCDM concept | Existing production counterpart | Recommendation |
-|---|---|---|
-| CanonicalDocument / CanonicalNode | CanonicalDocument / DocumentNode / ContentBlock | Evolve existing types; no parallel tree |
-| CanonicalMetadata | DocumentMetadata | Extend with format/provider/schema/config provenance where needed |
-| SourceEvidence / SourceLocator | DocumentExtraction, PageExtraction, SourceReference, Raw* | Reuse; add adapter-neutral boundary only if needed for other formats |
-| Transformation | TextTransformation, TransformationRecord | Consolidate semantics; avoid duplicate class |
-| CanonicalRelationship | Link, Reference, caption IDs, specialized association annotations, ConceptRelationship, graph edges | Audit relationship semantics; generic type only if concrete cross-format relationships cannot be represented cleanly |
-| EvidenceDisposition | FlowAssignment/FlowRepresentation, BookSourceDisposition | Reconcile stage-specific ownership; do not conflate inventories |
-
-The HCDM scaffold's generic attributes dictionary is not a target for the existing canonical model. The current discriminated union is preferable for production type safety.
+The target architecture strengthens the existing canonical aggregate, metadata, immutable evidence, transformation, relationship and disposition contracts. It reuses the discriminated content union and typed evidence records. Containment, reading order, spatial relationships and semantic relationships remain distinct and require explicit validation. A format-neutral adapter boundary should be introduced only where another source format requires it; it must not bypass the existing PDF specialist pipeline.
 
 ## 7. Recommended treatment
 
@@ -132,7 +123,7 @@ The HCDM scaffold's generic attributes dictionary is not a target for the existi
 - Define explicit canonical node identity rules against extraction-specific SourceReference identities.
 - Keep extraction completeness and canonical projection validity as separate outcomes.
 - Preserve the archive and native census as independent evidence sources.
-- Do not adopt the HCDM scaffold's simplistic PDF rawdict interpretation. It does not reuse the existing table, figure, math, layout, repair, and verification specialists.
+- Preserve the existing PDF capture and specialist pipeline, including table, figure, math, layout, repair and verification responsibilities. A new format boundary must not bypass those specialists.
 
 ## 8. Acceptance criteria
 

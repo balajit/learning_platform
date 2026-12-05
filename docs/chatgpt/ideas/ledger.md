@@ -839,7 +839,7 @@ Confirmed path-specific gap: the queued pagewise PDF flow persists empty annotat
 
 Other priority gaps: strict CanonicalDocument/DocumentNode hierarchy and identity invariants; typed source-evidence/transformation links instead of metadata-only conventions; production format-adapter protocol; unified terminal outcome semantics; and explicit validation of run-context resolution from logical LearningUnit IDs to exact versions.
 
-Canonical assessment: docs/chatgpt/designs/hcdm-learning-platform-assessment/README.md and Parts 01–06. The assessment is documentation/design only; no production source, migration, test, or runtime changes were made. No tests were executed. Implementation authorization remains separate.
+Canonical assessment: docs/chatgpt/designs/canonical-document-assessment/README.md and Parts 01–06. The assessment is documentation/design only; no production source, migration, test, or runtime changes were made. No tests were executed. Implementation authorization remains separate.
 
 
 ## 2026-12-05 — Scope clarification and consumer-oriented HCDM trace

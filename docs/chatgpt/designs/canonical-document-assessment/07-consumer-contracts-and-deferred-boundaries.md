@@ -4,7 +4,7 @@
 
 This part records the consumers and persisted contracts discovered while tracing the current PDF path beyond canonical construction.
 
-The owner has explicitly excluded the old DocumentLoop learning-stage chain and its resume/checkpoint support from the HCDM target. Learning intelligence and knowledge management will be rebuilt later. This part therefore:
+The owner has explicitly excluded the old DocumentLoop learning-stage chain and its resume/checkpoint support from the canonical-document target. Learning intelligence and knowledge management will be rebuilt later. This part therefore:
 - traces current behavior only where it creates a compatibility dependency;
 - distinguishes canonical/Book concerns from learning-intelligence/knowledge-management concerns;
 - identifies coupling that must be revisited in those future designs;
@@ -70,7 +70,7 @@ The CanonicalDocument model is not returned wholesale, but the following API rea
 | GET /documents/{doc_id}/nodes/{node_id}/image | Binary image associated with a canonical figure node |
 | GET /documents/{doc_id}/export/json | Cache-backed export of the complete pipeline result set |
 
-The unit, concept and StudyPlan endpoints are listed as current contracts only. Their domain models and generation logic are excluded from this HCDM design.
+The unit, concept and StudyPlan endpoints are listed as current contracts only. Their domain models and generation logic are excluded from this canonical-document design.
 
 ### 3.3 Confirmed canonical tree API mismatch
 
@@ -162,7 +162,7 @@ The current Resource publication validator additionally requires:
 - source archive and source-integrity consistency;
 - run detail that marks source snapshot, LearningUnits, annotations, concepts, KnowledgeGraph and StudyPlan artifacts complete.
 
-Therefore Resource publication currently depends on both learning-intelligence and knowledge-management outputs even without a Book. This is a hard integration seam that must be revisited when those domains are redesigned. Do not remove these requirements as part of canonical/HCDM work without a separately approved Resource publication design.
+Therefore Resource publication currently depends on both learning-intelligence and knowledge-management outputs even without a Book. This is a hard integration seam that must be revisited when those domains are redesigned. Do not remove these requirements as part of canonical-document work without a separately approved Resource publication design.
 
 ## 7. Explicit exclusions
 

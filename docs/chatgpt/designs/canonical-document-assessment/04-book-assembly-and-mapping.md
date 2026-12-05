@@ -31,7 +31,7 @@ It:
 13. reconciles source inventory, ownership, content assignment and LearningUnit mappings;
 14. returns an immutable BookRevision.
 
-Page-based fallback buckets are explicitly marked presentation-only, not semantic ownership and not readiness-eligible. This distinction must survive any HCDM integration.
+Page-based fallback buckets are explicitly marked presentation-only, not semantic ownership and not readiness-eligible. This distinction must survive the canonical-document architecture.
 
 ## 3. Existing Book domain types
 
@@ -101,7 +101,7 @@ Preserve this separation while improving evidence links between them.
 ## 7. Recommended treatment
 
 - Retain Book, BookRevision, BookRevisionManifest, BookStructureNode, BookContentBlock, BookContentReference, BookStructuralCandidate, BookSourceDisposition, BookLearningUnitMapping and their evidence types.
-- Do not introduce a second HCDM-derived Book or a new presentation tree.
+- Do not introduce a second Book model or a competing presentation tree.
 - Keep BookAssembler downstream of canonical source and LearningUnit derivation.
 - Strengthen source and unit mapping references only where consumer tracing proves current indirect references insufficient.
 - Preserve all uncertainty, unsupported content and presentation-only fallback semantics.

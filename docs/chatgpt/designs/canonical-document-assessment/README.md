@@ -1,4 +1,4 @@
-# HCDM and Learning Platform — Source-Traced Architecture Assessment
+# Canonical Document Architecture — Source-Traced Assessment
 
 **Status:** Source assessment and target-architecture recommendation v1.0  
 **Target branch:** intg/main_with_content_model  
@@ -16,7 +16,7 @@ The governing approach is **existing types first**:
 3. Refactor responsibility when an existing type mixes unrelated concerns.
 4. Introduce a new type only where a genuinely separate identity, lifecycle, invariant, or relationship is required.
 
-The HCDM scaffold is an architectural reference, not a second production canonical model. The target should evolve the existing production model rather than maintain parallel HCDM and CanonicalDocument trees. Learning intelligence and knowledge management are explicitly deferred; the old DocumentLoop stage chain and its resume/checkpoint model are not target architecture.
+The target architecture formalizes and strengthens the existing production CanonicalDocument model. It does not introduce a second canonical document tree. Learning intelligence and knowledge management are explicitly deferred; the old DocumentLoop stage chain and its resume/checkpoint model are not part of this design.
 
 The formal Canonical Document Contract v1 has now been produced at [canonical-document-contract-v1.md](../canonical-document-contract-v1.md). It formalizes the existing evidence-to-layout-to-canonical boundary, document-root and hierarchy semantics, typed content, relationship classes, source-evidence and transformation provenance, serialization, and certification invariants. It is a proposed design contract awaiting adversarial review; it does not authorize implementation.
 
@@ -29,7 +29,7 @@ The formal Canonical Document Contract v1 has now been produced at [canonical-do
 | 03 | Current-state learning-domain inventory only; future design deferred | Existing model, repository and pagewise attachment paths |
 | 04 | Book structure, content, source disposition, LearningUnit mapping | stages/book_assembler/assembler.py; models/book.py |
 | 05 | Persistence, artifact selection, readiness, publication | infrastructure/persistence/repositories/; services/book_studyplan_integrity.py |
-| 06 | Canonical type inventory, HCDM target and bounded implementation sequence | CanonicalDocument, DocumentNode, evidence and Book boundary |
+| 06 | Canonical type inventory, target architecture and bounded implementation sequence | CanonicalDocument, DocumentNode, evidence and Book boundary |
 | 07 | Consumer contracts and deferred integration seams | API read projections, Book mapping, StudyPlan/readiness and Resource publication |
 
 ## Current end-to-end behavior (source trace, not target design)
@@ -56,7 +56,7 @@ Resource processing shares much of the PDF extraction/canonicalization path but 
 - **Format adapter and immutable source evidence:** format-specific capture and provider details remain outside the generic canonical contract. For PDF, reuse the existing PyMuPDF capture and specialist pipeline; do not replace its specialists with generic raw-text extraction.
 - **Evidence capture and interpretation:** retain the separation between immutable DocumentExtraction/PageExtraction evidence and mutable, derived PageLayout. The capture contract records what the source exposed; segmentation, detection and resolution interpret it; verification challenges that interpretation.
 - **Canonical document:** the existing DocumentNode, ContentBlock variants, CanonicalDocument, and DocumentMetadata evolve into the authoritative format-neutral representation. emit.py remains the projection boundary from verified specialist output.
-- **Evidence and reconciliation:** existing extraction archive, SourceReference, text-transformation records, completeness report, and source-flow validation are reused and strengthened. Do not duplicate these contracts with a parallel HCDM evidence hierarchy.
+- **Evidence and reconciliation:** existing extraction archive, SourceReference, text-transformation records, completeness report, and source-flow validation are reused and strengthened. Do not duplicate these contracts with a second evidence hierarchy.
 - **Learning intelligence and knowledge management:** explicitly deferred. Existing LearningUnit, Annotation, Concept, KnowledgeGraph and StudyPlan types are inventoried only where current persistence, Book mapping, readiness or Resource publication depends on them. Their future architecture and orchestration will be rebuilt separately.
 - **Book projection:** BookRevision remains the target downstream source-content/presentation projection. Its current LearningUnit mapping input is a deferred integration seam.
 - **StudyPlan:** treated only as a current API/readiness/publication compatibility artifact in this assessment; its future generation and domain semantics are out of scope.
@@ -102,11 +102,11 @@ This is a conceptual shape, not a literal inventory of current production classe
 
 The current pagewise PDF path does not execute an annotation or concept extraction stage. It saves an empty annotation inventory and an empty ConceptMap, then builds the graph and StudyPlan from LearningUnits alone. The existence of ObjectiveAnnotation, AnnotationRepository, Concept, and ConceptRepository must not be mistaken for their use in this execution path.
 
-This is a deferred dependency for the future learning-intelligence and knowledge-management designs. It is not being resolved at the HCDM pipeline orchestration seam.
+This is a deferred dependency for the future learning-intelligence and knowledge-management designs. It is not being resolved as part of canonical document processing.
 
 ## Scope boundaries
 
-Included: PDF extraction/evidence, canonical document types, Book projection, and their persistence/publication contracts; current StudyPlan/readiness dependencies are documented only for compatibility. HCDM alignment, gaps, invariants, migration implications, and evidence required before implementation.
+Included: PDF extraction/evidence, canonical document types, Book projection, and their persistence/publication contracts; current StudyPlan/readiness dependencies are documented only for compatibility. Current production behavior, target architecture, gaps, invariants, compatibility implications, and evidence required before implementation.
 
 Not included: production source changes or DDL-level migration design; replacing PDF specialists; implementing DOCX/HTML adapters; learner progress or student-specific StudyPlan state; changing publication authority or authorization.
 

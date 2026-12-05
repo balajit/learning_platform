@@ -1,8 +1,8 @@
-# Part 06 — Canonical Type Inventory, HCDM Target, and Bounded Scope
+# Part 06 — Canonical Type Inventory, Target Architecture, and Bounded Scope
 
 ## 1. Executive recommendation
 
-Evolve the existing production canonical document and extraction-evidence types into HCDM. Do not add a parallel canonical document tree.
+Evolve the existing production canonical document and extraction-evidence types into the authoritative target model. Do not add a parallel canonical document tree.
 
 The target architecture in this assessment covers:
 - PDF source capture and specialist layout interpretation;
@@ -34,11 +34,11 @@ The target architecture in this assessment covers:
 | Learning domain (inventory only) | LearningUnit, LearningUnitIdentity/Version/Lineage, Annotation, ObjectiveAnnotation, Concept, ConceptRelationship | DEFER target design; preserve current persisted data while future learning-intelligence/knowledge-management work is scoped |
 | Graph/planning (inventory only) | KnowledgeGraph, GraphNode, GraphEdge, StudyPlan, Lesson, Milestone, Checkpoint | DEFER target design; current artifact and API dependencies are documented, not endorsed as future architecture |
 
-## 3. Confirmed canonical/HCDM capability gaps
+## 3. Confirmed canonical-document capability gaps
 
 ### 3.1 No production format-adapter contract
 
-The HCDM scaffold has adapter protocol concepts, but the production PDF path is implemented directly in runner and structure modules. Add a format-neutral boundary around the existing PDF capture and specialist pipeline. Do not move PyMuPDF provider objects into the generic core and do not replace PDF specialists with a simplistic raw-text adapter.
+The production PDF path is implemented directly in runner and structure modules and does not yet expose a format-neutral adapter boundary. If additional formats are introduced, add that boundary around the existing PDF capture and specialist pipeline. Do not move PyMuPDF provider objects into the shared document model or replace PDF specialists with a simplistic raw-text adapter.
 
 ### 3.2 No single validated evidence-to-canonical mapping contract
 
@@ -93,7 +93,7 @@ For PDF, preserve the existing PyMuPDF capture and segment/detect/resolve/verify
 
 ### Layer B — Canonical document
 
-Evolve CanonicalDocument, DocumentNode, DocumentMetadata, ContentBlock variants and ExtractionBinding into the authoritative HCDM representation. Enforce identity, hierarchy, source-evidence, transformation and coordinate invariants. The canonical model formalizes a typed content hierarchy plus distinct semantic, spatial and reading-order relationship contracts; these must not be collapsed into one generic edge collection.
+Evolve CanonicalDocument, DocumentNode, DocumentMetadata, ContentBlock variants and ExtractionBinding into the authoritative canonical document representation. Enforce identity, hierarchy, source-evidence, transformation and coordinate invariants. The canonical model formalizes a typed content hierarchy plus distinct semantic, spatial and reading-order relationship contracts; these must not be collapsed into one generic edge collection.
 
 ### Layer C — Book projection
 
@@ -155,15 +155,15 @@ No learning-intelligence or knowledge-management builder is part of these phases
 
 | ID | Priority | Finding | Action |
 |---|---|---|---|
-| HCDM-01 | High | Canonical hierarchy/index invariants are permissive | Refactor existing types and validate strictly |
-| HCDM-02 | High | PDF emitter is flat/multi-root while API assumes one root | Define root contract and correct API projection in a separately approved change |
-| HCDM-03 | High | Source-evidence/transformation links partly rely on metadata conventions | Add typed links to existing canonical types |
-| HCDM-04 | High | No production format-adapter contract | Add generic adapter boundary around existing specialists |
-| HCDM-05 | High | Evidence mapping is fragmented across source atoms, canonical nodes and Book dispositions | Define staged mapping/reconciliation contracts |
-| HCDM-06 | Medium | TextTransformation and TransformationRecord overlap | Consolidate semantics |
-| HCDM-07 | Medium | Book mapping fingerprint depends on current LearningUnit inventory | Revisit at learning-intelligence integration |
-| HCDM-08 | Medium | Resource publication requires KnowledgeGraph and StudyPlan artifacts | Revisit at knowledge-management/learning-intelligence integration |
-| HCDM-09 | Medium | Archive sidecar lifecycle is separate from DB snapshot lifecycle | Define retention, backup, integrity and orphan cleanup |
+| CD-01 | High | Canonical hierarchy/index invariants are permissive | Refactor existing types and validate strictly |
+| CD-02 | High | PDF emitter is flat/multi-root while API assumes one root | Define root contract and correct API projection in a separately approved change |
+| CD-03 | High | Source-evidence/transformation links partly rely on metadata conventions | Add typed links to existing canonical types |
+| CD-04 | High | No production format-adapter contract | Add generic adapter boundary around existing specialists |
+| CD-05 | High | Evidence mapping is fragmented across source atoms, canonical nodes and Book dispositions | Define staged mapping/reconciliation contracts |
+| CD-06 | Medium | TextTransformation and TransformationRecord overlap | Consolidate semantics |
+| CD-07 | Medium | Book mapping fingerprint depends on current LearningUnit inventory | Revisit at learning-intelligence integration |
+| CD-08 | Medium | Resource publication requires KnowledgeGraph and StudyPlan artifacts | Revisit at knowledge-management/learning-intelligence integration |
+| CD-09 | Medium | Archive sidecar lifecycle is separate from DB snapshot lifecycle | Define retention, backup, integrity and orphan cleanup |
 
 ## 8. Explicit exclusions and non-decisions
 
