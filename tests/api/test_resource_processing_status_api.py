@@ -4,15 +4,17 @@ from __future__ import annotations
 
 import hashlib
 import json
-from unittest.mock import patch
 from uuid import uuid4
 
 import pytest
-from fastapi import HTTPException
+from fastapi import FastAPI
+from httpx import ASGITransport, AsyncClient
 from sqlalchemy import event
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
+from learning_platform.api.deps import get_session
 from learning_platform.api.routes import learning_resources
+from learning_platform.authentication.dependencies import resolve_current_principal
 from learning_platform.authentication.principal import AuthenticatedPrincipal
 from learning_platform.infrastructure.persistence.models import Base
 from learning_platform.infrastructure.persistence.models.document import CanonicalDocumentRow
@@ -120,8 +122,23 @@ async def status_api_state(tmp_path):
         resource_b, process_b = await seed_resource(org_b, "b-foreign")
         await session.commit()
 
-    yield {
-        "factory": factory,
+    app = FastAPI()
+    app.include_router(learning_resources.router)
+
+    async def session_override():
+        async with factory() as session:
+            yield session
+
+    principal = AuthenticatedPrincipal(issuer=issuer, subject=subject)
+    app.dependency_overrides[get_session] = session_override
+    app.dependency_overrides[resolve_current_principal] = lambda: principal
+
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        yield {
+            "client": client,
+            "factory": factory,
         "organization_a": org_a,
         "organization_b": org_b,
         "resource_a": resource_a,
@@ -153,12 +170,18 @@ async def test_processing_status_mismatch_matrix_has_identical_not_found_respons
 ):
     state = status_api_state
     async with state["factory"]() as session:
-        service = LearningResourceProcessingService(session)
+        def service_factory(db_session):
+            service = LearningResourceProcessingService(db_session)
 
-        async def authorized(**_kwargs):
-            return uuid4()
+            async def authorized(**_kwargs):
+                return uuid4()
 
-        service._authorization.require_permission = authorized
+            service._authorization.require_permission = authorized
+            return service
+
+        monkeypatch.setattr(
+            learning_resources, "LearningResourceProcessingService", service_factory
+        )
         if lookup == "missing_resource":
             organization_id, resource_id, process_id = (
                 state["organization_a"], uuid4(), state["process_a"]
@@ -184,22 +207,11 @@ async def test_processing_status_mismatch_matrix_has_identical_not_found_respons
                 state["organization_b"], state["resource_a"], state["process_a"]
             )
 
-        principal = AuthenticatedPrincipal(
-            issuer=state["issuer"], subject=state["subject"]
+        response = await state["client"].get(
+            f"/organizations/{organization_id}/{resource_id}/processing/{process_id}"
         )
-        with patch.object(
-            learning_resources, "LearningResourceProcessingService", return_value=service
-        ):
-            with pytest.raises(HTTPException) as exc:
-                await learning_resources.get_learning_resource_processing_status(
-                    organization_id,
-                    resource_id,
-                    process_id,
-                    session,
-                    principal,
-                )
 
-    assert exc.value.status_code == 404
-    assert exc.value.detail == "Resource processing operation not found"
-    assert str(state["process_a"]) not in str(exc.value.detail)
-    assert str(state["process_b"]) not in str(exc.value.detail)
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Resource processing operation not found"}
+    assert str(state["process_a"]) not in response.text
+    assert str(state["process_b"]) not in response.text
