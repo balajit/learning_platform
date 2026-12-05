@@ -222,8 +222,9 @@ def build_attempts(
     vertical_lines: list[Any] | None,
     horizontal_lines: list[Any] | None,
     clip: list[Any] | None,
+    profile: str = "full",
 ) -> list[dict[str, Any]]:
-    """Build a documented-API probe matrix without arbitrary tolerance sweeps."""
+    """Build the focused comparison or complete documented-API probe matrix."""
     attempts: list[dict[str, Any]] = []
 
     def add(name: str, kwargs: dict[str, Any], skip_reason: str | None = None) -> None:
@@ -231,6 +232,21 @@ def build_attempts(
         if skip_reason:
             item.update({"status": "SKIPPED_INPUT_REQUIRED", "skip_reason": skip_reason})
         attempts.append(item)
+
+    if profile == "focused":
+        # Keep this profile deliberately small: the default detector, layout-
+        # enabled line strategy, and the corresponding layout-disabled and
+        # refined outcomes provide a direct baseline/refinement comparison.
+        add("default_api", {})
+        add("strategy_alias_lines_layout_enabled",
+            {"strategy": "lines", "use_layout": True})
+        add("strategy_alias_lines_layout_disabled",
+            {"strategy": "lines", "use_layout": False})
+        add("strategy_alias_lines_refined",
+            {"strategy": "lines", "use_layout": False, "refine": True})
+        return attempts
+    if profile != "full":
+        raise ValueError(f"Unsupported execution profile: {profile}")
 
     # The strategy alias applies the same strategy to both dimensions.
     # These calls deliberately compare layout-gated and pure detector behavior.
@@ -447,6 +463,8 @@ def explore_document(
     vertical_lines: list[Any] | None,
     horizontal_lines: list[Any] | None,
     clip: list[Any] | None,
+    profile: str,
+    selected_pages: list[int] | None,
 ) -> dict[str, Any]:
     document = fitz.open(pdf_path)
     try:
@@ -458,10 +476,30 @@ def explore_document(
             signature = None
             signature_inspection_error = f"{type(exc).__name__}: {exc}"
 
+        if selected_pages is None:
+            page_numbers = list(range(document.page_count))
+        else:
+            invalid_pages = [
+                page_number + 1
+                for page_number in selected_pages
+                if page_number < 0 or page_number >= document.page_count
+            ]
+            if invalid_pages:
+                raise ValueError(
+                    f"Requested page(s) {invalid_pages} are outside "
+                    f"the valid 1-{document.page_count} range for {pdf_path.name}"
+                )
+            page_numbers = selected_pages
+
         document_result: dict[str, Any] = {
             "format": FORMAT_NAME,
             "format_version": FORMAT_VERSION,
             "captured_at": datetime.now(timezone.utc).isoformat(),
+            "execution": {
+                "profile": profile,
+                "selected_pages_one_based": [number + 1 for number in page_numbers],
+                "page_selection": "all" if selected_pages is None else "explicit",
+            },
             "source": {
                 "path": str(pdf_path.resolve()),
                 "name": pdf_path.name,
@@ -488,7 +526,8 @@ def explore_document(
             "pages": [],
         }
 
-        for page in document:
+        for page_number in page_numbers:
+            page = document[page_number]
             drawings: list[Any] = []
             drawing_error = None
             try:
@@ -497,7 +536,7 @@ def explore_document(
                 drawing_error = f"{type(exc).__name__}: {exc}"
 
             attempts = build_attempts(
-                add_lines, add_boxes, vertical_lines, horizontal_lines, clip
+                add_lines, add_boxes, vertical_lines, horizontal_lines, clip, profile
             )
             page_result = {
                 "page_number_zero_based": page.number,
@@ -541,6 +580,37 @@ def pdf_inputs(path: Path, recursive: bool) -> list[Path]:
     return sorted(item for item in path.glob(pattern) if item.is_file())
 
 
+def parse_page_selection(value: str) -> list[int]:
+    """Parse one-based page numbers/ranges and return unique zero-based indexes."""
+    if not value.strip():
+        raise argparse.ArgumentTypeError("--pages must not be empty")
+
+    selected: list[int] = []
+    try:
+        for part in value.split(","):
+            token = part.strip()
+            if not token:
+                raise ValueError("empty page selector")
+            if "-" in token:
+                if token.count("-") != 1:
+                    raise ValueError(f"invalid page range: {token}")
+                first_text, last_text = token.split("-", 1)
+                first, last = int(first_text), int(last_text)
+                if first < 1 or last < first:
+                    raise ValueError(f"invalid one-based page range: {token}")
+                selected.extend(range(first - 1, last))
+            else:
+                page_number = int(token)
+                if page_number < 1:
+                    raise ValueError(f"page numbers must be >= 1: {token}")
+                selected.append(page_number - 1)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from exc
+
+    # Preserve caller order while removing duplicates.
+    return list(dict.fromkeys(selected))
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Capture independent PyMuPDF native table-detection results."
@@ -549,8 +619,25 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--output-dir",
         type=Path,
-        default=Path("artifacts/pymupdf-table-exploration-v2"),
+        default=Path("artifacts/pymupdf-table-exploration-v3"),
         help="Directory for one JSON result per PDF (default: %(default)s)",
+    )
+    parser.add_argument(
+        "--profile",
+        choices=("focused", "full"),
+        default="focused",
+        help="Probe set to execute (default: focused; use full for the exhaustive matrix)",
+    )
+    parser.add_argument(
+        "--pages",
+        type=parse_page_selection,
+        metavar="PAGES",
+        help="One-based page numbers/ranges, e.g. 9,12-14; omit to process all pages",
+    )
+    parser.add_argument(
+        "--overwrite",
+        action="store_true",
+        help="Replace an existing output file (default: refuse to overwrite)",
     )
     parser.add_argument(
         "--recursive",
@@ -617,13 +704,27 @@ def main() -> int:
                 vertical_lines=vertical_lines,
                 horizontal_lines=horizontal_lines,
                 clip=clip,
+                profile=args.profile,
+                selected_pages=args.pages,
             )
             if args.input.is_dir():
                 relative = pdf_path.relative_to(args.input)
                 output_path = args.output_dir / relative.parent / f"{pdf_path.stem}.pymupdf-tables.json"
             else:
                 output_path = args.output_dir / f"{pdf_path.stem}.pymupdf-tables.json"
+            if args.pages is not None:
+                page_suffix = "pages-" + "-".join(
+                    str(page_number + 1) for page_number in args.pages
+                )
+                output_path = output_path.with_name(
+                    f"{output_path.stem}.{page_suffix}{output_path.suffix}"
+                )
             output_path.parent.mkdir(parents=True, exist_ok=True)
+            if output_path.exists() and not args.overwrite:
+                raise FileExistsError(
+                    f"Refusing to overwrite existing artifact: {output_path}; "
+                    "pass --overwrite to replace it"
+                )
             output_path.write_text(
                 json.dumps(result, ensure_ascii=False, indent=2) + "\n",
                 encoding="utf-8",
