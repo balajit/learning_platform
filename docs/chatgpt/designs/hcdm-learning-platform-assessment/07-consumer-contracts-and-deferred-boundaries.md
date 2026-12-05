@@ -213,3 +213,25 @@ Highest-value validation still required:
 - verify unsupported canonical content is retained as UnknownBookContent or explicit non-content;
 - prove historical StudyPlan/Book resolution uses the same run artifact and exact selected identities;
 - preserve Resource publication acceptance/rejection behavior until its future contract is redesigned.
+
+
+## 10. Agent pipeline is a downstream consumer of the exact Book/StudyPlan tuple
+
+Files:
+- infrastructure/persistence/repositories/agent_process.py
+- infrastructure/persistence/models/agent_process.py
+- pipeline/agent_pipeline.py
+- infrastructure/persistence/repositories/agent_pipeline_outputs.py
+
+The agent workflow is not part of PDF canonicalization or Book assembly, but it is a concrete downstream consumer of their published outputs.
+
+AgentProcessRepository.require_ready_current_assessment() requires and validates the exact tuple:
+- document ID;
+- current BookRevision ID;
+- StudyPlan version ID;
+- READY BookReadinessAssessment ID;
+- ProcessingRun ID.
+
+It verifies that the current run artifact selects the same Book revision and StudyPlan version, that the revision belongs to the document and is current, and that the readiness assessment is eligible. The AgentProcess persistence model has composite foreign keys tying its run/revision/plan/readiness tuple to the readiness assessment. AgentPipeline.run() receives the pinned Book revision, StudyPlan version, readiness assessment and agent-process identity.
+
+Therefore the StudyPlan is not merely an optional UI projection in the current system: it participates in Book readiness and gates downstream agent execution. The future learning-intelligence redesign must preserve or deliberately replace this exact authorization/provenance boundary. This assessment does not design the agent pipeline or the future StudyPlan replacement.
