@@ -1,113 +1,135 @@
 # SD-08 — Inline Mathematics and Prose Interleaving
 
-> **Working Solution Design — 2026-12-05**
+> **Working Solution Design — revised 2026-12-05**
 >
-> This SD defines how inline mathematical content remains in its sentence context. It does not define a new prose segmenter or math expression parser.
+> Defines how a reconstructed math expression is inserted into its original prose sequence without flattening, detaching, or reordering either content type.
 
 ## Design status
 
 | Field | Value |
 |---|---|
-| Solution Design | SD-08 |
 | Parent Problem Definition | PD-08 — Inline Mathematics and Prose Interleaving |
 | Group | Mathematical Reconstruction (PD-05–PD-09) |
-| Status | Proposed; framework capability review performed; validation and open questions remain |
+| Status | Proposed; algorithm specified, framework contract and validation remain |
 | Implementation | No production changes authorized |
 
-## 1. Problem context and evidence boundary
+## 1. Framework boundary
 
-PD-08 asks how sentences containing mathematics retain prose order, mathematical structure, character relationships and expression position.
+PyMuPDF supplies text blocks/lines/spans/characters, extraction order, geometry and drawing/image placements. It does not identify inline math boundaries or emit a mixed prose/expression sequence.
 
-PyMuPDF exposes ordered text observations in its TextPage hierarchy, character/span geometry and text direction, and low-level text trace sequence information. Its native text extraction does not itself identify inline math boundaries or provide a semantic mixed prose/math sequence.
+Use the selected framework's mixed-content sequence if it already preserves the required boundaries and source references. The algorithm below applies only when the framework has flattened or separated content and the missing inline relationship is required.
 
-The selected framework's mixed-content representation is primary. PyMuPDF should be used only to preserve source correspondence or resolve a demonstrated gap. A symbol or font change does not, by itself, establish the start or end of inline mathematics.
+Inputs:
+- sentence/paragraph sequence from the framework or PD-02/03;
+- math candidate regions from SD-05;
+- expression component relations from SD-07;
+- character/source mapping from PD-01;
+- text and graphic geometry from PyMuPDF.
 
-## 2. PyMuPDF capabilities relevant to this problem
+## 2. Inline reconstruction algorithm
 
-- `get_text("dict")` provides text blocks, lines and spans with font/style and geometry.
-- `get_text("rawdict")` provides character-level text and geometry.
-- `get_texttrace()` provides low-level character sequence and geometry, but its sequence is not a semantic sentence or inline-math sequence.
-- `sort=True` offers coordinate-based ordering behavior; it does not identify math/prose boundaries.
-- Drawings and images can occupy positions within a sentence flow without appearing as text characters.
+### 2.1 Establish a stable source sequence
 
-PyMuPDF does not expose inline-math delimiters, sentence-level semantic boundaries or a mixed-content math/prose object model.
+1. Select the smallest enclosing framework paragraph/sentence or text line that contains the candidate.
+2. Build an ordered stream of source text atoms using original TextPage line/span/character hierarchy and the established reading order. Preserve extraction order separately from any reconstructed order.
+3. Map each atom to its page bbox, writing direction and source reference.
+4. Map SD-05 math candidate intervals to the exact source atoms they consume. A candidate with no reliable source mapping cannot be inserted into the prose sequence.
+5. Keep drawings/images as separate positioned atoms; never silently convert them to text.
 
-## 3. Required handling
+### 2.2 Establish candidate boundaries
 
-### UC-01 — Framework preserves inline math in sentence context
+For each math candidate:
 
-**Why special handling is not needed:** The framework already supplies ordered mixed content or a faithful text representation.
+1. Identify the first and last source atoms belonging to the candidate using SD-05 evidence and SD-07 component membership.
+2. Check for prose tokens inside the interval. If the candidate crosses ordinary words or punctuation without a structural explanation, split or mark unresolved rather than swallowing the intervening prose.
+3. Treat adjacent punctuation as a separate atom initially. Attach it to the expression only when source order and syntax/geometry support that ownership; sentence-final punctuation normally remains prose punctuation.
+4. Keep units and quantity notation in their original sequence. Do not detach a unit from a quantity merely because the unit is alphabetic.
+5. Preserve whitespace/gaps as source observations where they affect ordering or boundary decisions.
 
-**Required behavior:** Preserve its sequence, expression representation and source references. Do not split or reassemble the sentence using PyMuPDF.
+### 2.3 Insert expression into the mixed sequence
 
-**Priority:** A — pass-through.
+Walk the enclosing source sequence once, in order:
 
-### UC-02 — Math and prose are flattened into one text sequence
+- Emit ordinary prose atoms unchanged until the first atom owned by a math candidate.
+- Emit one expression reference/node for that candidate, containing its SD-07 structure and exact source references.
+- Skip only the source atoms consumed by that expression node; do not discard them from provenance.
+- Resume prose emission at the next unconsumed atom.
+- Emit separate adjacent math candidates separately unless SD-07 or source structure establishes one expression.
+- Retain unresolved candidate intervals as unresolved mixed-content segments rather than forcing them into prose or math.
 
-**Why special handling is needed:** Flattening can lose the distinction between prose and expression structure, while extracting math separately can lose its position in the sentence.
+The result is an ordered sequence such as:
 
-**Required behavior:** Preserve the original ordered elements and identify the expression as a nested or referenced segment only where the framework or corroborating evidence establishes the boundary. Keep the surrounding prose before and after it in sequence.
+`Text("The value is ") → Math(expression-ref) → Text(" for all ") → Math(variable-ref) → Text(".")`
 
-**Priority:** B — targeted handling.
+This is an illustrative sequence contract, not a mandate to introduce a new sentence model. Reuse the canonical mixed-content representation if one exists.
 
-### UC-03 — Inline expression contains non-text components
+### 2.4 Verify geometric consistency
 
-**Why special handling is needed:** A symbol, fraction bar, radical or other expression component may be drawn graphically between text elements.
+For each candidate, compare its source geometry with the enclosing sentence/line:
 
-**Required behavior:** Retain the drawing/image source reference and its position relative to the sentence elements. Do not replace it with guessed text or detach it from the sentence.
+- project onto the local writing direction;
+- verify that its horizontal/along-line interval falls between the expected prose neighbors;
+- identify graphical components whose bboxes lie within the expression interval;
+- flag overlaps, out-of-line placements, rotated components, or source-order conflicts.
 
-**Priority:** A — preserve the mixed source sequence.
+Geometry corroborates sequence placement; it must not override an established logical reading order without explicit conflict evidence.
 
-### UC-04 — Boundary between prose and mathematics is ambiguous
+### 2.5 Preserve expression-internal structure
 
-**Why special handling is needed:** Variables, units, numbers, punctuation and ordinary symbols may be part of prose or notation.
+Do not flatten a fraction, radical, script relation or matrix into a plain string when SD-07 has established structure. The inline segment references that structure while retaining the original text and graphic observations. If no structure is established, it may reference an ordered raw component sequence with an unresolved structure status.
 
-**Required behavior:** Use framework classification and surrounding structure. Do not split at every operator, italic span or font change. Preserve an unresolved boundary where evidence is insufficient.
+## 3. Boundary decision rules
 
-**Priority:** A — avoid destructive segmentation.
+- **Math surrounded by prose:** use SD-05 candidate interval and sentence sequence; retain both neighboring prose segments.
+- **Variable in prose:** a single letter is not enough to create a math node. Require the candidate evidence threshold from SD-05.
+- **Quantity and unit:** preserve as one source-contiguous phrase unless a stronger framework boundary exists.
+- **Punctuation:** keep punctuation separate until attachment is supported; do not absorb commas/periods into expression content by default.
+- **Font/style change:** never use italic, bold, font change or size change alone as an inline boundary.
+- **Graphic expression mark:** insert a graphic component reference at its geometrically supported position; do not invent a Unicode substitute.
+- **Multiple candidates:** preserve their original order and any prose between them.
+- **Uncertain interval:** emit unresolved segment with candidate alternatives; do not lose the sentence.
 
-### 3.1 ABC delivery priority
+## 4. Output and invariants
 
-| Priority | Required scope |
+The mixed sequence must preserve:
+
+- exact source order and original text;
+- sentence/paragraph ownership;
+- expression reference and structure status;
+- source atom membership and page geometry;
+- graphic component references;
+- punctuation/whitespace ownership where established;
+- uncertainty and rejected boundary alternatives.
+
+No parallel sentence segmentation or expression parser is introduced by SD-08.
+
+## 5. Validation
+
+| Scenario | Required result |
 |---|---|
-| **A — Initial reader** | Preserve framework sequence, source text, math representation and non-text references without flattening or detaching content. |
-| **B — Targeted follow-up** | Restore a missing inline boundary or source relationship only when supported by evidence. |
-| **C — Post-production if demonstrated** | General semantic sentence/math boundary detection. |
+| Prose + one inline variable | Variable remains at exact sentence position |
+| Prose + fraction/radical + prose | Expression remains one positioned segment with internal structure references |
+| Multiple expressions in one sentence | Ordered separate math segments with intervening prose intact |
+| Quantity with unit | Quantity/unit relationship is not broken by alphabetic token detection |
+| Punctuation adjacent to math | Punctuation retained and ownership justified |
+| Italic letter in prose | Not automatically extracted as math |
+| Drawn symbol between words | Graphic reference remains at supported sequence position |
+| Candidate overlaps ordinary word | Boundary remains unresolved or is narrowed; no word is silently consumed |
+| Framework already supplies mixed content | Exact framework representation passes through without reconstruction |
 
-## 4. Canonical requirements
+Validate sequence equality and source-atom coverage: every source atom must be represented exactly once in the mixed sequence or explicitly accounted for as a non-text/ignored source observation. No atom may be duplicated or silently dropped.
 
-- Preserve prose order around each inline expression.
-- Retain the expression as a framework-provided structure or source-linked segment where available.
-- Keep original text and source element boundaries recoverable.
-- Preserve graphical expression components and their position in the mixed sequence.
-- Do not force ambiguous content into prose or mathematics.
-- Reuse existing canonical mixed-content and provenance contracts; no parallel sentence model is authorized.
+## 6. Dependencies and ownership
 
-## 5. Validation requirements
+PD-02/03 own reading sequence and text grouping; PD-01 owns character identity; PD-04 owns geometry; SD-05 owns math candidate boundaries; SD-07 owns expression structure; SD-09 owns display-vs-inline classification; PD-20/21/22 own ambiguity, provenance and completeness.
 
-| Requirement | Test evidence |
-|---|---|
-| Framework mixed content passes through | Existing inline math position and representation are retained. |
-| Sentence order survives | Prose before, within and after expressions remains ordered. |
-| Expression is not detached | Math segment remains linked to its sentence and source location. |
-| Graphic components survive | Non-text expression marks retain source references and position. |
-| Boundaries are not guessed | Ambiguous variables, units and symbols remain unresolved. |
-| Provenance survives | Each mixed-content element maps to framework/source observations. |
-
-Validation must include simple inline variables, multi-character expressions, fractions/radicals, units, punctuation adjacent to math, and ambiguous symbol sequences.
-
-## 6. Open questions
-
-1. Does the selected framework expose a mixed-content sequence or only flattened text plus separate math elements?
-2. What is the smallest existing canonical construct that can preserve inline expression position without adding a parallel model?
-3. Which inline boundaries are already established by the framework, and which remain genuinely unresolved?
+SD-08 owns insertion of math segments into prose sequence. It does not decide the full expression semantics or page reading order.
 
 ## 7. PyMuPDF references
 
-- [TextPage and extraction hierarchy](https://pymupdf.readthedocs.io/en/latest/textpage.html)
-- [Text extraction details](https://pymupdf.readthedocs.io/en/latest/app1.html)
-- [Page text, drawing and image APIs](https://pymupdf.readthedocs.io/en/latest/page.html)
-- [Low-level text trace](https://pymupdf.readthedocs.io/en/latest/functions.html)
-- [Text extraction flags](https://pymupdf.readthedocs.io/en/latest/vars.html)
+- [TextPage hierarchy](https://pymupdf.readthedocs.io/en/latest/textpage.html)
+- [RAWDICT character observations](https://pymupdf.readthedocs.io/en/latest/app1.html)
+- [Text trace sequence and character evidence](https://pymupdf.readthedocs.io/en/latest/functions.html)
+- [Text geometry and rotated text](https://pymupdf.readthedocs.io/en/latest/recipes-text.html)
 
-The repository declares `pymupdf>=1.28.0`, not an exact version. Confirm the resolved runtime version and its API behavior before implementation; these references describe the documented framework surface and are not a substitute for that check.
+Repository dependency is `pymupdf>=1.28.0`; confirm the resolved version before implementation.
