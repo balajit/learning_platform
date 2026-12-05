@@ -12,6 +12,7 @@ The investigation must use the original PDF and PyMuPDF observations as its sour
 |---|---|---|
 | Text Reconstruction | PD-02–PD-04 | Establish text reading order, grouping/continuity, and text geometry/baseline relationships. |
 | Mathematical and Scientific Notation Reconstruction | PD-05–PD-09 | Establish mathematical/scientific content, notation relationships, expression structure, inline integration, and display-equation layout. |
+| Table Reconstruction | PD-10–PD-12 | Establish table-region candidates and boundaries, row/column/cell topology, and source-backed cell content. |
 
 ## Problem Definitions
 
