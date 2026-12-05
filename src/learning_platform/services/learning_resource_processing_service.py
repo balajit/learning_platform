@@ -64,6 +64,9 @@ class LearningResourceProcessingService:
         else:
             raise ValueError("Unsupported Resource processing operation")
 
+        key_value = normalize_idempotency_key(idempotency_key)
+        key_digest = hashlib.sha256(key_value.encode("ascii")).hexdigest()
+
         principal_id = await self._authorization.require_permissions(
             issuer=issuer,
             subject=subject_identity,
@@ -112,8 +115,6 @@ class LearningResourceProcessingService:
             permissions=required,
         )
 
-        key_value = normalize_idempotency_key(idempotency_key)
-        key_digest = hashlib.sha256(key_value.encode("ascii")).hexdigest()
         fingerprint = hashlib.sha256(
             json.dumps(
                 {"operation": operation, "document_id": str(resource.document_id)},
@@ -210,7 +211,7 @@ class LearningResourceProcessingService:
     ) -> tuple[DocumentProcessRow, DocumentProcessingRunRow]:
         await self._authorization.require_permission(
             issuer=issuer,
-            subject_identity=subject_identity,
+            subject=subject_identity,
             organization_id=organization_id,
             permission="learning_resource.view",
         )

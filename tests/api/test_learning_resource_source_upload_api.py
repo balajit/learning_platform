@@ -48,11 +48,11 @@ from learning_platform.infrastructure.persistence.models.processing_run import (
 from learning_platform.infrastructure.persistence.repositories.document_process import (
     DocumentProcessRepository,
 )
-from learning_platform.infrastructure.persistence.repositories.processing_run import (
-    ProcessingRunRepository,
-)
 from learning_platform.infrastructure.persistence.repositories.learning_resource import (
     LearningResourceRepository,
+)
+from learning_platform.infrastructure.persistence.repositories.processing_run import (
+    ProcessingRunRepository,
 )
 from learning_platform.services.document_persister import DocumentPersister
 from learning_platform.services.learning_resource_service import LearningResourceService
@@ -675,7 +675,7 @@ async def test_resource_processing_api_replay_status_and_explicit_retry_contract
     assert collaborator_replay.json() == accepted.json()
     async with upload_api["factory"]() as session:
         original_run = await session.get(
-            DocumentProcessingRunRow, accepted.json()["processing_run_id"]
+            DocumentProcessingRunRow, UUID(accepted.json()["processing_run_id"])
         )
         assert original_run is not None
         assert original_run.provenance_json["initiating_principal_id"] == str(
@@ -695,7 +695,7 @@ async def test_resource_processing_api_replay_status_and_explicit_retry_contract
     )
     assert conflicting_operation.status_code == 409
 
-    process_id = accepted.json()["process_id"]
+    process_id = UUID(accepted.json()["process_id"])
     premature_retry = await client.post(
         f"/organizations/{organization_id}/{resource_id}/processing/{process_id}/retry",
         headers={"Idempotency-Key": "premature-resource-retry"},
@@ -779,7 +779,7 @@ async def test_resource_processing_api_replay_status_and_explicit_retry_contract
 
     async with upload_api["factory"]() as session:
         original = await session.get(DocumentProcessRow, process_id)
-        retried = await session.get(DocumentProcessRow, retry.json()["process_id"])
+        retried = await session.get(DocumentProcessRow, UUID(retry.json()["process_id"]))
         retried_run = await session.get(
             DocumentProcessingRunRow, UUID(retry.json()["processing_run_id"])
         )
@@ -802,7 +802,7 @@ async def test_resource_processing_api_replay_status_and_explicit_retry_contract
     # A failed explicit retry can itself be explicitly retried. The immediate
     # parent advances, while root_process_id remains anchored to the first attempt.
     async with upload_api["factory"]() as session:
-        first_retry = await session.get(DocumentProcessRow, retry.json()["process_id"])
+        first_retry = await session.get(DocumentProcessRow, UUID(retry.json()["process_id"]))
         assert first_retry is not None
         first_retry_run = await session.get(
             DocumentProcessingRunRow, first_retry.processing_run_id
@@ -830,9 +830,9 @@ async def test_resource_processing_api_replay_status_and_explicit_retry_contract
 
     async with upload_api["factory"]() as session:
         root = await session.get(DocumentProcessRow, process_id)
-        first_retry = await session.get(DocumentProcessRow, retry.json()["process_id"])
+        first_retry = await session.get(DocumentProcessRow, UUID(retry.json()["process_id"]))
         second_retry_row = await session.get(
-            DocumentProcessRow, second_retry.json()["process_id"]
+            DocumentProcessRow, UUID(second_retry.json()["process_id"])
         )
         assert root is not None and first_retry is not None and second_retry_row is not None
         assert first_retry.original_process_id == root.id
@@ -840,7 +840,7 @@ async def test_resource_processing_api_replay_status_and_explicit_retry_contract
         assert second_retry_row.original_process_id == first_retry.id
         assert second_retry_row.root_process_id == root.id
         second_run = await session.get(
-            DocumentProcessingRunRow, second_retry.json()["processing_run_id"]
+            DocumentProcessingRunRow, UUID(second_retry.json()["processing_run_id"])
         )
         assert second_run is not None
         assert second_run.provenance_json["retry_of_process_id"] == str(first_retry.id)
@@ -848,10 +848,10 @@ async def test_resource_processing_api_replay_status_and_explicit_retry_contract
 
     async with upload_api["factory"]() as session:
         second_retry_row = await session.get(
-            DocumentProcessRow, second_retry.json()["process_id"]
+            DocumentProcessRow, UUID(second_retry.json()["process_id"])
         )
         second_retry_run = await session.get(
-            DocumentProcessingRunRow, second_retry.json()["processing_run_id"]
+            DocumentProcessingRunRow, UUID(second_retry.json()["processing_run_id"])
         )
         assert second_retry_row is not None and second_retry_run is not None
         second_retry_row.status = "failed"
@@ -998,7 +998,7 @@ async def test_resource_status_rejects_published_run_without_exact_revision(uplo
     assert accepted.status_code == 202, accepted.text
 
     async with upload_api["factory"]() as session:
-        process = await session.get(DocumentProcessRow, accepted.json()["process_id"])
+        process = await session.get(DocumentProcessRow, UUID(accepted.json()["process_id"]))
         assert process is not None
         run = await session.get(DocumentProcessingRunRow, process.processing_run_id)
         assert run is not None
@@ -1111,7 +1111,7 @@ async def test_retry_acceptance_ambiguous_commit_replays_original_ids(upload_api
         headers={"Idempotency-Key": "retry-ambiguous-parent"},
     )
     assert accepted.status_code == 202, accepted.text
-    process_id = accepted.json()["process_id"]
+    process_id = UUID(accepted.json()["process_id"])
 
     async with upload_api["factory"]() as session:
         process = await session.get(DocumentProcessRow, process_id)
@@ -1197,7 +1197,7 @@ async def test_initial_and_reprocess_exact_replay_after_publication(upload_api):
     # makes reprocess eligible; this test is about the enqueue/replay API,
     # not extraction or publication (covered by the integration suite).
     async with upload_api["factory"]() as session:
-        process = await session.get(DocumentProcessRow, initial.json()["process_id"])
+        process = await session.get(DocumentProcessRow, UUID(initial.json()["process_id"]))
         assert process is not None
         run = await session.get(DocumentProcessingRunRow, process.processing_run_id)
         assert run is not None
@@ -1214,10 +1214,10 @@ async def test_initial_and_reprocess_exact_replay_after_publication(upload_api):
         )
         await runs.select_artifact(run.id, snapshot.id)
         await runs.transition_run(run.id, "completed")
-        assert await runs.publish_run(document_id, run.id)
+        assert await runs.publish_run(document_uuid, run.id)
         await LearningResourceRepository(session).create_revision_for_snapshot(
             resource_id,
-            document_id,
+            document_uuid,
             run.id,
             snapshot.id,
             upload_api["subject"],
@@ -1257,7 +1257,7 @@ async def test_initial_and_reprocess_exact_replay_after_publication(upload_api):
 
 
     async with upload_api["factory"]() as session:
-        reprocess_row = await session.get(DocumentProcessRow, reprocess.json()["process_id"])
+        reprocess_row = await session.get(DocumentProcessRow, UUID(reprocess.json()["process_id"]))
         assert reprocess_row is not None
         reprocess_run = await session.get(
             DocumentProcessingRunRow, reprocess_row.processing_run_id
@@ -1283,10 +1283,10 @@ async def test_initial_and_reprocess_exact_replay_after_publication(upload_api):
 
     async with upload_api["factory"]() as session:
         retry_row = await session.get(
-            DocumentProcessRow, reprocess_retry.json()["process_id"]
+            DocumentProcessRow, UUID(reprocess_retry.json()["process_id"])
         )
         retry_run = await session.get(
-            DocumentProcessingRunRow, reprocess_retry.json()["processing_run_id"]
+            DocumentProcessingRunRow, UUID(reprocess_retry.json()["processing_run_id"])
         )
         assert retry_row is not None and retry_run is not None
         assert retry_row.resource_operation == "reprocess"
@@ -1364,7 +1364,7 @@ async def test_retry_permission_revoked_after_preflight_denies_new_attempt(
         headers={"Idempotency-Key": "retry-lock-revocation-parent"},
     )
     assert accepted.status_code == 202, accepted.text
-    process_id = accepted.json()["process_id"]
+    process_id = UUID(accepted.json()["process_id"])
 
     async with upload_api["factory"]() as session:
         process = await session.get(DocumentProcessRow, process_id)
@@ -1420,8 +1420,8 @@ async def test_resource_upload_process_poller_publishes_exact_snapshot_and_revis
     from learning_platform.infrastructure.persistence.models.learning_resource import (
         ResourceRevisionRow,
     )
-    from learning_platform.poller import FilePoller
     from learning_platform.pipeline.document import structure
+    from learning_platform.poller import FilePoller
 
     client = upload_api["client"]
     organization_id = upload_api["organization_id"]
