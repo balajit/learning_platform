@@ -63,11 +63,11 @@ Resource processing shares much of the PDF extraction/canonicalization path but 
 
 The current pagewise PDF path does not execute an annotation or concept extraction stage. It saves an empty annotation inventory and an empty ConceptMap, then builds the graph and StudyPlan from LearningUnits alone. The existence of ObjectiveAnnotation, AnnotationRepository, Concept, and ConceptRepository must not be mistaken for their use in this execution path.
 
-This is a design dependency for first-class learning objectives and concept-aware planning. It must be resolved at the pipeline orchestration seam.
+This is a deferred dependency for the future learning-intelligence and knowledge-management designs. It is not being resolved at the HCDM pipeline orchestration seam.
 
 ## Scope boundaries
 
-Included: PDF extraction and production types on the path to Book and StudyPlan; existing model and persistence responsibilities; HCDM alignment; gaps, invariants, migration implications, and evidence required before implementation.
+Included: PDF extraction/evidence, canonical document types, Book projection, and their persistence/publication contracts; current StudyPlan/readiness dependencies are documented only for compatibility. HCDM alignment, gaps, invariants, migration implications, and evidence required before implementation.
 
 Not included: production source changes or DDL-level migration design; replacing PDF specialists; implementing DOCX/HTML adapters; learner progress or student-specific StudyPlan state; changing publication authority or authorization.
 
