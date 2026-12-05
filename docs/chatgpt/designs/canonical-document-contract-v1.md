@@ -748,3 +748,21 @@ A qualification report must identify the fixture/source set, expected-result pro
 
 The detailed processing gap register and evidence limitations are recorded in [Canonical Document Processing Gap Review](../reviews/canonical-document-processing-gap-review-20261205.md).
 
+## 22. Supplemental scan-to-emit source inspection record
+
+This supplemental inspection supports §21 and the processing-gap review. It was performed against source revision `87f8dc068b250a3bc4d64789e535d5107a8a41d9`, which is the parent of the documentation-only CanonicalDocument baseline branch HEAD at the time of review. The following are source blob SHAs from that revision:
+
+| File | Inspected blob SHA |
+|---|---|
+| `src/learning_platform/pipeline/document/runner.py` | `210fb077c3a8af7e5f376deddd86504427d54f5b` |
+| `src/learning_platform/pipeline/document/segment.py` | `b03e0f6f3c47ed870ca79de3db525b0720e6b552` |
+| `src/learning_platform/pipeline/document/detect.py` | `f500d54ce0b888c15ad9337307537d0093369c11` |
+| `src/learning_platform/pipeline/document/resolve.py` | `238fae03620e28bf9154af06cf609a6052f690b9` |
+| `src/learning_platform/pipeline/document/emit.py` | `290f0d88fb03b6122b37a5087a8bd22b779e178a` |
+| `src/learning_platform/pipeline/document/math_reconstruction.py` | `e7c948db904aa7dd7293a7b3d1d184f2af55f846` |
+| `src/learning_platform/pipeline/document/verify.py` | `3e2e0cc2077b91eec8dbc550b662d142c5a54c15` |
+| `src/learning_platform/pipeline/document/structure.py` | `d2cc65890e4bc3a0981eaa3e88e49b52ee6e0c5a` |
+| `src/learning_platform/pipeline/document/table_builder.py` | `eddcff354fad4204a3f61b209e51d607de8d2b0b` |
+| `src/learning_platform/models/document.py` | `8c9d5a92eef0e80d431f909a503f752cc5d15e52` |
+
+This was static inspection. It did not execute tests, establish a complete PDF fixture inventory, or prove the actual canonical persistence/reload behavior of every intermediate rich-content path. Those remain EC-08/EC-09 qualification work.
