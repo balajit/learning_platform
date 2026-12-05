@@ -649,7 +649,6 @@ async def test_resource_processing_api_replay_status_and_explicit_retry_contract
     )
     assert uploaded.status_code == 201, uploaded.text
     document_id = uploaded.json()["document_id"]
-    document_uuid = UUID(document_id)
 
     accepted = await client.post(
         f"/organizations/{organization_id}/{resource_id}/process",
@@ -1927,8 +1926,16 @@ async def test_failed_reprocess_preserves_current_revision_and_successful_retry_
         assert successful_run is not None and successful_run.status == "published"
         assert pointer is not None and pointer.processing_run_id == successful_run.id
         assert len(revisions) == 2
-        assert revisions[0].id == first_revision_identity[0]
-        assert revisions[0].processing_run_id == first_revision_identity[3]
+        assert (
+            revisions[0].id,
+            revisions[0].revision_number,
+            revisions[0].document_id,
+            revisions[0].processing_run_id,
+            revisions[0].canonical_source_snapshot_id,
+            revisions[0].created_by_principal_id,
+            revisions[0].created_by_sub,
+        ) == first_revision_identity
+        assert revisions[1].revision_number == first_revision_identity[1] + 1
         assert revisions[1].processing_run_id == successful_run.id
         assert revisions[1].canonical_source_snapshot_id is not None
         assert revisions[1].id != revisions[0].id
