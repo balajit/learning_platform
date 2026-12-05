@@ -1,9 +1,9 @@
 # Canonical Document Contract v1
 
-**Status:** Proposed formal contract — design review required  
+**Status:** Proposed v1 design baseline — adversarial review complete; implementation approval required  
 **Version:** 1.0  
 **Repository:** `balajit/learning_platform`  
-**Branch baseline:** `intg/main_with_content_model`  
+**Source inspection branch:** `intg/main_with_content_model`  
 **Inspected HEAD:** `95eaaddfa32cf3b1ecac9aeff5d12a8beac2c776`  
 **Owner authorization:** Produce the formal contract; design only  
 **Production implementation authorized:** No
@@ -415,7 +415,7 @@ A canonical snapshot may be certified only when all mandatory conditions for its
 - required source inventories are authoritative and reconciled;
 - every required source atom has exactly one valid terminal disposition;
 - every represented target exists in the exact canonical snapshot;
-- all canonical node IDs are unique and all nodes are reachable from the document root;
+- all canonical node IDs are unique and every node is reachable from exactly one top-level content root in the document's ordered forest;
 - parent/child links are reciprocal, acyclic and single-parent;
 - reading-order and source-provided link/reference targets validate against the information actually present in the source;
 - spatial annotations declare coordinate basis and valid transform;
@@ -579,6 +579,28 @@ The owner decisions recorded in §19 close several exploratory questions. The fo
 10. **Certification profiles:** define required versus optional source facets per adapter and how optional unsupported/unavailable outcomes affect certification.
 11. **Legacy tree API migration:** choose the versioned multi-root response and compatibility period.
 
+### 16.1 Adversarial review disposition and implementation gates
+
+The review confirms the core domain decisions in this contract: CanonicalDocument is the logical root over an ordered forest; hierarchy is single-parent and acyclic; source evidence remains immutable and separate from canonical content; Book consumes the full canonical inventory; and no synthetic content node is introduced.
+
+The remaining items are not a reason to expand this design into a speculative general framework. They are explicit gates for the implementation slice that touches each capability:
+
+| Open item | Review disposition | Required gate |
+|---|---|---|
+| 1. Allowed containment combinations | Keep recursive composition as a model capability, not an unrestricted extraction promise. | Before implementing each nested combination, define its allowed parent-child edge and validate it against a real source fixture. |
+| 2. Container encoding | Defer the concrete encoding until the first nested-list/table implementation slice. | Before that slice, define stable identity, ordered child ownership, serialization and snapshot compatibility for the selected containers. |
+| 3. Reading order | Keep root/sibling order distinct from reading-order sequences. Column-major is the default for supported multi-column interpretation; full-width interruption remains unresolved. | Before emitting or certifying a reading-order sequence, define its scope, evidence and partial/unresolved semantics. Do not claim a universal document order where evidence is insufficient. |
+| 4. Canonical spatial model | Do not add a generic coordinate framework speculatively. Existing extraction coordinate evidence remains authoritative. | Before persisting new canonical spatial fields or making spatial certification claims, define the format-neutral coordinate basis and transforms. |
+| 5. Provenance and triage evidence | Reuse SourceReference, TextTransformation, TransformationRecord, SpanProvenance, archive/page outcomes and completeness evidence first. Capture only material decisions such as split/join, classification, ownership, order, exclusion, fallback or unresolved outcome; do not create a general transformation engine. | Before adding diagnostics, map required facts to actual decision points and identify which facts cannot be recovered later. |
+| 6. Source-provided links/references | The rule is closed: preserve only metadata actually carried by the source; never infer references from text or proximity. | Define a canonical typed representation only when a source-backed fixture demonstrates the need; preserve raw evidence meanwhile. |
+| 7. Source-atom policy | V1 uses one terminal canonical target per represented source atom; many source atoms may support one target. Split output is not supported by this baseline. | Any split/one-to-many representation requires a separately designed output identity and conservation contract before certification. |
+| 8. Canonical schema versioning | Required for durable v1 snapshot writes; do not conflate canonical and extraction schema versions. | Decide version placement and Pydantic/snapshot/API coordination before the first persistence implementation. |
+| 9. Document identity hydration | Required invariant, not optional cleanup. | Restore stable repository/run-supplied document identity and remove first-node-derived identity before consumers rely on the new contract. |
+| 10. Certification profiles | Certification remains profile-relative; optional facets must remain visible and cannot be silently downgraded. | Define the initial PDF profile and required/optional facets before claiming PDF adapter certification. |
+| 11. Legacy tree API migration | Defer API migration; preserve the singular legacy response unchanged in the initial model work. | Before exposing multi-root behavior, define a versioned roots[] response, compatibility period and consumer tests. |
+
+These gates are capability-specific. A first implementation increment may proceed only after closing the gates it crosses; it must not silently claim support for deferred capabilities. Concrete PDF examples, persisted-snapshot fixtures and consumer tests are required where indicated. Do not delegate unresolved design choices to an implementation agent as open-ended design work.
+
 These decisions must be resolved with concrete PDF examples, persisted-snapshot fixtures and consumer tests. They must not be delegated to an implementation agent as open-ended design work.
 
 ## 17. Adversarial risks identified before implementation
@@ -653,6 +675,6 @@ The following decisions were confirmed after the initial contract draft. They su
 
 ## 20. Approval and implementation boundary
 
-This document is the formal proposed Canonical Document Contract v1. Owner decisions recorded in §19 close the corresponding exploratory questions; the remaining items in §16 require focused design closure before adversarial review.
+This document is the proposed Canonical Document Contract v1 design baseline. The adversarial review of the baseline is complete. Owner decisions recorded in §19 remain authoritative; §16.1 records the review disposition and capability-specific gates for unresolved details. This is not a blanket declaration that every capability is ready to implement: each implementation increment must close the gates it crosses in its separately approved plan.
 
 **It does not authorize implementation.** Production changes, migrations, API changes, runtime behavior changes, or changes to the PDF qualification profile require a separately approved implementation plan.
