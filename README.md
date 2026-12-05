@@ -11,14 +11,20 @@ knowledge extraction, and study-plan generation as a FastAPI sub-application.
 - Persistence of canonical document outputs and pipeline logs.
 - Background poller for queued processing (`lp_document_process`).
 
+## Canonical Document Workstream
+
+The current canonical-document design baseline is maintained under [`docs/chatgpt/designs/canonical-document-assessment/`](docs/chatgpt/designs/canonical-document-assessment/README.md), with the normative proposed contract in [`docs/chatgpt/designs/canonical-document-contract-v1.md`](docs/chatgpt/designs/canonical-document-contract-v1.md). The assessment records current source behavior and architecture recommendations; the contract defines the proposed invariants. The contract is design-only and does not authorize implementation.
+
+Project-wide engineering guidance is in [`AGENTS.md`](AGENTS.md) and [`docs/architecture/design-evolution-and-scope-discipline.md`](docs/architecture/design-evolution-and-scope-discipline.md).
+
 ## Architecture Entry Points
 
-- LP app factory: `learning_platform/src/learning_platform/api/app.py`
+- LP app factory: `src/learning_platform/api/app.py`
 - Main app mount point: `src/main.py` (`app.mount("/lp", get_lp_app())`)
-- Orchestration service: `learning_platform/src/learning_platform/service.py`
-- Pipeline orchestrator: `learning_platform/src/learning_platform/pipeline/orchestrator.py`
+- Orchestration service: `src/learning_platform/service.py`
+- Pipeline orchestrator: `src/learning_platform/pipeline/orchestrator.py`
 
-See detailed architecture notes: `learning_platform/docs/architecture-notes.md`.
+See detailed architecture notes: `docs/architecture-notes.md`.
 
 ## API Surface
 
@@ -37,7 +43,7 @@ When mounted by the main app, LP endpoints are available under `/lp`.
 
 ## Configuration
 
-Primary settings live in `learning_platform/src/learning_platform/config.py`.
+Primary settings live in `src/learning_platform/config.py`.
 
 Important variables:
 
@@ -124,5 +130,5 @@ flowchart LR
 
 ## ADRs
 
-- `learning_platform/docs/adr/ADR-0001-pipeline-orchestration.md`
-- `learning_platform/docs/adr/ADR-0002-persistence-and-schema-governance.md`
+- `docs/adr/ADR-0001-pipeline-orchestration.md`
+- `docs/adr/ADR-0002-persistence-and-schema-governance.md`
