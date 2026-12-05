@@ -1,114 +1,174 @@
 # SD-07 — Mathematical Expression Structure
 
-> **Working Solution Design — 2026-12-05**
+> **Working Solution Design — revised 2026-12-05**
 >
-> This SD defines the limits and targeted handling for mathematical structures not already represented by the selected framework. It does not authorize a general-purpose equation parser or PDF graphics reconstruction engine.
+> Defines geometric reconstruction methods for mathematical relationships that PyMuPDF does not identify. It is a bounded set of evidence-based structural detectors, not a general symbolic algebra engine.
 
 ## Design status
 
 | Field | Value |
 |---|---|
-| Solution Design | SD-07 |
 | Parent Problem Definition | PD-07 — Mathematical Expression Structure |
 | Group | Mathematical Reconstruction (PD-05–PD-09) |
-| Status | Proposed; framework capability review performed; validation and open questions remain |
+| Status | Proposed; algorithms specified, thresholds and corpus validation remain |
 | Implementation | No production changes authorized |
 
-## 1. Problem context and evidence boundary
+## 1. Framework boundary
 
-PD-07 covers structures such as fractions, radicals, exponents, indices, summations, integrals, matrices, operators, delimiters and multi-line expressions.
+PyMuPDF provides text characters/spans/lines, geometry, font/style context, text trace, vector drawing paths and image placements. It does not identify numerator/denominator, radical scope, matrix cells, operator binding, delimiter scope or expression trees.
 
-PyMuPDF exposes the ingredients from which some relationships may be investigated: extracted characters and text hierarchy, character/span geometry and direction, font information, text trace, vector drawing paths/commands, and image observations. It does not expose a mathematical expression tree, MathML, numerator/denominator roles, radical scope, operator binding, matrix cell relationships or a general equation-layout interpretation.
+Use framework-provided math structure first. Apply the algorithms below only to relationships missing from that result.
 
-The reader should preserve structures already supplied by the selected framework. It should only add special handling where that output demonstrably lacks a relationship required by the canonical document.
+### Inputs
 
-## 2. PyMuPDF capabilities relevant to this problem
+- Math candidate regions from SD-05.
+- Character/run geometry and script relations from SD-06.
+- TextPage `dict`/`rawdict` observations.
+- `get_drawings()`/`get_cdrawings()` path items and paint properties.
+- Optional `get_texttrace()` and bboxlog sequence evidence for selected glyph/visibility ambiguities.
+- Page coordinate context from PD-00.
 
-- `rawdict`: individual extracted characters with geometry, nested in text lines/spans.
-- `dict`: span text, font/style properties, origins and bounds.
-- `get_texttrace()`: lower-level character/glyph observations, direction, sequence and font context.
-- `get_drawings()` / `get_cdrawings()`: vector paths and commands that may represent fraction bars, radical strokes, arrows, delimiters or other marks.
-- Image APIs: image placement/metadata and, where requested, image payload access.
-- `get_text("blocks")` and related formats: text block order/geometry, not mathematical grouping.
+All text and drawing components remain separate source observations. Geometry comparisons use a local writing-direction basis and normalized distances.
 
-None of these APIs identifies the semantic role of a path or assembles a mathematical expression tree.
+## 2. Common structural reconstruction method
 
-## 3. Required handling
+### 2.1 Build a local expression graph
 
-### UC-01 — Framework supplies usable mathematical structure
+Create a temporary graph for each SD-05 math candidate:
 
-**Why special handling is not needed:** The framework already represents the expression and its component relationships.
+- **Nodes:** text atoms/runs, script runs, drawing primitives, image regions, and framework-supplied components.
+- **Node attributes:** source reference, type (text/path/image), raw content, bbox, direction, baseline, size, font context, paint sequence and evidence status.
+- **Edges:** ordered-before, above/below, overlaps, horizontally/vertically aligned, contains, enclosed-by, adjacent-to, and possible-base-of.
+- **Edge attributes:** measured geometry, normalized distance, source sequence evidence and confidence.
 
-**Required behavior:** Preserve that structure and its source mapping. Do not rebuild it from lower-level PyMuPDF observations.
+This graph is an algorithmic working structure, not a new canonical AST. Preserve observations independently of inferred edges.
 
-**Priority:** A — pass-through.
+### 2.2 Detect primitive components
 
-### UC-02 — Structure is represented by text characters and relative placement
+1. From text nodes, identify visible operator/delimiter glyphs, relation signs, large operators, and script relations from SD-06.
+2. From drawing nodes, classify geometric primitives only: horizontal/vertical strokes, line segments, curves, closed paths, rectangles/quads and arrow-like path shapes.
+3. Retain path paint properties and sequence numbers. Exclude or down-rank paths that are invisible, clipped, covered, or part of page furniture where evidence permits.
+4. Normalize primitive dimensions against local character height and expression-region scale.
+5. Do not assign semantic roles at this stage.
 
-**Why special handling is needed:** Fractions, exponents, indices, matrices and aligned notation may be distributed across text spans or lines.
+### 2.3 Apply structure detectors in dependency order
 
-**Required behavior:** Use existing framework relationships first. If a required relationship is absent, retain the relevant text elements and geometry and derive only the narrowly demonstrated relationship. Keep derived structure distinct from source observations and preserve ambiguity where multiple interpretations remain possible.
+Run detectors from local/simple to enclosing/compound structures. A detector may consume components only when it records their source references and does not destroy alternative candidate relations.
 
-**Priority:** B — targeted structure recovery.
+#### A. Fraction candidate
 
-### UC-03 — A structural mark is represented by vector drawing or image content
+1. Find a horizontal stroke/path, or a horizontal text glyph known to be a fraction separator, inside a math candidate.
+2. Identify text/component clusters above and below the stroke whose horizontal projections overlap the stroke interval.
+3. Require at least one plausible numerator component above and one denominator component below; compare their horizontal centers and distances to the stroke.
+4. Score alignment, vertical separation, overlap, stroke length relative to cluster width, and whether the clusters are locally bounded by delimiters.
+5. Reject/down-rank candidates that resemble table rules, underlines, paragraph separators, or page decoration: e.g. stroke extends across unrelated text/columns, aligns with other table rules, or lacks balanced content above and below.
+6. Emit a fraction relation only when the numerator/denominator assignment is uniquely supported. Otherwise retain a `possible_fraction_bar` and the competing components.
 
-**Why special handling is needed:** Fraction bars, radical strokes, arrows and delimiters may not appear in extracted text.
+Nested fractions are resolved bottom-up: establish the most local fraction candidates first, then allow their resulting groups to participate as numerator/denominator components of larger candidates.
 
-**Required behavior:** Preserve the relevant path/image observation and its geometry. Interpret it as a mathematical component only when its relationship to nearby text is supported. Do not synthesize a Unicode character or structural node solely because a line or curve is nearby.
+#### B. Radical candidate
 
-**Priority:** A — preserve non-text evidence; B for interpretation.
+1. Identify a radical glyph in extracted text, or a drawing path with a hook/check-like left segment and an overbar extending right.
+2. Search for a radicand cluster below/within the overbar's horizontal extent.
+3. Determine the candidate scope from the overbar endpoint and enclosing delimiters; include only components geometrically inside the supported region.
+4. Distinguish a radical sign from unrelated check marks, braces, curves or decorative strokes using shape, orientation, local text alignment and math-region context.
+5. Emit `radical(radicand)` only when the sign and radicand region are supported. If the overbar is absent, clipped, or shared with another construct, preserve unresolved scope.
 
-### UC-04 — Complex or ambiguous expression structure
+#### C. Delimiter and grouping candidate
 
-**Why special handling is needed:** Nested fractions/radicals, large operators, matrices, piecewise expressions and multi-line equations can admit multiple structural readings from geometry alone.
+1. Detect extracted delimiter glyphs and path-based bracket/brace shapes.
+2. Pair opening/closing candidates by orientation, vertical extent, horizontal ordering and compatible height.
+3. Associate intervening components with the pair only when their geometry lies within the delimiter interval and the pair is not more plausibly part of a larger neighboring expression.
+4. Prefer nested pairing where extents support containment; preserve alternatives for crossed or unmatched delimiters.
+5. Do not infer semantic grouping merely from nearby parentheses in prose.
 
-**Required behavior:** Preserve component order, source references and spatial relationships. Represent only relationships established by the framework or corroborating evidence. Leave unresolved structure explicit rather than emitting a plausible but unsupported expression tree.
+#### D. Matrix / aligned array candidate
 
-**Priority:** B — targeted handling; C for generalized parsing.
+1. Start with a paired delimiter or a framework-provided matrix region; absent delimiters, require stronger repeated row/column evidence.
+2. Cluster text atoms into row bands using baseline proximity normalized by local line height.
+3. Within each row, cluster atoms into columns using recurring x intervals, consistent gaps, or explicit separators.
+4. Compare row counts, column counts, alignment consistency and internal whitespace. Empty positions may be recorded only when a stable grid is supported by surrounding rows/columns.
+5. Distinguish a matrix from prose columns or a list by requiring math context plus repeated row/column regularity or enclosing delimiters.
+6. Emit cell-to-row/column relations only for supported cells. Do not manufacture empty cells from whitespace alone.
 
-### 3.1 ABC delivery priority
+#### E. Large operator and limits candidate
 
-| Priority | Required scope |
-|---|---|
-| **A — Initial reader** | Preserve framework structure, text/glyph observations, relevant vector/image evidence and provenance. |
-| **B — Targeted follow-up** | Recover specific missing relationships needed by canonical consumers when source evidence is sufficient. |
-| **C — Post-production if demonstrated** | General equation parsing, broad symbolic reasoning or reconstruction of arbitrary vector mathematics. |
+1. Identify a large operator glyph/path in the math region.
+2. Find compact text clusters above/below the operator's central/anchor region.
+3. Use geometry and SD-06 script relations to classify candidate upper/lower limit placement.
+4. Associate limits only when their alignment and relative size/position are consistent and alternatives are weak.
+5. Keep operator identity, limit placement and semantic summation/integration role distinct. A large glyph is not enough to assert operator meaning.
 
-## 4. Canonical requirements
+#### F. Vector arrow / accent candidate
 
-- Preserve framework-provided expression structure and component relationships.
-- Retain source references for text and non-text components.
-- Keep observed components distinct from derived mathematical roles.
-- Preserve component ordering and geometry where they affect structure.
-- Represent unavailable or ambiguous relationships explicitly.
-- Reuse existing canonical structure/provenance contracts where sufficient; no general expression AST is authorized by this SD.
+1. Identify an arrow glyph or a path with a shaft and arrowhead geometry.
+2. Find a text atom/group whose horizontal projection overlaps the arrow and whose vertical distance is consistent with an accent/over-arrow relation.
+3. Distinguish an accent from a directional arrow between objects by shaft placement, arrowhead orientation, length and surrounding layout.
+4. Emit an accent/arrow relation only when the geometry and math context support it; otherwise retain the path as an independent graphic.
 
-## 5. Validation requirements
+#### G. Operator and relation sequencing
 
-| Requirement | Test evidence |
-|---|---|
-| Framework structure passes through | Existing component relationships are retained without duplicate interpretation. |
-| Text-based structures remain traceable | Fractions, indices and operators retain their source text and geometry. |
-| Graphic marks are preserved | Vector/image components remain available even when not extracted as text. |
-| Semantic roles require evidence | Nearby lines/curves are not automatically assigned fraction/radical/operator roles. |
-| Complex structures do not get guessed | Ambiguous nested or multi-line structures remain unresolved. |
-| Provenance survives | Every emitted component/relationship traces to framework or source observations. |
+Use extracted text order and geometry to retain left-to-right (or writing-direction) sequence. Associate operators with adjacent operand candidates only when the expression sequence and spatial adjacency support it. Do not attempt algebraic precedence or symbolic evaluation in this stage. Parentheses/delimiters and framework-provided structure may constrain grouping; unresolved precedence remains a flat ordered sequence.
 
-Validation must cover fractions, radicals, superscripts/subscripts, summations/integrals, matrices, delimiters, vector arrows and multi-line expressions, including ambiguous and graphical cases.
+### 2.4 Candidate conflict resolution
 
-## 6. Open questions
+1. Run local detectors and retain all candidates with evidence.
+2. Prefer a candidate that uses fewer conflicting components and has stronger normalized geometric support.
+3. Do not allow one drawing path to become two incompatible structural marks unless the source geometry demonstrably contains distinct segments.
+4. Permit nested structures only when bounding/containment relationships are consistent.
+5. If two candidate parses remain close under calibrated scoring, emit an unresolved relation set rather than choosing one.
+6. Preserve the original ordered component list alongside all accepted derived relations.
 
-1. Which mathematical structures does the selected framework actually emit, and in what representation?
-2. Which missing structures are required by the initial canonical document consumers?
-3. Can the required gaps be addressed with a small set of evidence-backed rules, or do they require a separate capability decision?
+No universal thresholds are specified. Calibrate ratios, tolerances and score margins on labelled examples across font sizes, rotations and document styles.
+
+## 3. Output contract
+
+For every accepted structure, record:
+
+- structure kind and component references (e.g. numerator/denominator, radical/radicand, delimiter pair/contents, matrix row/column/cell, operator/limits);
+- source observations and page coordinates;
+- detector name/version and measured features;
+- confidence and rejected alternatives;
+- unresolved status/reason where applicable.
+
+This is a derived relation graph over source elements. It must not replace raw text, glyph or path evidence. A full MathML/LaTeX serializer is outside this SD unless separately required and designed.
+
+## 4. Explicit limits
+
+- Image-only mathematics cannot be structurally recovered from image placement metadata. Preserve the image and mark the content unavailable to this algorithm.
+- Type 3 glyphs and font-encoded symbols may require PD-23/PD-01 investigation before identity is known.
+- Complex piecewise notation, tensor layouts, chemical structures and arbitrary nested constructs are not automatically solved by the detectors above.
+- A visual path is not a semantic symbol merely because it is near an equation.
+- No symbolic simplification, algebraic equivalence, or mathematical correctness checking is performed.
+
+## 5. Validation
+
+For each detector, include positive, negative and ambiguous examples. Tests must assert component membership and rejected alternatives, not only rendered appearance.
+
+| Detector | Positive cases | Negative / ambiguity cases |
+|---|---|---|
+| Fraction | simple and nested fractions; text and drawn bars | table rule, underline, missing numerator/denominator |
+| Radical | text glyph and path-based radical; scoped radicand | check mark, clipped bar, ambiguous scope |
+| Delimiters | nested parentheses/brackets/braces | unmatched delimiter, prose punctuation |
+| Matrix | regular and irregular arrays | prose columns, aligned lists, missing cells |
+| Large operator | sum/integral with upper/lower limits | ordinary large glyph, unrelated raised text |
+| Arrow/accent | vector arrow above symbol | implication arrow between terms, decorative arrow |
+| Operator sequence | simple expressions and relation signs | prose punctuation and ambiguous adjacency |
+
+Measure precision/recall per structure and component attachment error. Validate rotated text, mixed fonts, different scales, and path/text combinations. Do not report a structure as supported solely because a canonical renderer can display it.
+
+## 6. Dependencies and ownership
+
+PD-00 coordinate context; PD-01 character identity; PD-04 geometry; PD-05 candidate regions; PD-06 script relationships; PD-13/14 image evidence; PD-17 drawing primitives; PD-20 ambiguity; PD-21 provenance; PD-22 completeness.
+
+SD-07 owns expression-component relationships. SD-05 owns region detection; SD-08/09 own expression placement in prose/display layout.
 
 ## 7. PyMuPDF references
 
-- [TextPage and extraction hierarchy](https://pymupdf.readthedocs.io/en/latest/textpage.html)
+- [TextPage and RAWDICT](https://pymupdf.readthedocs.io/en/latest/textpage.html)
 - [Text extraction details](https://pymupdf.readthedocs.io/en/latest/app1.html)
-- [Page text, drawing and image APIs](https://pymupdf.readthedocs.io/en/latest/page.html)
-- [Low-level text trace](https://pymupdf.readthedocs.io/en/latest/functions.html)
-- [Text extraction flags](https://pymupdf.readthedocs.io/en/latest/vars.html)
+- [Text trace and sequence numbers](https://pymupdf.readthedocs.io/en/latest/functions.html)
+- [Drawing path extraction and path items](https://pymupdf.readthedocs.io/en/latest/recipes-drawing-and-graphics.html)
+- [Page drawing and image APIs](https://pymupdf.readthedocs.io/en/latest/page.html)
 
-The repository declares `pymupdf>=1.28.0`, not an exact version. Confirm the resolved runtime version and its API behavior before implementation; these references describe the documented framework surface and are not a substitute for that check.
+Repository dependency is `pymupdf>=1.28.0`; confirm the resolved version before implementation.
