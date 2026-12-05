@@ -9,7 +9,7 @@
 | Field | Value |
 |---|---|
 | Parent Problem Definition | PD-08 — Inline Mathematics and Prose Interleaving |
-| Group | Mathematical Reconstruction (PD-05–PD-09) |
+| Group | Mathematical and Scientific Notation Reconstruction (PD-05–PD-09) |
 | Status | Proposed; algorithm specified, framework contract and validation remain |
 | Implementation | No production changes authorized |
 
