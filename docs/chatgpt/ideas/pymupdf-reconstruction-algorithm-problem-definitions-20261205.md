@@ -11,6 +11,7 @@ The investigation must use the original PDF and PyMuPDF observations as its sour
 | Group | Included problem definitions | Purpose |
 |---|---|---|
 | Text Reconstruction | PD-02–PD-04 | Establish text reading order, grouping/continuity, and text geometry/baseline relationships. |
+| Mathematical Reconstruction | PD-05–PD-09 | Establish mathematical content, notation relationships, expression structure, inline integration, and display-equation layout. |
 
 ## Problem Definitions
 
@@ -116,6 +117,7 @@ Establish the spatial relationships between characters, including bounding boxes
 | Field | Purpose / Value |
 |---|---|
 | Problem ID | PD-05 |
+| Group | Mathematical Reconstruction (PD-05–PD-09) |
 | Problem name | Mathematical Content Recognition |
 | Problem statement | Determine how mathematical expressions can be distinguished from ordinary prose using available source evidence, while preserving the relationship between mathematical content and surrounding text. |
 | Scope | Evidence-based distinction of mathematical expressions from ordinary prose and preservation of their relationship to surrounding text. |
@@ -134,6 +136,7 @@ Determine how mathematical expressions can be distinguished from ordinary prose 
 | Field | Purpose / Value |
 |---|---|
 | Problem ID | PD-06 |
+| Group | Mathematical Reconstruction (PD-05–PD-09) |
 | Problem name | Subscript and Superscript Reconstruction |
 | Problem statement | Determine whether character position, baseline displacement, font size, font properties, and surrounding characters provide sufficient evidence to establish subscript and superscript relationships. |
 | Scope | Use of character position, baseline displacement, font size, font properties, and surrounding characters to establish subscript and superscript relationships. |
@@ -152,6 +155,7 @@ Determine whether character position, baseline displacement, font size, font pro
 | Field | Purpose / Value |
 |---|---|
 | Problem ID | PD-07 |
+| Group | Mathematical Reconstruction (PD-05–PD-09) |
 | Problem name | Mathematical Expression Structure |
 | Problem statement | Investigate the reconstruction of mathematical structures, including fractions, radicals, exponents, indices, summations, integrals, matrices, operators, delimiters, and multi-line expressions. Establish which structures can be reconstructed from character and geometric observations, and which require additional evidence. |
 | Scope | Reconstruction of the listed mathematical structures from character and geometric observations, and identification of structures requiring additional evidence. |
@@ -172,6 +176,7 @@ Establish which structures can be reconstructed from character and geometric obs
 | Field | Purpose / Value |
 |---|---|
 | Problem ID | PD-08 |
+| Group | Mathematical Reconstruction (PD-05–PD-09) |
 | Problem name | Inline Mathematics and Prose Interleaving |
 | Problem statement | Reconstruct sentences containing mathematical expressions while preserving prose order, mathematical structure, character relationships, and the position of expressions within the sentence. |
 | Scope | Sentences containing inline mathematical expressions, preserving prose order, mathematical structure, character relationships, and expression position. |
@@ -190,6 +195,7 @@ Reconstruct sentences containing mathematical expressions while preserving prose
 | Field | Purpose / Value |
 |---|---|
 | Problem ID | PD-09 |
+| Group | Mathematical Reconstruction (PD-05–PD-09) |
 | Problem name | Display Mathematics and Equation Layout |
 | Problem statement | Reconstruct equations presented separately from prose, including multi-line equations, alignment, continuation, grouping, and relationships between equation components. |
 | Scope | Display equations, including multi-line layout, alignment, continuation, grouping, and component relationships. |
