@@ -829,3 +829,23 @@ Existing tests are not to be discarded wholesale. Classify them as unit/mechanic
 - No tests were executed in this documentation review. No production code, tests, migrations, APIs or runtime behavior were changed or authorized.
 
 **Disposition:** DESIGN / QUALIFICATION REQUIREMENTS RECORDED; IMPLEMENTATION NOT AUTHORIZED. Next work is a source-to-canonical fixture/evidence matrix, including trusted expected transcriptions, actual workflow assertions and historical regression reconciliation. Then present a bounded implementation plan for owner approval.
+
+## 2026-12-05 — Use the existing PDF corpus for EC-08/EC-09 qualification
+
+**Owner correction:** A substantial PDF corpus already exists under `tests/unit/fixtures/pdfs/`. The next step is not to find or create representative PDFs from scratch. Inventory and map the existing corpus and its tests first.
+
+Static repository-tree inspection on the chores branch found 316 PDFs: 69 directly under the fixture directory and 247 source-page PDFs under `m6_source_pages_20261130/`. The associated generated equation corpus is referenced by `test_generated_equation_corpus.py`, whose assertions specify 1,601 records across 211 source IDs and a 247-page manifest. These are artifact/count facts, not proof that every PDF is exercised or correct.
+
+Initial test inspection found relevant coverage across extraction, equation, prose/math, table topology, table equations, synthesized table E2E, canonical reload and pipeline workflow tests. Important distinctions emerged:
+- `test_document_extraction.py` provides strong extraction/geometry/source-reference contract evidence.
+- `test_fixture_equations.py` and `test_fixture_prose_math.py` exercise real fixtures through segment/detect/resolve/emit helpers, but need assessment for full runner-to-canonical behavior and semantic assertions.
+- `test_a2_p16_table_row_integrity.py` and `test_table_x_equations.py` assert real-PDF table/cell behavior; trace their output through canonical persistence and reload.
+- `test_equation_production_integration.py` includes public emit behavior and a native-PDF canonical JSON reload path, but some source content is synthesized.
+- `test_document_pipeline_real_pdf.py` exercises an actual PDF upload/status path, but key orchestrator processing assertions use mocks.
+- `test_generated_equation_corpus.py` verifies corpus/manifest integrity; it does not itself prove PDF-to-canonical behavior.
+
+These are initial static classifications, not final verdicts. No tests were run. See processing gap review §9 for the inventory and next-step matrix.
+
+**Revised next step:** enumerate existing PDFs and manifests; map each fixture to tests, source pages/regions, pipeline path, expected-result provenance and assertion level; identify unexercised fixtures and missing behavioral assertions; select a representative qualification subset from the existing corpus. Add or generate a fixture only when a concrete missing source case is demonstrated. Do not presume existing tests are inadequate, and do not rewrite them wholesale.
+
+**Disposition:** EC-08/EC-09 qualification proceeds from the existing corpus. Implementation remains unauthorized.
