@@ -2,7 +2,6 @@
 
 **Status:** Source assessment and target-architecture recommendation v1.0  
 **Target branch:** intg/main_with_content_model  
-**Known scaffold commit:** 497063594840c6e1ac0b47e30e731f4b5779bd26  
 **Authorization:** Documentation and architecture assessment only. No production implementation, migration, test change, or runtime behavior change is authorized by this deliverable.
 
 ## Purpose
