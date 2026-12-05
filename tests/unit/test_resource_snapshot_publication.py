@@ -1100,3 +1100,56 @@ async def test_resource_revision_insert_failure_preserves_prior_revision_and_run
         assert artifact is None
         assert page_rows, "Previously committed pagewise evidence must remain run-scoped"
         assert all(row.process_id == second_process_id for row in page_rows)
+
+    # Separately prove the caller-owned commit boundary: the coordinator may
+    # flush publication state but must not commit it. A deterministic failure
+    # before the database commit must roll back pointer, run state and revision.
+    monkeypatch.undo()
+    async with session_factory() as session:
+        retry_snapshot = await ProcessingRunRepository(session).create_source_snapshot(
+            second_run_id,
+            source=f"synthetic://resource/{document_id}",
+            title="Resource source retry",
+            source_digest="f" * 64,
+            source_archive_id="resource-archive-b5-commit-failure",
+            metadata_json={},
+            nodes_json=[],
+        )
+        await ProcessingRunRepository(session).select_artifact(
+            second_run_id, retry_snapshot.id, study_plan_version_id=second_plan.id
+        )
+        assert await ResourceSnapshotPublicationService(session).publish_for_run(
+            document_id, second_run_id, retry_snapshot.id
+        )
+
+        async def fail_commit():
+            raise RuntimeError("injected final publication commit failure")
+
+        monkeypatch.setattr(session, "commit", fail_commit)
+        with pytest.raises(RuntimeError, match="injected final publication commit failure"):
+            await session.commit()
+        await session.rollback()
+
+    async with session_factory() as session:
+        pointer = await ProcessingRunRepository(session).find_current_pointer(document_id)
+        second_run = await ProcessingRunRepository(session).find_run(second_run_id)
+        second_process = await session.get(DocumentProcessRow, second_process_id)
+        snapshot = await session.scalar(
+            select(CanonicalSourceSnapshotRow).where(
+                CanonicalSourceSnapshotRow.processing_run_id == second_run_id
+            )
+        )
+        artifact = await session.scalar(
+            select(DocumentProcessingRunArtifactRow).where(
+                DocumentProcessingRunArtifactRow.processing_run_id == second_run_id
+            )
+        )
+        revision = await LearningResourceRepository(session).find_revision_for_run(
+            resource_id, second_run_id
+        )
+        assert pointer is not None and pointer.processing_run_id == first_run_id
+        assert second_run is not None and second_run.status == "running"
+        assert second_process is not None and second_process.status == "pending"
+        assert snapshot is None
+        assert artifact is None
+        assert revision is None
