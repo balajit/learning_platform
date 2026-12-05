@@ -206,19 +206,6 @@ The current pagewise implementation's use of LearningUnitBuilder, NetworkxGraphB
 - src/learning_platform/pipeline/agent_pipeline.py
 - src/learning_platform/infrastructure/persistence/repositories/agent_pipeline_outputs.py
 
-## 11. Confidence and verification
-
-The findings are based on direct source inspection on intg/main_with_content_model. They are static source findings, not runtime observations. No tests were executed.
-
-Highest-value validation still required:
-- reproduce the DocumentTreeResponse first-root behavior using a multi-node PDF fixture;
-- prove canonical serialization/reload preserves the full node inventory and intended hierarchy;
-- verify Book source inventory and BookSourceDisposition reconcile every canonical node;
-- verify unsupported canonical content is retained as UnknownBookContent or explicit non-content;
-- prove historical StudyPlan/Book resolution uses the same run artifact and exact selected identities;
-- preserve Resource publication acceptance/rejection behavior until its future contract is redesigned.
-
-
 ## 10. Agent pipeline is a downstream consumer of the exact Book/StudyPlan tuple
 
 Files:
@@ -239,3 +226,17 @@ AgentProcessRepository.require_ready_current_assessment() requires and validates
 It verifies that the current run artifact selects the same Book revision and StudyPlan version, that the revision belongs to the document and is current, and that the readiness assessment is eligible. The AgentProcess persistence model has composite foreign keys tying its run/revision/plan/readiness tuple to the readiness assessment. AgentPipeline.run() receives the pinned Book revision, StudyPlan version, readiness assessment and agent-process identity.
 
 Therefore the StudyPlan is not merely an optional UI projection in the current system: it participates in Book readiness and gates downstream agent execution. The future learning-intelligence redesign must preserve or deliberately replace this exact authorization/provenance boundary. This assessment does not design the agent pipeline or the future StudyPlan replacement.
+
+## 11. Confidence and verification
+
+The findings are based on direct source inspection on intg/main_with_content_model. They are static source findings, not runtime observations. No tests were executed.
+
+Highest-value validation still required:
+- reproduce the DocumentTreeResponse first-root behavior using a multi-node PDF fixture;
+- prove canonical serialization/reload preserves the full node inventory and intended hierarchy;
+- verify Book source inventory and BookSourceDisposition reconcile every canonical node;
+- verify unsupported canonical content is retained as UnknownBookContent or explicit non-content;
+- prove historical StudyPlan/Book resolution uses the same run artifact and exact selected identities;
+- preserve Resource publication acceptance/rejection behavior until its future contract is redesigned.
+
+
