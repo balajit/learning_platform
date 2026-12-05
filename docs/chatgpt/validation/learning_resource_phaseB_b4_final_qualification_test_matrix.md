@@ -131,7 +131,7 @@ The invalid typed-field vectors cover:
 
 The separate tests assert rejection by the named composite foreign keys and Resource-scoped idempotency unique constraint.
 
-**Execution requirement:** run against a disposable PostgreSQL database upgraded through lp032, not SQLite. Preserve the migration-created schema; do not use SQLite as a substitute for these tests.
+**Execution requirement:** run against a disposable PostgreSQL database upgraded through lp032, not SQLite. The server fixture now reads `alembic_version_lp` and refuses to run unless the current revision is exactly `lp032`; `Base.metadata.create_all` is not accepted as a substitute for the migration. Preserve the migration-created schema; do not use SQLite as a substitute for these tests.
 
 ## E6 — Complete repository regression
 
