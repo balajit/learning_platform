@@ -437,7 +437,65 @@ No decision above should be silently assumed by an implementation.
 
 ---
 
-## 8. Current conclusion
+## 8. Preliminary completeness observations beyond PD-01
+
+The request to inspect what else may be missing raises a broader issue: the current 22 problems are strong coverage of page-level content reconstruction, but they may not yet define every source-to-document concern needed for a complete PDF understanding system.
+
+The following is an **initial gap inventory for discussion**, not an approved change to the problem register. Some concerns are partially covered by existing definitions; others appear to have no explicit owner. They should be checked against the complete PDF corpus, capture schema and PyMuPDF/PDF capabilities before deciding whether to add, split or defer problem definitions.
+
+| Candidate concern | Current coverage in PD-01..PD-22 | Why it may be missing / why it matters | Suggested disposition for later review |
+|---|---|---|---|
+| Tagged PDF logical structure | No explicit problem; PD-18/19 concern visual layout and continuity, PD-21 provenance | Structure trees, role maps, marked-content IDs, parent trees, artifacts and logical reading order can provide semantic evidence that is distinct from visual geometry | Candidate distinct problem or explicit cross-cutting input to PD-02/03/18/21 |
+| Accessibility semantics | No explicit problem | Document language, alternate text, heading roles, table headers, figure descriptions and accessible reading order may exist independently of visual appearance | Candidate distinct problem; distinguish authored accessibility metadata from visually inferred structure |
+| Document-level hierarchy | Partially covered by PD-03, PD-18 and PD-19 | Sections, chapters, heading levels, lists, footnotes, endnotes, references, glossaries and appendices extend beyond page geometry and paragraph grouping | Candidate distinct problem for logical document organization |
+| Lists and nested list semantics | Partially covered by PD-03/18 | Bullets, numbering, nesting, continuation and list labels may be represented through glyphs, layout, tags or combinations | Explicitly test coverage; possibly include in document hierarchy problem |
+| Footnotes, endnotes and marginalia | Partially covered by PD-16/18/19 | Superscript markers, footnote regions, continuation and note-to-anchor relationships need more than character identity or proximity | Candidate explicit relationship scope under document hierarchy / cross-region relationships |
+| Hyperlinks and destinations | Capture includes links, but no dedicated problem definition | Link annotations, URI actions, internal destinations and visible link text are navigation semantics, not merely text extraction | Candidate problem or explicit scope extension, including link target provenance and safety |
+| Annotations and comments | Capture includes annotations, but no dedicated problem definition | Markups, comments, stamps, free text, highlights and callouts may be visible or hidden and may refer to page regions | Candidate problem; distinguish annotation appearance, annotation metadata and underlying page content |
+| Forms and widgets | No explicit problem | AcroForm fields, widget appearances, field values, names, states and calculated/interactive behavior are not ordinary page text | Candidate distinct problem if form PDFs are in scope |
+| Optional content / layers | No explicit problem | Visibility can depend on optional-content configuration; the same PDF may present different visible page compositions | Candidate cross-cutting source/rendering problem |
+| Rendering and compositing semantics | Partially covered by PD-13/17/18/20 | Z-order, transparency, blend modes, clipping paths, masks, overprint and occlusion can change what a reader sees | Candidate explicit rendering-evidence scope; important to distinguish content objects from visible composite result |
+| OCR and image-only text | PD-14 identifies image content but OCR is not explicitly owned | Scanned pages and image-contained text have no ordinary text extraction evidence; OCR introduces a separate uncertain observation source | Explicit scope decision required: out of scope, separate problem, or optional evidence layer |
+| Reused graphical resources | Partially covered by PD-13/14/17 | Form XObjects, tiling patterns, shadings, reusable resources and transformed instances can make page objects differ from visible placements | Add to graphics/image investigations if corpus or product scope requires |
+| Document metadata and attachments | No explicit problem | Metadata, embedded files, document-level properties and attachments are captured but not addressed by the 22 page reconstruction definitions | Decide whether document-level evidence is part of the intended canonical source representation |
+| Signatures, permissions and encryption | No explicit problem | Digital signatures, certification, encryption and permission restrictions affect source integrity, access and interpretation | Candidate source-integrity / document-envelope problem if in scope |
+| Malformed, repaired and incremental PDFs | Mentioned in PD-01 limitations, not owned globally | Parser repair, incremental updates and malformed object graphs can affect every observation and reproducibility | Cross-cutting source validity and capture qualification concern |
+| Color and visual encoding semantics | Partially covered by PD-17/18 | Color, line style, dash patterns, opacity and visual conventions may encode distinctions (e.g. categories, state, direction) | Add to drawing/rendering evidence inventory; semantic meaning remains context-dependent |
+| Repeated page furniture and templates | Partially covered by PD-18/19 | Headers, footers, page numbers, running titles and repeated layout regions require distinguishing repeated furniture from body content | Ensure PD-18 explicitly includes detection and classification, not just geometry |
+| Cross-reference resolution | Partially covered by PD-16/19 | References to figures, tables, equations, sections, pages, citations and external resources require target resolution, not just proximity | Candidate relationship-resolution scope |
+| Document-wide quality measurement | PD-20/21/22 and per-problem validation partially cover it | No explicit shared method for measuring reconstruction completeness, fidelity, ambiguity rates or provenance coverage across a corpus | Candidate cross-cutting validation/quality framework, after expected behavior is independently adjudicated |
+
+### 8.1 Corpus signals worth following up
+
+The independent source descriptions already point to several of these concerns:
+
+- `chem_p12.pdf` includes a two-column assessment, a continuation from the preceding page, a figure with labeled stages and caption relationships, and a self-check quiz address.
+- `a2_p09.pdf` includes a table of graphical circuit symbols whose exact appearance requires the original PDF.
+- `t_periodic.pdf` contains intentional empty positions and detached lanthanide/actinide rows; its spatial organization is meaningful.
+- `t_quantities.pdf` includes shared unit cells and a note explaining vector notation.
+- The corpus descriptions identify footers and blank note-taking areas in several pages.
+- The capture inventory includes document metadata, TOC, embedded files, links, annotations, fonts, drawings and image observations, but the 22 problem definitions do not all explicitly assign responsibility for these observation families.
+
+These are leads, not proof that every candidate requires a new problem. The original PDFs and their captured observations must be examined to determine whether the concern is present, whether PyMuPDF exposes useful evidence, and whether an existing PD already owns it.
+
+### 8.2 Recommended completeness-review method
+
+Before changing the 22-problem register:
+
+1. Inventory every observation family already captured by `export_pymupdf_observations.py`.
+2. Map each field and source object to one or more existing PD definitions.
+3. Identify captured evidence with no clear problem owner.
+4. Identify problem statements whose scope implies evidence not currently captured.
+5. Inspect each original PDF for source features absent from the current inventory.
+6. Check relevant PyMuPDF and PDF capabilities, distinguishing what is exposed directly from what requires lower-level PDF access or rendering.
+7. Classify each candidate as: already covered, clarify existing scope, add a dependency, separate problem, explicitly out of scope, or not evidenced by this corpus.
+8. Present the proposed register changes for review before editing the authoritative 22-problem register.
+
+**Recommendation:** Do not add problem definitions merely because a PDF standard contains a feature. Add or extend a problem when it is necessary for the stated source-to-document objective, evidenced by the corpus or explicit product scope, and has distinct reconstruction/validation responsibilities.
+
+---
+
+## 9. Current conclusion
 
 PD-01 cannot safely equate “character extracted by PyMuPDF” with “visible character in the PDF,” nor can it equate Unicode value, PDF character code, CID, glyph ID, glyph outline and semantic role.
 
@@ -454,8 +512,10 @@ The defensible initial direction is a **source-preserving character and glyph ev
 
 ---
 
-## 9. Change and refinement history
+## 10. Change and refinement history
 
 | Date | Change | Reason / preserved context |
 |---|---|---|
 | 2026-12-05 | Initial PD-01 solution record created. Captured the initial character/glyph identity design, prior observations, correlation risks, diagnostic extraction leads, validation candidates, and unresolved questions. Added radical, vector-arrow, fraction, circuit-symbol and other non-character boundary examples. | Preserve the investigation context before refinement. Explicitly distinguish character extraction from the broader source-to-document reconstruction problem. |
+
+| 2026-12-05 | Added an initial cross-register completeness inventory covering tagged structure, accessibility, document hierarchy, links, annotations, forms, layers/rendering, OCR, document metadata, source integrity, cross-references and corpus-level quality. | Respond to the request to identify what else may be missing without silently changing the authoritative 22-problem register. Candidates require evidence review and user adjudication. |
