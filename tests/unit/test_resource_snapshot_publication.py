@@ -148,7 +148,11 @@ async def _seed_pipeline_evidence(
         for stage in ("segment", "detect", "resolve", "verify")
     )
 
-    identity_id, version_id = uuid4(), uuid4()
+    # The historical graph-node schema retains both the version-id FK and the
+    # run-unit identity FK on GraphNodeRow.unit_id. Use one stable ID for the
+    # synthetic evidence so SQLite and PostgreSQL enforce the same fixture
+    # relationship without changing production schema semantics.
+    identity_id = version_id = uuid4()
     session.add(
         LearningUnitIdentityRow(id=identity_id, document_id=document_id)
     )

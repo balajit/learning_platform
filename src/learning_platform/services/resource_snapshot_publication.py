@@ -348,7 +348,25 @@ class ResourceSnapshotPublicationService:
         if run.status == "queued":
             run = await self._runs.transition_run(processing_run_id, "running")
         if run.status == "running":
-            run = await self._runs.transition_run(processing_run_id, "completed")
+            try:
+                run = await self._runs.transition_run(processing_run_id, "completed")
+            except ValueError as exc:
+                # Another publisher may have won the document lock after this
+                # session loaded the running row. Re-read the durable state;
+                # a published/superseded outcome is an idempotent race result,
+                # not an invalid lifecycle transition for this caller.
+                refreshed = await self._runs.find_run(processing_run_id)
+                if refreshed is None or refreshed.status not in {"published", "superseded"}:
+                    raise exc
+                run = refreshed
+                if run.status == "superseded":
+                    return False
+                existing = await self._resources.find_revision_for_run(
+                    resource_id, processing_run_id
+                )
+                if existing is None or existing.canonical_source_snapshot_id != snapshot_id:
+                    raise ValueError("Published Resource run has no matching ResourceRevision")
+                return True
         elif run.status != "completed":
             raise ValueError(f"Cannot publish Resource run in state {run.status}")
 
