@@ -102,3 +102,13 @@ Validation must cover fractions, radicals, superscripts/subscripts, summations/i
 1. Which mathematical structures does the selected framework actually emit, and in what representation?
 2. Which missing structures are required by the initial canonical document consumers?
 3. Can the required gaps be addressed with a small set of evidence-backed rules, or do they require a separate capability decision?
+
+## 7. PyMuPDF references
+
+- [TextPage and extraction hierarchy](https://pymupdf.readthedocs.io/en/latest/textpage.html)
+- [Text extraction details](https://pymupdf.readthedocs.io/en/latest/app1.html)
+- [Page text, drawing and image APIs](https://pymupdf.readthedocs.io/en/latest/page.html)
+- [Low-level text trace](https://pymupdf.readthedocs.io/en/latest/functions.html)
+- [Text extraction flags](https://pymupdf.readthedocs.io/en/latest/vars.html)
+
+The repository declares `pymupdf>=1.28.0`, not an exact version. Confirm the resolved runtime version and its API behavior before implementation; these references describe the documented framework surface and are not a substitute for that check.
