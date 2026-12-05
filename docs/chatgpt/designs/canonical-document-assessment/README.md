@@ -1,7 +1,7 @@
 # Canonical Document Architecture — Source-Traced Assessment
 
 **Status:** Source assessment and target-architecture recommendation v1.0  
-**Target branch:** intg/main_with_content_model  
+**Source inspection branch:** intg/main_with_content_model  
 **Authorization:** Documentation and architecture assessment only. No production implementation, migration, test change, or runtime behavior change is authorized by this deliverable.
 
 ## Purpose
@@ -17,7 +17,7 @@ The governing approach is **existing types first**:
 
 The target architecture formalizes and strengthens the existing production CanonicalDocument model. It does not introduce a second canonical document tree. Learning intelligence and knowledge management are explicitly deferred; the old DocumentLoop stage chain and its resume/checkpoint model are not part of this design.
 
-The formal Canonical Document Contract v1 has now been produced at [canonical-document-contract-v1.md](../canonical-document-contract-v1.md). It formalizes the existing evidence-to-layout-to-canonical boundary, document-root and hierarchy semantics, typed content, relationship classes, source-evidence and transformation provenance, serialization, and certification invariants. It is a proposed design contract awaiting adversarial review; it does not authorize implementation.
+The formal Canonical Document Contract v1 has now been produced at [canonical-document-contract-v1.md](../canonical-document-contract-v1.md). It formalizes the existing evidence-to-layout-to-canonical boundary, document-root and hierarchy semantics, typed content, relationship classes, source-evidence and transformation provenance, serialization, and certification invariants. It is the proposed v1 design baseline after adversarial review; unresolved capability-specific gates are recorded in §16 and §20. It does not authorize implementation.
 
 ## Read this assessment in order
 
@@ -118,4 +118,4 @@ See Parts 06–07 for the focused canonical/Book target, consumer contracts and 
 
 ## Formal Canonical Document Contract v1
 
-The proposed formal contract is recorded in [canonical-document-contract-v1.md](../canonical-document-contract-v1.md). It establishes CanonicalDocument as the logical root/container over an ordered forest of content nodes (rather than adding a synthetic DocumentNode), and specifies identity, hierarchy, typed content, relationships, provenance, dispositions, certification, snapshots, Book consumption and API projection. The contract identifies concrete gaps in nested list/table content, inline references, node identity, spatial coordinates, and validation. It is design-only and awaits adversarial review; no production implementation is authorized.
+The proposed formal contract is recorded in [canonical-document-contract-v1.md](../canonical-document-contract-v1.md). It establishes CanonicalDocument as the logical root/container over an ordered forest of content nodes (rather than adding a synthetic DocumentNode), and specifies identity, hierarchy, typed content, relationships, provenance, dispositions, certification, snapshots, Book consumption and API projection. The contract identifies concrete gaps in nested list/table content, inline references, node identity, spatial coordinates, and validation. The adversarial review is complete at the design-baseline level; capability-specific gates remain explicit in §16 and §20. No production implementation is authorized.
