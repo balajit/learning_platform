@@ -49,7 +49,7 @@ For each character/run, collect:
 - horizontal adjacency/gap to candidate base text;
 - overlap and alignment relative to the base's advance interval;
 - source order and span boundaries;
-- SD-05 candidate-region membership and configured notation-family evidence.
+- established source boundaries and framework grouping evidence; SD-06 must not depend on SD-05 candidate-region classification.
 
 Classify a run as:
 
