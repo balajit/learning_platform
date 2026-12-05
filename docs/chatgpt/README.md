@@ -11,6 +11,8 @@ implementation/ requirements and coding-agent handoffs
 
 - `ideas/mastery-learning-techniques.md` — additional learning techniques, candidate master-it interactions, mastery evidence, and implementation priorities.
 - `ideas/mastery-learning-tools-frameworks.md` — tools/framework mapping, architecture recommendations, and phased adoption priorities for mastery learning.
+- `designs/canonical-document-contract-v1.md` — proposed canonical document contract covering document roots, hierarchy, typed content, relationships, evidence/provenance, source disposition, certification, snapshots, and consumer/API boundaries; design review is required before implementation.
+- `designs/canonical-document-assessment/README.md` — source-traced assessment index for the current PDF extraction, canonical document, Book consumer, persistence, publication, and downstream contracts.
 - `reviews/content-model-gap-analysis-20261201.md` — implementation review of LP content models, APIs, ownership boundaries, and gaps.
 - `designs/content-model-requirements.md` — content model functional/non-functional requirements and acceptance criteria.
 - `architecture/content-model-technical-architecture.md` — target components, logical database schema, API contracts, interfaces, validation, migration approach, and authoritative one-way LP/backend dependency boundary.
