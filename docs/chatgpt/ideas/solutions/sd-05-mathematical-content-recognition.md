@@ -1,0 +1,402 @@
+# SD-05 — Mathematical Content Recognition
+
+> **Working Solution Design — independent design revision 2026-12-05**
+>
+> Defines a bounded, evidence-driven recognizer for mathematical and scientific notation in extracted document content, including mathematical, physics and chemical equations. The design uses one compositional grammar whose productions can combine notation from multiple mathematical domains. Recognition reconstructs supported notation structure; it does not infer mathematical meaning or correctness.
+
+## Design status
+
+| Field | Value |
+|---|---|
+| Parent Problem Definition | PD-05 — Mathematical and Scientific Content Recognition |
+| Group | Mathematical and Scientific Notation Reconstruction (PD-05–PD-09) |
+| Status | Proposed; grammar and algorithm defined at design level; parser choice and validation remain open |
+| Implementation | No production changes authorized |
+
+## 1. Problem and design objective
+
+PyMuPDF provides text, character, geometry, drawing and image observations. Those observations do not, by themselves, identify mathematical content or establish the structure of an expression.
+
+The reader must identify mathematical/scientific notation regions—including expressions, quantities, physics equations, chemical formulae and chemical reactions—and reconstruct only the notation relationships supported by source evidence. It must not turn visual resemblance, proximity, natural-language context or a plausible mathematical interpretation into an asserted structure.
+
+The proposed solution is a **bounded compositional notation recognizer**:
+
+- One shared expression grammar represents the common structure of mathematical notation.
+- Notation families contribute productions to that grammar; they are not independent recognizers or sequential processing tiers.
+- Productions from different families may compose recursively in the same expression.
+- Lexical identity, syntactic structure and mathematical interpretation remain separate.
+- Competing parses and unresolved observations are preserved when the available evidence does not establish one structure.
+
+Recognition means that an observed sequence is compatible with supported notation productions and source structure. It does not mean that the expression is mathematically valid, meaningful, dimensionally consistent or correct.
+
+## 2. Evidence boundary and ownership
+
+### 2.1 Inputs
+
+The recognizer consumes source-preserving observations, not flattened page text:
+
+- Character and span observations, including original Unicode, source references, extraction order, font context and coordinate frame.
+- Text grouping, direction and reading-sequence observations.
+- Explicit operator and delimiter tokens, retaining lexical alternatives where identity is uncertain.
+- Neutral positional-attachment observations, when available.
+- Neutral geometry observations from SD-07 Phase 1 (measured primitives and spatial relations only; no mathematical-role labels).
+- Framework-supplied structural markers, with their provenance and limitations retained.
+
+Rawdict is the primary source for extracted character sequences. Dict/span observations provide grouping and typography context. Text trace is a targeted diagnostic source for character/glyph discrepancies, paint order and visibility; it is not assumed to correspond one-to-one with rawdict characters. Drawings and images remain separate graphical observations and are never fabricated into text characters.
+
+### 2.2 Dependency direction
+
+The interfaces between solution designs must be acyclic:
+
+- **SD-06** may provide neutral positional facts such as a character being raised/lowered relative to a candidate base. SD-05 consumes those facts as possible syntactic attachments. SD-06 must not require SD-05 to decide that positional fact.
+- **SD-07** may provide geometry-derived primitive/relationship observations, such as a bar, enclosure, radical-like path or arrow-like path, without asserting a mathematical role. SD-05 consumes those observations as possible notation structure. SD-07's evidence-producing phase must not require an SD-05 mathematical classification.
+- SD-05 emits candidate mathematical/scientific notation regions and parse alternatives. Later expression-structure processing may consume those candidates, but its output is not fed back into the same SD-05 recognition pass.
+- SD-08 consumes ordered mixed prose/notation candidates. SD-09 consumes recognized notation candidates and layout evidence for display grouping.
+
+This separates evidence production from evidence composition and prevents circular dependencies. If an upstream structural observation is unavailable, SD-05 records the missing evidence; it does not recreate that subsystem's work.
+
+## 3. Recognition model
+
+Recognition has three distinct layers.
+
+### 3.1 Lexical identity
+
+Convert source observations into token candidates while retaining the source atoms and alternatives. A token candidate contains:
+
+- Token class and candidate spelling/identity.
+- One or more source character/graphic references.
+- Original source order and text.
+- Explicit versus inferred boundary status.
+- Relevant geometry and typography references.
+- Lexical alternatives and the evidence supporting each.
+
+Do not split arbitrary alphabetic strings into single-letter variables. For example, xy may be one identifier or a product of x and y; retain both only when the configured identifier rules and source evidence permit both. Do not treat Greek letters, italic text, digits or operator-like glyphs as conclusive mathematical evidence.
+
+Lexical vocabulary and identifier conventions are explicit, versioned inputs. A vocabulary match is evidence of a possible token identity, not proof that the token is being used mathematically.
+
+### 3.2 Syntactic structure
+
+Parse token candidates using a shared recursive grammar. The grammar describes notation relationships, not domain-specific mathematical meaning.
+
+A compact grammar outline is:
+
+\`\`\`text
+MathematicalContent
+    := Expression
+     | Relation
+     | RelationChain
+     | Quantity
+     | Definition
+     | Constraint
+     | System
+     | StructuredNotation
+
+Expression
+    := Primary
+     | UnaryExpression
+     | BinaryExpression
+     | NaryExpression
+     | FunctionApplication
+     | OperatorApplication
+     | GroupedExpression
+     | IndexedExpression
+     | DecoratedExpression
+
+Primary
+    := Identifier
+     | Number
+     | Symbol
+     | GroupedExpression
+     | ArrayExpression
+     | BoundedOperator
+\`\`\`
+
+The grammar is extended through productions for notation families in Section 4. Every production identifies its required token/structure pattern, operand positions, delimiters, permitted omissions, and evidence requirements. Productions must not rely on prose meaning or inferred physical concepts.
+
+### 3.3 Mathematical interpretation
+
+Semantic interpretation is not an SD-05 responsibility. The recognizer does not decide that an identifier represents mass, a vector is a velocity, a derivative is physically meaningful, a matrix is invertible, or an equation is true. It does not evaluate expressions or validate mathematical laws.
+
+A syntactically recognized ∇·F is a gradient/divergence-family notation pattern according to the configured grammar. It is not a conclusion about what F represents or whether the operation is valid in context.
+
+## 4. Compositional notation families
+
+The following are grammar extensions within one parser. They are not separate recognizers. Each family must define its productions and lexical requirements; expressions may nest and combine productions from any supported family.
+
+| Family | Representative productions and structural requirements |
+|---|---|
+| Arithmetic and algebra | Unary/binary/n-ary operations, explicit and constrained implicit multiplication, division, powers, relations, grouped expressions |
+| Physics-style notation patterns | Configured combinations of quantities, units, vectors, derivatives, physical-notation operators and relations; where the same token sequence is also generic algebra, retain that ambiguity instead of assigning a physical interpretation |
+| Trigonometric and functions | Function application, named function operators, function composition, function powers and argument grouping; preserve distinctions such as sin² x, sin(x²) and (sin x)² |
+| Calculus | Derivative operators and applications, partial derivatives, derivative ratios, integrals, bounded operators, integrands and differential terms |
+| Limits, sums, products and sequences | Operator identity, lower/upper bounds, index, body, separators and ellipsis; do not infer a sequence from an arbitrary list of values |
+| Vector and vector calculus | Vector decoration, gradient, divergence, curl, Laplacian, dot/cross products and nested operator applications |
+| Matrices, arrays and systems | Rows, columns, entries, delimiters, separators and system membership; each entry is recursively parsed by the shared grammar |
+| Quantities and units | Numeric expression plus unit expression; unit products, quotients and powers; recognition does not establish dimensional validity |
+| Chemical formulae and reactions | Case-sensitive configured element-symbol tokens, formula groups, atom-count subscripts, isotope/charge notation, stoichiometric coefficients, species separators, reaction/equilibrium arrows, phase markers and geometrically associated arrow conditions; recognition does not establish chemical validity |
+| Sets, logic and geometry notation | Membership, set construction, quantifiers, logical operators, implication, angle/segment/parallel/perpendicular and related explicitly configured notation |
+
+The list is extensible. Adding a family adds productions and tests; it must not introduce a parallel top-level classifier or prevent that family's notation from composing with existing productions.
+
+Chemical symbol tokenization uses a versioned, case-sensitive element-symbol vocabulary. Do not normalize case, split arbitrary strings to force element matches, or treat a vocabulary match as proof of a chemical formula. Where ordinary text and element-symbol tokenization are both supported by the source (for example, a capitalized word that is also an element symbol), retain the lexical alternatives; without discriminating structural evidence, the result remains `AMBIGUOUS` or `PATTERN_ONLY`. Physics-style notation is likewise a configured notation-family pattern, not a conclusion about physical meaning. An expression such as `F=ma` may be recognized as a mathematical relation, but its physical interpretation cannot be established from those symbols alone.
+
+### 4.1 Adjacency and implicit operations
+
+Adjacency is first recorded as an observation. It is not automatically multiplication or function application.
+
+For adjacent token candidates, retain:
+
+- Left and right token references.
+- Source order and intervening source atoms.
+- Explicit whitespace and delimiter boundaries.
+- Gap measured in the local writing-direction frame.
+- Baseline and vertical-displacement observations.
+- Any SD-06 positional attachment or SD-07 structural relationship.
+- Whether the adjacency is explicit in source notation or inferred by a grammar production.
+
+The grammar may propose constrained alternatives, for example:
+
+- Number followed by an identifier: implicit multiplication candidate.
+- Number followed by a recognized function application: multiplication candidate.
+- Function name followed by an argument: function-application candidate.
+- Identifier followed by a parenthesized expression: function application or multiplication by a grouped expression, where both are licensed.
+- Closing group followed by an identifier or group: implicit multiplication candidate.
+- Number followed by a recognized unit: quantity candidate.
+- Configured element-symbol sequences with supported subscript/charge/isotope structure: chemical-formula candidate.
+- Formula/species candidates separated by configured separators and joined by a recognized reaction/equilibrium arrow: chemical-reaction candidate.
+- Conditions or catalysts positioned above/below a reaction arrow: candidate reaction annotations, only when geometry establishes the attachment.
+- Base with an established raised/lowered attachment: decorated or indexed expression candidate.
+
+These are grammar alternatives, not unconditional rules. In particular:
+
+- 3 sin x may parse as multiplication of 3 by sin(x).
+- sin x may parse as function application under the configured function notation.
+- f(x) may be function application; a(x+1) may have more than one licensed parse.
+- xy must not be split merely because multiplication is mathematically plausible.
+- A number and unit may form a quantity, but the recognizer must retain the surrounding source structure rather than declaring every such occurrence mathematical.
+
+### 4.2 Precedence and convention profiles
+
+Precedence and associativity are explicit, versioned notation-convention inputs. They must not be hidden in implementation order.
+
+The profile must define the treatment of relations, addition/subtraction, explicit and implicit multiplication/division, unary operators, powers, function application and grouping. It must include documented convention cases such as:
+
+- -x²
+- sin² x
+- a/b/c
+- a/bc
+- a=b=c
+
+Where a convention profile does not settle a case, preserve alternative parses. Do not select a parse because it appears more mathematically plausible.
+
+## 5. Parsing algorithm
+
+Use a bounded generalized parsing approach capable of retaining multiple valid parses. An Earley-style or GLR-style parser is a candidate; select the implementation only after a small prototype compares correctness, ambiguity handling, implementation complexity and resource behavior. A Pratt parser may be useful inside productions whose tokenization and precedence are already settled, but it is not sufficient as the sole parser where lexical and syntactic alternatives must be retained.
+
+### 5.1 Input record
+
+Each parser input atom/token candidate must retain:
+
+- Stable source reference(s) and original content.
+- Candidate lexical identities.
+- Source order and structural boundaries.
+- Geometry/typography evidence references.
+- Explicit or inferred status.
+- Upstream observation producer and version.
+- Any unresolved or conflicting evidence.
+
+### 5.2 Processing
+
+1. **Establish bounded input regions.** Use existing source grouping and hard structural boundaries. Do not merge across page, column, block or other established boundaries merely to complete a parse.
+2. **Tokenize with alternatives.** Generate configured token candidates while retaining original atoms. Do not arbitrarily segment identifiers.
+3. **Seed grammar recognition.** Start from configured mathematical token/production patterns and explicit framework markers. A seed opens a parse attempt; it does not establish that the region is mathematical.
+4. **Expand productions.** Match productions over compatible token intervals. Check required operands, delimiters, attachment evidence and structural constraints.
+5. **Compose recursively.** Permit a production's operands to contain any other supported expression production, including productions from different notation families.
+6. **Retain competing parses.** Store distinct valid parse roots and their supporting evidence. Share common substructures in a packed parse forest rather than duplicating entire trees.
+7. **Apply source constraints.** Reject only parses that contradict hard source boundaries or required structural evidence. Soft geometric or typographic observations may support or weaken a candidate but must not silently override source content.
+8. **Adjudicate recognition status.** Classify the candidate according to the evidence states in Section 6. Do not collapse ambiguity to a single tree.
+9. **Map to source intervals.** Map each parse node and candidate region back to original source atoms, characters, spans and graphic references.
+10. **Emit complete accounting.** Emit recognized candidates, alternatives, unsupported portions and unassigned source atoms with reasons.
+
+### 5.3 Resource bounds
+
+The parser must have explicit limits for input atoms/tokens per region, nesting depth, lexical alternatives, parse alternatives per interval, production expansions and total work/time. Limits are configuration, not silent implementation cut-offs.
+
+If a limit is reached, emit an explicit state such as LIMIT_EXCEEDED or PARTIALLY_RECOGNIZED, include the affected interval and limit, and preserve the remaining source observations. Never silently truncate alternatives and report a complete recognition result.
+
+## 6. Evidence adjudication and outcomes
+
+Do not use an opaque confidence score or an arbitrary weighted sum to decide mathematical content. Preserve typed evidence facts, each with its producer, source references and version.
+
+Evidence categories include:
+
+- Explicit source/framework structure.
+- Lexical identity match.
+- Supported grammar production match.
+- Positional attachment evidence.
+- Geometry-derived structural evidence.
+- Source continuity and boundary evidence.
+- Contradictory evidence.
+- Missing, unsupported or unavailable evidence.
+
+Keep three questions separate:
+
+1. Does the token sequence match one or more supported grammar productions?
+2. Is each proposed relationship supported by the source observations and required structural evidence?
+3. Does the resulting evidence justify classifying this interval as a mathematical/scientific-notation candidate, and which configured notation family or families are evidenced?
+
+Use explicit outcomes:
+
+- EXPLICITLY_IDENTIFIED — source/framework explicitly identifies mathematical content and the marker's provenance is retained.
+- STRUCTURALLY_RECOGNIZED — one or more supported grammar parses are established by the required source evidence.
+- PATTERN_ONLY — a configured lexical/grammar pattern exists, but required structural evidence is insufficient.
+- PARTIALLY_RECOGNIZED — only part of the interval can be parsed or a resource bound prevented completion.
+- AMBIGUOUS — multiple supported parses or region boundaries remain.
+- UNSUPPORTED — the observed notation is outside the configured grammar.
+- INSUFFICIENT_EVIDENCE — observations do not justify a classification.
+
+A recognized family label (for example, algebraic expression, physics-style notation pattern, chemical formula or chemical reaction) reports which configured productions matched; it does not assert real-world meaning or validity. Failure to match the configured grammar is not evidence that content is prose. Do not emit a definitive non-mathematical classification solely because no production matched. Preserve unresolved content for downstream handling.
+
+## 7. Candidate-region boundaries and source preservation
+
+A mathematical/scientific candidate may occur inside prose, adjacent to prose, or across a structured expression containing multiple notation families. Region detection must therefore derive from parse intervals and source boundaries, not from a sentence-level semantic classifier.
+
+A region contains the complete source-supported notation unit, not merely the token that triggered recognition. Depending on the matched productions, membership may include identifiers, element symbols, numbers, coefficients, operators, relation/reaction arrows, delimiters, function names, scripts, fraction/radical/matrix components, vector accents, differential terms, units, phase markers, charges, isotope markers and attached reaction conditions. Text and graphical components are both eligible when an upstream evidence producer establishes their structural relationship. Equation numbers/labels remain separate linked layout elements unless source structure explicitly makes them part of the expression.
+
+Region boundaries are the smallest source interval or explicitly linked set of source components that contains all required components of the recognized production. Do not absorb neighboring prose, punctuation, captions, labels or annotations merely because they are nearby. A condition above a reaction arrow may be a linked component of the reaction region without being contiguous in reading order; preserve that relationship explicitly rather than widening the text interval to swallow unrelated content. When competing parses imply different region boundaries, retain both alternatives.
+
+For each complete or partial parse:
+
+1. Map its token interval to the original source atoms.
+2. Resolve atom references to characters, spans and any contributing structural observations.
+3. Determine the smallest source interval supported by the parse.
+4. Retain whitespace and punctuation as separate observations until explicit boundary/ownership rules assign them.
+5. Compare overlapping candidate intervals; retain alternatives where parses imply different boundaries.
+6. Emit ordered segments and nested parse structure without rewriting source text.
+
+**Accounting invariant:** every input source atom is either assigned to exactly one emitted source segment or explicitly listed as unassigned/unresolved. No atom may be silently dropped or duplicated. Nested parse nodes may reference the same source atoms through their parent-child structure; this is not duplicate segment ownership.
+
+## 8. Linear, multi-line and two-dimensional notation
+
+- Parse linear notation from ordered token candidates.
+- Parse each line independently unless an established structural observation connects lines.
+- Multi-line systems, derivations, chemical reactions with line-broken species/conditions, and aligned equations require explicit line/group relationships; SD-09 owns display grouping and alignment.
+- Fractions, radicals, matrices, integral limits, vector arrows and other two-dimensional constructs require neutral geometry observations from SD-07 Phase 1 (for example, measured bars, enclosures, arrow-like paths and above/below or containment relations). SD-05 may use those facts to support region recognition but must not assign graphical structure roles or reconstruct them from flattened text/proximity alone; SD-07 Phase 2 performs candidate-bound structural reconstruction.
+- If graphical structure is missing or ambiguous, preserve the affected expression as partial, ambiguous or insufficiently evidenced. If only SD-07 Phase 2 can establish a required mathematical relationship, SD-05 must not promote the candidate beyond the outcome justified by its own grammar and Phase 1 neutral geometry evidence; Phase 2 remains downstream and does not feed back into the same recognition pass.
+
+## 9. Mixed-domain composition example
+
+The grammar must support one expression containing notation from several families. For example:
+
+\[
+\vec F=-m\nabla U+q(\vec E+\vec v\times\vec B)
+\]
+
+A supported parse composes relation, vector-decorated identifiers, unary negation, implicit multiplication, gradient application, addition, grouping and cross product. SD-05 need not know what the symbols represent or whether the expression is physically valid.
+
+A chemical reaction such as \(2H_2(g)+O_2(g)\rightarrow 2H_2O(l)\) composes formula tokens, atom-count subscripts, stoichiometric coefficients, species separators, phase markers and a reaction relation. The configured chemical grammar establishes these notation roles; it does not infer reaction mechanisms, balance correctness or chemical meaning beyond the recognized symbols.
+
+Likewise:
+
+\[
+\vec r(t)=\begin{pmatrix}x(t)\\y(t)\\z(t)\end{pmatrix},
+\qquad
+\vec v(t)=\frac{d\vec r}{dt}
+\]
+
+composes function application, vector notation, relation, array structure and derivative notation. Matrix/array structure and vector decoration require their corresponding source evidence; the parser does not infer them from a flattened character sequence.
+
+## 10. Required invariants
+
+1. **Source preservation:** retain original text, character sequence and graphical observations; never rewrite source evidence.
+2. **Provenance:** every token, production, parse and outcome traces to source observations and producer/version.
+3. **Compositionality:** notation families compose recursively within one grammar, including mixed mathematical, physics and chemical notation.
+4. **Region completeness:** every recognized region includes all source-supported components required by its matched productions, while excluding unsupported neighboring content.
+5. **No semantic interpretation:** notation-family labels identify configured syntax patterns only; they do not establish physical meaning, chemical identity, reaction mechanism or scientific validity.
+6. **No semantic guessing:** do not use natural-language understanding or mathematical plausibility to establish syntax.
+7. **No forced ambiguity resolution:** retain all supported alternatives within configured bounds.
+8. **Boundary integrity:** do not parse across established hard source boundaries.
+9. **Evidence ownership:** consume upstream positional/geometry facts; do not recreate their responsibilities or create cyclic dependencies.
+10. **No implicit geometry inference:** proximity alone never establishes a fraction, radical, vector or other graphical relationship.
+11. **Bounded execution:** every configured resource limit has an explicit, observable outcome.
+12. **Determinism:** identical source observations, grammar/profile versions and configuration produce identical outputs.
+13. **Completeness accounting:** every source atom is represented as assigned, unresolved or unassigned with a reason.
+14. **Recognition is not validation:** syntactic recognition does not establish mathematical correctness, meaning or dimensional consistency.
+
+## 11. Validation
+
+Validation must test grammar behavior, evidence requirements, ambiguity retention, source accounting and bounded execution—not merely whether familiar equations are recognized. Include chemical formula/reaction positives, ordinary-word and capitalization negatives, and physics-style patterns that are indistinguishable from generic algebra.
+
+### 11.1 Compositional coverage
+
+The suite must include expressions that combine multiple families, including:
+
+- \(v^2=u^2+2as\)
+- \(F=mg\sin\theta\)
+- \(s=ut+\frac12at^2\)
+- \(\int_0^t a(\tau)\,d\tau\)
+- \(\vec F=q(\vec E+\vec v\times\vec B)\)
+- \(\nabla\times(\nabla\times\vec A)\)
+- Chemical formula and reaction cases: `H2O`, `NaCl`, `NH4+`, isotope notation, `2H2 + O2 -> 2H2O`, phase markers and reaction-arrow conditions.
+- Ambiguity cases: capitalized ordinary words that match element symbols (for example `In` or `As`), malformed formula tokenization, and `F=ma` where physics meaning is not explicit in source evidence.
+- \(\frac{d}{dt}(m\vec v)\)
+- \(A\vec x=\vec b\)
+- \(\det(A-\lambda I)=0\)
+- \(\int_0^1\sin(x^2)\,dx\)
+- \(\sum_{i=1}^{n}i^2\)
+- \(\vec r(t)=\begin{pmatrix}x(t)\\y(t)\\z(t)\end{pmatrix}\)
+- \(\nabla\cdot(\rho\vec v)=0\)
+
+### 11.2 Adversarial and negative cases
+
+Include:
+
+- Ordinary prose containing italic letters, Greek characters, digits and operator-like punctuation.
+- Identifiers that could be split into products, such as xy, without sufficient evidence to choose.
+- Function application versus multiplication ambiguity, including f(x) and a(x+1).
+- Precedence/associativity convention cases from Section 4.2.
+- Quantities and units embedded in prose.
+- Missing operands, unmatched delimiters, unknown operators and unsupported notation.
+- Superscript/subscript candidates with unresolved base or role.
+- Graphical marks with absent, conflicting or ambiguous structural evidence.
+- Inline expressions with punctuation/whitespace boundary alternatives.
+- Multi-line expressions whose relationship is not established.
+- Resource-limit exhaustion at each configured bound.
+- Identical input under repeated execution to verify deterministic output.
+
+### 11.3 Assertions and measures
+
+- Expected parse alternatives and required unresolved states are asserted, not just rendered strings.
+- Every parse node and candidate interval has source provenance.
+- Source-atom accounting has no loss or duplicate segment ownership.
+- No parse crosses a hard structural boundary.
+- No graphical relationship is asserted without the required upstream evidence.
+- Unsupported grammar input is not silently classified as prose.
+- Report recognition coverage, ambiguity rate, unsupported rate, partial rate and false-positive/false-negative examples separately. Aggregate accuracy alone is insufficient.
+- Grammar, vocabulary, convention profile, parser implementation and source-observation versions are recorded with each result.
+
+## 12. Output contract
+
+Each emitted candidate includes:
+
+- Ordered source interval and original source atom references.
+- Candidate lexical identities and alternatives.
+- Zero or more parse roots, including packed alternatives where applicable.
+- Recognition outcome and typed supporting/contradicting/missing evidence.
+- References to positional and geometry-derived observations.
+- Explicit unresolved/unassigned atoms and reasons.
+- Grammar, vocabulary, convention-profile, parser and observation versions.
+- Resource-limit state, if applicable.
+
+The output is a recognition/evidence structure, not a normalized mathematical expression string and not a semantic expression model.
+
+## 13. Open design decisions
+
+1. **Parser implementation:** prototype and compare Earley-style and GLR-style generalized parsing; select based on ambiguity preservation, determinism, bounded resource behavior and implementation cost.
+2. **Identifier conventions:** define configurable lexical rules without arbitrary alphabetic splitting.
+3. **Precedence profiles:** define and version explicit precedence/associativity conventions, including the adversarial cases listed above.
+4. **Grammar coverage:** establish an initial supported production set and add notation families incrementally without changing the compositional architecture.
+5. **Alternative limits:** determine practical bounds through prototype measurements; reaching a bound must remain explicit.
+6. **Upstream evidence contracts:** define the minimal stable neutral attachment and geometry-observation records required from SD-06/SD-07. Their absence must not create a circular dependency or trigger duplicate reconstruction in SD-05.
+
+No parser library, numeric threshold, grammar coverage level or production behavior is selected by this design alone. Those require prototype evidence and explicit implementation planning.

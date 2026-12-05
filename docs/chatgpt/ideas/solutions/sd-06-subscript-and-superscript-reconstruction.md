@@ -1,0 +1,140 @@
+# SD-06 — Subscript and Superscript Reconstruction
+
+> **Working Solution Design — revised 2026-12-05**
+>
+> Defines how the reader reconstructs script-position relationships from PyMuPDF's typographic and geometric observations. Position is evidence of placement; it does not by itself establish mathematical meaning.
+
+## Design status
+
+| Field | Value |
+|---|---|
+| Parent Problem Definition | PD-06 — Subscript and Superscript Reconstruction |
+| Group | Mathematical and Scientific Notation Reconstruction (PD-05–PD-09) |
+| Status | Proposed; algorithm specified, thresholds and corpus validation remain |
+| Implementation | No production changes authorized |
+
+## 1. PyMuPDF evidence and limits
+
+Use the framework's existing script relationships first. Where they are absent:
+
+- `get_text("dict")` exposes line direction and span font, size, flags, ascender/descender, origin and bbox.
+- `get_text("rawdict")` exposes each character's text, origin and bbox within its original span/line.
+- TextPage span flags include MuPDF's superscript indication. Preserve it as a native typographic signal.
+- `get_texttrace()` exposes per-character Unicode, glyph ID, origin/bbox, font/size/direction and sequence. Its font `flags` do **not** contain the TextPage superscript bit.
+- PyMuPDF does not expose an equivalent general native subscript classification.
+
+A native superscript flag is not an exponent label. Footnote markers, ordinal suffixes and raised annotations can be typographically superscript without being mathematical exponents.
+
+## 2. Reconstruction algorithm
+
+### 2.1 Establish local text geometry
+
+For each candidate line:
+
+1. Read its `dir` unit vector. Define baseline axis (u) along the writing direction and normal axis (v) perpendicular to it.
+2. Project each character origin and bbox onto (u) and (v). This makes the algorithm independent of horizontal/rotated text.
+3. Partition characters by original line/span context, then identify local baseline groups. Use character origins and the dominant baseline of ordinary-sized neighboring characters; do not use bbox bottoms as a universal baseline proxy.
+4. Estimate local normal displacement and character height from the dominant baseline group. Normalize displacement and size by local median character height and font size.
+5. Keep original coordinates unchanged; projected values are derived features only.
+
+For mixed baselines within one TextPage line, split into local baseline clusters before classifying scripts. Text trace may help where TextPage grouping is inconsistent, but it must be correlated to rawdict and not assumed to share its order/cardinality.
+
+### 2.2 Identify script-position candidates
+
+For each character/run, collect:
+
+- native TextPage superscript flag for its source span;
+- signed displacement from the local baseline;
+- character/span height and font-size ratio to neighboring baseline text;
+- horizontal adjacency/gap to candidate base text;
+- overlap and alignment relative to the base's advance interval;
+- source order and span boundaries;
+- established source boundaries and framework grouping evidence; SD-06 must not depend on SD-05 candidate-region classification.
+
+Classify a run as:
+
+- `native_superscript_typography` when the TextPage span flag is set;
+- `raised_candidate` when geometry shows a consistent upward displacement and relative size reduction;
+- `lowered_candidate` when geometry shows a consistent downward displacement and relative size reduction;
+- `baseline` when displacement is consistent with local baseline text;
+- `unresolved_position` when geometry or neighboring evidence conflicts.
+
+Do not encode universal point or percentage thresholds. Calibrate normalized displacement/size thresholds against representative true scripts and negative cases, then retain the measured values and detector version.
+
+### 2.3 Attach candidate script to a base
+
+For each raised/lowered run:
+
+1. Search within the same logical text line/local baseline cluster and established source boundaries for plausible base atoms immediately preceding the run in writing order. This pass is candidate-agnostic and must not depend on SD-05 mathematical/scientific classification.
+2. Compare candidates using projected horizontal gap, vertical overlap/attachment, distance, source order and shared SD-05 region/structure references.
+3. Attach only when a versioned deterministic rule profile leaves one supported base candidate; if multiple candidates satisfy the rules, retain the alternatives without selecting one.
+4. Permit attachment to a multi-character base group when the run is positioned relative to the group rather than one character.
+5. Do not attach across intervening prose, a strong token boundary, or a different unrelated region.
+6. If two bases are comparably plausible, retain an unattached script candidate with alternatives.
+
+The output relationship records `base_ref`, `script_ref`, `position=superscript|subscript`, measured geometry, supporting evidence references, rule-profile version and whether the typographic position was native or geometrically derived. Do not emit an opaque aggregate confidence score.
+
+### 2.4 Distinguish position from role
+
+SD-06 does not assign semantic or notation-family roles. It emits only native typographic flags, measured raised/lowered position, and supported base-attachment relations. SD-05 may bind those neutral relations to configured productions:
+
+- A raised attachment may participate in an exponent production.
+- A lowered attachment may participate in an index or chemical atom-count production.
+- A raised attachment may participate in a configured ionic-charge or isotope production.
+- Footnote markers, ordinal suffixes and tensor indices remain distinct alternatives unless a configured production and source evidence establish the role.
+
+A native superscript flag or raised geometry alone never establishes exponent, charge or isotope semantics.
+
+SD-05 consumes the neutral position/attachment evidence when parsing configured notation families; SD-07 consumes it when constructing expression structure. SD-06 does not decide whether the enclosing region is mathematical, physical or chemical.
+
+## 3. Difficult cases
+
+- **Span split:** compare adjacent spans only after confirming common line direction and compatible geometry; style changes do not imply a new expression.
+- **Multi-character script:** group adjacent characters with compatible baseline displacement and compact spacing before base attachment.
+- **Nested scripts:** allow a script candidate to become a base for another script only when geometry supports nesting; otherwise preserve a flat set of unresolved relations.
+- **Footnote and citation markers:** use framework annotation/reference context where available; never turn every raised marker into an exponent.
+- **Rotated/vertical writing:** use local direction basis; if direction cannot be trusted, abstain.
+- **Image/vector script:** no character relation can be asserted from geometry alone; retain graphical evidence and route to PD-07.
+- **No reliable baseline:** emit measured geometry and unresolved position, not a guessed script.
+
+## 4. Output and invariants
+
+Preserve source text, character/span references, original geometry and native flags. Add derived position and attachment relations separately. Never reorder or rewrite the raw sequence. The output must distinguish:
+
+1. observed native superscript flag;
+2. measured raised/lowered displacement;
+3. inferred attachment to a base;
+4. semantic or notation-family role assigned by a supported SD-05 production.
+
+These are four different claims and may have different evidence states. SD-06 emits positional and attachment evidence only; SD-05 assigns a notation-family role when a configured production matches.
+
+## 5. Validation
+
+| Test | Required result |
+|---|---|
+| Native superscript span | Native flag preserved; no automatic exponent claim |
+| Geometric subscript with no native flag | Lowered candidate detected when calibrated evidence supports it |
+| Raised exponent | Position and base attachment established; exponent role only in math context |
+| Footnote marker | Raised typography retained without exponent conversion |
+| Ordinal suffix | Not automatically treated as exponent |
+| Chemical formula | Element-symbol token plus lowered atom-count subscript is attached as positional evidence; SD-05 assigns the atom-count role only when the chemical formula production matches |
+| Ionic/isotopic notation | Raised charge or isotope-position candidates retained with alternatives; SD-05 assigns a configured charge/isotope role only when the corresponding production matches |
+| Mixed fonts/sizes | Local baseline method remains stable or abstains |
+| Rotated text | Direction-normalized geometry gives equivalent result |
+| Ambiguous base | No forced attachment |
+
+Use labelled positive and negative examples; report precision/recall by class and false attachment rate. Thresholds must be calibrated on training examples and evaluated on held-out examples.
+
+## 6. Dependencies and ownership
+
+PD-00 owns coordinate transformations; PD-01 owns character identity; PD-03/04 own grouping and geometry; PD-05 supplies mathematical/scientific candidate-region and notation-family context and consumes neutral script relations; PD-07 consumes script relations for expression construction; PD-20/21 own ambiguity and provenance.
+
+SD-06 owns typographic script-position detection and base attachment. It does not infer the full expression tree.
+
+## 7. PyMuPDF references
+
+- [TextPage span and line fields](https://pymupdf.readthedocs.io/en/latest/textpage.html)
+- [RAWDICT character geometry](https://pymupdf.readthedocs.io/en/latest/app1.html)
+- [Text trace fields and explicit absence of superscript flag](https://pymupdf.readthedocs.io/en/latest/functions.html)
+
+Repository dependency is `pymupdf>=1.28.0`; confirm the resolved version and behavior before implementation.
