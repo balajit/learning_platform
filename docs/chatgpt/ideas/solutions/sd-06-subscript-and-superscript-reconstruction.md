@@ -49,7 +49,7 @@ For each character/run, collect:
 - horizontal adjacency/gap to candidate base text;
 - overlap and alignment relative to the base's advance interval;
 - source order and span boundaries;
-- surrounding token context and framework-provided mathematical structure.
+- SD-05 candidate-region membership and configured notation-family evidence.
 
 Classify a run as:
 
@@ -66,13 +66,13 @@ Do not encode universal point or percentage thresholds. Calibrate normalized dis
 For each raised/lowered run:
 
 1. Search within the same logical text line and local expression region for plausible base atoms immediately preceding the run in writing order.
-2. Rank candidates using projected horizontal gap, vertical overlap/attachment, distance, source order and shared framework expression context.
-3. Prefer the nearest compatible base atom/group only if its score is separated from alternatives by a validated margin.
+2. Compare candidates using projected horizontal gap, vertical overlap/attachment, distance, source order and shared SD-05 region/structure references.
+3. Attach only when a versioned deterministic rule profile leaves one supported base candidate; if multiple candidates satisfy the rules, retain the alternatives without selecting one.
 4. Permit attachment to a multi-character base group when the run is positioned relative to the group rather than one character.
 5. Do not attach across intervening prose, a strong token boundary, or a different unrelated region.
 6. If two bases are comparably plausible, retain an unattached script candidate with alternatives.
 
-The output relationship records `base_ref`, `script_ref`, `position=superscript|subscript`, evidence, confidence and whether the typographic position was native or geometrically derived.
+The output relationship records `base_ref`, `script_ref`, `position=superscript|subscript`, measured geometry, supporting evidence references, rule-profile version and whether the typographic position was native or geometrically derived. Do not emit an opaque aggregate confidence score.
 
 ### 2.4 Distinguish position from role
 
@@ -80,10 +80,10 @@ Only assign a mathematical role when the surrounding expression structure suppor
 
 - `exponent` requires a raised candidate attached to a mathematical base/expression.
 - `index` requires a lowered candidate attached to a mathematical base/expression.
-- Chemical stoichiometric indices, tensor indices, footnote markers and ordinal suffixes may have different semantic roles.
+- Chemical atom-count subscripts, ionic charges, isotope markers, tensor indices, footnote markers and ordinal suffixes may have different notation roles. Assign a chemical role only when the configured SD-05 chemical grammar binds the positional relation; SD-06 itself reports position and attachment only.
 - A native superscript flag or raised geometry alone yields typographic position, not exponent semantics.
 
-PD-07 consumes the position relationship when constructing expression structure. PD-05/08 context may help decide whether the region is mathematical.
+SD-05 consumes the neutral position/attachment evidence when parsing configured notation families; SD-07 consumes it when constructing expression structure. SD-06 does not decide whether the enclosing region is mathematical, physical or chemical.
 
 ## 3. Difficult cases
 
@@ -102,7 +102,7 @@ Preserve source text, character/span references, original geometry and native fl
 1. observed native superscript flag;
 2. measured raised/lowered displacement;
 3. inferred attachment to a base;
-4. semantic exponent/index role.
+4. semantic or notation-family role assigned by a supported SD-05 production.
 
 These are four different claims and may have different confidence.
 
@@ -115,7 +115,8 @@ These are four different claims and may have different confidence.
 | Raised exponent | Position and base attachment established; exponent role only in math context |
 | Footnote marker | Raised typography retained without exponent conversion |
 | Ordinal suffix | Not automatically treated as exponent |
-| Chemical formula | Lowered index relation preserved; role distinguished from generic index where context supports it |
+| Chemical formula | Element-symbol token plus lowered atom-count subscript is attached as positional evidence; SD-05 assigns the atom-count role only when the chemical formula production matches |
+| Ionic/isotopic notation | Raised charge or isotope-position candidates retained with alternatives; SD-05 assigns a configured charge/isotope role only when the corresponding production matches |
 | Mixed fonts/sizes | Local baseline method remains stable or abstains |
 | Rotated text | Direction-normalized geometry gives equivalent result |
 | Ambiguous base | No forced attachment |
@@ -124,7 +125,7 @@ Use labelled positive and negative examples; report precision/recall by class an
 
 ## 6. Dependencies and ownership
 
-PD-00 owns coordinate transformations; PD-01 owns character identity; PD-03/04 own grouping and geometry; PD-05 supplies math-region context; PD-07 consumes script relations for expression construction; PD-20/21 own ambiguity and provenance.
+PD-00 owns coordinate transformations; PD-01 owns character identity; PD-03/04 own grouping and geometry; PD-05 supplies mathematical/scientific candidate-region and notation-family context and consumes neutral script relations; PD-07 consumes script relations for expression construction; PD-20/21 own ambiguity and provenance.
 
 SD-06 owns typographic script-position detection and base attachment. It does not infer the full expression tree.
 
