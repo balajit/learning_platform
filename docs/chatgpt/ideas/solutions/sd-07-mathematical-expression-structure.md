@@ -34,7 +34,11 @@ All text and drawing components remain separate source observations. Geometry co
 
 ### 2.1 Build a local expression graph
 
-Create a temporary graph for each SD-05 math candidate:
+Create a temporary evidence graph in two phases:
+
+**Phase 1 — candidate-agnostic geometry evidence:** build local graphs over bounded source regions established by page/line/grouping evidence, without requiring SD-05 classification. Record source nodes and neutral measured relations only. This phase may emit geometry facts such as a horizontal stroke with text clusters above and below, an arrow-like path with nearby text, a paired enclosure, or repeated row/column alignment. It must not label these as fractions, radicals, vectors, matrices or chemical structures. SD-05 may consume these neutral facts when deciding whether a notation region is supported.
+
+**Phase 2 — candidate-bound structure reconstruction:** after SD-05 emits candidate regions, project the neutral graph onto each candidate and apply the structure detectors below. This phase may assign configured mathematical structure labels, but its results are not fed back into the same SD-05 recognition pass. The phases are ordered and acyclic:
 
 - **Nodes:** text atoms/runs, script runs, drawing primitives, image regions, and framework-supplied components.
 - **Node attributes:** source reference, type (text/path/image), raw content, bbox, direction, baseline, size, font context, paint sequence and evidence status.
@@ -57,7 +61,7 @@ Run detectors from local/simple to enclosing/compound structures. A detector may
 
 #### A. Fraction candidate
 
-1. Find a horizontal stroke/path, or a horizontal text glyph known to be a fraction separator, inside a math candidate.
+1. Find a horizontal stroke/path, or a horizontal text glyph known to be a fraction separator, within the candidate-bound graph.
 2. Identify text/component clusters above and below the stroke whose horizontal projections overlap the stroke interval.
 3. Require at least one plausible numerator component above and one denominator component below; compare their horizontal centers and distances to the stroke.
 4. Evaluate alignment, vertical separation, overlap, stroke length relative to cluster width, and delimiter bounds using a versioned deterministic rule profile with calibrated limits; retain each measured value.
@@ -163,7 +167,7 @@ Measure precision/recall per structure and component attachment error. Validate 
 
 PD-00 coordinate context; PD-01 character identity; PD-04 geometry; PD-05 candidate regions; PD-06 script relationships; PD-13/14 image evidence; PD-17 drawing primitives; PD-20 ambiguity; PD-21 provenance; PD-22 completeness.
 
-SD-07 owns evidence-backed geometric component relationships. SD-05 owns mathematical/scientific region and notation-family recognition; SD-08/09 own expression placement in prose/display layout. SD-07 does not identify chemical elements or infer chemical meaning; it establishes positional relationships consumed by SD-05's configured chemical productions.
+SD-07 Phase 1 owns candidate-agnostic geometric evidence; SD-05 owns mathematical/scientific region and notation-family recognition; SD-07 Phase 2 owns candidate-bound structure reconstruction; SD-08/09 own expression placement in prose/display layout. Only Phase 1 evidence may be consumed by SD-05. Phase 2 output is downstream and is not fed back into the same recognition pass. SD-07 does not identify chemical elements or infer chemical meaning.
 
 ## 7. PyMuPDF references
 
