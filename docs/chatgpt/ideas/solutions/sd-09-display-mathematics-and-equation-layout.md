@@ -110,3 +110,13 @@ Validation must include single-line and multi-line equations, aligned derivation
 1. Which display-equation and layout relationships does the selected framework already expose?
 2. Does canonical output require explicit alignment/continuation relations, or are ordered lines and geometry sufficient initially?
 3. Which equation-region boundaries are established by the framework, and which require targeted reader handling?
+
+## 7. PyMuPDF references
+
+- [TextPage and extraction hierarchy](https://pymupdf.readthedocs.io/en/latest/textpage.html)
+- [Text extraction details](https://pymupdf.readthedocs.io/en/latest/app1.html)
+- [Page text, drawing and image APIs](https://pymupdf.readthedocs.io/en/latest/page.html)
+- [Low-level text trace](https://pymupdf.readthedocs.io/en/latest/functions.html)
+- [Text extraction flags](https://pymupdf.readthedocs.io/en/latest/vars.html)
+
+The repository declares `pymupdf>=1.28.0`, not an exact version. Confirm the resolved runtime version and its API behavior before implementation; these references describe the documented framework surface and are not a substitute for that check.
