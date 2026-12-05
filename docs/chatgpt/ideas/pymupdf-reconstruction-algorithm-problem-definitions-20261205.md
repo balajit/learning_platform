@@ -11,7 +11,7 @@ The investigation must use the original PDF and PyMuPDF observations as its sour
 | Group | Included problem definitions | Purpose |
 |---|---|---|
 | Text Reconstruction | PD-02–PD-04 | Establish text reading order, grouping/continuity, and text geometry/baseline relationships. |
-| Mathematical Reconstruction | PD-05–PD-09 | Establish mathematical content, notation relationships, expression structure, inline integration, and display-equation layout. |
+| Mathematical and Scientific Notation Reconstruction | PD-05–PD-09 | Establish mathematical/scientific content, notation relationships, expression structure, inline integration, and display-equation layout. |
 
 ## Problem Definitions
 
@@ -110,7 +110,7 @@ Determine how individual characters and spans form words, sentences, paragraphs,
 
 Establish the spatial relationships between characters, including bounding boxes, origins, baselines, line alignment, vertical displacement, and relative positioning.
 
-### PD-05 — Mathematical Content Recognition
+### PD-05 — Mathematical and Scientific Content Recognition
 
 #### 1. Problem identification and scope
 
@@ -118,16 +118,16 @@ Establish the spatial relationships between characters, including bounding boxes
 |---|---|
 | Problem ID | PD-05 |
 | Group | Mathematical Reconstruction (PD-05–PD-09) |
-| Problem name | Mathematical Content Recognition |
-| Problem statement | Determine how mathematical expressions can be distinguished from ordinary prose using available source evidence, while preserving the relationship between mathematical content and surrounding text. |
-| Scope | Evidence-based distinction of mathematical expressions from ordinary prose and preservation of their relationship to surrounding text. |
-| Out of scope | Mathematical interpretation that is not supported by available source evidence. |
+| Problem name | Mathematical and Scientific Content Recognition |
+| Problem statement | Determine how mathematical and scientific notation—including mathematical expressions, physics equations, chemical formulae and chemical reactions—can be distinguished from ordinary prose using available source evidence, while preserving the relationship between notation regions and surrounding text. |
+| Scope | Evidence-based identification and boundary determination for configured mathematical/scientific notation families, including mathematical expressions, quantities and units, physics equations, chemical formulae and chemical reactions; preservation of their source components and relationship to surrounding text. |
+| Out of scope | Natural-language interpretation, scientific meaning, reaction mechanisms, physical/chemical validity, or mathematical correctness not established by explicit configured notation rules and source evidence. |
 | Dependencies | To be identified during investigation. |
 | Status | Not investigated |
 
 #### Problem definition
 
-Determine how mathematical expressions can be distinguished from ordinary prose using available source evidence, while preserving the relationship between mathematical content and surrounding text.
+Determine how mathematical and scientific notation—including mathematical expressions, physics equations, chemical formulae and chemical reactions—can be distinguished from ordinary prose using available source evidence, while preserving the relationship between notation regions and surrounding text.
 
 ### PD-06 — Subscript and Superscript Reconstruction
 
