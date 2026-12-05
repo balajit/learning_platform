@@ -49,11 +49,11 @@ This graph is an algorithmic working structure, not a new canonical AST. Preserv
 
 ### 2.2 Detect primitive components
 
-1. From text nodes, identify visible operator/delimiter glyphs, relation signs, large operators, and script relations from SD-06.
+1. Preserve text nodes as source character/token observations with their original geometry; do not label operators, delimiters or mathematical roles in this candidate-agnostic phase.
 2. From drawing nodes, classify geometric primitives only: horizontal/vertical strokes, line segments, curves, closed paths, rectangles/quads and arrow-like path shapes.
-3. Retain path paint properties and sequence numbers. Exclude or down-rank paths that are invisible, clipped, covered, or part of page furniture where evidence permits.
+3. Retain path paint properties and sequence numbers. Exclude or flag paths that are invisible, clipped, covered, or part of page furniture where evidence permits.
 4. Normalize primitive dimensions against local character height and local text/graphic cluster scale.
-5. Do not assign semantic roles at this stage.
+5. Preserve SD-06 positional relations as neutral raised/lowered/base-attachment facts; do not assign exponent, index, fraction, radical, vector or chemical roles in this phase.
 
 ### 2.3 Apply structure detectors in dependency order
 
