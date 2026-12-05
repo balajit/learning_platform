@@ -27,6 +27,7 @@ from learning_platform.infrastructure.persistence.repositories.learning_resource
 )
 from learning_platform.services.organization_authorization_service import (
     OrganizationAuthorizationService,
+    OrganizationPermissionDenied,
 )
 from learning_platform.services.resource_processing_contract import (
     ResourceProcessingContractValidator,
@@ -215,6 +216,29 @@ class LearningResourceProcessingService:
             organization_id=organization_id,
             permission="learning_resource.view",
         )
+        # The operation type is stored on the process row, so it cannot be
+        # selected before reading that row. First establish that the caller has
+        # at least one complete retry capability. This prevents callers with no
+        # retry authority from probing Resource/process existence.
+        retry_capabilities = (
+            frozenset({"document.process", "learning_resource.publish"}),
+            frozenset({"document.reprocess", "learning_resource.publish"}),
+        )
+        authorized_capabilities: set[frozenset[str]] = set()
+        for capability in retry_capabilities:
+            try:
+                await self._authorization.require_permissions(
+                    issuer=issuer,
+                    subject=subject_identity,
+                    organization_id=organization_id,
+                    permissions=capability,
+                )
+            except OrganizationPermissionDenied:
+                continue
+            authorized_capabilities.add(capability)
+        if not authorized_capabilities:
+            raise OrganizationPermissionDenied("organization permission denied")
+
         resource = await self._resources.find_by_id_for_organization(
             resource_id, organization_id
         )
@@ -326,17 +350,15 @@ class LearningResourceProcessingService:
             raise LookupError("Resource processing operation not found")
         operation = process.resource_operation
         if operation == "initial_process":
-            required = {"document.process", "learning_resource.publish"}
+            required = frozenset({"document.process", "learning_resource.publish"})
         elif operation == "reprocess":
-            required = {"document.reprocess", "learning_resource.publish"}
+            required = frozenset({"document.reprocess", "learning_resource.publish"})
         else:
             raise ValueError("Resource processing operation is not retryable")
-        principal_id = await self._authorization.require_permissions(
-            issuer=issuer,
-            subject=subject_identity,
-            organization_id=organization_id,
-            permissions=required,
-        )
+        if required not in authorized_capabilities:
+            # The caller may be authorized to retry the other operation class,
+            # but must not learn whether this Resource/process pair exists.
+            raise LookupError("Resource processing operation not found")
 
         # Match the enqueue/publication lock order before checking replay,
         # lifecycle state, and the active-operation invariant.
