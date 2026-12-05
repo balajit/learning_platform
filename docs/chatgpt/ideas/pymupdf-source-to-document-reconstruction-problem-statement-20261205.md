@@ -12,7 +12,7 @@ Running text containing mathematics is an important starting point for this inve
 
 Consider a sentence such as:
 
-> The area is calculated using \\(A = \\pi r^2\\), where \\(r\\) is the radius.
+> The area is calculated using \(A = \\pi r^2\), where \(r\) is the radius.
 
 A human reader sees:
 
