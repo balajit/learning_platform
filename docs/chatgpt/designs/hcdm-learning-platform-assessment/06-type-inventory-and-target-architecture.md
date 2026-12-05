@@ -205,3 +205,10 @@ These need concrete source examples and consumer evidence, not class-name-driven
 Before implementation, capture a pinned baseline for page capture/layout output; archive and evidence digests; canonical node inventory and source mappings; LearningUnit identities/lineage; graph and StudyPlan output; Book revision fingerprint, structure, content and dispositions; readiness assessment and run artifact; publication CAS under concurrent candidate runs.
 
 Validation must include negative-path and failure-injection tests. A coding agent's report is not independent evidence; distinguish tests actually executed from reported results and static inspection.
+
+
+## 9. Additional confirmed run-outcome gap
+
+The pagewise run detail marks pipeline_complete=true and pagewise_attach as the completed stage. It lists annotations and concepts as required and persisted artifacts because the code writes empty repository inventories. No annotation/concept producer ran in that path. Therefore artifact persistence is currently conflated with producer execution/completion.
+
+The terminal-result contract must distinguish not-run, completed-empty, partial/degraded and failed for each optional/required producer. This is an extension of existing run detail and stage outcome semantics unless later evidence demonstrates a separate lifecycle.
