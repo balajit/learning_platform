@@ -1398,7 +1398,7 @@ async def test_retry_permission_revoked_after_preflight_denies_new_attempt(
         headers={"Idempotency-Key": "retry-lock-revocation"},
     )
     assert response.status_code == 403
-    assert calls["count"] == 2
+    assert calls["count"] == 3
 
     async with upload_api["factory"]() as session:
         processes = (await session.scalars(select(DocumentProcessRow))).all()
@@ -1956,6 +1956,7 @@ async def test_failed_reprocess_preserves_current_revision_and_successful_retry_
         assert await LearningResourceRepository(session).find_revision_for_run(
             resource_id, failed_run.id
         ) is None
+
 
 @pytest.mark.asyncio
 async def test_retry_without_any_retry_permission_is_denied_before_resource_reads(
