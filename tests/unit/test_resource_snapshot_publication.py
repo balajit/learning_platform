@@ -955,3 +955,138 @@ async def test_revision_failure_rolls_back_snapshot_artifact_and_publication(
         assert artifact is None
         assert revision is None
         assert plan is None
+
+
+@pytest.mark.asyncio
+async def test_resource_revision_insert_failure_preserves_prior_revision_and_run_evidence(
+    session_factory, monkeypatch
+):
+    """A failed final publication rolls back only its transaction, not page evidence."""
+    document_id, organization_id, principal_id = uuid4(), uuid4(), uuid4()
+    async with session_factory() as session:
+        resource, first_run, first_snapshot, _plan, first_process, _unit = (
+            await _seed_resource_candidate(
+                session,
+                document_id=document_id,
+                organization_id=organization_id,
+                principal_id=principal_id,
+                run_sequence=1,
+            )
+        )
+        assert await ResourceSnapshotPublicationService(session).publish_for_run(
+            document_id, first_run.id, first_snapshot.id
+        )
+        first_process.status = "completed"
+        await session.commit()
+        resource_id, first_run_id = resource.id, first_run.id
+
+    # Stage the second attempt's independently committed pagewise evidence.
+    async with session_factory() as session:
+        resource = await LearningResourceRepository(session).find_by_id_for_organization(
+            resource_id, organization_id
+        )
+        assert resource is not None
+        second_plan = StudyPlanRow(
+            id=uuid4(),
+            document_id=document_id,
+            title="B5 failed publication reprocess",
+            is_current=False,
+        )
+        session.add(second_plan)
+        await session.flush()
+        second_run = await ProcessingRunRepository(session).create_run(
+            document_id,
+            provenance_json={
+                "operation_type": "learning_resource",
+                "resource_operation": "reprocess",
+                "resource_id": str(resource_id),
+                "organization_id": str(organization_id),
+                "initiating_principal_id": str(principal_id),
+                "initiating_issuer": "https://identity.example.test",
+                "initiating_subject": "resource-actor",
+                "source_integrity": {"policy": "legacy_unverified"},
+            },
+        )
+        await ProcessingRunRepository(session).transition_run(second_run.id, "running")
+        second_process, _second_unit = await _seed_pipeline_evidence(
+            session,
+            resource,
+            second_run,
+            document_id,
+            operation="reprocess",
+            plan=second_plan,
+        )
+        second_process_id, second_run_id = second_process.id, second_run.id
+        await session.commit()
+
+    async def fail_revision(*_args, **_kwargs):
+        raise RuntimeError("injected ResourceRevision insert failure")
+
+    monkeypatch.setattr(
+        LearningResourceRepository, "create_revision_for_snapshot", fail_revision
+    )
+
+    # Snapshot/artifact and CAS changes belong to the final caller-owned
+    # publication transaction. Pagewise evidence above is already committed.
+    async with session_factory() as session:
+        second_snapshot = await ProcessingRunRepository(session).create_source_snapshot(
+            second_run_id,
+            source=f"synthetic://resource/{document_id}",
+            title="Resource source",
+            source_digest="e" * 64,
+            source_archive_id="resource-archive-b5-failure",
+            metadata_json={},
+            nodes_json=[],
+        )
+        await ProcessingRunRepository(session).select_artifact(
+            second_run_id, second_snapshot.id, study_plan_version_id=second_plan.id
+        )
+        second_snapshot_id = second_snapshot.id
+        with pytest.raises(RuntimeError, match="injected ResourceRevision"):
+            await ResourceSnapshotPublicationService(session).publish_for_run(
+                document_id, second_run_id, second_snapshot_id
+            )
+        await session.rollback()
+
+    # Verify from a new transaction: prior publication is intact, final-stage
+    # rows rolled back, and precommitted extraction evidence remains run-scoped.
+    async with session_factory() as session:
+        pointer = await ProcessingRunRepository(session).find_current_pointer(document_id)
+        first_revision = await LearningResourceRepository(session).find_revision_for_run(
+            resource_id, first_run_id
+        )
+        second_revision = await LearningResourceRepository(session).find_revision_for_run(
+            resource_id, second_run_id
+        )
+        second_run = await ProcessingRunRepository(session).find_run(second_run_id)
+        second_process = await session.get(DocumentProcessRow, second_process_id)
+        snapshot = await session.scalar(
+            select(CanonicalSourceSnapshotRow).where(
+                CanonicalSourceSnapshotRow.processing_run_id == second_run_id
+            )
+        )
+        artifact = await session.scalar(
+            select(DocumentProcessingRunArtifactRow).where(
+                DocumentProcessingRunArtifactRow.processing_run_id == second_run_id
+            )
+        )
+        page_rows = list(
+            (
+                await session.scalars(
+                    select(DocumentPageRow).where(
+                        DocumentPageRow.process_id == second_process_id
+                    )
+                )
+            ).all()
+        )
+
+        assert pointer is not None and pointer.processing_run_id == first_run_id
+        assert first_revision is not None
+        assert first_revision.canonical_source_snapshot_id == first_snapshot.id
+        assert second_revision is None
+        assert second_run is not None and second_run.status == "running"
+        assert second_process is not None and second_process.status == "pending"
+        assert snapshot is None
+        assert artifact is None
+        assert page_rows, "Previously committed pagewise evidence must remain run-scoped"
+        assert all(row.process_id == second_process_id for row in page_rows)
