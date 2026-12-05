@@ -783,3 +783,49 @@ Review delta: `docs/chatgpt/reviews/learning_platform_phaseA_a1_a3_review_delta_
 **PA-12 qualification:** Last-administrator demotion protection is implemented and validated. No in-repository first-administrator bootstrap operation exists; there is no automatic or self-service administrator grant. Initial administrator provisioning is an external trusted operational responsibility and must happen atomically before an organization is used. If the owner requires LP to implement that operation, reopen PA-12 and the certification decision.
 
 **Phase B remains NOT AUTHORIZED / NOT STARTED.** Resource-parented upload, processing/reprocessing orchestration, publication, and ResourceRevision writes remain excluded.
+
+
+---
+
+## 2026-12-05 — Content-model adoption direction for integration branch
+
+**Target branch:** `intg/main_with_content_model`  
+**Source branch:** `feat/lp_content_model`  
+**Baseline:** `main` at `cc5cd26ed70ff31c24036f0b66110ea27b93a4ec`  
+**Design:** `docs/chatgpt/designs/content-model-integration-design-v1.md`  
+**Plan:** `docs/chatgpt/implementation/content-model-adoption-plan-20261205.md`
+
+### Decision direction
+
+Adopt selected pedagogical entities and normalized relationships from `feat/lp_content_model`, but retain the target's processing-run, canonical-source-snapshot, LearningUnit identity/version/lineage, Concept semantic identity and organization-authorization architecture.
+
+### Adopt / redesign
+
+- LearningObjective identity and immutable processing-run version.
+- Ordered LearningUnit-version to Objective-version association.
+- Objective source evidence anchored to exact canonical source snapshot/node.
+- LearningUnit prerequisite edges with same-run validation and cycle detection.
+- Normalized LearningUnit-to-source-node references with typed roles.
+- Normalized Concept-to-source-node and Concept-to-LearningUnit associations, using run-specific Concept storage IDs.
+
+### Reject / defer
+
+- Reject feature DocumentRevision, active revision pointer and feature revision IDs; processing runs and canonical snapshots are the target source-of-truth version boundary.
+- Reject feature lp010-lp012 migrations; migration identifiers conflict with the target history.
+- Reject feature course/auth replacement; preserve organization-scoped main contracts.
+- Reject destructive Concept/document replacement behavior.
+- Defer LearningActivity to a separate design and approval.
+- Keep Book as presentation and StudyPlan as sequence projections, preserving existing owner decisions.
+
+### Governing invariants
+
+- All versioned associations are coherent within one document and processing run.
+- Source-node evidence resolves against the exact canonical snapshot.
+- Stable logical identity is distinct from immutable version/storage identity.
+- Exact replay is idempotent; conflicting replay fails; history is append-only.
+- Unknown/cross-run references are rejected, not silently ignored.
+- No learner state is introduced into LP.
+
+### Authorization
+
+This entry records design direction only. It does not authorize application code, migrations, API changes, commits beyond these documentation artifacts, or deployment. Implementation requires owner approval of the integration design and bounded phase scope.
