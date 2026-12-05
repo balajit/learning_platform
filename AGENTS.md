@@ -129,6 +129,39 @@ Completing the principal deliverable does not close the requirement if subsidiar
 
 Do not move past unfinished work merely because another work item is easier, more interesting, or more convenient to execute.
 
+### 4.3 Mandatory behavioral test design and evidence
+
+Tests MUST establish that required behavior is correct, not merely that individual functions, classes, interfaces, or component boundaries execute successfully.
+
+For every behavior-bearing requirement, coding agents MUST:
+
+1. Identify the externally observable behavior and the invariants that must hold.
+2. Assert those outcomes and invariants, rather than relying only on implementation details, call counts, mocks, node counts, object types, or successful return values.
+3. Exercise the complete relevant workflow across the components and processing stages that collectively produce the behavior.
+4. Use representative real inputs or faithful fixtures where behavior depends on external artifacts, formats, persistence, or integration boundaries.
+5. Include applicable positive, negative, boundary, and failure-path cases. Verify that unsupported or uncertain outcomes are explicit and are not silently converted into plausible but incorrect results.
+6. Verify that transformations preserve required meaning, relationships, ownership, ordering, and source information—not merely that output objects were created.
+7. Verify serialization, persistence, reload, or downstream consumption where those operations are part of the requirement.
+8. Add regression cases for demonstrated defects and preserve trusted expected outcomes where available.
+
+For workflows that transform an input artifact into an output artifact, the test suite MUST include end-to-end behavioral tests that start with the relevant input and assert the resulting output against independently established expectations. For the PDF-to-CanonicalDocument workflow, this means tests using representative PDFs and assertions against the emitted CanonicalDocument's content, structure, layout fidelity, reading order, relationships, and other applicable contract invariants. Assertions MUST go beyond checking that expected node types or counts are present.
+
+Unit and component/seam tests remain valuable and SHOULD be used to isolate algorithms and diagnose failures. However, they MUST NOT be presented as sufficient evidence that the complete behavior works. A passing test that verifies a processor was called, a boundary was crossed, an object was emitted, or a method returned successfully does not establish that the resulting behavior is correct.
+
+The test plan and completion report MUST distinguish at least:
+
+- **Unit/mechanics tests:** individual rules or algorithms.
+- **Component/contract tests:** behavior at a component boundary and the contract exchanged there.
+- **Workflow/integration tests:** cooperation across the stages required to produce the behavior.
+- **End-to-end behavioral tests:** representative actual inputs through to asserted outputs.
+- **Regression tests:** previously demonstrated behavior remains correct.
+
+Not every requirement needs every test level. Agents MUST select levels appropriate to the behavior and risk, and MUST include workflow or end-to-end evidence whenever correctness depends on multiple collaborating stages or an actual input/output artifact. The rationale for any omitted level must be stated.
+
+Test quantity, code coverage, test names, successful mocks, and a green test suite MUST NOT be used as substitutes for behavioral evidence. A large suite of seam tests can coexist with a broken end-to-end workflow. Report what each test level establishes and what it does not establish.
+
+Before declaring a behavior verified, agents MUST identify the relevant behavioral assertions, execute the required tests, and report the exact commands and actual results. Tests that were only authored, collected, inspected, partially executed, or reported by another agent MUST be identified as such; they MUST NOT be represented as executed or passing. If a representative fixture or independently established expected result is unavailable, record that qualification gap explicitly rather than claiming full behavioral verification.
+
 ### 4.1 Progression between work items
 
 You may proceed to independent work while another item is blocked or awaiting a legitimate external dependency.
