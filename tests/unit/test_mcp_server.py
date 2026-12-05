@@ -15,6 +15,7 @@ from learning_platform.agentic_ops.mcp.client import (
     parse_tool_result_payload,
     unwrap_tool_payload,
 )
+from learning_platform.agentic_ops.mcp_server import reporting_server
 from learning_platform.agentic_ops.mcp_server.action_server import create_action_mcp_server
 from learning_platform.agentic_ops.mcp_server.reporting_server import create_report_mcp_server
 
@@ -424,3 +425,28 @@ async def test_mcp_action_server_exposes_list_managed_documents_tool() -> None:
     payload = unwrap_tool_payload(parse_tool_result_payload(result))
     assert isinstance(payload, list)
     assert payload[0]["doc_id"] == "doc-1"
+
+
+async def test_mcp_reporting_fallback_remains_callable_without_fastmcp(monkeypatch) -> None:
+    """The documented MCPServer fallback must expose the same report tool contract."""
+    monkeypatch.setattr(reporting_server, "_HAS_FASTMCP", False)
+    service = StubReportService()
+    server = reporting_server.create_report_mcp_server(
+        graph_service=service  # type: ignore[arg-type]
+    )
+
+    async with Client(server) as client:
+        result = await client.call_tool(
+            "db.report_all_entries",
+            {
+                "scope": {"kind": "global"},
+                "page_size": 10,
+                "include_rows": False,
+                "cursor": None,
+            },
+        )
+
+    payload = unwrap_tool_payload(parse_tool_result_payload(result))
+    assert service.report_all_calls == 1
+    assert isinstance(payload, dict)
+    assert payload["report_id"] == "triage-report:global"
