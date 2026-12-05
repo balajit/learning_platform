@@ -840,3 +840,17 @@ Confirmed path-specific gap: the queued pagewise PDF flow persists empty annotat
 Other priority gaps: strict CanonicalDocument/DocumentNode hierarchy and identity invariants; typed source-evidence/transformation links instead of metadata-only conventions; production format-adapter protocol; unified terminal outcome semantics; and explicit validation of run-context resolution from logical LearningUnit IDs to exact versions.
 
 Canonical assessment: docs/chatgpt/designs/hcdm-learning-platform-assessment/README.md and Parts 01–06. The assessment is documentation/design only; no production source, migration, test, or runtime changes were made. No tests were executed. Implementation authorization remains separate.
+
+
+## 2026-12-05 — Scope clarification and consumer-oriented HCDM trace
+
+Owner explicitly excluded the old DocumentLoop learning-stage chain (SemanticEnricher → LearningUnitBuilder → ConceptExtractor → KnowledgeGraphBuilder → StudyPlanBuilder) and its resume/checkpoint support from the target architecture. Learning intelligence and knowledge management will be rebuilt in later dedicated designs. HCDM work now focuses on PDF capture/evidence, canonical document types/invariants, Book projection, and run/snapshot/publication boundaries. Existing learning/graph/plan types are compatibility inventory only.
+
+Consumer trace added in Part 07:
+- CanonicalDocument has a reduced external tree projection at GET /documents/{doc_id}/tree. The route selects only document.nodes[0], while PDF emission commonly emits multiple parentless nodes; this is a confirmed root/multi-root mismatch to address in canonical/API design.
+- BookAssembler uses all canonical nodes, retains unsupported payloads as UnknownBookContent and enforces source disposition reconciliation.
+- Book mapping currently depends on LearningUnit source-node overlap; mapping inventory/digest affect Book revision fingerprint. Future input contract deferred.
+- StudyPlan is exposed and exact run-selected plan version is a readiness dependency; future plan design deferred.
+- Resource publication does not create a Book but currently requires LearningUnit versions, KnowledgeGraph nodes and StudyPlan. Revisit in future learning-intelligence/knowledge-management design.
+
+Assessment index now includes Part 07. Part 03 is current-state only; Part 06 target architecture is refocused on canonical and Book. No source/schema/runtime changes and no tests executed.
