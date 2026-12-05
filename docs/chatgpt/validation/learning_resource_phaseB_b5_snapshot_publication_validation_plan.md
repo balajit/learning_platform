@@ -1,6 +1,6 @@
 # B5 — Snapshot Publication Integration and Recovery Validation Plan
 
-**Status:** Owner-approved qualification scope; validation implementation pending  
+**Status:** B5-A through B5-F test implementation committed; Luna validation pending  
 **Date:** 2026-12-05  
 **Repository:** balajit/learning_platform  
 **Branch:** feat/learning_resource_design  
@@ -573,3 +573,106 @@ B5 planning baseline is lp032-era and no B5 migration is planned. If actual bran
 - No merge, deployment, or production migration is authorized.
 - Final B5 qualification record should be added under docs/chatgpt/validation/ and the durable recommendation ledger updated with B5 findings, severity, disposition, and evidence references.
 - Preserve distinction between tests executed by Luna, source inspection by ChatGPT, and assumptions not yet verified.
+
+
+---
+
+## 16. Implementation traceability and Luna handoff
+
+**Implementation HEAD:** d89565c869bcc8dea5aea2b0763e94966eb46d70  
+**Implementation status:** A–F test code and validation instructions authored; no production source or migration changes.  
+**Execution status:** Not yet executed by ChatGPT. Luna must run the commands below against the exact implementation HEAD and provide raw evidence.
+
+### 16.1 Ordered implementation record
+
+The following commits were authored in the requested A → B → C → D → E → F order:
+
+| Order | Work | Commit |
+|---|---|---|
+| A | Real upload API → process API → FilePoller → actual Resource PDF runner/attachment/publication | 3a34060615825c4b9b2d54070e2a8fd1745c937a |
+| B | ResourceRevision insertion failure rollback; preserve prior revision and previously committed run-scoped page evidence | 5c89f01660f92a9e66c051473fa893823117d3e9 |
+| C | Simulated worker termination after publication commit; restart recovery without extraction replay | 6febad706ab37d4fecc05603eea47910cb55b6a3 |
+| D | Real initial publication, injected reprocess extraction failure, previous revision preservation, API explicit retry, successful append | c68b73eb21d1d1a1af3583690b3a71096e4c8b77 |
+| E | PostgreSQL duplicate-publication race and competing Resource run CAS/revision race, including snapshot substitution rejection | b8b615e17e696316d91718ccc30a2eea0adafcd8; f28d4bf16180bed3d0cf91af318cfb6182e637bf |
+| E refinement | Assert that the B5-D injected extraction failure was actually invoked | d89565c869bcc8dea5aea2b0763e94966eb46d70 |
+
+The B5 plan itself was committed separately at bfc6fa3ee116105e4ea25b92a5214127c1f15533.
+
+### 16.2 Implemented test nodes
+
+**B5-A**
+- tests/api/test_learning_resource_source_upload_api.py::test_resource_upload_process_poller_publishes_exact_snapshot_and_revision
+
+The test creates a real PDF with PyMuPDF, uploads through the HTTP endpoint, accepts through the HTTP process endpoint, invokes FilePoller._try_process, and asserts the committed run/snapshot/artifact/current pointer/ResourceRevision/queue state. It makes the Book attachment path fail if invoked.
+
+**B5-B**
+- tests/unit/test_resource_snapshot_publication.py::test_resource_revision_insert_failure_preserves_prior_revision_and_run_evidence
+- Existing baseline: tests/unit/test_resource_snapshot_publication.py::test_revision_failure_rolls_back_snapshot_artifact_and_publication
+
+The new test first establishes R1, stages a reprocess and commits its pagewise evidence, then injects ResourceRevision insertion failure during the final publication transaction. It checks rollback of snapshot/artifact/CAS changes, preservation of R1, pending queue state, and survival of only the second attempt's run-scoped page evidence.
+
+**B5-C**
+- tests/api/test_learning_resource_source_upload_api.py::test_restart_after_publication_commit_completes_queue_without_reprocessing
+
+The test raises a BaseException-derived simulated worker termination at the _finish_single boundary after the actual runner has committed publication. A fresh poller performs startup recovery. Runner and unit-processing counters establish that extraction is not invoked a second time.
+
+**B5-D**
+- tests/api/test_learning_resource_source_upload_api.py::test_failed_reprocess_preserves_current_revision_and_successful_retry_appends
+
+The test performs a real initial publication, injects a failure into page-unit extraction for an accepted reprocess, sets that attempt's retry limit to one so the failure becomes terminal, verifies R1 remains current, then uses the explicit retry API and real worker to publish R2. It asserts the failed run has no ResourceRevision and R1 remains unchanged.
+
+**B5-E**
+- tests/server/test_processing_run_concurrency.py::test_concurrent_same_resource_run_publication_creates_one_exact_revision
+- tests/server/test_processing_run_concurrency.py::test_concurrent_resource_publication_cas_and_revision_are_one_atomic_outcome
+
+Both tests use independent sessions and the PostgreSQL-only fixture. The first races duplicate publication of the same run/snapshot. The second establishes R1, races two reprocess candidates that share the same predecessor, and verifies one published winner, one superseded loser, one appended revision, and rejection of snapshot substitution.
+
+The server tests reuse the evidence-seeding helpers from tests/unit/test_resource_snapshot_publication.py. If Luna's environment cannot import that test helper module, report the collection failure; do not silently replace the helper or mark the concurrency gate passed.
+
+### 16.3 Required B5-A through B5-E command
+
+Run the four non-server integration/failure cases together:
+
+    pytest -q \
+      tests/api/test_learning_resource_source_upload_api.py::test_resource_upload_process_poller_publishes_exact_snapshot_and_revision \
+      tests/unit/test_resource_snapshot_publication.py::test_resource_revision_insert_failure_preserves_prior_revision_and_run_evidence \
+      tests/api/test_learning_resource_source_upload_api.py::test_restart_after_publication_commit_completes_queue_without_reprocessing \
+      tests/api/test_learning_resource_source_upload_api.py::test_failed_reprocess_preserves_current_revision_and_successful_retry_appends
+
+Then run the PostgreSQL concurrency gate:
+
+    pytest -m server -q tests/server/test_processing_run_concurrency.py
+
+### 16.4 B5-F changed-file Ruff command
+
+    ruff check \
+      tests/api/test_learning_resource_source_upload_api.py \
+      tests/unit/test_resource_snapshot_publication.py \
+      tests/server/test_processing_run_concurrency.py
+
+This command supplements, and does not replace, the full regression commands in §10.
+
+### 16.5 Final execution identity
+
+Luna must first confirm the exact branch and implementation HEAD:
+
+    git fetch origin
+    git checkout feat/learning_resource_design
+    git status --short --branch
+    git rev-parse HEAD
+    git log -1 --oneline --decorate
+
+Expected HEAD at the time this handoff was written:
+
+    d89565c869bcc8dea5aea2b0763e94966eb46d70
+
+If the branch advances before execution, inspect the intervening commits and record the actual final HEAD. Do not reset or discard user changes. All mandatory B5-A through B5-F commands must be run against one exact final HEAD; record before/after SHA and clean working-tree state.
+
+### 16.6 Current evidence limitation
+
+No pytest or Ruff command has been executed by ChatGPT for these B5 implementation commits. The tests are authored, not yet demonstrated passing. In particular:
+
+- The real PDF pipeline tests may expose environment/dependency or extraction-fixture issues.
+- The PostgreSQL concurrency tests have not yet been executed against the disposable database.
+- No production code has been changed to accommodate these tests.
+- B5 remains **NOT QUALIFIED** until Luna supplies the required results and the evidence is independently reviewed.
