@@ -455,3 +455,214 @@ async def test_concurrent_pollers_claim_one_resource_process(session_factory, tm
         run = await session.get(DocumentProcessingRunRow, run_id)
         assert process is not None and process.status == "processing"
         assert run is not None and run.status == "running"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("field", "value", "constraint"),
+    [
+        ("resource_id", None, "ck_lp_document_process_resource_fields"),
+        ("organization_id", None, "ck_lp_document_process_resource_fields"),
+        ("resource_operation", None, "ck_lp_document_process_resource_fields"),
+        ("idempotency_key_sha256", None, "ck_lp_document_process_resource_fields"),
+        ("request_fingerprint_sha256", None, "ck_lp_document_process_resource_fields"),
+        ("resource_operation", "retry", "ck_lp_document_process_resource_operation"),
+        ("idempotency_key_sha256", "bad", "ck_lp_document_process_resource_key_digest"),
+        ("request_fingerprint_sha256", "bad", "ck_lp_document_process_resource_fingerprint_digest"),
+        ("organization_id", None, "ck_lp_document_process_resource_fields"),
+    ],
+)
+async def test_postgresql_rejects_invalid_resource_typed_field_combinations(
+    session_factory, tmp_path, field, value, constraint
+):
+    """Exercise actual PostgreSQL CHECK constraints, not only metadata inspection."""
+    from sqlalchemy.exc import IntegrityError
+
+    source = (tmp_path / f"constraint-{field}-{uuid4().hex}.pdf").resolve()
+    source.write_bytes(b"%PDF-1.7 typed identity constraint test")
+    async with session_factory() as session:
+        resource_id, organization_id, principal_id, _document_id = await _seed_resource(
+            session, source
+        )
+        await session.commit()
+
+    process_id, _run_id = await _enqueue(
+        session_factory,
+        resource_id=resource_id,
+        organization_id=organization_id,
+        principal_id=principal_id,
+        key=f"constraint-baseline-{uuid4().hex}",
+    )
+    async with session_factory() as session:
+        original = await session.get(DocumentProcessRow, process_id)
+        assert original is not None
+        values = {
+            "id": uuid4(),
+            "document_id": original.document_id,
+            "processing_run_id": original.processing_run_id,
+            "source": original.source,
+            "abs_path": f"{original.abs_path}.invalid-{uuid4().hex}",
+            "status": "failed",
+            "resource_id": original.resource_id,
+            "organization_id": original.organization_id,
+            "resource_operation": original.resource_operation,
+            "idempotency_key_sha256": "f" * 64,
+            "request_fingerprint_sha256": "e" * 64,
+        }
+        values[field] = value
+        with pytest.raises(IntegrityError) as exc:
+            async with session.begin_nested():
+                session.add(DocumentProcessRow(**values))
+                await session.flush()
+        assert constraint in str(exc.value.orig)
+
+
+@pytest.mark.asyncio
+async def test_postgresql_rejects_resource_organization_composite_fk_mismatch(
+    session_factory, tmp_path
+):
+    from sqlalchemy.exc import IntegrityError
+
+    source = (tmp_path / "constraint-resource-org.pdf").resolve()
+    source.write_bytes(b"%PDF-1.7 resource organization FK")
+    async with session_factory() as session:
+        resource_id, organization_id, principal_id, _document_id = await _seed_resource(
+            session, source
+        )
+        await session.commit()
+    process_id, _run_id = await _enqueue(
+        session_factory,
+        resource_id=resource_id,
+        organization_id=organization_id,
+        principal_id=principal_id,
+        key=f"constraint-org-baseline-{uuid4().hex}",
+    )
+    async with session_factory() as session:
+        original = await session.get(DocumentProcessRow, process_id)
+        assert original is not None
+        with pytest.raises(IntegrityError) as exc:
+            async with session.begin_nested():
+                session.add(
+                    DocumentProcessRow(
+                        id=uuid4(),
+                        document_id=original.document_id,
+                        processing_run_id=original.processing_run_id,
+                        source=original.source,
+                        abs_path=f"{original.abs_path}.foreign-org",
+                        status="failed",
+                        resource_id=original.resource_id,
+                        organization_id=uuid4(),
+                        resource_operation=original.resource_operation,
+                        idempotency_key_sha256="a" * 64,
+                        request_fingerprint_sha256="b" * 64,
+                    )
+                )
+                await session.flush()
+        assert "fk_lp_document_process_resource_organization" in str(exc.value.orig)
+
+
+@pytest.mark.asyncio
+async def test_postgresql_rejects_resource_document_composite_fk_mismatch(
+    session_factory, tmp_path
+):
+    from sqlalchemy.exc import IntegrityError
+
+    from learning_platform.infrastructure.persistence.repositories.processing_run import (
+        ProcessingRunRepository,
+    )
+
+    source = (tmp_path / "constraint-resource-document.pdf").resolve()
+    source.write_bytes(b"%PDF-1.7 resource document FK")
+    async with session_factory() as session:
+        resource_id, organization_id, principal_id, _document_id = await _seed_resource(
+            session, source
+        )
+        await session.commit()
+    process_id, _run_id = await _enqueue(
+        session_factory,
+        resource_id=resource_id,
+        organization_id=organization_id,
+        principal_id=principal_id,
+        key=f"constraint-doc-baseline-{uuid4().hex}",
+    )
+    async with session_factory() as session:
+        original = await session.get(DocumentProcessRow, process_id)
+        assert original is not None
+        other_document_id = uuid4()
+        other_source = f"{source}.other-document"
+        session.add(
+            CanonicalDocumentRow(
+                id=other_document_id,
+                source=other_source,
+                title="Other document",
+                metadata_json={},
+                nodes_json=[],
+            )
+        )
+        await session.flush()
+        other_run = await ProcessingRunRepository(session).create_run(
+            other_document_id, provenance_json={}
+        )
+        with pytest.raises(IntegrityError) as exc:
+            async with session.begin_nested():
+                session.add(
+                    DocumentProcessRow(
+                        id=uuid4(),
+                        document_id=other_document_id,
+                        processing_run_id=other_run.id,
+                        source=other_source,
+                        abs_path=f"{other_source}.process",
+                        status="failed",
+                        resource_id=original.resource_id,
+                        organization_id=original.organization_id,
+                        resource_operation=original.resource_operation,
+                        idempotency_key_sha256="c" * 64,
+                        request_fingerprint_sha256="d" * 64,
+                    )
+                )
+                await session.flush()
+        assert "fk_lp_document_process_resource_document" in str(exc.value.orig)
+
+
+@pytest.mark.asyncio
+async def test_postgresql_rejects_duplicate_resource_scoped_idempotency_digest(
+    session_factory, tmp_path
+):
+    from sqlalchemy.exc import IntegrityError
+
+    source = (tmp_path / "constraint-resource-key.pdf").resolve()
+    source.write_bytes(b"%PDF-1.7 resource key uniqueness")
+    async with session_factory() as session:
+        resource_id, organization_id, principal_id, _document_id = await _seed_resource(
+            session, source
+        )
+        await session.commit()
+    process_id, _run_id = await _enqueue(
+        session_factory,
+        resource_id=resource_id,
+        organization_id=organization_id,
+        principal_id=principal_id,
+        key=f"constraint-key-baseline-{uuid4().hex}",
+    )
+    async with session_factory() as session:
+        original = await session.get(DocumentProcessRow, process_id)
+        assert original is not None
+        with pytest.raises(IntegrityError) as exc:
+            async with session.begin_nested():
+                session.add(
+                    DocumentProcessRow(
+                        id=uuid4(),
+                        document_id=original.document_id,
+                        processing_run_id=original.processing_run_id,
+                        source=original.source,
+                        abs_path=f"{original.abs_path}.duplicate-key",
+                        status="failed",
+                        resource_id=original.resource_id,
+                        organization_id=original.organization_id,
+                        resource_operation=original.resource_operation,
+                        idempotency_key_sha256=original.idempotency_key_sha256,
+                        request_fingerprint_sha256=original.request_fingerprint_sha256,
+                    )
+                )
+                await session.flush()
+        assert "uq_lp_document_process_resource_idempotency" in str(exc.value.orig)
