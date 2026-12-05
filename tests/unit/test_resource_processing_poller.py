@@ -533,10 +533,10 @@ async def test_pending_batch_continues_after_one_row_raises(processing_db, tmp_p
 @pytest.mark.parametrize(
     ("mutation", "message"),
     [
-        ("operation_type", "provenance is inconsistent"),
-        ("resource_id", "provenance is inconsistent"),
-        ("organization_id", "provenance is inconsistent"),
-        ("resource_operation", "provenance is inconsistent"),
+        ("operation_type", "non-Resource run provenance"),
+        ("resource_id", "typed identity does not match run provenance"),
+        ("organization_id", "typed identity does not match run provenance"),
+        ("resource_operation", "typed identity does not match run provenance"),
         ("principal_id", "initiating principal provenance is malformed"),
         ("issuer", "provenance is inconsistent"),
         ("subject", "provenance is inconsistent"),
