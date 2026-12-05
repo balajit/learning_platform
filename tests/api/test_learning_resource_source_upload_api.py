@@ -1715,3 +1715,206 @@ async def test_restart_after_publication_commit_completes_queue_without_reproces
         assert len(final_snapshots) == 1
         assert runner_calls == 1
         assert unit_calls >= 1
+
+
+@pytest.mark.asyncio
+async def test_failed_reprocess_preserves_current_revision_and_successful_retry_appends(
+    upload_api, monkeypatch
+):
+    """A failed real reprocess preserves R1; a successful explicit retry appends R2."""
+    import pymupdf
+
+    from learning_platform.infrastructure.persistence.models.learning_resource import (
+        ResourceRevisionRow,
+    )
+    from learning_platform.infrastructure.persistence.models.processing_run import (
+        DocumentCurrentRunRow,
+    )
+    from learning_platform.pipeline.document import runner
+    from learning_platform.poller import FilePoller
+
+    client = upload_api["client"]
+    organization_id = upload_api["organization_id"]
+    resource_id = upload_api["resource_id"]
+    upload_api["app"].dependency_overrides[get_settings_dependency] = lambda: Settings(
+        environment="test",
+        upload_path=str(upload_api["upload_root"]),
+        max_upload_size_bytes=2 * 1024 * 1024,
+    )
+
+    pdf = pymupdf.open()
+    page = pdf.new_page(width=612, height=792)
+    page.insert_text((72, 78), "Chapter 1: Reprocess Preservation", fontsize=20)
+    page.insert_textbox(
+        pymupdf.Rect(72, 120, 530, 700),
+        "A failed reprocessing attempt must not replace the currently published "
+        "revision. A later successful retry appends a new immutable revision. " * 8,
+        fontsize=12,
+        lineheight=1.4,
+    )
+    source_bytes = pdf.tobytes()
+    pdf.close()
+
+    uploaded = await _upload(
+        client,
+        organization_id,
+        resource_id,
+        key="b5-d-source",
+        content=source_bytes,
+        filename="b5-reprocess.pdf",
+    )
+    assert uploaded.status_code == 201, uploaded.text
+    document_id = uploaded.json()["document_id"]
+
+    initial = await client.post(
+        f"/organizations/{organization_id}/{resource_id}/process",
+        headers={"Idempotency-Key": "b5-d-initial"},
+    )
+    assert initial.status_code == 202, initial.text
+    worker = FilePoller(
+        str(upload_api["upload_root"]), upload_api["factory"], service=object()
+    )
+    async with upload_api["factory"]() as session:
+        initial_process = await session.get(
+            DocumentProcessRow, initial.json()["process_id"]
+        )
+    assert initial_process is not None
+    await worker._try_process(initial_process)
+
+    async with upload_api["factory"]() as session:
+        first_process = await session.get(
+            DocumentProcessRow, initial.json()["process_id"]
+        )
+        first_run = await session.get(
+            DocumentProcessingRunRow, initial.json()["processing_run_id"]
+        )
+        first_revision = await session.scalar(
+            select(ResourceRevisionRow).where(
+                ResourceRevisionRow.resource_id == resource_id
+            )
+        )
+        pointer = await session.get(DocumentCurrentRunRow, document_id)
+        assert first_process is not None and first_process.status == "completed"
+        assert first_run is not None and first_run.status == "published"
+        assert first_revision is not None
+        assert pointer is not None and pointer.processing_run_id == first_run.id
+        first_revision_identity = (
+            first_revision.id,
+            first_revision.revision_number,
+            first_revision.document_id,
+            first_revision.processing_run_id,
+            first_revision.canonical_source_snapshot_id,
+            first_revision.created_by_principal_id,
+            first_revision.created_by_sub,
+        )
+
+    reprocess = await client.post(
+        f"/organizations/{organization_id}/{resource_id}/reprocess",
+        headers={"Idempotency-Key": "b5-d-failing-reprocess"},
+    )
+    assert reprocess.status_code == 202, reprocess.text
+    async with upload_api["factory"]() as session:
+        failed_process = await session.get(
+            DocumentProcessRow, reprocess.json()["process_id"]
+        )
+        assert failed_process is not None
+        failed_process.max_retries = 1
+        await session.commit()
+
+    real_process_unit_pages = runner._process_unit_pages
+
+    async def fail_extraction(*_args, **_kwargs):
+        raise RuntimeError("B5-D injected extraction failure")
+
+    monkeypatch.setattr(runner, "_process_unit_pages", fail_extraction)
+    async with upload_api["factory"]() as session:
+        failed_process = await session.get(
+            DocumentProcessRow, reprocess.json()["process_id"]
+        )
+    assert failed_process is not None
+    await worker._try_process(failed_process)
+    monkeypatch.setattr(runner, "_process_unit_pages", real_process_unit_pages)
+
+    async with upload_api["factory"]() as session:
+        failed_process = await session.get(
+            DocumentProcessRow, reprocess.json()["process_id"]
+        )
+        failed_run = await session.get(
+            DocumentProcessingRunRow, reprocess.json()["processing_run_id"]
+        )
+        pointer = await session.get(DocumentCurrentRunRow, document_id)
+        revisions = list(
+            (
+                await session.scalars(
+                    select(ResourceRevisionRow)
+                    .where(ResourceRevisionRow.resource_id == resource_id)
+                    .order_by(ResourceRevisionRow.revision_number)
+                )
+            ).all()
+        )
+        assert failed_process is not None and failed_process.status == "failed"
+        assert failed_run is not None and failed_run.status == "failed"
+        assert pointer is not None and pointer.processing_run_id == first_revision_identity[3]
+        assert len(revisions) == 1
+        assert (
+            revisions[0].id,
+            revisions[0].revision_number,
+            revisions[0].document_id,
+            revisions[0].processing_run_id,
+            revisions[0].canonical_source_snapshot_id,
+            revisions[0].created_by_principal_id,
+            revisions[0].created_by_sub,
+        ) == first_revision_identity
+
+    retry = await client.post(
+        f"/organizations/{organization_id}/{resource_id}/processing/"
+        f"{reprocess.json()['process_id']}/retry",
+        headers={"Idempotency-Key": "b5-d-successful-explicit-retry"},
+    )
+    assert retry.status_code == 202, retry.text
+    assert retry.json()["process_id"] != reprocess.json()["process_id"]
+    assert retry.json()["processing_run_id"] != reprocess.json()["processing_run_id"]
+    assert retry.json()["document_id"] == document_id
+
+    async with upload_api["factory"]() as session:
+        retry_process = await session.get(DocumentProcessRow, retry.json()["process_id"])
+    assert retry_process is not None
+    await worker._try_process(retry_process)
+
+    async with upload_api["factory"]() as session:
+        failed_process = await session.get(
+            DocumentProcessRow, reprocess.json()["process_id"]
+        )
+        failed_run = await session.get(
+            DocumentProcessingRunRow, reprocess.json()["processing_run_id"]
+        )
+        successful_process = await session.get(
+            DocumentProcessRow, retry.json()["process_id"]
+        )
+        successful_run = await session.get(
+            DocumentProcessingRunRow, retry.json()["processing_run_id"]
+        )
+        pointer = await session.get(DocumentCurrentRunRow, document_id)
+        revisions = list(
+            (
+                await session.scalars(
+                    select(ResourceRevisionRow)
+                    .where(ResourceRevisionRow.resource_id == resource_id)
+                    .order_by(ResourceRevisionRow.revision_number)
+                )
+            ).all()
+        )
+        assert failed_process is not None and failed_process.status == "failed"
+        assert failed_run is not None and failed_run.status == "failed"
+        assert successful_process is not None and successful_process.status == "completed"
+        assert successful_run is not None and successful_run.status == "published"
+        assert pointer is not None and pointer.processing_run_id == successful_run.id
+        assert len(revisions) == 2
+        assert revisions[0].id == first_revision_identity[0]
+        assert revisions[0].processing_run_id == first_revision_identity[3]
+        assert revisions[1].processing_run_id == successful_run.id
+        assert revisions[1].canonical_source_snapshot_id is not None
+        assert revisions[1].id != revisions[0].id
+        assert await LearningResourceRepository(session).find_revision_for_run(
+            resource_id, failed_run.id
+        ) is None
