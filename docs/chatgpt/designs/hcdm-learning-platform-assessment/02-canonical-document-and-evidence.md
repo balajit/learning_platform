@@ -126,3 +126,10 @@ The HCDM scaffold's generic attributes dictionary is not a target for the existi
 - Unsupported/unavailable/absent/failed remain distinct.
 - Archive creation and terminal extraction outcome remain available even if canonical node creation fails.
 - Completeness report remains reproducible from pinned evidence and configuration.
+
+
+## 9. Consumer visibility correction
+
+The CanonicalDocument object is not returned wholesale as an API payload, but it is not wholly private. GET /documents/{doc_id}/tree exposes a reduced tree projection through DocumentTreeResponse and DocumentTreeNodeResponse (node ID, content type, page, level, limited text/image fields and children). DocumentRepository.find_document() resolves the currently published snapshot before the route builds that projection.
+
+The route currently chooses document.nodes[0] as its only root. The PDF emitter's common node factories explicitly set parent_id=None and children=[]. The emitted document is therefore commonly a list of top-level nodes. Unless those nodes are nested before the route, the response tree contains only the first node. Part 07 records this as a confirmed consumer-contract mismatch requiring an explicit root/multi-root design. It is not being fixed in this documentation-only work.
