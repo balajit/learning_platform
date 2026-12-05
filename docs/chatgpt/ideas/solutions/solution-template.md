@@ -64,8 +64,7 @@ The lifecycle is not necessarily a one-pass linear transformation. A solution ma
 
 | Lifecycle stage | Participation (Applicable / Not Applicable / Undetermined) | Available context at this stage | Responsibility / processing performed | Output or evidence made available | Flow behavior (pass-through, transform, enrich, branch, recurse, reprocess) |
 |---|---|---|---|---|---|
-| **Scan** | | | | | |
-| **Ingest / Prescan** | | | | | |
+| **Ingest** | | | | | |
 | **Segment** | | | | | |
 | **Detect** | | | | | |
 | **Resolve** | | | | | |
@@ -189,7 +188,6 @@ In the current `src/learning_platform/pipeline/document` package documentation a
 - **Emit** is implemented in `emit.py` as the translation from verified layout blocks to canonical node dictionaries; it is a distinct transformation responsibility even though the package's numbered stage summary does not list it as a numbered stage.
 - **Structure** builds units/book structures from the emitted representation.
 - **Attach** persists the resulting book, images, and findings.
-- **Scan** is retained as an explicit lifecycle qualification row. The current package summary describes prescan under Ingest rather than naming Scan as a separate numbered stage. An SD must describe the actual Scan responsibility and available context for its solution; it must not invent a separate implementation stage.
 
 The repository's documented stage order and the Emit bridge's exact placement must be checked against the relevant implementation when a solution makes ordering or execution claims. This mapping is context, not permission to infer behavior from existing pipeline output.
 
