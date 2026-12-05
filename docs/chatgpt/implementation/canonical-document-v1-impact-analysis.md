@@ -22,7 +22,7 @@ The highest-impact gaps are at the canonical domain and its boundaries:
 6. The legacy tree API returns only `document.nodes[0]`, although the canonical inventory can contain multiple roots.
 7. The existing completeness and source-flow machinery is valuable, but its current production flow is primarily terminal text-run accounting. It must not be represented as complete certification of every source facet without a declared PDF profile.
 
-The first increment should establish a trustworthy, round-trippable canonical snapshot and validate the existing emitted forest. It should preserve the current PyMuPDF specialists, extraction archive, Book vocabulary, run lifecycle, and legacy API behavior.
+The canonical snapshot-integrity increment remains necessary, but it is not sufficient to establish CanonicalDocument readiness. The owner discussion requires two coordinated readiness tracks: (A) canonical contract/model integrity and (B) scan-to-emit behavioral fidelity. Track B must inspect and qualify the existing PyMuPDF specialist path rather than treating segmentation, detection, resolution and emission as out-of-scope by default. Both tracks must be sufficiently defined and demonstrated for the selected capability profile before implementation scope is approved. Preserve the existing specialist pipeline and evolve it only where source-backed behavioral gaps require change.
 
 ## 2. Existing execution path and ownership boundaries
 
@@ -468,7 +468,7 @@ Add repository hydration tests for legacy list payloads and v1 envelopes. Tests 
 
 ## 5. Explicitly out of scope / no-change files
 
-The following should not be changed as part of the first increment unless evidence proves a direct dependency:
+The following remain outside the narrow canonical snapshot-integrity increment. This list is NOT an exclusion from the separate scan-to-emit readiness track in §11; those modules must be inspected and may require bounded changes when a demonstrated source-to-canonical behavior gap depends on them:
 - `src/learning_platform/pipeline/document/detect.py`
 - `segment.py`
 - `resolve.py`
@@ -544,4 +544,110 @@ A test reported by a coding agent is not evidence that it was executed in this e
 
 This document is a system impact analysis and proposed implementation plan input. It does not authorize production changes, database migrations, API changes or runtime behavior changes.
 
-The next engineering step is to review and close the seven Increment 1 decisions in §6, challenge this file inventory against the implementation branch, then present a bounded implementation plan and acceptance criteria for approval.
+The next engineering step is to complete the source-to-canonical fixture/evidence matrix and resolve the capability-specific gates in §11, alongside the seven canonical snapshot decisions in §6. Then present a bounded, track-specific implementation plan and acceptance criteria for owner approval.
+
+## 11. Revised impact: Canonical readiness includes scan-to-emit behavior
+
+This section supplements and, where inconsistent, supersedes the earlier recommendation to exclude segmentation, detection, resolution and verification from the initial CanonicalDocument readiness assessment. The narrow snapshot-integrity increment remains valid, but it cannot independently qualify the document that the pipeline emits.
+
+### 11.1 Two readiness tracks
+
+**Track A — Canonical contract readiness**
+
+- CanonicalDocument identity, ordered root forest, node graph invariants and typed content vocabulary.
+- Representation of paragraph/mixed inline math, tables/cells and nested content as required by demonstrated source examples.
+- Source/evidence binding, source dispositions, schema versioning and immutable snapshot serialization/reload.
+- Consumer compatibility, including Book projection and existing API boundaries.
+
+**Track B — Scan-to-emit readiness**
+
+- PyMuPDF source observations and immutable source mould.
+- Structural entry points, processing ownership, delegation and bounded specialization.
+- Segmentation, detection, resolution, verification and emission behavior.
+- Reconciliation of general paragraph/math processing with table-cell and other specialized contexts.
+- Source-to-output layout, reading-order, semantic and provenance evidence.
+- Representative real-PDF end-to-end behavioral qualification.
+
+The tracks are coupled at the emitted CanonicalDocument boundary. Track A cannot compensate for incorrect upstream interpretation; Track B cannot compensate for a canonical model that cannot faithfully represent the interpreted content. Neither track alone establishes readiness.
+
+### 11.2 Processing principles and invariants
+
+1. **Capture once, preserve source facts.** The existing initial PyMuPDF capture is the source of the immutable source template/mould. Do not introduce a duplicate capture pass solely to create a second source template.
+2. **Keep source and working interpretation separate.** Preserve original full-length spans, character boundaries, geometry and source addresses as captured. Segmentation and later processing may derive split/merged/relocated representations, but must not mutate the source record.
+3. **Treat source observations as entry points, not semantic conclusions.** A PyMuPDF structural observation establishes a bounded unit and its source owner. Specialized processors interpret it using source evidence.
+4. **Use common processing capabilities with context-aware specialization.** Paragraphs, table cells and other bounded content contexts should have access to applicable recognition capabilities, while specialized handlers preserve context-specific ownership and rules.
+5. **Bound delegation and recursion.** Define permitted nesting, owner/delegate relationships, depth/resource limits and termination. Do not build an unrestricted recursive processor or speculative general framework.
+6. **Preserve source mould at emit.** Original reading order and spatial placement remain the baseline. Any variance must be justified, source-linked and visible to reconciliation.
+7. **Do not flatten mixed content.** A paragraph with inline equations remains a paragraph with ordered mixed content. Existing rich table-cell behavior must be retained; table cells remain owned by table topology.
+8. **Separate structural recognition from semantic correctness.** A node classified as an equation, or a valid LaTeX string, does not prove mathematical meaning was preserved.
+
+### 11.3 Processing gap register and impact
+
+| ID | Severity | Areas | Gap and CanonicalDocument impact | Required direction |
+|---|---|---|---|---|
+| PG-01 | High | `extraction/capture.py`, `runner.py`, `segment.py`, `detect.py`, `resolve.py`, `emit.py`, `structure.py` | No single auditable contract currently traces each source observation to its bounded processing unit, owner, delegates, retained evidence and terminal outcome. Risk: inconsistent processing, lost ownership or untraceable structural variance. | Map source observation → processing boundary → owner/specialist → delegated recognition → emitted content/disposition. |
+| PG-02 | High | `markers.py`, `math_helper.py`, `math_reconstruction.py`, `resolve.py`, `emit.py` | General math grouping and table-cell equation handling use separate control paths. Equivalent mathematical content may be interpreted differently by context; LaTeX output does not prove mathematical correctness. | Define a context-independent math recognition/reconstruction contract with specialized ownership/emission adapters and explicit unresolved outcomes. |
+| PG-03 | High | `segment.py`, `resolve.py`, `emit.py`, `models/document.py::Paragraph` | Mixed prose/inline-equation composition must preserve paragraph identity, order, source position and math identity. | Qualify native PDF paragraph → ordered prose/math/prose → canonical representation and consumer rendering; keep no-math paragraph behavior distinct. |
+| PG-04 | High | `segment.py`, `table_builder.py`, `table_contracts.py`, `table_topology.py`, `resolve.py`, `emit.py`, `CanTableCell` | Table-cell processing has dedicated classification/grouping/reconstruction. Existing rich behavior must be preserved, but cell equation handling is materially weaker. The model type alone does not prove actual loss. | Trace emitted intermediate content through canonical validation, persistence and reload. Test merged/split cells, headers/titles, spans, paragraphs, lists, equations and mixed content. |
+| PG-05 | High | capture/archive, `segment.py`, `detect.py`, `resolve.py`, `verify.py`, `emit.py`, `structure.py`, `completeness.py` | Existing provenance and text-flow reconciliation do not by themselves prove every source facet, physical placement, reading order and semantic relationship survives the full pipeline. | Reconcile immutable source mould against final output; account for represented, transformed, excluded, unsupported, unresolved and failed evidence. |
+| PG-06 | Critical qualification risk | document pipeline tests, PDF fixtures, equation/table tests, canonical repository/consumer tests | Seam/component tests may all pass while PDF-to-CanonicalDocument behavior is wrong. Test count/coverage can therefore create false readiness. | Apply EC-09; classify existing tests by evidence level and add workflow/end-to-end tests where behavior is not established. |
+
+### 11.4 Specific source-path observations
+
+The following are static observations on the code source at `87f8dc068b250a3bc4d64789e535d5107a8a41d9` (the parent of the current documentation-only branch HEAD):
+
+- `runner.py` coordinates the processing workflow; `run_pipeline()` begins at line 707.
+- `segment.py` has `segment_page()` at line 1897 and retains table-cell line collections in `Block.table_cell_lines` (including handling around line 3453).
+- `detect.py` has `detect_page()` at line 214.
+- `resolve.py` has `resolve_page()` at line 205 and calls `_merge_math_groups()`; that function begins at line 2720. Its documented ownership fence skips lines inside table lattices because the table path owns them.
+- `emit.py` has `emit_nodes()` at line 85; table-cell equation classification/grouping helpers at lines 918 and 947; `_table_node()` at line 1242; and `_block_runs()` at line 2289.
+- `math_reconstruction.py` has `reconstruct_equation()` at line 660.
+- `models/document.py` defines `Paragraph` at line 364, `CanTableCell.content` as `list[TextRun]` at line 448, and `Equation` at line 527.
+- `verify.py` has `verify_layout()` at line 69; `structure.py` is the canonical construction/reconciliation integration boundary.
+
+These observations establish that multiple specialized paths exist; they do not by themselves prove a particular content-loss defect. In particular, the actual table-cell emitted dictionary must be traced through canonical model conversion and persistence before concluding that its richer intermediate content is lost.
+
+### 11.5 EC-01 through EC-09 entry criteria
+
+The CanonicalDocument contract §21 defines the complete proposed entry criteria:
+
+- **EC-01:** Source fidelity; immutable source mould and non-negotiable layout accuracy.
+- **EC-02:** Explicit structural entry points, ownership, delegation and termination.
+- **EC-03:** Common processing capabilities with bounded context-aware specialization.
+- **EC-04:** Mathematical fidelity and explicit unsupported/unresolved outcomes.
+- **EC-05:** Table topology and rich cell-content fidelity, including equations.
+- **EC-06:** Canonical typed representation and serialization/reload fidelity.
+- **EC-07:** Source provenance and traceable transformations/dispositions.
+- **EC-08:** Real-PDF regression corpus with independently established expected results.
+- **EC-09:** Complete behavioral test evidence, including source-to-canonical workflow assertions.
+
+These are capability-specific entry gates, not a mandate to implement all nested structures or all scientific domains in one increment.
+
+### 11.6 EC-09 validation implications
+
+The validation plan in §9 must be read with repository `AGENTS.md` §4.3 and Canonical Document Contract §21.5.
+
+For each capability, the test matrix must identify:
+- Real PDF or faithful fixture and source page/region.
+- Independently established expected transcription/structure and how it was established.
+- Source-to-output production path exercised.
+- Semantic assertions (not only node types/counts or successful calls).
+- Cross-context cases where equivalent content occurs in paragraph, table-cell or other applicable contexts.
+- Persistence/reload and downstream consumer checks when those are part of the requirement.
+- Negative/ambiguous/unsupported cases and explicit expected dispositions.
+- Exact command and actual execution result.
+
+Unit and seam tests remain useful, but cannot close a workflow-level requirement. Existing tests must be classified rather than blindly rewritten. A green suite is only evidence for the behaviors its assertions actually establish.
+
+### 11.7 Revised implementation planning recommendation
+
+Retain the canonical snapshot-integrity increment as a bounded Track A slice. In parallel, complete the Track B source-to-canonical evidence inventory and fixture matrix. Do not begin production changes merely because Track A's model/persistence invariants are well specified. Before implementation authorization, present the owner with:
+
+1. The capability profile and representative PDF fixtures.
+2. The source-to-output trace for each relevant structure/context.
+3. The PG findings that affect the proposed capability.
+4. The exact canonical representation required by those fixtures.
+5. Existing tests classified by evidence level and missing EC-09 behavioral assertions.
+6. A bounded implementation plan identifying exact files, invariants, tests, non-goals and residual risks.
+
+No production implementation, test changes, migration, API change or runtime change is authorized by this impact analysis.
