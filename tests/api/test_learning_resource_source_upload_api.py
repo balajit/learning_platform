@@ -1698,6 +1698,9 @@ async def test_restart_after_publication_commit_completes_queue_without_reproces
         service=object(),
     )
     await restarted_worker._recover_processing_rows_after_restart()
+    # A duplicate delivery carrying the stale pre-crash row must re-read the
+    # durable completed state and become a no-op rather than invoke the runner.
+    await restarted_worker._try_process(process)
     await restarted_worker._process_pending()
 
     async with upload_api["factory"]() as session:
