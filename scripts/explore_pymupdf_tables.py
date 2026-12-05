@@ -36,7 +36,7 @@ import fitz
 
 
 FORMAT_NAME = "pymupdf-table-exploration"
-FORMAT_VERSION = 1
+FORMAT_VERSION = 2
 
 
 def json_safe(value: Any) -> Any:
@@ -176,93 +176,107 @@ def materialize_finder(
     }
 
 
-def supported_parameters(method: Any) -> tuple[set[str] | None, str | None]:
-    try:
-        return set(inspect.signature(method).parameters), None
-    except (TypeError, ValueError) as exc:
-        return None, f"{type(exc).__name__}: {exc}"
-
-
 def build_attempts(
-    supported: set[str] | None,
     add_lines: list[Any] | None,
     add_boxes: list[Any] | None,
+    vertical_lines: list[Any] | None,
+    horizontal_lines: list[Any] | None,
+    clip: list[Any] | None,
 ) -> list[dict[str, Any]]:
-    """Build a small, purposeful probe matrix; do not sweep numeric tolerances."""
-    attempts: list[dict[str, Any]] = [
-        {"name": "default", "kwargs": {}},
-        {"name": "strategy_lines", "kwargs": {"strategy": "lines"}},
-        {"name": "strategy_lines_strict", "kwargs": {"strategy": "lines_strict"}},
-        {"name": "strategy_text", "kwargs": {"strategy": "text"}},
-        {
-            "name": "vertical_text_horizontal_lines",
-            "kwargs": {
-                "vertical_strategy": "text",
-                "horizontal_strategy": "lines",
-            },
-        },
-        {
-            "name": "vertical_lines_horizontal_text",
-            "kwargs": {
-                "vertical_strategy": "lines",
-                "horizontal_strategy": "text",
-            },
-        },
-        {
-            "name": "vertical_text_horizontal_lines_strict",
-            "kwargs": {
-                "vertical_strategy": "text",
-                "horizontal_strategy": "lines_strict",
-            },
-        },
-        {
-            "name": "vertical_lines_strict_horizontal_text",
-            "kwargs": {
-                "vertical_strategy": "lines_strict",
-                "horizontal_strategy": "text",
-            },
-        },
-    ]
+    """Build a documented-API probe matrix without arbitrary tolerance sweeps."""
+    attempts: list[dict[str, Any]] = []
 
-    if supported is None or "use_layout" in supported:
-        attempts.extend([
-            {
-                "name": "layout_disabled_lines",
-                "kwargs": {"strategy": "lines", "use_layout": False},
-            },
-            {
-                "name": "layout_disabled_lines_strict",
-                "kwargs": {"strategy": "lines_strict", "use_layout": False},
-            },
-        ])
+    def add(name: str, kwargs: dict[str, Any], skip_reason: str | None = None) -> None:
+        item: dict[str, Any] = {"name": name, "kwargs": kwargs}
+        if skip_reason:
+            item.update({"status": "SKIPPED_INPUT_REQUIRED", "skip_reason": skip_reason})
+        attempts.append(item)
 
-    if supported is None or "union" in supported:
-        attempts.append({"name": "union", "kwargs": {"union": True}})
-    if supported is None or "refine" in supported:
-        attempts.append({"name": "refine", "kwargs": {"refine": True}})
-    if (
-        supported is None
-        or {"union", "refine"}.issubset(supported)
-    ):
-        attempts.append({
-            "name": "union_and_refine",
-            "kwargs": {"union": True, "refine": True},
-        })
+    # The strategy alias applies the same strategy to both dimensions.
+    # These calls deliberately compare layout-gated and pure detector behavior.
+    add("default_api", {})
+    for strategy in ("lines", "lines_strict", "text"):
+        add(f"strategy_alias_{strategy}_layout_enabled",
+            {"strategy": strategy, "use_layout": True})
+        add(f"strategy_alias_{strategy}_layout_disabled",
+            {"strategy": strategy, "use_layout": False})
+        add(f"strategy_alias_{strategy}_refined",
+            {"strategy": strategy, "use_layout": False, "refine": True})
 
-    # Reuse the exact Page.get_drawings() result rather than asking find_tables()
-    # to extract vector paths again. The actual path data is recorded separately.
-    attempts.append({"name": "paths_reuse", "kwargs": {"_use_paths": True}})
+    # Full independent horizontal / vertical strategy matrix. "explicit" is a
+    # supported strategy in the 1.28.2 implementation, but requires at least
+    # two coordinates for that axis. Do not fabricate coordinates.
+    strategies = ("lines", "lines_strict", "text", "explicit")
+    for vertical in strategies:
+        for horizontal in strategies:
+            missing = []
+            if vertical == "explicit" and (not vertical_lines or len(vertical_lines) < 2):
+                missing.append("at least two --vertical-lines-json coordinates")
+            if horizontal == "explicit" and (not horizontal_lines or len(horizontal_lines) < 2):
+                missing.append("at least two --horizontal-lines-json coordinates")
+            kwargs: dict[str, Any] = {
+                "vertical_strategy": vertical,
+                "horizontal_strategy": horizontal,
+                "use_layout": False,
+            }
+            if vertical_lines is not None:
+                kwargs["vertical_lines"] = vertical_lines
+            if horizontal_lines is not None:
+                kwargs["horizontal_lines"] = horizontal_lines
+            suffix = f"vertical_{vertical}_horizontal_{horizontal}"
+            if missing:
+                add(suffix, kwargs, "; ".join(missing))
+            else:
+                add(suffix, kwargs)
+                add(f"{suffix}_refined", {**kwargs, "refine": True})
 
+    # Exercise the documented scalar tolerance parameters at their documented
+    # defaults, then exercise the independent X/Y overrides. No invented values
+    # or corpus-tuned tolerance sweeps are introduced.
+    documented_defaults = {
+        "snap_tolerance": 3,
+        "join_tolerance": 3,
+        "edge_min_length": 3,
+        "min_words_vertical": 3,
+        "min_words_horizontal": 1,
+        "intersection_tolerance": 3,
+        "text_tolerance": 3,
+    }
+    add("all_scalar_tolerances_explicit_defaults",
+        {"use_layout": False, **documented_defaults})
+    axis_defaults = {
+        "snap_x_tolerance": 3, "snap_y_tolerance": 3,
+        "join_x_tolerance": 3, "join_y_tolerance": 3,
+        "intersection_x_tolerance": 3, "intersection_y_tolerance": 3,
+        "text_x_tolerance": 3, "text_y_tolerance": 3,
+    }
+    add("all_axis_tolerances_explicit_defaults",
+        {"use_layout": False, **documented_defaults, **axis_defaults})
+
+    # A page-sized clip is a no-op control; a caller-supplied clip tests the
+    # actual clip argument without guessing a region of interest.
+    if clip is not None:
+        add("caller_supplied_clip", {"clip": clip, "use_layout": False})
+    if vertical_lines is not None or horizontal_lines is not None:
+        kwargs = {"use_layout": False}
+        if vertical_lines is not None:
+            kwargs["vertical_lines"] = vertical_lines
+        if horizontal_lines is not None:
+            kwargs["horizontal_lines"] = horizontal_lines
+        add("caller_supplied_explicit_line_coordinates", kwargs)
     if add_lines is not None:
-        attempts.append({
-            "name": "caller_supplied_add_lines",
-            "kwargs": {"add_lines": add_lines},
-        })
+        add("caller_supplied_add_lines", {"add_lines": add_lines, "use_layout": False})
     if add_boxes is not None:
-        attempts.append({
-            "name": "caller_supplied_add_boxes",
-            "kwargs": {"add_boxes": add_boxes},
-        })
+        add("caller_supplied_add_boxes", {"add_boxes": add_boxes, "use_layout": False})
+
+    # Reuse the exact Page.get_drawings() result rather than extracting paths
+    # again. This is an input-reuse probe, not a different detection strategy.
+    add("paths_reuse", {"_use_paths": True, "use_layout": False})
+
+    # In 1.28.2 union is a separate layout+line fusion path. Keep it isolated:
+    # its implementation does not consume the normal strategy/tolerance inputs.
+    add("layout_line_union", {"union": True})
+    add("layout_line_union_refined", {"union": True, "refine": True})
 
     return attempts
 
@@ -324,17 +338,32 @@ def run_attempt(
 ) -> dict[str, Any]:
     name = attempt["name"]
     kwargs = dict(attempt["kwargs"])
-    if kwargs.pop("_use_paths", False):
-        kwargs["paths"] = drawings
-
+    declared_status = attempt.get("status")
     result: dict[str, Any] = {
         "name": name,
-        "kwargs": json_safe(kwargs),
+        "requested_kwargs": json_safe(kwargs),
+        "status": declared_status or "NOT_RUN",
     }
+    if declared_status == "SKIPPED_INPUT_REQUIRED":
+        result["skip_reason"] = attempt["skip_reason"]
+        return result
+
+    if kwargs.pop("_use_paths", False):
+        kwargs["paths"] = drawings
+    result["kwargs_passed"] = json_safe(kwargs)
 
     try:
         finder = page.find_tables(**kwargs)
-        result["status"] = "AVAILABLE"
+        if finder is None:
+            # PyMuPDF 1.28.2 catches some internal find_tables exceptions,
+            # emits a message, and returns None rather than raising.
+            result["status"] = "NO_RESULT_OBJECT"
+            result["note"] = (
+                "find_tables returned None; inspect PyMuPDF stderr/log output. "
+                "This is not equivalent to a successful zero-table result."
+            )
+            return result
+        result["status"] = "SUCCEEDED"
         result["result"] = materialize_finder(finder, include_pandas)
     except Exception as exc:
         result["status"] = "FAILED"
@@ -349,16 +378,19 @@ def explore_document(
     include_pandas: bool,
     add_lines: list[Any] | None,
     add_boxes: list[Any] | None,
+    vertical_lines: list[Any] | None,
+    horizontal_lines: list[Any] | None,
+    clip: list[Any] | None,
 ) -> dict[str, Any]:
     document = fitz.open(pdf_path)
     try:
         find_tables = document[0].find_tables if document.page_count else None
-        if find_tables is None:
-            supported, signature_error = set(), None
+        try:
+            signature = str(inspect.signature(find_tables)) if find_tables else None
+            signature_inspection_error = None
+        except (TypeError, ValueError) as exc:
             signature = None
-        else:
-            supported, signature_error = supported_parameters(find_tables)
-            signature = str(inspect.signature(find_tables)) if supported is not None else None
+            signature_inspection_error = f"{type(exc).__name__}: {exc}"
 
         document_result: dict[str, Any] = {
             "format": FORMAT_NAME,
@@ -376,7 +408,14 @@ def explore_document(
                 "pymupdf_version": getattr(fitz, "VersionBind", None),
                 "mupdf_version": getattr(fitz, "VersionFitz", None),
                 "find_tables_signature": signature,
-                "signature_inspection_error": signature_error,
+                "signature_inspection_error": signature_inspection_error,
+                "probe_policy": {
+                    "api_reference": "PyMuPDF 1.28.2 source and documentation",
+                    "signature_introspection_used_for_gating": False,
+                    "numeric_tolerance_policy": "documented defaults only; no arbitrary sweeps",
+                    "strategy_matrix": ["lines", "lines_strict", "text", "explicit"],
+                    "layout_union_isolated": True,
+                },
             },
             "pages": [],
         }
@@ -389,7 +428,9 @@ def explore_document(
             except Exception as exc:
                 drawing_error = f"{type(exc).__name__}: {exc}"
 
-            attempts = build_attempts(supported, add_lines, add_boxes)
+            attempts = build_attempts(
+                add_lines, add_boxes, vertical_lines, horizontal_lines, clip
+            )
             page_result = {
                 "page_number_zero_based": page.number,
                 "page_number_one_based": page.number + 1,
@@ -440,7 +481,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--output-dir",
         type=Path,
-        default=Path("artifacts/pymupdf-table-exploration"),
+        default=Path("artifacts/pymupdf-table-exploration-v2"),
         help="Directory for one JSON result per PDF (default: %(default)s)",
     )
     parser.add_argument(
@@ -463,6 +504,21 @@ def parse_args() -> argparse.Namespace:
         type=Path,
         help="Optional JSON file containing a list for find_tables(add_boxes=...)",
     )
+    parser.add_argument(
+        "--vertical-lines-json",
+        type=Path,
+        help="Optional JSON list of at least two X coordinates for vertical_lines / explicit vertical strategy",
+    )
+    parser.add_argument(
+        "--horizontal-lines-json",
+        type=Path,
+        help="Optional JSON list of at least two Y coordinates for horizontal_lines / explicit horizontal strategy",
+    )
+    parser.add_argument(
+        "--clip-json",
+        type=Path,
+        help="Optional JSON rectangle [x0, y0, x1, y1] for the find_tables clip argument",
+    )
     return parser.parse_args()
 
 
@@ -475,6 +531,11 @@ def main() -> int:
 
     add_lines = load_json_list(args.add_lines_json, "add_lines")
     add_boxes = load_json_list(args.add_boxes_json, "add_boxes")
+    vertical_lines = load_json_list(args.vertical_lines_json, "vertical_lines")
+    horizontal_lines = load_json_list(args.horizontal_lines_json, "horizontal_lines")
+    clip = load_json_list(args.clip_json, "clip")
+    if clip is not None and len(clip) != 4:
+        raise ValueError("--clip-json must contain [x0, y0, x1, y1]")
     args.output_dir.mkdir(parents=True, exist_ok=True)
 
     failures = 0
@@ -485,8 +546,16 @@ def main() -> int:
                 include_pandas=args.include_pandas,
                 add_lines=add_lines,
                 add_boxes=add_boxes,
+                vertical_lines=vertical_lines,
+                horizontal_lines=horizontal_lines,
+                clip=clip,
             )
-            output_path = args.output_dir / f"{pdf_path.stem}.pymupdf-tables.json"
+            if args.input.is_dir():
+                relative = pdf_path.relative_to(args.input)
+                output_path = args.output_dir / relative.parent / f"{pdf_path.stem}.pymupdf-tables.json"
+            else:
+                output_path = args.output_dir / f"{pdf_path.stem}.pymupdf-tables.json"
+            output_path.parent.mkdir(parents=True, exist_ok=True)
             output_path.write_text(
                 json.dumps(result, ensure_ascii=False, indent=2) + "\n",
                 encoding="utf-8",
@@ -495,14 +564,19 @@ def main() -> int:
                 len(page["attempts"]) for page in result["pages"]
             )
             failed_attempts = sum(
-                attempt["status"] != "AVAILABLE"
+                attempt["status"] in {"FAILED", "NO_RESULT_OBJECT"}
+                for page in result["pages"]
+                for attempt in page["attempts"]
+            )
+            skipped_attempts = sum(
+                attempt["status"] == "SKIPPED_INPUT_REQUIRED"
                 for page in result["pages"]
                 for attempt in page["attempts"]
             )
             print(
                 f"{pdf_path}: wrote {output_path} "
-                f"({len(result['pages'])} pages, {attempt_count} calls, "
-                f"{failed_attempts} failed calls)"
+                f"({len(result['pages'])} pages, {attempt_count} probes, "
+                f"{failed_attempts} failed/no-result, {skipped_attempts} skipped)"
             )
             failures += failed_attempts
         except Exception as exc:
