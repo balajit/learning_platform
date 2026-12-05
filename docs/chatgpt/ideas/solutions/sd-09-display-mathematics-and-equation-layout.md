@@ -2,7 +2,7 @@
 
 > **Working Solution Design — revised 2026-12-05**
 >
-> Defines how the reader identifies display-equation regions and reconstructs their line grouping, alignment, numbering and continuation from PyMuPDF layout observations.
+> Defines how the reader identifies display mathematical/scientific equation regions and reconstructs their line grouping, alignment, numbering and continuation from PyMuPDF layout observations.
 
 ## Design status
 
@@ -21,7 +21,7 @@ Use framework-provided display-equation regions and layout first. Apply this alg
 
 Inputs:
 - page/column/region boundaries from the framework and PD-18 (do not rediscover page layout here);
-- math candidates from SD-05;
+- mathematical/scientific candidates from SD-05, including their evidence outcome and notation-family labels;
 - expression structure from SD-07;
 - text lines/characters and geometry from dict/rawdict;
 - drawing/image evidence and optional text trace sequence;
@@ -39,12 +39,12 @@ Normalize vertical gaps and horizontal offsets by local line height and text-col
 
 A line or compact group becomes a display candidate when multiple independent signals support display placement:
 
-- SD-05 reports a high-confidence math candidate;
+- SD-05 reports a candidate with outcome `EXPLICITLY_IDENTIFIED` or `STRUCTURALLY_RECOGNIZED`;
 - line is spatially separated from surrounding prose beyond normal paragraph line spacing;
 - line occupies a distinct paragraph/region or is centered/aligned within its column;
 - expression spans a substantial portion of the local line or contains vertically arranged structures from SD-07;
 - a likely equation label/number is positioned in the same vertical band;
-- surrounding prose introduces or refers to an equation.
+- an explicit framework display-equation marker with traceable provenance.
 
 No one signal is sufficient. Centering, whitespace, or a relation operator alone does not prove a display equation.
 
@@ -110,7 +110,7 @@ Do not merge a derivation sequence into one expression. Cross-page continuation 
 
 ## 7. Output and invariants
 
-Preserve equation region, ordered line refs, component refs, original geometry, alignment anchors, equation label refs, continuation/derivation relation and confidence. Keep each line's original source identity. Derived groupings never replace the underlying lines.
+Preserve equation region, ordered line refs, component refs, original geometry, alignment anchors, equation label refs, continuation/derivation relation, SD-05 evidence outcome and the geometric predicates supporting each layout relation. Do not emit an opaque aggregate confidence score. Keep each line's original source identity. Derived groupings never replace the underlying lines.
 
 The result must distinguish equation detection, line grouping, alignment, numbering and continuation; confidence in one does not automatically establish the others.
 
@@ -119,6 +119,7 @@ The result must distinguish equation detection, line grouping, alignment, number
 | Scenario | Required result |
 |---|---|
 | Single centered equation | Display candidate with source line and region |
+| Displayed chemical reaction | Coefficients, formulae, separators, reaction arrow and supported phase/condition annotations remain one equation region |
 | Left-aligned display equation | Detected without requiring centering |
 | Multi-line equation aligned at relation operator | Correct line grouping and explicit operator anchors |
 | Multi-line continuation with indentation | Joined only with corroborating continuity evidence |
@@ -133,7 +134,7 @@ Measure region precision/recall, line-grouping accuracy, alignment-anchor accura
 
 ## 9. Dependencies and ownership
 
-PD-00 owns coordinate context; PD-02/03 own reading order and line grouping; PD-04 owns text geometry; PD-05 identifies math candidates; PD-07 reconstructs expression components; PD-08 owns inline interleaving; PD-18 owns page/column layout; PD-19 owns cross-page continuity; PD-20/21/22 own ambiguity, provenance and completeness.
+PD-00 owns coordinate context; PD-02/03 own reading order and line grouping; PD-04 owns text geometry; PD-05 identifies mathematical/scientific candidates; PD-07 reconstructs expression components; PD-08 owns inline interleaving; PD-18 owns page/column layout; PD-19 owns cross-page continuity; PD-20/21/22 own ambiguity, provenance and completeness.
 
 SD-09 owns display equation region/layout relationships only.
 
