@@ -1,122 +1,148 @@
 # SD-09 — Display Mathematics and Equation Layout
 
-> **Working Solution Design — 2026-12-05**
+> **Working Solution Design — revised 2026-12-05**
 >
-> This SD defines how the reader preserves display-equation regions and layout relationships beyond the selected framework. It does not define a general equation-layout engine.
+> Defines how the reader identifies display-equation regions and reconstructs their line grouping, alignment, numbering and continuation from PyMuPDF layout observations.
 
 ## Design status
 
 | Field | Value |
 |---|---|
-| Solution Design | SD-09 |
 | Parent Problem Definition | PD-09 — Display Mathematics and Equation Layout |
 | Group | Mathematical Reconstruction (PD-05–PD-09) |
-| Status | Proposed; framework capability review performed; validation and open questions remain |
+| Status | Proposed; algorithms specified, thresholds and corpus validation remain |
 | Implementation | No production changes authorized |
 
-## 1. Problem context and evidence boundary
+## 1. Framework boundary and inputs
 
-PD-09 asks how separately displayed equations, including multi-line expressions, alignment, continuation, grouping and component relationships, can be reconstructed.
+PyMuPDF exposes text blocks/lines/spans, character geometry, direction, text trace sequence numbers, drawings and image placements. It does not label display equations, equation numbers, alignment anchors, derivation groups or continuation relationships.
 
-PyMuPDF exposes page text blocks/lines/spans, character and span geometry, text direction, text trace sequence numbers, and vector drawing paths. These observations can preserve the physical layout and support targeted relationships. They do not identify an equation region, equation number, alignment point, continuation or semantic grouping as such.
+Use framework-provided display-equation regions and layout first. Apply this algorithm only to missing relationships.
 
-The selected framework's equation/layout result is primary. Preserve its output when sufficient; use PyMuPDF only for missing source geometry or evidence.
+Inputs:
+- page/column/region boundaries from the framework and PD-18 (do not rediscover page layout here);
+- math candidates from SD-05;
+- expression structure from SD-07;
+- text lines/characters and geometry from dict/rawdict;
+- drawing/image evidence and optional text trace sequence;
+- coordinate context from PD-00.
 
-## 2. PyMuPDF capabilities relevant to this problem
+## 2. Display-equation region detection
 
-- Text block and line extraction provides text, grouping and bounding boxes.
-- `rawdict` provides character-level bounds/origins; line direction supports non-horizontal text.
-- `get_texttrace()` provides low-level text sequence numbers and per-character geometry.
-- `get_drawings()` / `get_cdrawings()` expose vector marks that may participate in an equation.
-- Page geometry and coordinate context are available from PyMuPDF; comparisons must use a consistent page coordinate system.
+### 2.1 Build line records
 
-PyMuPDF does not provide display-equation detection, equation alignment groups, multi-line equation semantics or continuation relationships.
+For each text line, retain source refs, text, bbox, direction, baseline estimate, font-size statistics, math-candidate coverage, and page-region/column membership. Add nearby drawing/image observations as separate records.
 
-## 3. Required handling
+Normalize vertical gaps and horizontal offsets by local line height and text-column width. Use each line's writing direction for projected coordinates.
 
-### UC-01 — Framework supplies a display equation and layout
+### 2.2 Seed display candidates
 
-**Why special handling is not needed:** The framework already preserves the equation region and its layout relationships.
+A line or compact group becomes a display candidate when multiple independent signals support display placement:
 
-**Required behavior:** Preserve the equation, line/component grouping, position and source references. Do not reconstruct a second layout from PyMuPDF.
+- SD-05 reports a high-confidence math candidate;
+- line is spatially separated from surrounding prose beyond normal paragraph line spacing;
+- line occupies a distinct paragraph/region or is centered/aligned within its column;
+- expression spans a substantial portion of the local line or contains vertically arranged structures from SD-07;
+- a likely equation label/number is positioned in the same vertical band;
+- surrounding prose introduces or refers to an equation.
 
-**Priority:** A — pass-through.
+No one signal is sufficient. Centering, whitespace, or a relation operator alone does not prove a display equation.
 
-### UC-02 — Equation is split across text blocks or lines
+### 2.3 Classify inline vs display
 
-**Why special handling is needed:** One displayed equation may be emitted as several blocks/lines, or multiple equations may share a region.
+Compare the candidate with its enclosing paragraph:
 
-**Required behavior:** Preserve the original elements and their geometry. Join them into one equation only when the framework or corroborating layout evidence establishes that relationship. Keep separate equations separate when the source supports that distinction.
+1. If it occupies the normal text baseline and participates in a sentence sequence, classify as inline (SD-08).
+2. If it occupies a separate line/region with paragraph-level vertical separation and independent equation layout, classify as display candidate.
+3. If evidence conflicts (e.g. a short centered variable in a heading), preserve `equation_placement=uncertain`.
+4. Keep display placement separate from mathematical structure: an expression can be structurally complex while inline.
 
-**Priority:** B — targeted grouping.
+## 3. Group display lines into equations
 
-### UC-03 — Alignment, continuation or equation numbering is not represented
+For each display candidate region:
 
-**Why special handling is needed:** Alignment around relation operators, continuation lines, and equation numbers may be important to the displayed structure.
+1. Start with individual line records; do not merge at detection time.
+2. Compare adjacent candidate lines using normalized vertical gap, column membership, horizontal overlap/indentation, alignment anchors, operator-at-line-start/end evidence, and SD-07 structural continuity.
+3. Candidate alignment anchors include relation operators (=, <, >, ≤, ≥), major operators, delimiter edges and stable expression starts. Do not assume the left edge is the alignment point.
+4. Join lines when several signals support one equation/derivation: compatible vertical spacing, repeated alignment anchor, syntactic continuation at a line boundary, and no intervening paragraph/heading boundary.
+5. Keep lines separate when they are independently numbered, have distinct paragraph separation, or lack continuity evidence.
+6. If two groupings remain plausible, preserve separate line records and emit an unresolved possible-group relation.
 
-**Required behavior:** Retain line positions, directions, relevant operator locations and equation-number observations. Derive alignment/continuation relationships only where supported; proximity or equal left edges alone do not establish a shared equation.
+A line break after an operator, before a continuation operand, or at a consistent alignment anchor supports continuation but does not prove it alone.
 
-**Priority:** B — targeted layout preservation.
+## 4. Alignment reconstruction
 
-### UC-04 — Equation components include vector/image marks
+For each accepted multi-line equation group:
 
-**Why special handling is needed:** Bars, arrows, radical strokes, braces or other components may not be represented by text.
+1. Identify candidate anchors on each line from extracted relation/operator glyphs and SD-07 component roles.
+2. Project anchor positions onto the common writing direction.
+3. Cluster anchors whose normalized positions fall within calibrated tolerance.
+4. Record alignment type and the source anchor refs (e.g. relation-operator alignment, expression-start alignment, delimiter alignment).
+5. Retain each line's original bbox and order. Do not shift or normalize the source layout.
+6. If different anchor clusters are plausible, record multiple alignment groups or unresolved alignment rather than forcing one.
 
-**Required behavior:** Preserve the relevant drawing/image observations and their geometry alongside the equation region. Do not treat every nearby path as an equation component without supporting evidence.
+Alignment is a derived relation from coordinates; it is not an original PDF semantic label.
 
-**Priority:** A — preserve non-text evidence.
+## 5. Equation number / label association
 
-### UC-05 — Relationship between adjacent display equations is uncertain
+1. Detect number-like text runs near the right edge of the same page region and vertical band as a display candidate.
+2. Check punctuation/parentheses pattern, numbering sequence context where available, and horizontal separation from expression content.
+3. Associate the label only when same-band geometry and document context support it.
+4. Keep the label as a separate source text element linked to the equation region; do not absorb it into expression content.
+5. Distinguish equation labels from numeric operands, right-hand constants, citations and prose references. If uncertain, leave unassociated.
 
-**Why special handling is needed:** Vertical proximity and similar alignment can represent continuation, independent equations, examples or separate derivation steps.
+Do not require equation numbers: unnumbered equations remain valid display candidates.
 
-**Required behavior:** Preserve separate regions and their order unless the framework or source evidence establishes a continuation/group relationship. Keep equation numbering and references distinct from equation content.
+## 6. Continuation and derivation relationships
 
-**Priority:** A — avoid unsupported merging.
+Within one page/region, identify a possible continuation when:
+- consecutive lines have compatible equation geometry;
+- alignment anchors repeat or continuation indentation is consistent;
+- an operator/delimiter or expression component is visibly continued;
+- no new equation label, heading or paragraph boundary indicates a new equation.
 
-### 3.1 ABC delivery priority
+Distinguish:
+- **line continuation:** one expression spans multiple lines;
+- **derivation sequence:** multiple equations are related steps but remain separate expressions;
+- **independent equations:** separate display regions with no established relationship.
 
-| Priority | Required scope |
+Do not merge a derivation sequence into one expression. Cross-page continuation belongs to PD-19, not this SD.
+
+## 7. Output and invariants
+
+Preserve equation region, ordered line refs, component refs, original geometry, alignment anchors, equation label refs, continuation/derivation relation and confidence. Keep each line's original source identity. Derived groupings never replace the underlying lines.
+
+The result must distinguish equation detection, line grouping, alignment, numbering and continuation; confidence in one does not automatically establish the others.
+
+## 8. Validation
+
+| Scenario | Required result |
 |---|---|
-| **A — Initial reader** | Preserve framework equation regions, lines, order, geometry, numbering and non-text evidence where available. |
-| **B — Targeted follow-up** | Recover specific missing grouping/alignment/continuation relationships from source observations when justified. |
-| **C — Post-production if demonstrated** | General display-equation segmentation and layout inference engine. |
+| Single centered equation | Display candidate with source line and region |
+| Left-aligned display equation | Detected without requiring centering |
+| Multi-line equation aligned at relation operator | Correct line grouping and explicit operator anchors |
+| Multi-line continuation with indentation | Joined only with corroborating continuity evidence |
+| Separate equations close vertically | Remain separate absent continuity evidence |
+| Derivation steps | Separate equation nodes linked as a sequence, not one expression |
+| Equation number at right margin | Separate label associated only when evidence supports it |
+| Right-side numeric operand | Not misclassified as equation number |
+| Inline expression on long sentence line | Remains inline |
+| Heading or caption containing formula-like text | Not automatically a display equation |
 
-## 4. Canonical requirements
+Measure region precision/recall, line-grouping accuracy, alignment-anchor accuracy, and equation-label association precision. Include false-merge and false-split rates. Calibrate geometric tolerances on training examples and evaluate on held-out pages.
 
-- Preserve each framework-provided display equation as a distinct region with its source references.
-- Retain line/component order and geometry required to express layout.
-- Keep equation labels/numbers and surrounding prose linked but distinct from expression content.
-- Represent alignment and continuation as derived relationships, not source facts.
-- Preserve uncertain grouping rather than merging adjacent equations.
-- Reuse existing canonical region, ordering and provenance contracts; no new equation-layout model is authorized.
+## 9. Dependencies and ownership
 
-## 5. Validation requirements
+PD-00 owns coordinate context; PD-02/03 own reading order and line grouping; PD-04 owns text geometry; PD-05 identifies math candidates; PD-07 reconstructs expression components; PD-08 owns inline interleaving; PD-18 owns page/column layout; PD-19 owns cross-page continuity; PD-20/21/22 own ambiguity, provenance and completeness.
 
-| Requirement | Test evidence |
-|---|---|
-| Framework equation passes through | Equation grouping and source mapping are retained. |
-| Multi-line layout survives | Line order and geometry remain available. |
-| Independent equations stay separate | Nearby equations are not merged without evidence. |
-| Alignment is evidence-based | Derived alignment is reproducible from retained coordinates. |
-| Equation labels remain distinct | Numbering is not absorbed into the expression without source support. |
-| Graphical components survive | Non-text bars/arrows/braces retain their source observations. |
-| Provenance survives | Every equation/line/component traces to framework or page observations. |
+SD-09 owns display equation region/layout relationships only.
 
-Validation must include single-line and multi-line equations, aligned derivations, equation numbers, adjacent independent equations, and graphical components.
+## 10. PyMuPDF references
 
-## 6. Open questions
+- [TextPage line/span geometry and direction](https://pymupdf.readthedocs.io/en/latest/textpage.html)
+- [RAWDICT character geometry](https://pymupdf.readthedocs.io/en/latest/app1.html)
+- [Text trace sequence and visibility](https://pymupdf.readthedocs.io/en/latest/functions.html)
+- [Drawing extraction](https://pymupdf.readthedocs.io/en/latest/recipes-drawing-and-graphics.html)
+- [Rotated text geometry](https://pymupdf.readthedocs.io/en/latest/recipes-text.html)
 
-1. Which display-equation and layout relationships does the selected framework already expose?
-2. Does canonical output require explicit alignment/continuation relations, or are ordered lines and geometry sufficient initially?
-3. Which equation-region boundaries are established by the framework, and which require targeted reader handling?
-
-## 7. PyMuPDF references
-
-- [TextPage and extraction hierarchy](https://pymupdf.readthedocs.io/en/latest/textpage.html)
-- [Text extraction details](https://pymupdf.readthedocs.io/en/latest/app1.html)
-- [Page text, drawing and image APIs](https://pymupdf.readthedocs.io/en/latest/page.html)
-- [Low-level text trace](https://pymupdf.readthedocs.io/en/latest/functions.html)
-- [Text extraction flags](https://pymupdf.readthedocs.io/en/latest/vars.html)
-
-The repository declares `pymupdf>=1.28.0`, not an exact version. Confirm the resolved runtime version and its API behavior before implementation; these references describe the documented framework surface and are not a substitute for that check.
+Repository dependency is `pymupdf>=1.28.0`; confirm the resolved version before implementation.
