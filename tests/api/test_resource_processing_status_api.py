@@ -138,17 +138,14 @@ async def status_api_state(tmp_path):
     ) as client:
         yield {
             "client": client,
-            "factory": factory,
-        "organization_a": org_a,
-        "organization_b": org_b,
-        "resource_a": resource_a,
-        "resource_a_sibling": resource_a_sibling,
-        "resource_b": resource_b,
-        "process_a": process_a,
-        "process_a_sibling": process_a_sibling,
-        "process_b": process_b,
-        "issuer": issuer,
-        "subject": subject,
+            "organization_a": org_a,
+            "organization_b": org_b,
+            "resource_a": resource_a,
+            "resource_a_sibling": resource_a_sibling,
+            "resource_b": resource_b,
+            "process_a": process_a,
+            "process_a_sibling": process_a_sibling,
+            "process_b": process_b,
     }
     await engine.dispose()
 
@@ -166,50 +163,50 @@ async def status_api_state(tmp_path):
     ],
 )
 async def test_processing_status_mismatch_matrix_has_identical_not_found_response(
-    status_api_state, lookup
+    status_api_state, lookup, monkeypatch
 ):
     state = status_api_state
-    async with state["factory"]() as session:
-        def service_factory(db_session):
-            service = LearningResourceProcessingService(db_session)
 
-            async def authorized(**_kwargs):
-                return uuid4()
+    def service_factory(db_session):
+        service = LearningResourceProcessingService(db_session)
 
-            service._authorization.require_permission = authorized
-            return service
+        async def authorized(**_kwargs):
+            return uuid4()
 
-        monkeypatch.setattr(
-            learning_resources, "LearningResourceProcessingService", service_factory
-        )
-        if lookup == "missing_resource":
+        service._authorization.require_permission = authorized
+        return service
+
+    monkeypatch.setattr(
+        learning_resources, "LearningResourceProcessingService", service_factory
+    )
+    if lookup == "missing_resource":
             organization_id, resource_id, process_id = (
                 state["organization_a"], uuid4(), state["process_a"]
             )
-        elif lookup == "resource_in_wrong_organization":
-            organization_id, resource_id, process_id = (
-                state["organization_a"], state["resource_b"], state["process_b"]
-            )
-        elif lookup == "missing_process":
-            organization_id, resource_id, process_id = (
-                state["organization_a"], state["resource_a"], uuid4()
-            )
-        elif lookup == "process_from_sibling_resource":
-            organization_id, resource_id, process_id = (
-                state["organization_a"], state["resource_a"], state["process_a_sibling"]
-            )
-        elif lookup == "process_from_foreign_organization":
-            organization_id, resource_id, process_id = (
-                state["organization_a"], state["resource_a"], state["process_b"]
-            )
-        else:
-            organization_id, resource_id, process_id = (
-                state["organization_b"], state["resource_a"], state["process_a"]
-            )
-
-        response = await state["client"].get(
-            f"/organizations/{organization_id}/{resource_id}/processing/{process_id}"
+    elif lookup == "resource_in_wrong_organization":
+        organization_id, resource_id, process_id = (
+            state["organization_a"], state["resource_b"], state["process_b"]
         )
+    elif lookup == "missing_process":
+        organization_id, resource_id, process_id = (
+            state["organization_a"], state["resource_a"], uuid4()
+        )
+    elif lookup == "process_from_sibling_resource":
+        organization_id, resource_id, process_id = (
+            state["organization_a"], state["resource_a"], state["process_a_sibling"]
+        )
+    elif lookup == "process_from_foreign_organization":
+        organization_id, resource_id, process_id = (
+            state["organization_a"], state["resource_a"], state["process_b"]
+        )
+    else:
+        organization_id, resource_id, process_id = (
+            state["organization_b"], state["resource_a"], state["process_a"]
+        )
+
+    response = await state["client"].get(
+        f"/organizations/{organization_id}/{resource_id}/processing/{process_id}"
+    )
 
     assert response.status_code == 404
     assert response.json() == {"detail": "Resource processing operation not found"}
