@@ -1956,3 +1956,114 @@ async def test_failed_reprocess_preserves_current_revision_and_successful_retry_
         assert await LearningResourceRepository(session).find_revision_for_run(
             resource_id, failed_run.id
         ) is None
+
+@pytest.mark.asyncio
+async def test_retry_without_any_retry_permission_is_denied_before_resource_reads(
+    upload_api, monkeypatch
+):
+    client = upload_api["client"]
+    organization_id = upload_api["organization_id"]
+    resource_id = upload_api["resource_id"]
+    uploaded = await _upload(
+        client,
+        organization_id,
+        resource_id,
+        key="retry-no-authority-source",
+        content=b"%PDF-1.7\\nretry authorization ordering",
+    )
+    assert uploaded.status_code == 201, uploaded.text
+    accepted = await client.post(
+        f"/organizations/{organization_id}/{resource_id}/process",
+        headers={"Idempotency-Key": "retry-no-authority-parent"},
+    )
+    assert accepted.status_code == 202, accepted.text
+    process_id = UUID(accepted.json()["process_id"])
+
+    async with upload_api["factory"]() as session:
+        process = await session.get(DocumentProcessRow, process_id)
+        assert process is not None
+        run = await session.get(DocumentProcessingRunRow, process.processing_run_id)
+        assert run is not None
+        process.status = "failed"
+        run.status = "failed"
+        await session.execute(
+            delete(RolePermissionRow).where(
+                RolePermissionRow.role_key == "resource_uploader",
+                RolePermissionRow.permission_key.in_(
+                    {
+                        "document.process",
+                        "document.reprocess",
+                        "learning_resource.publish",
+                    }
+                ),
+            )
+        )
+        await session.commit()
+
+    async def _unexpected_resource_read(*_args, **_kwargs):
+        raise AssertionError("Resource lookup occurred before retry authorization")
+
+    async def _unexpected_process_read(*_args, **_kwargs):
+        raise AssertionError("DocumentProcess lookup occurred before retry authorization")
+
+    monkeypatch.setattr(
+        LearningResourceRepository,
+        "find_by_id_for_organization",
+        _unexpected_resource_read,
+    )
+    monkeypatch.setattr(DocumentProcessRepository, "find_by_id", _unexpected_process_read)
+
+    response = await client.post(
+        f"/organizations/{organization_id}/{resource_id}/processing/{process_id}/retry",
+        headers={"Idempotency-Key": "retry-without-authority"},
+    )
+    assert response.status_code == 403, response.text
+
+
+@pytest.mark.asyncio
+async def test_retry_with_wrong_operation_capability_does_not_disclose_process(
+    upload_api,
+):
+    client = upload_api["client"]
+    organization_id = upload_api["organization_id"]
+    resource_id = upload_api["resource_id"]
+    uploaded = await _upload(
+        client,
+        organization_id,
+        resource_id,
+        key="retry-wrong-capability-source",
+        content=b"%PDF-1.7\\nretry operation capability",
+    )
+    assert uploaded.status_code == 201, uploaded.text
+    accepted = await client.post(
+        f"/organizations/{organization_id}/{resource_id}/process",
+        headers={"Idempotency-Key": "retry-wrong-capability-parent"},
+    )
+    assert accepted.status_code == 202, accepted.text
+    process_id = UUID(accepted.json()["process_id"])
+
+    async with upload_api["factory"]() as session:
+        process = await session.get(DocumentProcessRow, process_id)
+        assert process is not None
+        run = await session.get(DocumentProcessingRunRow, process.processing_run_id)
+        assert run is not None
+        process.status = "failed"
+        run.status = "failed"
+        # Retain the reprocess capability but remove initial-process authority.
+        await session.execute(
+            delete(RolePermissionRow).where(
+                RolePermissionRow.role_key == "resource_uploader",
+                RolePermissionRow.permission_key == "document.process",
+            )
+        )
+        await session.commit()
+
+    response = await client.post(
+        f"/organizations/{organization_id}/{resource_id}/processing/{process_id}/retry",
+        headers={"Idempotency-Key": "retry-wrong-operation-capability"},
+    )
+    assert response.status_code == 404, response.text
+    async with upload_api["factory"]() as session:
+        assert len((await session.scalars(select(DocumentProcessRow))).all()) == 1
+        assert len((await session.scalars(select(DocumentProcessingRunRow))).all()) == 1
+
