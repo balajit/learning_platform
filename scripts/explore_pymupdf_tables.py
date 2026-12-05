@@ -8,7 +8,8 @@ find_tables() API strategy and option combinations and preserves each result ind
 
 Example:
     uv run python scripts/explore_pymupdf_tables.py path/to/document.pdf
-    uv run python scripts/explore_pymupdf_tables.py docs/chatgpt/testdata --recursive
+    uv run python scripts/explore_pymupdf_tables.py document.pdf --pages 9,12-14
+    uv run python scripts/explore_pymupdf_tables.py docs/chatgpt/testdata --recursive --profile full
     uv run python scripts/explore_pymupdf_tables.py document.pdf --output-dir /tmp/table-probes
 
 The existing export_pymupdf_observations.py script remains the source-observation
@@ -36,7 +37,7 @@ import fitz
 
 
 FORMAT_NAME = "pymupdf-table-exploration"
-FORMAT_VERSION = 3
+FORMAT_VERSION = 4
 
 
 def json_safe(value: Any) -> Any:
