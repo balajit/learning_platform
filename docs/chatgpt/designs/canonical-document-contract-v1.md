@@ -229,7 +229,7 @@ The existing `ListItem` and `CanTableCell` payloads do not fully express this re
 
 A structural container may have a stable identity when needed to preserve containment, ordering, provenance or references, but it does not have to be a `DocumentNode` or a content-bearing `ContentBlock`. Independently meaningful content elements remain content nodes. Inline values such as `TextRun` and formatting spans remain owned values unless independent identity is demonstrably required.
 
-The model supports heterogeneous nested content in source-supported combinations—for example, a list item containing paragraphs and a nested list, or a table cell containing paragraphs, equations or lists. It is not an unrestricted arbitrary-recursion framework. The exact allowed containment combinations and the compatible encoding of the existing list/table payloads remain to be finalized from real document examples and source-pipeline capabilities.
+The model supports recursive composition of structural containers and heterogeneous nested content in explicitly permitted combinations—for example, a list item containing paragraphs and a nested list, or a table cell containing paragraphs, equations, lists or another table. Nested tables are therefore a supported model capability from the outset. This does not require every extraction or reconstruction path to implement nested-table handling initially. The exact allowed containment combinations and compatible encoding of the existing list/table payloads will be finalized incrementally from real document examples and source-pipeline capabilities. Recursion is a model capability, not permission for arbitrary unvalidated nesting.
 
 ### 5.5 Unknown, unsupported and unresolved content
 
@@ -567,7 +567,7 @@ The following are mandatory contract tests before production adoption.
 
 The owner decisions recorded in §19 close several exploratory questions. The following remain open and require focused design work:
 
-1. **Allowed containment combinations:** the container model is agreed. Define the initial supported combinations from concrete document examples; do not add arbitrary recursive combinations.
+1. **Allowed containment combinations:** recursive container composition is agreed as a model capability, including table-in-cell nesting. Define and validate permitted parent-child combinations from concrete document examples; implement extraction/reconstruction support incrementally as demonstrated needs arise. Do not add arbitrary unvalidated combinations.
 2. **Container encoding:** determine the smallest compatible representation for section, list-item, table-row and table-cell containers, including when stable container identity is required. Containers are structural representation, not content-bearing `DocumentNode` payloads by default.
 3. **Reading order:** define sequence scope and its relationship to sibling/container order. The column-major default is agreed, but full-width elements interrupting text flow across multiple columns remain an open technical problem.
 4. **Canonical spatial model:** define the minimum format-neutral coordinate abstraction for page geometry, columns and layout regions without leaking PDF provider types.
@@ -630,7 +630,9 @@ The following decisions were confirmed after the initial contract draft. They su
 - Content remains independently typed within those containers. It must not be flattened into container text.
 - A container may have a stable identity when needed for containment, ordering, provenance or references, but it need not be a `DocumentNode` or content-bearing `ContentBlock`.
 - Inline values such as text runs and formatting spans remain owned values by default.
-- Nested content is heterogeneous where source examples require it, but the contract will not permit arbitrary recursion without demonstrated need.
+- The model supports recursive container composition, including a table nested inside a table cell. Parent-child combinations remain explicitly permitted and validated; recursion does not mean arbitrary nesting.
+- Extraction and reconstruction support for individual nested combinations is implemented incrementally when real documents demonstrate the need. A model capability does not imply immediate implementation of every extraction path.
+- If extraction cannot reliably reconstruct a nested structure, preserve available source evidence and report the limitation rather than inventing structure.
 
 ### 19.2 Reading order and multi-column interruption
 
