@@ -128,3 +128,19 @@ This should remain explicit in the new architecture. A failure before commit mus
 - Sidecar archive missing/corrupt/mismatched behavior is explicit and observable.
 
 No tests were executed as part of this assessment.
+
+
+## 12. Resource publication branch — deferred learning/knowledge dependencies
+
+The PDF runner also supports Resource-owned processing. attach_resource() uses the same capture, layout, canonical projection, archive and source-snapshot work but does not assemble a Book. It delegates publication to ResourceSnapshotPublicationService.
+
+The current Resource publication validator requires:
+- complete page/unit evidence and exact run-selected LearningUnit versions;
+- a persisted KnowledgeGraph with nodes;
+- a selected StudyPlan with lessons resolving to the run's selected LearningUnit identities and graph unit nodes;
+- a canonical source snapshot with archive identity and source integrity;
+- run detail declaring source snapshot, learning units, annotations, concepts, knowledge graph and study plan artifacts complete.
+
+This is a material current coupling: even a Resource operation with no Book currently depends on learning-domain, graph and StudyPlan artifacts. The future knowledge-management and learning-intelligence designs must revisit this contract before any of those outputs can be removed or made optional.
+
+This assessment records the dependency only. It does not preserve the old pipeline orchestration, define replacement Resource publication prerequisites, or authorize a change to Resource behavior.
