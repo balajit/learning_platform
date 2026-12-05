@@ -120,3 +120,12 @@ Preserve this separation while improving evidence links between them.
 - Historical BookRevision loads through the exact run artifact.
 
 No tests were executed as part of this assessment.
+
+
+## 9. Consumer-boundary clarification — LearningUnit mapping is a deferred seam
+
+BookAssembler's current signature accepts list[LearningUnit] plus CanonicalDocument. It builds BookLearningUnitMapping by intersecting each unit's declared source-node IDs/NodeRefs with canonical node IDs and mapping them to Book content blocks and structural nodes. The LearningUnit mapping inventory and digest are included in the BookRevisionManifest and revision fingerprint.
+
+This is an existing coupling, not a target endorsement of the current LearningUnit builder or hierarchy. Learning intelligence will be rebuilt separately. Its future design must decide whether Book mapping consumes a new stable source-to-learning projection contract, whether the current LearningUnit input can be retained temporarily behind an adapter, or whether Book assembly supports a source-only mode during transition. No choice is made here.
+
+Book content assembly itself is separable from this mapping: canonical nodes drive source inventory, structural interpretation, content blocks, source dispositions and source lineage. Readiness remains a later assessment against an exact StudyPlan version and is outside the Book assembler.
