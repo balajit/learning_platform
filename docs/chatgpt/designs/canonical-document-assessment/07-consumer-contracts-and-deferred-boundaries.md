@@ -84,7 +84,7 @@ This is a concrete model/emitter/API mismatch:
 - DocumentTreeResponse has one root field.
 - The route chooses the first node rather than wrapping or returning all roots.
 
-The target must decide between an explicit synthetic document root, a forest/multi-root API response, or another formally defined root contract. The synthetic document root is the current leading recommendation, subject to formal contract challenge against all producers, stored snapshots and API compatibility. The approved next deliverable is to formalize and adversarially review this root contract alongside hierarchy, content, relationships and provenance; no API change is authorized here.
+The domain root decision is settled by Canonical Document Contract v1: CanonicalDocument is the logical root/container over an ordered forest of top-level content nodes. No synthetic content-bearing DocumentNode is introduced. The API remains a separate projection concern: the current singular response can expose only the first root, so a future versioned response must expose roots[] (or an explicitly documented presentation wrapper) while preserving the legacy endpoint during migration. No API change is authorized here.
 
 ## 4. Book projection consumer contract
 
@@ -229,7 +229,7 @@ Therefore the StudyPlan is not merely an optional UI projection in the current s
 
 ## 11. Confidence and verification
 
-The findings are based on direct source inspection on intg/main_with_content_model. They are static source findings, not runtime observations. No tests were executed.
+The findings are based on direct source inspection of intg/main_with_content_model. They are static source findings, not runtime observations. No tests were executed.
 
 Highest-value validation still required:
 - reproduce the DocumentTreeResponse first-root behavior using a multi-node PDF fixture;
