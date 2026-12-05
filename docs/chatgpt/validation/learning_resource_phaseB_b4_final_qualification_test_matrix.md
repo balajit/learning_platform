@@ -1,6 +1,6 @@
 # B4 final qualification — E1–E7 test matrix
 
-**Status:** TEST CASES ADDED; EXECUTION AND REVIEW PENDING  
+**Status:** QUALIFIED WITH OWNER-ACCEPTED LOW-SEVERITY FOLLOW-UPS  
 **Baseline:** `6c09ab0e9983ecd24f1e402838ce0d9220086f9f`  
 **Branch:** `feat/learning_resource_design`  
 **Scope:** Test-only qualification additions and this validation record. No production code, persistence model, or migration changes are included.
@@ -214,3 +214,36 @@ E1–E7 are complete only when:
 5. the final report distinguishes executed tests from source inspection and unexecuted assumptions.
 
 **B4 qualification remains NOT QUALIFIED until the evidence is reviewed and the full matrix is reconciled with the approved B4 design.**
+
+
+## Final qualification disposition — 2026-12-05
+
+**Reviewed branch HEAD:** `bf3c86d015ec015cc4653e091490a795b628ad44`
+
+### Evidence adjudication
+
+- **E1 — Status non-disclosure:** passed in Luna's targeted API suite.
+- **E2 — Transaction failures and ambiguous commit:** passed in Luna's targeted API suite.
+- **E3 — Worker/recovery provenance:** passed in Luna's targeted suite, including the poller provenance expectation correction committed at the reviewed HEAD.
+- **E4 — Verified source integrity:** passed. Luna reported 44 passing source-integrity/document-extraction tests in the warning-focused run; the combined targeted run also passed.
+- **E5 — PostgreSQL negative persistence constraints:** owner reports passed against the lp032 migration-created disposable PostgreSQL schema. The prior nine PostgreSQL concurrency cases also passed. These are Luna/user-reported execution results, not independently executed by ChatGPT.
+- **E6 — Repository regression:** the configured full-suite run has failures attributed by the owner to the new Book Redesign workstream, outside B4's approved implementation scope. These failures are not classified as B4 regressions. The full repository suite is explicitly **not clean**; the B4-scoped regression evidence is accepted for this slice.
+- **E7 — Warnings/fallback:** MCP fallback behavior passed its explicit test. The owner accepts the remaining non-blocking dependency/environment warnings as **LOW** follow-ups. No blanket warning filters are authorized. Run-level warning counts overlap and must not be summed as unique warnings. Exact warning strings/origins were not retained in the final evidence summary; this is an accepted low-severity documentation limitation, not a blocker to B4 closure.
+
+### Validation reported
+
+- Ruff: all checks passed for the seven listed changed test files.
+- Targeted suite: 76 passed, 6 warnings in 10.35s, after the poller test had been modified twice; the tested version was subsequently committed as `bf3c86d015ec015cc4653e091490a795b628ad44`.
+- MCP suite: 11 passed, 1 warning.
+- Source-integrity/document-extraction suite: 44 passed, 4 warnings.
+- PostgreSQL migration upgrade/downgrade/re-upgrade, schema constraints, and concurrency: passed as reported by the owner/Luna. Disposable database was dropped and verified absent.
+
+### Closure decision
+
+**B4 — Processing orchestration: QUALIFIED WITH ACCEPTED LOW-SEVERITY FOLLOW-UPS.**
+
+This qualification is bounded to the approved B4 contract and the evidence above. It does not claim that the complete repository regression suite is clean, does not close Book Redesign failures, and does not authorize merge, deployment, or production migration. The low-severity warning follow-ups are recorded in `docs/learning_platform_Arch_Eng_Recommendations.md`.
+
+### Next pilot slice
+
+The next planned slice is **B5 — Snapshot publication**, per §7.2 of `docs/chatgpt/implementation/engineering_delivery_playbook.md`. B5 begins with Understand/Design/Challenge against the exact current source and the approved B1 lifecycle contract. This B4 closeout does not authorize B5 implementation; a separate bounded B5 design and owner approval are required.
